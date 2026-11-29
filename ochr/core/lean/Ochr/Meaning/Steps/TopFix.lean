@@ -44,12 +44,12 @@ def fixCont (fuel' : Nat) (name : String) (start : Option Env) : Value → Value
   unless ← conv fuel' T g do
     err s!"the body of {name} has type {T}, but the goal is {g}"
 
-/-- **`checkFix`'s continuation keeps every unknown's type clean** (the ONE named fact the top's links at a function
-assume, docs/31 D309; about the checker alone; NOT proved, read true; how to prove it is compared in docs/31 D310): at
-every fuel, name and start, `KeepsClean` of `fixCont` (from a leaf meeting the invariant with the value in flight, every
-successful run of [Return], the frame's pop and the conversion ends with every unknown's type clean). One statement over
-`fixCont`, not one per program. -/
-def KeepsCleanFix : Prop := ∀ (n : Nat) (name : String) (start : Option Env), KeepsClean (fixCont n name start)
+/-- **`checkFix`'s continuation keeps cleanliness** (`KeepsClean`, docs/31 D309 to D311) at every fuel and name, for a
+body whose calls are not erased (`start = none`; an erased body's frame is popped from its start environment, clean only
+at anchors grown from the body's start: not asked here, no program of the proof line reaches it). A THEOREM from
+`MachineClean` (`Top.keepsCleanFix`, `TopKeeps.lean`): [Return], the frame's pop and the conversion (of the leaf's clean
+type with the clean goal) are block code. -/
+def KeepsCleanFix : Prop := ∀ (n : Nat) (name : String), KeepsClean (fixCont n name none)
 
 section
 variable (dm : DataModel) (D : MState → Decisions) (Γ : List IndDecl) (fuel : Nat)
@@ -99,7 +99,7 @@ def FixCheckAt (P : ProgState) (d : Def) (st' : MState) (w : FixWit) : Prop :=
   w.st₀.globals = P.globals ++ [fnEntry d w.model] ∧
   Runs (Ochr.checkTail w.n d.body (fixCont w.n d.name w.start)) w.st₀ w.bh () w.st₁ ∧
   (∀ v T, GrowsM (fixCont w.n d.name w.start v T)) ∧ (∀ v T, KeepsTab (fixCont w.n d.name w.start v T)) ∧
-  KeepsClean (fixCont w.n d.name w.start) ∧
+  KeepsClean (fixCont w.n d.name w.start) ∧ StClean w.st₀ ∧ d.body.valsOk RefOk ∧
   st'.globals = P.globals ++ [fnEntry d w.model] ∧
   ((st'.globals.find? (·.name == d.name)).map (·.ty)).getD .bot = .tPi [] (.pi d.hs d.doms d.cod) []
 
@@ -375,15 +375,15 @@ theorem knot_step
       ∃ o, stG (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body (b + 1) a = some o ∧
         OutGood' dm.read (psG (P.ctx dm D Γ st') ρ φ d.doms) (outG (P.ctx dm D Γ st') ρ φ d.doms d.cod) a o := by
   intro a ha hlt
-  obtain ⟨hm, htn, hsz, htd, -, hrt, hgr, hkt, hkc, -, -⟩ := hck
+  obtain ⟨hm, htn, hsz, htd, -, hrt, hgr, hkt, hkc, hcl0, hrb, -, -⟩ := hck
   obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, hhole, hdt, hhint⟩ := hstart ρ φ b a hIH ha hlt
   have hGmem := stageClo_mem (P.ctx dm D Γ st') ρ φ d b (hfits ρ φ) hIH
   have hfc0 : Strict.FundCtx (ctxB dm D Γ P d st' ρ φ b) :=
     fundCtx_ctxAt dm Γ P (D st') d.name b _ hP.mem hP.lab (.inl hGmem) rfl hsorts
   have hfc : Strict.FundCtx (ctxBΔ dm D Γ P d st' ρ φ b Δa) := ⟨hfc0.globals, hfc0.sorts⟩
   have hall := hsteps (ctxBΔ dm D Γ P d st' ρ φ b Δa) φ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
-  have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ hm htn hsz htd hgr hkt hkc hpre htie hrel hsg
-    hvals hab hhole hdt hrt
+  have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ hm htn hsz htd hgr hkt hkc hcl0 hrb hpre htie
+    hrel hsg hvals hab hhole hdt hrt
   have heq := (congrArg (fun h => runT (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa φ true h d.body
       (startAt (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b a)) hhint).trans
     (hcongr ρ ρa Δa φ b _ _)
@@ -437,7 +437,7 @@ theorem fix_member
   have hGG : GG (P.ctx dm D Γ st') (fun _ => .err) noFuture d.hs d.doms d.cod d.dec d.body =
       fun args => stG (P.ctx dm D Γ st') (fun _ => .err) noFuture d.hs d.doms d.cod d.dec d.body (fixRank d.dec args + 1) args :=
     funext (GG_isSome _ _ _ _ _ _ _ hdec)
-  rw [hck.2.2.2.2.2.2.2.2.2.2]
+  rw [hck.2.2.2.2.2.2.2.2.2.2.2.2]
   exact hmean (by rw [hGG]; exact hk)
 
 end

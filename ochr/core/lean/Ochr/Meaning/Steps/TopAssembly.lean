@@ -115,14 +115,14 @@ theorem stageOk_defn
         obtain ⟨w, hck, hfit, hst, hcg, hlf, hpa, hcl, hfl⟩ := hL.func P d st' hin hd hr hP hfaith hcov hΓP hds
         have hmn := fixMeanAt_of dm D Γ P d st' hd hcl hpa hfl
         refine ⟨fix_member hsteps hsorts P d st' hP w hck hfit hst hcg hlf hmn hds,
-          ⟨fnEntry d w.model, by rw [hck.2.2.2.2.2.2.2.2.2.1]; simp, rfl⟩,
+          ⟨fnEntry d w.model, by rw [hck.2.2.2.2.2.2.2.2.2.2.2.1]; simp, rfl⟩,
           fun _ ρ φ => hdec ▸ fnGoodAt_of_knot hsteps hsorts P d st' hP w hck hfit hst hcg hlf hds ρ φ⟩
       | none =>
         -- R-dec (docs/31 D296): without `by`, the constant's route, no knot
         obtain ⟨w, hck, hfit, hst, hcg, hlf, hstab, hpa, hcl, hfl⟩ := hL.funcN P d st' hin hd hdec hr hP hfaith hcov hΓP
         have hmn := fixMeanAt_of dm D Γ P d st' hd hcl hpa hfl
         refine ⟨fixN_member hsteps hsorts P d st' hP w hdec hck hfit hst hcg hlf hstab hmn,
-          ⟨fnEntry d w.model, by rw [hck.2.2.2.2.2.2.2.2.2.2.1]; simp, rfl⟩,
+          ⟨fnEntry d w.model, by rw [hck.2.2.2.2.2.2.2.2.2.2.2.2.1]; simp, rfl⟩,
           fun _ ρ φ => hdec ▸ fnGoodAtN hsteps hsorts P d st' hP w hdec hck hfit hst hcg hlf hstab ρ φ⟩
   obtain ⟨⟨m, hdm, hmm⟩, ⟨g, hg, hgn⟩, hknot⟩ := hnew
   have hMM : MeansMember dm (ProgState.step dm D Γ (fun _ => .err) {} fuel P (.defn d)) := by

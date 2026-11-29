@@ -1,0 +1,229 @@
+import Ochr.Meaning.Steps.Master
+import Ochr.Meaning.Steps.DropOne
+
+/-!
+# `MachineClean`: the ONE named fact about what the checker's values contain (lead54, 2026-11-29; docs/31 D311)
+
+The orchestrator's ruling on docs/31 D310: candidate (K′), on the predicate "clean" (`CleanDefs`), not `Inv` itself.
+"Clean" is the part of the checker's invariant that composes across function boundaries (per value, monotone in the
+counter of unknowns, insensitive to duplication); `Inv`'s borrow clauses do not (`borrowPlace` returns `borrow_l v` and
+leaves `p ↦ loan_l`: WF2 fails at its boundary, `Inv` holds only with the result in flight).
+
+`MachineClean` states, of the functions of the checker's block and the helpers the proof line runs, that from a clean
+state (anchored: `CleanIn`) at clean arguments every successful run returns clean values and leaves a clean state. It is
+the statement the whole-checker induction proves (`Keeps/gen/keeps.py`'s pipeline, docs/31 D311 and
+`Machine/HANDOFF.md`'s plan): the induction's structure has one field per function of the block (114) and the helpers;
+`MachineClean` has the fields the proof line consumes, each in exactly the form the induction's field takes, so it is a
+projection of the induction's result. NOT proved.
+
+The three leaves docs/31 D310 (c) read as the most likely to break "clean in, clean out" carry their side conditions here,
+where they belong:
+1. **A substitution's replacement** (`substEnv`; `refine` substitutes its refinement through it): not a borrow type at
+   its top (`isRefV = false`: substituted under `Eq` or an inductive's parameter it would be a misplaced `&`), and,
+   substituted into types (`types = true`), holding no loan. Guards: `CleanAttack.substRef` (without the condition the
+   result is misplaced), and every refinement the probes make is clean.
+2. **The conversion's compared values** (`conv`): both clean as TYPES (no loan): `convFnRun` types fresh unknowns and
+   loans from the compared Π-type's domain terms and keeps them after the comparison (`restoreNames`). At `fixCont`
+   these are the leaf's type (now asked clean by `KeepsClean`) and the goal.
+3. **What a read in a type position returns** (`evalType`): a clean TYPE, no loan. NOT at the access: an erased read of
+   a place whose value is a sealed program holding a loan (a stuck borrow-returning call's hole, `*r := loan_l`) returns
+   that loan (`CleanAttack.erasedReadLoan`, at recorded states of `Drops`, `HoleSites`, `StaticEnds`, …): the condition
+   is a property of the type's evaluation, which the probes (`T1` to `T4`: a type naming such a place) show clean.
+-/
+
+namespace Ochr.Meaning.Steps.Form.Master
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
+
+/-- **The checker keeps every value clean** (the ONE named fact; NOT proved; docs/31 D311). Each field: from a clean state
+grown from the anchor `A` (`CleanIn`), at arguments clean at `A`'s counter, every successful run ends clean, with the
+result meeting the postcondition shown. A computation argument is asked to keep cleanliness at clean arguments
+(`KeepsClean`); a returned continuation keeps it where the given one does. -/
+structure MachineClean : Prop where
+  /-- The end-of-body check, at a term whose embedded values are clean, with a continuation keeping cleanliness. -/
+  checkTail : ∀ (n : Nat) (t : Term) (k : Value → Value → M Unit) (A : MState),
+    TermClean A.absTy.size t → KeepsClean k → CleanIn A (Ochr.checkTail n t k)
+  /-- Evaluation: a clean value, a clean type, and the deferred call's record clean (read right after, by the `let`). -/
+  eval : ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) (A : MState),
+    TermClean A.absTy.size t → OptTyClean A.absTy.size hint →
+    CleanIn A (Ochr.eval n typed t hint) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
+      ∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, TyClean s'.absTy.size w)
+  /-- Leaf 3: a type's evaluation returns a clean TYPE (no loan, though a read alone may return one). -/
+  evalType : ∀ (n : Nat) (t : Term) (A : MState), TermClean A.absTy.size t →
+    CleanIn A (Ochr.evalType n t) (fun T s' => TyClean s'.absTy.size T)
+  /-- The join's continuation: built cleanly, and keeping cleanliness where the given one does. -/
+  joinCont : ∀ (m : Nat) (t : Term) (k : Value → Value → M Unit) (A : MState),
+    CleanIn A (Ochr.joinCont m t k) (fun kc _ => KeepsClean k → KeepsClean kc)
+  /-- Leaf 1: a substitution, at a replacement that is not a borrow type, clean as a type when it lands in types. -/
+  substEnv : ∀ (n : Nat) (x r : Value) (types : Bool) (A : MState), ValClean A.absTy.size r → r.isRefV = false →
+    (types = true → TyClean A.absTy.size r) → CleanIn A (Ochr.substEnv n x r types)
+  /-- A refinement `σ := r` (through `substEnv … true`), at a clean refinement that is not a borrow type. -/
+  refine : ∀ (n σ : Nat) (r : Value) (A : MState), TyClean A.absTy.size r → r.isRefV = false →
+    CleanIn A (Ochr.refine n σ r)
+  /-- A fresh unknown at a clean type: it is typed. -/
+  freshAbsR : ∀ (n : Nat) (T : Value) (A : MState), TyClean A.absTy.size T →
+    CleanIn A (Ochr.freshAbsR n T) (fun σ s' => σ < s'.absTy.size)
+  /-- Leaf 2: the conversion, at two values clean as types. -/
+  conv : ∀ (n : Nat) (v w : Value) (A : MState), TyClean A.absTy.size v → TyClean A.absTy.size w →
+    CleanIn A (Ochr.conv n v w)
+  natScrutinee : ∀ (n : Nat) (p : Place) (A : MState), CleanIn A (Ochr.natScrutinee n p)
+  accessPath : ∀ (n : Nat) (p : Place) (A : MState), CleanIn A (Ochr.accessPath n p)
+  accessNeutralHead : ∀ (n : Nat) (p : Place) (A : MState), CleanIn A (Ochr.accessNeutralHead n p)
+  abstractMatchCheck : ∀ (p : Place) (ty : String) (A : MState), CleanIn A (Ochr.abstractMatchCheck p ty)
+  /-- A sealed scrutinee (or an inert loan) generalised: the new unknown is typed. -/
+  generalizeNeutral : ∀ (n : Nat) (p : Place) (v : Value) (A : MState),
+    CleanIn A (Ochr.generalizeNeutral n p v) (fun σ s' => σ < s'.absTy.size)
+  /-- The scrutinee's declaration and parameters: the parameters clean types. -/
+  scrutType : ∀ (n : Nat) (p : Place) (ty : String) (A : MState),
+    CleanIn A (Ochr.scrutType n p ty) (fun r s' => ∀ w ∈ r.2, TyClean s'.absTy.size w)
+  /-- A constructor's refinement at clean parameters: a clean value, not a borrow type. -/
+  ctorRefinement : ∀ (n : Nat) (d : IndDecl) (ps : List Value) (c : Nat) (A : MState), (∀ w ∈ ps, TyClean A.absTy.size w) →
+    CleanIn A (Ochr.ctorRefinement n d ps c) (fun r s' => TyClean s'.absTy.size r ∧ r.isRefV = false)
+  etaInPlace : ∀ (n σ : Nat) (d : IndDecl) (ps : List Value) (A : MState), (∀ w ∈ ps, TyClean A.absTy.size w) →
+    CleanIn A (Ochr.etaInPlace n σ d ps)
+  wholeReturned : ∀ (v : Value) (A : MState), CleanIn A (Ochr.wholeReturned v)
+  bodyReturns : ∀ (n : Nat) (what : String) (v T : Value) (lent : List Place) (lw : String) (A : MState),
+    ValClean A.absTy.size v → TyClean A.absTy.size T → CleanIn A (Ochr.bodyReturns n what v T lent lw)
+  /-- The body's frame popped (from the body's start environment `env` for an erased body: clean at the anchor). -/
+  popBody : ∀ (n : Nat) (start : Option Env) (v : Value) (T : Option Value) (site : String) (A : MState),
+    ValClean A.absTy.size v → OptTyClean A.absTy.size T → (∀ env, start = some env → StClean { A with env := env }) →
+    CleanIn A (Ochr.popBody n start v T site) (fun r s' => ValClean s'.absTy.size r)
+  pushTemp : ∀ (v : Value) (T : Option Value) (site : String) (A : MState), ValClean A.absTy.size v →
+    CleanIn A (Ochr.pushTemp v T site)
+  popTemp : ∀ (A : MState), CleanIn A Ochr.popTemp (fun v s' => ValClean s'.absTy.size v)
+  dropTopBind : ∀ (n : Nat) (A : MState), CleanIn A (Ochr.dropTopBind n)
+  getFlags : ∀ (A : MState), CleanIn A Ochr.getFlags
+  setFlags : ∀ (f : Bool × Bool) (A : MState), CleanIn A (Ochr.setFlags f)
+  trace : ∀ (f : Unit → String) (A : MState), CleanIn A (Ochr.trace f)
+  /-- A world left, back to a clean snapshot the current state grew from. -/
+  exitWorld : ∀ (w : World) (A : MState), StClean w.saved → TablesGrow w.saved A →
+    w.saved.absTy.size ≤ A.absTy.size → CleanIn A (Ochr.exitWorld w)
+
+/-! ## Monotonicity and the monad's combinators -/
+
+theorem ValClean.mono {n n' : Nat} {v : Value} (h : ValClean n v) (hn : n ≤ n') : ValClean n' v :=
+  ⟨fun σ hσ => Nat.lt_of_lt_of_le (h.1 σ hσ) hn, h.2⟩
+
+theorem TyClean.mono {n n' : Nat} {v : Value} (h : TyClean n v) (hn : n ≤ n') : TyClean n' v :=
+  ⟨h.1.mono hn, h.2⟩
+
+theorem OnAnchorC.refl {s : MState} (h : StClean s) : OnAnchorC s s := ⟨TablesGrow.refl s, Nat.le_refl _, h, h⟩
+
+theorem OnAnchorC.trans {A s s' : MState} (h₁ : OnAnchorC A s) (h₂ : OnAnchorC s s') : OnAnchorC A s' :=
+  ⟨h₁.1.trans h₂.1, Nat.le_trans h₁.2.1 h₂.2.1, h₁.2.2.1, h₂.2.2.2⟩
+
+/-- Bind, re-anchoring the rest of the run at the state the first part ends in. -/
+theorem cleanIn_bind {A : MState} {α β : Type} {x : M α} {k : α → M β} {P : α → MState → Prop}
+    {Q : β → MState → Prop} (hx : CleanIn A x P) (hk : ∀ a s₁, OnAnchorC A s₁ → P a s₁ → CleanIn s₁ (k a) Q) :
+    CleanIn A (x >>= k) Q := by
+  intro s b c s' hs h
+  obtain ⟨a, s₁, b₁, h₁, h₂⟩ := Runs.bind_inv h
+  obtain ⟨hs₁, hP⟩ := hx s b a s₁ hs h₁
+  obtain ⟨hs', hQ⟩ := hk a s₁ hs₁ hP s₁ b₁ c s' (OnAnchorC.refl hs₁.2.2.2) h₂
+  exact ⟨hs₁.trans hs', hQ⟩
+
+theorem cleanIn_pure {A : MState} {α : Type} (a : α) {Q : α → MState → Prop} (hQ : ∀ s, OnAnchorC A s → Q a s) :
+    CleanIn A (pure a : M α) Q := by
+  intro s b c s' hs h
+  obtain ⟨rfl, rfl⟩ := runs_pure_inv h
+  exact ⟨hs, hQ _ hs⟩
+
+theorem cleanIn_err {A : MState} {α : Type} (m : String) {Q : α → MState → Prop} : CleanIn A (err m : M α) Q :=
+  fun _ _ _ _ _ h => (runs_err_false h).elim
+
+/-- A read of the state, the rest anchored at it. -/
+theorem cleanIn_get_bind {A : MState} {β : Type} {k : MState → M β} {Q : β → MState → Prop}
+    (hk : ∀ s, OnAnchorC A s → CleanIn s (k s) Q) : CleanIn A (get >>= k) Q := by
+  intro s b c s' hs h
+  obtain ⟨hs', hQ⟩ := hk s hs s b c s' (OnAnchorC.refl hs.2.2.2) h
+  exact ⟨hs.trans hs', hQ⟩
+
+/-- A weaker postcondition. -/
+theorem CleanIn.post {A : MState} {α : Type} {x : M α} {P Q : α → MState → Prop} (h : CleanIn A x P)
+    (hPQ : ∀ a s, P a s → Q a s) : CleanIn A x Q := fun s b a s' hs hr =>
+  let ⟨h₁, h₂⟩ := h s b a s' hs hr; ⟨h₁, hPQ a s' h₂⟩
+
+theorem cleanIn_ite {A : MState} {α : Type} {c : Prop} [Decidable c] {x y : M α} {Q : α → MState → Prop}
+    (hx : CleanIn A x Q) (hy : CleanIn A y Q) : CleanIn A (if c then x else y) Q := by
+  split
+  · exact hx
+  · exact hy
+
+/-- `KeepsClean` at a continuation's run: re-anchored at the run's start. -/
+theorem KeepsClean.run {k : Value → Value → M Unit} (hk : KeepsClean k) {v T : Value} {s s' : MState} {b : Nat}
+    (hs : StClean s) (hv : ValClean s.absTy.size v) (hT : TyClean s.absTy.size T) (h : Runs (k v T) s b () s') :
+    StClean s' := ((hk v T s hv hT) s b () s' (OnAnchorC.refl hs) h).1.2.2.2
+
+/-- A run of a computation keeping cleanliness from a clean state ends clean and grew. -/
+theorem CleanIn.run {α : Type} {x : M α} {P : α → MState → Prop} {s s' : MState} {b : Nat} {a : α}
+    (h : CleanIn s x P) (hs : StClean s) (hr : Runs x s b a s') : OnAnchorC s s' ∧ P a s' :=
+  h s b a s' (OnAnchorC.refl hs) hr
+
+theorem TermClean.mono {n n' : Nat} {t : Term} (h : TermClean n t) (hn : n ≤ n') : TermClean n' t :=
+  ⟨fun σ hσ => Nat.lt_of_lt_of_le (h.1 σ hσ) hn, h.2⟩
+
+/-- The atoms a clean type may not hold: an unknown, a loan. -/
+def badAtom : Value → Bool
+  | .abs _ | .loan _ | .gloan _ _ => true
+  | _ => false
+
+/-- A value with no unknown, no loan and no misplaced `&` is a clean type at every counter (for concrete states: both
+hypotheses by `decide`). -/
+theorem tyClean_of_closed {n : Nat} {T : Value} (h : T.anyAtom badAtom = false) (hm : T.refMisplaced = false) :
+    TyClean n T := by
+  refine ⟨⟨fun σ hσ => ?_, hm⟩, fun l => ?_⟩
+  · have := Value.anyAtom_mono (Q := badAtom) (fun a ha => by
+      cases a <;> simp_all [BEq.beq, Value.beq, badAtom]) T hσ
+    rw [h] at this; cases this
+  · cases e : T.hasLoan l
+    · rfl
+    · have := Value.anyAtom_mono (Q := badAtom) (fun a ha => by cases a <;> simp_all [badAtom]) T e
+      rw [h] at this; cases this
+
+/-- A clean type is a clean value. -/
+theorem TyClean.val {n : Nat} {T : Value} (h : TyClean n T) : ValClean n T := h.1
+
+/-! ## A split's worlds, in order
+
+`WorldsReach R arm m t k stS stB`: `stB` is the base of some world of the split whose snapshot is `stS`: the snapshot
+itself (the first world), or the exit to `stS` from the END of an earlier world, which ran from such a base its
+refinement `R c`, the join's continuation and its arm with it (`checkTail`, the continuation's runs at the arm's leaves
+included). The split's inversions (`TailMatchNatInv`, `TailMatchIndInv`) give each world's base so (lead54, docs/31
+D311: they had asserted the earlier world's end clean, a whole-checker claim); `MachineClean` then gives every base, and
+every earlier world's end, clean (`WorldsReach.clean`). -/
+inductive WorldsReach {β : Type} (R : Nat → M β) (arm : Nat → Option Term) (m : Nat) (t : Term)
+    (k : Value → Value → M Unit) (stS : MState) : MState → Prop
+  | base : WorldsReach R arm m t k stS stS
+  | next {stB stW stJ cur stB' : MState} {c : Nat} {a : Term} {r : β} {kc : Value → Value → M Unit}
+      {bw bj b₁ bx : Nat} :
+      WorldsReach R arm m t k stS stB → arm c = some a → Runs (R c) stB bw r stW →
+      Runs (Ochr.joinCont m t k) stW bj kc stJ → Runs (Ochr.checkTail m a kc) stJ b₁ () cur →
+      TablesGrow stS cur → TabInv cur → Runs (Ochr.exitWorld ⟨stS⟩) cur bx () stB' →
+      WorldsReach R arm m t k stS stB'
+
+/-- One world's run, from a clean base grown from the snapshot, ends clean and grown from the snapshot. -/
+theorem world_clean (hcl : MachineClean) {β : Type} {R : Nat → M β} {m : Nat} {t a : Term}
+    {k kc : Value → Value → M Unit} {stS stB stW stJ cur : MState} {c bw bj b₁ : Nat} {r : β}
+    (hR : ∀ c (A : MState), stS.absTy.size ≤ A.absTy.size → CleanIn A (R c)) (ha : TermClean stS.absTy.size a)
+    (hk : KeepsClean k) (hB : OnAnchorC stS stB) (hr : Runs (R c) stB bw r stW) (hj : Runs (Ochr.joinCont m t k) stW bj kc stJ)
+    (harm : Runs (Ochr.checkTail m a kc) stJ b₁ () cur) : OnAnchorC stS cur := by
+  have hW := ((hR c stB hB.2.1).run hB.2.2.2 hr).1
+  obtain ⟨hJ, hkc⟩ := (hcl.joinCont m t k stW).run hW.2.2.2 hj
+  have hSJ := (hB.trans hW).trans hJ
+  have hC := ((hcl.checkTail m a kc stJ (ha.mono hSJ.2.1) (hkc hk)).run hJ.2.2.2 harm).1
+  exact hSJ.trans hC
+
+/-- **Every world's base is clean** (from `MachineClean`, at a clean snapshot, clean arms and refinements, and a
+continuation keeping cleanliness). -/
+theorem WorldsReach.clean (hcl : MachineClean) {β : Type} {R : Nat → M β} {arm : Nat → Option Term} {m : Nat}
+    {t : Term} {k : Value → Value → M Unit} {stS : MState}
+    (hR : ∀ c (A : MState), stS.absTy.size ≤ A.absTy.size → CleanIn A (R c))
+    (harm : ∀ c a, arm c = some a → TermClean stS.absTy.size a) (hk : KeepsClean k) (hS : StClean stS) :
+    ∀ {stB : MState}, WorldsReach R arm m t k stS stB → OnAnchorC stS stB
+  | _, .base => OnAnchorC.refl hS
+  | _, .next (c := c) h ha hr hj hc hg _ hx => by
+    have hcur := world_clean hcl hR (harm c _ ha) hk (WorldsReach.clean hcl hR harm hk hS h) hr hj hc
+    have hE := ((hcl.exitWorld ⟨stS⟩ _ hS hg hcur.2.1).run hcur.2.2.2 hx).1
+    exact hcur.trans hE
+
+end Ochr.Meaning.Steps.Form.Master

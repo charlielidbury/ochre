@@ -110,4 +110,65 @@ namespace Ochr.Meaning.Steps.CleanAtk
 #guard (Ochr.Test.runWith (some Prelude) "CleanProbe" CleanProbe {} (located := false)).allAsExpected
 #guard allClean CleanProbe
 
+/-! ## `MachineClean`'s three leaf side conditions (docs/31 D311)
+
+1. **A substitution's replacement is not a borrow type** (`substEnv`, `refine`): without it the leaf is FALSE: `x := &Nat`
+   substituted under `Eq` gives `Eq(&Nat, 0, 0)`, a misplaced `&`, from a clean value. With it: every refinement the
+   checker records (`refs`, the η records), the values `refine` substituted, is clean and not a borrow type, at every
+   recorded state. -/
+
+open Ochr.Meaning.Steps.TabInvAtk (recorded block)
+
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal) in
+#guard (Value.tEq (.abs 0) (.abs 1) .zero).refMisplaced == false &&
+  isOk (Ochr.substV 100 (.abs 0) (.tRef .tNat) (.tEq (.abs 0) (.abs 1) .zero)) {} 100000 &&
+  (outVal (Ochr.substV 100 (.abs 0) (.tRef .tNat) (.tEq (.abs 0) (.abs 1) .zero)) {} 100000).refMisplaced
+
+/-- Every recorded refinement is not a borrow type. -/
+def refsNotRef (st : MState) : Bool :=
+  st.refs.all (fun (_, r) => !r.isRefV) && st.etaRefs.all (fun (_, r) => !r.isRefV)
+
+#guard ["CaseSplits", "ArmEta", "Splitting", "SplitJoin", "SplitJoinInd", "ClosingOff"].all fun nm =>
+  (recorded (block nm)).all refsNotRef
+
+/-! 3. **What a read in a type position returns holds no loan** (`evalType`), NOT the access alone: an erased read of a
+place whose value is a sealed program holding a live loan (a stuck borrow-returning call's hole, `*r := loan_l`)
+returns that loan, at recorded states of `Drops`, `HoleSites`, `StaticEnds` (the guard below); the type's evaluation
+around it leaves no loan (the probes `T1` to `T4`: a type naming such a place while its borrow is live, every state
+clean). -/
+
+/-- The erased reads of variables `0..9` at `st` that succeed and return a value holding a loan. -/
+def erasedReadLoan (st : MState) : Bool :=
+  let s := { st with erasedDepth := st.erasedDepth + 1 }
+  (List.range 10).any fun i =>
+    let x : M Value := Ochr.readPlace 1000 (.var i)
+    Ochr.Meaning.Regress.GenNeutralContent.isOk x s 100000 &&
+      !loanFree (Ochr.Meaning.Regress.GenNeutralContent.outVal x s 100000)
+
+#guard (recorded (block "Drops")).any erasedReadLoan
+
+end Ochr.Meaning.Steps.CleanAtk
+
+open Ochr.Test in
+#guard_msgs (drop warning) in
+ochr CleanTypeRead {
+  def Pick (n : Nat) (x : &Nat) (y : &Nat) : &Nat := match n { Z => x, S _ => y }
+  def T1 (n : Nat) (b : Nat) : Nat := (let a = 0; let q = Pick(n, &a, &b); let h : Eq(Nat, a, a) = refl; clone(*q))
+  def T2 (n : Nat) (b : Nat) : Nat := (let a = 0; let q = Pick(n, &a, &b); let h : Eq(Nat, a, a) = refl; 0)
+  def T3 (n : Nat) (b : Nat) : Unit := (let a = 0; let q = Pick(n, &a, &b); let T = Eq(Nat, a, a); ())
+  def T4 (n : Nat) (b : Nat) (P : Π(x : Nat). Prop) (f : Π(x : Nat). P(x)) : Nat := (
+    let a = 0; let q = Pick(n, &a, &b); let h : P(a) = f(clone(a)); clone(*q))
+}
+
+namespace Ochr.Meaning.Steps.CleanAtk
+
+open Ochr.Meaning.Steps.TabInvAtk (recorded block)
+
+#guard (Ochr.Test.runWith (some Prelude) "CleanTypeRead" CleanTypeRead {} (located := false)).allAsExpected
+#guard allClean CleanTypeRead
+-- the probe reaches the leaf: some recorded state holds a place whose sealed program holds a loan
+#guard (recorded CleanTypeRead).any fun st =>
+  (st.env.toList.flatMap (·.binds.toList)).any fun b =>
+    b.val.anyAtom fun | .sealed t => !loanFree (.sealed t) | _ => false
+
 end Ochr.Meaning.Steps.CleanAtk

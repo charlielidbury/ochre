@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.FormTail
 import Ochr.Meaning.Steps.Column
 import Ochr.Meaning.Steps.ColumnC
+import Ochr.Meaning.Steps.CleanDefs
 
 /-!
 # The master induction of (II): the general step, by term former (lead22, 2026-11-22; docs/31 D150)
@@ -512,24 +513,20 @@ def TypesClean (st : MState) : Prop :=
 theorem TypesClean.of_pre {K : RunCtx} {ρ : Assignment} {st : MState} (hp : Pre K ρ st) : TypesClean st :=
   ⟨hp.inv.2.2.2.2.1.2.1, hp.inv.2.2.2.2.2.2.2.1.2.1, hp.inv.2.2.2.2.2.1.2.2.1⟩
 
-/-- **A continuation keeps every unknown's type clean** (docs/31 D309, the orchestrator's ruling (C), a condition SEPARATE
-from `KeepsTab`): from a leaf as `TailAt` supplies it (the state with the value in flight meets the checker's invariant,
-`Inv`, at some table and declarations: `Pre`'s, `TailOutE`), every successful run of `k v T` ends in a state where every
-unknown's type is clean (`TypesClean`). NOT proved for the real continuations: for `checkFix`'s it is the one named fact
-`Top.KeepsCleanFix` the top's links assume (docs/31 D310 compares how it could be proved). The type in flight `T` is
-asked nothing (a temporary's stored type is outside the kernel `Pre` reads): at `checkFix`'s continuation a successful
-run converts it with the goal, which `Inv` keeps clean. -/
-def KeepsClean (k : Value → Value → M Unit) : Prop :=
-  ∀ (v T : Value) (st : MState) (b : Nat) (st' : MState) (D : Decisions) (Γ : List IndDecl),
-    Inv D Γ (st.withTempT v (some T)).norm → Runs (k v T) st b () st' → TypesClean st'
+/-- A clean state's unknowns' types are clean. -/
+theorem StClean.typesClean {st : MState} (h : StClean st) : TypesClean st :=
+  ⟨fun T hT σ hσ => (h.2.1 T hT).1.1 σ hσ, fun T hT l => (h.2.1 T hT).2 l, fun T hT => (h.2.1 T hT).1.2⟩
 
 /-- **The tail step at fuel `n`, for one term**: `Form.TailSim` for `t` with every continuation that only
 extends the tables (`GrowsM`: so the table aligned at the run's end, after the continuation, is aligned at
 each leaf, `DecTab.back`; `checkFix`'s continuation and every one `checkTail` builds from it are machine
 code) and keeps the tables' invariant (`KeepsTab`, docs/31 D250: without it the step for a split is FALSE, since a later
 world inherits the counters the continuation left at an earlier world's leaf, `MatchRd.kCheck`; PROVED of every continuation
-the checker builds, `Top.keepsTab_fixCont`, `joinCont_keepsTab`, docs/31 D308) and keeps every unknown's type clean
-(`KeepsClean`, docs/31 D309: the later world inherits the types too, `TabInvAttack.leftover`), from a state in the plain
+the checker builds, `Top.keepsTab_fixCont`, `joinCont_keepsTab`, docs/31 D308) and keeps cleanliness at a clean value and
+type (`KeepsClean`, docs/31 D309 to D311, `CleanDefs`: the later world inherits the types too, `TabInvAttack.leftover`;
+PROVED of every continuation the checker builds from the ONE named fact `MachineClean`), from a CLEAN state (`StClean`)
+at a term whose embedded values have no misplaced `&` (`RefOk`; with `absBelow`, `TermClean`: as `ValsP` stood it admitted a misplaced `&`, since `⟦&A⟧ = ⟦A⟧`;
+docs/31 D311), from a state in the plain
 mode at any erased depth with no reading handed down, meeting `Pre` and the [Rec] stack's tie (`RecTie`, R1, docs/31
 D284), for a term the strict run accepts the
 embedded values of, holding the state's unknowns and no hole; the leaf keeps what `Kept` asks. At a term the table reads
@@ -537,7 +534,7 @@ as a proof the leaf is asked the erased form only (`TailConcl`, docs/31 D248). -
 def TailAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
   ∀ (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState),
     ModeR st → st.tailNext = false → 0 < st.env.size → st.tailDecl = none → (∀ v T, GrowsM (k v T)) →
-    (∀ v T, KeepsTab (k v T)) → KeepsClean k →
+    (∀ v T, KeepsTab (k v T)) → KeepsClean k → StClean st → t.valsOk RefOk →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.hasHolePrim = false →
     DecTab K.D st' →

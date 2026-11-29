@@ -260,15 +260,15 @@ whole-machine fact `Machine.machineKeeps`, docs/31 D308). -/
 theorem keepsTabFixS : KeepsTabFixS := fun n v T => keepsTab_fixCont n "Sn" none v T
 
 /-- **The links of the top at `Sn`'s program, a function WITHOUT `by`** (`hlinks` exactly as `consistency_of_master`
-takes it): PROVED but for FOUR facts, none about `Sn`: `KeepsCleanFix` (`checkFix`'s continuation keeps every unknown's type clean, about the checker alone;
-NOT proved, docs/31 D309, D310) and the general leaf facts `LeafReturnG`, `LeafConvG`, `LeafPopG` (docs/31 D286 to
+takes it): PROVED but for FOUR facts, none about `Sn`: `MachineClean` (the checker keeps every value clean, docs/31
+D311, about the checker alone; NOT proved; `KeepsCleanFix` is a theorem from it) and the general leaf facts `LeafReturnG`, `LeafConvG`, `LeafPopG` (docs/31 D286 to
 D291); `KeepsTabFixS` PROVED (docs/31 D308). Its growth link needed `RetKindG` restated at `formG` (docs/31 D298). -/
-theorem hlinks_S (hkc : KeepsCleanFix) (hRet : LeafReturnG) (hConv : LeafConvG) (hPop : LeafPopG) :
+theorem hlinks_S (hcl : MachineClean) (hRet : LeafReturnG) (hConv : LeafConvG) (hPop : LeafPopG) :
     ∀ items, ResolvesTo pq F items →
     ∀ dm, (∀ d' ∈ indsOf {} F items, dm.covers d') →
       (∀ k, k ≤ items.length → DataFaithful dm (chainDecisions F) (indsOf {} F items)
         (progMeaning dm (chainDecisions F) (indsOf {} F items) (fun _ => .err) {} F (items.take k))) →
       TopLinks dm (chainDecisions F) (indsOf {} F items) F items :=
-  fun _ hr dm _ _ => ⟨constG_I dm hr, fixG_I dm hr, fixNG_I keepsTabFixS hkc hRet hConv hPop dm hr, globGrow_I dm hr⟩
+  fun _ hr dm _ _ => ⟨constG_I dm hr, fixG_I dm hr, fixNG_I keepsTabFixS (keepsCleanFix hcl) hRet hConv hPop dm hr, globGrow_I dm hr⟩
 
 end Ochr.Meaning.Steps.Form.Top.ST

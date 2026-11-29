@@ -40,7 +40,7 @@ def FixNCheckAt (P : ProgState) (d : Def) (st' : MState) (w : FixWit) : Prop :=
   w.st₀.globals = P.globals ∧ w.st₀.recStack = [] ∧
   Runs (Ochr.checkTail w.n d.body (fixCont w.n d.name w.start)) w.st₀ w.bh () w.st₁ ∧
   (∀ v T, GrowsM (fixCont w.n d.name w.start v T)) ∧ (∀ v T, KeepsTab (fixCont w.n d.name w.start v T)) ∧
-  KeepsClean (fixCont w.n d.name w.start) ∧
+  KeepsClean (fixCont w.n d.name w.start) ∧ StClean w.st₀ ∧ d.body.valsOk RefOk ∧
   st'.globals = P.globals ++ [fnEntry d w.model] ∧
   ((st'.globals.find? (·.name == d.name)).map (·.ty)).getD .bot = .tPi [] (.pi d.hs d.doms d.cod) []
 
@@ -133,13 +133,13 @@ theorem fixN_good
           (psG (P.ctx dm D Γ w.st₁) ρ φ d.doms) (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod) 0 d.body a = some o ∧
         OutGood' dm.read (psG (P.ctx dm D Γ w.st₁) ρ φ d.doms) (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod) a o := by
   intro a ha
-  obtain ⟨hm, htn, hsz, htd, -, -, hrt, hgr, hkt, hkc, -, -⟩ := hck
+  obtain ⟨hm, htn, hsz, htd, -, -, hrt, hgr, hkt, hkc, hcl0, hrb, -, -⟩ := hck
   obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, hhole, hdt, hhint⟩ := hstart ρ φ a ha
   have hfc0 : Strict.FundCtx (P.ctx dm D Γ w.st₁) := fundCtx_progCtx dm D Γ P w.st₁ hP.mem hP.lab hsorts
   have hfc : Strict.FundCtx (ctxN dm D Γ P w Δa) := ⟨hfc0.globals, hfc0.sorts⟩
   have hall := hsteps (ctxN dm D Γ P w Δa) φ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
-  have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ hm htn hsz htd hgr hkt hkc hpre
-    htie hrel hsg hvals hab hhole hdt hrt
+  have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ hm htn hsz htd hgr hkt hkc hcl0 hrb
+    hpre htie hrel hsg hvals hab hhole hdt hrt
   have heq := (congrArg (fun h => runT (ctxN dm D Γ P w Δa) ρa φ true h d.body
       (startU (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod a)) hhint).trans (hcongr ρ ρa Δa φ _ _)
   refine hleaf ρ ρa Δa φ π a ha hpre hrel hhint hT heq (fun r s' hx => ?_)
@@ -178,7 +178,7 @@ theorem fixN_member
   have hg := fnGoodAtN hsteps hsorts P d st' hP w hdec hck hfits hstart hcongr hleaf hstab (fun _ => .err) noFuture
   have hk := Steps.closure_mem_of_total dm.read _ noFuture _ _
     (GG (P.ctx dm D Γ st') (fun _ => .err) noFuture d.hs d.doms d.cod d.dec d.body) hg.1 hg.2
-  rw [hck.2.2.2.2.2.2.2.2.2.2.2]
+  rw [hck.2.2.2.2.2.2.2.2.2.2.2.2.2]
   exact hmean hk
 
 end
