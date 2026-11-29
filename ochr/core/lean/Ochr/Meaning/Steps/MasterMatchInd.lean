@@ -232,11 +232,16 @@ def ProofArmIndM (K₀ : RunCtx) : Prop :=
 
 /-- **The match on a PROOF at the end of a body** (mixed, NEW, one fact; the paper's [Tail-prop], D45, D229/D231): where
 `byTypeMatch` reads the match as one on a proof, the step's conclusion. Its content: each arm is checked in a world after
-`bindDataFields` (a data field let-bound to a fresh unknown), and the continuation insists on a proof unless the type is
-a subsingleton; the reference runs the one arm of a subsingleton with one constructor, and otherwise does not run the
-match (`•` at `prop True`, D229); at every good state the scrutinee's type is a true proposition, so some constructor
-has a witness, whose world's arm, at the assignment extended by the witness's data fields, gives the leaf (the type true
-by (I)); a type with no constructors is false, so no good state reaches the match. NOT derived here. -/
+`bindDataFields`: since main's D153 EVERY field of the arm's constructor is let-bound (a data field to a fresh unknown,
+a proof field to `⋆` at its type, computed from the earlier fields), and the continuation insists on a proof unless the
+type is a subsingleton; the reference runs the one arm of a subsingleton with one constructor (its ORIGINAL arm: the
+fields read as places of `•`), and otherwise does not run the match (`•` at `prop True`, D229); at every good state the
+scrutinee's type is a true proposition, so some constructor has a witness, whose world's arm, at the assignment extended
+by the witness's data fields, gives the leaf (the type true by (I)): there the reference's run of the rewritten arm
+holds the witness's data field at a data local and `•` at `prop True` at a proof local (the erased `(⋆ : T)`, whose
+strict test `• ∈ ⟦T⟧` the witness's proof field passes); a type with no constructors is false, so no good state reaches
+the match. At a subsingleton with fields the typed arm holds the proof locals the reference's run of the original arm
+does not (docs/31 D302: owed, a shape lemma). NOT derived here. -/
 def ProofMatchTailG (K₀ : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K₀ φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)),
     let K := { K₀ with Δ := Δ }

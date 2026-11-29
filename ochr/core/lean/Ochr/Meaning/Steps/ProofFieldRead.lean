@@ -40,6 +40,13 @@ ochr PFRead {
   inductive E : Prop := A | B(k : False)
 }
 
+-- D153 (ii) (docs/31 D302): a match on a proof of a subsingleton with fields, written in the surface
+open Ochr.Test in
+ochr PFAnd {
+  def F (p : And(True, True)) : True := match p { Intro(a, b) => a }
+  def G (p : And(True, True)) : Nat := match p { Intro(a, b) => 5 }
+}
+
 namespace Ochr.Meaning.Steps.Form.ProofFieldRead
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Machine Ochr.Meaning.Steps.Slice
@@ -357,5 +364,54 @@ theorem no_evalCore_tk (hPI : Master.PlaceInvD) {m b : Nat} {typed : Bool} {hint
 /-- **No read of `t.k` at any fuel** (no fact assumed). -/
 theorem no_readPlace_tk {n b : Nat} {v : Value} {st' : MState} : ¬ Runs (Ochr.readPlace n tk) stE b v st' :=
   no_readPlace_proofField stE_pos stE_val stE_find (by decide)
+
+/-! ## D153 (ii): a subsingleton's arm, as the typed check runs it (docs/31 D302) -/
+
+-- both accepted
+#guard ((Ochr.Test.runWith (some Prelude) "PFAnd" PFAnd {} (located := false)).allAsExpected)
+
+/-- A body of the block, resolved after the library. -/
+def bodyAnd (nm : String) : Term :=
+  let p := Ochr.Test.libOf {} 2000000 PFAnd ++ PFAnd.decls
+  match PFAnd.decls.find? (·.name == nm) with
+  | some d => match Ochr.Surface.resolveProgram p d with
+    | .ok (.defn df) => df.body
+    | _ => .zero
+  | none => .zero
+
+/-- The one arm of a body that is a match, as the surface resolves it. -/
+def armAnd (nm : String) : Term := match bodyAnd nm with
+  | .matchInd _ _ [(_, a)] => a
+  | _ => .zero
+
+/-- The checker's state at the entry of a body with one parameter. -/
+def entryAnd (nm : String) : Option MState :=
+  let r := Ochr.Test.runWith (some Prelude) "PFAnd" PFAnd { recordStates := true } (located := true)
+  match r.rows.find? (·.name == nm) with
+  | some row => (row.trace.toList.filterMap fun e => match e with
+      | .state _ _ _ st => if st.env.size == 2 && st.env[1]!.binds.size == 2 then some st else none
+      | _ => none).head?
+  | none => none
+
+/-- What the typed check runs for the arm (`bindDataFields` at `And(True, True)`'s constructor). -/
+def boundArm (nm : String) (st : MState) : Option Term :=
+  match st.inds.find? (·.name == "And") with
+  | some d => match runMachine (Ochr.bindDataFields 1000 (.var 0) d [.tInd "True" [], .tInd "True" []] 0 (armAnd nm)) st
+      100000 with
+    | (.ok t _, _, _) => some t
+    | _ => none
+  | none => none
+
+-- the original arms (what the untyped run and the reference run): `F` reads the field place `p.l`, `G` returns `5`
+#guard match armAnd "F" with | .place (.field g (.var 0)) => g.ty == "And" && g.name == "l" | _ => false
+#guard armAnd "G" == Term.ofNat 5
+-- the typed check's arms since D153: both proof fields let-bound to `⋆` at their types, the place renamed to the local
+#guard (entryAnd "F").any fun st => match boundArm "F" st with
+  | some (.letIn a (.ascribe (.val .proof) _) (.letIn b (.ascribe (.val .proof) _) (.place (.var 1)))) =>
+      a.name == "l" && b.name == "r"
+  | _ => false
+#guard (entryAnd "G").any fun st => match boundArm "G" st with
+  | some (.letIn _ (.ascribe (.val .proof) _) (.letIn _ (.ascribe (.val .proof) _) t)) => t == Term.ofNat 5
+  | _ => false
 
 end Ochr.Meaning.Steps.Form.ProofFieldRead
