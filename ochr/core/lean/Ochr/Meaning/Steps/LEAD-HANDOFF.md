@@ -47,6 +47,16 @@ whole-checker facts (`LeafGoalPopG`, `LeafSideG`); the erased steps do not need 
    erased path inverted), E2 (a proof's value is `⋆`), E3 (`Pre` across the restore) as named facts, and derive the
    erased place step at a direct proof variable. Attack term `V` (a proof parameter whose type holds a stuck call).
 
+**The attack terms, probed for ACCEPTANCE only (each a true lemma; the attack proper is the next agent's).** With
+`def IsZ (n : Nat) : Nat := match n { Z => Z, S(m) => Z, }` after the library, all ACCEPTED:
+`inductive Or2 (P : Prop) (Q : Prop) : Prop := inl(p : P) | inr(q : Q)` and
+`def Cm (P : Prop) (Q : Prop) (h : Or2(P, Q)) : Or2(Q, P) := match h { inl(p) => inr(p), inr(q) => inl(q), }` (both arms
+checked at the goal `Or2(σ1, σ0)`); `inductive ExP : Prop := Wit(n : Nat, e : Eq(Nat, n, Z))` and
+`def Ew (h : ExP) : Eq(Nat, Z, Z) := match h { Wit(n, e) => refl, }`;
+`def Rw (n : Nat) (h : Eq(Nat, n, Z)) : Eq(Nat, IsZ(n), Z) := rewrite ← h in refl` (`[Rewrite] σ0 ↦ 0: goal ⊤`; the forward
+`rewrite h` rewrites `0` to `σ0` and is rejected, correctly); `def V (n : Nat) (h : Eq(Nat, IsZ(n), Z)) : Eq(Nat, IsZ(n), Z)
+:= h`. The probe: the `#eval` of the tooling note above.
+
 **Not done.** `hlinks_Uc`/`Idp` (dropped by the orchestrator). `GoalLG` by the kernel route: TRIED and it does NOT fall
 (the run needs fuel 10, budget 4; the success case `runs_inv_eval h fun _ => by with_unfolding_all rfl` timed out at 8M
 heartbeats with symbolic declarations, and exhausted 24 GB at `stG [] 0`): `mkEqM`/`conv` are too heavy for `whnf`; a
