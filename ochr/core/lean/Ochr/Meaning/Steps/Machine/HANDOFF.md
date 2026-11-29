@@ -641,6 +641,60 @@ tactic for lemmas declared after it need `mkIdent` (hygiene); a fuel induction o
 generalise the anchor (`generalizing v A`); some block functions have a parameter `A`: the generated files name the anchor
 `S₀`.
 
+### lead54 (2026-11-29): the plan for `MachineClean`'s proof (docs/31 D310, D311; NOT started)
+
+**The statement** is `Master.MachineClean` (`Steps/MachineClean.lean`): 28 fields, the ones the proof line consumes, each in
+the form the induction's field takes. The proof generates `MachineCleanAll nf`, one field per function of the block (114,
+as `MachineKeeps`) plus the helpers, and projects `MachineClean` from `∀ nf, MachineCleanAll nf` (fuel-indexed fields at
+the fuel the consumer names, as `machineKeeps`). Definitions to build on: `CleanDefs.lean` (`ValClean`, `TyClean`,
+`RefOk`, `TermClean`, `StClean` over the kernel, `OnAnchorC`, `CleanIn`, `KeepsClean`); combinators already proved in
+`MachineClean.lean` (`cleanIn_bind` re-anchoring at the intermediate state, `pure`, `err`, `get_bind`, `ite`) and
+`TopKeeps.lean` (`map`, `discard`), monotonicity, `tyClean_of_closed` (a concrete value by `decide`).
+
+**What carries over from `Keeps/gen/keeps.py`**: the text pipeline (IH fields from `machineGrows`' signatures, `Zero`,
+`Step*` grouping, `All`'s instances, the hand edits `evalType_succ`/`observe_succ`, heartbeats), the anchoring (a restore
+needs the saved state clean and grown-from: `restoreKeep`, `restoreNames`, `exitWorld` as `tabOk_merge`), `get`
+re-anchoring, the fuel induction generalising the anchor. NEW: (i) each field has a PRECONDITION on its arguments and a
+POSTCONDITION on its result (the shape fact had neither); (ii) `CleanIn` is stated with `Runs`; port it to `runAll` (as
+`KeepsIn`) if the tactic needs it, with `CleanIn.of_runAll` bridging.
+
+**The per-function table** (generate it; do not write it by hand): 80 of the 114 take a `Value`/`Term`, 50 return one
+(`Keeps/IH.lean` has the parameter lists; `Machine.lean` the result types). Roles: a `Term` parameter: `TermClean
+A.absTy.size t`; a computation parameter `k : Value → Value → M Unit`: `KeepsClean k`; a `Value` parameter: `ValClean`,
+EXCEPT a type (`T`, `A`, `P`, `G`, `ty`, a hint, a goal, `ps` parameters, a substitution's replacement into types):
+`TyClean`, and a substitution's replacement also `isRefV = false`; a `Place`, `Nat`, `String`, `Bool`, `DeclInfo`: none.
+Results: `M (Value × Option Value)`: `ValClean v ∧ OptTyClean T?` (+ the deferred record for `eval`); `M Value`: `ValClean`,
+EXCEPT functions returning a type (`evalType`, `placeType`, `callType`, `ctorRefinement`, `valType`, …: `TyClean`); `M Nat`
+returning an unknown: `σ < size`; `M (Value → Value → M Unit)`: `KeepsClean k → KeepsClean kc`; `M Term`: `TermClean`. The 28
+fields of `MachineClean` fix these choices for the functions they name; the generator must reproduce them EXACTLY.
+
+**The side-goal tactic to write first** (`clean_go`, from `keeps_go`): walk by head constant as `keeps_go`; at a call of a
+function with a precondition, close the side goal by, in order: a hypothesis (the postconditions `cleanIn_bind`
+introduces, the precondition binders), monotonicity along the `OnAnchorC` chain (`ValClean.mono`, `TyClean.mono`,
+`TermClean.mono`; keep the chain's `≤` as one `omega`-able hypothesis), a read of the clean state (lemmas: `content`,
+`lookup`, a binding's stored type, the goal, a global, a record give clean values), a constructor of clean parts
+(`ValClean` of `.succ`, `.abs σ` with `σ < size`, `.ind` WITH the checker's `noBorrowParam`/`typeHasRef` guard in context
+for the `&`-sensitive positions), a closed value (`tyClean_of_closed (by decide) (by decide)`). Build it against ten
+fields by hand first (`freshAbsR`, `refine`, `natScrutinee`, `accessPath`, `pushTemp`, `popTemp`, `dropTopBind`,
+`exitWorld`, `getFlags`, `setFlags`) and measure how many side goals it leaves before generating.
+
+**Leaves in order of doubt** (attack the first three before generating anything):
+1. `evalType` and every read into a type position: the access alone returns a loan held in a sealed program
+   (`CleanAttack.erasedReadLoan`); find the step that removes it (the private copy's end of the live borrow filling the
+   hole?) and state the read's postcondition so; if the type's evaluation can keep a dead loan of a sealed program, the
+   field is FALSE (smallest program to the orchestrator).
+2. Substitutions into types: `substEnv … true` at every caller, and the codomain at the arguments (`callType`,
+   `instParams`): the replacement not a borrow type rests on the surface (no `&T` argument) and `noBorrowParam`.
+3. `conv`/`convFnRun`: the generic arguments typed from evaluated domain terms, kept after `restoreNames`.
+4. The restores and worlds (`restoreKeep`, `restoreNames`, `exitWorld`): monotone, anchored; mechanical.
+5. Constructors under the `&` guards (`typeHasRef` at 4 sites, `noBorrowParam`).
+
+**Budget per life** (the shape fact cost about 300k for one side condition at ~10 sites; this has ~450): life 1 (stop at
+550k): `Core`/`Attr`/`Tactic` (`clean_go`), the doubt list 1 to 3 settled on paper and by guards, the Env and Decide leaves;
+life 2 (stop at 550k): the Machine leaves, the generated `IH`/`Zero`/`Step*` with the side goals; life 3: the remaining
+steps, `All`, the projection to `MachineClean`, then `hlinks_R1` assumes nothing. Write the handoff at 500k in each life;
+never start a generated induction after 450k (lead53 overran to 750k inside one).
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed

@@ -1,5 +1,25 @@
-# Lead handoff (fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
+# Lead handoff (fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
 
+
+## FIFTY-FOURTH LEAD (lead54, 2026-11-29; `spine-lead54`, branched from `origin/spine-lead53` 0f11b4da)
+
+**Done (docs/31 D309 to D311; reports/lead54.md).** (C) finished (98b386f3): `KeepsClean` a separate condition of `TailAt`;
+`WorldRefineG` no longer refuted (`TabInvAttack.leftover_not_typesClean`). The cheap test (b53d467b, `CleanAttack.lean`):
+every value at ~60,000 recorded states of 47 blocks is clean. The comparison (D310): (K′) on "clean", RULED. **Stage 1
+(173745ac): ONE named fact `MachineClean`** (`CleanDefs.lean`, `MachineClean.lean`); `keepsCleanFix`, `letTailContClean`,
+the join's continuation and the split's clean base (`WorldsReach`, `worldBase_of_reach`) are theorems from it.
+`hlinks_R1` assumes EXACTLY `MachineClean`; `hlinks_I`/`hlinks_S` it + the three leaf facts; constants nothing.
+
+**Next, in order.** (1) `EvalAt` asks `StClean st`, `t.valsOk RefOk`, a clean hint (as `TailAt` now does): 45 proofs (an
+`intro` each), ~40 IH applications (each `StClean` from a `MachineClean` field of the sub-run before it, or `of_kern`; add
+the fields: `dropValue`, `pushBind`, the call's pieces); then `LetPushG` (read FALSE, D310 finding 1), `LetLazyPushG` and the
+call's result-type facts take the type's cleanliness from `MachineClean.eval`. (2) `MachineClean`'s proof: the plan is
+`Machine/HANDOFF.md`'s lead54 section (generator, table, `clean_go`, doubt list, budget per life).
+
+**Traps.** `obtain ⟨rfl, rfl⟩ := runs_pure_inv h` eliminates the start state's NAME (use `_` after). `Value`'s `==` is
+`Value.beq`: simp with `[BEq.beq, Value.beq]` to decide `.zero == .abs σ`. `substV` normalises: `Eq(&Nat, 0, 0)` becomes
+`⊤` (use undecided sides in a guard). Adding a conjunct to `FixCheckAt`/`FixNCheckAt` shifts `TopAssembly`'s, `fix_member`'s,
+`fixN_member`'s projections. The whole-registry run of the cheap test does not finish in 50 minutes.
 
 ## FIFTY-THIRD LEAD (lead53, 2026-11-29; `spine-lead53`, branched from `origin/spine` 6d6ff0b0; WIP branch `spine-lead53-cwip`)
 
