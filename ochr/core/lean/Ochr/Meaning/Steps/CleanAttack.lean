@@ -131,6 +131,31 @@ def refsNotRef (st : MState) : Bool :=
 #guard ["CaseSplits", "ArmEta", "Splitting", "SplitJoin", "SplitJoinInd", "ClosingOff"].all fun nm =>
   (recorded (block nm)).all refsNotRef
 
+/-! 2. **The conversion's compared values are clean types** (`conv`; lead55, docs/31 D314): without it the field is
+FALSE. From a clean recorded state of `CleanProbe` (which declares `Sl (R : Type)`), comparing `Π(y : Sl(&Nat)). Nat` (a
+borrow type as an inductive's parameter: a misplaced `&`, inside the Π-type's code) with `Π(y : Nat). Nat` goes to
+`convPi`, which types a fresh generic argument at the evaluated domain `Sl(&Nat)`, and `restoreNames` keeps the types of
+the unknowns made inside: the comparison answers "not convertible" and leaves an unknown whose type is unclean. With the
+domain `Sl(Nat)` the same comparison leaves the state clean (the control). `convFnRun` (two closures) types its generic
+arguments the same way, from the same domain terms. -/
+
+/-- The two compared Π-types: the first's domain holds a misplaced `&` (`badDom`) or not. -/
+def convP (bad : Bool) : Value :=
+  .tPi [] (.pi [⟨"y"⟩] [.val (.tInd "Sl" [if bad then .tRef .tNat else .tNat])] .nat) []
+def convQ : Value := .tPi [] (.pi [⟨"y"⟩] [.nat] .nat) []
+
+/-- A clean recorded state of `CleanProbe` that knows `Sl`. -/
+def convSt : MState :=
+  ((recorded CleanProbe).filter fun st => st.inds.any (·.name == "Sl") && (fails st).isEmpty).getLast!
+
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt) in
+#guard (fails convSt).isEmpty && !tyC 0 (convP true) && tyC 0 (convP false) && tyC 0 convQ &&
+  isOk (Ochr.conv 1000 (convP true) convQ) convSt 100000 &&
+  (fails (outSt (Ochr.conv 1000 (convP true) convQ) convSt 100000)).contains "absTy" &&
+  isOk (Ochr.conv 1000 (convP false) convQ) convSt 100000 &&
+  (fails (outSt (Ochr.conv 1000 (convP false) convQ) convSt 100000)).isEmpty &&
+  (outSt (Ochr.conv 1000 (convP false) convQ) convSt 100000).absTy.size == convSt.absTy.size + 1
+
 /-! 3. **What a read in a type position returns holds no loan** (`evalType`), NOT the access alone: an erased read of a
 place whose value is a sealed program holding a live loan (a stuck borrow-returning call's hole, `*r := loan_l`)
 returns that loan, at recorded states of `Drops`, `HoleSites`, `StaticEnds` (the guard below); the type's evaluation
