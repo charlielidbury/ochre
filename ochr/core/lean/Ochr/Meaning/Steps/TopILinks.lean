@@ -70,4 +70,99 @@ theorem fixFlag_I (P : ProgState) (st : MState) : FixFlagAt dm (chainDecisions F
 
 end
 
+/-! ## The leaf -/
+
+section
+variable {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl}
+open Ochr.Meaning.Steps.Form.Top.Leaf (LeafReturnG LeafConvG LeafPopG foldl_fixStep_cells)
+
+/-- **`FixNLeafAt` from `TailAt`'s conclusion and the three named leaf facts, at every function without `by` with no
+borrow parameter and a data codomain whose body the table reads as data** (PROVED from `LeafReturnG`, `LeafConvG`,
+`LeafPopG`; `Leaf.fixLeafG_of` at `startU` and `fixBodyU`, the check's context `ctxN`). The leaf's result is the
+body's run's (`heq`), good by the fundamental lemma (`hfund`); [Return] excludes `⊥`; its type is the leaf type's
+meaning, the leaf goal's (N3), the start goal's (the clause), the codomain at `a` (the start's hint); the pop's ends
+(`LeafPopG`); no cell, so no final. -/
+theorem fixNLeaf_of (hRet : LeafReturnG) (hConv : LeafConvG) (hPop : LeafPopG)
+    (P : ProgState) (d : Def) (w : FixWit) (hst : w.start = none)
+    (hside : ∀ ρ φ, fnErasedD (fbG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod).2.2 = false ∧
+      (∀ p ∈ psG (P.ctx dm D Γ w.st₁) ρ φ d.doms, p.isRef = false) ∧
+      (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod).isRef = false ∧
+      ∀ a, (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod).cod a ≠ TyM.err)
+    (hfl : ∀ (Δa : Nat → TyS) ρ φ a, ((ctxN dm D Γ P w Δa).D.flags
+      (scopeOf (startU (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod a)) d.body).2 = false) :
+    FixNLeafAt dm D Γ P d w := by
+  intro ρ ρa Δa φ π a _ _ _ hhint hT heq hfund
+  obtain ⟨her, hnoref, hdata, hcod⟩ := hside ρ φ
+  obtain ⟨stl, v, T, ⟨bk, stk, hk⟩, ⟨ρ', Δ', π', r, s', -, hx, hmv, hstr, -, hpl, hrl, hgoal⟩, -⟩ :=
+    hT.1 (hfl Δa ρ φ a)
+  rw [heq] at hx
+  obtain ⟨hgood, hsg⟩ := hfund r s' hx
+  have hty : r.2.m = (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod).cod a := by
+    rw [← hstr T rfl, hConv _ _ _ v T stl stk bk hk _ ρ' hpl, hgoal, hhint]
+    rfl
+  have hmem : r.1 ∈ₛ[dm.read] (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod).cod a := by
+    rcases hgood with h | h | ⟨he, -⟩
+    · rw [← hty]; exact h
+    · exact absurd (hmv.trans h) (hRet _ _ _ v T stl stk bk hk _ ρ' _ r.2 hpl)
+    · exact absurd (hty ▸ he) (hcod a)
+  have hcells : ∀ s₀ : SState, ((a.zip (psG (P.ctx dm D Γ w.st₁) ρ φ d.doms)).foldl
+      (fixStep (fbG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod)) (s₀, [], [])).2.2 = [] := fun s₀ =>
+    foldl_fixStep_cells (fbG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod)
+      (a.zip (psG (P.ctx dm D Γ w.st₁) ρ φ d.doms)) s₀ [] [] (fun p hp => hnoref p.2 (List.of_mem_zip hp).2)
+  unfold fixBodyU fixBodyWith
+  dsimp only
+  generalize hF : List.foldl (fixStep (fbG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod)) _
+    (a.zip (psG (P.ctx dm D Γ w.st₁) ρ φ d.doms)) = F
+  have hs₂ : startU (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod a = F.1 := by rw [← hF]; rfl
+  have hc₂ : F.2.2 = [] := by rw [← hF]; exact hcells _
+  obtain ⟨s₂, acc, cells⟩ := F
+  simp only at hs₂ hc₂
+  subst hc₂
+  rw [her, SM.bodyRun_false]
+  rw [← hs₂, hx]
+  simp only [hdata, Bool.false_eq_true, if_false]
+  have hends := (hPop w.n d.name v T stl stk bk (hst ▸ hk) { ctxN dm D Γ P w Δa with Δ := Δ' } (P.ctx dm D Γ w.st₁) ρ'
+    φ π' s' rfl rfl hpl hrl hsg)
+  have hkeep : (if (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod).isRef = true then r.2.label else none) = none := by
+    rw [hdata]; rfl
+  rw [hkeep, if_pos hends]
+  refine ⟨_, rfl, ⟨hmem, fun i p hi hr => ?_⟩, fun h => ?_, ?_⟩
+  · rw [hnoref p (List.mem_of_getElem? hi)] at hr; cases hr
+  · rw [hdata] at h; cases h
+  · simp only [List.map_nil, List.length_nil]
+    rw [eq_comm, List.length_eq_zero_iff, List.filter_eq_nil_iff]
+    intro p hp; simp [hnoref p hp]
+
+end
+
+section
+variable {dm : DataModel} {Γ : List IndDecl}
+open Ochr.Meaning.Steps.Form.Top.Leaf (LeafReturnG LeafConvG LeafPopG)
+
+/-- **`FixNLeafAt` at `Idn`** (PROVED from the three named leaf facts, `LeafReturnG`, `LeafConvG`, `LeafPopG`, each
+general and about the checker's `fixCont` and N3, none about `Idn`): `fixNLeaf_of` with its side conditions computed
+(no borrow parameter, the codomain `Nat` data and not `err`, not erased; the body read as data at both frames the
+closure can run it in). -/
+theorem fixNLeaf_I (hRet : LeafReturnG) (hConv : LeafConvG) (hPop : LeafPopG) (P : ProgState) (w : FixWit)
+    (hst : w.start = none) : FixNLeafAt dm (chainDecisions F) Γ P defId w := by
+  have hd : DecI (P.ctx dm (chainDecisions F) Γ w.st₁).D := decI_chain w.st₁
+  refine fixNLeaf_of hRet hConv hPop P defId w hst (fun ρ φ => ?_) (fun Δa ρ φ a => ?_)
+  · show fnErasedD (fbG (P.ctx dm (chainDecisions F) Γ w.st₁) ρ φ [.nat] .nat).2.2 = false ∧
+      (∀ p ∈ psG (P.ctx dm (chainDecisions F) Γ w.st₁) ρ φ [.nat], p.isRef = false) ∧
+      (outG (P.ctx dm (chainDecisions F) Γ w.st₁) ρ φ [.nat] .nat).isRef = false ∧
+      ∀ a, (outG (P.ctx dm (chainDecisions F) Γ w.st₁) ρ φ [.nat] .nat).cod a ≠ TyM.err
+    rw [fbG_I _ ρ φ hd, psG_I _ ρ φ hd, outG_I]
+    exact ⟨rfl, fun p hp => by simp [psI] at hp; subst hp; rfl, rfl, fun a h => by
+      have := congrArg TyM.level h; simp [outI, TyM.level, TyM.nat, TyM.err, Code0.level] at this⟩
+  · show ((chainDecisions F w.st₁).flags
+      (scopeOf (startU (P.ctx dm (chainDecisions F) Γ w.st₁) ρ φ [.nat] .nat a)) bodyId).2 = false
+    unfold startU
+    rw [psG_I _ ρ φ hd, fbG_I _ ρ φ hd]
+    have hd' : DecI (chainDecisions F w.st₁) := hd
+    rcases scopeOf_startI a with h | h <;> rw [h]
+    · rw [hd'.2.2.2.2.1]
+    · rw [hd'.2.2.2.2.2.2.2.1]
+
+end
+
 end Ochr.Meaning.Steps.Form.Top.IT
