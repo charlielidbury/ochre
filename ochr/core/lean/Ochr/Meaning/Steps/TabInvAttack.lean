@@ -142,4 +142,71 @@ def subAfterSort (x : Value) : M Unit := do
 #guard a1.any fun st => isOk (subAfterSort (.abs 0)) st 100000 && tabInv'B (outSt (subAfterSort (.abs 0)) st 100000)
 #guard a1.any fun st => isOk (subAfterSort (.sort 0)) st 100000 && !tabInv'B (outSt (subAfterSort (.sort 0)) st 100000)
 
+/-! ## What `Refd` counts, and what the checker writes back into Ω (the ruling's condition (1))
+
+`refdSet`: `MState.Refd` computed (the unknowns of Ω's values, of the stored and deferred types, of the goal, of the
+generalisation and η records, closed under the types of the unknowns so counted). The checker writes back into Ω the
+value `expandRefs refs (.abs σ)` of a generalised program (`recordedNeutral`, `canonNeutral`), so an unknown named only by
+a [Split] refinement (`refs`) comes back: below, `σ₁` is named only by the refinement `σ₀ := S σ₁` (`σ₀` by the record
+`⌈0⌉ := σ₀`, `a ↦ ⌈0⌉`), and after `evalMatch`'s two steps on the sealed scrutinee (`recordedNeutral`, then `substEnv`)
+`a ↦ S σ₁`: `σ₁` is referenced, with the type it had while nothing `Refd` counts named it (here the loan `loan_3`). -/
+
+/-- The unknowns of a value below `n`. -/
+def absOf (v : Value) (n : Nat) : List Nat := (List.range n).filter fun σ => v.hasAbs σ
+
+/-- `MState.Refd`, computed. -/
+def refdSet (st : MState) : List Nat :=
+  let n := st.absTy.size
+  let tys := st.env.toList.flatMap fun fr => fr.binds.toList.flatMap fun b =>
+    b.ty.toList ++ (match b.lazyTy with | some (P, ws, _) => P :: ws | none => [])
+  let base := ((Env.values st.env ++ tys ++ st.goal.toList).flatMap fun v => absOf v n) ++
+    st.neutrals.flatMap (fun (m, σ) => σ :: absOf m n) ++ st.etaRefs.flatMap (fun (σ, v) => σ :: absOf v n)
+  (List.range (n + 1)).foldl (fun acc _ =>
+    (acc ++ acc.flatMap fun σ => match st.absTy[σ]? with | some T => absOf T n | none => []).eraseDups) base.eraseDups
+
+/-- `a ↦ ⌈0⌉`; `σ₀ : Nat`, `σ₁` typed `loan_3`; `⌈0⌉ := σ₀`; `σ₀ := S σ₁`. -/
+def refsBack : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"a"⟩, ty := some .tNat, val := .sealed .zero }] }],
+    absTy := #[.tNat, .loan 3], absDecl := #[.other, .other], nextAbs := 2,
+    neutrals := [(.sealed .zero, 0)], refs := [(0, .succ (.abs 1))] }
+
+/-- `evalMatch`'s steps at a sealed scrutinee already generalised in this world. -/
+def writeBack : M Unit := do
+  let some r ← Ochr.recordedNeutral (.sealed .zero) | err "no record"
+  Ochr.substEnv 100 (.sealed .zero) r true
+
+#guard refdSet refsBack == [0]
+#guard isOk writeBack refsBack 100000 &&
+  (outSt writeBack refsBack 100000).env[0]!.binds[0]!.val == .succ (.abs 1) &&
+  (refdSet (outSt writeBack refsBack 100000)).contains 1
+
+-- reachable: at recorded states of `ClosingOff`, unknowns named by a refinement and by nothing `Refd` counts
+#guard (recorded (block "ClosingOff")).any fun st =>
+  st.refs.any fun (σ, v) => (σ :: absOf v st.absTy.size).any fun τ => !(refdSet st).contains τ
+
+/-! ## A world's result names the world's own unknowns, and the checker stores it
+
+A match on a proof outside tail position runs each arm in a world (`enterWorld`/`inWorld`) and returns the arms' type,
+read inside the world: at `Ex := Wit(w : Nat, h : Eq(Nat, w, 0))`, `match e { Wit(w, h) => h }` has the type
+`Eq(Nat, σ0, 0)` with `σ0` the arm's generic `w`, made in the world and a leftover once it is left; the `let` then stores it
+as `q`'s type. So an exited world's unknown IS named again: by the value `inWorld` returns (the same at `closeBlock`, whose
+worlds return each arm's value, type and end state). -/
+
+end Ochr.Meaning.Steps.TabInvAtk
+
+open Ochr.Test in
+#guard_msgs (drop warning) in
+ochr TabEsc {
+  inductive Ex : Prop := Wit(w : Nat, h : Eq(Nat, w, 0))
+  def Q (e : Ex) : Nat := (let q = match e { Wit(w, h) => h, }; let z = 0; z)
+}
+
+namespace Ochr.Meaning.Steps.TabInvAtk
+
+#guard (Ochr.Test.runWith (some Prelude) "TabEsc" TabEsc {} (located := false)).allAsExpected
+-- inside the arm `w ↦ σ0`; after the match (the world left) `q : Eq(Nat, σ0, 0)`
+#guard (recorded TabEsc).any fun st =>
+  st.env.toList.any fun fr => fr.binds.toList.any fun b =>
+    b.hint.name == "q" && b.ty == some (.tEq .tNat (.abs 0) .zero)
+
 end Ochr.Meaning.Steps.TabInvAtk
