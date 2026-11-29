@@ -391,6 +391,9 @@ import Ochr.Meaning.Steps.TopLeaf
 import Ochr.Meaning.Steps.LeafAttack
 import Ochr.Meaning.Steps.TopLeafConv
 import Ochr.Meaning.Steps.TopLeafE
+import Ochr.Meaning.Steps.TopL
+import Ochr.Meaning.Steps.TopLGoal
+import Ochr.Meaning.Steps.TopLCheck
 import Ochr.Meaning.Steps.TopRRet
 import Ochr.Meaning.Steps.TopLeafPop
 import Ochr.Meaning.Steps.TopIHlinks
