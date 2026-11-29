@@ -87,9 +87,12 @@ earlier world restores of it (`exitWorld ⟨stA⟩` from the state that world's 
 grew from the snapshot and keeps the tables' invariant. As first stated `cur` was any state, and from one whose counter
 is below the snapshot's the next world's fresh field reuses a name in use (`MatchRd.exitBase`), so `WorldRefineG` was
 false. `TailMatchNatInv` supplies both: the world's run only grows the tables (`GrowsM`), and keeps their invariant, the
-continuation's run at its leaf included (`KeepsTab`, now asked of every continuation by `TailAt`). -/
+continuation's run at its leaf included (`KeepsTab`, now asked of every continuation by `TailAt`). RESTATED (lead53,
+docs/31 D309): `cur`'s every unknown's type is clean (`TypesClean`; the continuation's part is `KeepsClean`): with
+`TablesGrow` and `TabInv` alone it admitted a `cur` whose new unknown's type is a loan, which `exitWorld` keeps and the
+later world's `Pre` (WF11) refuses, so `WorldRefineG` was FALSE as stated (`TabInvAttack.leftover`, kept as a guard). -/
 def WorldBase (stA stB : MState) : Prop :=
-  stB = stA ∨ ∃ cur bx, TablesGrow stA cur ∧ TabInv cur ∧ Runs (Ochr.exitWorld ⟨stA⟩) cur bx () stB
+  stB = stA ∨ ∃ cur bx, TablesGrow stA cur ∧ TabInv cur ∧ TypesClean cur ∧ Runs (Ochr.exitWorld ⟨stA⟩) cur bx () stB
 
 /-- The refinement of world `c` of a split on the number `σ` (`checkTailAt`'s `.matchNat` at `.abs σ`): `σ := Z`, or
 `σ := S(σ')` with `σ'` fresh. -/
@@ -120,6 +123,7 @@ above is unchanged. A scrutinee with a positional projection is now named by the
 def TailMatchNatInv : Prop :=
   ∀ (n : Nat) (p : Place) (z u : Term) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat) (D : Decisions),
     p.Direct → TabInv st → (∀ v T, GrowsM (k v T)) → (∀ v T, KeepsTab (k v T)) →
+    (∃ D' Γ', Inv D' Γ' st.norm) → KeepsClean k →
     DecTab D st' → Runs (Ochr.checkTail n (.matchNat p z u) k) st bh () st' →
     ∃ (m : Nat) (st₀ stA : MState) (bA : Nat), m + 2 ≤ n ∧ Kern st st₀ ∧ ModeEq st st₀ ∧
       st₀.tailNext = st.tailNext ∧ st₀.tailDecl = st.tailDecl ∧
@@ -142,13 +146,15 @@ def TailMatchNatInv : Prop :=
 about the checker alone, NEW): the static join is computed on the side (`staticJoin` under `withLive`), so the kernel,
 the mode and the tail flags are kept; the continuation drops (`movedPlace`, `dropAtJoin`: machine code) and then calls
 the given one. It keeps the tables' invariant where the given one does (lead42, docs/31 D250: the drops are machine
-code; `movedPlace`'s generalisation and η refinement name their unknowns by `freshAbsR`). -/
+code; `movedPlace`'s generalisation and η refinement name their unknowns by `freshAbsR`; PROVED: `Top.joinCont_keepsTab`,
+docs/31 D308), and every unknown's type clean where the given one does (`KeepsClean`, docs/31 D309: NEW, read true: the
+drops name their unknowns at the types of places, which `Inv` keeps clean). -/
 def JoinContInv : Prop :=
   ∀ (m : Nat) (t : Term) (k kc : Value → Value → M Unit) (stW stJ : MState) (bj : Nat),
     Runs (Ochr.joinCont m t k) stW bj kc stJ →
     Kern stW stJ ∧ ModeEq stW stJ ∧ stJ.tailNext = stW.tailNext ∧ stJ.tailDecl = stW.tailDecl ∧
       stJ.typing = stW.typing ∧ ((∀ v T, GrowsM (k v T)) → ∀ v T, GrowsM (kc v T)) ∧
-      ((∀ v T, KeepsTab (k v T)) → ∀ v T, KeepsTab (kc v T))
+      ((∀ v T, KeepsTab (k v T)) → ∀ v T, KeepsTab (kc v T)) ∧ (KeepsClean k → KeepsClean kc)
 
 /-- **The table reads a match as a proof exactly when it erases it, and its arms as proofs only if it** (a fact about the
 table, NEW; read true of the checker's: `preFlags` erases a non-call exactly when it is a proof, and `declOf`'s join of
@@ -288,7 +294,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
     (hfl : K.D.flags (scopeOf s) (.matchNat p z u) = (false, false))
     (harmfl : (K.D.flags (scopeOf sA) (if c = 0 then z else u)).2 = false)
     (hTok : TagOk K φ p s) (htag : tagOf K φ p natTag s = some (tg, sA)) (hcn : tg.asNat = some c)
-    (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T))
+    (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsClean k)
     (hSA : Strict.SGood K.dm K.Γ φ sA)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hnh : (Term.matchNat p z u).hasHolePrim = false)
@@ -298,7 +304,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
     (hjc : Runs (Ochr.joinCont m (.matchNat p z u) k) stW bj kc stJ)
     (hD₁ : DecTab K.D st₁) (harm : Runs (Ochr.checkTail m (if c = 0 then z else u) kc) stJ b₁ () st₁) :
     TailOutK K ρ φ π st s (runT K ρ φ true (hintM K ρ st.goal) (.matchNat p z u)) k := by
-  obtain ⟨hkJ, hmJ, htnJ, htdJ, -, hgrow, hktab⟩ := hJI m _ k kc stW stJ bj hjc
+  obtain ⟨hkJ, hmJ, htnJ, htdJ, -, hgrow, hktab, hclean⟩ := hJI m _ k kc stW stJ bj hjc
   have hneW : 0 < stW.env.size := by rw [hKW.size]; exact hne
   -- the arm's entry conditions at the world's continuation state
   have hva : (if c = 0 then z else u).valsOk (Strict.ValsP K ρ φ) := by
@@ -317,7 +323,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
     exact ⟨a.symm, d.symm⟩
   have hO := (ih m hmn ΔW ρW).2 (if c = 0 then z else u) stJ kc sA πW b₁ st₁
     (hm.of_modeEq (hKW.mode.trans hmJ)) (htnJ.trans htnW) (by rw [← ColumnC.size_of_erase hkJ.env]; exact hneW)
-    (htdJ.trans htdW) (hgrow hk) (hktab hkt) (hpW.of_kern hkJ)
+    (htdJ.trans htdW) (hgrow hk) (hktab hkt) (hclean hkc) (hpW.of_kern hkJ)
     (hrt.move (by rw [← hkJ.recStack]; exact hKW.stack) (by rw [← hkJ.absTy]; exact heW.abs)
       fun σ hσ => (heW.agree σ hσ).1) (hrW.of_kern hkJ) hSA (hVC K ΔW ρ ρW φ _ hagree hva)
     (absBelow_mono haba (by rw [← hkJ.absTy]; exact heW.abs)) hnha hD₁ harm
@@ -354,7 +360,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
     (hc : Strict.FundCtx K) {n : Nat} (ih : IH K φ n) (ρ : Assignment) (p : Place) (z u : Term)
     (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState)
     (hm : ModeR st) (htn : st.tailNext = false) (hne : 0 < st.env.size) (htd : st.tailDecl = none)
-    (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
+    (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsClean k) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
     (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hnh : (Term.matchNat p z u).hasHolePrim = false) (hD : DecTab K.D st')
@@ -366,7 +372,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
     rw [hfl2] at h1
     exact Prod.ext h1 hfl2
   obtain ⟨m, st₀, stA, bA, hmn, hk₀, hme₀, htn₀, htd₀, hacc, hDA, hcases⟩ :=
-    hInv n p z u k st st' bh K.D hdir (TabInv.of_pre hp) hk hkt hD hrun
+    hInv n p z u k st st' bh K.D hdir (TabInv.of_pre hp) hk hkt ⟨K.D, K.Γ, hp.inv⟩ hkc hD hrun
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hZ, hSu, hAb⟩ :=
     hTag K ρ φ π st₀ stA s p m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA hacc
@@ -392,14 +398,14 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
       rcases hcon with ⟨h0, rfl⟩ | ⟨⟨w, h1⟩, rfl⟩
       · exact hZ h0
       · exact hSu w h1
-    exact matchArm_leaf hJI hJ hVC hc ih (by omega) hfl (harmfl c) hTok htag hcn hm hne hk hkt hSA hv hab hnh heA hKA
+    exact matchArm_leaf hJI hJ hVC hc ih (by omega) hfl (harmfl c) hTok htag hcn hm hne hk hkt hkc hSA hv hab hnh heA hKA
       (htnA.trans htn) (htdA.trans htd) hgA hrt hpA hrA hjc hD₁ harm
   · -- an unknown: the world of the constructor the assignment gives it
     obtain ⟨c, hcn, hc2⟩ := hAb σ hσ
     obtain ⟨stB, stW, stJ, st₁, kc, bw, bj, b₁, hbase, href, hDW, hjc, harm, hD₁⟩ := hworlds c hc2
     obtain ⟨ρW, ΔW, heW, hKW, htnW, htdW, hgW, hpW, hrW⟩ :=
       hW { K with Δ := ΔA } ρA φ πA stA stB stW s sA p σ c m bw tg (ih.lower (by omega) ΔA) hneA hpA hrA hSA htag hσ hcn hbase hDW href
-    exact matchArm_leaf hJI hJ hVC hc ih (by omega) hfl (harmfl c) hTok htag hcn hm hne hk hkt hSA hv hab hnh
+    exact matchArm_leaf hJI hJ hVC hc ih (by omega) hfl (harmfl c) hTok htag hcn hm hne hk hkt hkc hSA hv hab hnh
       (heA.trans heW) (hKA.trans hKW) ((htnW.trans htnA).trans htn) ((htdW.trans htdA).trans htd) (hgW.trans hgA)
       hrt hpW hrW hjc hD₁ harm
   · -- a sealed scrutinee: generalised, then the match checked again at less fuel
@@ -411,7 +417,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
       exact ⟨a.symm, d.symm⟩
     have hO := (ih m (by omega) ΔG ρG).2 (.matchNat p z u) stG k sA πA b₁ st₁
       (hm.of_modeEq (hKA.trans hKG).mode) ((htnG.trans htnA).trans htn) (by rw [(hKA.trans hKG).size]; exact hne)
-      ((htdG.trans htdA).trans htd) hk hkt hpG
+      ((htdG.trans htdA).trans htd) hk hkt hkc hpG
       (hrt.move (hKA.trans hKG).stack habG fun σ hσ => ((heA.trans heG).agree σ hσ).1)
       hrG hSA (hVC K ΔG ρ ρG φ _ hagree hv) (absBelow_mono hab habG) hnh hD₁ hre
     obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁⟩, hK₁⟩ :=
@@ -506,7 +512,7 @@ theorem matchArm_leafE (hJI : JoinContInv) (hPJ : ProofJoinG K.D) (hPA : ProofAr
     (hfl2 : (K.D.flags (scopeOf s) (.matchNat p z u)).2 = true) (hr : Rel K ρ φ π st s)
     (hTok : TagOk K φ p s) (htag : tagOf K φ p natTag s = some (tg, sA)) (hcn : tg.asNat = some c)
     (hsc : scopeOf sA = scopeOf s)
-    (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T))
+    (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsClean k)
     (hSA : Strict.SGood K.dm K.Γ φ sA)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hnh : (Term.matchNat p z u).hasHolePrim = false)
@@ -517,9 +523,9 @@ theorem matchArm_leafE (hJI : JoinContInv) (hPJ : ProofJoinG K.D) (hPA : ProofAr
     (hD₁ : DecTab K.D st₁) (harm : Runs (Ochr.checkTail m (if c = 0 then z else u) kc) stJ b₁ () st₁) :
     TailOutE K ρ φ π st s (runT K ρ φ true (hintM K ρ st.goal) (.matchNat p z u)) k := by
   obtain ⟨hkJ, hmJ, htnJ, htdJ, -, -, -⟩ := hJI m _ k kc stW stJ bj hjc
-  have hkc : kc = k := hPJ.2 m p z u k kc stW stJ bj (DecTab.of_kern hkJ hDW)
+  have hkk : kc = k := hPJ.2 m p z u k kc stW stJ bj (DecTab.of_kern hkJ hDW)
     (by rw [hKW.top, ← scopeOf_rel hr]; exact hfl2) hjc
-  subst hkc
+  subst hkk
   have hneW : 0 < stW.env.size := by rw [hKW.size]; exact hne
   have hva : (if c = 0 then z else u).valsOk (Strict.ValsP K ρ φ) := by
     split
@@ -537,7 +543,7 @@ theorem matchArm_leafE (hJI : JoinContInv) (hPJ : ProofJoinG K.D) (hPA : ProofAr
     exact ⟨a.symm, d.symm⟩
   have hO := (ih m hmn ΔW ρW).2 (if c = 0 then z else u) stJ kc sA πW b₁ st₁
     (hm.of_modeEq (hKW.mode.trans hmJ)) (htnJ.trans htnW) (by rw [← ColumnC.size_of_erase hkJ.env]; exact hneW)
-    (htdJ.trans htdW) hk hkt (hpW.of_kern hkJ)
+    (htdJ.trans htdW) hk hkt hkc (hpW.of_kern hkJ)
     (hrt.move (by rw [← hkJ.recStack]; exact hKW.stack) (by rw [← hkJ.absTy]; exact heW.abs)
       fun σ hσ => (heW.agree σ hσ).1) (hrW.of_kern hkJ) hSA (hVC K ΔW ρ ρW φ _ hagree hva)
     (absBelow_mono haba (by rw [← hkJ.absTy]; exact heW.abs)) hnha hD₁ harm
@@ -566,7 +572,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
     {n : Nat} (ih : IH K φ n) (ρ : Assignment) (p : Place) (z u : Term)
     (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState)
     (hm : ModeR st) (htn : st.tailNext = false) (hne : 0 < st.env.size) (htd : st.tailDecl = none)
-    (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
+    (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsClean k) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
     (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hnh : (Term.matchNat p z u).hasHolePrim = false) (hD : DecTab K.D st')
@@ -574,7 +580,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
     (hfl2 : (K.D.flags (scopeOf s) (.matchNat p z u)).2 = true) :
     TailOutE K ρ φ π st s (runT K ρ φ true (hintM K ρ st.goal) (.matchNat p z u)) k := by
   obtain ⟨m, st₀, stA, bA, hmn, hk₀, hme₀, htn₀, htd₀, hacc, hDA, hcases⟩ :=
-    hInv n p z u k st st' bh K.D hdir (TabInv.of_pre hp) hk hkt hD hrun
+    hInv n p z u k st st' bh K.D hdir (TabInv.of_pre hp) hk hkt ⟨K.D, K.Γ, hp.inv⟩ hkc hD hrun
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hZ, hSu, hAb⟩ :=
     hTag K ρ φ π st₀ stA s p m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA hacc
@@ -593,13 +599,13 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
       rcases hcon with ⟨h0, rfl⟩ | ⟨⟨w, h1⟩, rfl⟩
       · exact hZ h0
       · exact hSu w h1
-    exact matchArm_leafE hJI hPJ hPA hVC ih (by omega) hfl2 hr hTok htag hcn hsc hm hne hk hkt hSA hv hab hnh heA hKA
+    exact matchArm_leafE hJI hPJ hPA hVC ih (by omega) hfl2 hr hTok htag hcn hsc hm hne hk hkt hkc hSA hv hab hnh heA hKA
       (htnA.trans htn) (htdA.trans htd) hgA hrt hpA hrA hDA hjc hD₁ harm
   · obtain ⟨c, hcn, hc2⟩ := hAb σ hσ
     obtain ⟨stB, stW, stJ, st₁, kc, bw, bj, b₁, hbase, href, hDW, hjc, harm, hD₁⟩ := hworlds c hc2
     obtain ⟨ρW, ΔW, heW, hKW, htnW, htdW, hgW, hpW, hrW⟩ :=
       hW { K with Δ := ΔA } ρA φ πA stA stB stW s sA p σ c m bw tg (ih.lower (by omega) ΔA) hneA hpA hrA hSA htag hσ hcn hbase hDW href
-    exact matchArm_leafE hJI hPJ hPA hVC ih (by omega) hfl2 hr hTok htag hcn hsc hm hne hk hkt hSA hv hab hnh
+    exact matchArm_leafE hJI hPJ hPA hVC ih (by omega) hfl2 hr hTok htag hcn hsc hm hne hk hkt hkc hSA hv hab hnh
       (heA.trans heW) (hKA.trans hKW) ((htnW.trans htnA).trans htn) ((htdW.trans htdA).trans htd) (hgW.trans hgA)
       hrt hpW hrW hDW hjc hD₁ harm
   · obtain ⟨ρG, ΔG, heG, hKG, htnG, htdG, hgG, hpG, hrG⟩ :=
@@ -610,7 +616,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
       exact ⟨a.symm, d.symm⟩
     have hO := (ih m (by omega) ΔG ρG).2 (.matchNat p z u) stG k sA πA b₁ st₁
       (hm.of_modeEq (hKA.trans hKG).mode) ((htnG.trans htnA).trans htn) (by rw [(hKA.trans hKG).size]; exact hne)
-      ((htdG.trans htdA).trans htd) hk hkt hpG
+      ((htdG.trans htdA).trans htd) hk hkt hkc hpG
       (hrt.move (hKA.trans hKG).stack habG fun σ hσ => ((heA.trans heG).agree σ hσ).1)
       hrG hSA (hVC K ΔG ρ ρG φ _ hagree hv) (absBelow_mono hab habG) hnh hD₁ hre
     obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hp₁, hg₁⟩, hK₁⟩ := hO.2
@@ -650,16 +656,16 @@ theorem tStepMatchNat_of {K : RunCtx} {φ : Future} (hInv : TailMatchNatInv) (hJ
     (hPj : TailProjNatG K φ) (hc : Strict.FundCtx K) : TStepMatchNat K φ := by
   intro n ih Δ ρ p z u
   refine (Classical.em p.Direct).elim (fun hdir => ?_) (fun hdir => hPj n ih Δ ρ p z u hdir)
-  intro st k s π bh st' hm htn hne htd hk hkt hp hrt hr hS hv hab hnh hD hrun
+  intro st k s π bh st' hm htn hne htd hk hkt hkc hp hrt hr hS hv hab hnh hD hrun
   have ih' : IH { K with Δ := Δ } φ n := ih
   have hc' : Strict.FundCtx { K with Δ := Δ } := ⟨hc.globals, hc.sorts⟩
   refine ⟨fun h2 => tStepMatchNat_data (K := { K with Δ := Δ }) hInv hJI hMF hTag hW hJ hG hRe hVC hc' ih' ρ p z u st k s π bh st' hm htn hne htd
-    hk hkt hp hrt hr hS hv hab hnh hD hrun hdir h2, ?_⟩
+    hk hkt hkc hp hrt hr hS hv hab hnh hD hrun hdir h2, ?_⟩
   cases h2 : ({ K with Δ := Δ } : RunCtx).D.flags (scopeOf s) (.matchNat p z u) |>.2
   · exact (tStepMatchNat_data (K := { K with Δ := Δ }) hInv hJI hMF hTag hW hJ hG hRe hVC hc' ih' ρ p z u st k s π bh st' hm htn hne htd
-      hk hkt hp hrt hr hS hv hab hnh hD hrun hdir h2).toE
+      hk hkt hkc hp hrt hr hS hv hab hnh hD hrun hdir h2).toE
   · exact tStepMatchNat_proof (K := { K with Δ := Δ }) hInv hJI hPJ hTag hW hG hPA hRE hVC ih' ρ p z u st k s π bh st' hm htn hne htd
-      hk hkt hp hrt hr hS hv hab hnh hD hrun hdir h2
+      hk hkt hkc hp hrt hr hS hv hab hnh hD hrun hdir h2
 
 /-! ## A match on a known constructor, not at the end of a body (`StepMatchNat`'s known case): STATED, not proved
 
