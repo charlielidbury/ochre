@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.TopSGlob
+import Ochr.Meaning.Steps.TopKeeps
 
 /-!
 # The acceptance test at `Sn`: the growth of the context by `Sn`'s meaning (`GlobGrowG`) and `hlinks_S` (lead51; copied for `Sn` by lead52, docs/31 D304)
@@ -254,16 +255,19 @@ theorem fixG_I (dm : DataModel) (hr : ResolvesTo pq F items) :
 
 end
 
+/-- **`checkFix`'s continuation keeps the tables' invariant at `Sn`'s name**: PROVED (`Top.keepsTab_fixCont`, from the
+whole-machine fact `Machine.machineKeeps`, docs/31 D308). -/
+theorem keepsTabFixS : KeepsTabFixS := fun n v T => keepsTab_fixCont n "Sn" none v T
+
 /-- **The links of the top at `Sn`'s program, a function WITHOUT `by`** (`hlinks` exactly as `consistency_of_master`
-takes it): PROVED but for FOUR facts, none about `Sn`: `KeepsTabFixS` (whole-machine, the machine lane's, the same
-fact as `KeepsTabFixR`), and the three general leaf facts `LeafReturnG`, `LeafConvG`, `LeafPopG` (docs/31 D286 to
-D291). Its growth link needed `RetKindG` restated at `formG` (docs/31 D298). -/
-theorem hlinks_S (hkt : KeepsTabFixS) (hRet : LeafReturnG) (hConv : LeafConvG) (hPop : LeafPopG) :
+takes it): PROVED but for THREE facts, none about `Sn`, the general leaf facts `LeafReturnG`, `LeafConvG`, `LeafPopG` (docs/31 D286 to
+D291); `KeepsTabFixS` PROVED (docs/31 D308). Its growth link needed `RetKindG` restated at `formG` (docs/31 D298). -/
+theorem hlinks_S (hRet : LeafReturnG) (hConv : LeafConvG) (hPop : LeafPopG) :
     ∀ items, ResolvesTo pq F items →
     ∀ dm, (∀ d' ∈ indsOf {} F items, dm.covers d') →
       (∀ k, k ≤ items.length → DataFaithful dm (chainDecisions F) (indsOf {} F items)
         (progMeaning dm (chainDecisions F) (indsOf {} F items) (fun _ => .err) {} F (items.take k))) →
       TopLinks dm (chainDecisions F) (indsOf {} F items) F items :=
-  fun _ hr dm _ _ => ⟨constG_I dm hr, fixG_I dm hr, fixNG_I hkt hRet hConv hPop dm hr, globGrow_I dm hr⟩
+  fun _ hr dm _ _ => ⟨constG_I dm hr, fixG_I dm hr, fixNG_I keepsTabFixS hRet hConv hPop dm hr, globGrow_I dm hr⟩
 
 end Ochr.Meaning.Steps.Form.Top.ST

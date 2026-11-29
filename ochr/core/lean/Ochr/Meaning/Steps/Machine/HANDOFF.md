@@ -624,6 +624,23 @@ TRAPS: (1) the do-notation duplicates a `let`'s continuation into each branch of
 use `by_cases` on the equation when the variable must keep its name. (3) Lean's structure-instance fields must start at
 or right of the first field's column. (4) Do not rebuild `sweep` while a sweep runs from `.lake/build/bin/sweep`.
 
+### lead53 (2026-11-29): the tables' SHAPE kept by every block function (`Keeps/`, docs/31 D306 to D308)
+
+`machineKeeps : ∀ nf, MachineKeeps nf` (`Keeps/All.lean`, standard axioms): every function of the block keeps `TabOk`
+(= `Master.TabInv`: `absTy.size = nextAbs ∧ absDecl.size = nextAbs ∧ ReadingsSorted`) on every successful run, relative
+to an ANCHOR (`KeepsIn A x`: from a state with `OnAnchor A s := TablesGrow A s ∧ TabOk s` to one), at every anchor and
+argument; `substEnv … true`, `generalizeNeutral`, `generalizeFound` take "the value substituted is not a sort" (the
+callers discharge it in the generated steps). Built as `machineGrows`: `Keeps/Core.lean` (the combinators; `get`
+re-anchors; the restores need the saved state's shape and the growth from it, `tabOk_merge`), `Keeps/Attr.lean`,
+`Keeps/Tactic.lean` (`keeps_go`, `grows_go` with closers for `OnAnchor`, `TabOk`, the anchors' chain `closeGrow`, the side
+condition's `Ne`/`False`/`RetK` goals), `Keeps/{Env,Decide,Machine}Leaves.lean` (ported by text; by hand: `freshAbsR`,
+`mapState`, `recCheck`, `locatedCore`, `popFrameRaw`), and `Keeps/{IH,Zero,Step*,All}.lean` GENERATED from this lane's
+files by `Keeps/gen/keeps.py` (run from `Steps/Machine` after `gen/` regenerates `machineGrows`). Traps: `RetK` must be a
+STRUCTURE (as `RetOk`), or `apply ih.joinContRet` unfolds both sides and miscounts arguments; identifiers quoted in the
+tactic for lemmas declared after it need `mkIdent` (hygiene); a fuel induction over a leaf that reads the state must
+generalise the anchor (`generalizing v A`); some block functions have a parameter `A`: the generated files name the anchor
+`S₀`.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed

@@ -1,5 +1,7 @@
 # Open statements of the consistency spine (working file, sixth lead)
 
+**lead53 (2026-11-29, D306 to D308): the whole-machine fact BUILT** (`Machine.machineKeeps`: every block function keeps the tables' shape; `TabInv` = counter, both lengths, sorted readings). `KeepsTabFixR`, `KeepsTabFixI`, `KeepsTabFixS` PROVED (no longer named facts); `hlinks_R1` assumes NOTHING; `hlinks_I`, `hlinks_S` the three leaf facts; `JoinContInv`'s `KeepsTab` clause and the `let`'s continuation proved (`TopKeeps`). FALSE AS STATED (D306): `WorldRefineG` at a state whose leftover unknown's type holds a loan (`TabInvAttack.leftover`); repair: the separate condition `KeepsClean` (D309).
+
 **lead53 (2026-11-29, D305): main's D152 and D154 merged** (`spine-lead53`, main 3554bc81, 6,016 verdicts). D154 closes D302 (b) (the arm as written at a one-constructor proposition) except at a dependent constructor (D229's residual); the `PFAnd` guards flipped back, `PB`'s hold. D152's model half BUILT: `runFields` hands a field its type exactly at `argHinted` (`fieldHinted` gone). No named fact added or removed.
 
 **lead52 (2026-11-29, D304): the acceptance test at `Sn (n : Nat) : Nat := S(n)` (the column `I`'s function) DONE**: `hlinks_S` assumes 4 facts, none about the program (`KeepsTabFixS`, `LeafReturnG`, `LeafConvG`, `LeafPopG`), as `hlinks_I` (`Steps/TopS*.lean`).

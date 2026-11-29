@@ -2,6 +2,7 @@ import Ochr.Meaning.Steps.TopRGlob
 import Ochr.Meaning.Steps.MatchModel
 import Ochr.Meaning.Closure
 import Ochr.Meaning.LocalityRun
+import Ochr.Meaning.Steps.TopKeeps
 
 /-!
 # `RetKindR` PROVED: `R`'s function, formed at any state, returns an unlabelled result (lead48; docs/31 D292)
@@ -250,13 +251,17 @@ theorem retKindR : RetKindR := by
     · rw [(Prod.mk.inj hr).2]; rfl
   · cases h
 
-/-- **The links of the top at `R`'s program, from ONE fact** (`hlinks_R` with `RetKindR` proved): `KeepsTabFixR`
-(whole-machine, the machine lane's: `checkFix`'s continuation keeps the tables' invariant). -/
-theorem hlinks_R1 (hkt : KeepsTabFixR) : ∀ items, ResolvesTo pq F items →
+/-- **`checkFix`'s continuation keeps the tables' invariant at `R`'s name**: PROVED (`Top.keepsTab_fixCont`, from the
+whole-machine fact `Machine.machineKeeps`, docs/31 D308). -/
+theorem keepsTabFixR : KeepsTabFixR := fun n v T => keepsTab_fixCont n "R" none v T
+
+/-- **The links of the top at `R`'s program** (`hlinks_R` with `RetKindR` and `KeepsTabFixR` proved, docs/31 D292,
+D308): assumes nothing. -/
+theorem hlinks_R1 : ∀ items, ResolvesTo pq F items →
     ∀ dm, (∀ d' ∈ indsOf {} F items, dm.covers d') →
       (∀ k, k ≤ items.length → DataFaithful dm (chainDecisions F) (indsOf {} F items)
         (progMeaning dm (chainDecisions F) (indsOf {} F items) (fun _ => .err) {} F (items.take k))) →
       TopLinks dm (chainDecisions F) (indsOf {} F items) F items :=
-  hlinks_R hkt retKindR
+  hlinks_R keepsTabFixR retKindR
 
 end Ochr.Meaning.Steps.Form.Top.RT

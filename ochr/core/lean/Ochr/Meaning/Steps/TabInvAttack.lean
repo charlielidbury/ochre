@@ -138,6 +138,12 @@ def subAfterSort (x : Value) : M Unit := do
   discard (Ochr.freshAbsR 10 (.sort 0))
   Ochr.substEnv 10 x .tNat true
 
+-- the regression in the restated form (the orchestrator's ruling on D306, condition (4)): the tables' shape at every
+-- recorded state of the eight blocks
+#guard (recorded MatchRd).all tabInv'B
+#guard ["CaseSplits", "ArmEta", "DepFields", "ClosingOff", "FieldHints", "Splitting", "ConvModel"].all fun n =>
+  let sts := recorded (block n); !sts.isEmpty && sts.all tabInv'B
+
 -- substituting an unknown (`σ0`) keeps it; substituting the sort `Sort 0` rewrites the sorted unknown's type to `Nat`
 #guard a1.any fun st => isOk (subAfterSort (.abs 0)) st 100000 && tabInv'B (outSt (subAfterSort (.abs 0)) st 100000)
 #guard a1.any fun st => isOk (subAfterSort (.sort 0)) st 100000 && !tabInv'B (outSt (subAfterSort (.sort 0)) st 100000)
