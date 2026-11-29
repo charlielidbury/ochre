@@ -47,8 +47,10 @@ whole-checker facts (`LeafGoalPopG`, `LeafSideG`); the erased steps do not need 
    erased path inverted), E2 (a proof's value is `⋆`), E3 (`Pre` across the restore) as named facts, and derive the
    erased place step at a direct proof variable. Attack term `V` (a proof parameter whose type holds a stuck call).
 
-**Not done.** `hlinks_Uc`/`Idp` (dropped by the orchestrator); `GoalLG` by the kernel route (try `with_unfolding_all
-rfl` at `L`'s goal, splitting the success case into its own theorem: it may now fall).
+**Not done.** `hlinks_Uc`/`Idp` (dropped by the orchestrator). `GoalLG` by the kernel route: TRIED and it does NOT fall
+(the run needs fuel 10, budget 4; the success case `runs_inv_eval h fun _ => by with_unfolding_all rfl` timed out at 8M
+heartbeats with symbolic declarations, and exhausted 24 GB at `stG [] 0`): `mkEqM`/`conv` are too heavy for `whnf`; a
+structural inversion (handoff fifty-six (3)) remains the route.
 
 **Traps.** (1) `abstract` is a keyword: write `«abstract»` in a structure update. (2) `Ochr.Meaning.Strict.proof_mem_prop`
 is in `Strict/Runs.lean`, not imported by the top's files: write `⟨⟨hq⟩, rfl⟩`. (3) `lean_multi_attempt` output on a
