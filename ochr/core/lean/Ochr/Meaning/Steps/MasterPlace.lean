@@ -270,10 +270,16 @@ the declaration's field types, a dependent one through the borrows of earlier fi
 unknowns) keeps the entry conditions under an extension, leaves the reference untouched, names only unknowns below the
 counter, and its type, if any, is the reference's read's type (a typed run has one). It keeps the goal (the goal clause,
 lead48, docs/31 D290; READ TRUE: the field types are evaluated on a private copy, which restores the goal, and [Repack]
-checks, writing none, D288). -/
+checks, writing none, D288). RESTATED (lead52, docs/31 D300) at the class its one use reads, a place the table reads
+as data (`hfl`): as first quantified (every place) it was FALSE at a named proof field of a proof the checker accepts
+(`X (t : And(True, True)) : True := t.l`, made by hand; main's D153 keeps it): the checker's type part gives the field's
+type `True`, while the reference reads a field of `•` as `•` at the ERROR type (`ProofFieldRead.readPlace_proofField`),
+so `StrAgree True err` fails. Such a place is a proof, which the step for a direct read does not take (the erased
+wrapper does). -/
 def PlaceTypeG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st₁ : MState) (s : SState) (p : Place)
     (n bh : Nat) (typed want : Bool) (T? : Option Value),
+    K.D.flags (scopeOf s) (.place p) = (false, false) →
     ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     Runs (placeTyPart n typed want p) st bh T? st₁ →
     (typed = true → T?.isSome) ∧
@@ -322,7 +328,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
   intro st st' typed hint v T? s π hne hty hm _ _ _ _ hp _ hr hS _ _ _ _ hfl hok hD bh h
   obtain ⟨n, st₁, b₁, b₂, rfl, hT, hR⟩ := hPI m typed p hint st st' bh v T? hdir h
   obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁⟩ :=
-    hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T? hm hne hp hr hS hT
+    hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T? hfl hm hne hp hr hS hT
   have hx := runT_place K ρ φ st.curTail (hintM K ρ hint) p s hfl
   obtain ⟨ρ', Δ', π', r, s', he', hrd, hmean, hlab, hp', hr', hK', hty', hg'⟩ :=
     readPlace_sim (K := { K with Δ := Δ₁ }) hRI hBW hA hRO (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS
