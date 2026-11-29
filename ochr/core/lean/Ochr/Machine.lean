@@ -46,20 +46,35 @@ def underProof : Place → M Bool
   | .deref q | .proj _ q | .field _ q => do
     if (← content? q) == some .proof then pure true else underProof q
 
-/-- D81 [Proj], D153: a field read without a match naming its constructor (the positional `q.i`,
-`projMatch`; a named field place on a proof, `proofField`) exists only in a type with one
+/-- Why a field is not read as a place without a match naming its constructor (`fieldRead?`). -/
+inductive FieldBar where
+  | ctors (n : Nat)                 -- its type has `n` constructors, not one
+  | arity (cn : String) (n : Nat)   -- the one constructor `cn` has `n` fields, none at the index
+  | data                            -- a data field of a proof (D45)
+
+/-- D81 [Proj], D153, D154: a field read without a match naming its constructor (the positional
+`q.i`, `projMatch`; a named field place on a proof, `proofField`) exists only in a type with one
 constructor: field `i` of that constructor, and of a proof only a proof (D45: data out of a proof
 is a large elimination from a non-subsingleton). Gives the constructor's name, the field's name and
-whether the field is a proof. `shown` prints the place, `many` ends the message for a type with
-several constructors. The one test of both forms. -/
-def oneCtorField (d : IndDecl) (i : Nat) (shown many : String) : M (String × String × Bool) := do
-  let [(cn, fields)] := d.ctors
-    | err s!"{shown}: {d.name} has {d.ctors.length} constructors, and {many}"
-  let some (fname, FT) := fields[i]?
-    | err s!"{shown}: the constructor {cn} of {d.name} has {fields.length} fields"
+whether the field is a proof, or why there is no such read. The one test of both forms, and of
+which fields the arm of a match on a proof binds as locals (`bindDataFields`, D154: exactly the
+ones it rejects). A question, so it answers without failing (it fails only where a declaration it
+reads is unknown). -/
+def fieldRead? (d : IndDecl) (i : Nat) : M (Except FieldBar (String × String × Bool)) := do
+  let [(cn, fields)] := d.ctors | return .error (.ctors d.ctors.length)
+  let some (fname, FT) := fields[i]? | return .error (.arity cn fields.length)
   let fieldProof ← fieldTermIsProp d FT
-  if d.sort == 0 && !fieldProof then err s!"{shown}: {subsingletonMsg d}"
-  pure (cn, fname, fieldProof)
+  if d.sort == 0 && !fieldProof then return .error .data
+  pure (.ok (cn, fname, fieldProof))
+
+/-- `fieldRead?` at a read: its "no" is the read's error. `shown` prints the place, `many` ends the
+message for a type with several constructors. -/
+def oneCtorField (d : IndDecl) (i : Nat) (shown many : String) : M (String × String × Bool) := do
+  match ← fieldRead? d i with
+  | .ok r => pure r
+  | .error (.ctors n) => err s!"{shown}: {d.name} has {n} constructors, and {many}"
+  | .error (.arity cn n) => err s!"{shown}: the constructor {cn} of {d.name} has {n} fields"
+  | .error .data => err s!"{shown}: {subsingletonMsg d}"
 
 /-- D153: a named field place `q.g` on a proof (`q`'s type a proposition, or its value `⋆`) is read
 only where the positional `q.i` could be (`oneCtorField`): `g` names field `i` of the one
@@ -67,8 +82,9 @@ constructor of a proposition, and that field is a proof. A proof is `⋆`, which
 its constructor, so a field place naming another constructor, or a data field, has nothing to
 read: before D153 every field step of `⋆` was `⋆`, at the field's declared type, and the core term
 `def Bad : False := (let t = A; t.k)`, with `E : Prop := A | B(k : False)` and `t.k` naming `B`'s
-field, was accepted. The checker writes no such place: the arm of a match on a proof binds every
-field of its constructor as a local (`bindDataFields`), and `.i` is a match. Applied where a place's
+field, was accepted. The checker writes no such place: the arm of a match on a proof binds as a
+local every field of its constructor this test rejects (`bindDataFields`, D154), and `.i` is a
+match. Applied where a place's
 type is read (`placeType?`) and where its value is (`content`), so a typed and an untyped read
 meet it. -/
 def proofField (g : FieldRef) (shown : String) : M Unit := do
@@ -920,7 +936,8 @@ termination_by structural fuel
 value, `rewrite`, `rewriteR` and a hole; in an untyped run only where the run reads it (D124,
 `readsHint`; `byRef`: the parameter is a borrow, whose argument's type is read at [Close]). D150: the
 one decision for a call's arguments (`evalCall`) and for `S`'s (`evalCore`'s `.succ`), so `S(a)` types
-`a` as a call of a function `Nat → Nat` does. -/
+`a` as a call of a function `Nat → Nat` does; D152: and for a constructor's fields (`evalCtor`, the
+hint the field's declared type), as [T-Ctor] checks fields with [T-Call]'s argument judgement. -/
 def argTakesHint (fuel : Nat) (typed byRef : Bool) (a : Term) : M Bool := do
   if !(a matches .ctor .. | .val _ | .prim "rewrite" _ | .prim "rewriteR" _ | .prim "hole" _) then return false
   if typed then return true
@@ -1989,12 +2006,17 @@ def indValType? (fuel : Nat) (t : String) (c : Nat) (fs : List Value) : M (Optio
   pure ((sol.toList.mapM id).map fun ps => .tInd t ps)
 termination_by structural fuel
 
-/-- D49 (3), D138, D153: in an arm of a match on a proof, every field of the arm's constructor is a
-local of the arm: a data field bound to a fresh abstract value (as [Def] binds a parameter), a
-proof field to `⋆` at its type (D153: it stayed a place holding `⋆` before, so a field place on a
-proof was something the checker itself wrote; now it never is, and a read of one is checked,
-`proofField`). The arm becomes `let g = σ; …; arm'`, with the field's place (and places under it)
-replaced by the local and every other free place shifted past the new bindings. -/
+/-- D49 (3), D138, D153, D154: in an arm of a match on a proof, a field of the arm's constructor is
+a local of the arm exactly where it is not read as a place (`fieldRead?`'s "no": a data field,
+D45; any field of a proposition with several constructors, D153), and every field of a dependent
+constructor is (D49 (3): a later field's type reads the earlier ones): a data field bound to a
+fresh abstract value (as [Def] binds a parameter), a proof field to `⋆` at its type. Any other
+field, a proof field of a proposition with one constructor (`And`'s `l`, `r`), stays the field
+place, read as `.i` reads it (`proofField`): the arm checked is the arm written, as a run and the
+consistency proof's model run it (D153 had bound it too, so the typed check ran a rewritten arm
+where the untyped run read `p.l`). So the checker writes no field place a read rejects. The arm
+becomes `let g = σ; …; arm'`, with the bound fields' places (and places under them) replaced by
+the locals and every other free place shifted past the new bindings. -/
 def bindDataFields (fuel : Nat) (p : Place) (d : IndDecl) (ps : List Value) (c : Nat) (arm : Term) : M Term := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let some (_, fields) := d.ctors[c]? | return arm
@@ -2006,8 +2028,9 @@ def bindDataFields (fuel : Nat) (p : Place) (d : IndDecl) (ps : List Value) (c :
     else pure ((← fieldTypes fuel' d ps c).map fun (f, T) => (f, T, Value.bot))
   let mut datas : Array (Nat × String × Value × Term) := #[]
   for (((fname, FT), (_, T, v)), i) in (fields.zip fts).zipIdx do
+    -- D154: a field a place reads stays that place
+    unless dep || ((← fieldRead? d i) matches .error _) do continue
     if ← fieldTermIsProp d FT then
-      -- D153: a proof field too, `⋆` at its type, so no field place on the scrutinee is left
       datas := datas.push (i, fname, T, .ascribe (.val .proof) (.val T))
     else
       let g ← if dep then pure v else genericValue fuel' T
@@ -3117,8 +3140,6 @@ def evalCtor (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts
   let mut solAll := sol
   let mut tys := #[]
   let mut ws0 : Array Value := #[]
-  -- D64: a dependent field's hint is its type at the fields evaluated so far
-  let dep := d.dependent c
   -- one mental model: a proof constructor's arguments are statement positions
   let stmtC ← ctorIsProof ty
   -- D82: an untyped run reads the fields' types to infer the parameters of a type its context
@@ -3126,10 +3147,10 @@ def evalCtor (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts
   let want ← wanted
   let wantFields := typed || (pts.isEmpty && np > 0)
   for ((a, (_, FT)), i) in (as.zip fields).zipIdx do
-    -- D124: the untyped run hands a field its type exactly where the typed check does (it used to
-    -- hand it where the field needed its context, D89, whether or not typing handed it)
-    let fh ← if ((np > 0 && (a matches .ctor .. | .prim "rewrite" _ | .prim "rewriteR" _)) || (a matches .val _)
-        || (dep && d.fieldDependent c i)) && (typed || (← readsHint fuel' false false a))
+    -- D152: a field is handed its declared type (at the parameters known so far, with the earlier
+    -- fields) exactly where a call hands an argument its parameter's type, by the same decision
+    -- (`argTakesHint`; a field is never a borrow); D124: the untyped run where it reads it
+    let fh ← if ← argTakesHint fuel' typed false a
       then fieldTypeAt fuel' d sol c i ws0.toList else pure none
     demand wantFields
     let (w, T) ← stmtArgIf fuel' stmtC a (eval fuel' typed a fh)
