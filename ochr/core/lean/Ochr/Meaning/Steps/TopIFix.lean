@@ -19,9 +19,10 @@ open Ochr.Meaning.Steps.Form.Top.Leaf (LeafReturnG LeafConvG LeafPopG)
 machine lane since docs/31 D250). -/
 def KeepsTabFixI : Prop := ∀ (n : Nat) (v T : Value), KeepsTab (fixCont n "Idn" none v T)
 
-/-- **`FixNG` at `Idn`'s program** (PROVED but for `KeepsTabFixI` and the three leaf facts): the witness of `Idn`'s
+/-- **`FixNG` at `Idn`'s program** (PROVED but for `KeepsTabFixI`, itself PROVED, `keepsTabFixI`, `KeepsCleanFix`, NOT
+proved, docs/31 D309, and the three leaf facts): the witness of `Idn`'s
 check inverted (`I_check_inv`, `start = none`: `Idn` returns data), and the nine links. -/
-theorem fixNG_I (hkt : KeepsTabFixI) (hRet : LeafReturnG) (hConv : LeafConvG) (hPop : LeafPopG) (dm : DataModel)
+theorem fixNG_I (hkt : KeepsTabFixI) (hkc : KeepsCleanFix) (hRet : LeafReturnG) (hConv : LeafConvG) (hPop : LeafPopG) (dm : DataModel)
     {items : List Item} (hr : ResolvesTo pq F items) :
     FixNG dm (chainDecisions F) (indsOf {} F items) F items := by
   intro P d st' hin _ _ hrun _ hfaith hcov hΓP
@@ -33,6 +34,6 @@ theorem fixNG_I (hkt : KeepsTabFixI) (hRet : LeafReturnG) (hConv : LeafConvG) (h
     fixNStart_I hPg hPm hfaith hcov hΓP _ u rfl hg1 hi1, fixNCongr_I P _, fixNLeaf_I hRet hConv hPop P _ rfl,
     fixNStable_I P st' _, fixParts_I P st', fixClosed_I, fixFlag_I P st'⟩
   exact ⟨⟨rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, rfl, hct,
-    fun v T => RT.grows_fixCont n "Idn" none v T, fun v T => hkt n v T, by rw [hg', hPg]; rfl, by rw [hg']; rfl⟩
+    fun v T => RT.grows_fixCont n "Idn" none v T, fun v T => hkt n v T, hkc n "Idn" none, by rw [hg', hPg]; rfl, by rw [hg']; rfl⟩
 
 end Ochr.Meaning.Steps.Form.Top.IT

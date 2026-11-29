@@ -305,15 +305,16 @@ theorem fixNG_R (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F items
   cases hdec
 
 /-- **The links of the top at `R`'s program** (`hlinks` exactly as `consistency_of_master` takes it, at `R`'s program):
-PROVED but for TWO facts, `KeepsTabFixR` (whole-machine, the machine lane's) and `RetKindR` (`R`'s function at an
-arbitrary forming state returns an unlabelled result; PROVED since lead48, `Steps/TopRRet.retKindR`, so `hlinks_R1`
-assumes `KeepsTabFixR` alone). -/
-theorem hlinks_R (hkt : KeepsTabFixR) (hret : RetKindR) : ∀ items, ResolvesTo pq F items →
+PROVED but for THREE facts, `KeepsTabFixR` (whole-machine; PROVED since lead53, `Steps/TopRRet.keepsTabFixR`, docs/31
+D308), `KeepsCleanFix` (`checkFix`'s continuation keeps every unknown's type clean; about the checker alone; NOT proved,
+docs/31 D309, D310) and `RetKindR` (`R`'s function at an arbitrary forming state returns an unlabelled result; PROVED
+since lead48, `Steps/TopRRet.retKindR`), so `hlinks_R1` assumes `KeepsCleanFix` alone. -/
+theorem hlinks_R (hkt : KeepsTabFixR) (hkc : KeepsCleanFix) (hret : RetKindR) : ∀ items, ResolvesTo pq F items →
     ∀ dm, (∀ d' ∈ indsOf {} F items, dm.covers d') →
       (∀ k, k ≤ items.length → DataFaithful dm (chainDecisions F) (indsOf {} F items)
         (progMeaning dm (chainDecisions F) (indsOf {} F items) (fun _ => .err) {} F (items.take k))) →
       TopLinks dm (chainDecisions F) (indsOf {} F items) F items :=
-  fun _ hr dm _ _ => ⟨constG_R dm hr, fixG_R hkt dm hr, fixNG_R dm hr, globGrow_R hret dm hr⟩
+  fun _ hr dm _ _ => ⟨constG_R dm hr, fixG_R hkt hkc dm hr, fixNG_R dm hr, globGrow_R hret dm hr⟩
 
 end
 

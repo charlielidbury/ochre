@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.MatchRead
 import Ochr.Examples.Registry
+import Ochr.Meaning.Steps.Master
 
 /-!
 # The tables' invariant attacked before the whole-machine fact is built (lead53, 2026-11-29; docs/31 D306)
@@ -114,6 +115,14 @@ def leftover (st : MState) : MState :=
   tabInvB (leftover st) && alignedB (leftover st) && !typesCleanB (exitBase st (leftover st)) &&
     isOk (Ochr.refine 1000 2 .zero) (exitBase st (leftover st)) 100000 &&
     !typesCleanB (outSt (Ochr.refine 1000 2 .zero) (exitBase st (leftover st)) 100000)
+
+/-- **`WorldBase` as restated (docs/31 D309) EXCLUDES this `cur`**, grown from ANY state: its new unknown's type is the
+loan `loan_0`, so it is not `TypesClean` (WF11's clause). The guard above stays: it refutes `WorldRefineG` with the old
+`WorldBase` (`TablesGrow` and `TabInv` of `cur` only), which this state meets. -/
+theorem leftover_not_typesClean (st : MState) : ¬ Form.Master.TypesClean (leftover st) := by
+  intro h
+  have := h.2.1 (.loan 0) (by simp [leftover]) 0
+  simp [Value.hasLoan, Value.anyAtom] at this
 
 /-! ## The restated invariant: the counter, the two tables aligned, the sorted readings
 

@@ -14,7 +14,8 @@ tables' shape, `TabOk` = `TabInv`):
   clause of `JoinContInv`;
 * the `let`'s at the end of a body (`checkTailAt`'s `.letIn`: the binding dropped, then the given continuation):
   `letTailCont_keepsTab`.
-What an unknown's type may CONTAIN after a continuation is not this fact (the separate `KeepsClean`, docs/31 D309).
+What an unknown's type may CONTAIN after a continuation is not this fact (the separate `KeepsClean`, docs/31 D309): for
+the `let`'s continuation it is the named fact `LetTailContClean` (NOT proved; the join's is `JoinContInv`'s last clause).
 -/
 
 namespace Ochr.Meaning.Steps.Form.Top
@@ -84,14 +85,18 @@ theorem retK_joinCont_tab (m : Nat) (t : Term) (k : Value → Value → M Unit) 
     exact hk r' R
 
 /-- **The `let`'s continuation at the end of a body** (`checkTailAt`'s `.letIn`, copied: the result held as a temporary,
-the binding dropped, then the given continuation) keeps the tables' invariant where the given one does. -/
+the binding dropped, then the given continuation). -/
+def letTailCont (n : Nat) (k : Value → Value → M Unit) : Value → Value → M Unit := fun r R => do
+  let fl ← getFlags
+  pushTemp r (some R) "checkTail"
+  dropTopBind n
+  setFlags fl
+  k (← popTemp) R
+
+/-- The `let`'s continuation keeps the tables' invariant where the given one does. -/
 theorem letTailCont_keepsTab (n : Nat) (k : Value → Value → M Unit) (hk : ∀ v T, KeepsTab (k v T)) (r R : Value) :
-    KeepsTab (do
-      let fl ← getFlags
-      pushTemp r (some R) "checkTail"
-      dropTopBind n
-      setFlags fl
-      k (← popTemp) R) := by
+    KeepsTab (letTailCont n k r R) := by
+  unfold letTailCont
   have ih := machineKeeps n
   refine keepsTab_bind_of (fun A => by keeps_go ih) fun fl => ?_
   refine keepsTab_bind_of (fun A => by keeps_go ih) fun _ => ?_
@@ -100,6 +105,14 @@ theorem letTailCont_keepsTab (n : Nat) (k : Value → Value → M Unit) (hk : �
   refine keepsTab_bind_of (fun A => by keeps_go ih) fun r' => ?_
   exact hk r' R
 
+
+/-- **The `let`'s continuation keeps every unknown's type clean where the given one does** (`KeepsClean`, docs/31 D309; a
+fact about the checker alone, NAMED, NOT proved; read true GIVEN that dropping the top binding with the result held as a
+temporary keeps `Inv`, so that the given continuation's `KeepsClean` applies at the state the drop leaves: an "invariant
+survives the drop" fact, docs/31 D310). Owed by the `let` step at the end of a body (`TStepLetIn`, not proved), which hands
+the body's `TailAt` this continuation. -/
+def LetTailContClean : Prop :=
+  ∀ (n : Nat) (k : Value → Value → M Unit), KeepsClean k → KeepsClean (letTailCont n k)
 
 /-- **The `KeepsTab` clause of `JoinContInv`**, PROVED (docs/31 D250's clause, owed since): the continuation a successful
 run of `joinCont` builds keeps the tables' invariant where the given one does. -/

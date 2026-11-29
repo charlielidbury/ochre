@@ -256,12 +256,13 @@ whole-machine fact `Machine.machineKeeps`, docs/31 D308). -/
 theorem keepsTabFixR : KeepsTabFixR := fun n v T => keepsTab_fixCont n "R" none v T
 
 /-- **The links of the top at `R`'s program** (`hlinks_R` with `RetKindR` and `KeepsTabFixR` proved, docs/31 D292,
-D308): assumes nothing. -/
-theorem hlinks_R1 : ∀ items, ResolvesTo pq F items →
+D308): assumes ONE fact, `KeepsCleanFix` (`checkFix`'s continuation keeps every unknown's type clean: about the checker
+alone, not about `R`; NOT proved, docs/31 D309, D310). What remains for the acceptance test at `R` is that fact. -/
+theorem hlinks_R1 (hkc : KeepsCleanFix) : ∀ items, ResolvesTo pq F items →
     ∀ dm, (∀ d' ∈ indsOf {} F items, dm.covers d') →
       (∀ k, k ≤ items.length → DataFaithful dm (chainDecisions F) (indsOf {} F items)
         (progMeaning dm (chainDecisions F) (indsOf {} F items) (fun _ => .err) {} F (items.take k))) →
       TopLinks dm (chainDecisions F) (indsOf {} F items) F items :=
-  hlinks_R keepsTabFixR retKindR
+  hlinks_R keepsTabFixR hkc retKindR
 
 end Ochr.Meaning.Steps.Form.Top.RT

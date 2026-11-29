@@ -500,11 +500,36 @@ theorem TabInv.of_pre {K : RunCtx} {ρ : Assignment} {st : MState} (hp : Pre K �
   have hs := hp.inv.2.2.2.2.2.2.2.2.2.2.2.2.1.readingsSorted
   ⟨hp.inv.2.2.2.2.1.2.2.2.1, hs.1.trans hp.inv.2.2.2.2.1.2.2.2.1, hs⟩
 
+/-- **Every unknown's type is clean** (`Inv`'s three clauses about EVERY unknown's type: it names only typed unknowns, WF6;
+holds no loan, WF11; has no misplaced `&`, WF8): what a split's later world needs of the types the state an earlier world
+ENDED in leaves it (`exitWorld` keeps the types of the unknowns the earlier world made), beside the tables' shape
+(`TabInv`). Separate from `TabInv`, which reads no value (docs/31 D306 to D309, the orchestrator's ruling). -/
+def TypesClean (st : MState) : Prop :=
+  (∀ T ∈ st.absTy.toList, ∀ σ, T.hasAbs σ → σ < st.absTy.size) ∧ (∀ T ∈ st.absTy.toList, ∀ l, T.hasLoan l = false) ∧
+    (∀ T ∈ st.absTy.toList, T.refMisplaced = false)
+
+/-- `Pre` gives it. -/
+theorem TypesClean.of_pre {K : RunCtx} {ρ : Assignment} {st : MState} (hp : Pre K ρ st) : TypesClean st :=
+  ⟨hp.inv.2.2.2.2.1.2.1, hp.inv.2.2.2.2.2.2.2.1.2.1, hp.inv.2.2.2.2.2.1.2.2.1⟩
+
+/-- **A continuation keeps every unknown's type clean** (docs/31 D309, the orchestrator's ruling (C), a condition SEPARATE
+from `KeepsTab`): from a leaf as `TailAt` supplies it (the state with the value in flight meets the checker's invariant,
+`Inv`, at some table and declarations: `Pre`'s, `TailOutE`), every successful run of `k v T` ends in a state where every
+unknown's type is clean (`TypesClean`). NOT proved for the real continuations: for `checkFix`'s it is the one named fact
+`Top.KeepsCleanFix` the top's links assume (docs/31 D310 compares how it could be proved). The type in flight `T` is
+asked nothing (a temporary's stored type is outside the kernel `Pre` reads): at `checkFix`'s continuation a successful
+run converts it with the goal, which `Inv` keeps clean. -/
+def KeepsClean (k : Value → Value → M Unit) : Prop :=
+  ∀ (v T : Value) (st : MState) (b : Nat) (st' : MState) (D : Decisions) (Γ : List IndDecl),
+    Inv D Γ (st.withTempT v (some T)).norm → Runs (k v T) st b () st' → TypesClean st'
+
 /-- **The tail step at fuel `n`, for one term**: `Form.TailSim` for `t` with every continuation that only
 extends the tables (`GrowsM`: so the table aligned at the run's end, after the continuation, is aligned at
 each leaf, `DecTab.back`; `checkFix`'s continuation and every one `checkTail` builds from it are machine
 code) and keeps the tables' invariant (`KeepsTab`, docs/31 D250: without it the step for a split is FALSE, since a later
-world inherits the counters the continuation left at an earlier world's leaf, `MatchRd.kCheck`), from a state in the plain
+world inherits the counters the continuation left at an earlier world's leaf, `MatchRd.kCheck`; PROVED of every continuation
+the checker builds, `Top.keepsTab_fixCont`, `joinCont_keepsTab`, docs/31 D308) and keeps every unknown's type clean
+(`KeepsClean`, docs/31 D309: the later world inherits the types too, `TabInvAttack.leftover`), from a state in the plain
 mode at any erased depth with no reading handed down, meeting `Pre` and the [Rec] stack's tie (`RecTie`, R1, docs/31
 D284), for a term the strict run accepts the
 embedded values of, holding the state's unknowns and no hole; the leaf keeps what `Kept` asks. At a term the table reads
@@ -512,7 +537,7 @@ as a proof the leaf is asked the erased form only (`TailConcl`, docs/31 D248). -
 def TailAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
   ∀ (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState),
     ModeR st → st.tailNext = false → 0 < st.env.size → st.tailDecl = none → (∀ v T, GrowsM (k v T)) →
-    (∀ v T, KeepsTab (k v T)) →
+    (∀ v T, KeepsTab (k v T)) → KeepsClean k →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.hasHolePrim = false →
     DecTab K.D st' →
