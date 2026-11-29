@@ -107,11 +107,11 @@ theorem letTailCont_keepsTab (n : Nat) (k : Value → Value → M Unit) (hk : �
   exact hk r' R
 
 
-/-- **The `let`'s continuation keeps cleanliness where the given one does** (`KeepsClean`, docs/31 D309 to D311). A
-THEOREM from `MachineClean` (`letTailContClean`); owed by the `let` step at the end of a body (`TStepLetIn`, not proved),
-which hands the body's `TailAt` this continuation. -/
+/-- **The `let`'s continuation keeps cleanliness where the given one does** (`KeepsCleanFrom`, from every base the given
+one does; docs/31 D309 to D311, D314). A THEOREM from `MachineClean` (`letTailContClean`); owed by the `let` step at the end
+of a body (`TStepLetIn`, not proved), which hands the body's `TailAt` this continuation. -/
 def LetTailContClean : Prop :=
-  ∀ (n : Nat) (k : Value → Value → M Unit), KeepsClean k → KeepsClean (letTailCont n k)
+  ∀ (n : Nat) (k : Value → Value → M Unit) (B : MState), KeepsCleanFrom B k → KeepsCleanFrom B (letTailCont n k)
 
 theorem cleanIn_map {A : MState} {α β : Type} (g : α → β) {x : M α} {P : α → MState → Prop} (hx : CleanIn A x P) :
     CleanIn A (g <$> x) (fun _ _ => True) := by
@@ -130,15 +130,15 @@ theorem tyClean_bot (n : Nat) : TyClean n .bot :=
 
 /-- **The `let`'s continuation keeps cleanliness where the given one does**: PROVED from `MachineClean`. -/
 theorem letTailContClean (hcl : MachineClean) : LetTailContClean := by
-  intro n k hk r R A hr hR
+  intro n k B hk r R A hBA hr hR
   unfold letTailCont
   exact cleanIn_bind (hcl.getFlags A) fun fl s₁ h₁ _ =>
     cleanIn_bind (hcl.pushTemp r (some R) "checkTail" s₁ (hr.mono h₁.2.1)) fun _ s₂ h₂ _ =>
     cleanIn_bind (hcl.dropTopBind n s₂) fun _ s₃ h₃ _ =>
     cleanIn_bind (hcl.setFlags fl s₃) fun _ s₄ h₄ _ =>
     cleanIn_bind (hcl.popTemp s₄) fun r' s₅ h₅ hr' =>
-    hk r' R s₅ hr' (hR.mono (Nat.le_trans h₁.2.1 (Nat.le_trans h₂.2.1 (Nat.le_trans h₃.2.1
-      (Nat.le_trans h₄.2.1 h₅.2.1)))))
+    have h15 := Nat.le_trans h₁.2.1 (Nat.le_trans h₂.2.1 (Nat.le_trans h₃.2.1 (Nat.le_trans h₄.2.1 h₅.2.1)))
+    hk r' R s₅ (Nat.le_trans hBA h15) hr' (hR.mono h15)
 
 /-- **`checkFix`'s continuation keeps cleanliness** (`KeepsCleanFix`): PROVED from `MachineClean`: [Return]
 (`wholeReturned`, `bodyReturns`), the frame's pop (`popBody`, from no start environment), the read of the goal (clean, a
@@ -151,6 +151,33 @@ theorem keepsCleanFix (hcl : MachineClean) : KeepsCleanFix := by
   have h12 := Nat.le_trans h₁.2.1 h₂.2.1
   refine cleanIn_bind (cleanIn_discard (hcl.popBody n none v (some T) "checkFix" s₂ (hv.mono h12)
     (fun T' e => by cases e; exact hT.mono h12) (fun env e => by cases e))) fun _ s₃ h₃ _ => ?_
+  refine cleanIn_get_bind fun s₄ h₄ => ?_
+  refine cleanIn_bind (hcl.trace _ s₄) fun _ s₅ h₅ _ => ?_
+  have hT5 : TyClean s₅.absTy.size T := hT.mono (Nat.le_trans h12 (Nat.le_trans h₃.2.1 (Nat.le_trans h₄.2.1 h₅.2.1)))
+  have hg5 : TyClean s₅.absTy.size (s₄.goal.getD .bot) := by
+    cases hg : s₄.goal with
+    | none => exact tyClean_bot _
+    | some G => exact (h₄.2.2.2.2.2.1 G hg).mono h₅.2.1
+  refine cleanIn_bind (hcl.conv n T _ s₅ hT5 hg5) fun b s₆ _ _ => ?_
+  exact cleanIn_ite (cleanIn_pure () fun _ _ => trivial) (cleanIn_err _)
+
+/-- **`checkFix`'s continuation keeps cleanliness from anchors grown from the check's start, an erased body's included**
+(PROVED from `MachineClean`; lead55, docs/31 D314): as `keepsCleanFix`, the pop of an erased body restoring the start's
+environment `B.env` (main's D142), which `popBody`'s field asks clean in the anchor: `StClean.withEnv` (the start clean, its
+counter below the anchor's). Over every anchor it is FALSE at `start = some B.env` (`CleanAtk.env0`, `KeepsCleanAttack`). -/
+theorem keepsCleanFixFrom (hcl : MachineClean) {B : MState} (hB : StClean B) {start : Option Env}
+    (hs : start = none ∨ start = some B.env) (n : Nat) (name : String) : KeepsCleanFrom B (fixCont n name start) := by
+  intro v T A hBA hv hT
+  unfold fixCont
+  refine cleanIn_bind (hcl.wholeReturned v A) fun _ s₁ h₁ _ => ?_
+  refine cleanIn_bind (hcl.bodyReturns n _ v T [] "" s₁ (hv.mono h₁.2.1) (hT.mono h₁.2.1)) fun _ s₂ h₂ _ => ?_
+  have h12 := Nat.le_trans h₁.2.1 h₂.2.1
+  have hpop : ∀ env, start = some env → StClean { s₂ with env := env } := fun env e => by
+    rcases hs with rfl | rfl
+    · cases e
+    · cases e; exact h₂.2.2.2.withEnv hB (Nat.le_trans hBA h12)
+  refine cleanIn_bind (cleanIn_discard (hcl.popBody n start v (some T) "checkFix" s₂ (hv.mono h12)
+    (fun T' e => by cases e; exact hT.mono h12) hpop)) fun _ s₃ h₃ _ => ?_
   refine cleanIn_get_bind fun s₄ h₄ => ?_
   refine cleanIn_bind (hcl.trace _ s₄) fun _ s₅ h₅ _ => ?_
   have hT5 : TyClean s₅.absTy.size T := hT.mono (Nat.le_trans h12 (Nat.le_trans h₃.2.1 (Nat.le_trans h₄.2.1 h₅.2.1)))

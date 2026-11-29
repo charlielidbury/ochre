@@ -37,12 +37,13 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
 /-- **The checker keeps every value clean** (the ONE named fact; NOT proved; docs/31 D311). Each field: from a clean state
 grown from the anchor `A` (`CleanIn`), at arguments clean at `A`'s counter, every successful run ends clean, with the
-result meeting the postcondition shown. A computation argument is asked to keep cleanliness at clean arguments
-(`KeepsClean`); a returned continuation keeps it where the given one does. -/
+result meeting the postcondition shown. A computation argument is asked to keep cleanliness at clean arguments from
+anchors grown from `A` (`KeepsCleanFrom A`, lead55, docs/31 D314); a returned continuation keeps it from every base the
+given one does. -/
 structure MachineClean : Prop where
   /-- The end-of-body check, at a term whose embedded values are clean, with a continuation keeping cleanliness. -/
   checkTail : ∀ (n : Nat) (t : Term) (k : Value → Value → M Unit) (A : MState),
-    TermClean A.absTy.size t → KeepsClean k → CleanIn A (Ochr.checkTail n t k)
+    TermClean A.absTy.size t → KeepsCleanFrom A k → CleanIn A (Ochr.checkTail n t k)
   /-- Evaluation: a clean value, a clean type, and the deferred call's record clean (read right after, by the `let`). -/
   eval : ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) (A : MState),
     TermClean A.absTy.size t → OptTyClean A.absTy.size hint →
@@ -53,7 +54,7 @@ structure MachineClean : Prop where
     CleanIn A (Ochr.evalType n t) (fun T s' => TyClean s'.absTy.size T)
   /-- The join's continuation: built cleanly, and keeping cleanliness where the given one does. -/
   joinCont : ∀ (m : Nat) (t : Term) (k : Value → Value → M Unit) (A : MState),
-    CleanIn A (Ochr.joinCont m t k) (fun kc _ => KeepsClean k → KeepsClean kc)
+    CleanIn A (Ochr.joinCont m t k) (fun kc _ => ∀ B, KeepsCleanFrom B k → KeepsCleanFrom B kc)
   /-- Leaf 1: a substitution, at a replacement that is not a borrow type, clean as a type when it lands in types. -/
   substEnv : ∀ (n : Nat) (x r : Value) (types : Bool) (A : MState), ValClean A.absTy.size r → r.isRefV = false →
     (types = true → TyClean A.absTy.size r) → CleanIn A (Ochr.substEnv n x r types)
@@ -165,6 +166,12 @@ theorem KeepsClean.run {k : Value → Value → M Unit} (hk : KeepsClean k) {v T
     (hs : StClean s) (hv : ValClean s.absTy.size v) (hT : TyClean s.absTy.size T) (h : Runs (k v T) s b () s') :
     StClean s' := ((hk v T s hv hT) s b () s' (OnAnchorC.refl hs) h).1.2.2.2
 
+/-- `KeepsCleanFrom` at a continuation's run from a state grown from the base: re-anchored at the run's start. -/
+theorem KeepsCleanFrom.run {B : MState} {k : Value → Value → M Unit} (hk : KeepsCleanFrom B k) {v T : Value}
+    {s s' : MState} {b : Nat} (hB : B.absTy.size ≤ s.absTy.size) (hs : StClean s) (hv : ValClean s.absTy.size v)
+    (hT : TyClean s.absTy.size T) (h : Runs (k v T) s b () s') : StClean s' :=
+  ((hk v T s hB hv hT) s b () s' (OnAnchorC.refl hs) h).1.2.2.2
+
 /-- A run of a computation keeping cleanliness from a clean state ends clean and grew. -/
 theorem CleanIn.run {α : Type} {x : M α} {P : α → MState → Prop} {s s' : MState} {b : Nat} {a : α}
     (h : CleanIn s x P) (hs : StClean s) (hr : Runs x s b a s') : OnAnchorC s s' ∧ P a s' :=
@@ -216,12 +223,12 @@ inductive WorldsReach {β : Type} (R : Nat → M β) (arm : Nat → Option Term)
 theorem world_clean (hcl : MachineClean) {β : Type} {R : Nat → M β} {m : Nat} {t a : Term}
     {k kc : Value → Value → M Unit} {stS stB stW stJ cur : MState} {c bw bj b₁ : Nat} {r : β}
     (hR : ∀ c (A : MState), stS.absTy.size ≤ A.absTy.size → CleanIn A (R c)) (ha : TermClean stS.absTy.size a)
-    (hk : KeepsClean k) (hB : OnAnchorC stS stB) (hr : Runs (R c) stB bw r stW) (hj : Runs (Ochr.joinCont m t k) stW bj kc stJ)
+    (hk : KeepsCleanFrom stS k) (hB : OnAnchorC stS stB) (hr : Runs (R c) stB bw r stW) (hj : Runs (Ochr.joinCont m t k) stW bj kc stJ)
     (harm : Runs (Ochr.checkTail m a kc) stJ b₁ () cur) : OnAnchorC stS cur := by
   have hW := ((hR c stB hB.2.1).run hB.2.2.2 hr).1
   obtain ⟨hJ, hkc⟩ := (hcl.joinCont m t k stW).run hW.2.2.2 hj
   have hSJ := (hB.trans hW).trans hJ
-  have hC := ((hcl.checkTail m a kc stJ (ha.mono hSJ.2.1) (hkc hk)).run hJ.2.2.2 harm).1
+  have hC := ((hcl.checkTail m a kc stJ (ha.mono hSJ.2.1) ((hkc stS hk).mono hSJ.2.1)).run hJ.2.2.2 harm).1
   exact hSJ.trans hC
 
 /-- **Every world's base is clean** (from `MachineClean`, at a clean snapshot, clean arms and refinements, and a
@@ -229,7 +236,7 @@ continuation keeping cleanliness). -/
 theorem WorldsReach.clean (hcl : MachineClean) {β : Type} {R : Nat → M β} {arm : Nat → Option Term} {m : Nat}
     {t : Term} {k : Value → Value → M Unit} {stS : MState}
     (hR : ∀ c (A : MState), stS.absTy.size ≤ A.absTy.size → CleanIn A (R c))
-    (harm : ∀ c a, arm c = some a → TermClean stS.absTy.size a) (hk : KeepsClean k) (hS : StClean stS) :
+    (harm : ∀ c a, arm c = some a → TermClean stS.absTy.size a) (hk : KeepsCleanFrom stS k) (hS : StClean stS) :
     ∀ {stB : MState}, WorldsReach R arm m t k stS stB → OnAnchorC stS stB
   | _, .base => OnAnchorC.refl hS
   | _, .next (c := c) h ha hr hj hc hg _ hx => by

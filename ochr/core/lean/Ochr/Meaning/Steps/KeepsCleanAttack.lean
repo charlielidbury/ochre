@@ -18,6 +18,10 @@ clean): the statement is over-quantified. The repair is a `KeepsClean` relative 
 it), under which the continuation's run is a theorem from `MachineClean` (`popBody`'s precondition from the anchor's
 cleanliness, the start's, and the counter only growing). Guarded here, not kernel-checked (the run uses
 well-founded checker code the kernel does not reduce).
+
+REPAIRED (lead55, docs/31 D315, the orchestrator's ruling): `TailAt`, `FixCheckAt`, `FixNCheckAt` ask `KeepsCleanFrom`
+(anchors whose counter covers the check's start), and `Top.keepsCleanFixFrom` PROVES it from `MachineClean` at
+`start = some B.env` (`StClean.withEnv`). The guards below stay as the regression against the old form.
 -/
 
 namespace Ochr.Meaning.Steps.CleanAtk

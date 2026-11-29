@@ -138,4 +138,41 @@ conversion types fresh unknowns from it (D310 (c) 2). -/
 def KeepsClean (k : Value → Value → M Unit) : Prop :=
   ∀ (v T : Value) (A : MState), ValClean A.absTy.size v → TyClean A.absTy.size T → CleanIn A (k v T)
 
+/-- **A continuation keeps cleanliness from anchors grown from `B`** (lead55, docs/31 D314, the orchestrator's ruling): as
+`KeepsClean`, at every anchor whose counter is at least `B`'s. `KeepsClean` quantified over EVERY anchor is FALSE at
+`checkFix`'s continuation for a function whose calls are erased: it restores the body's start environment, which names the
+start's unknowns, clean only at anchors whose counter covers them (`KeepsCleanAttack`). Consumed only at states grown from
+the check's start, so the relative form is what is used; `KeepsClean` gives it at every `B` (`KeepsClean.from`). -/
+def KeepsCleanFrom (B : MState) (k : Value → Value → M Unit) : Prop :=
+  ∀ (v T : Value) (A : MState), B.absTy.size ≤ A.absTy.size → ValClean A.absTy.size v → TyClean A.absTy.size T →
+    CleanIn A (k v T)
+
+theorem KeepsClean.from {k : Value → Value → M Unit} (h : KeepsClean k) (B : MState) : KeepsCleanFrom B k :=
+  fun v T A _ hv hT => h v T A hv hT
+
+/-- From a later base (a counter at least as large). -/
+theorem KeepsCleanFrom.mono {B B' : MState} {k : Value → Value → M Unit} (h : KeepsCleanFrom B k)
+    (hn : B.absTy.size ≤ B'.absTy.size) : KeepsCleanFrom B' k :=
+  fun v T A hA hv hT => h v T A (Nat.le_trans hn hA) hv hT
+
+theorem ValClean.mono' {n n' : Nat} {v : Value} (h : ValClean n v) (hn : n ≤ n') : ValClean n' v :=
+  ⟨fun σ hσ => Nat.lt_of_lt_of_le (h.1 σ hσ) hn, h.2⟩
+
+theorem TyClean.mono' {n n' : Nat} {v : Value} (h : TyClean n v) (hn : n ≤ n') : TyClean n' v :=
+  ⟨h.1.mono' hn, h.2⟩
+
+/-- A frame clean at a counter is clean at every larger one. -/
+theorem FrClean.mono {n n' : Nat} {fr : Frame} (h : FrClean n fr) (hn : n ≤ n') : FrClean n' fr :=
+  ⟨fun v hv => (h.1 v hv).mono' hn, fun b hb =>
+    let ⟨h1, h2, h3⟩ := h.2 b hb
+    ⟨h1.mono' hn, fun T e => (h2 T e).mono' hn, fun P ws j e =>
+      let ⟨hP, hws⟩ := h3 P ws j e; ⟨hP.mono' hn, fun w hw => (hws w hw).mono' hn⟩⟩⟩
+
+/-- **Restoring an earlier clean state's environment keeps a clean state clean** (PROVED; lead55, docs/31 D314; what
+`popBody`'s field asks of an erased body's start environment): the environment of `B`, clean at `B`'s counter, put into a
+clean `A` whose counter is at least `B`'s. -/
+theorem StClean.withEnv {A B : MState} (hA : StClean A) (hB : StClean B) (hn : B.absTy.size ≤ A.absTy.size) :
+    StClean { A with env := B.env } :=
+  ⟨fun fr hfr => FrClean.mono (hB.1 fr hfr) hn, hA.2⟩
+
 end Ochr.Meaning.Steps.Form.Master

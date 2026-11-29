@@ -66,7 +66,7 @@ theorem fixG_R (hkt : KeepsTabFixR) (hkc : KeepsCleanFix) (dm : DataModel) {item
   refine ⟨⟨n, st0R P.inds u, st₁, bh, false, none⟩, ?_, fixFits_R P st' hg2, ?_, bodyCongr_R _ P st',
     fixLeaf_R P st' hg2 _, fixParts_R P st' hg2, fixClosed_R, fixFlag_R P st' hg2⟩
   · refine ⟨⟨rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, hct, fun v T => grows_fixCont n "R" none v T,
-      fun v T => hkt n v T, hkc n "R", stClean_st0R P.inds u, valsOk_of_valFree _ _ (by decide),
+      fun v T => hkt n v T, (hkc n "R").from _, stClean_st0R P.inds u, valsOk_of_valFree _ _ (by decide),
       by rw [hg', hPg]; rfl, by rw [hg']; rfl⟩
   · exact fixStart_R hr hin hPg hPm hg' hi' hfaith hcov hΓP _ u rfl hgr
 

@@ -532,7 +532,9 @@ code) and keeps the tables' invariant (`KeepsTab`, docs/31 D250: without it the 
 world inherits the counters the continuation left at an earlier world's leaf, `MatchRd.kCheck`; PROVED of every continuation
 the checker builds, `Top.keepsTab_fixCont`, `joinCont_keepsTab`, docs/31 D308) and keeps cleanliness at a clean value and
 type (`KeepsClean`, docs/31 D309 to D311, `CleanDefs`: the later world inherits the types too, `TabInvAttack.leftover`;
-PROVED of every continuation the checker builds from the ONE named fact `MachineClean`), from a CLEAN state (`StClean`)
+PROVED of every continuation the checker builds from the ONE named fact `MachineClean`), at anchors grown from this start
+(`KeepsCleanFrom st k`, lead55, docs/31 D314: over every anchor it was FALSE at an erased body's continuation, which
+restores the start's environment), from a CLEAN state (`StClean`)
 at a term whose embedded values have no misplaced `&` (`RefOk`; with `absBelow`, `TermClean`: as `ValsP` stood it admitted a misplaced `&`, since `⟦&A⟧ = ⟦A⟧`;
 docs/31 D311), from a state in the plain
 mode at any erased depth with no reading handed down, meeting `Pre` and the [Rec] stack's tie (`RecTie`, R1, docs/31
@@ -542,7 +544,7 @@ as a proof the leaf is asked the erased form only (`TailConcl`, docs/31 D248). -
 def TailAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
   ∀ (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState),
     ModeR st → st.tailNext = false → 0 < st.env.size → st.tailDecl = none → (∀ v T, GrowsM (k v T)) →
-    (∀ v T, KeepsTab (k v T)) → KeepsClean k → StClean st → t.valsOk RefOk →
+    (∀ v T, KeepsTab (k v T)) → KeepsCleanFrom st k → StClean st → t.valsOk RefOk →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.hasHolePrim = false →
     DecTab K.D st' →

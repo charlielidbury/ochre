@@ -92,14 +92,15 @@ structure FixWit where
 `checkFix`; PROVED at `R` but for its `KeepsTab` clause, `Top.RT.R_check_inv`, `fixG_R`, docs/31 D259). The generic state the body is checked from (the plain mode, no reading handed
 down, Σ the stage's and the function's entry), the run of `checkTail` with `fixCont`, what `TailAt` asks of the
 continuation (it only extends the tables, `GrowsM`, keeps their invariant, `KeepsTab`: PROVED, `keepsTab_fixCont`,
-docs/31 D308, and keeps every unknown's type clean, `KeepsClean`: the named fact `KeepsCleanFix`, docs/31 D309), and the
-entry stored. -/
+docs/31 D308, and keeps every unknown's type clean from anchors grown from the check's start, `KeepsCleanFrom`: a
+theorem from `MachineClean`, `keepsCleanFix`/`keepsCleanFixFrom`, docs/31 D309 to D311, D314; over EVERY anchor it was FALSE
+at a function whose calls are erased, `KeepsCleanAttack`), and the entry stored. -/
 def FixCheckAt (P : ProgState) (d : Def) (st' : MState) (w : FixWit) : Prop :=
   ModeR w.st₀ ∧ w.st₀.tailNext = false ∧ 0 < w.st₀.env.size ∧ w.st₀.tailDecl = none ∧
   w.st₀.globals = P.globals ++ [fnEntry d w.model] ∧
   Runs (Ochr.checkTail w.n d.body (fixCont w.n d.name w.start)) w.st₀ w.bh () w.st₁ ∧
   (∀ v T, GrowsM (fixCont w.n d.name w.start v T)) ∧ (∀ v T, KeepsTab (fixCont w.n d.name w.start v T)) ∧
-  KeepsClean (fixCont w.n d.name w.start) ∧ StClean w.st₀ ∧ d.body.valsOk RefOk ∧
+  KeepsCleanFrom w.st₀ (fixCont w.n d.name w.start) ∧ StClean w.st₀ ∧ d.body.valsOk RefOk ∧
   st'.globals = P.globals ++ [fnEntry d w.model] ∧
   ((st'.globals.find? (·.name == d.name)).map (·.ty)).getD .bot = .tPi [] (.pi d.hs d.doms d.cod) []
 

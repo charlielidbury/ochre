@@ -61,7 +61,7 @@ theorem fixNG_I (hkt : KeepsTabFixI) (hkc : KeepsCleanFix) (hRet : LeafReturnG) 
     fixNStart_I hPg hPm hfaith hcov hΓP _ u rfl hg1 hi1, fixNCongr_I P _, fixNLeaf_I hRet hConv hPop P _ rfl,
     fixNStable_I P st' _, fixParts_I P st', fixClosed_I, fixFlag_I P st'⟩
   exact ⟨⟨rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, rfl, hct,
-    fun v T => RT.grows_fixCont n "Idn" none v T, fun v T => hkt n v T, hkc n "Idn", stClean_st0I P.inds u,
+    fun v T => RT.grows_fixCont n "Idn" none v T, fun v T => hkt n v T, (hkc n "Idn").from _, stClean_st0I P.inds u,
     valsOk_of_valFree _ _ (by decide), by rw [hg', hPg]; rfl, by rw [hg']; rfl⟩
 
 end Ochr.Meaning.Steps.Form.Top.IT

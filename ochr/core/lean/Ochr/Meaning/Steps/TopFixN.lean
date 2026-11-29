@@ -40,7 +40,7 @@ def FixNCheckAt (P : ProgState) (d : Def) (st' : MState) (w : FixWit) : Prop :=
   w.st₀.globals = P.globals ∧ w.st₀.recStack = [] ∧
   Runs (Ochr.checkTail w.n d.body (fixCont w.n d.name w.start)) w.st₀ w.bh () w.st₁ ∧
   (∀ v T, GrowsM (fixCont w.n d.name w.start v T)) ∧ (∀ v T, KeepsTab (fixCont w.n d.name w.start v T)) ∧
-  KeepsClean (fixCont w.n d.name w.start) ∧ StClean w.st₀ ∧ d.body.valsOk RefOk ∧
+  KeepsCleanFrom w.st₀ (fixCont w.n d.name w.start) ∧ StClean w.st₀ ∧ d.body.valsOk RefOk ∧
   st'.globals = P.globals ++ [fnEntry d w.model] ∧
   ((st'.globals.find? (·.name == d.name)).map (·.ty)).getD .bot = .tPi [] (.pi d.hs d.doms d.cod) []
 
