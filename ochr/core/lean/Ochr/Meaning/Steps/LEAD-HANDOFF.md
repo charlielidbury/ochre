@@ -1,5 +1,49 @@
-# Lead handoff (fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
+# Lead handoff (fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
 
+
+## FIFTY-FIFTH LEAD (lead55, 2026-11-29; `spine-lead55`, branched from `origin/spine-lead54` c0e413cb)
+
+**Done (docs/31 D312 to D316; reports/lead55.md).** `EvalAt` asks a clean start (`EvalClean`), conclusion unchanged, every
+proved step re-proved (03fbdbd4); the call's two intermediate states stated clean by `CallHeadArgsG` (`CallPtClean`) and
+`CallEntry`; `MachineClean` 28 fields (new `dropValue`, `argHint`); the binding's push and deferred record PROVED clean;
+`LetPushG`/`LetLazyPushG` restated, the old `LetPushG` PROVED FALSE (`LetPushAttack`). Task 4 (4c8e206b): `conv` false
+without its side condition (guard); `KeepsClean` over every anchor FALSE at an erased body's continuation (guard,
+`KeepsCleanAttack`, kept as regression). **The relative `KeepsCleanFrom` BUILT (149341c6)**: `TailAt`, `MachineClean.checkTail`/
+`joinCont`, `FixCheckAt`/`FixNCheckAt`, `LetTailContClean`; `Top.keepsCleanFixFrom` (at `start = some B.env`) a THEOREM from
+`MachineClean` + `StClean.withEnv`. Headlines unchanged: `hlinks_one`/`oneS` nothing, `hlinks_R1` exactly `MachineClean`,
+`hlinks_I`/`S` it + the three leaf facts.
+
+**The acceptance test at erased definitions (D316; READ ONLY, nothing of it built but `Steps/TopTt.lean`'s first part:
+the program, resolution `res_tt`, `items_shape`, `atStage_tt`, building, not in the default target).** No link read FALSE
+at `tt` or `L` (or `Z0`).
+- `tt` (`def tt : True := refl`; `refl` is `.ctor "True" 0 I [] []`; checker: goal `⊤`, body erased to `(⋆, ⊤)`, entry
+  `tt : ⊤ := ⋆`). `ConstCheckAt`: read true; needs a CHECKER inversion through `evalAt`'s `inStatement` branch and
+  `evalType` of a declared inductive at a symbolic `inds` (or name it `TtCheckG`, guardable by `#eval`). `ConstStartAt`:
+  read true, as `one`'s (`stB`, `pre_stB`, `stClean_stB`; goal `⊤` closed). `ConstLeafAt`: provable from its own
+  hypotheses given `True ∈ Γ` at sort 0, no parameter (`⋆` means `•`, not `⊥`; `GoodRes` + `StrAgree` give `• ∈ ⟦⊤⟧`;
+  `⟦⊤⟧ = prop (Nonempty car)` is not `err`); needs the DECL fact `TrueIn Γ` (or a lemma that `checkInd` stores the
+  declaration). `ConstMeanAt`: read true: the program meaning's run of the closed body succeeds where the check's did
+  (flags `(true, true)` at both decisions: TABLE fact, the `.ctor` clause's `decTab`; `SM.erasedIf` + `ctorOut` + the
+  strict test `• ∈ ⟦⊤⟧`). `GlobGrowG`: as `globGrow_one`; `defMeaning` some by the run, else `MeansMember` refutes.
+  `FixG`/`FixNG`: vacuous.
+- `L` (`def L (n : Nat) : Eq(Nat, n, n) := refl`, erased, no `by`; `FixNG`'s nine). `FixNCheckAt`: read true; its
+  `KeepsCleanFrom` clause now a THEOREM (`keepsCleanFixFrom`) given the checker fact `w.start = some w.st₀.env`
+  (`checkFix`: `start ← some (← get).env` right before the body; `withErasedIf` writes `erasedDepth` only). `FixNStartAt`:
+  read true under `DataFaithful` (the start's goal, `Eq(Nat, σ0, σ0)` or `⊤`, and `⟦Eq(Nat, a, a)⟧` are both true
+  propositions, equal by `propext`; verify which value the checker's goal is). `FixNLeafAt`: the body is read as a proof,
+  so `TailConcl` gives `TailOutE` only; at `L` the conclusion holds OUTRIGHT by computing `fixBodyU` (`SM.bodyRun` true:
+  the erased run `(•, prop True)`, the pop at the start's state, no final, `• ∈ ⟦Eq(Nat, a, a)⟧`); for a general lemma a
+  new derivation `fixNLeafAt_ofE` from `TailOutE`, `LeafConvG`, the goal clause and the start's hint is owed (NOT
+  `LeafPopG`, which reads `Rel` at the leaf). The rest (`FixNCongrAt`, `FixNStableAt`, `FixPartsAt`, `FixClosedAt`,
+  `FixFlagAt`, `FixFitsAt` at sort 0, `GlobGrowG`) as at `Idn`.
+- **Attack first**: `FixNLeafAt` at `L` (the erased leaf, the pop at the start, the goal's meaning: never exercised through
+  the top) by computing `fixBodyU`; then `ConstMeanAt`/`ConstLeafAt` at `tt` (a `run_tt` lemma: the `.ctor` clause
+  under `SM.erasedIf (true, true)` returns `(•, prop True)` iff `• ∈ ⟦⊤⟧`). Least risky, most work: the two checker
+  inversions at an erased term.
+
+**Traps.** The lean-lsp MCP server runs in the primary checkout, not the worktree: probe with `lake env lean` on a scratch
+file. `Term`'s `==` is not lawful: match items by pattern (`isTtItem`), not by `==` and `subst`. `chainDecisions` is
+noncomputable: guard a table fact through the checker's own `declOf`/`preFlags`.
 
 ## FIFTY-FOURTH LEAD (lead54, 2026-11-29; `spine-lead54`, branched from `origin/spine-lead53` 0f11b4da)
 
