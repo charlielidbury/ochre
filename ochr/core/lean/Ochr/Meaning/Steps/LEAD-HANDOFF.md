@@ -1,4 +1,72 @@
-# Lead handoff (fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
+# Lead handoff (fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
+
+## FIFTY-SIXTH LEAD (lead56, 2026-11-30; `spine-lead56`, branched from `origin/spine-lead55` 185e7ff4)
+
+**Done (docs/31 D317, D318; reports/lead56.md).** (1) The erased leaf IN GENERAL (c5f05b82, `Steps/TopLeafE.lean`):
+`fixNLeaf_ofE`, `FixNLeafAt` at every function without `by` whose calls are erased and which has no borrow parameter,
+from `LeafReturnG` + `LeafConvG` (NOT `LeafPopG`: the pop is the start's, no live label). `TailOutE` is enough.
+(2) `hlinks_L` BUILT (895617d5) at `def L (n : Nat) : Eq(Nat, n, n) := refl`: assumes TWO facts, `MachineClean` and
+`GoalLG` (NEW, CHECKER: `Eq(Nat, σ0, σ0)` evaluates to `⊤` at `L`'s generic state, the state unchanged; guarded by
+`native_decide` over a grid, `Guard.goalLG_guard`). Files `Steps/TopL.lean` (program, stage, decisions `DecL`/`DecL0`/
+`DecLB`), `TopLGoal.lean` (the checker's runs at `L`'s types; `GoalLG`), `TopLCheck.lean` (`L_check_inv`),
+`TopLModel.lean` (`codL_at`: the codomain at `a` is `prop (a = a)`), `TopLLinks.lean` (leaf OUTRIGHT `fixNLeaf_L`,
+stability, congr, fits, parts, closed, flag), `TopLStart.lean` (`fixNStart_L`: the hint is where the truth enters),
+`TopLHlinks.lean` (growth, `fixNG_L`, `hlinks_L`). No link false.
+
+**What `L` taught (theory 110).** `L` is the EASY lemma: the checker computes its goal to `⊤` when it EVALUATES the goal
+(`mkEqM`, [Eq-refl]), so the leaf compares `⊤` with `⊤` and the statement's truth enters at the START link
+(`⟦⊤⟧ = prop P`, `P` true in a faithful model, against the codomain `prop (a = a)`, by `propext`). The leaf is proved
+outright from the reference's own run. `LeafConvG` is needed only for statements the goal's evaluation leaves open.
+
+**Next tests (the orchestrator's order; each probed on the checker, accepted, traces below; nothing built).**
+1. `def Idp (P : Prop) (h : P) : P := h` — trace: `goal σ0`, `path ends with type σ0 against goal σ0`. Expected to
+   differ from `L`: the generic state has an unknown OF SORT `Prop` (`P ↦ σ0`, its type `Prop`) and a proof parameter
+   (`h ↦ ⋆` at type `σ0`: `checkFix`'s `isPropV` branch); `L_check_inv`'s parameter loop needs `isPropV σ0`, `absAt` at
+   a sort, `readingAgrees` at `.proof`. The leaf's conversion is AGAIN syntactic (`σ0` against `σ0`, `v == w`), so
+   `LeafConvG` is trivial there; the truth that `•` is a member of `⟦P⟧` at the arguments comes from `FixNLeafAt`'s own
+   hypothesis `DomMembers` (the second argument is a member of the first's meaning, `prop Q`, so `Q`): the leaf should
+   again be OUTRIGHT, `cod [Pv, hv] = Pv.asTy`. At the START: `ρa(σ0)` must be the argument `P`, and `Rel`/`SGood` at
+   the start state need the argument `h`'s `•` a member of `⟦σ0⟧ρa` (from `DomMembers` too). New decisions: the
+   reading of a `Prop` parameter and of a proof place. Growth: sort `0`, `•`, `piTyAt 0` = `∀ P, P → P` true.
+   **To make `LeafConvG` really used**, add `def Uc (P : Prop) (h : P) : And(True, P) := h` — trace: `goal ⊤ ∧ σ0`,
+   `path ends with type σ0 against goal ⊤ ∧ σ0`: the conversion is D50's unit law, N3 with `LibAnd`/`LibDecls`.
+2. A lemma whose arms REFINE an open goal: `def Zr (n : Nat) : Eq(Nat, match n { Z => Z, S(m) => S(m) }, n) :=
+   match n { Z => refl, S(m) => refl }` — trace: the goal `Eq(Nat, ⌈block(σ0)⌉, σ0)` (a stuck block, sealed), `[Split]
+   σ0 := 0`, `path ends with type ⊤ against goal ⊤`, `[Split] σ0 := S σ2`, same. Expected to differ: the tail is a
+   split read as a proof (`tStepMatchNat`'s erased form, `ProofMatchTailG`, `TailMatchNatInv`); each leaf's goal is
+   `⊤` only AFTER the split's refinement re-runs the sealed block; so the truth enters through the goal clause across
+   the split (`hintM ρ' stl.goal = hintM ρ st.goal`: the refined goal's meaning `prop True` at the world's assignment
+   equals the start goal's at `ρ`), i.e. through the split steps' refinement facts (`WorldRefineG`), not the start.
+   The reference erases the whole match, so the leaf is outright again IF `cod a` is computable (`block(a) = a`: needs
+   the stuck block's reference run, a closure of a match). The start: the goal holds a sealed program (`Pre`'s goal
+   clauses at a `.sealed` value; `GoalLG`'s analogue evaluates a stuck block: its own named fact or inversion).
+3. `GoalLG`, structurally: `evalType_succ` + `inStatement_eq` + `Runs.privately_inv` + `Runs.withErased_inv` exist
+   (`runs_evalType_nat` uses them). Missing: (a) `eval_eq_inv`, the peel of `eval … true (.eq A a b) none` through
+   `located`/`noteValue`/`evalAt_inv'` (exists, general: `eval_nat_inv` shows the pattern; the `.eq` term's `declOf` is
+   `.sort 0`… check `evalAt_inv'`'s side conditions at a type former, which is erased: `inStatement`) to `evalCore`'s
+   `.eq` clause; (b) an inversion of that clause: `tick`, `inStatement (evalType .nat)` (= `runs_evalType_nat`),
+   `inStatement (eval true (.place (.var 0)))` twice (a TYPED place read at erased depth ≥ 1, `copying`: NOT stated;
+   `Steps/Machine/PlaceInv.lean`/`ReadInv.lean` hold untyped/plain-mode pieces), `expectTy` (`runs_expectTy_of_beq`
+   exists in `FormFacts`), `mkEqM` at `σ0 σ0` (the `⊥` test, then `conv σ0 σ0` = `v == w` at once; `conv` restores
+   names: a small inversion, not stated). The conversion lane's `mkEqM` facts (`Conv/`: `mkEqM_sound_fo`, refinement
+   lemmas) are about the MEANING of `mkEqM`'s result, not its run; none inverts the run. Cheapest: (b)'s pieces at the
+   concrete state `stG I nr` by `runs_inv_eval` per piece (each small; the whole run OOMs the elaborator).
+
+**tt (task 2): NOT STARTED** (context). Plan, from the constant's links (`TopConst.lean`) and `TopTt.lean` (program,
+resolution, `atStage_tt`, built, not in the default target): `ConstCheckAt` needs `one_check_inv`'s analogue
+(`TopOne.lean:210`) with the goal's `evalType (.tind "True" [])` at the library's declarations (use `indsShape`: the
+kernel computes decisions there; the elaborator's `rfl` over `libInds` itself is killed) and the body's `eval` through
+`evalAt`'s erased branch (`inStatement`); likely one more named fact of `GoalLG`'s kind unless the pieces in (3) exist.
+`ConstLeafAt`: `r.1 = •` (the checker's value `⋆` means `•`), `⟦⊤⟧ = prop P` true — REUSE `TopLStart.tyM_top`,
+`trueD_inhabited`, `find_true`. `ConstMeanAt`: `runT_bodyL_proof`'s argument at `emptyState` (`DecLB` at scope `[]`:
+compute `flags [] refl` at the shape). `FalseConstG`'s other half at a proof constant: the recorded type is the
+proposition; "no member" of `⟦False⟧` is `prop (∃ v, Mem False r v)` with `False` constructor-less: `Mem` empty.
+
+**Traps.** (1) Build-log greps: `lake` prints `error: <file>:<l>:<c>:`, not `<file>:<l>:<c>: error` — grep `^error`,
+and check the log's last line (`Build completed successfully`). Twice I read a failing build as green. (2) The
+elaborator's `rfl`/`isDefEq` on a run that reads `libInds` or evaluates `Eq` exhausts memory (SIGTERM / 24 GB); use
+`decide +kernel` on CLOSED statements, or compute at a shape with free fields. Run probes under `ulimit -v`. (3) Make
+`trueD`-like library projections `@[irreducible]`; unfold explicitly. (4) A `generalize … = F` shadows the fuel `F`.
 
 
 ## FIFTY-FIFTH LEAD (lead55, 2026-11-29; `spine-lead55`, branched from `origin/spine-lead54` c0e413cb)

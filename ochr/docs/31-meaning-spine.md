@@ -173,7 +173,9 @@ Risk list, ranked, each with its known fix — the next window takes them in thi
 8. **Adequacy notes** (differences from the checker, not leaks): closure capture-by-move leaves the captured holder's shape entry, so the later end gives the lent place `moved`.
 
 
-### WHERE THINGS STAND (2026-11-29; latest update `spine-lead55`; read this first)
+### WHERE THINGS STAND (2026-11-30; latest update `spine-lead56`; read this first)
+
+**Update, fifty-sixth lead (`spine-lead56`, 2026-11-30; D317, D318).** **The top is tested at an ERASED definition for the first time: `hlinks_L` at the lemma `def L (n : Nat) : Eq(Nat, n, n) := refl` assumes two facts, `MachineClean` and `GoalLG`** (new, about the checker alone: the goal `Eq(Nat, σ0, σ0)` evaluates to `⊤`; guarded, not proved). No link false. The leaf of an erased function is derived in general from the erased tail form (`fixNLeaf_ofE`, from `LeafReturnG` and `LeafConvG`, without the pop fact); at `L` it is proved outright. Theory 110: at a lemma whose statement the goal's evaluation decides, the truth enters at the START link, not at the leaf's conversion. `tt` not started.
 
 **Update, fifty-fifth lead (`spine-lead55`, 2026-11-29; D312, D313).** **`EvalAt` asks a clean start (`EvalClean`: the state clean, the term's embedded values with no misplaced `&`, the hint a clean type), BUILT; its conclusion unchanged.** Every proved step re-proved: most pass the condition on by the kernel; the lets and the `;`s get the returned value, type and end state clean from `MachineClean` at the sub-run they hold (new fields `dropValue`, `argHint`; the binding's push PROVED clean). The call's two states with no run of their own (the call point, the body's start) are stated clean by the facts that hand them over (`CallHeadArgsG` concludes it; `CallEntry` carries it), as the goal clause was. **The old `LetPushG` is PROVED FALSE** (`()` stored at `&&Unit`); restated, with `LetLazyPushG`, to take the type clean. The top supplies the condition (a constant's start: PROVED at `one`). Headlines unchanged: `hlinks_one`/`oneS` nothing, `hlinks_R1` exactly `MachineClean`, `hlinks_I`/`S` it and the three leaf facts.
 
