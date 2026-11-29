@@ -383,7 +383,9 @@ theorem inv_stCJ2 (D : Decisions) : Inv D [] stCJ2 := by
   · intro p _ h; rcases ckContent_stCJ2 h with h | h | h <;> cases h
   · intro σ r h; simp [stCJ2] at h
   · intro σ r h; simp [stCJ2] at h
-  · intro σ l h; simp [stCJ2] at h
+  · refine ⟨?_, fun σ l h => ?_⟩
+    · first | rfl | simp [stCJ2] | decide
+    · simp [stCJ2] at h
   · intro l h; exact absurd h (occurs_stCJ2 l)
   -- (K): the caller's `x` a number slot, the callee's `self` at `Π(n : Nat). Nat`, its parameter a number
   · refine (fun f i b hb => ?_)

@@ -207,7 +207,9 @@ theorem inv_stP (D : Decisions) : Inv D [] stP := by
   · intro p _ h; rcases ckContent_stP h with h | h <;> cases h
   · intro σ r h; simp [stP] at h
   · intro σ r h; simp [stP] at h
-  · intro σ l h; rcases σ with _ | σ <;> simp [stP] at h
+  · refine ⟨?_, fun σ l h => ?_⟩
+    · first | rfl | simp [stP] | decide
+    · rcases σ with _ | σ <;> simp [stP] at h
   · intro l h; exact absurd h (occurs_envN ha stP stP_env l)
   -- (K): the function's own binding at its Π-type, the parameter holds no borrow and no function
   · refine (fun f i b hb => ?_)

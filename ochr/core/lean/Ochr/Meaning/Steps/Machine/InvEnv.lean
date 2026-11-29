@@ -360,6 +360,7 @@ theorem inv_step {D : Decisions} {Γ : List IndDecl} {a b : MState} (hi : Inv D 
     · exact hs.anyAtom rfl (fun _ => rfl) rfl rfl (fun _ _ => rfl) (fun _ => rfl)
   · rw [← ht.etaRefs]; exact sf.etaHint
   · rw [← ht.etaRefs]; exact sf.etaNoSelf
-  · intro σ l h; rw [← ht.absTy]; rw [← ht.absDecl] at h; exact sf.readingsSorted σ l h
+  · exact ⟨by rw [← ht.absTy, ← ht.absDecl]; exact sf.readingsSorted.1,
+      fun σ l h => by rw [← ht.absTy]; rw [← ht.absDecl] at h; exact sf.readingsSorted.2 σ l h⟩
 
 end Ochr.Meaning.Steps.Machine

@@ -479,7 +479,8 @@ theorem inv_envBT {D : Decisions} {rest : List IndDecl} (hdec : DecNot D) {st : 
     · rcases hv' with rfl | rfl <;> simp [vT, vF] at h'
   · intro σ r h; rw [heta] at h; cases h
   · intro σ r h; rw [heta] at h; cases h
-  · intro σ l h; rw [hd] at h; rcases σ with _ | σ <;> simp at h
+  · refine ⟨by rw [hd, hA]; rfl, fun σ l h => ?_⟩
+    rw [hd] at h; rcases σ with _ | σ <;> simp at h
   -- the label counter
   · intro l h; exact absurd h (hocc l)
   -- (K): `Not`'s own binding at its Π-type, the parameter a constructor of `B`

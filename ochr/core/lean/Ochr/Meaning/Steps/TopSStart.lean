@@ -129,7 +129,9 @@ theorem inv_stII (Dd : Decisions) (Γ : List IndDecl) (I : List IndDecl) (hpd1 :
   · intro p _ h; rcases ckContent_stI h with h | h <;> cases h
   · intro σ r h; simp [stII, stI] at h
   · intro σ r h; simp [stII, stI] at h
-  · intro σ l h; rcases σ with _ | σ <;> simp [stII, stI] at h
+  · refine ⟨?_, fun σ l h => ?_⟩
+    · first | rfl | simp [stII, stI] | decide
+    · rcases σ with _ | σ <;> simp [stII, stI] at h
   · intro l h; exact absurd h (occurs_stI l)
   · refine (fun f i b hb => ?_)
     · rcases f with _ | _ | f

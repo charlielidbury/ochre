@@ -478,13 +478,17 @@ theorem TailConcl.of_K {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat �
     TailConcl K ρ φ π st s t x k :=
   ⟨fun _ => h, h.toE⟩
 
-/-- **The tables' invariant** (docs/31 D250): the counter of unknowns is their number, every unknown's stored type names
-only typed unknowns, and an unknown whose frozen reading is a sort has that sort as its type (`WF6`'s fourth and second
-clauses, `ShapeFacts.readingsSorted`; `TabInv.of_pre`). What a split's later world inherits from the state an earlier
-world ENDED in, the continuation's run at its leaf included: `exitWorld` keeps the counters, the new unknowns' types and
-the frozen readings from there, so this is what the later world's `Pre` needs of that state. -/
+/-- **The tables' invariant, their SHAPE** (docs/31 D250; restated D306 on the orchestrator's ruling): the counter of
+unknowns is the number of their types and of their frozen readings, and an unknown whose frozen reading is a sort has that
+sort as its type (`WF6`'s fourth clause, `ShapeFacts.readingsSorted`; `TabInv.of_pre`). It reads no value: what an
+unknown's type may CONTAIN (no loan, no misplaced `&`, only typed unknowns: `Inv`'s WF11, WF8, WF6 clauses about every
+unknown's type) is not part of it, and after a continuation is the separate condition `KeepsClean`. What a split's later
+world inherits from the state an earlier world ENDED in: `exitWorld` keeps the counters, the new unknowns' types and the
+frozen readings from there. As first stated it lacked the second conjunct (`freshAbs` from a state with one reading fewer
+writes the reading `Sort l` beside an old type: `TabInvAttack.misaligned`) and had the stored-types clause, which reads
+values (`TabInvAttack`, the `σ9` guard). -/
 def TabInv (st : MState) : Prop :=
-  st.absTy.size = st.nextAbs ∧ (∀ T ∈ st.absTy.toList, ∀ σ, T.hasAbs σ → σ < st.absTy.size) ∧ ReadingsSorted st
+  st.absTy.size = st.nextAbs ∧ st.absDecl.size = st.nextAbs ∧ ReadingsSorted st
 
 /-- **A computation keeps the tables' invariant** (docs/31 D250): every successful run from a state meeting `TabInv` ends
 in one. Machine code does (`freshAbs` grows the counter and the types together; `restoreKeep` and `exitWorld` keep a
@@ -493,7 +497,8 @@ def KeepsTab {α : Type} (x : M α) : Prop := ∀ st b a st', Runs x st b a st' 
 
 /-- `Pre` gives the tables' invariant. -/
 theorem TabInv.of_pre {K : RunCtx} {ρ : Assignment} {st : MState} (hp : Pre K ρ st) : TabInv st :=
-  ⟨hp.inv.2.2.2.2.1.2.2.2.1, hp.inv.2.2.2.2.1.2.1, hp.inv.2.2.2.2.2.2.2.2.2.2.2.2.1.readingsSorted⟩
+  have hs := hp.inv.2.2.2.2.2.2.2.2.2.2.2.2.1.readingsSorted
+  ⟨hp.inv.2.2.2.2.1.2.2.2.1, hs.1.trans hp.inv.2.2.2.2.1.2.2.2.1, hs⟩
 
 /-- **The tail step at fuel `n`, for one term**: `Form.TailSim` for `t` with every continuation that only
 extends the tables (`GrowsM`: so the table aligned at the run's end, after the continuation, is aligned at

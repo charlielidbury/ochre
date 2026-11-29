@@ -424,7 +424,9 @@ theorem inv_stN (I : List IndDecl) (D : Decisions) (Γ : List IndDecl) : Inv D �
   · intro p _ h; simp [ckContent_stN] at h
   · intro σ r h; simp [stN] at h
   · intro σ r h; simp [stN] at h
-  · intro σ l h; simp [stN] at h
+  · refine ⟨?_, fun σ l h => ?_⟩
+    · first | rfl | simp [stN] | decide
+    · simp [stN] at h
   · intro l h; exact absurd h (occurs_stN I l)
   · exact fun f i b hb => by simp [bind_stN] at hb
 

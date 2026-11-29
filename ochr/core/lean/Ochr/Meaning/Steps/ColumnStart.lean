@@ -136,7 +136,9 @@ theorem inv_stC {Γ : List IndDecl} : Inv D Γ stC := by
   · intro p _ h; simp [ckContent_stC] at h
   · intro σ r h; simp [stC] at h
   · intro σ r h; simp [stC] at h
-  · intro σ l h; simp [stC] at h
+  · refine ⟨?_, fun σ l h => ?_⟩
+    · first | rfl | simp [stC] | decide
+    · simp [stC] at h
   -- the label counter
   · intro l h; exact absurd h (occurs_stC l)
   -- (K): no binding, no global

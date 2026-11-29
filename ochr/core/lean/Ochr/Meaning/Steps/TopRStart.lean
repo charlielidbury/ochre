@@ -317,7 +317,9 @@ theorem inv_stRI (D : Decisions) (Γ : List IndDecl) (I : List IndDecl) (u : Nat
   · intro p _ h; rcases ckContent_stRI h with h | h <;> cases h
   · intro σ r h; simp [stRI, stR] at h
   · intro σ r h; simp [stRI, stR] at h
-  · intro σ l h; rcases σ with _ | σ <;> simp [stRI, stR] at h
+  · refine ⟨?_, fun σ l h => ?_⟩
+    · first | rfl | simp [stRI, stR] | decide
+    · rcases σ with _ | σ <;> simp [stRI, stR] at h
   · intro l h; exact absurd h (occurs_envU u (stRI I u) (stRI_env I u) l)
   · refine (fun f i b hb => ?_)
     · rcases hbind hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩

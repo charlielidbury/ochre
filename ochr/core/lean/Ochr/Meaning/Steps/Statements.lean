@@ -524,8 +524,13 @@ def GrainOk (D : Decisions) (Γ : List IndDecl) (sc : List DeclInfo) (q : Place)
 `freshAbsR` freezes `valTypeDecl` of the type it pushes, which is `.sort l` exactly at `Sort l`;
 nothing else writes a reading, and a type `Sort l` holds no unknown, so no substitution changes it.
 Swept on the suite's recorded states (docs/31 D77): 40,214 unknowns read as a sort over 76,568
-states, every one of type `Sort l`. -/
+states, every one of type `Sort l`.
+**The readings are as many as the types** (docs/31 D306, the orchestrator's ruling): `freshAbs` names the new unknown's
+reading at `absDecl.size` and its type at `absTy.size`, so from a state with one reading fewer than types it writes the
+reading `Sort l` beside an old type (`TabInvAttack.misaligned`); the checker keeps the two lengths equal (`freshAbs` pushes
+both, every restore keeps the copy's readings and a types table of the copy's length, `seedHoles` sets both). -/
 def ReadingsSorted (st : MState) : Prop :=
+  st.absDecl.size = st.absTy.size ∧
   ∀ (σ l : Nat), st.absDecl[σ]? = some (DeclInfo.sort l) → st.absTy[σ]? = some (Value.sort l)
 
 /-- **The checker's typing of places** (docs/31 D34, D40, D47, D49, D51): at every place in scope
@@ -692,9 +697,9 @@ theorem ShapeFacts.of_sameDec {D : Decisions} {Γ : List IndDecl} {st st' : MSta
   · have hd : st'.absDecl = st.absDecl := by
       have := congrArg MState.absDecl h
       simpa using this
-    intro σ l h1
+    refine ⟨by rw [hd, ha]; exact hf.readingsSorted.1, fun σ l h1 => ?_⟩
     rw [hd] at h1; rw [ha]
-    exact hf.readingsSorted σ l h1
+    exact hf.readingsSorted.2 σ l h1
 
 /-- **The decisions stay the checker's across what no decision reads** (docs/31 D53): from a state
 with the same decision core (Σ, Δ and the reading mode, `DecCore`) and the same top frame's readings, every scope decision transfers by the simulation of

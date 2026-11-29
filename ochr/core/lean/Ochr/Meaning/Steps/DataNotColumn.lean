@@ -220,7 +220,9 @@ theorem inv_stNot {D : Decisions} {rest : List IndDecl} (hdec : DecNot D) : Inv 
   · intro p _ h; rcases ckContent_stNot h with ⟨-, h⟩ | ⟨-, h⟩ <;> cases h
   · intro σ r h; simp [stNot] at h
   · intro σ r h; simp [stNot] at h
-  · intro σ l h; rcases σ with _ | σ <;> simp [stNot] at h
+  · refine ⟨?_, fun σ l h => ?_⟩
+    · first | rfl | simp [stNot] | decide
+    · rcases σ with _ | σ <;> simp [stNot] at h
   · intro l h; exact absurd h (occurs_envB ha stNot stNot_env l)
   -- (K): the function's own binding at its Π-type, the parameter holds no borrow and no function
   · refine (fun f i b hb => ?_)

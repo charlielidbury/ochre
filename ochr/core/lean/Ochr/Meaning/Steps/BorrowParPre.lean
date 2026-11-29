@@ -180,7 +180,9 @@ theorem inv_stW (D : Decisions) : Inv D [] stW := by
   · intro p _ h; rcases ckContent_stW h with h | h | h <;> cases h
   · intro σ r h; simp [stW] at h
   · intro σ r h; simp [stW] at h
-  · intro σ l h; rcases σ with _ | σ <;> simp [stW] at h
+  · refine ⟨?_, fun σ l h => ?_⟩
+    · first | rfl | simp [stW] | decide
+    · rcases σ with _ | σ <;> simp [stW] at h
   -- the label counter
   · intro l h; rw [occurs_stW h]; decide
   -- (K): the cell a loan, `W`'s own binding at its Π-type, the borrow parameter at `&Nat`
