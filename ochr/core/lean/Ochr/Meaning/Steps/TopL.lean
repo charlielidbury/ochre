@@ -252,6 +252,13 @@ theorem val_flags_side (st : MState) :
 theorem ok_pd_side (st : MState) : isOk (ColumnR.Aux.pdRun (.var 0)) (scopeState st [.other]) 1000 = true := by rfl
 theorem val_pd_side (st : MState) : isOther (outVal (ColumnR.Aux.pdRun (.var 0)) (scopeState st [.other]) 1000) = true := by rfl
 
+-- the codomain's sides at the empty frame (the closure's codomain read at no argument)
+theorem ok_flags_side0 (st : MState) : isOk (flagsRun (.place (.var 0))) (scopeState st []) 1000 = true := by rfl
+theorem val_flags_side0 (st : MState) :
+    outVal (flagsRun (.place (.var 0))) (scopeState st []) 1000 = (false, false) := by rfl
+theorem ok_pd_side0 (st : MState) : isOk (ColumnR.Aux.pdRun (.var 0)) (scopeState st []) 1000 = true := by rfl
+theorem val_pd_side0 (st : MState) : isOther (outVal (ColumnR.Aux.pdRun (.var 0)) (scopeState st []) 1000) = true := by rfl
+
 end Aux
 
 /-- **What every link reads of a decision table at `L`'s code, at every state**: the domain `Nat` read `.other`, the
@@ -306,5 +313,18 @@ theorem decL_chain (st : MState) : DecL (chainDecisions F st) := decL_of (One.de
 /-- **`DecLB` at the chain's decisions of every state with the library's declarations.** -/
 theorem decLB_chain {st : MState} (hI : st.inds = libInds) : DecLB (chainDecisions F st) :=
   decLB_of (One.decTab_chain F st) hI
+
+/-- **The read of `#0` at the empty frame** (where the codomain is read at no argument): decided data, read `.other`. -/
+def DecL0 (D : Decisions) : Prop := D.flags [] (.place (.var 0)) = (false, false) ∧ D.placeDecl [] (.var 0) = .other
+
+theorem decL0_of {D : Decisions} {st : MState} (hd : DecTab D st) : DecL0 D := by
+  open Ochr.Meaning.Regress.GenNeutralContent in
+  open Ochr.Meaning.Steps.Form.ColumnC.Aux in
+  refine ⟨?_, ?_⟩
+  · rw [hd.flags 100 [] _ _ 1000 _ (runs_out (flagsRun _) _ 1000 (Aux.ok_flags_side0 st)), Aux.val_flags_side0]
+  · exact (hd.placeDecl 100 [] (.var 0) _ 1000 _
+      (runs_out (ColumnR.Aux.pdRun (.var 0)) _ 1000 (Aux.ok_pd_side0 st))).trans (isOther_eq (Aux.val_pd_side0 st))
+
+theorem decL0_chain (st : MState) : DecL0 (chainDecisions F st) := decL0_of (One.decTab_chain F st)
 
 end Ochr.Meaning.Steps.Form.Top.LT
