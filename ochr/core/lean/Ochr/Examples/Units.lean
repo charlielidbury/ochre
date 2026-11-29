@@ -633,13 +633,14 @@ the declared type of the field the place names: so a hand-built field place nami
 constructor's field proved anything that field's type says. With `E : Prop := A | B(k : False)`,
 the core term `def Bad : False := (let t = A; t.k)`, `t.k` naming `B`'s field, was accepted: an
 accepted definition of `False` in the core, which the surface cannot write (a pattern variable
-stays in its arm, `.i` is a match), found by D146's hunt. Since D153 the arm of a match on a proof
-binds every field of its constructor as a local (`bindDataFields`, the proof fields too), so the
-checker writes no field place on a proof, and a field place on a proof is read only where the
-positional `.i` could be: a proposition with one constructor, and a proof field (`proofField`,
-sharing `projMatch`'s test `oneCtorField`), where its type is read (`placeType?`) and where its
-value is (`content`). Pinned through `checkDefs` after the library: the four forms of the fault
-are rejected (each was accepted before D153), and the reads the surface writes stay accepted. -/
+stays in its arm, `.i` is a match), found by D146's hunt. Since D153 a field place on a proof is
+read only where the positional `.i` could be: a proposition with one constructor, and a proof
+field (`proofField`, sharing `projMatch`'s test `fieldRead?`), where its type is read
+(`placeType?`) and where its value is (`content`); and the arm of a match on a proof binds as a
+local every field of its constructor that test rejects (`bindDataFields`, D154, below), so the
+checker writes no field place a read rejects. Pinned through `checkDefs` after the library: the
+four forms of the fault are rejected (each was accepted before D153), and the reads the surface
+writes stay accepted. -/
 
 namespace Ochr.Units
 
@@ -691,5 +692,92 @@ def pfMany (pq n : String) : String :=
     [(⟨"Inl"⟩, pfField "Or2" 0 0 "h" (.var 0)), (⟨"Inr"⟩, pfField "Or2" 1 0 "k" (.var 0))])] == ["accepted"]
 #guard pfVerdicts [pfX [.tind "And" [pfTrue, pfTrue]] pfTrue (pfField "And" 0 0 "l" (.var 0))] == ["accepted"]
 #guard pfVerdicts [pfX [.tind "And" [pfTrue, pfTrue]] pfTrue (.place (.proj 1 (.var 0)))] == ["accepted"]
+
+end Ochr.Units
+
+/-! ## In a match on a proof, a field is a local of the arm only where it is not read as a place (D154)
+
+D153 bound every field of the arm's constructor as a local, so that the checker never writes a
+field place a read rejects. But a proof field of a proposition with one constructor (`And`'s `l`)
+is a place read anywhere, and binding it made the typed check run a rewritten arm (the fields
+let-bound) where a run and the consistency proof's model run the arm written, `a` the place `p.l`.
+Since D154 `bindDataFields` binds a field exactly where `fieldRead?` rejects reading it as a place
+(a data field of a proof; any field of a proposition with several constructors), and every field
+of a dependent constructor (D49 (3)). Pinned on the states the check records on entry to the arm's
+term: at `And` the arm checked is the arm written (the frame binds no local, and the one term at
+`a`'s range is the place `p.l`); at a proposition with two constructors the arm's proof field is a
+local, `⋆` (the term at `a`'s range is also the rebuilt arm's local, `relocate`). A write to `And`'s
+field in its arm is rejected, as before D153 (a proof has no field to write); in an arm of a
+two-constructor proposition it writes the local, as since D153. Against the checker before D154
+(86dde9a90) `AndWrite` is accepted and the first two guards below fail (the frame binds `l` and
+`r`, and `a`'s range also locates the local); the last holds on both. -/
+
+namespace Ochr.Units
+
+#guard_msgs (drop warning) in
+ochr ArmFields {
+  inductive Or2 (P : Prop) (Q : Prop) : Prop := Inl(h : P) | Inr(k : Q)
+  def AndArm (P : Prop) (Q : Prop) (p : And(P, Q)) : P := match p { Intro(a, b) => a }
+  def OrArm (P : Prop) (p : Or2(P, P)) : P := match p { Inl(a) => a, Inr(b) => b }
+  reject def AndWrite (P : Prop) (Q : Prop) (p : And(P, Q)) (q : P) : P := match p { Intro(a, b) => (a := q; a) }
+  def OrWrite (p : Or2(True, True)) : True := match p { Inl(a) => (a := I; a), Inr(b) => b }
+}
+
+#guard (run "ArmFields" ArmFields).rejectedWith [("AndWrite", "no such place p.l: its path does not exist in ⋆")]
+
+/-- The source ranges of a declaration's body, a match, and of its arms' terms. -/
+def armLocs (n : String) : Option (Loc × List Loc) := do
+  let d ← ArmFields.decls.find? (·.name == n)
+  let l ← d.body.loc?
+  let .matchGen _ arms := d.body.unloc | none
+  pure (l, ← arms.mapM (·.2.2.loc?))
+
+/-- The check of `ArmFields`, recording the state at each located term (a function, so that no
+executable importing this module runs it when it starts). -/
+def armReport (_ : Unit) : Report :=
+  runWith (some Prelude) "ArmFields" ArmFields { recordStates := true } (located := true)
+
+/-- The states recorded on entry to the located term at `l` in the check of `n`. -/
+def statesAt (r : Report) (n : String) (l : Loc) : List MState :=
+  match r.rows.find? (·.name == n) with
+  | some row => row.trace.toList.filterMap fun
+      | .state l' false _ st => if l' == l then some st else none
+      | _ => none
+  | none => []
+
+/-- The terms the editor's table locates at `l` in the state `st`: the term written there, and a
+rebuilt copy of it (`relocate`). -/
+def termsAt (st : MState) (l : Loc) : List Term :=
+  st.locs.keep.toList.filter fun t => st.locs.table.get? (termAddr t) == some l
+
+/-- The names of the innermost frame's bindings. -/
+def topNames (st : MState) : List String :=
+  ((st.env.back?.map (·.binds)).getD #[]).toList.map fun (b : Binding) => b.hint.name
+
+-- `And`: the arm checked is the arm written: no local for `a`, the term at `a` is the place `p.l`
+#guard match armLocs "AndArm" with
+  | some (lm, [la]) =>
+    let r := armReport ()
+    let atM := statesAt r "AndArm" lm
+    let atA := statesAt r "AndArm" la
+    atM.length == 1 && !atA.isEmpty && atA.all fun st =>
+      topNames st == topNames atM.head! &&
+      match termsAt st la with
+      | [.place (.field g (.var 0))] => g.ty == "And" && g.ctor == 0 && g.idx == 0
+      | _ => false
+  | _ => false
+
+-- a proposition with two constructors: each arm's proof field is a local holding `⋆`
+#guard match armLocs "OrArm" with
+  | some (lm, [la, lb]) =>
+    let r := armReport ()
+    let atM := statesAt r "OrArm" lm
+    let bound (l : Loc) (f : String) := (statesAt r "OrArm" l) matches _ :: _ &&
+      (statesAt r "OrArm" l).all fun st =>
+        topNames st == topNames atM.head! ++ [f] &&
+        (st.env.back?.bind (·.binds.back?)).any (·.val == .proof) &&
+        (termsAt st l).contains (.place (.var 0))
+    atM.length == 1 && bound la "h" && bound lb "k"
+  | _ => false
 
 end Ochr.Units
