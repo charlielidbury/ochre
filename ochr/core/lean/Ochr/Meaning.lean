@@ -385,7 +385,7 @@ import Ochr.Meaning.Steps.LeafAttack
 import Ochr.Meaning.Steps.TopLeafConv
 import Ochr.Meaning.Steps.TopRRet
 import Ochr.Meaning.Steps.TopLeafPop
-import Ochr.Meaning.Steps.TopILinks
+import Ochr.Meaning.Steps.TopIFix
 
 /-!
 # The consistency spine (`ochr/docs/18`, `ochr/docs/31`)
