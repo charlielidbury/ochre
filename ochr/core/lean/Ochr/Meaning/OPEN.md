@@ -1,5 +1,7 @@
 # Open statements of the consistency spine (working file, sixth lead)
 
+**lead52 (2026-11-29, D304): the acceptance test at `Sn (n : Nat) : Nat := S(n)` (the column `I`'s function) DONE**: `hlinks_S` assumes 4 facts, none about the program (`KeepsTabFixS`, `LeafReturnG`, `LeafConvG`, `LeafPopG`), as `hlinks_I` (`Steps/TopS*.lean`).
+
 **lead52 (2026-11-29, D303): the brief's `def one : Nat := S(Z)` through the top** = `hlinks_one` (`hlinks_oneS`, no fact more: since D150 the two programs resolve to the same items). D302 RULED (orchestrator): main's D154 (a field is a local of a proof's arm iff `oneCtorField` rejects it; lead52's caveat: or a dependent constructor's) restores the pre-D153 arm at subsingletons; at its merge the `PFAnd` guards flip back.
 
 **lead52 (2026-11-29, D302): D153's model half (ii) RESTATED, not built.** The typed step for a match on a proof owes, with D153's proof locals: (a) at a non-subsingleton, D231's witness step with a proof local holding `•` at `prop True` (its strict test passes at the witness); (b) NEW at every subsingleton with fields (`And`, surface `match p { Intro(a, b) => … }`): the typed checker runs the arm with the proof fields as locals, the reference runs the original arm: a shape lemma owed (or the model runs the rewritten arm). `ProofMatchTailG`'s docstring says so.
