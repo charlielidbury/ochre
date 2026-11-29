@@ -535,7 +535,9 @@ position (`T` the end of a body, `F` a field of a constructor with no parameter,
 ascription as an argument, `U` a dropped argument), each a generic definition `G…` (the typed
 check) and its closed instance `I…` (the untyped run of the body at a call) with its value by
 `refl`; then a match on a proof in tail position, a body that needs no hint, and `J`. Every generic
-definition and its instance have the same verdict, before and after. -/
+definition and its instance have the same verdict, before and after. Since D152 a field is handed its
+type as a call's argument is (`argTakesHint`), so `GFbN` (`MkW(N)`, `W` with no parameters) is
+accepted, as `GAbN` is, where before only a field of an inductive with parameters handed it. -/
 
 ochr UntypedHints uses Logic, Nats {
   reject def Ctl : False := ()
@@ -567,8 +569,8 @@ ochr UntypedHints uses Logic, Nats {
   def ITmC : Eq(L(Nat), GTmC(3), C[Nat](3, N[Nat])) := refl
   def GTmW (n : Nat) : L(Nat) := match clone(n) { Z => C[Nat](clone(n), N[Nat]), S k => C[Nat](clone(n), N[Nat]) }
   def ITmW : Eq(L(Nat), GTmW(3), C[Nat](3, N[Nat])) := refl
-  reject def GFbN (n : Nat) : W := MkW(N)
-  reject def IFbN : Eq(W, GFbN(3), MkW(N[Nat])) := refl
+  def GFbN (n : Nat) : W := MkW(N)
+  def IFbN : Eq(W, GFbN(3), MkW(N[Nat])) := refl
   def GFbC (n : Nat) : W := MkW(C(clone(n), N))
   def IFbC : Eq(W, GFbC(3), MkW(C[Nat](3, N[Nat]))) := refl
   def GFbW (n : Nat) : W := MkW(C[Nat](clone(n), N[Nat]))
@@ -797,7 +799,6 @@ ochr UntypedHints uses Logic, Nats {
 
 #guard (run "UntypedHints" UntypedHints).rejectedWith [
   ("Ctl", "the body of Ctl has type Unit"),
-  ("GFbN", "cannot infer the parameter A of N"),
   ("GFlN", "cannot infer the parameter A of N"),
   ("GFsN", "cannot infer the parameter A of N"),
   ("GFmN", "cannot infer the parameter A of N"),
@@ -887,6 +888,117 @@ def runWant (t : Term) (h : Option Value) : Option (Option Value) :=
 #guard runWant (.val .proof) (some (.tInd "True" [])) == some (some (.tInd "True" []))
 
 end Ochr.Examples.UntypedHints
+
+/-! ## A constructor's field is handed its type as a call's argument is (D152)
+
+A call hands an argument its parameter's type as a hint at a constructor, an embedded value,
+`rewrite`, `rewriteR` and a hole (`argTakesHint`, D150). A constructor's field was handed its
+declared type by another list: at a constructor, `rewrite` or `rewriteR` only when the inductive
+has parameters, at an embedded value, and at any field whose type mentions an earlier one, never at
+a hole; so `MkBx(?)` was rejected ("?: the type expected here is not known") where `Id1(?)` was
+accepted, although [T-Ctor] checks a constructor's fields with [T-Call]'s argument judgement. Since
+D152 a field is handed its declared type, at the parameters known so far and the earlier fields
+(`fieldTypeAt`), exactly where `argTakesHint` says: the same function. Rejected before, accepted
+now: a hole in a field, as in a call's argument (`HI`, the control); a constructor and `rewrite` in
+a field of an inductive with no parameters (and `UntypedHints.GFbN`); a hole at a proof field, in
+a proof's field and in a dependent field whose earlier field is a hole. The hint never solves a
+parameter: a field whose type mentions one not yet solved (by the written parameters, the context's
+type or an earlier field) is handed none, so a hole there is rejected as before (`HP2r`, `HPu`),
+and a field is still checked at the parameters the context gave (`HP2c`). A run that reaches a
+hole is stuck, in a field as in an argument (`HCi`, `HIi`). A dependent field written as a place
+or a number reads no hint and is handed none now (`DH3`, `DH4`). Nothing accepted before is
+rejected. -/
+
+#guard_msgs (drop warning) in
+ochr FieldHints uses Nats {
+  inductive Bx := MkBx(v : Nat)
+  inductive By := MkBy(b : Bx)
+  inductive PB (A : Type) := MkPB(v : A)
+  inductive P2 (A : Type) := Mk2(x : A, y : A)
+  inductive L (A : Type) := N | C(h : A, t : L(A))
+  inductive W := MkW(l : L(Nat))
+  inductive Q (A : Type) := MkQ(l : L(A), a : A)
+  inductive PW1 := MkPW1(h : Eq(Nat, 1, 1))
+  inductive PF := MkPF(n : Nat, h : True)
+  inductive PE : Prop := MkPE(h : True)
+  inductive PD : Prop := MkPD(n : Nat)
+  def F (n : Nat) : Type := match n { Z => Unit, S(m) => Nat, }
+  inductive DP := MkDP(n : Nat, x : F(n))
+  inductive VP := MkVP(n : Nat, h : Eq(Nat, n, 1))
+  def Id1 (x : Nat) : Nat := x
+  def TakeBx (b : Bx) : Nat := 0
+  -- a hole: a call's argument (the control) and a field, at the end of a body, under a `let`, as a
+  -- call's argument, nested; a run that reaches it is stuck, in a field as in an argument
+  def HI (n : Nat) : Nat := Id1(?)
+  reject def HIi : Eq(Nat, HI(3), 0) := refl
+  def HIl (n : Nat) : Nat := (let b = Id1(?); 0)
+  reject def HIli : Eq(Nat, HIl(3), 0) := refl
+  def HC (n : Nat) : Bx := MkBx(?)
+  reject def HCi : Eq(Bx, HC(3), MkBx(0)) := refl
+  def HCl (n : Nat) : Nat := (let b = MkBx(?); 0)
+  reject def HCli : Eq(Nat, HCl(3), 0) := refl
+  def HCa (n : Nat) : Nat := TakeBx(MkBx(?))
+  def HCn (n : Nat) : By := MkBy(MkBx(?))
+  def HS (n : Nat) : Bx := MkBx(S(?))
+  -- at a parameter: solved by the context's type, written, or by an earlier field; not yet solved,
+  -- no hint; the field is still checked at the parameter the context gave
+  def HP (n : Nat) : PB(Nat) := MkPB(?)
+  def HPn (n : Nat) : Nat := (let b = MkPB[Nat](?); 0)
+  reject def HPu (n : Nat) : Nat := (let b = MkPB(?); 0)
+  def HP2 (n : Nat) : Nat := (let b = Mk2(clone(n), ?); 0)
+  reject def HP2r (n : Nat) : Nat := (let b = Mk2(?, clone(n)); 0)
+  def HP2h (n : Nat) : P2(Nat) := Mk2(?, clone(n))
+  reject def HP2c (n : Nat) : P2(Unit) := Mk2(clone(n), ?)
+  -- two holes are two unknowns
+  reject def HEq (n : Nat) : True := (let e : Eq(Bx, MkBx(?), MkBx(?)) = refl; I)
+  -- a constructor in a field of an inductive with no parameters, beside one with parameters
+  def CN (n : Nat) : W := MkW(N)
+  def CNi : Eq(W, CN(3), MkW(N[Nat])) := refl
+  def CNl (n : Nat) : Nat := (let w = MkW(N); 0)
+  def CNli : Eq(Nat, CNl(3), 0) := refl
+  def CC (n : Nat) : W := MkW(C(clone(n), N))
+  def CCi : Eq(W, CC(3), MkW(C[Nat](3, N[Nat]))) := refl
+  reject def CQ (n : Nat) : Nat := (let q = MkQ(N, clone(n)); 0)
+  def CQ2 (n : Nat) : Nat := (let q = MkQ(C(clone(n), N), clone(n)); 0)
+  def CQh (n : Nat) : Q(Nat) := MkQ(N, clone(n))
+  def CQhi : Eq(Q(Nat), CQh(3), MkQ[Nat](N[Nat], 3)) := refl
+  reject def CQw (n : Nat) : Q(Unit) := MkQ(N, clone(n))
+  -- `rewrite` in a field of an inductive with no parameters
+  def RW1 (e : Eq(Nat, 1, 1)) : PW1 := MkPW1(rewrite e in refl)
+  def RW1r (e : Eq(Nat, 1, 1)) : PW1 := MkPW1(rewrite ← e in refl)
+  def RW1i : Eq(PW1, RW1(refl), MkPW1(refl)) := refl
+  def RWh (n : Nat) : PW1 := MkPW1(?)
+  -- proof fields, and the fields of a proof
+  def PFh (n : Nat) : PF := MkPF(clone(n), ?)
+  def PEh : PE := MkPE(?)
+  def PDh : PD := MkPD(?)
+  -- a dependent field, its earlier field a hole; written as a place or a number, it reads no hint
+  def DH0 (k : Nat) : DP := MkDP(0, ?)
+  def DH1 (k : Nat) : DP := MkDP(?, ?)
+  reject def DH2 (k : Nat) : DP := MkDP(?, ())
+  def DH3 (k : Nat) (x : Nat) : DP := MkDP(1, x)
+  def DH4 (k : Nat) : DP := MkDP(1, 5)
+  def DH4i : Eq(DP, DH4(3), MkDP(1, 5)) := refl
+  def VH1 (k : Nat) : VP := MkVP(1, ?)
+  reject def VH2 (k : Nat) : VP := MkVP(?, refl)
+  def VH3 (k : Nat) : VP := MkVP(?, ?)
+  def VH4 (k : Nat) : VP := MkVP(1, refl)
+  def VH4i : Eq(VP, VH4(3), MkVP(1, refl)) := refl
+}
+
+#guard (run "FieldHints" FieldHints).rejectedWith [
+  ("HIi", "the body of HIi has type ⊤, but the goal is Eq(Nat, ⌈HI(3)⌉, 0)"),
+  ("HIli", "the body of HIli has type ⊤, but the goal is Eq(Nat, ⌈HIl(3)⌉, 0)"),
+  ("HCi", "the body of HCi has type ⊤, but the goal is Eq(Bx, ⌈HC(3)⌉, MkBx(0))"),
+  ("HCli", "the body of HCli has type ⊤, but the goal is Eq(Nat, ⌈HCl(3)⌉, 0)"),
+  ("HPu", "?: the type expected here is not known"),
+  ("HP2r", "?: the type expected here is not known"),
+  ("HP2c", "field x of Mk2 has type Nat, expected Unit"),
+  ("HEq", "the ascribed term has type ⊤, expected Eq(Nat, σ1, σ2)"),
+  ("CQ", "cannot infer the parameter A of N"),
+  ("CQw", "field a of MkQ has type Nat, expected Unit"),
+  ("DH2", "field x of MkDP has type Unit, expected ⌈F(σ1)⌉"),
+  ("VH2", "field h of MkVP has type ⊤, expected Eq(Nat, σ1, 1)")]
 
 
 /-! ## What goes wrong without strict positivity

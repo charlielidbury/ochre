@@ -936,7 +936,8 @@ termination_by structural fuel
 value, `rewrite`, `rewriteR` and a hole; in an untyped run only where the run reads it (D124,
 `readsHint`; `byRef`: the parameter is a borrow, whose argument's type is read at [Close]). D150: the
 one decision for a call's arguments (`evalCall`) and for `S`'s (`evalCore`'s `.succ`), so `S(a)` types
-`a` as a call of a function `Nat → Nat` does. -/
+`a` as a call of a function `Nat → Nat` does; D152: and for a constructor's fields (`evalCtor`, the
+hint the field's declared type), as [T-Ctor] checks fields with [T-Call]'s argument judgement. -/
 def argTakesHint (fuel : Nat) (typed byRef : Bool) (a : Term) : M Bool := do
   if !(a matches .ctor .. | .val _ | .prim "rewrite" _ | .prim "rewriteR" _ | .prim "hole" _) then return false
   if typed then return true
@@ -3139,8 +3140,6 @@ def evalCtor (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts
   let mut solAll := sol
   let mut tys := #[]
   let mut ws0 : Array Value := #[]
-  -- D64: a dependent field's hint is its type at the fields evaluated so far
-  let dep := d.dependent c
   -- one mental model: a proof constructor's arguments are statement positions
   let stmtC ← ctorIsProof ty
   -- D82: an untyped run reads the fields' types to infer the parameters of a type its context
@@ -3148,10 +3147,10 @@ def evalCtor (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts
   let want ← wanted
   let wantFields := typed || (pts.isEmpty && np > 0)
   for ((a, (_, FT)), i) in (as.zip fields).zipIdx do
-    -- D124: the untyped run hands a field its type exactly where the typed check does (it used to
-    -- hand it where the field needed its context, D89, whether or not typing handed it)
-    let fh ← if ((np > 0 && (a matches .ctor .. | .prim "rewrite" _ | .prim "rewriteR" _)) || (a matches .val _)
-        || (dep && d.fieldDependent c i)) && (typed || (← readsHint fuel' false false a))
+    -- D152: a field is handed its declared type (at the parameters known so far, with the earlier
+    -- fields) exactly where a call hands an argument its parameter's type, by the same decision
+    -- (`argTakesHint`; a field is never a borrow); D124: the untyped run where it reads it
+    let fh ← if ← argTakesHint fuel' typed false a
       then fieldTypeAt fuel' d sol c i ws0.toList else pure none
     demand wantFields
     let (w, T) ← stmtArgIf fuel' stmtC a (eval fuel' typed a fh)
