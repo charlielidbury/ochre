@@ -302,11 +302,12 @@ end
 section
 variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
-/-- `S(u)`'s strict clause, where the aligned table does not erase it. -/
+/-- `S(u)`'s strict clause, where the aligned table does not erase it (its argument at `u.succHint`: `Nat` at an
+argument form since main's D150, no hint otherwise). -/
 theorem runT_succ (tl : Bool) (hint : TyS) (u : Term) (s : SState) (hfl : K.D.flags (scopeOf s) (.succ u) = (false, false)) :
     runT K ρ φ tl hint (.succ u) s =
       SM.strictS K.dm.read (do
-        let (v, R) ← runT K ρ φ false (.plain TyM.err) u
+        let (v, R) ← runT K ρ φ false u.succHint u
         match R.label with
         | none => pure (v.succ, .plain TyM.nat)
         | some _ => SM.fail) s := by
@@ -317,11 +318,11 @@ theorem runT_succ (tl : Bool) (hint : TyS) (u : Term) (s : SState) (hfl : K.D.fl
 ruling (A) on docs/31 D185): the strict test at `Nat` on the successor. -/
 theorem runT_succ_of (tl : Bool) (hint : TyS) (u : Term) (s : SState)
     (hfl : K.D.flags (scopeOf s) (.succ u) = (false, false)) {r : Res} {s₁ : SState}
-    (hx : runT K ρ φ false (.plain TyM.err) u s = some (r, s₁)) (hrl : r.2.label = none) :
+    (hx : runT K ρ φ false u.succHint u s = some (r, s₁)) (hrl : r.2.label = none) :
     runT K ρ φ tl hint (.succ u) s =
       SM.strictS K.dm.read (fun _ => some ((r.1.succ, .plain TyM.nat), s₁)) s := by
   rw [runT_succ _ _ u s hfl]
-  have hb : (runT K ρ φ false (.plain TyM.err) u >>= fun x : Res => match x with
+  have hb : (runT K ρ φ false u.succHint u >>= fun x : Res => match x with
       | (v, R) => match R.label with
         | none => (pure (v.succ, TyS.plain TyM.nat) : SM Res)
         | some _ => SM.fail) s = some ((r.1.succ, .plain TyM.nat), s₁) := by
@@ -333,10 +334,10 @@ theorem runT_succ_of (tl : Bool) (hint : TyS) (u : Term) (s : SState)
 D185: the argument holds no borrow, as the typed check of its type against `Nat` refuses `&A`). -/
 theorem runT_succ_label (tl : Bool) (hint : TyS) (u : Term) (s : SState)
     (hfl : K.D.flags (scopeOf s) (.succ u) = (false, false)) {r : Res} {s₁ : SState} {l : Nat}
-    (hx : runT K ρ φ false (.plain TyM.err) u s = some (r, s₁)) (hrl : r.2.label = some l) :
+    (hx : runT K ρ φ false u.succHint u s = some (r, s₁)) (hrl : r.2.label = some l) :
     runT K ρ φ tl hint (.succ u) s = none := by
   rw [runT_succ _ _ u s hfl]
-  have hb : (runT K ρ φ false (.plain TyM.err) u >>= fun x : Res => match x with
+  have hb : (runT K ρ φ false u.succHint u >>= fun x : Res => match x with
       | (v, R) => match R.label with
         | none => (pure (v.succ, TyS.plain TyM.nat) : SM Res)
         | some _ => SM.fail) s = none := by
@@ -377,6 +378,7 @@ theorem succ_core (hS : SuccInv) (hI : InvSteps) {n : Nat} {u : Term} {P Pu : MS
       have hs := hok ht
       rw [runT_succ _ _ u s hfl] at hs
       rw [htn₀]
+      rw [Term.succHint_of_not hform] at hs
       show (runT K ρ φ false (.plain TyM.err) u s).isSome
       unfold SM.strictS at hs
       simp only [Bind.bind] at hs
@@ -388,7 +390,7 @@ theorem succ_core (hS : SuccInv) (hI : InvSteps) {n : Nat} {u : Term} {P Pu : MS
   obtain ⟨ρ₁, Δ₁, π₁, r, s₁, he, hx, hmean, -, hlab, hp₁, hr₁⟩ := hO
   obtain ⟨m, hm'⟩ := hv₀.mean
   have hr1 : r.1 = .el0 Nat m := by rw [← hmean, hm']
-  have hx' : runT K ρ φ false (.plain TyM.err) u s = some (r, s₁) := hx
+  have hx' : runT K ρ φ false u.succHint u s = some (r, s₁) := by rw [Term.succHint_of_not hform]; exact hx
   -- a number holds no borrow, so the strict test on the argument's label passes (the lead's ruling (A), D185)
   have hrl : r.2.label = none := by rw [hlab]; cases hv₀ <;> rfl
   have hrun : runT K ρ φ st.curTail (hintM K ρ hint) (.succ u) s = some ((.el0 Nat (m + 1), .plain TyM.nat), s₁) := by

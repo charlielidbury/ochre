@@ -1246,6 +1246,14 @@ def _root_.Ochr.Term.argHinted : Term → Bool
   | .prim n _ => n == "rewrite" || n == "rewriteR" || n == "hole"
   | _ => false
 
+/-- **`S`'s argument's hint** (main's D150, lead52): `Nat` exactly where a call hands its argument the parameter's type
+(`argHinted`: the typed checker's `argTakesHint`, which `evalCore`'s `.succ` shares with `evalCall`), no hint otherwise.
+Before D150 `S`'s argument ran with no hint (docs/31 D171). -/
+def _root_.Ochr.Term.succHint (u : Term) : TyS := if u.argHinted then .plain TyM.nat else .plain TyM.err
+
+theorem _root_.Ochr.Term.succHint_of_not {u : Term} (h : u.argHinted = false) : u.succHint = .plain TyM.err := by
+  simp [Term.succHint, h]
+
 /-- `evalCtor`'s field hint `fh`: a constructor, `rewrite` or `rewriteR` of a declaration with
 parameters, an embedded value, or any field of a dependent constructor that its index fields type. -/
 def _root_.Ochr.Term.fieldHinted (a : Term) (d : IndDecl) (c i : Nat) : Bool :=
@@ -1600,9 +1608,9 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
   | .zero => pure (.el0 Nat 0, .plain TyM.nat)
   | .tt => pure (.el0 Unit (), .plain TyM.unit)
   | .succ u => fun s => SM.erasedIf (K.D.flags (scopeOf s) (.succ u)) (SM.strictS K.dm.read (do
-    -- the argument runs with no hint, as the TYPED checker runs it (`evalCore`'s `.succ`: `eval fuel' typed u`;
-    -- docs/31 D171, missed by D119, which handed it `Nat`)
-    let (v, R) ← runT false (.plain TyM.err) u
+    -- the argument runs at `Nat` exactly where a call's argument is handed its parameter's type, as the TYPED checker
+    -- runs it since main's D150 (`evalCore`'s `.succ`: `argTakesHint`; `Term.succHint`); with no hint before (D171)
+    let (v, R) ← runT false u.succHint u
     -- STRICT (the lead's ruling (A) on docs/31 D185): the argument holds no borrow, as the typed check of its type
     -- against `Nat` refuses `&A`; a borrow means its content, so the test on the value alone would pass `S(&x)`
     match R.label with

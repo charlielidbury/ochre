@@ -465,7 +465,7 @@ theorem runT_substSame (hF : FillOK K ρ ψ l w) : ∀ (tl : Bool) (t : Term) (h
       show runT K ρ ψ tl hint (.succ (Term.substLoan l w u)) = _
       have hfl : ∀ sc, K.D.flags sc (.succ (Term.substLoan l w u)) = K.D.flags sc (.succ u) :=
         fun sc => hF.dec.1 sc (.succ u)
-      rw [runT, runT]; simp only [hu, hfl]
+      rw [runT, runT]; simp only [hu, hfl, Term.succHint, argHinted_substLoan]
     | ref u =>
       have hu := fun tl' => runT_substSame hF tl' u
       show runT K ρ ψ tl hint (.ref (Term.substLoan l w u)) = _

@@ -395,7 +395,7 @@ theorem runT_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (tl : Bool) (t : T
       show runT K ρ ψ tl hint (.succ (Term.substAbs σ w u)) = _
       have hfl : ∀ sc, K.D.flags sc (.succ (Term.substAbs σ w u)) = K.D.flags sc (.succ u) :=
         fun sc => hF.dec.1 sc (.succ u)
-      rw [runT, runT]; simp only [hu, hfl]
+      rw [runT, runT]; simp only [hu, hfl, Term.succHint, argHinted_substAbs]
     | ref u =>
       have hu := fun tl' => runT_substAbsSame hF tl' u
       show runT K ρ ψ tl hint (.ref (Term.substAbs σ w u)) = _

@@ -165,8 +165,8 @@ def ExpectRefNat : Prop :=
 /-- **`SuccArgNoBorrowT` from the two** (PROVED, standard axioms): the typed argument returns a type; were its value a
 borrow, the type would be `&A`, and `expectTy` of `&A` against `Nat` would fail. -/
 theorem succArgNoBorrowT_of (hK : EvalKindT) (hR : ExpectRefNat) : SuccArgNoBorrowT := by
-  intro K ρ n u st₀ st₁ st₂ bh₁ bh₂ v₀ T₀ hp hu hx l w e
-  obtain ⟨T, rfl, hb⟩ := hK K ρ n u none st₀ st₁ bh₁ v₀ T₀ hp hu
+  intro K ρ n u hu₀ st₀ st₁ st₂ bh₁ bh₂ v₀ T₀ hp hu hx l w e
+  obtain ⟨T, rfl, hb⟩ := hK K ρ n u hu₀ st₀ st₁ bh₁ v₀ T₀ hp hu
   obtain ⟨A, rfl⟩ := hb l w e
   exact hR n _ A st₁ st₂ bh₂ hx
 

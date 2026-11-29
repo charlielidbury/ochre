@@ -85,7 +85,7 @@ theorem succA_core (hS : SuccInv) (hI : InvSteps) (hN : InvNumA) {n : Nat} {u : 
     (by rw [← hk₀.absTy]; exact hab) hnh (by rw [scopeOf_rel hr]; exact hflu st hPst)
     (fun ht => by
       have hs := hok ht
-      rw [runT_succ _ _ u s hfl] at hs
+      rw [runT_succ _ _ u s hfl, Term.succHint_of_not hform] at hs
       rw [htn₀]
       show (runT K ρ φ false (.plain TyM.err) u s).isSome
       unfold SM.strictS at hs
@@ -102,7 +102,7 @@ theorem succA_core (hS : SuccInv) (hI : InvSteps) (hN : InvNumA) {n : Nat} {u : 
     asg_abs_nat (st := st₁.withTempT v₀ T₀) hp₁.asg (.val v₀ (mem_values_withTempT st₁ v₀ T₀ hne₁) hσ) (hσ₀ σ hσ)
   obtain ⟨m, hm'⟩ := hv₀.mean hρ₁
   have hr1 : r.1 = .el0 Nat m := by rw [← hmean, hm']
-  have hx' : runT K ρ φ false (.plain TyM.err) u s = some (r, s₁) := hx
+  have hx' : runT K ρ φ false u.succHint u s = some (r, s₁) := by rw [Term.succHint_of_not hform]; exact hx
   have hrun : runT K ρ φ st.curTail (hintM K ρ hint) (.succ u) s = some ((.el0 Nat (m + 1), .plain TyM.nat), s₁) := by
     rw [runT_succ_of _ _ u s hfl hx' hrl]
     unfold SM.strictS
