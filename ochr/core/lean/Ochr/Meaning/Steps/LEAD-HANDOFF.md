@@ -1,4 +1,58 @@
-# Lead handoff (fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
+# Lead handoff (fifty-seventh lead, lead57, 2026-11-30; fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
+
+
+## FIFTY-SEVENTH LEAD (lead57, 2026-11-30; `spine-lead57`, branched from `origin/spine` 42012c1c)
+
+**Done (docs/31 D319 to D321; reports/lead57.md).** (1) `hlinks_tt` at `def tt : True := refl` BUILT, assumes NOTHING
+(e41a9256; `Steps/TopTtLib.lean`, `TopTtCheck.lean`, `TopTtHlinks.lean`). The check inverted with no fact: the goal
+`True` to `⊤` and the body `refl` to `⋆` at `⊤` by the KERNEL at a shape of the library (`shT`: `L`'s `indsShape` plus
+`True`'s `declaring`/`abstract` false), every fuel and budget split below the run's need (fuel 6, budget 1).
+`Lib.resAt_lib`: every program of definitions after the library resolves it as `L`'s does, so `LT.libInds` and its kernel
+facts serve every later test. (2) THE TABLE (D320): the plan for consistency's actual content. (3) `IsZ0` on paper
+(D321; probed, accepted, trace in D321).
+
+**Tooling (worth knowing).** The elaborator's `rfl` on a run that goes through an irreducible definition fails ("not
+definitionally equal") even where `decide +kernel` computes it at a concrete list; `runs_inv_eval h fun _ => by
+with_unfolding_all rfl` works, ~20 s, under 16 GB, for `tt`'s goal and body. Fix the inductive's flags the run reads
+(`declaring`, `abstract`) in the shape or the run is stuck on them. Put all fuel/budget cases of one inversion in ONE
+theorem only if each is cheap: `maxHeartbeats` is per declaration (split the success case into its own theorem). Before
+unifying a hypothesis's state against a lemma's, `generalize hI : libInds = I` (the unifier otherwise unfolds `libInds`
+and hits the recursion limit). Probe with `#eval (checkProgram (Prelude.decls ++ P.decls) { trace := true } 100000)`
+(`import Ochr.Run`, `open Ochr.Test`), reading `.line` entries.
+
+**What the acceptance tests can and cannot tell (theory 111, corrected in D320).** At a proof constant whose body the
+reference ERASES, the reference's run returns `•` at `prop True` (`SM.erasedIf`; the equality primitives return it
+themselves), so the fundamental lemma is idle and the statement's truth reaches the route only through `EvalAt`'s
+agreement clause at the erased former (the checker's type means a TRUE proposition) and conversion's soundness at the
+leaf. At a global's name (`.const`) the reference returns the recorded type and `GoodRes` carries it. A non-recursive
+lemma's leaf can be proved OUTRIGHT from the model (`DomMembers`), so the tests check that the links are satisfiable,
+nothing about the steps; the end-of-body leaf is existential, so conversion's side conditions at it can only come from
+whole-checker facts (`LeafGoalPopG`, `LeafSideG`); the erased steps do not need the leaf of THE run (D320's note).
+
+**Next agent's tasks: D320's first three rows by doubt.**
+1. **The match on a proof with several constructors, and at a dependent constructor.** The reference does not run it
+   (`•` at `prop True`, D229); its truth rests on `ProofMatchTailG` (named, NOT derived; `MasterMatchInd.lean:256`, the
+   witness argument in its docstring) and, out of tail position, on nothing stated. ATTACK first on the real checker:
+   `Cm` (`Or2`'s commutation) and the dependent `Ex` match (D320's last column); then state the rule lemma "the
+   scrutinee's type true ⇒ some constructor's witness; that world's arm at the assignment extended by the witness's data
+   fields has its type true" and decide whether D229's residual (a dependent constructor's typed arm holds locals the
+   reference's original arm does not) is a real gap.
+2. **`rewrite`/`rewriteR`'s rule lemma**: `⟦G'⟧` true and `⟦Eq A a b⟧` true ⇒ `⟦G⟧` true, through `rewriteGoal`
+   (`Machine.lean:2465`: generalisation of `b`'s normal form by `==`, `substV`, re-normalisation). Not stated. ATTACK `Rw`
+   (`rewrite h in refl` at a goal holding a stuck call of the rewritten variable) and an occurrence matched by `==` at a
+   constructor value with different recorded parameters; then state it beside `mkEqM_sound_fo`.
+3. **The erased wrapper and its proof-variable instance.** State `ProofVarTrueG` exactly as written in D320 (Lean-style
+   there), prove it from `Rel`'s skeleton and `SGood` (the binding's `•` is a member of its type, `•` is a member only of
+   a proposition's code, `propext`); then state the wrapper (`ErasedProofAt`, D320: (R1) to (R5)) with E1 (`evalAt`'s
+   erased path inverted), E2 (a proof's value is `⋆`), E3 (`Pre` across the restore) as named facts, and derive the
+   erased place step at a direct proof variable. Attack term `V` (a proof parameter whose type holds a stuck call).
+
+**Not done.** `hlinks_Uc`/`Idp` (dropped by the orchestrator); `GoalLG` by the kernel route (try `with_unfolding_all
+rfl` at `L`'s goal, splitting the success case into its own theorem: it may now fall).
+
+**Traps.** (1) `abstract` is a keyword: write `«abstract»` in a structure update. (2) `Ochr.Meaning.Strict.proof_mem_prop`
+is in `Strict/Runs.lean`, not imported by the top's files: write `⟨⟨hq⟩, rfl⟩`. (3) `lean_multi_attempt` output on a
+failing proof prints the whole context per snippet: tens of thousands of tokens; build and grep `^error` instead.
 
 ## FIFTY-SIXTH LEAD (lead56, 2026-11-30; `spine-lead56`, branched from `origin/spine-lead55` 185e7ff4)
 
