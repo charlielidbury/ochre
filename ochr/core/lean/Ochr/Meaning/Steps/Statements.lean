@@ -284,17 +284,24 @@ names) at member arguments returns a body output whose result label is present e
 type (`codOf`'s `isRef`: the codomain term is `&U`). Both directions are consumed: at a data codomain `callOf`'s result
 carries no label, so the checker's in-place value must not be a borrow (machine12's `gb (r : &Nat) : Nat := r`, which the
 checker never accepted and the context admitted); at a borrow codomain `callOf`'s result always carries a fresh label,
-and `callFn` relabels the body's value into it only if it is a borrow. -/
+and `callFn` relabels the body's value into it only if it is a borrow.
+
+RESTATED (lead51, docs/31 D298, the orchestrator's ruling (A)): at the global's forming state `formG` only, where it is
+read (`CallAcceptedG` applies the global's meaning, its closure formed at `formG`, `GlobalsOk.fn`/`accepted`, whose
+function is `GG`), as D232 did for the fixpoint equation. Asked at EVERY forming state it was FALSE at
+`def Idn (n : Nat) : Nat := n` (`Top.IT.not_retKindG_I`, against `Top.IT.RetKindG_old`): `SState.under` shifts the
+shape down, so the parameter's new position read a label of a junk forming state at a position it does not have. -/
 def RetKindG (K : RunCtx) (st : MState) : Prop :=
   ∀ (n : String) (gd : GDef) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term),
     st.globals.find? (·.name == n) = some gd → K.cur.map (·.1) ≠ some n →
     gd.fn? = some (.fix self hs ds c dec body) →
-    ∀ (ρ : Assignment) (φ : Future) (s : SState) (piT : TyM) (args : List Sem) (o : BodyOut),
-      DomMembers K.dm.read (runDoms K ρ φ s ds) args →
-      fixG K ρ φ (bindsOf K ρ φ s ds, fixCod K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c, K.D.typeDecl (K.D.teleDecls (scopeOf s) ds) c)
-        (K.D.piSort (scopeOf s) (.pi hs ds c)) s (runDoms K ρ φ s ds) (codOf K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c) piT
-        s.nextLoan dec body args = some o →
-      o.retLabel.isSome = (codOf K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c).isRef
+    ∀ (ρ : Assignment) (φ : Future) (piT : TyM) (args : List Sem) (o : BodyOut),
+      DomMembers K.dm.read (runDoms K ρ φ formG ds) args →
+      fixG K ρ φ (bindsOf K ρ φ formG ds, fixCod K ρ φ formG (bindsOf K ρ φ formG ds) (ds.map Term.isRefTy) c,
+          K.D.typeDecl (K.D.teleDecls (scopeOf formG) ds) c)
+        (K.D.piSort (scopeOf formG) (.pi hs ds c)) formG (runDoms K ρ φ formG ds)
+        (codOf K ρ φ formG (bindsOf K ρ φ formG ds) (ds.map Term.isRefTy) c) piT formG.nextLoan dec body args = some o →
+      o.retLabel.isSome = (codOf K ρ φ formG (bindsOf K ρ φ formG ds) (ds.map Term.isRefTy) c).isRef
 
 /-- **An accepted global means its own closure at its forming state** (MODEL; a clause of `GlobalsOk`, docs/31 D253):
 `CallStep.AcceptedGlobalG` but its last conjunct (the body's embedded values good), which follows from the code holding

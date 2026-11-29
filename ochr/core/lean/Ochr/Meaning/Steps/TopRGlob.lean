@@ -286,7 +286,7 @@ theorem globGrow_R (hret : RetKindR) (dm : DataModel) (hr : ResolvesTo pq F item
   · obtain ⟨rfl, rfl⟩ := hfind n gd hf
     simp only [gR, fixR, Option.some.injEq, Term.fix.injEq] at hfn
     obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := hfn
-    exact hret _ hdK
+    exact fun ρ φ piT args o => hret _ hdK ρ φ formG piT args o
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
     simp only [gR, Option.some.injEq] at ht; subst ht; rfl
 

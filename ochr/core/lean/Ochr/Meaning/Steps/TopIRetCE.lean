@@ -1,7 +1,7 @@
 import Ochr.Meaning.Steps.TopIGlob
 
 /-!
-# `RetKindG` is FALSE at `Idn` as quantified: a forming state whose shape names a position it does not have (lead51)
+# `RetKindG` as first stated (at every forming state) is FALSE at `Idn`: a forming state whose shape names a position it does not have (lead51)
 
 `Master.RetKindG` (a clause of `GlobalsOk`) asks, of every accepted global's function formed at EVERY state `s`, that
 its result carry a label exactly when its codomain is a borrow. The `.fix` clause forms the closure's frame by
@@ -128,10 +128,24 @@ theorem retLabel_sJ (K : RunCtx) (hd : DecI K.D) (ρ : Assignment) (φ : Future)
   rw [hnil, if_pos (by unfold EndsOk; exact trivial)]
   exact ⟨_, rfl, rfl⟩
 
-/-- **`RetKindG` is FALSE at every context with `Idn`'s entry in Σ** (not under check, its table deciding `Idn`'s code
+/-- `RetKindG` as first stated (lead43, docs/31 D253): at EVERY forming state. Restated at `formG` (lead51, docs/31
+D298, the orchestrator's ruling (A)); kept here as the regression's target. -/
+def RetKindG_old (K : RunCtx) (st : MState) : Prop :=
+  ∀ (n : String) (gd : GDef) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term),
+    st.globals.find? (·.name == n) = some gd → K.cur.map (·.1) ≠ some n →
+    gd.fn? = some (.fix self hs ds c dec body) →
+    ∀ (ρ : Assignment) (φ : Future) (s : SState) (piT : TyM) (args : List Sem) (o : BodyOut),
+      DomMembers K.dm.read (runDoms K ρ φ s ds) args →
+      fixG K ρ φ (bindsOf K ρ φ s ds, fixCod K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c, K.D.typeDecl (K.D.teleDecls (scopeOf s) ds) c)
+        (K.D.piSort (scopeOf s) (.pi hs ds c)) s (runDoms K ρ φ s ds) (codOf K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c) piT
+        s.nextLoan dec body args = some o →
+      o.retLabel.isSome = (codOf K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c).isRef
+
+/-- **`RetKindG` as first stated is FALSE at every context with `Idn`'s entry in Σ** (the regression against the old
+form; the clause is now stated at `formG`, where `Idn` meets it, `retKind_I`) (not under check, its table deciding `Idn`'s code
 as the checker does): the clause at `Idn`'s code fails at the forming state `sJ`, the argument `[0]`. -/
 theorem not_retKindG_I (K : RunCtx) (hd : DecI K.D) (st : MState) (hf : st.globals.find? (·.name == "Idn") = some gId)
-    (hc : K.cur.map (·.1) ≠ some "Idn") : ¬ RetKindG K st := by
+    (hc : K.cur.map (·.1) ≠ some "Idn") : ¬ RetKindG_old K st := by
   intro h
   have hpd : K.D.paramDecls (scopeOf sJ) [.nat] = [.other] := by
     show K.D.paramDecls [] [.nat] = [.other]
