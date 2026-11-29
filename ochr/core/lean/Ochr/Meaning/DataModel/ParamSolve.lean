@@ -193,7 +193,7 @@ theorem ctor1_fails (K : RunCtx) (d : IndDecl) (ty : String) (c : Nat) (x : Hint
     List.isEmpty_nil, Bool.not_true, Bool.false_or, hpe, hh, hp, List.replicate, Option.bind]
   simp only [runFields, hFT, hfv, hs, Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false]
   have hne : d.params ≠ [] := fun h => by rw [h] at hp; cases hp
-  cases hfh : a.fieldHinted d c 0 <;> simp only [hfh, ↓reduceIte, Bool.false_eq_true] <;>
+  cases hfh : a.argHinted <;> simp only [hfh, ↓reduceIte, Bool.false_eq_true] <;>
     (try rw [if_neg (by simp [hp])]) <;>
     simp only [ite_self, SM.stmtIf, Bool.false_eq_true, if_false, Regress.CE4flip.SM.bind_apply, ha, pure, hp, hu]
   all_goals simp [ctorOut, SM.fail, SM.strictS]
@@ -214,7 +214,7 @@ theorem ctor1_fails_none (K : RunCtx) (d : IndDecl) (ty : String) (c : Nat) (x :
   simp only [SM.erasedIf, hfl, SM.stmtIf, Bool.false_eq_true, if_false, hd, runParams, bind, pure,
     List.isEmpty_nil, Bool.not_true, Bool.false_or, hpe, hh, hp, List.replicate, Option.bind]
   simp only [runFields, hFT, hfv, hs, Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false]
-  cases hfh : a.fieldHinted d c 0 <;> simp only [hfh, ↓reduceIte, Bool.false_eq_true] <;>
+  cases hfh : a.argHinted <;> simp only [hfh, ↓reduceIte, Bool.false_eq_true] <;>
     (try rw [if_neg (by simp [hp])]) <;>
     simp only [ite_self, SM.stmtIf, Bool.false_eq_true, if_false, Regress.CE4flip.SM.bind_apply, ha, pure, hp]
 
@@ -240,7 +240,7 @@ theorem ctor1_runs (K : RunCtx) (d : IndDecl) (ty : String) (c : Nat) (x : Hint)
   simp only [SM.erasedIf, hfl, SM.stmtIf, Bool.false_eq_true, if_false, hd, runParams, bind, pure,
     List.isEmpty_nil, Bool.not_true, Bool.false_or, hpe, hh, hp, List.replicate]
   simp only [runFields, hFT, hfv, hs, Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false]
-  cases hfh : a.fieldHinted d c 0 <;> simp only [hfh, ↓reduceIte, Bool.false_eq_true] <;>
+  cases hfh : a.argHinted <;> simp only [hfh, ↓reduceIte, Bool.false_eq_true] <;>
     (try rw [if_neg (by simp [hp])]) <;>
     simp only [ite_self, SM.stmtIf, Bool.false_eq_true, if_false, Regress.CE4flip.SM.bind_apply, ha, pure, hp, hu]
   all_goals (simp [ctorOut, hs, solved, pure, SM.strictS]; exact hm)

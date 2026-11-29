@@ -83,9 +83,6 @@ theorem assignHinted_substAbs (t : Term) : (Term.substAbs σ w t).assignHinted =
   cases t <;> rfl
 theorem argHinted_substAbs (t : Term) : (Term.substAbs σ w t).argHinted = t.argHinted := by
   cases t <;> rfl
-theorem fieldHinted_substAbs (t : Term) (d : IndDecl) (c i : Nat) :
-    (Term.substAbs σ w t).fieldHinted d c i = t.fieldHinted d c i := by
-  cases t <;> rfl
 
 end SyntaxAbs
 
@@ -563,7 +560,7 @@ theorem runFields_substAbsSame (hF : AbsFillOK K ρ ψ σ w) (stmt : Bool) (d : 
   | [], _, _, _, _ => rfl
   | a :: as, i, rh, sol, earlier => by
     simp only [Term.substAbsList, runFields, runT_substAbsSame hF false a, runFields_substAbsSame hF stmt d c as, hF.dec.2.1,
-      fieldHinted_substAbs]
+      argHinted_substAbs]
 
 theorem runParams_substAbsSame (hF : AbsFillOK K ρ ψ σ w) (d : IndDecl) :
     ∀ (args : List Term) (i : Nat) (earlier : List Sem),

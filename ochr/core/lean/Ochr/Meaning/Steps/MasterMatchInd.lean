@@ -232,16 +232,19 @@ def ProofArmIndM (K₀ : RunCtx) : Prop :=
 
 /-- **The match on a PROOF at the end of a body** (mixed, NEW, one fact; the paper's [Tail-prop], D45, D229/D231): where
 `byTypeMatch` reads the match as one on a proof, the step's conclusion. Its content: each arm is checked in a world after
-`bindDataFields`: since main's D153 EVERY field of the arm's constructor is let-bound (a data field to a fresh unknown,
-a proof field to `⋆` at its type, computed from the earlier fields), and the continuation insists on a proof unless the
+`bindDataFields`: since main's D154 a field of the arm's constructor is let-bound exactly where it is not read as a place
+(a data field to a fresh unknown, a proof field to `⋆` at its type, computed from the earlier fields: a data field of a
+proof, any field of a dependent constructor, any field of a proposition with several constructors; D153 had bound every
+field), and the continuation insists on a proof unless the
 type is a subsingleton; the reference runs the one arm of a subsingleton with one constructor (its ORIGINAL arm: the
 fields read as places of `•`), and otherwise does not run the match (`•` at `prop True`, D229); at every good state the
 scrutinee's type is a true proposition, so some constructor has a witness, whose world's arm, at the assignment extended
 by the witness's data fields, gives the leaf (the type true by (I)): there the reference's run of the rewritten arm
 holds the witness's data field at a data local and `•` at `prop True` at a proof local (the erased `(⋆ : T)`, whose
 strict test `• ∈ ⟦T⟧` the witness's proof field passes); a type with no constructors is false, so no good state reaches
-the match. At a subsingleton with fields the typed arm holds the proof locals the reference's run of the original arm
-does not (docs/31 D302: owed, a shape lemma). NOT derived here. -/
+the match. At a subsingleton with fields whose constructor is not dependent the typed arm is the original arm (D154; the
+gap of docs/31 D302 (b) closed, D305); at a dependent constructor it holds locals the reference's run of the original arm
+does not (D229's residual). NOT derived here. -/
 def ProofMatchTailG (K₀ : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K₀ φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)),
     let K := { K₀ with Δ := Δ }

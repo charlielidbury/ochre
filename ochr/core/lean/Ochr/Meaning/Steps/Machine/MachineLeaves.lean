@@ -22,6 +22,9 @@ variable {G : Tab}
   | .deref q => by have ih : GrowsIn G (underProof q) := growsIn_underProof q; unfold underProof; grows_go
   | .proj _ q => by have ih : GrowsIn G (underProof q) := growsIn_underProof q; unfold underProof; grows_go
   | .field _ q => by have ih : GrowsIn G (underProof q) := growsIn_underProof q; unfold underProof; grows_go
+/-- D154's question: is a field read as a place without a match naming its constructor (main's merge, lead53). -/
+@[grows] theorem growsIn_fieldRead? d i : GrowsIn G (fieldRead? d i) := by
+  unfold fieldRead?; grows_go
 /-- D153's one test of a field read without a match naming its constructor (main's merge, lead52). -/
 @[grows] theorem growsIn_oneCtorField d i shown many : GrowsIn G (oneCtorField d i shown many) := by
   unfold oneCtorField; grows_go

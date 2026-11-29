@@ -83,9 +83,6 @@ theorem assignHinted_substLoan (t : Term) : (Term.substLoan l w t).assignHinted 
   cases t <;> rfl
 theorem argHinted_substLoan (t : Term) : (Term.substLoan l w t).argHinted = t.argHinted := by
   cases t <;> rfl
-theorem fieldHinted_substLoan (t : Term) (d : IndDecl) (c i : Nat) :
-    (Term.substLoan l w t).fieldHinted d c i = t.fieldHinted d c i := by
-  cases t <;> rfl
 
 end Syntax
 
@@ -633,7 +630,7 @@ theorem runFields_substSame (hF : FillOK K ρ ψ l w) (stmt : Bool) (d : IndDecl
   | [], _, _, _, _ => rfl
   | a :: as, i, rh, sol, earlier => by
     simp only [Term.substLoanList, runFields, runT_substSame hF false a, runFields_substSame hF stmt d c as, hF.dec.2.1,
-      fieldHinted_substLoan]
+      argHinted_substLoan]
 
 theorem runParams_substSame (hF : FillOK K ρ ψ l w) (d : IndDecl) :
     ∀ (args : List Term) (i : Nat) (earlier : List Sem),

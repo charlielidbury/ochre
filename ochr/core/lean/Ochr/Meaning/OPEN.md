@@ -1,5 +1,7 @@
 # Open statements of the consistency spine (working file, sixth lead)
 
+**lead53 (2026-11-29, D305): main's D152 and D154 merged** (`spine-lead53`, main 3554bc81, 6,016 verdicts). D154 closes D302 (b) (the arm as written at a one-constructor proposition) except at a dependent constructor (D229's residual); the `PFAnd` guards flipped back, `PB`'s hold. D152's model half BUILT: `runFields` hands a field its type exactly at `argHinted` (`fieldHinted` gone). No named fact added or removed.
+
 **lead52 (2026-11-29, D304): the acceptance test at `Sn (n : Nat) : Nat := S(n)` (the column `I`'s function) DONE**: `hlinks_S` assumes 4 facts, none about the program (`KeepsTabFixS`, `LeafReturnG`, `LeafConvG`, `LeafPopG`), as `hlinks_I` (`Steps/TopS*.lean`).
 
 **lead52 (2026-11-29, D303): the brief's `def one : Nat := S(Z)` through the top** = `hlinks_one` (`hlinks_oneS`, no fact more: since D150 the two programs resolve to the same items). D302 RULED (orchestrator): main's D154 (a field is a local of a proof's arm iff `oneCtorField` rejects it; lead52's caveat: or a dependent constructor's) restores the pre-D153 arm at subsingletons; at its merge the `PFAnd` guards flip back.

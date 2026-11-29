@@ -1254,16 +1254,6 @@ def _root_.Ochr.Term.succHint (u : Term) : TyS := if u.argHinted then .plain TyM
 theorem _root_.Ochr.Term.succHint_of_not {u : Term} (h : u.argHinted = false) : u.succHint = .plain TyM.err := by
   simp [Term.succHint, h]
 
-/-- `evalCtor`'s field hint `fh`: a constructor, `rewrite` or `rewriteR` of a declaration with
-parameters, an embedded value, or any field of a dependent constructor that its index fields type. -/
-def _root_.Ochr.Term.fieldHinted (a : Term) (d : IndDecl) (c i : Nat) : Bool :=
-  (decide (0 < d.params.length) && (match a with
-    | .ctor .. => true
-    | .prim n _ => n == "rewrite" || n == "rewriteR"
-    | _ => false)) ||
-  (match a with | .val _ => true | _ => false) ||
-  (d.dependent c && d.fieldDependent c i)
-
 /-- **The hint a sequencing form hands its tail or arm** (docs/31 D151's ruling (d), built in D156): in tail
 position (`tl`) its own, as the checker's tail check (`checkTail`) hands the goal to a `let`'s tail, a
 sequence's tail and a match's arms; out of tail position none, as the typed `eval` hands none (D119). -/
@@ -1756,8 +1746,9 @@ noncomputable def runFields (stmt : Bool) (d : IndDecl) (c i : Nat) (rh : Option
     (earlier : List Sem) : List Term → SM (List Sem × List (Option Sem))
   | [] => pure ([], sol)
   | a :: as => fun s => (do
-    -- the field's type is handed as the TYPED checker hands it (`evalCtor`'s `fh`; docs/31 D119)
-    let T : TyS := if a.fieldHinted d c i then (match rh with
+    -- the field's type is handed as the TYPED checker hands it (`evalCtor`'s `fh`; docs/31 D119): since main's D152
+    -- exactly where a call hands an argument its parameter's type (`argHinted`, the typed `argTakesHint`)
+    let T : TyS := if a.argHinted then (match rh with
       | some r => .plain (K.dm.fieldTyR d r c i earlier)
       | none => match fieldTerm d c i with
         | some FT =>

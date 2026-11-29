@@ -21,9 +21,14 @@ theorem keep_ppPlace' (p : Place) : Keep (ppPlace p) := by
   unfold ppPlace; keep_go
   all_goals exact keep_topIdx'
 
+/-- D154's question behind D153's test (main's merge, lead53): it reads only. -/
+theorem keep_fieldRead? (d : IndDecl) (i : Nat) : Keep (fieldRead? d i) := by
+  unfold fieldRead?; keep_go
+  all_goals first | exact keep_fieldTermIsProp _ _ | skip
+
 theorem keep_oneCtorField (d : IndDecl) (i : Nat) (shown many : String) : Keep (oneCtorField d i shown many) := by
   unfold oneCtorField; keep_go
-  all_goals first | exact keep_fieldTermIsProp _ _ | skip
+  all_goals first | exact keep_fieldRead? _ _ | skip
 
 theorem keep_proofField (g : FieldRef) (shown : String) : Keep (proofField g shown) := by
   unfold proofField; keep_go

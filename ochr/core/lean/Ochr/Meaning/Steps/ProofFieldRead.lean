@@ -53,6 +53,20 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Machine Ochr.Meanin
 
 /-! ## The checker: what `proofField` guarantees -/
 
+/-- **D153's test passes only at a type with one constructor** (main's D154: `oneCtorField` is `fieldRead?` with its "no"
+as the read's error; `fieldRead?` answers "no" at a type with several constructors). -/
+theorem runs_oneCtorField_len {d : IndDecl} {i : Nat} {shown many : String} {st st' : MState} {b : Nat}
+    {r : String × String × Bool} (h : Runs (Ochr.oneCtorField d i shown many) st b r st') : d.ctors.length = 1 := by
+  unfold Ochr.oneCtorField at h
+  obtain ⟨e, s₁, b₁, hf, h₁⟩ := Runs.bind_inv h
+  rcases e with bar | r'
+  · rcases bar with n | ⟨cn, n⟩ | _ <;> exact (runs_err_false h₁).elim
+  · unfold Ochr.fieldRead? at hf
+    split at hf
+    · rename_i cn fields he
+      rw [he]; rfl
+    · exact absurd (runs_pure_inv hf).1 (by simp)
+
 /-- **`proofField` passes only at a proposition with one constructor, at its constructor** (D153; it reads only). -/
 theorem runs_proofField_inv {g : FieldRef} {shown : String} {st st' : MState} {b : Nat} {u : Unit}
     (h : Runs (Ochr.proofField g shown) st b u st') :
@@ -72,13 +86,7 @@ theorem runs_proofField_inv {g : FieldRef} {shown : String} {st st' : MState} {b
   obtain ⟨_, s₃, b₃, hc, h₃⟩ := Runs.bind_inv h₂
   obtain ⟨r, hc⟩ := runs_discard_inv' hc
   have hk := runs_keep (keep_oneCtorField _ _ _ _) hc
-  have hlen : d.ctors.length = 1 ∧ s₃ = s₁ := by
-    refine ⟨?_, hk⟩
-    unfold Ochr.oneCtorField at hc
-    split at hc
-    · rename_i cn fields he
-      rw [he]; rfl
-    · exact (runs_err_false hc).elim
+  have hlen : d.ctors.length = 1 ∧ s₃ = s₁ := ⟨runs_oneCtorField_len hc, hk⟩
   obtain ⟨hl, rfl⟩ := hlen
   have hctor : g.ctor = 0 := by
     cases e : (g.ctor == 0)
@@ -405,13 +413,10 @@ def boundArm (nm : String) (st : MState) : Option Term :=
 -- the original arms (what the untyped run and the reference run): `F` reads the field place `p.l`, `G` returns `5`
 #guard match armAnd "F" with | .place (.field g (.var 0)) => g.ty == "And" && g.name == "l" | _ => false
 #guard armAnd "G" == Term.ofNat 5
--- the typed check's arms since D153: both proof fields let-bound to `⋆` at their types, the place renamed to the local
-#guard (entryAnd "F").any fun st => match boundArm "F" st with
-  | some (.letIn a (.ascribe (.val .proof) _) (.letIn b (.ascribe (.val .proof) _) (.place (.var 1)))) =>
-      a.name == "l" && b.name == "r"
-  | _ => false
-#guard (entryAnd "G").any fun st => match boundArm "G" st with
-  | some (.letIn _ (.ascribe (.val .proof) _) (.letIn _ (.ascribe (.val .proof) _) t)) => t == Term.ofNat 5
-  | _ => false
+-- the typed check's arms: since main's D154 (in a match on a proof a field is a local of the arm only where it is not read as
+-- a place) the arm as written, `p.l` and `5`, as the untyped run and the reference run it (D153 had let-bound both proof
+-- fields to `⋆` and renamed the place to the local: `let l = (⋆ : True); let r = (⋆ : True); #1`)
+#guard (entryAnd "F").any fun st => boundArm "F" st == some (armAnd "F")
+#guard (entryAnd "G").any fun st => boundArm "G" st == some (armAnd "G")
 
 end Ochr.Meaning.Steps.Form.ProofFieldRead

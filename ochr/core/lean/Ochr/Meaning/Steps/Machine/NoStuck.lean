@@ -190,10 +190,15 @@ theorem ns_bindersDiffer {α : Type} (hs : List Hint) (ds : List Term) :
     NS (bindersDiffer hs ds : M α) := by
   unfold bindersDiffer; exact ns_err _
 
+/-- D154's question behind D153's test (main's merge, lead53). -/
+theorem ns_fieldRead? (d : IndDecl) (i : Nat) : NS (fieldRead? d i) := by
+  unfold fieldRead?; ns_go
+  all_goals first | exact ns_fieldTermIsProp _ _ | skip
+
 /-- D153's one test of a field read without a match naming its constructor (main's merge, lead52). -/
 theorem ns_oneCtorField (d : IndDecl) (i : Nat) (shown many : String) : NS (oneCtorField d i shown many) := by
   unfold oneCtorField; ns_go
-  all_goals first | exact ns_fieldTermIsProp _ _ | skip
+  all_goals first | exact ns_fieldRead? _ _ | skip
 
 /-- D153's test of a named field place on a proof (main's merge, lead52). -/
 theorem ns_proofField (g : FieldRef) (shown : String) : NS (proofField g shown) := by
