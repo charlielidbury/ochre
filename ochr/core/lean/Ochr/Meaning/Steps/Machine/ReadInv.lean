@@ -1,5 +1,7 @@
 import Ochr.Meaning.Steps.Machine.StepInv
 import Ochr.Meaning.Steps.DropRuns
+import Ochr.Meaning.FlopOld
+import Ochr.Meaning.Steps.Machine.ContentCheck
 
 /-!
 # The column's read of a variable holding a number (`VarNumInv`), proved
@@ -51,7 +53,7 @@ theorem Value.Num.hasHole {v : Value} (h : v.Num) : v.hasHole = false := by
   | succ _ ih => simpa [Value.anyAtom, BEq.beq, Value.beq] using ih
 
 theorem firstLiveLoanOnPath_num {env : Env} {v : Value} (h : v.Num) : firstLiveLoanOnPath env v [] = none := by
-  cases h <;> simp [firstLiveLoanOnPath]
+  cases h <;> simp [flop_old]
 
 theorem runs_hasDependent_num {v : Value} (hv : v.Num) {st st' : MState} {b : Nat} {r : Bool}
     (h : Runs (hasDependent v) st b r st') : r = false ∧ st' = st := by
@@ -145,7 +147,7 @@ theorem runs_content_var {i f j : Nat} {bd : Binding} {st st' : MState} {b : Nat
   obtain ⟨w, s₂, b₂, hg, h₂⟩ := Runs.bind_inv h₁
   obtain ⟨rfl, rfl⟩ := Steps.runs_getAt_inv hg
   simp only [Place.steps, Value.follow] at h₂
-  obtain ⟨rfl, rfl⟩ := runs_pure_inv h₂
+  obtain ⟨rfl, rfl⟩ := runs_proofCheck_inv (keep_proofChecks _ _) h₂
   exact ⟨hn.valAt, rfl⟩
 
 theorem runs_repackCheck_num {k : Nat} {w : String} {x T : Value} (hnum : x.Num) {st st' : MState} {b : Nat}
@@ -318,7 +320,7 @@ theorem runs_readPlace_num {n i f j : Nat} {bd : Binding} {st st' : MState} {b :
            obtain ⟨pos, v', hp, hu', rfl⟩ := runs_setPlace_inv hsp
            simp only [Place.steps] at hp hu'
            rw [hn.pos] at hp; cases hp
-           simp only [Value.updAt, Option.some.injEq] at hu'
+           simp only [updAt_old, Option.some.injEq] at hu'
            subst hu'
            obtain ⟨rfl, rfl⟩ := runs_pure_inv h₉
            exact ⟨e.symm, k, d, false, b₆, b₇, hpd, hdc, (fun h => by cases h), fun _ => ⟨X, rfl⟩⟩)

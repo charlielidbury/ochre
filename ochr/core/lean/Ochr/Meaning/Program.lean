@@ -288,8 +288,9 @@ theorem progMeaning_inds (dm : DataModel) (D : MState → Decisions) (Γ : List 
 
 namespace ProgSanity
 
-/-- `def one : Nat := 1`, as `resolveDecl` makes it: the core's `S(Z)`. NOT the surface's `def one : Nat := S(Z)`, whose
-body resolves to a call of the closure `succFn` at `Z` (docs/31 D258, `Steps/TopOne.resS_call`). -/
+/-- `def one : Nat := 1`, as `resolveDecl` makes it: the core's `S(Z)`. Since main's D150 also the surface's
+`def one : Nat := S(Z)` (`Steps/TopOne.resS_one`; before D150 its body resolved to a call of the closure `succFn` at
+`Z`, docs/31 D258). -/
 def oneDef : Def := { name := "one", hs := [], doms := [], cod := .nat, body := .succ .zero }
 
 theorem run_const (K : RunCtx) (ρ : Assignment) (φ : Future) (h : TyS) (n : String) (s : SState) :

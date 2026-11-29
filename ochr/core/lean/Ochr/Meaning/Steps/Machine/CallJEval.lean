@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.Machine.CallJLeaves
 import Ochr.Meaning.Steps.Machine.EvalInv
 import Ochr.Meaning.Steps.Machine.HintKeep
+import Ochr.Meaning.Steps.Machine.SuccArg
 
 /-!
 # `eval` around `evalCore` at a call whose pre-pass reads data (machine8; for `CallJInv`)
@@ -336,9 +337,14 @@ theorem evalCall_J_inv {k : Nat} {s s' : MState} {bh : Nat} {r : Value × Option
   clear hloop
   obtain ⟨nc, s₈, b₈, hnc, h8⟩ := Runs.bind_inv hstep
   clear hstep
-  -- D124: the argument's hint is guarded by `readsHint`, computed first (it reads only); `Z` is no hinted form
-  have := runs_keep (keep_readsHint _ _ _ _) hnc; subst s₈
-  simp only [Bool.and_false, Bool.not_true, Bool.false_and, Bool.or_false, Bool.false_eq_true, if_false] at h8
+  -- D150 (main's merge, lead52): the argument's hint is decided by `argTakesHint` (it reads only, D124's
+  -- `readsHint` inside); `Z` is no argument form
+  obtain ⟨hs8, hnc1, -⟩ := runs_argTakesHint hnc; subst hs8
+  obtain rfl : nc = false := by
+    cases nc
+    · rfl
+    · exact absurd (hnc1 rfl) (by simp [Term.argHinted])
+  simp only [Bool.false_eq_true, if_false] at h8
   peel h8
   obtain ⟨wT, s₉, b₉, hw, h9⟩ := Runs.bind_inv h8
   clear h8

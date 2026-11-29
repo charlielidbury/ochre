@@ -216,7 +216,7 @@ def SuccInvD : Prop :=
     st.tailNext = false → st.tailDecl = none →
     Runs (Ochr.evalCore (n + 1) typed (.succ u) hint) st bh (v, T?) st' →
     ∃ (st₀ st₁ : MState) (v₀ : Value) (T₀ : Option Value) (bh₁ : Nat), Kern st st₀ ∧ Form.ModeEq st st₀ ∧
-      st₀.tailNext = false ∧ st₀.tailDecl = none ∧ Runs (Ochr.eval n typed u none) st₀ bh₁ (v₀, T₀) st₁ ∧
+      st₀.tailNext = false ∧ st₀.tailDecl = none ∧ SuccArg n typed u st₀ bh₁ (v₀, T₀) st₁ ∧
       v = .succ v₀ ∧ T? = some .tNat ∧ Quiet st₁ st' ∧ Form.ModeEq st₁ st' ∧ (∀ D, DecTab D st' → DecTab D st₁) ∧
       (typed = true → ∃ (st₂ : MState) (bh₂ : Nat),
         Runs (Ochr.expectTy n "the argument of S" T₀ .tNat) st₁ bh₂ () st₂ ∧ Kern st₂ st')
@@ -229,12 +229,23 @@ theorem succInvD : SuccInvD := by
   obtain ⟨b₁, h⟩ := Runs.tick_bind h
   obtain ⟨w, s₁, b₂, hw, h⟩ := Runs.bind_inv (runs_get_bind.mp h)
   obtain ⟨-, rfl⟩ := runs_wanted_inv hw
+  -- D150 (main's merge, lead52): `argTakesHint` decides `u`'s hint first (it reads only)
   change Runs (do
-    let (v, T) ← Ochr.eval n typed u
+    let hint ← if ← Ochr.argTakesHint n typed false u then pure (some Value.tNat) else pure none
+    let (v, T) ← Ochr.eval n typed u hint
     if typed then Ochr.expectTy n "the argument of S" T .tNat
     pure (Value.succ v, some Value.tNat)) _ _ _ _ at h
-  obtain ⟨⟨v₀, T₀⟩, s₂, b₃, he, h₂⟩ := Runs.bind_inv h
+  obtain ⟨bt, s₁', b₁', hbt, h⟩ := Runs.bind_inv h
+  have := runs_keep (keep_argTakesHint _ _ _ _) hbt; subst this
+  have h' : Runs (do
+      let (v, T) ← Ochr.eval n typed u (if bt then some Value.tNat else none)
+      if typed then Ochr.expectTy n "the argument of S" T .tNat
+      pure (Value.succ v, some Value.tNat)) s₁' b₁' (v, T?) st' := by
+    cases bt <;> exact h
   clear h
+  obtain ⟨⟨v₀, T₀⟩, s₂, b₃, he, h₂⟩ := Runs.bind_inv h'
+  have he : SuccArg n typed u _ _ (v₀, T₀) s₂ := ⟨bt, _, hbt, he⟩
+  clear h'
   cases typed with
   | false =>
     simp only [if_false, Bool.false_eq_true] at h₂

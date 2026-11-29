@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.FormKern
 import Ochr.Meaning.Steps.ColumnPlumb
+import Ochr.Meaning.Steps.Machine.SuccArg
 
 /-!
 # Facts about the checker alone that the column of `Steps/Form.lean` uses (lead7; for the machine lane)
@@ -102,7 +103,8 @@ structure Quiet (st st' : MState) : Prop where
   /-- The [Rec] stack (R1, lead47, docs/31 D284): a comparison's `restoreNames` restores it from the state saved. -/
   recStack : st.recStack = st'.recStack
 
-/-- **`evalCore` of `S(u)`**: `u` evaluated with no hint from a state with the kernel and mode it was
+/-- **`evalCore` of `S(u)`**: `u` evaluated (D150, main's merge, lead52: at the hint `argTakesHint`
+decides, `Machine.SuccArg`; no hint at a term that is not an argument form, `SuccArg.plain`) from a state with the kernel and mode it was
 entered with and the one-shot flag clear; the value `S v₀` at `Nat`; in a typed run, `u`'s type as
 its run returned it (`T₀`, an `Option`) checked against `Nat` (`expectTy`), which is quiet; the mode
 after `u` kept. This is the machine lane's `Machine.SuccInvR` word for word (`ModeEq` restated),
@@ -113,7 +115,7 @@ def SuccInv : Prop :=
     Mode st → st.tailNext = false → st.tailDecl = none →
     Runs (Ochr.evalCore (n + 1) typed (.succ u) hint) st bh (v, T?) st' →
     ∃ (st₀ st₁ : MState) (v₀ : Value) (T₀ : Option Value) (bh₁ : Nat), Kern st st₀ ∧ Mode st₀ ∧
-      st₀.tailNext = false ∧ st₀.tailDecl = none ∧ Runs (Ochr.eval n typed u none) st₀ bh₁ (v₀, T₀) st₁ ∧
+      st₀.tailNext = false ∧ st₀.tailDecl = none ∧ Machine.SuccArg n typed u st₀ bh₁ (v₀, T₀) st₁ ∧
       v = .succ v₀ ∧ T? = some .tNat ∧ Quiet st₁ st' ∧ ModeEq st₁ st' ∧ (∀ D, DecTab D st' → DecTab D st₁) ∧
       (typed = true → ∃ (st₂ : MState) (bh₂ : Nat),
         Runs (Ochr.expectTy n "the argument of S" T₀ .tNat) st₁ bh₂ () st₂ ∧ Kern st₂ st')

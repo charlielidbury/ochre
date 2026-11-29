@@ -22,6 +22,11 @@ variable {G : Tab}
   | .deref q => by have ih : GrowsIn G (underProof q) := growsIn_underProof q; unfold underProof; grows_go
   | .proj _ q => by have ih : GrowsIn G (underProof q) := growsIn_underProof q; unfold underProof; grows_go
   | .field _ q => by have ih : GrowsIn G (underProof q) := growsIn_underProof q; unfold underProof; grows_go
+/-- D153's one test of a field read without a match naming its constructor (main's merge, lead52). -/
+@[grows] theorem growsIn_oneCtorField d i shown many : GrowsIn G (oneCtorField d i shown many) := by
+  unfold oneCtorField; grows_go
+/-- D153's test of a named field place on a proof (main's merge, lead52). -/
+@[grows] theorem growsIn_proofField g shown : GrowsIn G (proofField g shown) := by unfold proofField; grows_go
 @[grows] theorem growsIn_content p : GrowsIn G (content p) := by unfold content; grows_go
 @[grows] theorem growsIn_setPlace p v : GrowsIn G (setPlace p v) := by unfold setPlace; grows_go
 @[grows] theorem growsIn_expandRefsF refs fuel v : GrowsIn G (expandRefsF refs fuel v) := by
@@ -112,6 +117,9 @@ theorem growsIn_hasDependent_both :
   induction fuel generalizing tl tr t with
   | zero => unfold readsHint; grows_go
   | succ n ih => unfold readsHint; grows_go
+/-- D150's one test of a call's (and `S`'s) argument hint (main's merge, lead52). -/
+@[grows] theorem growsIn_argTakesHint fuel typed byRef a : GrowsIn G (argTakesHint fuel typed byRef a) := by
+  unfold argTakesHint; grows_go
 @[grows] theorem growsIn_resolveLoans fuel v : GrowsIn G (resolveLoans fuel v) := by
   induction fuel generalizing v with
   | zero => unfold resolveLoans; grows_go

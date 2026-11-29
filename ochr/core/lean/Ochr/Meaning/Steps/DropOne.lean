@@ -317,13 +317,13 @@ theorem mean_updAt_botS : ∀ (steps : List Step) (H T : TyS) (v v' : Value),
     Sem.updAt K.dm K.Γ T (fun _ => .moved) steps (Value.mean K.dm K.M K.Γ ρ φ H v) =
       some (Value.mean K.dm K.M K.Γ ρ φ H v')
   | [], H, T, v, v', h, _, _, _ => by
-    simp only [Value.updAt, Option.some.injEq] at h
+    simp only [updAt_old, Option.some.injEq] at h
     subst h
     simp only [Sem.updAt_nil', Value.mean]
   | st :: ss, H, T, v, v', h, hb, hs, hd => by
     cases v with
     | gloan l w =>
-      simp only [Value.updAt] at h
+      simp only [updAt_old] at h
       obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
       have hd' : NatAlong K.dm K.M K.Γ ρ φ (st :: ss) w := by cases st <;> simpa [NatAlong] using hd
       rw [Value.anyAtom] at hb hs; simp only [Bool.or_eq_false_iff] at hb hs
@@ -332,20 +332,20 @@ theorem mean_updAt_botS : ∀ (steps : List Step) (H T : TyS) (v v' : Value),
     | borrow l w =>
       cases st with
       | deref =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
         have hd' : NatAlong K.dm K.M K.Γ ρ φ ss w := by simpa [NatAlong] using hd
         rw [Value.anyAtom] at hb hs; simp only [Bool.or_eq_false_iff] at hb hs
         simp only [Value.mean, Sem.updAt_deref']
         exact mean_updAt_botS ss H T w w' hw' hb.2 hs.2 hd'
-      | proj i => simp [Value.updAt] at h
-      | field g => simp [Value.updAt] at h
+      | proj i => simp [updAt_old] at h
+      | field g => simp [updAt_old] at h
     | succ w =>
       cases st with
       | proj i =>
         cases i with
         | zero =>
-          simp only [Value.updAt] at h
+          simp only [updAt_old] at h
           obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
           obtain ⟨⟨n, hn⟩, hd'⟩ : (∃ n, (Value.mean K.dm K.M K.Γ ρ φ (.plain TyM.nat) w).asNat = some n) ∧
               NatAlong K.dm K.M K.Γ ρ φ ss w := by simpa [NatAlong] using hd
@@ -354,9 +354,9 @@ theorem mean_updAt_botS : ∀ (steps : List Step) (H T : TyS) (v v' : Value),
           rw [Sem.asNat_some hn] at IH
           simp only [Value.mean, Sem.asNat_some hn, Sem.succ_el0]
           rw [Sem.updAt_nat' K.dm K.Γ T _ ss _ n (Sem.asNat_el0 (n + 1)), IH, Option.map_some]
-        | succ i => simp [Value.updAt] at h
-      | deref => simp [Value.updAt] at h
-      | field g => simp [Value.updAt] at h
+        | succ i => simp [updAt_old] at h
+      | deref => simp [updAt_old] at h
+      | field g => simp [updAt_old] at h
     | ind ty c hh ps fs =>
       obtain ⟨hst, w, w', hw, hw', rfl⟩ := updAt_ind_inv h
       obtain ⟨d, hf, hsort, hnat, hrec⟩ : ∃ d, K.Γ.find? (·.name == ty) = some d ∧ d.sort ≠ 0 ∧ d.name ≠ "Nat" ∧
@@ -385,7 +385,7 @@ theorem mean_updAt_botS : ∀ (steps : List Step) (H T : TyS) (v v' : Value),
       rw [Ochr.Meaning.ctorM_dat, Ochr.Meaning.ctorM_dat, Sem.updAt_dat' K.dm K.Γ T _ st ss hst hnat hget, IH,
         Option.map_some]
       rfl
-    | _ => simp [Value.updAt] at h
+    | _ => simp [updAt_old] at h
 termination_by steps _ _ v => (steps.length, sizeOf v)
 
 /-- **(1') L2 with sealed siblings** (`mean_updAt_botS` at `T = H`). PROVED (docs/31 D45). -/
@@ -451,14 +451,14 @@ theorem movedOf_mean_updAt : ∀ (steps : List Step) (H : TyS) (v v' : Value),
     MovedOf K.Γ (Value.mean K.dm K.M K.Γ ρ φ H v') (Value.mean K.dm K.M K.Γ ρ φ H v) ∧
       ¬ (Value.mean K.dm K.M K.Γ ρ φ H v').whole
   | [], H, v, v', h, _, _, _ => by
-    simp only [Value.updAt, Option.some.injEq] at h
+    simp only [updAt_old, Option.some.injEq] at h
     subst h
     simp only [Value.mean]
     exact ⟨.moved _, by simp [Sem.whole]⟩
   | st :: ss, H, v, v', h, hb, hs, hd => by
     cases v with
     | gloan l w =>
-      simp only [Value.updAt] at h
+      simp only [updAt_old] at h
       obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
       have hd' : NatAlong K.dm K.M K.Γ ρ φ (st :: ss) w := by cases st <;> simpa [NatAlong] using hd
       rw [Value.anyAtom] at hb hs; simp only [Bool.or_eq_false_iff] at hb hs
@@ -467,20 +467,20 @@ theorem movedOf_mean_updAt : ∀ (steps : List Step) (H : TyS) (v v' : Value),
     | borrow l w =>
       cases st with
       | deref =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
         have hd' : NatAlong K.dm K.M K.Γ ρ φ ss w := by simpa [NatAlong] using hd
         rw [Value.anyAtom] at hb hs; simp only [Bool.or_eq_false_iff] at hb hs
         simp only [Value.mean]
         exact movedOf_mean_updAt ss H w w' hw' hb.2 hs.2 hd'
-      | proj i => simp [Value.updAt] at h
-      | field g => simp [Value.updAt] at h
+      | proj i => simp [updAt_old] at h
+      | field g => simp [updAt_old] at h
     | succ w =>
       cases st with
       | proj i =>
         cases i with
         | zero =>
-          simp only [Value.updAt] at h
+          simp only [updAt_old] at h
           obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
           obtain ⟨⟨n, hn⟩, hd'⟩ : (∃ n, (Value.mean K.dm K.M K.Γ ρ φ (.plain TyM.nat) w).asNat = some n) ∧
               NatAlong K.dm K.M K.Γ ρ φ ss w := by simpa [NatAlong] using hd
@@ -494,9 +494,9 @@ theorem movedOf_mean_updAt : ∀ (steps : List Step) (H : TyS) (v v' : Value),
           simp only [Value.mean, Sem.asNat_some hn, Sem.succ_el0]
           simp only [Sem.succ, hna, h2, if_false]
           exact ⟨.succ h1, by simp [Sem.whole, h2]⟩
-        | succ i => simp [Value.updAt] at h
-      | deref => simp [Value.updAt] at h
-      | field g => simp [Value.updAt] at h
+        | succ i => simp [updAt_old] at h
+      | deref => simp [updAt_old] at h
+      | field g => simp [updAt_old] at h
     | ind ty c hh ps fs =>
       obtain ⟨hst, w, w', hw, hw', rfl⟩ := updAt_ind_inv h
       obtain ⟨d, hf, hsort, hnat, hrec⟩ : ∃ d, K.Γ.find? (·.name == ty) = some d ∧ d.sort ≠ 0 ∧ d.name ≠ "Nat" ∧
@@ -537,7 +537,7 @@ theorem movedOf_mean_updAt : ∀ (steps : List Step) (H : TyS) (v v' : Value),
       obtain ⟨f, hf', hnw⟩ := hpart
       simp only [Sem.whole] at hw2
       exact hnw (hw2 f hf')
-    | _ => simp [Value.updAt] at h
+    | _ => simp [updAt_old] at h
 termination_by steps _ v => (steps.length, sizeOf v)
 
 

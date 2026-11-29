@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.JoinNoop
 import Ochr.Meaning.Steps.EqJAsm
 import Ochr.Meaning.Steps.Slice.UpdAt
+import Ochr.Meaning.Steps.Machine.ContentCheck
 
 /-!
 # `movedPlace` in the simulation form, and the drop of a place that does not exist (D84; task C)
@@ -138,7 +139,7 @@ theorem runs_content_inv {p : Place} {st st' : MState} {b : Nat} {v : Value}
   obtain ⟨rfl, rfl⟩ := runs_getAt_inv hg
   split at h3
   · rename_i w' hw
-    obtain ⟨rfl, rfl⟩ := runs_pure_inv h3
+    obtain ⟨rfl, rfl⟩ := Machine.runs_proofCheck_inv (Machine.keep_proofChecks _ _) h3
     exact ⟨rfl, by simp [ckContent, hq, hpos, hw]⟩
   · obtain ⟨_, st₃, b₃, -, h4⟩ := Runs.bind_inv h3
     exact (runs_err_false h4).elim

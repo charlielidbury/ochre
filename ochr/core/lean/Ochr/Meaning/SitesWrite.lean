@@ -105,7 +105,7 @@ theorem sitesOf_updAt_bot (l : Nat) (pos : Pos) : ∀ (steps path : List Step) (
       x ∈ Value.sitesOf l pos path v' ↔
         (x ∈ Value.sitesOf l pos path v ∧ ¬ (walkKey (path ++ steps)).isPrefixOf (walkKey x.path) = true)
   | [], path, v, v', h, x => by
-    simp only [Value.updAt, Option.some.injEq] at h
+    simp only [updAt_old, Option.some.injEq] at h
     subst h
     simp only [Value.sitesOf, List.not_mem_nil, false_iff, not_and, Decidable.not_not, List.append_nil]
     intro hx
@@ -114,7 +114,7 @@ theorem sitesOf_updAt_bot (l : Nat) (pos : Pos) : ∀ (steps path : List Step) (
   | st :: ss, path, v, v', h, x => by
     cases v with
     | gloan m w =>
-      simp only [Value.updAt] at h
+      simp only [updAt_old] at h
       obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
       simp only [Value.sitesOf]
       split
@@ -126,24 +126,24 @@ theorem sitesOf_updAt_bot (l : Nat) (pos : Pos) : ∀ (steps path : List Step) (
     | borrow k w =>
       cases st with
       | deref =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
         simp only [Value.sitesOf]
         rw [sitesOf_updAt_bot l pos ss (path ++ [Step.deref]) w w' hw' x, List.append_assoc, List.singleton_append]
-      | proj i => simp [Value.updAt] at h
-      | field g => simp [Value.updAt] at h
+      | proj i => simp [updAt_old] at h
+      | field g => simp [updAt_old] at h
     | succ w =>
       cases st with
       | proj i =>
         cases i with
         | zero =>
-          simp only [Value.updAt] at h
+          simp only [updAt_old] at h
           obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
           simp only [Value.sitesOf]
           rw [sitesOf_updAt_bot l pos ss (path ++ [Step.proj 0]) w w' hw' x, List.append_assoc, List.singleton_append]
-        | succ i => simp [Value.updAt] at h
-      | deref => simp [Value.updAt] at h
-      | field g => simp [Value.updAt] at h
+        | succ i => simp [updAt_old] at h
+      | deref => simp [updAt_old] at h
+      | field g => simp [updAt_old] at h
     | ind ty c hh ps fs =>
       obtain ⟨hst, w, w', hw, hw', rfl⟩ := updAt_ind_inv h
       -- the written field's step names the field the sites are read through
@@ -153,9 +153,9 @@ theorem sitesOf_updAt_bot (l : Nat) (pos : Pos) : ∀ (steps path : List Step) (
         | proj i =>
           cases c with
           | zero => rfl
-          | succ c => simp [Value.updAt] at h
+          | succ c => simp [updAt_old] at h
         | field g =>
-          simp only [Value.updAt] at h
+          simp only [updAt_old] at h
           split at h
           · rename_i w0 hw0
             split at hw0
@@ -194,7 +194,7 @@ theorem sitesOf_updAt_bot (l : Nat) (pos : Pos) : ∀ (steps path : List Step) (
           simp only [walkKey_append, List.append_assoc, List.singleton_append] at hnot ⊢
           simpa [walkKey, hkey] using hnot
         · exact ⟨j, u, by rw [List.getElem?_set_ne (Ne.symm hjk)]; exact hj, hx⟩
-    | _ => simp [Value.updAt] at h
+    | _ => simp [updAt_old] at h
 termination_by steps _ v => (steps.length, sizeOf v)
 
 end Ochr.Meaning

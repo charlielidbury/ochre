@@ -260,11 +260,14 @@ def EvalCase (D : Decisions) (Γ : List Form.FT) (t : Term) (A : Form.FT) : Prop
     (st.tailDecl = none ∨ st.tailDecl = some (D.declOf (topReadings st) t)) → DecTab D st' →
     Runs (Ochr.eval n true t hint) st bh (v, T?) st' → RunOut Γ A st st' v T?
 
-theorem core_succ {D : Decisions} {Γ : List Form.FT} {u : Term} (ihu : EvalCase D Γ u .nat) :
+theorem core_succ {D : Decisions} {Γ : List Form.FT} {u : Term} (ihu : EvalCase D Γ u .nat)
+    (hform : u.argHinted = false) :
     CoreCase D Γ (.succ u) .nat := by
   intro m st₀ st₁ hint bh v T? hP hfr hm htn htd hcd hD h
   obtain ⟨sa, sb, v₀, T₀, bh₁, hk₀, hma, -, htda, hru, rfl, rfl, hq, hme, hDb, -⟩ :=
     Form.succInv m true u hint st₀ st₁ bh v T? hm htn htd h
+  -- D150 (main's merge, lead52): a fragment term is no argument form, so `u` ran with no hint
+  replace hru := hru.plain hform
   obtain ⟨-, hv₀, hme₁, htr, hsz, hF, hf⟩ :=
     ihu m none sa sb bh₁ v₀ T₀ (hP.kern hk₀) (hfr.kern hk₀) hma (.inl htda) (hDb D hD) hru
   have hne : 0 < sb.env.size := by rw [hsz, size_of_kern hk₀]; exact hP.frame
@@ -565,7 +568,7 @@ theorem fragRunF {D : Decisions} (hdec : FragDec D) : FragRunF D := by
   revert n hint st st' bh v T?
   induction hty with
   | zero Γ => exact frag_lift_run hdec (.zero Γ) (core_zero D Γ)
-  | succ Γ u hu ih => exact frag_lift_run hdec (.succ Γ u hu) (core_succ ih)
+  | succ Γ u hu ih => exact frag_lift_run hdec (.succ Γ u hu) (core_succ ih (by cases hu <;> rfl))
   | var Γ i hi => exact frag_lift_run hdec (.var Γ i hi) (core_var D Γ i hi)
   | bor Γ i hi => exact frag_lift_run hdec (.bor Γ i hi) (core_bor D Γ i hi)
   | asg Γ i u hi hu ih => exact frag_lift_run hdec (.asg Γ i u hi hu) (core_asg hi ih)

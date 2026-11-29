@@ -9,8 +9,11 @@ the reference runs `u` with no hint, as the typed checker does, so the hypothesi
 `.succ` clause makes. Proved here: the checker's inversion at any depth (`Machine.succInvD`), (I) at `u`
 (`Strict.fund_all`, for the strict test of an untyped run's result is the clause's own), what the run keeps.
 
-ASSUMES 4 facts (and `Strict.FundCtx K`), each at the exact class it is used at (lead27 restated `SuccFlightG` and added
-`SuccArgNoBorrowT`, docs/31 D185):
+ASSUMES 5 facts (and `Strict.FundCtx K`), each at the exact class it is used at (lead27 restated `SuccFlightG` and added
+`SuccArgNoBorrowT`, docs/31 D185; lead52 added `SuccHintedG` at main's merge, docs/31 D299):
+* `SuccHintedG` (main's D150; owed by D150's model half): the step at an argument form (`u.argHinted`: a constructor,
+  an embedded value, `rewrite`, `rewriteR`, a hole), where the checker now hands `u` the hint `Nat` and the reference's
+  clause does not yet.
 * `SuccStrictG` (mixed): in a TYPED run, the strict test at `S`'s result passes: the argument's reference result `r`
   has `r.1.succ` a number. Its checker half: a typed `eval` returns a type (`T₀` is `some`), and `expectTy T₀ Nat`
   passed; its model half: conversion to `Nat` is sound (`T₀` means `Nat`, so `r.2.m = Nat`, D101) and a value the
@@ -202,6 +205,17 @@ def stB : MState := { env := #[{ binds := #[{ bN with val := .loan 0 },
 
 end SuccGuards
 
+/-- **`S(u)` at an argument form** (D150, main's merge, lead52; NAMED FACT, owed by D150's model half). Since main's
+D150 the checker runs `S`'s argument at `Nat` where a call hands an argument its parameter's type (`argTakesHint`: at
+`u.argHinted`, a constructor, an embedded value, `rewrite`, `rewriteR`, a hole; in an untyped run only where
+`readsHint` says the run reads it), while the reference's `.succ` clause still runs it with no hint (D171), so the
+induction hypothesis at `u` (at the checker's hint) is not the run the clause makes. The step at the other arguments is
+proved as before (`succ_coreG`). Unread; D150's model half (the clause hands `Nat` exactly at `u.argHinted`) replaces
+it. -/
+def SuccHintedG : Prop :=
+  ∀ (K : RunCtx) (φ : Future) (ρ : Assignment) (m : Nat) (u : Term), u.argHinted = true → IH K φ (m + 3) →
+    CoreSimK K ρ φ (m + 1) (.succ u) (fun st => 0 < st.env.size)
+
 section
 variable {K : RunCtx} {φ : Future}
 
@@ -210,12 +224,16 @@ theorem heldLabel_succ (v : Value) : Value.heldLabel (.succ v) = none := rfl
 
 /-- **`S(u)`, at `evalCore`, in general.** -/
 theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT : SuccArgNoBorrowT)
-    (hc : Strict.FundCtx K)
+    (hSH : SuccHintedG) (hc : Strict.FundCtx K)
     {ρ : Assignment} {m : Nat} {u : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.succ u) (fun st => 0 < st.env.size) := by
+  -- D150 (main's merge, lead52): at an argument form the checker hands `u` the hint `Nat` (the named fact)
+  rcases Bool.eq_false_or_eq_true u.argHinted with hform | hform
+  · exact hSH K φ ρ m u hform ih
   intro st st' typed hint v T? s π hne _ hm hctl htn htd hcd hp hrt hr hS hv hab hhb hnh hfl hok hD bh h
   obtain ⟨st₀, st₁, v₀, T₀, bh₁, hk₀, hm₀, htn₀, htd₀, hu₀, rfl, rfl, hq, hme, hDb, hty⟩ :=
     Machine.succInvD m typed u hint st st' bh v T? htn htd h
+  replace hu₀ := hu₀.plain hform
   have hsz₀ : st₀.env.size = st.env.size := (ColumnC.size_of_erase hk₀.env).symm
   have hnh' : u.hasHolePrim = false := by simpa [Term.hasHolePrim] using hnh
   have hab' : u.absBelow st₀.absTy.size := fun σ hσ => by
@@ -295,12 +313,13 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
 
 /-- **The step for `S(u)`, in general**: from the induction hypothesis, at every fuel, `Δ` and assignment, for every
 argument, typed or untyped, `EvalSimK` from a state with a frame where the table reads `S(u)` as neither `.any` nor a
-proof (so it leaves it unerased). ASSUMES 4 facts: `SuccStrictG` (mixed, typed), `SuccMeanG` (model), `SuccFlightG`
+proof (so it leaves it unerased). ASSUMES 5 facts: `SuccHintedG` (main's D150, lead52: the step at an argument form,
+owed by D150's model half), `SuccStrictG` (mixed, typed), `SuccMeanG` (model), `SuccFlightG`
 (mixed, restated by lead27: the argument is not a borrow), `SuccArgNoBorrowT` (checker, typed; unread); and
 `Strict.FundCtx K`. The untyped half's "not a borrow" is the reference's own strict test since the lead's ruling (A)
 (`succRefNoLabel`, proved; docs/31 D185). -/
 theorem stepSucc (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT : SuccArgNoBorrowT)
-    (hc : Strict.FundCtx K) :
+    (hSH : SuccHintedG) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (u : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.succ u)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.succ u) ≠ .any ∧
@@ -313,7 +332,7 @@ theorem stepSucc (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT 
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.succ u)
       (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.succ u) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.succ u)).isProof = false) :=
-    fun st st' typed hint v T? s π hP => succ_coreG (K := { K with Δ := Δ }) hST hSM hSF hNT ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hP => succ_coreG (K := { K with Δ := Δ }) hST hSM hSF hNT hSH ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,

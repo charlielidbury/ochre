@@ -111,7 +111,7 @@ theorem body_simI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv
     · rw [hst.2, hd.2.2]; exact ⟨fun e => (by cases e), rfl⟩
     · exact succA_core hS hI hN (var0_sim hE hV hN hlow hd m) (fun a b hk ha => ha.kern hk)
         (fun st hst => by rw [hst.2]; exact hd.1)
-        (fun s => by first | rfl | (rw [runT, runT]) | simp only [runT])
+        (fun s => by first | rfl | (rw [runT, runT]) | simp only [runT]) rfl
         (fun st₀ st₁ bh v₀ T₀ hP hm htd hD h => varAbs_run hE hV hlow hd m st₀ st₁ bh v₀ T₀ hP hm htd hD h)
 
 end

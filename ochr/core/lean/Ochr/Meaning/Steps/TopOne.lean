@@ -7,13 +7,11 @@ import Ochr.Meaning.Steps.Machine.ConstRunJ
 `consistency_of_master`'s hypotheses other than the 32 steps, at ONE real program: the library (`Pair`, `False`,
 `True`, `And`) and one constant. Everything here is kernel-checked; what could not be proved is named in docs/31 D258.
 
-**The program.** The brief's `def one : Nat := S(Z)` is NOT the constant `S(Z)` in the core: the surface reads `S(…)`,
-written as a call, as a call of the closure `succFn = fix _ (n : Nat) : Nat := S(n)` (`Surface.resolve`, D124), so its
-body is `succFn(Z)`, a λ formed and called in place (guarded below). Its route through the top needs the step for a
-call whose head is a closure (not stated: `AllSteps.call`'s non-global heads are open, D247) and the step for a `fix`
-formed in a body (`StepFix` at a λ, FALSE until main's D148 and the model's clause of R-dec, D255). The literal `1`
-resolves to the core's `S(Z)` (`Term.ofNat`), which is `ProgSanity.oneDef`; the test is carried out at that program,
-`def one : Nat := 1`, whose body needs only the steps for `S` and `Z`.
+**The program.** `def one : Nat := 1`: the literal `1` resolves to the core's `S(Z)` (`Term.ofNat`), which is
+`ProgSanity.oneDef`; its body needs only the steps for `S` and `Z`. Since main's D150 the brief's `def one : Nat := S(Z)`
+resolves to the same item (`resS_one`): `S(…)` with one argument is the constructor applied. Before D150 the surface
+read it as a call of the closure `succFn = fix _ (n : Nat) : Nat := S(n)`, a λ formed and called in place, whose
+route through the top needed steps not stated then.
 
 **Why not by computation alone.** The kernel cannot evaluate the library's check: `checkInd` of `Pair` (and `And`)
 reads its parameters' places, and every place access goes through `Machine.firstLiveLoanOnPath`, defined by
@@ -35,7 +33,8 @@ ochr TopOneP {
   def one : Nat := 1
 }
 
--- The brief's program: `S(Z)`, a call of the surface's successor function.
+-- The brief's program: `S(Z)`, the constructor applied since main's D150 (before, a call of the surface's successor
+-- function).
 open Ochr.Test in
 ochr TopOneS {
   def one : Nat := S(Z)
@@ -72,7 +71,7 @@ theorem res_ind : isIndItem (resAt 0) = true ∧ isIndItem (resAt 1) = true ∧ 
 set_option maxRecDepth 100000 in
 theorem res_one : isOneItem (resAt 4) = true := by decide +kernel
 
-/-- The brief's `S(Z)` resolves to a call of the closure `succFn` at `Z` (the finding of the module docstring). -/
+/-- A call of the closure `succFn` at `Z`: what the brief's `S(Z)` resolved to before main's D150. -/
 def isSuccFnCall : Except Exhausted (Except String Item) → Bool
   | .ok (.ok (.defn d)) => match d.body with
     | .call (.fix _ [_] [.nat] .nat none (.succ (.place (.var 0)))) [.zero] _ => true
@@ -80,8 +79,10 @@ def isSuccFnCall : Except Exhausted (Except String Item) → Bool
   | _ => false
 
 set_option maxRecDepth 100000 in
-theorem resS_call :
-    isSuccFnCall (runResolve (Prelude.decls ++ TopOneS.decls) ((Prelude.decls ++ TopOneS.decls).getD 4 default) F false).1
+/-- **The brief's `S(Z)` resolves to the same item as `1`**: the constant `S(Z)` (`ProgSanity.oneDef`). Main's D150
+flipped it (`resS_call` before: a call of the closure `succFn` at `Z`, `isSuccFnCall`). -/
+theorem resS_one :
+    isOneItem (runResolve (Prelude.decls ++ TopOneS.decls) ((Prelude.decls ++ TopOneS.decls).getD 4 default) F false).1
       = true := by decide +kernel
 
 /-! ## The items, pinned by resolution -/
@@ -173,6 +174,7 @@ theorem eval_one_inv {n : Nat} {typed : Bool} {hint : Option Value} {st st' : MS
     (by rw [hd1]; rfl) (Or.inl htd) h
   obtain ⟨s₀, s₁, v₀, T₀, bh₁, -, hme₀, -, htd₁, hev, rfl, hT, -, -, -, -⟩ :=
     Machine.succInvD m typed .zero hint st₀ st₁ bh' v T? htn₀ htd₀ hcore
+  replace hev := hev.plain rfl
   refine ⟨?_, hT⟩
   have hm₀ : ModeR s₀ := (hm.of_modeEq hme).of_modeEq hme₀
   by_cases hk : m < 3

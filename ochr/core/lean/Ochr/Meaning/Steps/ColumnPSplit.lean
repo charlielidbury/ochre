@@ -278,7 +278,7 @@ theorem rel_leafS {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : S
   have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (hp := rfl)).1
   have h₁ := botWrite_rel (KP dm D φ ΔPS) (ρS ρ a) φ stS0 s π 1 1 [.proj 0] (.succ .bot) h₀ (wf1_envN hS)
     (by show _ ∈ allPos (envN _); rw [allPos_envN]; simp) hsp
-    (by show Value.updAt _ [.proj 0] (.succ (.abs 1)) = _; simp [Value.updAt])
+    (by show Value.updAt _ [.proj 0] (.succ (.abs 1)) = _; simp [updAt_old])
     (fun e => by cases e) (fun l hl => by simp [stS0, liveLoan_envN hS] at hl)
     ⟨rfl, rfl⟩ (fun ψ => by
       show NatAlong _ _ _ _ _ [.proj 0] (Value.succ (.abs 1))

@@ -44,13 +44,13 @@ theorem anyAtom_of_updAt_bot {P : Value → Bool} (hP : ShallowAtom P) :
     ∀ (steps : List Step) (v v' : Value), Value.updAt (fun _ => .bot) steps v = some v' →
       v'.anyAtom P = true → v.anyAtom P = true
   | [], v, v', h, ha => by
-    simp only [Value.updAt, Option.some.injEq] at h
+    simp only [updAt_old, Option.some.injEq] at h
     subst h
     simp [Value.anyAtom, hP.bot] at ha
   | st :: ss, v, v', h, ha => by
     cases v with
     | gloan m w =>
-      simp only [Value.updAt] at h
+      simp only [updAt_old] at h
       obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
       rw [Value.anyAtom] at ha ⊢
       simp only [← hP.gloan m w w', Bool.or_eq_true] at ha ⊢
@@ -60,28 +60,28 @@ theorem anyAtom_of_updAt_bot {P : Value → Bool} (hP : ShallowAtom P) :
     | borrow m w =>
       cases st with
       | deref =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
         rw [Value.anyAtom] at ha ⊢
         simp only [← hP.borrow m w w', Bool.or_eq_true] at ha ⊢
         rcases ha with ha | ha
         · exact .inl ha
         · exact .inr (anyAtom_of_updAt_bot hP ss w w' hw' ha)
-      | proj _ | field _ => simp [Value.updAt] at h
+      | proj _ | field _ => simp [updAt_old] at h
     | succ w =>
       cases st with
       | proj i =>
         cases i with
         | zero =>
-          simp only [Value.updAt] at h
+          simp only [updAt_old] at h
           obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
           rw [Value.anyAtom] at ha ⊢
           simp only [← hP.succ w w', Bool.or_eq_true] at ha ⊢
           rcases ha with ha | ha
           · exact .inl ha
           · exact .inr (anyAtom_of_updAt_bot hP ss w w' hw' ha)
-        | succ _ => simp [Value.updAt] at h
-      | deref | field _ => simp [Value.updAt] at h
+        | succ _ => simp [updAt_old] at h
+      | deref | field _ => simp [updAt_old] at h
     | ind ty c hh ps fs =>
       obtain ⟨-, w, w', hw, hw', rfl⟩ := updAt_ind_inv h
       rw [Value.anyAtom] at ha ⊢
@@ -91,7 +91,7 @@ theorem anyAtom_of_updAt_bot {P : Value → Bool} (hP : ShallowAtom P) :
       · exact .inr (.inl ha)
       · exact .inr (.inr (anyAtomList_set fs st.fieldIdx w w' hw
           (anyAtom_of_updAt_bot hP ss w w' hw') ha))
-    | _ => simp [Value.updAt] at h
+    | _ => simp [updAt_old] at h
 termination_by steps v => (steps.length, sizeOf v)
 
 /-- The label of the borrow a value is, if it is one (`Env.shape` of the position holding it). -/
@@ -104,29 +104,29 @@ theorem updAt_bot_top {st : Step} {ss : List Step} {v v' : Value}
     (h : Value.updAt (fun _ => .bot) (st :: ss) v = some v') : topLabel v' = topLabel v := by
   cases v with
   | gloan m w =>
-    simp only [Value.updAt] at h
+    simp only [updAt_old] at h
     obtain ⟨w', -, rfl⟩ := Option.map_eq_some_iff.mp h
     rfl
   | borrow m w =>
     cases st with
     | deref =>
-      simp only [Value.updAt] at h
+      simp only [updAt_old] at h
       obtain ⟨w', -, rfl⟩ := Option.map_eq_some_iff.mp h
       rfl
-    | proj _ | field _ => simp [Value.updAt] at h
+    | proj _ | field _ => simp [updAt_old] at h
   | succ w =>
     cases st with
     | proj i =>
       cases i with
       | zero =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', -, rfl⟩ := Option.map_eq_some_iff.mp h
         rfl
-      | succ _ => simp [Value.updAt] at h
-    | deref | field _ => simp [Value.updAt] at h
+      | succ _ => simp [updAt_old] at h
+    | deref | field _ => simp [updAt_old] at h
   | ind ty c hh ps fs =>
     obtain ⟨-, w, w', -, -, rfl⟩ := updAt_ind_inv h
     rfl
-  | _ => simp [Value.updAt] at h
+  | _ => simp [updAt_old] at h
 
 end Ochr.Meaning

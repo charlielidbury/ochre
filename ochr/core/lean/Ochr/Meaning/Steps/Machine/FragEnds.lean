@@ -4,6 +4,7 @@ import Ochr.Meaning.Steps.Machine.StepInv
 import Ochr.Meaning.Steps.Machine.VarEndInv
 import Ochr.Meaning.Steps.Machine.BorrowInv
 import Ochr.Meaning.Steps.Machine.SeqInv
+import Ochr.Meaning.FlopOld
 
 /-!
 # The fragment's facts that end one borrow (machine lane, machine6)
@@ -154,7 +155,7 @@ theorem runs_accessPath_lentF {k i f j f' j' l : Nat} {c : Value} {s s' : MState
     rw [hcv] at hp; cases hp
     have hl : liveLoan s.env l = true := hF.liveL
     rw [hF.x] at h₁
-    simp only [firstLiveLoanOnPath, hl, if_true] at h₁
+    simp only [flop_old, hl, if_true] at h₁
     obtain ⟨_, s₂, b₂, he, h₂⟩ := Runs.bind_inv h₁
     have e2 := runs_endTopLoan_fend hF he
     subst e2
@@ -299,7 +300,7 @@ theorem runs_borrowPlace_lent {n i f j f' j' l : Nat} {c : Value} {bx : Binding}
        obtain ⟨pos, v', hp, hu', rfl⟩ := runs_setPlace_inv hsp
        simp only [Place.steps] at hp hu'
        rw [hn.pos] at hp; cases hp
-       simp only [Value.updAt, Option.some.injEq] at hu'
+       simp only [updAt_old, Option.some.injEq] at hu'
        subst hu'
        obtain ⟨rfl, rfl⟩ := runs_pure_inv h₆
        exact ⟨by rw [← hbv, e], X, rfl⟩)

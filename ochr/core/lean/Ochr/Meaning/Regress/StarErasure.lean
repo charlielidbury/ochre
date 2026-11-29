@@ -118,7 +118,7 @@ theorem updAt_bot_fails :
       ¬ ∀ x, x ∈ Value.sitesOf 0 (.bind 0 0) [] v' ↔
         (x ∈ Value.sitesOf 0 (.bind 0 0) [] (.gloan 0 (.borrow 1 .zero)) ∧
           ¬ (keyE ([] ++ [.deref])).isPrefixOf (keyE x.path) = true) := by
-  refine ⟨.gloan 0 (.borrow 1 .bot), by simp [Value.updAt], fun h => ?_⟩
+  refine ⟨.gloan 0 (.borrow 1 .bot), by simp [updAt_old], fun h => ?_⟩
   have := (h ⟨.bind 0 0, [], true⟩).1 (by simp [Value.sitesOf])
   simp [keyE, Step.key] at this
 

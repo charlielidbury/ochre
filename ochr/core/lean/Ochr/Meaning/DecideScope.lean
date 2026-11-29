@@ -345,6 +345,11 @@ theorem sim_codomainWritten (what : Unit → String) (c : Term) (ns : List Strin
     Sim EnvRel (codomainWritten what c ns cd) := by
   unfold codomainWritten; sim_go
 
+/-- D151's failure when a function's binder lists differ in length (main's merge, lead52): an error. -/
+theorem sim_bindersDiffer {α : Type} (hs : List Hint) (ds : List Term) :
+    Sim EnvRel (bindersDiffer hs ds : M α) := by
+  unfold bindersDiffer; exact sim_err _
+
 /-! ## The fuel recursion -/
 
 /-- Every function of `Decide.lean`'s mutual block the decisions reach respects `EnvRel`, at
@@ -409,6 +414,7 @@ macro "sim_ih" : tactic => `(tactic| repeat (any_goals first
   | with_reducible exact sim_preFlags _ _ | with_reducible exact sim_refineDecl _
   | with_reducible exact sim_sealedSort _
   | with_reducible exact sim_codomainWritten _ _ _ _
+  | with_reducible exact sim_bindersDiffer _ _
   | assumption
   | with_reducible apply ihTF
   | sim_step))

@@ -51,6 +51,7 @@ theorem run_bodyI (hE : EvalInv) (hS : SuccInv) (hV : VarNumAInv) (hlow : EvalLo
       (by rw [hR, hd.2.2]; exact fun e => by cases e) (by rw [hR, hd.2.2]; rfl) (.inl htd) h
   obtain ⟨sa, sb, v₀, T₀, bh₁, hka, hma, -, htda, ha, rfl, rfl, hq₁, -, hDb, -⟩ :=
     hS m true (.place (.var 0)) hint st₀ st₁ bh' v T? hm₀ htn₀ htd₀ h₀
+  replace ha := ha.plain rfl
   have hDsb : DecTab D sb := hDb D (DecTab.of_kern hk₁.symm hD)
   have hRa : DecideScope.topReadings sa = [.other, .unit] := by
     rw [← ColumnC.topReadings_kern hka, ← ColumnC.topReadings_kern hk₀, hR]

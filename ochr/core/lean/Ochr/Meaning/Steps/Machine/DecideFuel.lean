@@ -31,6 +31,7 @@ macro "fuel_step" : tactic => `(tactic| first
   | with_reducible exact fuelLe_refineDecl _
   | with_reducible exact fuelLe_sealedSort _
   | with_reducible exact fuelLe_codomainWritten _ _ _ _
+  | with_reducible exact fuelLe_bindersDiffer _ _ _
   | (with_reducible refine fuelLe_get_bind fun _ => ?_)
   | (with_reducible refine fuelLe_bind ?_ (fun _ => ?_))
   | (with_reducible refine fuelLe_withLive _ ?_)
@@ -71,6 +72,11 @@ theorem fuelLe_sealedSort (t : Term) : FuelLe (sealedSort? t) (sealedSort? t) :=
 theorem fuelLe_codomainWritten (what : Unit → String) (c : Term) (ns : List String) (cd : DeclInfo) :
     FuelLe (codomainWritten what c ns cd) (codomainWritten what c ns cd) := by
   unfold codomainWritten; fuel_go
+
+/-- D151's failure when a function's binder lists differ in length (main's merge, lead52). -/
+theorem fuelLe_bindersDiffer {α : Type} (hs : List Hint) (ds : List Term) (y : M α) :
+    FuelLe (bindersDiffer hs ds : M α) y := by
+  unfold bindersDiffer; exact fuelLe_err _ _
 
 /-! ## The fuel recursion -/
 

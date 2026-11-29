@@ -1,6 +1,8 @@
 import Ochr.Meaning.Steps.Machine.VarEndInv
 import Ochr.Meaning.Steps.Machine.InvShape
 import Ochr.Meaning.Steps.Machine.HintKeep
+import Ochr.Meaning.FlopOld
+import Ochr.Meaning.Steps.Machine.ContentCheck
 
 /-!
 # `AssignDerefInv`: the write through a borrow variable (`*y := u`; machine lane)
@@ -71,12 +73,12 @@ theorem runs_content_deref (hn : DerefAt st i f j bd l w) {st' : MState} {b : Na
   simp only [Place.steps, List.nil_append] at h₂
   rw [hn.valAt] at h₂
   simp only [Value.follow, stepV, Option.bind_some] at h₂
-  obtain ⟨rfl, rfl⟩ := runs_pure_inv h₂
+  obtain ⟨rfl, rfl⟩ := runs_proofCheck_inv (keep_proofChecks _ _) h₂
   exact ⟨rfl, rfl⟩
 
 theorem firstLiveLoanOnPath_deref_num {env : Env} (hw : w.Num) :
     firstLiveLoanOnPath env (.borrow l w) [.deref] = none := by
-  simp [firstLiveLoanOnPath, stepV, firstLiveLoanOnPath_num hw]
+  simp [flop_old, stepV, firstLiveLoanOnPath_num hw]
 
 theorem runs_accessPath_deref (hn : DerefAt st i f j bd l w) {n : Nat} {st' : MState} {b : Nat} {u : Unit}
     (h : Runs (accessPath n (.deref (.var i))) st b u st') : st' = st := by
@@ -179,7 +181,7 @@ theorem runs_assignPlace_deref (hn : DerefAt st i f j bd l w) {k : Nat} {v₀ : 
      simp only [Place.steps, List.nil_append] at hp' hu'
      rw [hn'.pos] at hp'; cases hp'
      rw [hn'.valAt] at hu'
-     simp only [Value.updAt, Option.map_some, Option.some.injEq] at hu'
+     simp only [updAt_old, Option.map_some, Option.some.injEq] at hu'
      subst hu' hv'
      exact ⟨X, rfl⟩)
 

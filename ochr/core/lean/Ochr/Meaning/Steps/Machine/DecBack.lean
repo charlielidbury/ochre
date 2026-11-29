@@ -304,6 +304,9 @@ theorem fwd_sealedSort (t : Term) : Fwd R (sealedSort? t) := by unfold sealedSor
 /-- D143's test of a written codomain (main's merge, lead49). -/
 theorem fwd_codomainWritten (what : Unit → String) (c : Term) (ns : List String) (cd : DeclInfo) :
     Fwd R (codomainWritten what c ns cd) := by unfold codomainWritten; fwd_go
+/-- D151's failure when a function's binder lists differ in length (main's merge, lead52). -/
+theorem fwd_bindersDiffer {α : Type} (hs : List Hint) (ds : List Term) :
+    Fwd R (bindersDiffer hs ds : M α) := by unfold bindersDiffer; exact fwd_err _
 end
 
 /-- The seventeen functions of `Decide.lean`'s block the decisions reach, at `n`: `declCopy` and
@@ -344,6 +347,7 @@ macro "fwd_ih" : tactic => `(tactic| repeat (any_goals first
   | with_reducible exact fwd_ctorIsProof _ | with_reducible exact fwd_preFlags _ _
   | with_reducible exact fwd_refineDecl _ | with_reducible exact fwd_sealedSort _
   | with_reducible exact fwd_codomainWritten _ _ _ _
+  | with_reducible exact fwd_bindersDiffer _ _
   | assumption
   | (with_reducible refine ih.typeFnDecl _ _ _ _ _ _ _ ?_)
   | fwd_step))

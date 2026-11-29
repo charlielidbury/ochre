@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.Machine.SeqInv
 import Ochr.Meaning.Steps.Machine.InvSteps
+import Ochr.Meaning.FlopOld
 
 /-!
 # `VarEndInv`: the read of `x` lent to `y` (machine lane, in progress)
@@ -280,7 +281,7 @@ theorem runs_accessPath_lent {k : Nat} {s s' : MState} {b : Nat} {l : Nat} {w : 
     rw [hcv] at hp; cases hp
     have hl : liveLoan s.env l = true := by simp [liveLoan, findBorrow_two hpos hx hy hw]
     rw [hx] at h₁
-    simp only [firstLiveLoanOnPath, hl, if_true] at h₁
+    simp only [flop_old, hl, if_true] at h₁
     obtain ⟨_, s₂, b₂, he, h₂⟩ := Runs.bind_inv h₁
     have e2 := runs_endTopLoan_two hpos hx hy hw he
     subst e2
@@ -400,7 +401,7 @@ theorem runs_readPlace_after {n i f j : Nat} {bd : Binding} {st₀ st st' : MSta
            obtain ⟨pos, v', hp, hu', rfl⟩ := runs_setPlace_inv hsp
            simp only [Place.steps] at hp hu'
            rw [hn.pos] at hp; cases hp
-           simp only [Value.updAt, Option.some.injEq] at hu'
+           simp only [updAt_old, Option.some.injEq] at hu'
            subst hu'
            obtain ⟨rfl, rfl⟩ := runs_pure_inv h₉
            exact ⟨e.symm, k, d, false, b₆, b₇, hpd, hdc, (fun h => by cases h), fun _ => ⟨X, rfl⟩⟩)

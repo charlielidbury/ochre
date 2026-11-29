@@ -433,7 +433,7 @@ theorem natAlong_node (r : DeclInfo) (x : Step) (hx : StepOk Γ r x) (ss : List 
     rw [Value.anyAtom] at hn
     simp only [Bool.or_eq_false_iff] at hn
     have hu' : (Value.updAt f (x :: ss) w).isSome := by
-      simp only [Value.updAt, Option.isSome_map] at hu; exact hu
+      simp only [updAt_old, Option.isSome_map] at hu; exact hu
     have := natAlong_node r x hx ss f w
       (fun n args e hm => by have := hf n args e hm; simpa [Value.fitsInd] using this) hn.2
       (fun c hc => ih c (by rw [e]; exact hc)) hu'
@@ -441,13 +441,13 @@ theorem natAlong_node (r : DeclInfo) (x : Step) (hx : StepOk Γ r x) (ss : List 
   | .borrow l w, _, _, ih, hu => by
     cases x with
     | deref =>
-      simp only [Value.updAt, Option.isSome_map] at hu
+      simp only [updAt_old, Option.isSome_map] at hu
       simp only [NatAlong]
       exact ih w rfl hu
-    | proj i | field g => simp [Value.updAt] at hu
+    | proj i | field g => simp [updAt_old] at hu
   | .ind ty c hh ps fs, hf, hn, ih, hu => by
     cases x with
-    | deref => simp [Value.updAt] at hu
+    | deref => simp [updAt_old] at hu
     | proj i =>
       obtain ⟨n, args, d, rfl, hd, -⟩ := hx
       have hty := hf n args rfl (by simp [hd])
@@ -462,7 +462,7 @@ theorem natAlong_node (r : DeclInfo) (x : Step) (hx : StepOk Γ r x) (ss : List 
         simp only [Step.fieldIdx] at hw hw₁
         rw [hw] at hw₁; cases hw₁
         exact ih w (by simpa [stepV] using hw) (by rw [hu₁]; rfl)
-      · simp [Value.updAt] at hu
+      · simp [updAt_old] at hu
     | field g =>
       obtain ⟨n, args, d, rfl, hd, -⟩ := hx
       have hty := hf n args rfl (by simp [hd])
@@ -472,7 +472,7 @@ theorem natAlong_node (r : DeclInfo) (x : Step) (hx : StepOk Γ r x) (ss : List 
       simp only [dataCtorBad, hd, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at hn1
       have hc : (ty == g.ty && c == g.ctor) = true := by
         cases e : (ty == g.ty && c == g.ctor)
-        · simp [Value.updAt, e] at hu
+        · simp [updAt_old, e] at hu
         · rfl
       simp only [NatAlong]
       refine ⟨d, hd, hn1.1, hn1.2, fun w hw => ?_⟩
@@ -482,7 +482,7 @@ theorem natAlong_node (r : DeclInfo) (x : Step) (hx : StepOk Γ r x) (ss : List 
       exact ih w (by simp [stepV, hc, hw]) (by rw [hu₁]; rfl)
   | .succ w, hf, _, _, hu => by
     cases x with
-    | deref => simp [Value.updAt] at hu
+    | deref => simp [updAt_old] at hu
     | proj i =>
       obtain ⟨n, args, d, rfl, hd, -⟩ := hx
       have := hf n args rfl (by simp [hd]); simp [Value.fitsInd] at this
@@ -493,7 +493,7 @@ theorem natAlong_node (r : DeclInfo) (x : Step) (hx : StepOk Γ r x) (ss : List 
   | .proof, _, _, _, hu | .zero, _, _, _, hu | .unit, _, _, _, hu | .gfn _, _, _, _, hu
   | .clo .., _, _, _, hu | .tNat, _, _, _, hu | .tUnit, _, _, _, hu | .tEq .., _, _, _, hu
   | .tRef _, _, _, _, hu | .tPi .., _, _, _, hu | .sort _, _, _, _, hu | .tInd .., _, _, _, hu => by
-    cases x <;> simp [Value.updAt] at hu
+    cases x <;> simp [updAt_old] at hu
 
 end
 

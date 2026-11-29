@@ -1,5 +1,7 @@
 import Ochr.Meaning.Steps.Machine.FragInv
 import Ochr.Meaning.Steps.Machine.BorrowInv
+import Ochr.Meaning.FlopOld
+import Ochr.Meaning.Steps.Machine.ContentCheck
 
 /-!
 # The fragment's inversion facts (machine lane; `Steps/FragMachine.lean`'s statements)
@@ -108,7 +110,7 @@ theorem runs_content_at {w : Value} {st' : MState} {b : Nat} {v : Value}
   obtain ⟨w', s₂, b₂, hg, h₂⟩ := Runs.bind_inv h₁
   obtain ⟨rfl, rfl⟩ := Steps.runs_getAt_inv hg
   simp only [Place.steps, Value.follow] at h₂
-  obtain ⟨rfl, rfl⟩ := runs_pure_inv h₂
+  obtain ⟨rfl, rfl⟩ := runs_proofCheck_inv (keep_proofChecks _ _) h₂
   exact ⟨hv, rfl⟩
 
 theorem runs_repackAt_bot {n : Nat} {T : Value} {w : String} {st' : MState} {b : Nat}
@@ -137,7 +139,7 @@ theorem runs_accessPath_bot {n : Nat} {st' : MState} {b : Nat} {u : Unit}
     obtain ⟨pos, s₁, b₁, hvp, h₁⟩ := Runs.bind_inv h
     obtain ⟨rfl, hp⟩ := runs_varPos_inv hvp
     rw [hpos] at hp; cases hp
-    rw [hv, show firstLiveLoanOnPath s₁.env .bot [] = none by simp [firstLiveLoanOnPath]] at h₁
+    rw [hv, show firstLiveLoanOnPath s₁.env .bot [] = none by simp [flop_old]] at h₁
     exact (runs_pure_inv h₁).2
 
 theorem runs_accessInside_bot {n : Nat} {o : Bool} {st' : MState} {b : Nat} {u : Unit}

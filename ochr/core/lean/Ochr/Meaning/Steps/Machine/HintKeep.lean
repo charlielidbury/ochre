@@ -27,6 +27,11 @@ theorem keep_readsHint : ∀ (fuel : Nat) (tl tr : Bool) (t : Term), Keep (reads
     unfold readsHint; keep_go
     all_goals first | exact ih _ _ _ | exact keep_anyM _ (fun _ => ih _ _ _) | skip
 
+/-- D150's one test of a call's (and `S`'s) argument hint reads only (main's merge, lead52). -/
+theorem keep_argTakesHint (fuel : Nat) (typed byRef : Bool) (a : Term) : Keep (argTakesHint fuel typed byRef a) := by
+  unfold argTakesHint; keep_go
+  all_goals first | exact keep_readsHint _ _ _ _ | skip
+
 theorem keep_resolveLoans : ∀ (fuel : Nat) (v : Value), Keep (resolveLoans fuel v)
   | 0, _ => by unfold resolveLoans; keep_go
   | n + 1, v => by

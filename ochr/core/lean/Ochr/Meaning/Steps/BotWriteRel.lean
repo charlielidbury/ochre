@@ -114,7 +114,7 @@ theorem holdsBorrow_updAt_bot {steps : List Step} {v v' : Value}
     · rfl
     · exact absurd (hasBorrow_of_holdsBorrow l x e) hx
   rcases steps with _ | ⟨st, ss⟩
-  · simp only [Value.updAt, Option.some.injEq] at h
+  · simp only [updAt_old, Option.some.injEq] at h
     subst h
     have hv : ¬ v.hasBorrow := by
       cases v <;> first | exact hwf | (simp [topLabel] at hroot)
@@ -123,12 +123,12 @@ theorem holdsBorrow_updAt_bot {steps : List Step} {v v' : Value}
     | borrow m w =>
       cases st with
       | deref =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
         have hw : ¬ w.hasBorrow := hwf
         have hw2 : ¬ w'.hasBorrow := fun hb => hw (anyAtom_of_updAt_bot shallow_borrow ss w w' hw' hb)
         simp only [Value.holdsBorrow, hnb w hw, hnb w' hw2]
-      | proj _ | field _ => simp [Value.updAt] at h
+      | proj _ | field _ => simp [updAt_old] at h
     | _ =>
       have hv : ¬ Value.hasBorrow _ := hwf
       have hv2 : ¬ v'.hasBorrow := fun hb => hv (anyAtom_of_updAt_bot shallow_borrow _ _ v' h hb)
@@ -237,7 +237,7 @@ theorem botWrite_rel (st : MState) (s : SState) (π : Nat → Nat) (f i : Nat) (
     · rw [hq]
       rw [shape_eq_shapeOf, shape_eq_shapeOf, valAt_setAtE_self v' hp, shapeOf_eq_topLabel, shapeOf_eq_topLabel]
       rcases steps with _ | ⟨st0, ss⟩
-      · simp only [Value.updAt, Option.some.injEq] at hv
+      · simp only [updAt_old, Option.some.injEq] at hv
         subst hv
         have := hroot rfl
         rw [shape_eq_shapeOf, shapeOf_eq_topLabel] at this

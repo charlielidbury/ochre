@@ -347,7 +347,9 @@ theorem runT_succ_label (tl : Bool) (hint : TyS) (u : Term) (s : SState)
 /-- **`S(u)`, at `evalCore`, for an argument whose value is a number** (`Value.Num`: what the column
 needs; the general step needs the value in flight to hold no live loan, so that wrapping it moves no
 site). Hypotheses beside the step for `u` (`hu`): `u`'s run reads no hint (the checker evaluates it
-with none, the strict run at `Nat`), and its value is a number. The strict point (`S` of a member of
+with none, the strict run at `Nat`), `u` is not an argument form (`hform`: since main's D150 `S`
+hands `Nat` to a constructor, an embedded value, `rewrite`, `rewriteR` or a hole, as a call does),
+and its value is a number. The strict point (`S` of a member of
 `Nat`) passes because the argument's meaning is a number. `P` is a precondition of the entry state
 (the step for `u` gets `Pu` at the state it starts from, which has the entry's kernel); the
 classification of `u` is asked at the entry's readings only, where `P` holds. -/
@@ -355,6 +357,7 @@ theorem succ_core (hS : SuccInv) (hI : InvSteps) {n : Nat} {u : Term} {P Pu : MS
     (hu : EvalSim K ρ φ n u Pu (· = true)) (hPu : ∀ a b, Kern a b → P a → Pu b)
     (hflu : ∀ st, P st → K.D.flags (DecideScope.topReadings st) u = (false, false))
     (hhint : ∀ s : SState, runT K ρ φ false (.plain TyM.nat) u s = runT K ρ φ false (.plain TyM.err) u s)
+    (hform : u.argHinted = false)
     (hnum : ∀ st₀ st₁ bh v₀ T₀, Pu st₀ → (∀ l, st₀.norm.Occurs l → l < st₀.norm.nextLoan) → Mode st₀ →
       st₀.tailDecl = none → DecTab K.D st₁ →
       Runs (Ochr.eval n true u none) st₀ bh (v₀, T₀) st₁ → v₀.Num ∧ ∀ T, T₀ = some T → (T == .tNat) = true) :
@@ -363,6 +366,8 @@ theorem succ_core (hS : SuccInv) (hI : InvSteps) {n : Nat} {u : Term} {P Pu : MS
   subst hty
   obtain ⟨st₀, st₁, v₀, T₀, bh₁, hk₀, hm₀, htn₀, htd₀, hu₀, rfl, rfl, hq, -, hDb, hty⟩ :=
     hS n true u hint st st' bh v T? hm htn htd h
+  -- D150 (main's merge, lead52): not an argument form, so `u` ran with no hint, as before
+  replace hu₀ := hu₀.plain hform
   obtain ⟨st₂, bh₂, hx₂, hk₂⟩ := hty rfl
   obtain ⟨hv₀, hTy⟩ := hnum st₀ st₁ bh₁ v₀ T₀ (hPu st st₀ hk₀ hPst) (hp.of_kern hk₀).inv.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hm₀ htd₀ (hDb K.D hD) hu₀
   have hO := hu st₀ st₁ true none v₀ T₀ s π (hPu st st₀ hk₀ hPst) rfl hm₀ (.inl htd₀) (hp.of_kern hk₀)

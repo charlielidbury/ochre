@@ -73,7 +73,7 @@ theorem runs_borrowPlace_num {n i f j : Nat} {bd : Binding} {st st' : MState} {b
        obtain ⟨pos, v', hp, hu', rfl⟩ := runs_setPlace_inv hsp
        simp only [Place.steps] at hp hu'
        rw [hn.pos] at hp; cases hp
-       simp only [Value.updAt, Option.some.injEq] at hu'
+       simp only [updAt_old, Option.some.injEq] at hu'
        subst hu'
        obtain ⟨rfl, rfl⟩ := runs_pure_inv h₆
        exact ⟨by rw [e], X, rfl⟩)

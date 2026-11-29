@@ -6,10 +6,9 @@ import Ochr.Test
 
 **The programs.** `I`'s body is the core term `S(#0)` (`ParBody.bodyI`), `P`'s
 `match #0 { Z => Z, S _ => #0.0 }`. `P` is what the surface `match n { Z => Z, S m => m }` resolves
-to (asserted below). `I` is NOT what the surface `S(n)` resolves to: there `S` is a function, the
-surface's `succFn = fix _ (n : Nat) : Nat := S(#0)`, and `S(n)` is a CALL of it (asserted below),
-which the checker checks as a call (it checks `succFn`'s body at its own generic call, then the call;
-docs/31 D124). The core `I` is `succFn` under a name: its column is the check of `succFn`'s body.
+to (asserted below). Since main's D150 `I`'s body is also what the surface `S(n)` resolves to: the
+constructor applied (asserted below); before D150 `S(n)` was a CALL of the surface's
+`succFn = fix _ (n : Nat) : Nat := S(#0)` (the bare name `S`, a function value, still resolves to it).
 Numerals (`1`, `Term.ofNat`) are the surface's direct `S`.
 
 **The body's start state** (`checkFix`'s generic state, recorded by the checker itself at the body's
@@ -52,8 +51,9 @@ def bodyOf (b : Block) (name : String) : Term :=
 def bodyP : Term := .matchNat (.var 0) .zero (.place (.proj 0 (.var 0)))
 
 #guard bodyOf ParProbeP "Pp" == bodyP
--- the surface `S(n)` is a call of `succFn`, whose body is `I`'s
-#guard bodyOf ParProbeI "Ip" == .call succFn [.place (.var 0)] false
+-- the surface `S(n)` is the core `I`'s body itself, the constructor applied (main's D150 flipped it: before, a call of
+-- `succFn`, whose body is `I`'s)
+#guard bodyOf ParProbeI "Ip" == bodyI
 #guard succFn == .fix ⟨"_"⟩ [⟨"n"⟩] [.nat] .nat none bodyI
 
 /-- The checker's recorded states on entry to the located terms of a declaration of a block. -/

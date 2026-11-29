@@ -34,36 +34,36 @@ theorem outerLoansList_set : ∀ (fs : List Value) (i : Nat) (w w' : Value), fs[
 theorem outerLoans_updAt_bot : ∀ (steps : List Step) (v v' : Value),
     Value.updAt (fun _ => .bot) steps v = some v' → v'.outerLoans.Sublist v.outerLoans
   | [], v, v', h => by
-    simp only [Value.updAt, Option.some.injEq] at h; subst h
+    simp only [updAt_old, Option.some.injEq] at h; subst h
     simp [Value.outerLoans]
   | st :: ss, v, v', h => by
     cases v with
     | gloan m w =>
-      simp only [Value.updAt] at h
+      simp only [updAt_old] at h
       obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
       simp only [Value.outerLoans]; exact outerLoans_updAt_bot (st :: ss) w w' hw'
     | borrow m w =>
       cases st with
       | deref =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
         simp only [Value.outerLoans]; exact outerLoans_updAt_bot ss w w' hw'
-      | proj _ | field _ => simp [Value.updAt] at h
+      | proj _ | field _ => simp [updAt_old] at h
     | succ w =>
       cases st with
       | proj i =>
         cases i with
         | zero =>
-          simp only [Value.updAt] at h
+          simp only [updAt_old] at h
           obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
           simp only [Value.outerLoans]; exact outerLoans_updAt_bot ss w w' hw'
-        | succ _ => simp [Value.updAt] at h
-      | deref | field _ => simp [Value.updAt] at h
+        | succ _ => simp [updAt_old] at h
+      | deref | field _ => simp [updAt_old] at h
     | ind ty c hh ps fs =>
       obtain ⟨-, w, w', hw, hw', rfl⟩ := updAt_ind_inv h
       simp only [Value.outerLoans]
       exact (List.Sublist.refl _).append (outerLoansList_set fs _ w w' hw (outerLoans_updAt_bot ss w w' hw'))
-    | _ => simp [Value.updAt] at h
+    | _ => simp [updAt_old] at h
 termination_by steps v => (steps.length, sizeOf v)
 
 theorem loansList_set : ∀ (fs : List Value) (i : Nat) (w w' : Value), fs[i]? = some w →
@@ -82,36 +82,36 @@ theorem loansList_set : ∀ (fs : List Value) (i : Nat) (w w' : Value), fs[i]? =
 theorem loans_updAt_bot : ∀ (steps : List Step) (v v' : Value),
     Value.updAt (fun _ => .bot) steps v = some v' → v'.loans.Sublist v.loans
   | [], v, v', h => by
-    simp only [Value.updAt, Option.some.injEq] at h; subst h
+    simp only [updAt_old, Option.some.injEq] at h; subst h
     simp [Value.loans]
   | st :: ss, v, v', h => by
     cases v with
     | gloan m w =>
-      simp only [Value.updAt] at h
+      simp only [updAt_old] at h
       obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
       simp only [Value.loans]; exact (loans_updAt_bot (st :: ss) w w' hw').cons₂ m
     | borrow m w =>
       cases st with
       | deref =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
         simp only [Value.loans]; exact loans_updAt_bot ss w w' hw'
-      | proj _ | field _ => simp [Value.updAt] at h
+      | proj _ | field _ => simp [updAt_old] at h
     | succ w =>
       cases st with
       | proj i =>
         cases i with
         | zero =>
-          simp only [Value.updAt] at h
+          simp only [updAt_old] at h
           obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
           simp only [Value.loans]; exact loans_updAt_bot ss w w' hw'
-        | succ _ => simp [Value.updAt] at h
-      | deref | field _ => simp [Value.updAt] at h
+        | succ _ => simp [updAt_old] at h
+      | deref | field _ => simp [updAt_old] at h
     | ind ty c hh ps fs =>
       obtain ⟨-, w, w', hw, hw', rfl⟩ := updAt_ind_inv h
       simp only [Value.loans]
       exact (List.Sublist.refl _).append (loansList_set fs _ w w' hw (loans_updAt_bot ss w w' hw'))
-    | _ => simp [Value.updAt] at h
+    | _ => simp [updAt_old] at h
 termination_by steps v => (steps.length, sizeOf v)
 
 /-! ## The environment after the write -/
@@ -296,14 +296,14 @@ written value follows it in the old, unless the path is the written one (by key)
 theorem follow_updAt_bot : ∀ (steps : List Step) (v v' : Value), Value.updAt (fun _ => .bot) steps v = some v' →
     ∀ path, v'.follow path = some .bot → v.follow path = some .bot ∨ walkKey path = walkKey steps
   | [], v, v', h, path, hf => by
-    simp only [Value.updAt, Option.some.injEq] at h; subst h
+    simp only [updAt_old, Option.some.injEq] at h; subst h
     cases path with
     | nil => exact .inr rfl
     | cons s ps => simp [Value.follow, stepV] at hf
   | st :: ss, v, v', h, path, hf => by
     cases v with
     | gloan m w =>
-      simp only [Value.updAt] at h
+      simp only [updAt_old] at h
       obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
       cases path with
       | nil => simp [Value.follow] at hf
@@ -313,7 +313,7 @@ theorem follow_updAt_bot : ∀ (steps : List Step) (v v' : Value), Value.updAt (
     | borrow m w =>
       cases st with
       | deref =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
         cases path with
         | nil => simp [Value.follow] at hf
@@ -325,13 +325,13 @@ theorem follow_updAt_bot : ∀ (steps : List Step) (v v' : Value), Value.updAt (
             · exact .inl h1
             · right; simp [walkKey] at h1 ⊢; exact h1
           | proj _ | field _ => simp [Value.follow, stepV] at hf
-      | proj _ | field _ => simp [Value.updAt] at h
+      | proj _ | field _ => simp [updAt_old] at h
     | succ w =>
       cases st with
       | proj i =>
         cases i with
         | zero =>
-          simp only [Value.updAt] at h
+          simp only [updAt_old] at h
           obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
           cases path with
           | nil => simp [Value.follow] at hf
@@ -346,25 +346,25 @@ theorem follow_updAt_bot : ∀ (steps : List Step) (v v' : Value), Value.updAt (
                 · right; simp [walkKey] at h1 ⊢; exact h1
               | succ _ => simp [Value.follow, stepV] at hf
             | deref | field _ => simp [Value.follow, stepV] at hf
-        | succ _ => simp [Value.updAt] at h
-      | deref | field _ => simp [Value.updAt] at h
+        | succ _ => simp [updAt_old] at h
+      | deref | field _ => simp [updAt_old] at h
     | ind ty c hh ps fs =>
       obtain ⟨i, w, w', hci, hw, hw', rfl⟩ : ∃ i w w', st.key = some (c, i) ∧ fs[i]? = some w ∧
           Value.updAt (fun _ => .bot) ss w = some w' ∧ v' = .ind ty c hh ps (fs.set i w') := by
         cases st with
-        | deref => simp [Value.updAt] at h
+        | deref => simp [updAt_old] at h
         | proj i =>
           cases c with
-          | succ _ => simp [Value.updAt] at h
+          | succ _ => simp [updAt_old] at h
           | zero =>
-            simp only [Value.updAt] at h
+            simp only [updAt_old] at h
             split at h
             · rename_i w hw
               obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
               exact ⟨i, w, w', rfl, hw, hw', rfl⟩
             · cases h
         | field g =>
-          simp only [Value.updAt] at h
+          simp only [updAt_old] at h
           split at h
           · rename_i w hw
             obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
@@ -384,7 +384,7 @@ theorem follow_updAt_bot : ∀ (steps : List Step) (v v' : Value), Value.updAt (
         · rcases follow_updAt_bot ss w u hw' rest hfu with h2 | h2
           · left; rw [h1, Option.bind_some]; exact h2
           · right; simp only [walkKey, List.map_cons, List.cons.injEq] at h2 ⊢; exact ⟨hk.trans hci.symm, h2⟩
-    | _ => simp [Value.updAt] at h
+    | _ => simp [updAt_old] at h
 termination_by steps v => (steps.length, sizeOf v)
 
 /-! ## The clauses one by one -/
@@ -406,17 +406,17 @@ theorem wf1_updAt_bot {v v' : Value} {steps : List Step} (h : Value.updAt (fun _
     fun {a b ss} hab ha hb' => ha (anyAtom_of_updAt_bot shallow_borrow ss a b hab hb')
   cases steps with
   | nil =>
-    simp only [Value.updAt, Option.some.injEq] at h; subst h
+    simp only [updAt_old, Option.some.injEq] at h; subst h
     simp [Value.hasBorrow, Value.anyAtom]
   | cons st ss =>
     cases v with
     | borrow m w =>
       cases st with
       | deref =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp h
         exact hb hw' hwf
-      | proj _ | field _ => simp [Value.updAt] at h
+      | proj _ | field _ => simp [updAt_old] at h
     | _ =>
       have htop := updAt_bot_top h
       cases v' with
@@ -475,33 +475,33 @@ theorem borrow_updAt_bot {steps : List Step} {v : Value} {m : Nat} {w : Value}
     (h : Value.updAt (fun _ => .bot) steps v = some (.borrow m w)) :
     ∃ w₀, v = .borrow m w₀ ∧ ∀ l ∈ w.loans, l ∈ w₀.loans := by
   cases steps with
-  | nil => simp [Value.updAt] at h
+  | nil => simp [updAt_old] at h
   | cons st ss =>
     cases v with
     | borrow m' w₀ =>
       cases st with
       | deref =>
-        simp only [Value.updAt] at h
+        simp only [updAt_old] at h
         obtain ⟨w', hw', he⟩ := Option.map_eq_some_iff.mp h
         simp only [Value.borrow.injEq] at he
         obtain ⟨rfl, rfl⟩ := he
         exact ⟨w₀, rfl, fun l hl => (loans_updAt_bot ss w₀ _ hw').subset hl⟩
-      | proj _ | field _ => simp [Value.updAt] at h
+      | proj _ | field _ => simp [updAt_old] at h
     | gloan m' w₀ =>
-      simp only [Value.updAt] at h
+      simp only [updAt_old] at h
       obtain ⟨w', -, he⟩ := Option.map_eq_some_iff.mp h; cases he
     | succ w₀ =>
       cases st with
       | proj i =>
         cases i with
         | zero =>
-          simp only [Value.updAt] at h
+          simp only [updAt_old] at h
           obtain ⟨w', -, he⟩ := Option.map_eq_some_iff.mp h; cases he
-        | succ _ => simp [Value.updAt] at h
-      | deref | field _ => simp [Value.updAt] at h
+        | succ _ => simp [updAt_old] at h
+      | deref | field _ => simp [updAt_old] at h
     | ind ty c hh ps fs =>
       obtain ⟨-, w₁, w₁', -, -, he⟩ := updAt_ind_inv h; cases he
-    | _ => simp [Value.updAt] at h
+    | _ => simp [updAt_old] at h
 
 /-! ## Writing `⊥` over `⊥` (the reference's drop of a place already moved, docs/31 D52) -/
 
@@ -532,17 +532,17 @@ theorem setAtE_self_bind (env : Env) (f i : Nat) (hp : Pos.bind f i ∈ allPos e
 /-- Writing `⊥` where `⊥` is changes nothing. -/
 theorem updAt_bot_self : ∀ (steps : List Step) (v : Value), v.follow steps = some .bot →
     Value.updAt (fun _ => .bot) steps v = some v
-  | [], v, h => by simp only [Value.follow, Option.some.injEq] at h; subst h; simp [Value.updAt]
+  | [], v, h => by simp only [Value.follow, Option.some.injEq] at h; subst h; simp [updAt_old]
   | st :: ss, v, h => by
     cases v with
     | gloan m w =>
       rw [follow_gloan_cons] at h
-      simp only [Value.updAt, updAt_bot_self (st :: ss) w h, Option.map_some]
+      simp only [updAt_old, updAt_bot_self (st :: ss) w h, Option.map_some]
     | borrow m w =>
       cases st with
       | deref =>
         simp only [Value.follow, stepV, Option.bind_some] at h
-        simp only [Value.updAt, updAt_bot_self ss w h, Option.map_some]
+        simp only [updAt_old, updAt_bot_self ss w h, Option.map_some]
       | proj _ | field _ => simp [Value.follow, stepV] at h
     | succ w =>
       cases st with
@@ -550,7 +550,7 @@ theorem updAt_bot_self : ∀ (steps : List Step) (v : Value), v.follow steps = s
         cases i with
         | zero =>
           simp only [Value.follow, stepV, Option.bind_some] at h
-          simp only [Value.updAt, updAt_bot_self ss w h, Option.map_some]
+          simp only [updAt_old, updAt_bot_self ss w h, Option.map_some]
         | succ _ => simp [Value.follow, stepV] at h
       | deref | field _ => simp [Value.follow, stepV] at h
     | ind ty c hh ps fs =>
@@ -562,7 +562,7 @@ theorem updAt_bot_self : ∀ (steps : List Step) (v : Value), v.follow steps = s
         | zero =>
           simp only [Value.follow, stepV] at h
           obtain ⟨w, hw, hf⟩ := Option.bind_eq_some_iff.mp h
-          simp only [Value.updAt, hw, updAt_bot_self ss w hf, Option.map_some, Option.some.injEq]
+          simp only [updAt_old, hw, updAt_bot_self ss w hf, Option.map_some, Option.some.injEq]
           obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp hw
           rw [List.set_getElem_self]
       | field g =>
@@ -570,7 +570,7 @@ theorem updAt_bot_self : ∀ (steps : List Step) (v : Value), v.follow steps = s
         split at h
         · obtain ⟨w, hw, hf⟩ := Option.bind_eq_some_iff.mp h
           rename_i hc
-          simp only [Value.updAt, hc, if_true, hw, updAt_bot_self ss w hf, Option.map_some, Option.some.injEq]
+          simp only [updAt_old, hc, if_true, hw, updAt_bot_self ss w hf, Option.map_some, Option.some.injEq]
           obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp hw
           rw [List.set_getElem_self]
         · simp at h
@@ -657,7 +657,7 @@ theorem botWrite_good (st : MState) (pos : Pos) (steps : List Step) (v' : Value)
     by_cases hq : q = pos
     · rw [hq, shape_eq_shapeOf, shape_eq_shapeOf, valAt_setAtE_self v' hp, shapeOf_eq_topLabel, shapeOf_eq_topLabel]
       rcases steps with _ | ⟨st0, ss⟩
-      · simp only [Value.updAt, Option.some.injEq] at hv
+      · simp only [updAt_old, Option.some.injEq] at hv
         subst hv
         have := hroot rfl
         rw [shape_eq_shapeOf, shapeOf_eq_topLabel] at this

@@ -80,7 +80,9 @@ theorem clear_of_proof_root {env : Env} {pos : Pos} (hproof : valAt env pos = .p
 /-- A write along a path finds the path. -/
 theorem follow_of_updAt (f : Value → Value) (ss : List Step) (v v' : Value)
     (h : Value.updAt f ss v = some v') : ∃ c, v.follow ss = some c := by
-  fun_induction Value.updAt f ss v generalizing v' with
+  -- main's 287ca07c made `Value.updAt` structural: the induction is the old definition's
+  rw [Value.updAt_eq_wf] at h
+  fun_induction Value.updAtWF f ss v generalizing v' with
   | case1 v => exact ⟨v, rfl⟩
   | case2 ss l w hne ih =>
     obtain ⟨w', hw', -⟩ := Option.map_eq_some_iff.mp h

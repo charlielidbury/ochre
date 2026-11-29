@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.Machine.FragEnds
 import Ochr.Meaning.Steps.Machine.AssignDerefInv
+import Ochr.Meaning.FlopOld
 
 /-!
 # The fragment's writes: `AssignVarInv` and `AssignDerefInvF` (machine lane, machine6)
@@ -109,7 +110,7 @@ theorem runs_assignPlace_after {k i f j : Nat} {w v₀ : Value} {st s st' : MSta
      have hp'' : ckVarPos (Env.popTempE s.env) i = some pos := hp'
      rw [ckVarPos_popTempE, hpos] at hp''
      cases hp''
-     simp only [Place.steps, Value.updAt, Option.some.injEq] at hu'
+     simp only [Place.steps, updAt_old, Option.some.injEq] at hu'
      subst hu'
      exact ⟨X, rfl⟩)
 
@@ -348,7 +349,7 @@ theorem noRun_assignPlace_deref_bot {k i f j : Nat} {st st' : MState} {b : Nat}
         obtain ⟨pos, s₁, b₁, hvp, h₁⟩ := Runs.bind_inv ha
         obtain ⟨rfl, hp⟩ := runs_varPos_inv hvp
         rw [hpos] at hp; cases hp
-        rw [hv, show firstLiveLoanOnPath s₁.env .bot [.deref] = none by simp [firstLiveLoanOnPath, stepV]] at h₁
+        rw [hv, show firstLiveLoanOnPath s₁.env .bot [.deref] = none by simp [flop_old, stepV]] at h₁
         exact (runs_pure_inv h₁).2
     subst s₂
     obtain ⟨_, s₃, b₃, hai, h₃⟩ := Runs.bind_inv h₂

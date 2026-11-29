@@ -77,8 +77,9 @@ def valOf (Ω : List (String × Option Value × Value)) (x : String) : String :=
 -- under check by its global (D232's ruling, the experiment `exp-block-text`)
 #guard (holes "MB0").map (valOf · "r") ==
   ["⌈(fix _ (MB0 : Π(m : Nat) (n : Nat). Nat) (m : Nat) (n : Nat) : Nat := match m { Z => 0, S _ => match n { Z => 0, S _ => MB0(m.0, n.0) } })(MB0, σ0, σ1)⌉"]
+-- (main's D150 flipped `MB`'s: the program's `S(0)` is the numeral `1`, where it was a call of the closure `succFn`)
 #guard (holes "MB").map (valOf · "r") ==
-  ["⌈(fix _ (MB : Π(m : Nat) (n : Nat). Nat) (m : Nat) (n : Nat) : Nat := match m { Z => MB(0, n.0), S _ => MB((fix _ (n : Nat) : Nat := S(n))(0), n.0) })(MB, σ0, S(σ2))⌉"]
+  ["⌈(fix _ (MB : Π(m : Nat) (n : Nat). Nat) (m : Nat) (n : Nat) : Nat := match m { Z => MB(0, n.0), S _ => MB(1, n.0) })(MB, σ0, S(σ2))⌉"]
 -- the same with a returned borrow: the lender's fill applies the block, the global passed at its declared type
 #guard (holes "TBB").map (valOf · "x") ==
   ["borrow_0 S(⌈let c1 = σ2; let r = (fix _ (TBB : Π(b : BB) (x : &Nat). &Nat) (b : BB) (x_0 : &Nat) : &Nat := match b { TT => TBB(TT, &*x_0), FF => TBB(FF, &*x_0) })(TBB, σ0, &c1); *r := loan_8; c1⌉)"]

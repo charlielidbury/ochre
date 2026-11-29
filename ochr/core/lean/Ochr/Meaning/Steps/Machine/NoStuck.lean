@@ -185,6 +185,21 @@ theorem ns_codomainWritten (what : Unit → String) (c : Term) (ns : List String
     NS (codomainWritten what c ns cd) := by
   unfold codomainWritten; ns_go
 
+/-- D151's failure when a function's binder lists differ in length (main's merge, lead52). -/
+theorem ns_bindersDiffer {α : Type} (hs : List Hint) (ds : List Term) :
+    NS (bindersDiffer hs ds : M α) := by
+  unfold bindersDiffer; exact ns_err _
+
+/-- D153's one test of a field read without a match naming its constructor (main's merge, lead52). -/
+theorem ns_oneCtorField (d : IndDecl) (i : Nat) (shown many : String) : NS (oneCtorField d i shown many) := by
+  unfold oneCtorField; ns_go
+  all_goals first | exact ns_fieldTermIsProp _ _ | skip
+
+/-- D153's test of a named field place on a proof (main's merge, lead52). -/
+theorem ns_proofField (g : FieldRef) (shown : String) : NS (proofField g shown) := by
+  unfold proofField; ns_go
+  all_goals first | exact ns_oneCtorField _ _ _ _ | exact ns_lookupInd _ | skip
+
 def DecideNS (fuel : Nat) : Prop :=
   (∀ sc p, NS (placeDecl fuel sc p)) ∧
   (∀ r n c i, NS (fieldAt fuel r n c i)) ∧
@@ -244,6 +259,7 @@ macro "ns_ih" : tactic => `(tactic| repeat (any_goals first
   | with_reducible exact ns_preFlags _ _ | with_reducible exact ns_refineDecl _
   | with_reducible exact ns_sealedSort _
   | with_reducible exact ns_codomainWritten _ _ _ _
+  | with_reducible exact ns_bindersDiffer _ _
   | with_reducible exact ns_liveDecl _ | with_reducible exact ns_lookupInd _
   | with_reducible exact ns_lookupGlobal _ | with_reducible exact ns_absReading _
   | with_reducible exact ns_capReadings _ _
@@ -326,7 +342,11 @@ theorem ns_content (p : Place) : NS (content p) := by
   rcases p.steps with ⟨i, ss⟩
   refine ns_bind (ns_varPos _) fun pos => ns_bind (ns_getAt _) fun v => ?_
   split
-  · exact ns_pure _
+  · -- D153 (main's merge, lead52): a field step taken from `⋆` is checked (`proofField`)
+    split
+    · exact ns_bind (ns_forIn _ _ fun _ _ => ns_bind (ns_ppPlace _) fun _ => ns_bind (ns_proofField _ _)
+        fun _ => ns_pure _) fun _ => ns_pure _
+    · exact ns_pure _
   · exact ns_bind (ns_ppPlace _) fun _ => ns_err _
 theorem ns_setPlace (p : Place) (v : Value) : NS (setPlace p v) := by
   unfold setPlace

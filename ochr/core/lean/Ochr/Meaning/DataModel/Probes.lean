@@ -114,7 +114,9 @@ ochr DMProbeLarge uses Nats, Lists, WordType {
   first-order (its argument mentions the type being declared), so the residual has no nested form.
 * `FP` (accepted): a function-valued parameter applied in an equation field.
 * `H`, `hh` (accepted): non-uniform recursion at a large parameter that a field type applies.
-* `LB` (rejected): a large parameter typing another, applied by a type function in a field type.
+* `LB` (accepted since main's D149, which binds an inductive's earlier parameters with their
+  declared readings; rejected before, "κ is not a type"): a large parameter typing another, applied
+  by a type function in a field type.
 * `MM` (accepted; `mm0`, `mm1` accepted, `mm0Bad` rejected): a large function applied in a field
   type and its result matched.
 -/
@@ -141,7 +143,7 @@ ochr DMProbeAdv uses Nats, Lists, WordType {
   inductive H (f : Π(x : Word). Type) := HB | HS(y : App0(f), r : H(λ(x : Word) : Type => f(Succ(x))))
   def hh : H(λ(x : Word) : Type => Word) := HS[λ(x : Word) : Type => Word](Zero, HB)
   def AppU (U : Type₁) (F : Π(x : U). Type) (a : U) : Type := F(a)
-  reject inductive LB (U : Type₁) (F : Π(x : U). Type) (a : U) := MkLB(y : AppU(U, F, a))
+  inductive LB (U : Type₁) (F : Π(x : U). Type) (a : U) := MkLB(y : AppU(U, F, a))
   def MG (G : Π(X : Type). Word) : Type := (match G(Word) { Zero => Word, Succ(k) => Unit })
   inductive MM (G : Π(X : Type). Word) := MkMM(y : MG(G))
   def mm0 : MM(λ(X : Type) : Word => Zero) := MkMM[λ(X : Type) : Word => Zero](Zero)
@@ -158,7 +160,6 @@ ochr DMProbeAdv uses Nats, Lists, WordType {
   ("TagAB", "the body of TagAB has type Eq(Type, TagA(Zero), TagB(Zero)), but the goal is False"),
   ("reBad", "field v of MkRE has type ⊤, expected False"),
   ("RoseL", "field v of NodeL : Eq(Word, LenL(RoseL(A), kids), LenL(RoseL(A), kids)): fields are first-order data"),
-  ("LB", "κ is not a type: its declared type is not a sort"),
   ("mm0Bad", "field y of MkMM has type Unit, expected Word")]
 
 /-! ## Parameters solved from a field's type, with no hint (docs/34 §14.1 item 7)

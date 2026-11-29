@@ -29,8 +29,9 @@ open Ochr.Meaning.Steps.Form.ColumnI (piNat)
 
 /-! ## The program -/
 
--- the surface's `S(…)` is a call of `succFn` (docs/31 D124); the core `Q` uses the term former `S`
-#guard ParGuards.bodyOf BlockProbe "Qs" == .call Ochr.Surface.succFn [matchQ] false
+-- the surface's `S(…)` is the term former `S`, the core `Q`'s body itself (main's D150 flipped it: before, a call of
+-- `succFn`, docs/31 D124)
+#guard ParGuards.bodyOf BlockProbe "Qs" == bodyQ
 -- `checkDef` accepts `Q`, leaving exactly its global
 #guard isOk (checkDef defQ) {} 100000
 #guard match (outSt (checkDef defQ) {} 100000).globals with

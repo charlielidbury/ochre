@@ -191,6 +191,9 @@ theorem keep_sealedSort (t : Term) : Keep (sealedSort? t) := by unfold sealedSor
 /-- D143's test of a written codomain (main's merge, lead49). -/
 theorem keep_codomainWritten (what : Unit → String) (c : Term) (ns : List String) (cd : DeclInfo) :
     Keep (codomainWritten what c ns cd) := by unfold codomainWritten; keep_go
+/-- D151's failure when a function's binder lists differ in length (main's merge, lead52). -/
+theorem keep_bindersDiffer {α : Type} (hs : List Hint) (ds : List Term) :
+    Keep (bindersDiffer hs ds : M α) := by unfold bindersDiffer; exact keep_err _
 
 /-! ## The fuel recursion (the shape of `DecideScope.decideSim`) -/
 
@@ -253,6 +256,7 @@ macro "keep_ih" : tactic => `(tactic| repeat (any_goals first
   | with_reducible exact keep_preFlags _ _ | with_reducible exact keep_refineDecl _
   | with_reducible exact keep_sealedSort _
   | with_reducible exact keep_codomainWritten _ _ _ _
+  | with_reducible exact keep_bindersDiffer _ _
   | assumption
   | with_reducible apply ihTF
   | keep_step))

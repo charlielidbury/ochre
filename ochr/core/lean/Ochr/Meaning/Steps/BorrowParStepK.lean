@@ -85,7 +85,7 @@ theorem refd_setBot_norm {st : MState} {f j : Nat} (hp : Pos.bind f j ∈ allPos
     unfold MState.norm; rw [ColumnB.erase_setAtE, erase_setAtE_erase]
   rw [e] at h
   exact refd_setAtE (st := st.norm) (steps := []) (by rw [show st.norm.env = st.env.erase from rfl, allPos_erase]; exact hp)
-    (by simp [Value.updAt]) h
+    (by simp [updAt_old]) h
 
 section
 variable {K : RunCtx} {ρ : Assignment} {φ : Future}
