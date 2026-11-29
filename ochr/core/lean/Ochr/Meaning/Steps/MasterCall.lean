@@ -74,6 +74,13 @@ structure CallFlags where
   want : Bool
   defer : Bool
 
+/-- **The call point is clean** (lead55, docs/31 D312): the state (the head and the arguments held as its last
+temporaries, so they are clean values) and the arguments' returned types, which [Call-type] compares with the domains by
+`conv` (whose `MachineClean` field asks both sides clean). `CallHeadArgsG` concludes it; `CallFnG` and its in-place chain
+take it, since the body's start, where the induction hypothesis is applied, is reached from it. -/
+def CallPtClean (stc : MState) (tys : Array (Option Value)) : Prop :=
+  StClean stc ∧ ∀ (i : Nat) (T : Value), tys[i]? = some (some T) → TyClean stc.absTy.size T
+
 /-! ## The two phases -/
 
 /-- **Up to the call point** (MIXED; to be assembled from the induction hypothesis at the head and at each argument, the
@@ -84,7 +91,14 @@ checker's inversion of `evalCall`'s loop, and the per-argument hint sites of D17
 reference's arguments, run from any related good state, reach a call point related to `stc` (`CallPt`), under an
 extension. `callFn` is handed `deferHere` and `wantHere` (D130), what `OutL` reads through `TyWanted` and `LaterOk`.
 With the goal's meaning kept to the call point (the goal clause, lead48, docs/31 D290: the head and the arguments are
-evaluations, each of which concludes it by the induction hypothesis; the pushes of temporaries do not write the goal). -/
+evaluations, each of which concludes it by the induction hypothesis; the pushes of temporaries do not write the goal).
+From a CLEAN start (`EvalClean`, lead55, docs/31 D312) it concludes the call point CLEAN (`CallPtClean`: the state and the
+arguments' returned types), as the goal clause: no run of a block function ends at the call point in the step, so the fact
+that hands the state over states it. Its eventual proof is the inversion of `evalCall`'s loop plus `MachineClean` at the
+runs the loop makes, and nothing more: `eval` at the head (hint none) and at each argument (the head's value and type,
+and each returned value and type, clean by `eval`'s postcondition), `argHint` at each argument's hint (a clean type,
+the new field), `pushTemp` of the head and of each argument, the private copy of a statement argument (`stmtArgIf`:
+restored), the flag writes (`headEval`, `inPlace`, `demand`: no kernel field) and `callTemps` (a read). -/
 def CallHeadArgsG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (g : String) (as : List Term) (hd : Bool)
     (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
@@ -94,7 +108,7 @@ def CallHeadArgsG (K : RunCtx) (φ : Future) : Prop :=
     Strict.SGood K.dm K.Γ φ s →
     (Term.call (.const g) as hd).valsOk (Strict.ValsP { K with Δ := Δ } ρ φ) →
     (Term.call (.const g) as hd).absBelow st.absTy.size → HintBelow hint st.absTy.size →
-    (Term.call (.const g) as hd).hasHolePrim = false →
+    EvalClean st (.call (.const g) as hd) hint → (Term.call (.const g) as hd).hasHolePrim = false →
     K.D.flags (scopeOf s) (.call (.const g) as hd) = (false, false) → DecTab K.D st' →
     Runs (Ochr.evalCore n typed (.call (.const g) as hd) hint) st bh (v, T?) st' →
     ∃ (m : Nat) (stc st₁ : MState) (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags)
@@ -102,7 +116,7 @@ def CallHeadArgsG (K : RunCtx) (φ : Future) : Prop :=
       m + 1 < n ∧ cf.defer = st.deferHere ∧ cf.want = st.wantHere ∧ Kept st stc ∧ stc.tailNext = false ∧
       fT = (stc.globals.find? (·.name == g)).map (·.ty) ∧ as.length = ws.size ∧
       Runs (Ochr.callFn m typed fT as.length tys hd none none cf.res cf.fills cf.want cf.defer none) stc bh' (v, T?) st₁ ∧
-      Kern st₁ st' ∧ ModeEq st₁ st' ∧
+      Kern st₁ st' ∧ ModeEq st₁ st' ∧ CallPtClean stc tys ∧
       ∃ (ρc : Assignment) (Δc : Nat → TyS) (πc : Nat → Nat) (asR : List Res) (sc : SState),
         Ext { K with Δ := Δ } ρ π st stc ρc Δc πc ∧
         hintM { K with Δ := Δc } ρc stc.goal = hintM { K with Δ := Δ } ρ st.goal ∧
@@ -119,12 +133,15 @@ it tells a call of the function under check (closed off at once) from a call of 
 from its three branches by `CallFnGFrom`. It concludes the goal's meaning kept (the goal clause, lead48, docs/31 D290: at
 the in-place branch it is the body's own clause, from the induction hypothesis: an untyped run makes no split, and its
 writes of the goal, a recorded neutral's replacement or an η-refinement, keep the goal's meaning; a closed-off call
-writes no goal, [Close] substituting its fills with `types := false`). -/
+writes no goal, [Close] substituting its fills with `types := false`). At a CLEAN call point (`CallPtClean`, lead55,
+docs/31 D312), which `CallHeadArgsG` concludes: the in-place branch applies the induction hypothesis at the body, from the
+state `CallEnterG` hands over, which it states clean from this (`CallEntry.clean`). Nothing of `MachineClean` is used here
+directly: the closed-off branch applies no induction hypothesis. -/
 def CallFnG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ (n + 1) → ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (hd typed : Bool)
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
     (sc : SState) (asR : List Res) (v : Value) (T? : Option Value) (bh : Nat),
-    RecTie { K with Δ := Δ } ρ stc → ModeR stc → stc.tailNext = false → 0 < stc.env.size →
+    RecTie { K with Δ := Δ } ρ stc → CallPtClean stc tys → ModeR stc → stc.tailNext = false → 0 < stc.env.size →
     CallPt { K with Δ := Δ } ρ φ π stc sc g ws tys (K.C.global g) asR →
     fT = (stc.globals.find? (·.name == g)).map (·.ty) →
     (typed = false → (refCall { K with Δ := Δ } (K.C.global g) asR sc).isSome) →
@@ -149,8 +166,8 @@ def EvalAtIf (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     Q s → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → t.hasHolePrim = false →
-    (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
+    t.hasHolePrim = false → (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ bh, Runs (Ochr.eval n typed t hint) st bh (v, T?) st' →
     OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t (TyWanted typed st) ∧ Kept st st'
@@ -239,18 +256,18 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
       EvalSimK { K with Δ := Δ } ρ φ n (.call (.const g) as hd)
         (fun st => 0 < st.env.size ∧
           (K.D.declOf (DecideScope.topReadings st) (.call (.const g) as hd)).isProof = false) := by
-  intro n ih Δ ρ g as hd st st' typed hint v T? s π hP _ hm htl htd hp hrt hr hS hv hab hhb hnh hfl hok hD bh h
+  intro n ih Δ ρ g as hd st st' typed hint v T? s π hP _ hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD bh h
   by_cases hn : n < 3
   · exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, h₀, hk₁, hm₁, -, -, -, -⟩ :=
     hE (m + 1) typed (.const g) as hd hint st st' bh v T? K.D hm hD htd hP.2 h
   have hD₁ : DecTab K.D st₁ := DecTab.of_kern hk₁.symm hD
-  obtain ⟨m', stc, st₂, fT, ws, tys, cf, bh'', hlt, -, -, hkc, htnc, hfT, hlen, hrun, hk₂, hm₂,
+  obtain ⟨m', stc, st₂, fT, ws, tys, cf, bh'', hlt, -, -, hkc, htnc, hfT, hlen, hrun, hk₂, hm₂, hcpc,
       ρc, Δc, πc, asR, sc, hext, hgc, hargs, hpt⟩ :=
     hH (m + 1) (ih.mono (by omega)) Δ ρ g as hd st₀ st₁ typed hint v T? s π bh'
       (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
-      (by rw [← hk₀.absTy]; exact hab) (by rw [← hk₀.absTy]; exact hhb) hnh hfl hD₁ h₀
+      (by rw [← hk₀.absTy]; exact hab) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
   have hrunT : ∀ tl h', runT { K with Δ := Δ } ρ φ tl h' (.call (.const g) as hd) s =
       refCall { K with Δ := Δc } (K.C.global g) asR sc := by
     intro tl h'
@@ -264,7 +281,7 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
     intro e; rw [← hrunT st.tailNext (hintM { K with Δ := Δ } ρ hint)]; exact hok e
   obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, -, hg'⟩, hkept⟩ :=
     hF m' (ih.mono (by omega)) Δc ρc πc g hd typed fT ws tys cf stc st₂ sc asR v T? bh''
-      ((hrt.of_kern hk₀).move hkc.stack hext.abs fun σ hσ => (hext.agree σ hσ).1)
+      ((hrt.of_kern hk₀).move hkc.stack hext.abs fun σ hσ => (hext.agree σ hσ).1) hcpc
       ((hm.of_modeEq hm₀).of_modeEq hkc.mode) htnc hsz hpt hfT hok' hD₂
       (by rw [← hlen]; exact hrun)
   have hO : OutG { K with Δ := Δ } ρ φ π st₀ st₂ s

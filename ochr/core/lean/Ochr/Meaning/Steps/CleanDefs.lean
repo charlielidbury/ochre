@@ -72,6 +72,58 @@ theorem StClean.of_kern {st st' : MState} (hk : Kern st st') (h : StClean st) : 
   rw [← hk.env, ← hk.absTy, ← hk.goal, ← hk.refs, ← hk.etaRefs, ← hk.neutrals, ← hk.globals]
   exact h
 
+/-- No optional type at all is clean. -/
+theorem optTyClean_none (n : Nat) : OptTyClean n none := fun _ h => by cases h
+
+theorem OptTyClean.mono {n n' : Nat} {T? : Option Value} (h : OptTyClean n T?) (hn : n ≤ n') : OptTyClean n' T? :=
+  fun T hT => let ⟨⟨h1, h2⟩, h3⟩ := h T hT; ⟨⟨fun σ hσ => Nat.lt_of_lt_of_le (h1 σ hσ) hn, h2⟩, h3⟩
+
+/-- **A clean start for an evaluation** (lead55, docs/31 D312; the entry condition `EvalAt` and its column forms ask,
+as `TailAt` asks `StClean` and `RefOk`): the state is clean, no embedded value of the term has a misplaced `&` (with
+`absBelow`, which `EvalAt` asks beside it, this is `TermClean`), and the hint, where one is handed, is a clean type.
+Exactly what `MachineClean.eval` asks of a run's start, so a step that has a sub-run of `eval` gets the sub-run's
+returned value, type and end state clean from it. `RefOk` is not folded into the strict run's `ValsP`: that predicate is
+about meanings, which do not see a misplaced `&` (`⟦&A⟧ = ⟦A⟧`). -/
+structure EvalClean (st : MState) (t : Term) (hint : Option Value) : Prop where
+  clean : StClean st
+  vals : t.valsOk RefOk
+  hintC : OptTyClean st.absTy.size hint
+
+/-- A state with the same kernel starts an evaluation as cleanly. -/
+theorem EvalClean.of_kern {st st' : MState} {t : Term} {hint : Option Value} (hk : Kern st st')
+    (h : EvalClean st t hint) : EvalClean st' t hint :=
+  ⟨h.clean.of_kern hk, h.vals, by rw [← hk.absTy]; exact h.hintC⟩
+
+/-- A frame's values and types clean at the counter `n` (what `StClean` asks of each frame of `env.erase`). -/
+def FrClean (n : Nat) (fr : Frame) : Prop :=
+  (∀ v ∈ fr.temps.toList, ValClean n v) ∧
+    ∀ b ∈ fr.binds.toList, ValClean n b.val ∧ (∀ T, b.ty = some T → TyClean n T) ∧
+      ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean n P ∧ ∀ w ∈ ws, TyClean n w
+
+/-- A clean state with its environment replaced by one whose every frame is an old one or a clean one is clean. -/
+theorem StClean.of_env {st : MState} {E : Env} (h : StClean st)
+    (hE : ∀ fr ∈ E.toList, fr ∈ st.env.toList ∨ FrClean st.absTy.size fr) : StClean { st with env := E } := by
+  refine ⟨fun fr hfr => ?_, h.2⟩
+  simp only [Env.erase, Array.toList_map, List.mem_map] at hfr
+  obtain ⟨fr₀, h₀, rfl⟩ := hfr
+  rcases hE fr₀ h₀ with h₁ | h₁
+  · exact h.1 _ (by simp only [Env.erase, Array.toList_map, List.mem_map]; exact ⟨fr₀, h₁, rfl⟩)
+  · exact h₁
+
+/-- A member of a list modified at one index is an old member or the modified one. -/
+theorem mem_modify_cases {α : Type} {l : List α} {i : Nat} {f : α → α} {x : α} (h : x ∈ l.modify i f) :
+    x ∈ l ∨ ∃ y ∈ l, x = f y := by
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem h
+  rw [List.getElem_modify]
+  split
+  · right; exact ⟨_, List.getElem_mem _, rfl⟩
+  · left; exact List.getElem_mem _
+
+/-- The frames of a clean state are clean. -/
+theorem StClean.frame {st : MState} (h : StClean st) {fr : Frame} (hfr : fr ∈ st.env.toList) :
+    FrClean st.absTy.size fr :=
+  h.1 (Frame.erase fr) (by simp only [Env.erase, Array.toList_map, List.mem_map]; exact ⟨fr, hfr, rfl⟩)
+
 /-- `s` grew from the anchor `A` (the tables, and the number of typed unknowns), and both are clean. -/
 def OnAnchorC (A s : MState) : Prop := TablesGrow A s ∧ A.absTy.size ≤ s.absTy.size ∧ StClean A ∧ StClean s
 

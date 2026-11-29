@@ -71,7 +71,10 @@ program's, the model covering and faithful, no global labelled, `GlobalsOk` from
 `LaterDec` at `w.st₂`; its `Inv`, the checker's invariant at a state with one empty frame; its `Asg`, no unknown
 referenced); the reference's reading of that state related to it (`Rel.start`: it holds no borrow) and good; the body
 holding no embedded value, unknown or hole (resolution, `NoHoles`); the decision table aligned at the run's end
-(`DecisionsFF.decTab_ff` at `w.st₂`).
+(`DecisionsFF.decTab_ff` at `w.st₂`). Since lead55 (docs/31 D312) also `EvalAt`'s clean entry (`EvalClean`): the start
+state clean (one empty frame, the stage's Σ, whose globals each earlier item's check stored clean: `MachineClean` at that
+check), the body's embedded values with no misplaced `&` (it holds none: resolution), and the goal a clean type (the
+declared type's evaluation, `MachineClean.evalType`, from the clean empty-frame state). Read true; PROVED at `one`.
 
 **As lead43 stated it, FALSE at every accepted constant whose name the checker reads as more than `.any`** (docs/31 D256):
 it ran the body at `P.ctx … st'`, the decisions at the state AFTER the constant's entry is in Σ, and asked
@@ -83,8 +86,8 @@ def ConstStartAt (P : ProgState) (d : Def) (_st' : MState) (w : ConstWit) : Prop
   ∀ (ρ : Assignment) (φ : Future),
     Pre (P.ctx dm D Γ w.st₂) ρ w.st₁ ∧ Rel (P.ctx dm D Γ w.st₂) ρ φ id w.st₁ (SM' (P.ctx dm D Γ w.st₂) ρ w.st₁) ∧
     Strict.SGood dm Γ φ (SM' (P.ctx dm D Γ w.st₂) ρ w.st₁) ∧ d.body.valsOk (Strict.ValsP (P.ctx dm D Γ w.st₂) ρ φ) ∧
-    d.body.absBelow w.st₁.absTy.size ∧ HintBelow (some w.goal) w.st₁.absTy.size ∧ d.body.hasHolePrim = false ∧
-    DecTab (D w.st₂) w.st₂
+    d.body.absBelow w.st₁.absTy.size ∧ HintBelow (some w.goal) w.st₁.absTy.size ∧ EvalClean w.st₁ d.body (some w.goal) ∧
+    d.body.hasHolePrim = false ∧ DecTab (D w.st₂) w.st₂
 
 /-- **The constant's leaf** (MIXED; PROVED at `def one : Nat := 1`, `Top.One.constG_one`; in general read true by parts: conversion's soundness at a type (N3), [Return] giving a
 whole result, so its meaning is not `⊥`, the goal of a level-bounded program meaning a type that is not `err`, and the goal
@@ -147,11 +150,11 @@ theorem const_member
   obtain ⟨w, ⟨hm, htn, hsz, htd, hgl, hrs, hev, -, -, -, hfind⟩, hst', hleaf, hmean⟩ :=
     hc P d st' hin hd hrun hP hfaith hcov hΓP
   have hfc : Strict.FundCtx (P.ctx dm D Γ w.st₂) := fundCtx_progCtx dm D Γ P w.st₂ hP.mem hP.lab hsorts
-  obtain ⟨hpre, hrel, hsg, hvals, hab, hhb, hhole, hdt⟩ := hst' (fun _ => .err) noFuture
+  obtain ⟨hpre, hrel, hsg, hvals, hab, hhb, hec, hhole, hdt⟩ := hst' (fun _ => .err) noFuture
   have hall := hsteps (P.ctx dm D Γ w.st₂) noFuture (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   obtain ⟨⟨ρ', Δ', π', r, s', -, hx, hmv, hstr, -, hpre', -, -, -⟩, -⟩ :=
     eval_all hall (fun _ => .err) w.n d.body w.st₁ w.st₂ true (some w.goal) w.v (some w.T) _ id hm (fun _ => htn) hsz
-      (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab hhb hhole (fun h => by cases h) hdt w.bh hev
+      (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab hhb hec hhole (fun h => by cases h) hdt w.bh hev
   rw [htn] at hx
   have hgood := (Strict.fund_all hfc d.body hvals false _ _ s' r hsg hx).1
   have hmem := hleaf ρ' Δ' π' r hpre' hmv (hstr w.T rfl) hgood

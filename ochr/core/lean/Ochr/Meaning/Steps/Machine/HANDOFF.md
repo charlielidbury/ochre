@@ -643,7 +643,7 @@ generalise the anchor (`generalizing v A`); some block functions have a paramete
 
 ### lead54 (2026-11-29): the plan for `MachineClean`'s proof (docs/31 D310, D311; NOT started)
 
-**The statement** is `Master.MachineClean` (`Steps/MachineClean.lean`): 28 fields, the ones the proof line consumes, each in
+**The statement** is `Master.MachineClean` (`Steps/MachineClean.lean`): 26 fields (28 since lead55, below), the ones the proof line consumes, each in
 the form the induction's field takes. The proof generates `MachineCleanAll nf`, one field per function of the block (114,
 as `MachineKeeps`) plus the helpers, and projects `MachineClean` from `∀ nf, MachineCleanAll nf` (fuel-indexed fields at
 the fuel the consumer names, as `machineKeeps`). Definitions to build on: `CleanDefs.lean` (`ValClean`, `TyClean`,
@@ -694,6 +694,27 @@ fields by hand first (`freshAbsR`, `refine`, `natScrutinee`, `accessPath`, `push
 life 2 (stop at 550k): the Machine leaves, the generated `IH`/`Zero`/`Step*` with the side goals; life 3: the remaining
 steps, `All`, the projection to `MachineClean`, then `hlinks_R1` assumes nothing. Write the handoff at 500k in each life;
 never start a generated induction after 450k (lead53 overran to 750k inside one).
+
+### lead55 (2026-11-29): fields added to `MachineClean`, and the fields the named call facts will consume (docs/31 D312, D313)
+
+`MachineClean` now has **28 fields** (26 before: the "28" of lead54's paragraph above was a miscount). The two new ones, in the form the induction's field takes (the roles of the table above):
+
+| Field | Function | Precondition | Postcondition | Consumed by |
+|---|---|---|---|---|
+| `dropValue` | `dropValue n v T` | `ValClean v`, `OptTyClean T` | none | `seq_coreK`, `seq_coreU` (the state before `w`) |
+| `argHint` | `argHint n fv fT ws` | `ValClean fv`, `OptTyClean fT`, every `w ∈ ws` `ValClean` | `OptTyClean r` (a clean type) | `CallHeadArgsG`'s eventual proof (each argument's hint) |
+
+`pushTemp` was already a field. The named facts that now state a clean intermediate state, and the fields their eventual
+proofs apply (each docstring lists them; the statement is "inversion + `MachineClean`" and nothing more):
+- `CallHeadArgsG` (concludes `CallPtClean stc tys`): `eval` (head at hint none, each argument at its hint), `argHint`,
+  `pushTemp` (head, each argument); the statement argument's private copy (`stmtArgIf`, a restore, anchored as
+  `restoreKeep`); `callTemps` is a read. Needs NO new field beyond `argHint`.
+- `CallEnterG` (concludes `CallEntry.clean`, `.hintClean`): `conv` ([Call-type], each argument's type against the domain),
+  `evalType` (each domain, the codomain), the private copies of [Call-type] and [Rec] (restores), `pushFrame`/`pushBind`
+  (the callee's frame; `pushBind` of a clean value at a clean type is PROVED pure, `Master.StClean.pushBindE`, but as a
+  monadic field it is generated like any other), [Lend]'s `setPlace` of a loan (a value), `declCallType` (the computed
+  hint, a clean TYPE: a NEW field when the proof is written; postcondition `TyClean`, as `callType`'s role in the table).
+The generator must produce `dropValue` and `argHint` with exactly these pre/postconditions.
 
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 

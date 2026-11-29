@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.MasterTail
 import Ochr.Meaning.Steps.FragLet
+import Ochr.Meaning.Steps.MachineClean
 
 /-!
 # The master induction's `let` step, typed and unerased, in general (lead22, 2026-11-22; docs/31 D152)
@@ -172,8 +173,28 @@ the checker's state with the right-hand side's value `v₀` in flight at `T₀`,
 reference's state after the right-hand side, whose result `ru` the value means and the type agrees with,
 and which (I) makes good: the state with the value moved into a new top binding (read `du`) meets `Pre` and is
 related to the reference's state with the result bound (`pushBindShaped`, read `du`). Since lead28 (docs/31 D188) also: the value has its type's kind
-(`v₀.KindOf T₀`, what the invariant's clause (K) asks of the new binding; from `EvalKindW` at the right-hand side). -/
+(`v₀.KindOf T₀`, what the invariant's clause (K) asks of the new binding; from `EvalKindW` at the right-hand side).
+Since lead55 (docs/31 D312) also: the type is CLEAN (`OptTyClean`: only typed unknowns, no misplaced `&`, no loan), what
+the invariant's WF6, WF8, WF11 ask of the stored type, which nothing else here gives (`StrAgree` is meaning-level and
+`⟦&A⟧ = ⟦A⟧`). The step supplies it from `MachineClean.eval` at the right-hand side's own run. As stated before
+(`LetPushG_unclean`) it read FALSE: a returned `Eq(&Nat, 0, 0)` agrees with `Eq(Nat, 0, 0)` and breaks WF8 when stored. -/
 def LetPushG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ stB : MState) (v₀ : Value)
+    (T₀ : Option Value) (x : Hint) (p : Bool) (du : DeclInfo) (ru : Res) (s₁ : SState),
+    0 < st₁.env.size →
+    Pre K ρ (st₁.withTempT v₀ T₀) → Rel K ρ φ π (st₁.withTempT v₀ T₀) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
+    meanV K ρ (fun l => φ (π l)) ru.2 v₀ = ru.1 → (∀ T, T₀ = some T → StrAgree K ρ T ru.2) →
+    (T₀ = none → ru.2.m = TyM.err) →
+    ru.2.label = (Value.heldLabel v₀).map π →
+    Strict.GoodRes K.dm.read ru → Strict.LabOk K.dm s₁ ru → LoU s₁ ru.2.label →
+    FitsAt K.D K.Γ (DecideScope.topReadings st₁) du v₀ → v₀.KindOf T₀ → OptTyClean st₁.absTy.size T₀ →
+    Kern { st₁ with env := Env.pushBindE st₁.env x T₀ v₀ p du } stB →
+    Pre K ρ stB ∧ Rel K ρ φ π stB (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du })
+
+/-- **`LetPushG` as stated from lead28 to lead54: read FALSE** (docs/31 D310 finding 1; D312), kept as the record: it asked
+nothing of the stored type's contents, so a right-hand side returning `Eq(&Nat, 0, 0)` (agreeing in meaning with
+`Eq(Nat, 0, 0)`) meets its hypotheses and the pushed binding breaks the invariant's WF8. -/
+def LetPushG_unclean : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ stB : MState) (v₀ : Value)
     (T₀ : Option Value) (x : Hint) (p : Bool) (du : DeclInfo) (ru : Res) (s₁ : SState),
     0 < st₁.env.size →
@@ -289,6 +310,33 @@ theorem absBelow_letIn {x : Hint} {u w : Term} {n : Nat} (h : (Term.letIn x u w)
     u.absBelow n ∧ w.absBelow n :=
   ⟨fun σ hσ => h σ (by simp [Term.anyAtom, hσ]), fun σ hσ => h σ (by simp [Term.anyAtom, hσ])⟩
 
+/-- **The push of a binding keeps the state clean** (PROVED; lead55, docs/31 D312, the orchestrator's condition (3): a
+pure state update carrying `StClean` is proved, not named): a clean value at a clean type, or none, bound on top. -/
+theorem StClean.pushBindE {st : MState} {h : Hint} {T? : Option Value} {v : Value} {p : Bool} {d : DeclInfo}
+    (hs : StClean st) (hv : ValClean st.absTy.size v) (hT : OptTyClean st.absTy.size T?) :
+    StClean { st with env := Env.pushBindE st.env h T? v p d } := by
+  refine hs.of_env fun fr hfr => ?_
+  simp only [Env.pushBindE, Array.toList_modify] at hfr
+  rcases mem_modify_cases hfr with h₁ | ⟨fr₀, h₀, rfl⟩
+  · exact .inl h₁
+  · right
+    have hc := hs.frame h₀
+    refine ⟨hc.1, fun b hb => ?_⟩
+    simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hb
+    rcases hb with hb | rfl
+    · exact hc.2 b hb
+    · exact ⟨hv, fun T e => hT T e, fun P ws j e => by cases e⟩
+
+/-- The right-hand side's run, from a clean start, returns a clean value and type and ends clean (`MachineClean.eval`
+at the run the step holds; lead55, docs/31 D312). -/
+theorem eval_clean (hcl : MachineClean) {m : Nat} {typed : Bool} {u : Term} {hint : Option Value} {st₀ st₁ : MState}
+    {b : Nat} {v₀ : Value} {T₀ : Option Value} (hs : StClean st₀) (hu : TermClean st₀.absTy.size u)
+    (hh : OptTyClean st₀.absTy.size hint) (hr : Runs (Ochr.eval m typed u hint) st₀ b (v₀, T₀) st₁) :
+    StClean st₁ ∧ ValClean st₁.absTy.size v₀ ∧ OptTyClean st₁.absTy.size T₀ ∧
+      ∀ P ws, st₁.callTyLater = some (P, ws) → TyClean st₁.absTy.size P ∧ ∀ w ∈ ws, TyClean st₁.absTy.size w :=
+  let ⟨h₁, h₂, h₃, h₄⟩ := (hcl.eval m typed u hint st₀ hu hh).run hs hr
+  ⟨h₁.2.2.2, h₂, h₃, h₄⟩
+
 /-! ## The step -/
 
 section
@@ -297,9 +345,9 @@ variable {K : RunCtx} {φ : Future}
 /-- **A typed, unerased `let`, at `evalCore`, in general.** From the induction hypothesis at the fuel of the
 `let`'s `eval` and the facts above. -/
 theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG)
-    (hVC : ValsCongrA) (hFT : EvalFitsT) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term} (ih : IH K φ (m + 3)) :
+    (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size) (· = true) := by
-  intro st st' typed hint v T? s π hne hty hm hctl htn htd hcd hp hrt hr hS hv hab hhb hnh hfl _ hD bh h
+  intro st st' typed hint v T? s π hne hty hm hctl htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl _ hD bh h
   subst hty
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
     hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hRA⟩ := Machine.letInvD m x u w hint st st' bh v T? K.D htn htd hD h
@@ -307,9 +355,14 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
   have hnhu : u.hasHolePrim = false := by simp [Term.hasHolePrim] at hnh; exact hnh.1
   have hnhw : w.hasHolePrim = false := by simp [Term.hasHolePrim] at hnh; exact hnh.2
   have hsz₀ : st₀.env.size = st.env.size := (ColumnC.size_of_erase hk₀.env).symm
+  -- the right-hand side starts clean, and returns a clean value and type (`MachineClean.eval` at its run)
+  have hec₀ := hec.of_kern hk₀
+  have habu₀ : u.absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
+  obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.vals.1⟩ (optTyClean_none _) hru
   -- the step for `u`
   have hOu := (ih m (by omega) K.Δ ρ).1 u st₀ st₁ true none v₀ T₀ s π (hm.of_modeEq hm₀) (fun _ => htn₀) (by omega) (.inl htd₀)
-    (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 (by rw [← hk₀.absTy]; exact habu) (hintBelow_none _) hnhu (fun e => by cases e) hD₁ bh₁ hru
+    (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ (hintBelow_none _)
+    ⟨hec₀.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun e => by cases e) hD₁ bh₁ hru
   rw [htn₀] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, -, hwu, hglu⟩, hK₁⟩ := hOu
   have hxu' : runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁) := hxu
@@ -324,7 +377,9 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
       (by rw [← ColumnC.topReadings_kern hk₀, hdu]; exact hRA))
   -- the push, on both sides
   obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ hp₁ hr₁ hS₁ hmu hau (hwu (.inl rfl)) hlu
-    hgu hlabu hlouu hfit (hEK K ρ m true u none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inl rfl) hru) hkB
+    hgu hlabu hlouu hfit (hEK K ρ m true u none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inl rfl) hru) hcT₀ hkB
+  -- the pushed state is clean (the push lemma, PROVED)
+  have hclB : StClean stB := (hcl₁.pushBindE hcv₀ hcT₀).of_kern hkB
   have hSB : Strict.SGood K.dm K.Γ φ (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du }) := by
     by_cases hs₁ : s₁.env = []
     · rw [Strict.pushBindShaped_nil _ _ hs₁]; exact hS₁
@@ -352,7 +407,8 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
       fun σ hσ => (he₁.agree σ hσ).1
   have hOw := (ih m (by omega) Δ₁ ρ₁).1 w stB st₂ true none r T? _ π₁ (hm₁.of_modeEq hmeB)
     (fun _ => htnB.trans (hctl rfl)) (by omega) htdB'
-    hpB hrtB hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB) (hintBelow_none _) hnhw (fun e => by cases e) hD₂ bh₂ hrw
+    hpB hrtB hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB) (hintBelow_none _)
+    ⟨hclB, hec.vals.2, optTyClean_none _⟩ hnhw (fun e => by cases e) hD₂ bh₂ hrw
   replace hOw := outGK_of_outLK hOw
   rw [htnB] at hOw
   obtain ⟨⟨ρ₂, Δ₂, π₂, rw', s₂, he₂, hxw, hmw, haw, hlw, hp₂, hr₂, hglw⟩, hK₂⟩ := hOw
@@ -403,22 +459,24 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
 hypothesis, at every fuel, `Δ` and assignment, for every right-hand side and body, `EvalSim` (`EvalAt` for typed
 runs from a state with a frame where the table reads the `let` as neither `.any` nor a proof, so it leaves it
 unerased), with what the run keeps (`EvalSimK`). ASSUMES 4 facts: `LetTailDecl` (table), `ValsCongrA` (model),
-`LetPushG` and `LetDropG` (each part checker, part model); and `Strict.FundCtx K` of the context. -/
+`LetPushG` and `LetDropG` (each part checker, part model); and `Strict.FundCtx K` of the context; and, since lead55
+(docs/31 D312), `MachineClean` (applied to the right-hand side's run: its returned type, stored by the push, is clean, and
+so is the state the body starts from). -/
 theorem stepLetIn_typed (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG)
-    (hVC : ValsCongrA) (hFT : EvalFitsT) (hc : Strict.FundCtx K) :
+    (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = true) := by
   intro n ih Δ ρ x u w
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bh h
+  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = true) :=
-    fun st st' typed hint v T? s π hP => letIn_core (K := { K with Δ := Δ }) hLT hPu hEK hDr hVC hFT ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hP => letIn_core (K := { K with Δ := Δ }) hLT hPu hEK hDr hVC hFT hcl ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hP.1.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,

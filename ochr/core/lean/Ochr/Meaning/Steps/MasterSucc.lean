@@ -236,7 +236,9 @@ whose tail reads one, a bare constructor value of a declaration with parameters;
 at `Nat` the reference's value is the one `meanV` gives `S`'s argument, read at `Nat`); `rewrite`/`rewriteR` (the
 reference's clause reads no hint; `tailHintFree` is conservative at a primitive); a bare constructor of a declaration
 with parameters (the untyped checker hands `Nat` there too, `readsHint`); a hole (excluded, `hasHolePrim`). Replaces
-the merge's `SuccHintedG` (every argument form, typed or untyped). -/
+the merge's `SuccHintedG` (every argument form, typed or untyped). Since lead55 (docs/31 D312) it takes the clean entry
+(`EvalClean`, through `CoreSimK`): its eventual proof applies the induction hypothesis to `u` from a state with the start's
+kernel, at the hint `Nat` or none (closed), so `MachineClean` is not needed there. -/
 def SuccHintUG : Prop :=
   ∀ (K : RunCtx) (φ : Future) (ρ : Assignment) (m : Nat) (u : Term), u.argHinted = true →
     Term.tailHintFree K.Γ u = false → IH K φ (m + 3) →
@@ -253,11 +255,11 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     (hHU : SuccHintUG) (hc : Strict.FundCtx K)
     {ρ : Assignment} {m : Nat} {u : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.succ u) (fun st => 0 < st.env.size) := by
-  intro st st' typed hint v T? s π hne hTY hm hctl htn htd hcd hp hrt hr hS hv hab hhb hnh hfl hok hD bh h
+  intro st st' typed hint v T? s π hne hTY hm hctl htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD bh h
   -- the untyped run at an argument form whose run reads the hint: the named fact (D150)
   by_cases hres : typed = false ∧ u.argHinted = true ∧ Term.tailHintFree K.Γ u = false
   · exact hHU K φ ρ m u hres.2.1 hres.2.2 ih st st' typed hint v T? s π hne hres.1 hm hctl htn htd hcd hp hrt hr hS hv
-      hab hhb hnh hfl hok hD bh h
+      hab hhb hec hnh hfl hok hD bh h
   obtain ⟨st₀, st₁, v₀, T₀, bh₁, hk₀, hm₀, htn₀, htd₀, hu₀, rfl, rfl, hq, hme, hDb, hty⟩ :=
     Machine.succInvD m typed u hint st st' bh v T? htn htd h
   -- D150: the hint `u` ran at (`argTakesHint`), and the reference's clause's (`Term.succHint`) give one run of `u` up to
@@ -306,8 +308,14 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     · intro T e σ hσ; cases e
       have : ∀ σ, Value.tNat.hasAbs σ = false := fun _ => rfl
       rw [this] at hσ; cases hσ
+  -- the argument starts clean: the start's kernel, the argument's values, and the hint none or `Nat` (closed)
+  have hHC : OptTyClean st₀.absTy.size hu := by
+    rcases hcase with rfl | ⟨rfl, -⟩
+    · exact optTyClean_none _
+    · intro T e; cases e; exact tyClean_of_closed (by decide) (by decide)
   have hOu := (ih m (by omega) K.Δ ρ).1 u st₀ st₁ typed hu v₀ T₀ s π (hm.of_modeEq hm₀) (fun _ => htn₀)
-    (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS (by simpa [Term.valsOk] using hv) hab' hHB hnh' hokU
+    (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS (by simpa [Term.valsOk] using hv) hab' hHB
+    ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, hHC⟩ hnh' hokU
     (hDb K.D hD) bh₁ hu₀
   replace hOu := outGK_of_outLK hOu
   rw [htn₀] at hOu
@@ -396,7 +404,7 @@ theorem stepSucc (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT 
           (K.D.declOf (DecideScope.topReadings st) (.succ u)).isProof = false) := by
   intro n ih Δ ρ u
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bh h
+  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.succ u)

@@ -228,6 +228,10 @@ theorem hintBelow_none (n : Nat) : HintBelow none n := fun _ h => by cases h
 theorem HintBelow.mono {hint : Option Value} {a b : Nat} (h : HintBelow hint a) (hab : a ≤ b) : HintBelow hint b :=
   fun T hT σ hσ => Nat.lt_of_lt_of_le (h T hT σ hσ) hab
 
+/-- A clean hint names only the state's unknowns. -/
+theorem OptTyClean.hintBelow {hint : Option Value} {n : Nat} (h : OptTyClean n hint) : HintBelow hint n :=
+  fun T hT σ hσ => (h T hT).1.1 σ hσ
+
 /-- **A deferred call type means the reference's result type** (the lead's ruling on docs/31 D180; D183): for a run
 of a CALL from a state with the deferral flag set (`deferCallTy`: how an untyped `let` of a call starts it,
 `Machine.LetCallInvU`), a pair `(P, ws)` the end state records (`callTyLater`), `P` a Π-type with `|ds|`
@@ -409,8 +413,11 @@ theorem outLK_of_outK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat →
 /-- **The evaluation step at fuel `n`, for one term**: from a state in the plain mode at any erased depth
 (`ModeR`) with a frame,
 whose handed-down reading, if any, is the table's reading of `t`, meeting `Pre` and the [Rec] stack's tie to the function
-under check (`RecTie`, R1, docs/31 D284: an ENTRY CONDITION, the orchestrator's ruling), related to a good reference
-state, the checker's successful run of `eval` makes the reference's run of `t` succeed (`Out`, with the deferred
+under check (`RecTie`, R1, docs/31 D284: an ENTRY CONDITION, the orchestrator's ruling), CLEAN (`EvalClean`, lead55, docs/31
+D312: the state clean, the term's embedded values with no misplaced `&`, the hint a clean type; what `MachineClean.eval`
+asks, so a step storing a returned type gets it clean from that fact at its own sub-run, and nothing new is concluded;
+as `EvalAt` stood, `LetPushG` read FALSE at a returned `Eq(&Nat, 0, 0)` and `StepVal` at an embedded one, D310), related
+to a good reference state, the checker's successful run of `eval` makes the reference's run of `t` succeed (`Out`, with the deferred
 type a call records: `OutL`, D183), and the run keeps the mode, the frames, the top frame's readings and the [Rec] stack
 (`Kept`). -/
 def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
@@ -419,7 +426,8 @@ def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → t.hasHolePrim = false →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
+    t.hasHolePrim = false →
     (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ bh, Runs (Ochr.eval n typed t hint) st bh (v, T?) st' →
@@ -561,7 +569,8 @@ def CoreSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     P st → TY typed → ModeR st → (typed = true → st.curTail = false) → st.tailNext = false → st.tailDecl = none →
     st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) → Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → t.hasHolePrim = false →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
+    t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
@@ -576,7 +585,8 @@ def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     P st → TY typed → ModeR st → (typed = true → st.tailNext = false) →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → t.hasHolePrim = false →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
+    t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
@@ -609,12 +619,12 @@ theorem eval_of_coreK {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInv
     (hany : ∀ st, P st → K.D.declOf (DecideScope.topReadings st) t ≠ .any ∧
       (K.D.declOf (DecideScope.topReadings st) t).isProof = false) (hc : CoreSimK K ρ φ n t P TY) :
     EvalSimK K ρ φ (n + 2) t P TY := by
-  intro st st' typed hint v T? s π hPs hty hm htl htd hp hrt hr hS hv hab hhb hnh hfl hok hD bh h
+  intro st st' typed hint v T? s π hPs hty hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, h₀, hk₁, hm₁, hdf₀⟩ :=
     hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 htd h
   obtain ⟨hc', hkp⟩ := hc st₀ st₁ typed hint v T? s π (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀)
     (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
-    (by rw [← hk₀.absTy]; exact hab) (by rw [← hk₀.absTy]; exact hhb) hnh hfl (by rw [hct]; exact hok)
+    (by rw [← hk₀.absTy]; exact hab) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
     (DecTab.of_kern hk₁.symm hD) bh' h₀
   rw [hct] at hc'
   exact ⟨OutG.of_kern hk₀ hk₁ hc', ((Kept.of_kern hk₀ hm₀).trans hkp).trans (Kept.of_kern hk₁ hm₁)⟩

@@ -185,6 +185,13 @@ structure CallEntry (K : RunCtx) (φ : Future) (Δ : Nat → TyS) (ρ : Assignme
   /-- The goal is the call point's (the goal clause, lead48, docs/31 D290: the front's [Call-type] and [Rec] run on
   private copies, which restore the goal, and the push does not touch it; read true). -/
   goal : stP.goal = stc.goal
+  /-- The body's start is CLEAN (lead55, docs/31 D312): the state `EvalAt`'s entry asks there (`EvalClean`), stated
+  here because no run of a block function ends at `stP` in the step that applies the induction hypothesis there. -/
+  clean : StClean stP
+  /-- The hint the body is handed is a clean TYPE (lead55, docs/31 D312; `BodyHint`: none; D124's deferred hint, a sealed
+  program over the global's type, whose code holds no value, and the arguments, clean values of a clean call point that
+  are no borrows; or `declCallType`'s result, a clean type). -/
+  hintClean : OptTyClean stP.absTy.size hint
 
 /-- **The exit data fits the front** (what `CallEnterG` concludes of `exitM`'s data): a label is reserved exactly at a
 borrow codomain, and it is the reference's `callPre`'s fresh label under the renaming. -/
@@ -203,7 +210,14 @@ condition of `EvalAt` there against the reference's push (`CallEntry`), the body
 reference's: the push relates by statement transfer (C2) for a type evaluated at the push, by `paramTy` for a deferred
 one, the reservation's marks are `callPre`'s fills (pinned at `Kr`, `CallStepGuards`). The closed-off half concludes the
 goal's meaning kept (`CallConcl`'s clause, lead48, docs/31 D290: read true, [Close] substitutes the fills for the loans
-with `types := false` and writes no goal). -/
+with `types := false` and writes no goal). From a CLEAN call point (`CallPtClean`, lead55, docs/31 D312) it states the
+body's start clean (`CallEntry.clean`, `.hintClean`), as the goal clause: no run of a block function ends at `stP` in
+`callRanSimG_of`, which applies the induction hypothesis there. Its eventual proof is the inversion of `callFn`'s front plus
+`MachineClean` at the runs the front makes, and nothing more: [Call-type]'s `conv` of each argument's type (clean by
+`CallPtClean`) against the domain's `evalType` (a clean type), on private copies (restored); [Rec]'s check (a private
+copy); [Lend]'s marks (`setPlace` of a loan into a lender's place: a value, not a type); the callee's frame (`pushFrame`, the
+parameters bound by the push at the domains' `evalType`, a clean type, to the arguments, clean values of `stc`); the body's
+hint (`declCallType`, or D124's deferred hint over the global's code, which holds no value, and the arguments). -/
 def CallEnterG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ (n + 1) → ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (hd typed : Bool)
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
@@ -211,7 +225,7 @@ def CallEnterG (K : RunCtx) (φ : Future) : Prop :=
     (gd : GDef) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term),
     K.cur.map (·.1) ≠ some g → stc.recStack.any (·.fn == .gfn g) = false → GlobalsOk K stc →
     stc.globals.find? (·.name == g) = some gd → gd.fn? = some (.fix self hs ds c dec body) → lG K hs ds c ≠ 0 →
-    body.frameFree = true → ModeR stc → stc.tailNext = false → 0 < stc.env.size →
+    body.frameFree = true → CallPtClean stc tys → ModeR stc → stc.tailNext = false → 0 < stc.env.size →
     CallPt { K with Δ := Δ } ρ φ π stc sc g ws tys (K.C.global g) asR →
     fT = (stc.globals.find? (·.name == g)).map (·.ty) →
     (typed = false → (refCall { K with Δ := Δ } (K.C.global g) asR sc).isSome) →
@@ -425,9 +439,9 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
     (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) :
     CallRanSimG K φ := by
   intro n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur hns hG hfind hfn hl0
-    hff hrt hm htn hsz hcp hfT hok hD hrun
+    hff hrt hcpc hm htn hsz hcp hfT hok hD hrun
   rcases hen n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur hns hG hfind hfn
-      hl0 hff hm htn hsz hcp hfT hok hD hrun with ⟨hcl, hkept⟩ |
+      hl0 hff hcpc hm htn hsz hcp hfT hok hD hrun with ⟨hcl, hkept⟩ |
     ⟨m, stP, stE, hint, ρ₁, Δ₁, π₁, v₀, T₀, b, b', e, hmn, hE, hbody, hexit, hfits⟩
   · exact ⟨Or.inr hcl, hkept⟩
   -- C1's data at the call point
@@ -461,13 +475,18 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
   -- the induction hypothesis at the body, at the push's context, untyped, at the checker's hint
   have hH := hint_run hhn hhd hhc hcp hE (refStart { K with Δ := Δ } ρ φ g dec ds c asR sc)
   obtain ⟨hnv, -⟩ := noVal_parts hE.noVal
+  -- the body's embedded values have no misplaced `&`: the global's code holds none (`GlobalsOk.codeValFree`)
+  have hbodyR : body.valsOk RefOk := by
+    have hvf := hG.codeValFree g gd _ hfind hfn
+    simp only [Term.valFree, Bool.and_eq_true] at hvf
+    exact valsOk_of_valFree _ body hvf.2
   obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, hext₂, hx, hmean, -, hlab₂, hpre₂, hrel₂, -, -, hgl₂⟩, hkept⟩ :=
     (ih m hmn Δ₁ ρ₁).1 body stP stE false hint v₀ T₀ (refStart { K with Δ := Δ } ρ φ g dec ds c asR sc) π₁
       hE.mode (fun h => by cases h) hE.size (Or.inl hE.decl) hE.pre
       (hrt.move hE.stack hE.ext.abs fun σ hσ => (hE.ext.agree σ hσ).1) hE.rel hSG
       (acceptedGlobalG_of hG g gd self hs ds c dec body hfind hcur hfn Δ₁ ρ₁ φ).2.2.2
       (fun σ hσ => by rw [noAbs_of_noVal hnv σ] at hσ; cases hσ)
-      (hE.hintBelow.mono hE.ext.abs) hE.hole
+      (hE.hintBelow.mono hE.ext.abs) ⟨hE.clean, hbodyR, hE.hintClean⟩ hE.hole
       (fun _ => by rw [hE.tail, hH]; exact hbR)
       (DecTab.of_rest hD (grows_exitM e v₀) hexit) b hbody
   rw [hE.tail, hH] at hx

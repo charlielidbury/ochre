@@ -63,7 +63,8 @@ def CallConcl (K : RunCtx) (φ : Future) (Δ : Nat → TyS) (ρ : Assignment) (�
 /-- **The checker's call of an accepted global, simulated in place or closed off** (MIXED; the parts (i) to (v) of the
 module docstring, and `CallClosedG`). At a body in the frame-free fragment (lead40, docs/31 D244: the hypothesis
 `frameFree` added, which the in-place branch has and C1 needs, for the body's (E4)); assembled from the induction
-hypothesis and named facts in `Steps/CallRanSim` (`callRanSimG_of`). -/
+hypothesis and named facts in `Steps/CallRanSim` (`callRanSimG_of`). At a clean call point (`CallPtClean`, lead55, docs/31
+D312), handed to `CallEnterG`, which states the body's start clean; its proof applies no `MachineClean` itself. -/
 def CallRanSimG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ (n + 1) → ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (hd typed : Bool)
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
@@ -71,7 +72,7 @@ def CallRanSimG (K : RunCtx) (φ : Future) : Prop :=
     (gd : GDef) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term),
     K.cur.map (·.1) ≠ some g → stc.recStack.any (·.fn == .gfn g) = false → GlobalsOk K stc →
     stc.globals.find? (·.name == g) = some gd → gd.fn? = some (.fix self hs ds c dec body) → lG K hs ds c ≠ 0 →
-    body.frameFree = true → RecTie { K with Δ := Δ } ρ stc →
+    body.frameFree = true → RecTie { K with Δ := Δ } ρ stc → CallPtClean stc tys →
     ModeR stc → stc.tailNext = false → 0 < stc.env.size →
     CallPt { K with Δ := Δ } ρ φ π stc sc g ws tys (K.C.global g) asR →
     fT = (stc.globals.find? (·.name == g)).map (·.ty) →
@@ -176,7 +177,8 @@ def OccursLiveG (K : RunCtx) : Prop :=
     ∀ l, st.Occurs l → liveLoan st.env l = true
 
 /-- **The step for a call of an accepted global with a frame-free body** (`CallFnG`'s statement at such a head):
-the checker's run is simulated by the reference's call, `refCall` (its strict test, then the callee's meaning applied). -/
+the checker's run is simulated by the reference's call, `refCall` (its strict test, then the callee's meaning applied).
+At a clean call point (`CallPtClean`, lead55, docs/31 D312), passed on to `CallRanSimG`. -/
 def CallAcceptedFF (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ (n + 1) → ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (hd typed : Bool)
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
@@ -184,7 +186,7 @@ def CallAcceptedFF (K : RunCtx) (φ : Future) : Prop :=
     (gd : GDef) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term),
     K.cur.map (·.1) ≠ some g → stc.recStack.any (·.fn == .gfn g) = false → GlobalsOk K stc →
     stc.globals.find? (·.name == g) = some gd → gd.fn? = some (.fix self hs ds c dec body) → lG K hs ds c ≠ 0 →
-    body.frameFree = true → RecTie { K with Δ := Δ } ρ stc →
+    body.frameFree = true → RecTie { K with Δ := Δ } ρ stc → CallPtClean stc tys →
     ModeR stc → stc.tailNext = false → 0 < stc.env.size →
     CallPt { K with Δ := Δ } ρ φ π stc sc g ws tys (K.C.global g) asR →
     fT = (stc.globals.find? (·.name == g)).map (·.ty) →
@@ -204,9 +206,9 @@ theorem callAcceptedFF_of {K : RunCtx} {φ : Future} (hsim : CallRanSimG K φ) (
     (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) :
     CallAcceptedFF K φ := by
   intro n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur hns hG hfind hfn hl0
-    hff hrt hm htn hsz hcp hfT hok hD hrun
+    hff hrt hcpc hm htn hsz hcp hfT hok hD hrun
   obtain ⟨hdisj, hkept⟩ := hsim n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur
-    hns hG hfind hfn hl0 hff hrt hm htn hsz hcp hfT hok hD hrun
+    hns hG hfind hfn hl0 hff hrt hcpc hm htn hsz hcp hfT hok hD hrun
   obtain ⟨hgood, hloc, hlw, hsites, hlive, hnd, hdom, hlab, hbt, hheld⟩ :=
     hpt Δ ρ π g ws tys stc sc asR gd self hs ds c dec body hfind hfn hcp
   have hrefCall : refCall { K with Δ := Δ } (K.C.global g) asR sc = callOf K.dm.read (K.C.global g) asR sc := by
@@ -249,12 +251,13 @@ def GlobalFixG (K : RunCtx) (φ : Future) : Prop :=
 
 /-- **`CallFnG` with what it needs** (docs/31 D241; R1, D284): `CallFnG`'s statement (the tie `RecTie` at the call point,
 which `EvalAt` carries since R1 and `CallFnG` takes), the context's `GlobalsOk`, and a callee that is under check or
-whose body is frame-free (the frame property is proved for such bodies only, `runFrameI_frameFree`). -/
+whose body is frame-free (the frame property is proved for such bodies only, `runFrameI_frameFree`). At a clean call point
+(`CallPtClean`, lead55, docs/31 D312), as `CallFnG`, passed on to the in-place branch. -/
 def CallFnGW (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ (n + 1) → ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (hd typed : Bool)
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
     (sc : SState) (asR : List Res) (v : Value) (T? : Option Value) (bh : Nat),
-    RecTie { K with Δ := Δ } ρ stc → GlobalsOk K stc →
+    RecTie { K with Δ := Δ } ρ stc → CallPtClean stc tys → GlobalsOk K stc →
     (∀ gd self hs ds c dec body, stc.globals.find? (·.name == g) = some gd → gd.fn? = some (.fix self hs ds c dec body) →
       K.cur.map (·.1) ≠ some g → body.frameFree = true) →
     ModeR stc → stc.tailNext = false → 0 < stc.env.size →
@@ -272,7 +275,7 @@ the stack is `K.cur`'s; `on`: `K.cur`'s global is on the stack, the role `CurOnS
 every state). -/
 theorem callFnGW_of {K : RunCtx} {φ : Future} (hU : CallUnderCheckG K φ) (hA : CallAcceptedFF K φ)
     (hF : GlobalFixG K φ) : CallFnGW K φ := by
-  intro n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh hrt hG hff hm htn hsz hcp hfT hok hD hrun
+  intro n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh hrt hcpc hG hff hm htn hsz hcp hfT hok hD hrun
   have hrc : RecCurG K stc := hrt.cur
   have hrr : typed = true → RecRankG K ρ stc := fun _ => hrt.rank
   cases hst : stc.recStack.any (·.fn == .gfn g) with
@@ -284,6 +287,6 @@ theorem callFnGW_of {K : RunCtx} {φ : Future} (hU : CallUnderCheckG K φ) (hA :
     have hcur : K.cur.map (·.1) ≠ some g := fun e => by rw [hrt.on g e] at hst; cases hst
     obtain ⟨gd, self, hs, ds, c, dec, body, hfind, hfn, hl0⟩ := hF Δ ρ π g ws tys stc sc asR hcp
     exact hA n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur hst hG hfind hfn
-      hl0 (hff gd self hs ds c dec body hfind hfn hcur) hrt hm htn hsz hcp hfT hok hD hrun
+      hl0 (hff gd self hs ds c dec body hfind hfn hcur) hrt hcpc hm htn hsz hcp hfT hok hD hrun
 
 end Ochr.Meaning.Steps.Form.Master

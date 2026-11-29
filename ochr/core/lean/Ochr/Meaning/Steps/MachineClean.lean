@@ -98,6 +98,17 @@ structure MachineClean : Prop where
   /-- A world left, back to a clean snapshot the current state grew from. -/
   exitWorld : ∀ (w : World) (A : MState), StClean w.saved → TablesGrow w.saved A →
     w.saved.absTy.size ≤ A.absTy.size → CleanIn A (Ochr.exitWorld w)
+  /-- The discard of a sequence's first value (`u; w`), at a clean value and a clean type (lead55, docs/31 D312: the
+  `;` step's state before `w` is the end of this run; the value and type are `eval`'s, clean by the field above). -/
+  dropValue : ∀ (n : Nat) (v : Value) (T : Option Value) (A : MState), ValClean A.absTy.size v →
+    OptTyClean A.absTy.size T → CleanIn A (Ochr.dropValue n v T)
+  /-- The hint a call's argument is handed (`evalCall`'s loop: the next domain with the earlier ones bound to the
+  arguments, on a private copy), a clean TYPE, at a clean head and clean arguments (lead55, docs/31 D312: consumed by
+  `CallHeadArgsG`'s eventual proof, which applies `eval` to each argument at this hint; the head's type is a value
+  returned by `eval`, clean as a type). -/
+  argHint : ∀ (n : Nat) (fv : Value) (fT : Option Value) (ws : Array Value) (A : MState), ValClean A.absTy.size fv →
+    OptTyClean A.absTy.size fT → (∀ w ∈ ws.toList, ValClean A.absTy.size w) →
+    CleanIn A (Ochr.argHint n fv fT ws) (fun r s' => OptTyClean s'.absTy.size r)
 
 /-! ## Monotonicity and the monad's combinators -/
 

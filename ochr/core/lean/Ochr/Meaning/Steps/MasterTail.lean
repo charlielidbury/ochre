@@ -113,7 +113,7 @@ end TailGuards
 context and future. ASSUMES 1 fact about the checker, `TailOtherInv`; the model fact it uses,
 `runT_tl_indep`, is proved. -/
 theorem tStepOther (hT : TailOtherInv) (K : RunCtx) (φ : Future) : TStepOther K φ := by
-  intro n ih Δ ρ t ht st k s π bh st' hm htn hne htd hk _ _ _ _ hp hrt hr hS hv hab hnh hD hrun
+  intro n ih Δ ρ t ht st k s π bh st' hm htn hne htd hk _ _ hcl hrf hp hrt hr hS hv hab hnh hD hrun
   obtain ⟨m, st₀, st₁, st₂, v, T, b₁, b₂, hmn, hk₀, hme₀, htd₀, htn₀, hg₀, hev, hkr, hst₂⟩ :=
     hT n t k st st' bh ht hrun
   -- the run's end is the continuation's but for the editor's fields, which no table reads
@@ -125,9 +125,13 @@ theorem tStepOther (hT : TailOtherInv) (K : RunCtx) (φ : Future) : TStepOther K
   have hgb : HintBelow st.goal st₀.absTy.size := fun G hG σ hσ => by
     rw [← hk₀.absTy]
     exact hp.inv.2.2.2.2.1.1 σ (MState.Refd.goal G hG hσ)
+  -- the evaluation starts clean: the state's kernel is the start's, the term's values are the tail's, and the hint is the
+  -- goal, a clean type in a clean state (`StClean`'s goal clause; lead55, docs/31 D312)
+  have hec : EvalClean st₀ t st.goal :=
+    ⟨hcl.of_kern hk₀, hrf, fun G hG => by rw [← hk₀.absTy]; exact hcl.2.2.1 G hG⟩
   have hO := (ih m (by omega) Δ ρ).1 t st₀ st₁ true st.goal v (some T) s π (hm.of_modeEq hme₀)
     (fun _ => htn₀.trans htn) (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne)
-    (Or.inl (htd₀.trans htd)) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv hab₀ hgb hnh (fun e => by cases e) hD₁ b₁ hev
+    (Or.inl (htd₀.trans htd)) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv hab₀ hgb hec hnh (fun e => by cases e) hD₁ b₁ hev
   refine TailConcl.of_K ⟨st₁, v, T, ⟨b₂, st₂, hkr⟩, ?_, (Kept.of_kern hk₀ hme₀).trans hO.2⟩
   rw [runT_tl_indep t ht true st₀.tailNext]
   exact OutG.of_kern hk₀ (Kern.rfl' _) hO.1.outG

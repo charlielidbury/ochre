@@ -492,6 +492,19 @@ theorem sgood_stB (K : RunCtx) (ρ : Assignment) (φ : Future) (I : List IndDecl
     exact absurd (by show (SM' K ρ (stB I r)).valAt p ψ = (SM' K ρ (stB I r)).valAt p (ψ.upd l x); rw [valAt_SM_stB]) hne
   uniq := fun p _ l hp _ => by rw [shape_SM_stB] at hp; cases hp
 
+/-- `one`'s start state is clean (`StClean`; `EvalAt`'s clean entry since docs/31 D312): one empty frame, nothing else. -/
+theorem stClean_stB (I : List IndDecl) (r : MState) : StClean (stB I r) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro fr hfr
+    simp [stB, Env.erase, Frame.erase] at hfr
+    subst hfr; simp
+  · intro T hT; simp [stB] at hT
+  · intro G hG; simp [stB] at hG
+  · intro σ r h; simp [stB] at h
+  · intro σ r h; simp [stB] at h
+  · intro m σ h; simp [stB] at h
+  · intro g hg'; simp [stB] at hg'
+
 /-! ## The constant's links at `one`, PROVED -/
 
 theorem meanV_one (K : RunCtx) (ρ : Assignment) (ψ : Future) (R : TyS) :
@@ -518,11 +531,13 @@ theorem constG_one (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F it
     have hf : DeclsFaithful (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) P.inds :=
       hfaith s₂ hi2 (by rw [hPg]; exact List.nil_prefix)
     refine ⟨pre_stB P.inds r ρ hΓP hcov hf hPm, rel_stB _ ρ φ P.inds r,
-      sgood_stB (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) ρ φ P.inds r, ?_, ?_, ?_, rfl,
+      sgood_stB (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) ρ φ P.inds r, ?_, ?_, ?_, ?_, rfl,
       decTab_chain F s₂⟩
     · simp [ProgSanity.oneDef, Term.valsOk]
     · intro σ h; simp [ProgSanity.oneDef, Term.anyAtom] at h
     · intro T hT σ hσ; cases hT; cases hσ
+    · exact ⟨stClean_stB _ _, by simp [ProgSanity.oneDef, Term.valsOk],
+        fun T hT => by cases hT; exact tyClean_of_closed (T := .tNat) (by decide) (by decide)⟩
   · intro ρ' Δ' π' r' _ hmv _ _
     rw [← hmv, meanV_one]
     exact one_mem _
