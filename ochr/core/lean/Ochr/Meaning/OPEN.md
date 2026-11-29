@@ -1,5 +1,7 @@
 # Open statements of the consistency spine (working file, sixth lead)
 
+**lead53 (2026-11-29, handoff 53): OPEN.** (C) `KeepsClean` (every unknown's type clean after a continuation; ruled a separate condition asked by `TailAt`) is restated on WIP branch `spine-lead53-cwip` 7a7a2870, NOT building (TopAssembly's two `FixCheckAt` projections), with `Top.KeepsCleanFix` the one named fact `hlinks_R1` would then assume; `WorldBase` + `TypesClean cur` excludes D306's finding (3). (D) not started: how to prove `KeepsClean` ((R+) against (K′), handoff 53).
+
 **lead53 (2026-11-29, D306 to D308): the whole-machine fact BUILT** (`Machine.machineKeeps`: every block function keeps the tables' shape; `TabInv` = counter, both lengths, sorted readings). `KeepsTabFixR`, `KeepsTabFixI`, `KeepsTabFixS` PROVED (no longer named facts); `hlinks_R1` assumes NOTHING; `hlinks_I`, `hlinks_S` the three leaf facts; `JoinContInv`'s `KeepsTab` clause and the `let`'s continuation proved (`TopKeeps`). FALSE AS STATED (D306): `WorldRefineG` at a state whose leftover unknown's type holds a loan (`TabInvAttack.leftover`); repair: the separate condition `KeepsClean` (D309).
 
 **lead53 (2026-11-29, D305): main's D152 and D154 merged** (`spine-lead53`, main 3554bc81, 6,016 verdicts). D154 closes D302 (b) (the arm as written at a one-constructor proposition) except at a dependent constructor (D229's residual); the `PFAnd` guards flipped back, `PB`'s hold. D152's model half BUILT: `runFields` hands a field its type exactly at `argHinted` (`fieldHinted` gone). No named fact added or removed.
