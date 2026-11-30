@@ -739,6 +739,61 @@ The generator must produce `dropValue` and `argHint` with exactly these pre/post
 
 **Estimate** (corrected): the shape fact cost ~300k for one side condition at ~10 sites; this has the table (~450 side goals), the erased clause, the anchor structure, and two definition-level clauses. Life 2 (stop 550k): step 1 (the anchor structure, consumers renamed), step 2, step 3's generator with the steps generated and the side goals counted, the Env/Decide leaves. Life 3 (stop 550k): the Machine leaves (`mapState`/`substV`/`lendV` structural inductions are the risk), the remaining steps, `All`, the projection to `MachineClean`; then `hlinks_R1` assumes `EvalErasedFree`'s D156 leaves only. A fourth life is likely if `substV`'s re-runs of sealed programs (inside `mapState`, through `nfSealed` → `eval`) need the erased clause threaded into the substitution's field.
 
+### mc2 (2026-11-30): the statement is FINAL; main's D156/D155 merged; the doors proved; the corrected plan (docs/31 D332 to D335; branch `spine-mc2`)
+
+**What this life did.** Merged main's D156 (an internal check where a value enters a type or a record) and D155 into the proof line (D332); made the four "false until D156" fields true against D156 AS LANDED, which took two restatements (D333); attacked every field not attacked before, two more restated (D334); wrote THE DOORS in one place (D335). Every one of the 29 fields now has a status; none is unattacked. The statement below will not move unless a leaf's proof finds a counterexample (then: guard, restate minimally, docs/31 entry, as D326 to D334 did).
+
+**The FINAL statement** (`Master.MachineClean`, `Steps/MachineClean.lean`; `A` the anchor, `n := A.absTy.size`; "clean end" = `CleanIn A …`, every successful run from a clean state grown from `A` ends in one; Pre = the field's hypotheses beyond that):
+
+| Field | Pre | Post (on result `r`, end state `s'`) | Status |
+|---|---|---|---|
+| `checkTail n t k` | `TermClean n t`, `KeepsCleanFrom A k` | — | standing (D334) |
+| `eval n typed t hint` | `TermClean n t`, `OptTyClean n hint` | `ValClean r.1`, `OptTyClean r.2`, `callTyLater` clean | standing (D327 doors rejected by D156, D332) |
+| `evalType n t` | `TermClean n t` | `TyClean r` | PROVED from `eval` + `evalErased` (`MachineClean.evalType_of`) |
+| `joinCont m t k` | — | `∀ B, KeepsCleanFrom B k → KeepsCleanFrom B r` | standing (D334) |
+| `substEnv n x r types` | `ValClean r`; `types → TyClean r ∧ ¬isRefV r`; `¬types → x = loan_l` | — | RESTATED (D329) |
+| `refine n σ r` | `σ < n`, `TyClean r`, `¬isRefV r` | — | RESTATED (D334: `σ < n`) |
+| `freshAbsR n T` | `TyClean T` | `r < s'.absTy.size` | standing (D330, D331) |
+| `conv n v w` | `TyClean v`, `TyClean w` | — | standing (D331) |
+| `natScrutinee`, `accessPath`, `accessNeutralHead` `n p` | — | — | standing (sweep, D334) |
+| `abstractMatchCheck p ty` | — | — | standing (sweep) |
+| `generalizeNeutral n p v` | `ValClean v` | `r < s'.absTy.size` | RESTATED (D333: `ValClean v`); door proved |
+| `scrutType n p ty` | — | `∀ w ∈ r.2, TyClean w` | standing (D334) |
+| `ctorRefinement n d ps c` | `∀ w ∈ ps, TyClean w` | `TyClean r ∧ ¬isRefV r` | standing (D334) |
+| `etaInPlace n σ d ps` | `σ < n`, `∀ w ∈ ps, TyClean w` | — | RESTATED (D334: `σ < n`) |
+| `wholeReturned v` | — | — | standing (sweep) |
+| `bodyReturns n what v T lent lw` | `ValClean v`, `TyClean T` | — | standing (D334) |
+| `popBody n start v T site` | `ValClean v`, `OptTyClean T`, start env clean in `A` | `ValClean r` | standing (D331) |
+| `pushTemp v T site` | `ValClean v` | — | standing (sweep) |
+| `popTemp` | — | `ValClean r` | standing (sweep) |
+| `dropTopBind n`, `getFlags`, `setFlags f`, `trace f` | — | — | standing (sweep) |
+| `exitWorld w` | `StClean w.saved`, `TablesGrow w.saved A`, `w.saved.absTy.size ≤ n` | — | standing (D334) |
+| `dropValue n v T` | `ValClean v`, `OptTyClean T` | — | standing (D331, D334) |
+| `argHint n fv fT ws` | `ValClean fv`, `OptTyClean fT`, `∀ w ∈ ws, ValClean w` | `OptTyClean r` | standing (D334: rejected by D156 at the fill) |
+| `evalErased : EvalErasedFree` | from a CLEAN start (`StClean s`, `TermClean`, `OptTyClean hint`), `0 < s.erasedDepth` | `r.1.anyAtom loanAtom = false` | RESTATED (D333: the clean start) |
+
+29 fields: 1 proved, 5 restated (then standing), 23 attacked and standing. Guards: `Machine/Clean/Attack.lean` (sections mc1 (i) to (x), `MC2`, `MC2Atk`), `CleanAttack.lean` (the cheap test over every recorded state of 47 blocks and probes).
+
+**What changed in "clean" since lead54's plan** (`CleanDefs.lean`; every change is to a DEFINITION, so the generator's roles keep their names):
+- `ValClean n v` = names below `n` ∧ `RefOk v`, `RefOk v` = `refMisplaced v = false ∧ loanMisplaced v = false`, and `loanMisplaced v := v.sensAny L || v.rdAny L` (`L` = holds a loan atom): no loan or mark where a type is held INSIDE a value: a `&`-sensitive position (D329; `Value.sensAny`, one definition shared with the checker's `refMisplaced`) or a recorded capture type (D333; `Value.rdAny`). All atom-walks: sub-values inherit them (`ValClean.follow`), a place's content in a clean state is clean (`StClean.content`), an unknown there is below the counter (`StClean.absContent`).
+- `TyClean n T` = `ValClean n T ∧ ∀ l, T.hasLoan l = false` (unchanged; `hasLoan` walks everything, `rd` included).
+- `StClean st`: Ω's values `ValClean`; stored types, unknowns' types, the goal, the records (`refs`, `etaRefs`, `neutrals`, each with its unknown below the counter), the globals `TyClean`/`GDefClean`; a deferred type's Π-type `TyClean` and its ARGUMENTS `ValClean` only (D328); and `CounterAligned st` (`absTy.size = nextAbs`, D330, the one definition shared with `TabInv`/`TabOk`).
+- `EvalErasedFree` (the run-level second clause) asks a clean start (D333).
+
+**What changed in the anchor: NOTHING YET.** `OnAnchorC A s := TablesGrow A s ∧ A.absTy.size ≤ s.absTy.size ∧ StClean A ∧ StClean s` (a conjunction; 9 files use it, ~60 positional projections `.2.1`, `.2.2.2`). The plan's step (a) makes it a structure with the erased field.
+
+**The doors** are docs/31 D335 (THE DOORS), each with its theorem: `accessInside_exit` (`MovedPlace.lean`), `erasedAccess_loanFree`, `runs_evalCore_val_door`, `runs_generalizeNeutral_door`, `runs_generalizeFound_door` (`Machine/Clean/Door.lean`), all assuming nothing. These are the leaves the second clause takes at the doors.
+
+**The corrected plan for the generated induction** (supersedes lead54's "plan" and mc1's steps 1 to 6 where they differ):
+- (a) **The anchor as a structure** (`OnAnchorC` with fields `grows : TablesGrow A s`, `le : A.absTy.size ≤ s.absTy.size`, `anchorClean : StClean A`, `clean : StClean s`, and NEW `erased : s.erasedDepth = A.erasedDepth`). First a mechanical commit renaming every positional projection to the names with the definition unchanged (an `abbrev`-free structure with the same four fields), whole target green; then add `erased`. Every function of the block ends at the erased flag it started from (`withErased`, `inStatement`, `withRuntime`, `privately`, `restoreKeep` restore it; check `exitWorld`: it restores `saved`'s flag, and the saved state is the anchor's ancestor in every use: state it as `exitWorld`'s precondition `w.saved.erasedDepth = A.erasedDepth` if needed, with a guard). `OnAnchorC.of_eqs` gains the flag equation (`rfl` at every state write that does not touch it).
+- (b) **The bridge, once**: `CleanIn` is over `Runs`; `KeepsIn` and the generated steps are over `runAll`. Prove `CleanIn.of_runAll`/`CleanIn.runAll` (the `Runs` ↔ `runAll` equation, `Runs` is `runMachineL … = (.ok a s', …)`), and port `Clean/Core.lean`'s point form (`CleanAt`, bind/get/modify/onFail/brackets/restore) so the generated steps read like `keeps_go`'s.
+- (c) **The role table, generated** (not written by hand): from `Keeps/IH.lean`'s parameter lists and `Machine.lean`'s result types: a `Term` → `TermClean`; `k : Value → Value → M Unit` → `KeepsCleanFrom A k`; a `Value` → `ValClean`, EXCEPT a type (names `T`, `A`, `P`, `G`, `ty`, `hint`, `expected`, a goal, `ps` parameters, `substEnv`'s replacement into types) → `TyClean` (+ `¬isRefV` for a replacement and a refinement); a `Nat` named `σ` (an unknown: `refine`, `etaInPlace`, `absType`, …) → `σ < n` (NEW, D334); `Place`, `String`, `Bool`, `DeclInfo` → none. Results: `M (Value × Option Value)` → `ValClean ∧ OptTyClean` (+ `callTyLater` for `eval`); `M Value` → `ValClean`, EXCEPT a type returned (`evalType`, `placeType`, `ctorRefinement`, `valType`, `callType`, `declCallType`, …) → `TyClean`; `M Nat` returning an unknown → `< size`; `M (Value → Value → M Unit)` → the continuation's lift; `M Term` → `TermClean`. The table's rows for the 29 functions must reproduce the statement above EXACTLY (a script check: generate, compare to `MachineClean`'s field types, fail on a difference); a row that differs is either a generator bug or a field to restate (docs/31 entry).
+- **The second clause** (D328's choice, kept): a value-returning function's postcondition gains `0 < s'.erasedDepth → r.anyAtom loanAtom = false` (via the anchor's `erased`, read at the start). Its PRECONDITION on value parameters is NOT uniform (a caution from this life): a scrutinee read by `matchContent` after `accessNeutralHead` (no `accessInside`) may hold a loan in an erased match (the fill), and `generalizeNeutral` itself tests it; ask the erased precondition only at value parameters that can reach the returned value, and attack the table's choice at the door state (`MC2Doors`' `st2` with the flag raised) before generating. `MachineClean.evalErased` is the projection at `eval`, given the clean start.
+- (d) **Leaves in order of doubt, each attacked with one guard before it is proved**: `mapState` (with `substV`'s field: structural induction over values for the third clause, both halves, and `refMisplaced` under a loan-only substitution; `rd` untouched by a loan's fill since a recorded type holds no loan), `substV`, `lendV` (a mark `lent_ℓ` is a loan atom: it must never land at a sensitive position or in a recorded type: `lendV` marks a PLACE's value along a path, which never enters `rd` or a parameter; attack it at a place under a constructor's parameter), `renormV` (re-runs sealed programs inside `mapState` through `nfSealed` → `eval`: the erased clause may need threading into the substitution's field: the risk mc1 named), then `resolveLoans`, `valType`, `fieldTele`, then the Env/Decide leaves (state-only; mostly `Slice.Keep`).
+- Then (next life, not before (a) to (d)): the generated `IH`/`Zero`/`Step*` with `clean_go` + `closeAnchor` (`OnAnchorC.of_eqs`) + `closeGrow`; `All`; the projection to `MachineClean`; then `hlinks_R1`, `hlinks_I`, `consistency_of_master` assume nothing from this lane.
+
+**Budget** (measured this life): the merge ~70k (one 20-minute whole build, then repairs at 5 sites); each restatement found and built ~15k to 25k; the doors' proofs ~25k (the mutual induction compiled first time, ~120 lines); the 21-field attack with the sweep ~40k. Whole default build: ~3 minutes when only the Clean files change, ~20 minutes when `Machine.lean` changes. A fresh agent: read this section, docs/31 D326 to D335, `CleanDefs.lean`, `MachineClean.lean`, `Machine/Clean/` by outline; be changing Lean by 100k.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
