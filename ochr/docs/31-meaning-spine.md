@@ -4770,3 +4770,28 @@ def F2 : Nat := E2(W(Z))   -- REJECTED: "q.0: q is not known to be of an inducti
 **Attacked** (`ProofMatchArmG`, at `PMPre`'s programs): the match exits with `⋆` and a type, the environment, temporaries, goal and records put back, the counter aligned (`OrL`, `EqL`, `ExL`, `NestL`, `NoUseL`, `Q`); the type returned is the arm's (`σ0`, the equation, `⊤` at one constructor).
 
 **Not done:** the TAIL form (`ProofMatchTailG`, `checkTail` of a match on a proof: the same route at `TailAt`'s induction hypothesis and `TailOutE`); the untyped case (D339's change); the subsingleton's one arm (D155 makes it the arm as written, D323).
+
+### D341. THE TABLE's status column (D320, as updated through D340), at lead59's stop; and the answer on D157's demand (fifty-ninth lead, 2026-11-30; `spine-lead59`; RULING-HANDOFF-59)
+
+**The annotated match run without checking: its inner match is entered with the type NOT WANTED** (`.ascribe`'s unchecked branch runs `eval fuel' false u (some A')` with no `demand`; `evalAt` clears `wantTy` at every entry; guarded on the deep log, block `PMW`: `F3` runs `E3`'s `let q : U1 = match h { W(n) => MkU1(refl), }` in place, the inner match leaves `⋆` with no type, the ascription returns `⋆` at `U1`, `q.0` works, accepted). So D339's change is WITHDRAWN when D157 lands, and R4 stays as it is.
+
+| Former | Status (copy into the theory) |
+|---|---|
+| erased wrapper | STATED (`ErasedProofAt`, D322) |
+| proof variable | `stepPlace_proofVar`: assumes 6 facts, one of them (`ProofBindG`) FALSE at untyped runs until D339's change (withdrawn with D157, which makes every binding of an accepted program typed) |
+| proof field | not stated |
+| constructor of a proposition | stated; `proof_mem_tyR` PROVED |
+| call of a lemma | stated from 4 facts, each unproved; attack not done |
+| `J`, `cong` | stated; attacked (D325) |
+| `symm`, `trans` | rule lemmas PROVED at the equation's value (D325) |
+| `rewrite` | stated (`RewriteStepG`); `eq_sides_of_true` PROVED; substitution lemma owed |
+| match on a proof, one constructor, all fields proofs | tail: from 13 facts, `ProofMatchTailG` named |
+| match on a proof, several constructors or a data field | TYPED, OUT OF TAIL: DERIVED (`proofMatchStepG_of`, D340) from 7 facts (`ProofMatchRunG` mixed stated, `ArmFieldTyG` mixed stated, `ArmPrefixInvG` checker stated guarded, `ArmPushPreG` mixed read true, `ArmConvG` N3 open at code, `ErasedResTrueG` model read true, `ValsCongrA`); the pushed state's relation and goodness PROVED from the witness; TAIL form not derived; untyped case restated away (D339); after D157 only the GIVEN-type case remains |
+| split on data at the end of a proof | derived from 13 named facts |
+| match on data in a proof, not at the end | known case stated, block not stated |
+| `split f in u` | stated |
+| `let`, `;`, ascription | inner steps derived; wrapper not; ascription stated |
+| global proof constant | stated |
+| hole | excluded |
+
+**For the theory, lead59's items:** 127 (restated on the ruling: the checker's rewritten arm lies outside the general statement's domain), 128 (a typeless `⋆` should read at `prop True`; moot with D157), 129 (two matches on one proof need no agreeing witnesses), 130 (in a run without checking a proof has no type and none is consumed), 131 (one evaluator: the checked and unchecked runs differ at a proof match).
