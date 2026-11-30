@@ -335,7 +335,7 @@ theorem eval_clean (hcl : MachineClean) {m : Nat} {typed : Bool} {u : Term} {hin
     StClean st₁ ∧ ValClean st₁.absTy.size v₀ ∧ OptTyClean st₁.absTy.size T₀ ∧
       ∀ P ws, st₁.callTyLater = some (P, ws) → TyClean st₁.absTy.size P ∧ ∀ w ∈ ws, TyClean st₁.absTy.size w :=
   let ⟨h₁, h₂, h₃, h₄⟩ := (hcl.eval m typed u hint st₀ hu hh).run hs hr
-  ⟨h₁.2.2.2, h₂, h₃, h₄⟩
+  ⟨h₁.clean, h₂, h₃, h₄⟩
 
 /-! ## The step -/
 

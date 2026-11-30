@@ -167,7 +167,11 @@ theorem StClean.frame {st : MState} (h : StClean st) {fr : Frame} (hfr : fr ∈ 
   h.1 (Frame.erase fr) (by simp only [Env.erase, Array.toList_map, List.mem_map]; exact ⟨fr, hfr, rfl⟩)
 
 /-- `s` grew from the anchor `A` (the tables, and the number of typed unknowns), and both are clean. -/
-def OnAnchorC (A s : MState) : Prop := TablesGrow A s ∧ A.absTy.size ≤ s.absTy.size ∧ StClean A ∧ StClean s
+structure OnAnchorC (A s : MState) : Prop where
+  grows : TablesGrow A s
+  le : A.absTy.size ≤ s.absTy.size
+  anchorClean : StClean A
+  clean : StClean s
 
 /-- **`x` keeps cleanliness, anchored at `A`**: every successful run from a clean state grown from `A` ends in one, and its
 result and end state meet `post`. -/

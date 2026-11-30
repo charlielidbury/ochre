@@ -106,7 +106,7 @@ theorem worldBase_of_reach (hcl : MachineClean) {β : Type} {R : Nat → M β} {
   | base => exact Or.inl rfl
   | next h ha hr hj hc hg htab hx =>
     exact Or.inr ⟨_, _, hg, htab,
-      (world_clean hcl hR (harm _ _ ha) hk (WorldsReach.clean hcl hR harm hk hS h) hr hj hc).2.2.2.typesClean, hx⟩
+      (world_clean hcl hR (harm _ _ ha) hk (WorldsReach.clean hcl hR harm hk hS h) hr hj hc).clean.typesClean, hx⟩
 
 /-- The refinement of world `c` of a split on the number `σ` (`checkTailAt`'s `.matchNat` at `.abs σ`): `σ := Z`, or
 `σ := S(σ')` with `σ'` fresh. -/
@@ -137,7 +137,7 @@ theorem refineNat_clean (hcl : MachineClean) (m σ : Nat) {n : Nat} (hσ : σ < 
     ∀ (c : Nat) (A : MState), n ≤ A.absTy.size → CleanIn A (refineNat m σ c)
   | 0, A, hA => hcl.refine m σ .zero A (by omega) (tyClean_zero _) rfl
   | _ + 1, A, hA => cleanIn_bind (hcl.freshAbsR m .tNat A (tyClean_nat _)) fun σ' s₁ hs h =>
-      hcl.refine m σ (.succ (.abs σ')) s₁ (by have := hs.2.1; omega) (tyClean_succAbs h) rfl
+      hcl.refine m σ (.succ (.abs σ')) s₁ (by have := hs.le; omega) (tyClean_succAbs h) rfl
 
 /-- The scrutinee's access keeps cleanliness (from `MachineClean`). -/
 theorem natAccess_clean (hcl : MachineClean) {m : Nat} {p : Place} {s s' : MState} {b : Nat} (hs : StClean s)
@@ -389,7 +389,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
     exact ⟨a.symm, d.symm⟩
   have hO := (ih m hmn ΔW ρW).2 (if c = 0 then z else u) stJ kc sA πW b₁ st₁
     (hm.of_modeEq (hKW.mode.trans hmJ)) (htnJ.trans htnW) (by rw [← ColumnC.size_of_erase hkJ.env]; exact hneW)
-    (htdJ.trans htdW) (hgrow hk) (hktab hkt) ((hclean st hkc).mono (Nat.le_trans heW.abs hJc.2.1)) hJc.2.2.2 (by split; exact hrM.1; exact hrM.2)
+    (htdJ.trans htdW) (hgrow hk) (hktab hkt) ((hclean st hkc).mono (Nat.le_trans heW.abs hJc.le)) hJc.clean (by split; exact hrM.1; exact hrM.2)
     (hpW.of_kern hkJ)
     (hrt.move (by rw [← hkJ.recStack]; exact hKW.stack) (by rw [← hkJ.absTy]; exact heW.abs)
       fun σ hσ => (heW.agree σ hσ).1) (hrW.of_kern hkJ) hSA (hVC K ΔW ρ ρW φ _ hagree hva)
@@ -442,9 +442,9 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
   obtain ⟨m, st₀, stA, bA, hmn, hk₀, hme₀, htn₀, htd₀, hacc, hDA, hcases⟩ :=
     hInv n p z u k st st' bh K.D hdir (TabInv.of_pre hp) hk hkt hD hrun
   have hacA := natAccess_clean hcl (hcl0.of_kern hk₀) hacc
-  have hclA : StClean stA := hacA.2.2.2
+  have hclA : StClean stA := hacA.clean
   have habA : (Term.matchNat p z u).absBelow stA.absTy.size := fun σ hσ =>
-    Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.2.1)
+    Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.le)
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hZ, hSu, hAb⟩ :=
     hTag K ρ φ π st₀ stA s p m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA hacc
@@ -480,8 +480,8 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
     have hσA := hclA.absContent hσ
     have hbase := worldBase_of_reach hcl (fun c A hA => refineNat_clean hcl m σ hσA c A hA) harmC (hkc.mono heA.abs) hclA hreach
     have hAB := WorldsReach.clean hcl (fun c A hA => refineNat_clean hcl m σ hσA c A hA) harmC (hkc.mono heA.abs) hclA hreach
-    have hclB := hAB.2.2.2
-    have hclW := ((refineNat_clean hcl m σ hσA c stB hAB.2.1).run hclB href).1.2.2.2
+    have hclB := hAB.clean
+    have hclW := ((refineNat_clean hcl m σ hσA c stB hAB.le).run hclB href).1.clean
     obtain ⟨ρW, ΔW, heW, hKW, htnW, htdW, hgW, hpW, hrW⟩ :=
       hW { K with Δ := ΔA } ρA φ πA stA stB stW s sA p σ c m bw tg (ih.lower (by omega) ΔA) hneA hpA hrA hSA htag hσ hcn hbase hDW href
     exact matchArm_leaf hJI hJ hVC hc hcl ih (by omega) hfl (harmfl c) hTok htag hcn hm hne hk hkt hkc hclW hrM hSA hv hab hnh
@@ -496,7 +496,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
       exact ⟨a.symm, d.symm⟩
     have hO := (ih m (by omega) ΔG ρG).2 (.matchNat p z u) stG k sA πA b₁ st₁
       (hm.of_modeEq (hKA.trans hKG).mode) ((htnG.trans htnA).trans htn) (by rw [(hKA.trans hKG).size]; exact hne)
-      ((htdG.trans htdA).trans htd) hk hkt (hkc.mono habG) ((hcl.generalizeNeutral m p v stA (hclA.content hcv)).run hclA hgen).1.2.2.2 hrM hpG
+      ((htdG.trans htdA).trans htd) hk hkt (hkc.mono habG) ((hcl.generalizeNeutral m p v stA (hclA.content hcv)).run hclA hgen).1.clean hrM hpG
       (hrt.move (hKA.trans hKG).stack habG fun σ hσ => ((heA.trans heG).agree σ hσ).1)
       hrG hSA (hVC K ΔG ρ ρG φ _ hagree hv) (absBelow_mono hab habG) hnh hD₁ hre
     obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁⟩, hK₁⟩ :=
@@ -624,7 +624,7 @@ theorem matchArm_leafE (hJI : JoinContInv) (hPJ : ProofJoinG K.D) (hPA : ProofAr
     exact ⟨a.symm, d.symm⟩
   have hO := (ih m hmn ΔW ρW).2 (if c = 0 then z else u) stJ kc sA πW b₁ st₁
     (hm.of_modeEq (hKW.mode.trans hmJ)) (htnJ.trans htnW) (by rw [← ColumnC.size_of_erase hkJ.env]; exact hneW)
-    (htdJ.trans htdW) hk hkt (hkc.mono (Nat.le_trans heW.abs hJc.2.1)) hJc.2.2.2 (by split; exact hrM.1; exact hrM.2) (hpW.of_kern hkJ)
+    (htdJ.trans htdW) hk hkt (hkc.mono (Nat.le_trans heW.abs hJc.le)) hJc.clean (by split; exact hrM.1; exact hrM.2) (hpW.of_kern hkJ)
     (hrt.move (by rw [← hkJ.recStack]; exact hKW.stack) (by rw [← hkJ.absTy]; exact heW.abs)
       fun σ hσ => (heW.agree σ hσ).1) (hrW.of_kern hkJ) hSA (hVC K ΔW ρ ρW φ _ hagree hva)
     (absBelow_mono haba (by rw [← hkJ.absTy]; exact heW.abs)) hnha hD₁ harm
@@ -664,9 +664,9 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
   obtain ⟨m, st₀, stA, bA, hmn, hk₀, hme₀, htn₀, htd₀, hacc, hDA, hcases⟩ :=
     hInv n p z u k st st' bh K.D hdir (TabInv.of_pre hp) hk hkt hD hrun
   have hacA := natAccess_clean hcl (hcl0.of_kern hk₀) hacc
-  have hclA : StClean stA := hacA.2.2.2
+  have hclA : StClean stA := hacA.clean
   have habA : (Term.matchNat p z u).absBelow stA.absTy.size := fun σ hσ =>
-    Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.2.1)
+    Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.le)
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hZ, hSu, hAb⟩ :=
     hTag K ρ φ π st₀ stA s p m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA hacc
@@ -694,8 +694,8 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
     have hσA := hclA.absContent hσ
     have hbase := worldBase_of_reach hcl (fun c A hA => refineNat_clean hcl m σ hσA c A hA) harmC (hkc.mono heA.abs) hclA hreach
     have hAB := WorldsReach.clean hcl (fun c A hA => refineNat_clean hcl m σ hσA c A hA) harmC (hkc.mono heA.abs) hclA hreach
-    have hclB := hAB.2.2.2
-    have hclW := ((refineNat_clean hcl m σ hσA c stB hAB.2.1).run hclB href).1.2.2.2
+    have hclB := hAB.clean
+    have hclW := ((refineNat_clean hcl m σ hσA c stB hAB.le).run hclB href).1.clean
     obtain ⟨ρW, ΔW, heW, hKW, htnW, htdW, hgW, hpW, hrW⟩ :=
       hW { K with Δ := ΔA } ρA φ πA stA stB stW s sA p σ c m bw tg (ih.lower (by omega) ΔA) hneA hpA hrA hSA htag hσ hcn hbase hDW href
     exact matchArm_leafE hJI hPJ hPA hVC hcl ih (by omega) hfl2 hr hTok htag hcn hsc hm hne hk hkt hkc hclW hrM hSA hv hab hnh
@@ -709,7 +709,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
       exact ⟨a.symm, d.symm⟩
     have hO := (ih m (by omega) ΔG ρG).2 (.matchNat p z u) stG k sA πA b₁ st₁
       (hm.of_modeEq (hKA.trans hKG).mode) ((htnG.trans htnA).trans htn) (by rw [(hKA.trans hKG).size]; exact hne)
-      ((htdG.trans htdA).trans htd) hk hkt (hkc.mono habG) ((hcl.generalizeNeutral m p v stA (hclA.content hcv)).run hclA hgen).1.2.2.2 hrM hpG
+      ((htdG.trans htdA).trans htd) hk hkt (hkc.mono habG) ((hcl.generalizeNeutral m p v stA (hclA.content hcv)).run hclA hgen).1.clean hrM hpG
       (hrt.move (hKA.trans hKG).stack habG fun σ hσ => ((heA.trans heG).agree σ hσ).1)
       hrG hSA (hVC K ΔG ρ ρG φ _ hagree hv) (absBelow_mono hab habG) hnh hD₁ hre
     obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hp₁, hg₁⟩, hK₁⟩ := hO.2

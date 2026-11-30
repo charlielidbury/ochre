@@ -51,7 +51,7 @@ theorem evalType_body {n : Nat} (hev : EvalField n) (hE : EvalErasedFree) {t : T
   obtain ⟨v, T?⟩ := r
   obtain ⟨⟨hv, _⟩, hfree⟩ := hr
   have hfin : CleanAt s₁ (pure v : M Value) (fun T s' => TyClean s'.absTy.size T) :=
-    cleanAt_pure v h₁.2.2.2 ⟨hv, fun l => hasLoan_of_loanAtom hfree l⟩
+    cleanAt_pure v h₁.clean ⟨hv, fun l => hasLoan_of_loanAtom hfree l⟩
   rcases T? with _ | ⟨_ | _⟩
   all_goals first | exact hfin | exact cleanAt_err _
 
@@ -62,8 +62,8 @@ theorem evalType_step {n : Nat} (hev : EvalField n) (hE : EvalErasedFree) (t : T
     (ht : TermClean A.absTy.size t) : CleanIn A (Ochr.evalType (n + 1) t) (fun T s' => TyClean s'.absTy.size T) := by
   refine CleanIn.of_at fun s hs => ?_
   rw [evalType_succ']
-  exact cleanAt_inStatement hs.2.2.2 cmono_ty (evalType_body hev hE
-    (OnAnchorC.of_eqs hs.2.2.2 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).2.2.2 (Nat.succ_pos _) (ht.mono hs.2.1))
+  exact cleanAt_inStatement hs.clean cmono_ty (evalType_body hev hE
+    (OnAnchorC.of_eqs hs.clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).clean (Nat.succ_pos _) (ht.mono hs.le))
 
 /-- **Field (i), exactly `MachineClean.evalType`'s statement**: from `eval`'s field at every fuel and `EvalErasedFree`
 (D156). At fuel `0` the evaluation is out of fuel. -/
@@ -73,7 +73,7 @@ theorem evalType_field (hev : ∀ n, EvalField n) (hE : EvalErasedFree) :
   | 0, t, A, _ => by
       have e : Ochr.evalType 0 t = inStatement (exhausted "out of fuel") := rfl
       rw [e]
-      exact CleanIn.of_at fun s hs => cleanAt_inStatement hs.2.2.2 cmono_ty (cleanAt_exhausted _)
+      exact CleanIn.of_at fun s hs => cleanAt_inStatement hs.clean cmono_ty (cleanAt_exhausted _)
   | n + 1, t, A, ht => evalType_step (hev n) hE t A ht
 
 /-- **`MachineClean.evalType` is not independent**: it follows from the fields `eval` and `evalErased`. -/

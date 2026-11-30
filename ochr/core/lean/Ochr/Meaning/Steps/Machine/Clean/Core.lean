@@ -87,10 +87,10 @@ theorem OnAnchorC.of_eqs {s s' : MState} (hs : StClean s) (e₁ : s'.env = s.env
 
 /-- A postcondition clean at the end's counter is monotone. -/
 theorem cmono_ty {f : α → Value} : CMono (fun (a : α) (s : MState) => TyClean s.absTy.size (f a)) :=
-  fun _ _ _ h hQ => hQ.mono h.2.1
+  fun _ _ _ h hQ => hQ.mono h.le
 
 theorem cmono_val {f : α → Value} : CMono (fun (a : α) (s : MState) => ValClean s.absTy.size (f a)) :=
-  fun _ _ _ h hQ => hQ.mono h.2.1
+  fun _ _ _ h hQ => hQ.mono h.le
 
 theorem cmono_true : CMono (fun (_ : α) (_ : MState) => True) := fun _ _ _ _ _ => trivial
 
@@ -108,7 +108,7 @@ theorem cleanAt_withErased (hs : StClean s) (hQ : CMono Q)
   have h0 : OnAnchorC s { s with erasedDepth := s.erasedDepth + 1 } :=
     OnAnchorC.of_eqs hs rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
   have h2 : OnAnchorC s₁ { s₁ with erasedDepth := s₁.erasedDepth - 1 } :=
-    OnAnchorC.of_eqs hs₁.2.2.2 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    OnAnchorC.of_eqs hs₁.clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
   exact ⟨(h0.trans hs₁).trans h2, hQ _ _ _ h2 hq⟩
 
 /-! ## The restores: a private copy's exit -/
@@ -172,10 +172,10 @@ theorem cleanAt_privately (hs : StClean s) (hQ : CMono Q)
   rw [e]
   refine cleanAt_get_bind (cleanAt_modify_bind (OnAnchorC.of_eqs hs rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl) ?_)
   refine cleanAt_bind (cleanAt_onFail hx) fun r s₁ h₁ hq => ?_
-  refine cleanAt_bind (P := fun _ _ => True) (cleanAt_restoreKeep h₁.2.2.2 hs
+  refine cleanAt_bind (P := fun _ _ => True) (cleanAt_restoreKeep h₁.clean hs
     ((⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩ :
-      TablesGrow s { s with privateDepth := s.privateDepth + 1 }).trans h₁.1) h₁.2.1) fun _ s₂ h₂ _ => ?_
-  exact cleanAt_pure _ h₂.2.2.2 (hQ _ _ _ h₂ hq)
+      TablesGrow s { s with privateDepth := s.privateDepth + 1 }).trans h₁.1) h₁.le) fun _ s₂ h₂ _ => ?_
+  exact cleanAt_pure _ h₂.clean (hQ _ _ _ h₂ hq)
 
 /-- **`inStatement`** (a statement position: a private copy, erased): the computation runs from the state with both
 flags raised. -/

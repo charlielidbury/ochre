@@ -165,7 +165,7 @@ theorem TyClean.mono {n n' : Nat} {v : Value} (h : TyClean n v) (hn : n ≤ n') 
 theorem OnAnchorC.refl {s : MState} (h : StClean s) : OnAnchorC s s := ⟨TablesGrow.refl s, Nat.le_refl _, h, h⟩
 
 theorem OnAnchorC.trans {A s s' : MState} (h₁ : OnAnchorC A s) (h₂ : OnAnchorC s s') : OnAnchorC A s' :=
-  ⟨h₁.1.trans h₂.1, Nat.le_trans h₁.2.1 h₂.2.1, h₁.2.2.1, h₂.2.2.2⟩
+  ⟨h₁.1.trans h₂.1, Nat.le_trans h₁.le h₂.le, h₁.anchorClean, h₂.clean⟩
 
 /-- Bind, re-anchoring the rest of the run at the state the first part ends in. -/
 theorem cleanIn_bind {A : MState} {α β : Type} {x : M α} {k : α → M β} {P : α → MState → Prop}
@@ -174,7 +174,7 @@ theorem cleanIn_bind {A : MState} {α β : Type} {x : M α} {k : α → M β} {P
   intro s b c s' hs h
   obtain ⟨a, s₁, b₁, h₁, h₂⟩ := Runs.bind_inv h
   obtain ⟨hs₁, hP⟩ := hx s b a s₁ hs h₁
-  obtain ⟨hs', hQ⟩ := hk a s₁ hs₁ hP s₁ b₁ c s' (OnAnchorC.refl hs₁.2.2.2) h₂
+  obtain ⟨hs', hQ⟩ := hk a s₁ hs₁ hP s₁ b₁ c s' (OnAnchorC.refl hs₁.clean) h₂
   exact ⟨hs₁.trans hs', hQ⟩
 
 theorem cleanIn_pure {A : MState} {α : Type} (a : α) {Q : α → MState → Prop} (hQ : ∀ s, OnAnchorC A s → Q a s) :
@@ -190,7 +190,7 @@ theorem cleanIn_err {A : MState} {α : Type} (m : String) {Q : α → MState →
 theorem cleanIn_get_bind {A : MState} {β : Type} {k : MState → M β} {Q : β → MState → Prop}
     (hk : ∀ s, OnAnchorC A s → CleanIn s (k s) Q) : CleanIn A (get >>= k) Q := by
   intro s b c s' hs h
-  obtain ⟨hs', hQ⟩ := hk s hs s b c s' (OnAnchorC.refl hs.2.2.2) h
+  obtain ⟨hs', hQ⟩ := hk s hs s b c s' (OnAnchorC.refl hs.clean) h
   exact ⟨hs.trans hs', hQ⟩
 
 /-- A weaker postcondition. -/
@@ -207,13 +207,13 @@ theorem cleanIn_ite {A : MState} {α : Type} {c : Prop} [Decidable c] {x y : M �
 /-- `KeepsClean` at a continuation's run: re-anchored at the run's start. -/
 theorem KeepsClean.run {k : Value → Value → M Unit} (hk : KeepsClean k) {v T : Value} {s s' : MState} {b : Nat}
     (hs : StClean s) (hv : ValClean s.absTy.size v) (hT : TyClean s.absTy.size T) (h : Runs (k v T) s b () s') :
-    StClean s' := ((hk v T s hv hT) s b () s' (OnAnchorC.refl hs) h).1.2.2.2
+    StClean s' := ((hk v T s hv hT) s b () s' (OnAnchorC.refl hs) h).1.clean
 
 /-- `KeepsCleanFrom` at a continuation's run from a state grown from the base: re-anchored at the run's start. -/
 theorem KeepsCleanFrom.run {B : MState} {k : Value → Value → M Unit} (hk : KeepsCleanFrom B k) {v T : Value}
     {s s' : MState} {b : Nat} (hB : B.absTy.size ≤ s.absTy.size) (hs : StClean s) (hv : ValClean s.absTy.size v)
     (hT : TyClean s.absTy.size T) (h : Runs (k v T) s b () s') : StClean s' :=
-  ((hk v T s hB hv hT) s b () s' (OnAnchorC.refl hs) h).1.2.2.2
+  ((hk v T s hB hv hT) s b () s' (OnAnchorC.refl hs) h).1.clean
 
 /-- A run of a computation keeping cleanliness from a clean state ends clean and grew. -/
 theorem CleanIn.run {α : Type} {x : M α} {P : α → MState → Prop} {s s' : MState} {b : Nat} {a : α}
@@ -317,10 +317,10 @@ theorem world_clean (hcl : MachineClean) {β : Type} {R : Nat → M β} {m : Nat
     (hR : ∀ c (A : MState), stS.absTy.size ≤ A.absTy.size → CleanIn A (R c)) (ha : TermClean stS.absTy.size a)
     (hk : KeepsCleanFrom stS k) (hB : OnAnchorC stS stB) (hr : Runs (R c) stB bw r stW) (hj : Runs (Ochr.joinCont m t k) stW bj kc stJ)
     (harm : Runs (Ochr.checkTail m a kc) stJ b₁ () cur) : OnAnchorC stS cur := by
-  have hW := ((hR c stB hB.2.1).run hB.2.2.2 hr).1
-  obtain ⟨hJ, hkc⟩ := (hcl.joinCont m t k stW).run hW.2.2.2 hj
+  have hW := ((hR c stB hB.le).run hB.clean hr).1
+  obtain ⟨hJ, hkc⟩ := (hcl.joinCont m t k stW).run hW.clean hj
   have hSJ := (hB.trans hW).trans hJ
-  have hC := ((hcl.checkTail m a kc stJ (ha.mono hSJ.2.1) ((hkc stS hk).mono hSJ.2.1)).run hJ.2.2.2 harm).1
+  have hC := ((hcl.checkTail m a kc stJ (ha.mono hSJ.le) ((hkc stS hk).mono hSJ.le)).run hJ.clean harm).1
   exact hSJ.trans hC
 
 /-- **Every world's base is clean** (from `MachineClean`, at a clean snapshot, clean arms and refinements, and a
@@ -333,7 +333,7 @@ theorem WorldsReach.clean (hcl : MachineClean) {β : Type} {R : Nat → M β} {a
   | _, .base => OnAnchorC.refl hS
   | _, .next (c := c) h ha hr hj hc hg _ hx => by
     have hcur := world_clean hcl hR (harm c _ ha) hk (WorldsReach.clean hcl hR harm hk hS h) hr hj hc
-    have hE := ((hcl.exitWorld ⟨stS⟩ _ hS hg hcur.2.1).run hcur.2.2.2 hx).1
+    have hE := ((hcl.exitWorld ⟨stS⟩ _ hS hg hcur.le).run hcur.clean hx).1
     exact hcur.trans hE
 
 end Ochr.Meaning.Steps.Form.Master

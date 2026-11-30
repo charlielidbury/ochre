@@ -134,11 +134,11 @@ theorem letTailContClean (hcl : MachineClean) : LetTailContClean := by
   intro n k B hk r R A hBA hr hR
   unfold letTailCont
   exact cleanIn_bind (hcl.getFlags A) fun fl s₁ h₁ _ =>
-    cleanIn_bind (hcl.pushTemp r (some R) "checkTail" s₁ (hr.mono h₁.2.1)) fun _ s₂ h₂ _ =>
+    cleanIn_bind (hcl.pushTemp r (some R) "checkTail" s₁ (hr.mono h₁.le)) fun _ s₂ h₂ _ =>
     cleanIn_bind (hcl.dropTopBind n s₂) fun _ s₃ h₃ _ =>
     cleanIn_bind (hcl.setFlags fl s₃) fun _ s₄ h₄ _ =>
     cleanIn_bind (hcl.popTemp s₄) fun r' s₅ h₅ hr' =>
-    have h15 := Nat.le_trans h₁.2.1 (Nat.le_trans h₂.2.1 (Nat.le_trans h₃.2.1 (Nat.le_trans h₄.2.1 h₅.2.1)))
+    have h15 := Nat.le_trans h₁.le (Nat.le_trans h₂.le (Nat.le_trans h₃.le (Nat.le_trans h₄.le h₅.le)))
     hk r' R s₅ (Nat.le_trans hBA h15) hr' (hR.mono h15)
 
 /-- **`checkFix`'s continuation keeps cleanliness** (`KeepsCleanFix`): PROVED from `MachineClean`: [Return]
@@ -148,17 +148,17 @@ theorem keepsCleanFix (hcl : MachineClean) : KeepsCleanFix := by
   intro n name v T A hv hT
   unfold fixCont
   refine cleanIn_bind (hcl.wholeReturned v A) fun _ s₁ h₁ _ => ?_
-  refine cleanIn_bind (hcl.bodyReturns n _ v T [] "" s₁ (hv.mono h₁.2.1) (hT.mono h₁.2.1)) fun _ s₂ h₂ _ => ?_
-  have h12 := Nat.le_trans h₁.2.1 h₂.2.1
+  refine cleanIn_bind (hcl.bodyReturns n _ v T [] "" s₁ (hv.mono h₁.le) (hT.mono h₁.le)) fun _ s₂ h₂ _ => ?_
+  have h12 := Nat.le_trans h₁.le h₂.le
   refine cleanIn_bind (cleanIn_discard (hcl.popBody n none v (some T) "checkFix" s₂ (hv.mono h12)
     (fun T' e => by cases e; exact hT.mono h12) (fun env e => by cases e))) fun _ s₃ h₃ _ => ?_
   refine cleanIn_get_bind fun s₄ h₄ => ?_
   refine cleanIn_bind (hcl.trace _ s₄) fun _ s₅ h₅ _ => ?_
-  have hT5 : TyClean s₅.absTy.size T := hT.mono (Nat.le_trans h12 (Nat.le_trans h₃.2.1 (Nat.le_trans h₄.2.1 h₅.2.1)))
+  have hT5 : TyClean s₅.absTy.size T := hT.mono (Nat.le_trans h12 (Nat.le_trans h₃.le (Nat.le_trans h₄.le h₅.le)))
   have hg5 : TyClean s₅.absTy.size (s₄.goal.getD .bot) := by
     cases hg : s₄.goal with
     | none => exact tyClean_bot _
-    | some G => exact (h₄.2.2.2.2.2.1 G hg).mono h₅.2.1
+    | some G => exact (h₄.clean.2.2.1 G hg).mono h₅.le
   refine cleanIn_bind (hcl.conv n T _ s₅ hT5 hg5) fun b s₆ _ _ => ?_
   exact cleanIn_ite (cleanIn_pure () fun _ _ => trivial) (cleanIn_err _)
 
@@ -171,21 +171,21 @@ theorem keepsCleanFixFrom (hcl : MachineClean) {B : MState} (hB : StClean B) {st
   intro v T A hBA hv hT
   unfold fixCont
   refine cleanIn_bind (hcl.wholeReturned v A) fun _ s₁ h₁ _ => ?_
-  refine cleanIn_bind (hcl.bodyReturns n _ v T [] "" s₁ (hv.mono h₁.2.1) (hT.mono h₁.2.1)) fun _ s₂ h₂ _ => ?_
-  have h12 := Nat.le_trans h₁.2.1 h₂.2.1
+  refine cleanIn_bind (hcl.bodyReturns n _ v T [] "" s₁ (hv.mono h₁.le) (hT.mono h₁.le)) fun _ s₂ h₂ _ => ?_
+  have h12 := Nat.le_trans h₁.le h₂.le
   have hpop : ∀ env, start = some env → StClean { s₂ with env := env } := fun env e => by
     rcases hs with rfl | rfl
     · cases e
-    · cases e; exact h₂.2.2.2.withEnv hB (Nat.le_trans hBA h12)
+    · cases e; exact h₂.clean.withEnv hB (Nat.le_trans hBA h12)
   refine cleanIn_bind (cleanIn_discard (hcl.popBody n start v (some T) "checkFix" s₂ (hv.mono h12)
     (fun T' e => by cases e; exact hT.mono h12) hpop)) fun _ s₃ h₃ _ => ?_
   refine cleanIn_get_bind fun s₄ h₄ => ?_
   refine cleanIn_bind (hcl.trace _ s₄) fun _ s₅ h₅ _ => ?_
-  have hT5 : TyClean s₅.absTy.size T := hT.mono (Nat.le_trans h12 (Nat.le_trans h₃.2.1 (Nat.le_trans h₄.2.1 h₅.2.1)))
+  have hT5 : TyClean s₅.absTy.size T := hT.mono (Nat.le_trans h12 (Nat.le_trans h₃.le (Nat.le_trans h₄.le h₅.le)))
   have hg5 : TyClean s₅.absTy.size (s₄.goal.getD .bot) := by
     cases hg : s₄.goal with
     | none => exact tyClean_bot _
-    | some G => exact (h₄.2.2.2.2.2.1 G hg).mono h₅.2.1
+    | some G => exact (h₄.clean.2.2.1 G hg).mono h₅.le
   refine cleanIn_bind (hcl.conv n T _ s₅ hT5 hg5) fun b s₆ _ _ => ?_
   exact cleanIn_ite (cleanIn_pure () fun _ _ => trivial) (cleanIn_err _)
 
