@@ -119,15 +119,18 @@ def natArm (z u : Term) : Nat → Option Term := fun c => if c < 2 then some (if
 
 theorem tyClean_zero (n : Nat) : TyClean n .zero :=
   ⟨⟨fun σ h => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h,
-    by simp [Value.refMisplaced, Value.anyAtom]⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
+    ⟨by simp [Value.refMisplaced, Value.anyAtom],
+      by simp [Value.loanMisplaced, Value.sensAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
 
 theorem tyClean_nat (n : Nat) : TyClean n .tNat :=
   ⟨⟨fun σ h => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h,
-    by simp [Value.refMisplaced, Value.anyAtom]⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
+    ⟨by simp [Value.refMisplaced, Value.anyAtom],
+      by simp [Value.loanMisplaced, Value.sensAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
 
 theorem tyClean_succAbs {n σ : Nat} (h : σ < n) : TyClean n (.succ (.abs σ)) :=
   ⟨⟨fun σ' h' => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h'; omega,
-    by simp [Value.refMisplaced, Value.anyAtom]⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
+    ⟨by simp [Value.refMisplaced, Value.anyAtom],
+      by simp [Value.loanMisplaced, Value.sensAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
 
 /-- A world's refinement keeps cleanliness (from `MachineClean`). -/
 theorem refineNat_clean (hcl : MachineClean) (m σ : Nat) : ∀ (c : Nat) (A : MState), CleanIn A (refineNat m σ c)

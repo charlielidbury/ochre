@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.TabInvAttack
+import Ochr.Meaning.Steps.CleanDefs
 
 /-!
 # Every value a real run holds is clean (lead54, 2026-11-29; docs/31 D310, the cheap test of candidate (K′))
@@ -30,8 +31,9 @@ open Ochr.Meaning.Steps.TabInvAtk (recorded block)
 def absOk (n : Nat) (v : Value) : Bool := !(v.anyAtom fun | .abs i => decide (n ≤ i) | _ => false)
 /-- A value holds no loan (a sealed program's holes and captures included). -/
 def loanFree (v : Value) : Bool := !(v.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false)
-/-- A clean value: only unknowns below `n`, no misplaced `&`. -/
-def valC (n : Nat) (v : Value) : Bool := absOk n v && !v.refMisplaced
+/-- A clean value: only unknowns below `n`, no misplaced `&`, no loan or mark at a `&`-sensitive position (the third
+clause, mc1, docs/31 D329). -/
+def valC (n : Nat) (v : Value) : Bool := absOk n v && !v.refMisplaced && !v.loanMisplaced
 /-- A clean type: a clean value holding no loan. -/
 def tyC (n : Nat) (T : Value) : Bool := valC n T && loanFree T
 

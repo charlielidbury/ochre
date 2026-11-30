@@ -70,7 +70,7 @@ theorem letPushG_unclean_false : ¬ LetPushG_unclean := by
 
 /-- The restated `LetPushG` is not refuted there: `&&Unit` is not a clean type, so the instance misses its hypothesis. -/
 theorem T0_not_clean (n : Nat) : ¬ OptTyClean n (some T0) := fun h => by
-  have := (h T0 rfl).1.2
+  have := (h T0 rfl).1.2.1
   rw [T0_misplaced] at this
   cases this
 

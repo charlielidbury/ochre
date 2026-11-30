@@ -35,11 +35,6 @@ namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
-/-- An atom a TYPE may not hold and a value may: a loan, or a mark of a lent place (`lent_ℓ v`). -/
-def loanAtom : Value → Bool
-  | .loan _ | .gloan _ _ => true
-  | _ => false
-
 /-- **What main's D156 makes true of an evaluation in an erased position** (mc1, docs/31 D327, D328; FALSE until D156 is
 merged: `Machine/Clean/Attack.lean`): every successful run of `eval` from a state whose erased flag is raised returns a
 value holding no loan and no mark, a sealed program's text and a closure's captures included. Every type is evaluated
@@ -77,9 +72,14 @@ structure MachineClean : Prop where
   /-- The join's continuation: built cleanly, and keeping cleanliness where the given one does. -/
   joinCont : ∀ (m : Nat) (t : Term) (k : Value → Value → M Unit) (A : MState),
     CleanIn A (Ochr.joinCont m t k) (fun kc _ => ∀ B, KeepsCleanFrom B k → KeepsCleanFrom B kc)
-  /-- Leaf 1: a substitution, at a replacement that is not a borrow type, clean as a type when it lands in types. -/
-  substEnv : ∀ (n : Nat) (x r : Value) (types : Bool) (A : MState), ValClean A.absTy.size r → r.isRefV = false →
-    (types = true → TyClean A.absTy.size r) → CleanIn A (Ochr.substEnv n x r types)
+  /-- Leaf 1: a substitution. Into types (`types = true`): at a replacement that is a clean type and not a borrow type.
+  Into Ω's values only: of a LOAN (what [End] and the fills substitute), at any clean replacement: a loan never sits at a
+  `&`-sensitive position (`ValClean`'s third clause), so the replacement lands where a type is not read (docs/31 D329;
+  as first stated it asked `r.isRefV = false` always, which [End]'s caller, substituting a borrow's content, cannot
+  supply: `Machine/Clean/Attack.lean`, section (ii), the regression). -/
+  substEnv : ∀ (n : Nat) (x r : Value) (types : Bool) (A : MState), ValClean A.absTy.size r →
+    (types = true → TyClean A.absTy.size r ∧ r.isRefV = false) → (types = false → ∃ l, x = .loan l) →
+    CleanIn A (Ochr.substEnv n x r types)
   /-- A refinement `σ := r` (through `substEnv … true`), at a clean refinement that is not a borrow type. -/
   refine : ∀ (n σ : Nat) (r : Value) (A : MState), TyClean A.absTy.size r → r.isRefV = false →
     CleanIn A (Ochr.refine n σ r)
@@ -214,10 +214,10 @@ def badAtom : Value → Bool
   | _ => false
 
 /-- A value with no unknown, no loan and no misplaced `&` is a clean type at every counter (for concrete states: both
-hypotheses by `decide`). -/
-theorem tyClean_of_closed {n : Nat} {T : Value} (h : T.anyAtom badAtom = false) (hm : T.refMisplaced = false) :
-    TyClean n T := by
-  refine ⟨⟨fun σ hσ => ?_, hm⟩, fun l => ?_⟩
+hypotheses by `decide`; the third, no loan at a sensitive position, by `decide` by default). -/
+theorem tyClean_of_closed {n : Nat} {T : Value} (h : T.anyAtom badAtom = false) (hm : T.refMisplaced = false)
+    (hl : T.loanMisplaced = false := by decide) : TyClean n T := by
+  refine ⟨⟨fun σ hσ => ?_, hm, hl⟩, fun l => ?_⟩
   · have := Value.anyAtom_mono (Q := badAtom) (fun a ha => by
       cases a <;> simp_all [BEq.beq, Value.beq, badAtom]) T hσ
     rw [h] at this; cases this

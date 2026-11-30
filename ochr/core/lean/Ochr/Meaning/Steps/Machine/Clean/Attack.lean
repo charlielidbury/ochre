@@ -151,39 +151,25 @@ def stE : MState := { env := #[{ binds := #[bindOf "a" (.sort 0) (.tEq .tNat (.l
 /-- `a ↦ Eq(Nat, loan_1, 0)` alone: clean. -/
 def stD : MState := { env := #[{ binds := #[bindOf "a" (.sort 0) (.tEq .tNat (.loan 1) .zero)] }], nextLoan := 2 }
 
-#guard (fails stE).isEmpty && (fails stD).isEmpty
-#guard isOk (Ochr.endBorrow 1000 1) stE 100000 && (fails (outSt (Ochr.endBorrow 1000 1) stE 100000)).contains "omega.vals"
-#guard isOk (Ochr.accessInside 1000 (.var 1)) stE 100000 &&
-  (fails (outSt (Ochr.accessInside 1000 (.var 1)) stE 100000)).contains "omega.vals"
--- `MachineClean.dropValue`, at a clean value and no type, from a clean state: ends unclean
+/-- Ω's values at a state have no misplaced `&` (the OLD second clause of "clean"). -/
+def refsOk (st : MState) : Bool :=
+  (st.env.toList.flatMap (·.binds.toList)).all (fun b => !b.val.refMisplaced) &&
+    (st.env.toList.flatMap (·.temps.toList)).all (fun v => !v.refMisplaced)
+
+-- the regression against the OLD form: both states were clean (names, `&` in place) and are not clean now (the third
+-- clause: a loan under `Eq`); ending the borrow breaks the old form
+#guard refsOk stE && refsOk stD && (fails stE) == ["omega.vals"] && (fails stD) == ["omega.vals"]
+#guard (Value.tEq .tNat (.loan 1) .zero).loanMisplaced && !(Value.tEq .tNat (.abs 1) .zero).loanMisplaced
+#guard isOk (Ochr.endBorrow 1000 1) stE 100000 && !refsOk (outSt (Ochr.endBorrow 1000 1) stE 100000)
+#guard isOk (Ochr.accessInside 1000 (.var 1)) stE 100000 && !refsOk (outSt (Ochr.accessInside 1000 (.var 1)) stE 100000)
+-- `MachineClean.dropValue` as first stated, at a clean value and no type, from a state clean in the old form: ends with
+-- a misplaced `&`
 #guard isOk (Ochr.dropValue 1000 (.borrow 1 (.tRef .tNat)) none) stD 100000 &&
-  (fails (outSt (Ochr.dropValue 1000 (.borrow 1 (.tRef .tNat)) none) stD 100000)).contains "omega.vals"
+  !refsOk (outSt (Ochr.dropValue 1000 (.borrow 1 (.tRef .tNat)) none) stD 100000)
 
-/-- The restatement's new clause of "clean" (docs/31 D329): no loan or mark at a `&`-sensitive position (under `&`, as
-a parameter of an inductive type or of a constructor value, as the type or a side of `Eq`). -/
-def loanMisplaced (v : Value) : Bool :=
-  let la := fun (w : Value) => w.anyAtom Ochr.Meaning.Steps.Form.Master.loanAtom
-  v.anyAtom fun
-    | .tRef A => la A
-    | .tInd _ ps => ps.any la
-    | .ind _ _ _ ps _ => ps.any la
-    | .tEq A a b => la A || la a || la b
-    | _ => false
-
-/-- Every value of Ω at a state meets the new clause. -/
-def loansPlaced (st : MState) : Bool :=
-  (st.env.toList.flatMap (·.binds.toList)).all (fun b => !loanMisplaced b.val) &&
-    (st.env.toList.flatMap (·.temps.toList)).all (fun v => !loanMisplaced v)
-
--- the clause holds at every recorded state of the blocks the cheap test reads (and fails at the attack's state)
-#guard !loansPlaced stE
-#guard ["MatchRd", "CaseSplits", "ArmEta", "DepFields", "ClosingOff", "FieldHints", "Splitting", "ConvModel", "Borrows",
-  "Drops", "Moves", "MovedBorrows", "ReturnedBorrows", "Reborrows", "StaticEnds", "HoleSites", "ObsMoved",
-  "BlockCaptures", "CloseOffModel", "InFlight", "StuckBlocks", "LentIndex", "ScaffoldLoans", "MarkedFields",
-  "MarkedNested", "EarlyEnd", "FnBorrows", "BorrowTypes", "CloneCaptured", "SplitJoinLent", "Snapshots", "Rewriting",
-  "Equality", "RenormPi", "GenType", "JoinDeref", "SplitJoin", "SplitJoinInd", "Recursion", "UnderCheck", "LocalRec",
-  "GlobalRecords", "ArmRecords", "CallUnknown", "ErasedLets", "Subsingletons", "Destructuring"].all
-  fun nm => (recorded (block nm)).all loansPlaced
-#guard (recorded MC1Hole).all loansPlaced && (recorded MC1Doors).all loansPlaced
+-- the third clause at every recorded state of the probes (`CleanAttack` checks it, through `valC`, at the 47 blocks' and
+-- its own probes' states)
+#guard (recordedF MC1Hole).all (fun (_, _, st) => (fails st).isEmpty) &&
+  (recordedF MC1Doors).all (fun (_, _, st) => (fails st).isEmpty)
 
 end Ochr.Meaning.Steps.CleanAtk.MC1

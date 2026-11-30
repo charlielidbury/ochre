@@ -31,15 +31,42 @@ namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
-/-- **A clean value**: it names only unknowns below `n` (WF6's content) and has no misplaced `&` (WF8's). It may hold
-loans (a lender's place does). -/
-def ValClean (n : Nat) (v : Value) : Prop := (∀ σ, v.hasAbs σ = true → σ < n) ∧ v.refMisplaced = false
+/-- An atom a TYPE may not hold and a value may: a loan, or a mark of a lent place (`lent_ℓ v`). -/
+def loanAtom : Value → Bool
+  | .loan _ | .gloan _ _ => true
+  | _ => false
+
+/-- **The `&`-sensitive positions of a value** (ONE definition, read by both `refMisplaced` and `loanMisplaced`): under
+`&`, as a parameter of an inductive type or of a constructor value, as the type or a side of `Eq`, anywhere inside the
+value (a sealed program's text and a closure's captures included); `P` is asked of the value at each. These are the
+positions where a TYPE is read. -/
+def _root_.Ochr.Value.sensAny (P : Value → Bool) (v : Value) : Bool := v.anyAtom fun
+  | .tRef A => P A
+  | .tInd _ ps => ps.any P
+  | .ind _ _ _ ps _ => ps.any P
+  | .tEq A a b => P A || P a || P b
+  | _ => false
+
+/-- The checker's `refMisplaced` (WF8) is `sensAny` of "a borrow type": a borrow type at a sensitive position. -/
+theorem refMisplaced_eq_sensAny (v : Value) : v.refMisplaced = v.sensAny Value.isRefV := rfl
+
+/-- **A loan or a mark at a `&`-sensitive position** (mc1, docs/31 D329, the ruling (R-a)): where a type is read, no loan
+sits. "Clean" was not inductive without it: [End] substitutes a borrow's content, whatever it is, where its loan was. -/
+def _root_.Ochr.Value.loanMisplaced (v : Value) : Bool := v.sensAny (·.anyAtom loanAtom)
+
+/-- No misplaced `&` and no loan or mark at a `&`-sensitive position: the part of `ValClean` that does not read the
+counter (D329: the second half added). -/
+def RefOk (v : Value) : Prop := v.refMisplaced = false ∧ v.loanMisplaced = false
+
+/-- **A clean value**: it names only unknowns below `n` (WF6's content), has no misplaced `&` (WF8's) and no loan or
+mark at a `&`-sensitive position (docs/31 D329). It may hold loans elsewhere (a lender's place does). -/
+def ValClean (n : Nat) (v : Value) : Prop := (∀ σ, v.hasAbs σ = true → σ < n) ∧ RefOk v
+
+instance (v : Value) : Decidable (RefOk v) := inferInstanceAs (Decidable (_ ∧ _))
 
 /-- **A clean type**: a clean value holding no loan anywhere, a sealed program's holes included (WF11's content). -/
 def TyClean (n : Nat) (T : Value) : Prop := ValClean n T ∧ ∀ l, T.hasLoan l = false
 
-/-- No misplaced `&` in a value: the part of `ValClean` that does not read the counter. -/
-def RefOk (v : Value) : Prop := v.refMisplaced = false
 
 /-- **A clean term**: its embedded values name only unknowns below `n` and have no misplaced `&` (`absBelow` and
 `valsOk RefOk`, two counter-monotone halves). As `EvalAt`/`TailAt` stood they asked `absBelow` and the strict run's
