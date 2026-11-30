@@ -62,6 +62,58 @@ theorem eq_sides_of_true {K : RunCtx} {ρ : Assignment} {A a b : Value}
     exact e.down
   · exact absurd h.symm (prop_ne_err True)
 
+/-! ## `symm` and `trans`: their rule lemmas at the equation's value (D325) -/
+
+/-- The meaning of an equation the checker holds: `prop (⟦a⟧ = ⟦b⟧)` where `EqOk` holds, the error type otherwise. -/
+theorem tyS_tEq_m (K : RunCtx) (ρ : Assignment) (A a b : Value) :
+    (Value.tyS K.dm K.M K.Γ ρ (.tEq A a b)).m =
+      (open Classical in
+      if EqOk K.dm.read (Value.mean K.dm K.M K.Γ ρ (fun _ => .err) (.plain TyM.err) A)
+          (Value.mean K.dm K.M K.Γ ρ (fun _ => .err)
+            (TyS.plain (Value.mean K.dm K.M K.Γ ρ (fun _ => .err) (.plain TyM.err) A).asTy) a)
+          (Value.mean K.dm K.M K.Γ ρ (fun _ => .err)
+            (TyS.plain (Value.mean K.dm K.M K.Γ ρ (fun _ => .err) (.plain TyM.err) A).asTy) b) then
+        TyM.prop (Value.mean K.dm K.M K.Γ ρ (fun _ => .err)
+            (TyS.plain (Value.mean K.dm K.M K.Γ ρ (fun _ => .err) (.plain TyM.err) A).asTy) a =
+          Value.mean K.dm K.M K.Γ ρ (fun _ => .err)
+            (TyS.plain (Value.mean K.dm K.M K.Γ ρ (fun _ => .err) (.plain TyM.err) A).asTy) b)
+      else TyM.err) := by
+  simp only [Value.tyS, Value.mean]
+  split <;> rfl
+
+/-- **`symm`'s rule lemma at the equation's value** (MODEL; PROVED): an equation meaning the TRUE proposition, its
+sides swapped, means it too (`EqOk` is symmetric in the sides). The step also needs `mkEqM`'s soundness at the checker's
+NORMALISED swapped equation (`mkEqM_sound_fo`, FO values). -/
+theorem symm_tEq_true {K : RunCtx} {ρ : Assignment} {A a b : Value}
+    (h : (Value.tyS K.dm K.M K.Γ ρ (.tEq A a b)).m = TyM.prop True) :
+    (Value.tyS K.dm K.M K.Γ ρ (.tEq A b a)).m = TyM.prop True := by
+  have hab := eq_sides_of_true h
+  rw [tyS_tEq_m] at h ⊢
+  split at h
+  · rename_i hok
+    rw [if_pos ⟨hok.1, hok.2.2, hok.2.1⟩]
+    exact congrArg TyM.prop (propext ⟨fun _ => trivial, fun _ => hab.symm⟩)
+  · exact absurd h.symm (prop_ne_err True)
+
+/-- **`trans`'s rule lemma at the equations' values** (MODEL; PROVED): two equations meaning the TRUE proposition at
+one type, meeting at `b`, give the third (`EqOk` from the outer sides). The step also needs N3 at the checker's
+`conv b b'` and `conv A A'` (the middle sides and the types it lets differ by conversion) and `mkEqM`'s soundness at the
+normalised result. -/
+theorem trans_tEq_true {K : RunCtx} {ρ : Assignment} {A a b c : Value}
+    (h₁ : (Value.tyS K.dm K.M K.Γ ρ (.tEq A a b)).m = TyM.prop True)
+    (h₂ : (Value.tyS K.dm K.M K.Γ ρ (.tEq A b c)).m = TyM.prop True) :
+    (Value.tyS K.dm K.M K.Γ ρ (.tEq A a c)).m = TyM.prop True := by
+  have hab := eq_sides_of_true h₁
+  have hbc := eq_sides_of_true h₂
+  rw [tyS_tEq_m] at h₁ h₂ ⊢
+  split at h₁
+  · split at h₂
+    · rename_i hok₁ hok₂
+      rw [if_pos ⟨hok₁.1, hok₁.2.1, hok₂.2.2⟩]
+      exact congrArg TyM.prop (propext ⟨fun _ => trivial, fun _ => hab.trans hbc⟩)
+    · exact absurd h₂.symm (prop_ne_err True)
+  · exact absurd h₁.symm (prop_ne_err True)
+
 /-- **The step for `rewrite`/`rewriteR`, out of tail position** (STATED; the wrapper at the primitive; not derived):
 from `rewriteGoal`'s inversion (the goal handed down, `h`'s run on a copy at less fuel and its type, the generalisation,
 `u` checked at `G'` at less fuel), `h`'s and `u`'s steps (the induction hypothesis: their types TRUE, (R3)), N3 at
