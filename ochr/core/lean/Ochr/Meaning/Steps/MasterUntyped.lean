@@ -549,7 +549,7 @@ theorem StClean.setLazyTop {st : MState} {lz : Option (Value × List Value × Na
       · obtain ⟨h1, h2, -⟩ := hc.2 b₀ hb₀
         refine ⟨h1, h2, fun P' ws' j' e => ?_⟩
         cases e
-        exact ⟨hP, hws⟩
+        exact ⟨hP, fun w hw => (hws w hw).val⟩
 
 -- `hintM_of_none`, `hintM_of_some`, `hintM_congrA`: moved to `Master.lean` (lead48: the goal clause rests on them).
 

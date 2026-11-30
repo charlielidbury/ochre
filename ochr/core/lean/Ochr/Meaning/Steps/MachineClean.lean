@@ -35,6 +35,22 @@ namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
+/-- An atom a TYPE may not hold and a value may: a loan, or a mark of a lent place (`lent_ℓ v`). -/
+def loanAtom : Value → Bool
+  | .loan _ | .gloan _ _ => true
+  | _ => false
+
+/-- **What main's D156 makes true of an evaluation in an erased position** (mc1, docs/31 D327, D328; FALSE until D156 is
+merged: `Machine/Clean/Attack.lean`): every successful run of `eval` from a state whose erased flag is raised returns a
+value holding no loan and no mark, a sealed program's text and a closure's captures included. Every type is evaluated
+so (`evalType` runs `eval` under `inStatement`). It is a property of the whole evaluation, not of one leaf: the
+whole-checker induction proves it as a second clause of every value-returning function's field, under the erased flag
+of the start (carried by the anchor), and D156's test supplies it at each door where Ω's content or a term's value
+enters a value (`accessInside`'s exit, which every read, borrow and capture passes; an embedded value). -/
+def EvalErasedFree : Prop :=
+  ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) (s : MState) (b : Nat) (r : Value × Option Value)
+    (s' : MState), 0 < s.erasedDepth → Runs (Ochr.eval n typed t hint) s b r s' → r.1.anyAtom loanAtom = false
+
 /-- **The checker keeps every value clean** (the ONE named fact; NOT proved; docs/31 D311). Each field: from a clean state
 grown from the anchor `A` (`CleanIn`), at arguments clean at `A`'s counter, every successful run ends clean, with the
 result meeting the postcondition shown. A computation argument is asked to keep cleanliness at clean arguments from
@@ -44,12 +60,18 @@ structure MachineClean : Prop where
   /-- The end-of-body check, at a term whose embedded values are clean, with a continuation keeping cleanliness. -/
   checkTail : ∀ (n : Nat) (t : Term) (k : Value → Value → M Unit) (A : MState),
     TermClean A.absTy.size t → KeepsCleanFrom A k → CleanIn A (Ochr.checkTail n t k)
-  /-- Evaluation: a clean value, a clean type, and the deferred call's record clean (read right after, by the `let`). -/
+  /-- Evaluation: a clean value, a clean type, and the deferred call's record clean (read right after, by the `let`).
+  FALSE until main's D156 (docs/31 D327): at a fill over a dead hole (a call's returned borrow in flight), a constructor
+  whose written parameter reads it returns the type `DP(⌈…loan…⌉)` (`Machine/Clean/Attack.lean`); after D156 the
+  parameter's read (erased) is rejected. -/
   eval : ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) (A : MState),
     TermClean A.absTy.size t → OptTyClean A.absTy.size hint →
     CleanIn A (Ochr.eval n typed t hint) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
       ∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, TyClean s'.absTy.size w)
-  /-- Leaf 3: a type's evaluation returns a clean TYPE (no loan, though a read alone may return one). -/
+  /-- Leaf 3: a type's evaluation returns a clean TYPE (no loan, though a read alone may return one). FALSE until main's
+  D156 (docs/31 D326, D327: a fill over a dead hole read, captured or borrowed into a type, guarded in
+  `Machine/Clean/Attack.lean`). Not independent: it follows from `eval` and `evalErased`
+  (`Machine/Clean/EvalType.lean`, `MachineClean.evalType_of`). -/
   evalType : ∀ (n : Nat) (t : Term) (A : MState), TermClean A.absTy.size t →
     CleanIn A (Ochr.evalType n t) (fun T s' => TyClean s'.absTy.size T)
   /-- The join's continuation: built cleanly, and keeping cleanliness where the given one does. -/
@@ -71,7 +93,9 @@ structure MachineClean : Prop where
   accessPath : ∀ (n : Nat) (p : Place) (A : MState), CleanIn A (Ochr.accessPath n p)
   accessNeutralHead : ∀ (n : Nat) (p : Place) (A : MState), CleanIn A (Ochr.accessNeutralHead n p)
   abstractMatchCheck : ∀ (p : Place) (ty : String) (A : MState), CleanIn A (Ochr.abstractMatchCheck p ty)
-  /-- A sealed scrutinee (or an inert loan) generalised: the new unknown is typed. -/
+  /-- A sealed scrutinee (or an inert loan) generalised: the new unknown is typed. FALSE until main's D156 (docs/31
+  D327): the record `neutrals` (asked a clean TYPE) takes the scrutinee's value, which at a fill over a dead hole holds
+  the hole (guarded); D156 tests the recorded value in every mode. -/
   generalizeNeutral : ∀ (n : Nat) (p : Place) (v : Value) (A : MState),
     CleanIn A (Ochr.generalizeNeutral n p v) (fun σ s' => σ < s'.absTy.size)
   /-- The scrutinee's declaration and parameters: the parameters clean types. -/
@@ -110,6 +134,10 @@ structure MachineClean : Prop where
   argHint : ∀ (n : Nat) (fv : Value) (fT : Option Value) (ws : Array Value) (A : MState), ValClean A.absTy.size fv →
     OptTyClean A.absTy.size fT → (∀ w ∈ ws.toList, ValClean A.absTy.size w) →
     CleanIn A (Ochr.argHint n fv fT ws) (fun r s' => OptTyClean s'.absTy.size r)
+  /-- An evaluation in an erased position returns a value holding no loan and no mark (`EvalErasedFree`; FALSE until
+  main's D156, docs/31 D327, D328). The run-level form of the second clause the induction gives every value-returning
+  function under the erased flag (the generated fields carry it in the anchor; this is its projection at `eval`). -/
+  evalErased : EvalErasedFree
 
 /-! ## Monotonicity and the monad's combinators -/
 

@@ -58,7 +58,7 @@ def GDefClean (n : Nat) (g : GDef) : Prop :=
 def StClean (st : MState) : Prop :=
   (∀ fr ∈ st.env.erase.toList, (∀ v ∈ fr.temps.toList, ValClean st.absTy.size v) ∧
     ∀ b ∈ fr.binds.toList, ValClean st.absTy.size b.val ∧ (∀ T, b.ty = some T → TyClean st.absTy.size T) ∧
-      ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean st.absTy.size P ∧ ∀ w ∈ ws, TyClean st.absTy.size w) ∧
+      ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean st.absTy.size P ∧ ∀ w ∈ ws, ValClean st.absTy.size w) ∧
   (∀ T ∈ st.absTy.toList, TyClean st.absTy.size T) ∧
   (∀ G, st.goal = some G → TyClean st.absTy.size G) ∧
   (∀ σ r, (σ, r) ∈ st.refs → σ < st.absTy.size ∧ TyClean st.absTy.size r) ∧
@@ -98,7 +98,7 @@ theorem EvalClean.of_kern {st st' : MState} {t : Term} {hint : Option Value} (hk
 def FrClean (n : Nat) (fr : Frame) : Prop :=
   (∀ v ∈ fr.temps.toList, ValClean n v) ∧
     ∀ b ∈ fr.binds.toList, ValClean n b.val ∧ (∀ T, b.ty = some T → TyClean n T) ∧
-      ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean n P ∧ ∀ w ∈ ws, TyClean n w
+      ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean n P ∧ ∀ w ∈ ws, ValClean n w
 
 /-- A clean state with its environment replaced by one whose every frame is an old one or a clean one is clean. -/
 theorem StClean.of_env {st : MState} {E : Env} (h : StClean st)

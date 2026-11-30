@@ -6,7 +6,7 @@ import Ochr.Meaning.Steps.Machine.Clean.Core
 `MachineClean.evalType` is FALSE as stated today (`Clean/Attack.lean`): a fill over a dead hole (its borrow is a call's
 result in flight) reaches a type through a read, a capture, a borrow sealed into a stuck call, an embedded value. The
 ruling on D326: the CHECKER rejects it where a value enters a type (main's D156). This file proves the field from what
-D156 makes true, `EvalErasedFree` (a named hypothesis; a theorem about the checker's run, and a field of the
+D156 makes true, `EvalErasedFree` (`MachineClean.lean`; a named hypothesis and the field `evalErased`; a theorem about the checker's run, and a field of the
 whole-checker induction, once D156 is merged), at the function's own step: `evalType` at fuel `n + 1` from `eval`'s
 field at `n` and `EvalErasedFree`.
 -/
@@ -14,21 +14,6 @@ field at `n` and `EvalErasedFree`.
 namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.Steps.Machine
-
-/-- An atom a TYPE may not hold and a value may: a loan, or a mark of a lent place (`lent_ℓ v`). -/
-def loanAtom : Value → Bool
-  | .loan _ | .gloan _ _ => true
-  | _ => false
-
-/-- **What main's D156 makes true of an evaluation in an erased position** (mc1, docs/31 D327; a HYPOTHESIS until D156
-is merged): every successful run of `eval` from a state whose erased flag is raised returns a value holding no loan and
-no mark, a sealed program's text and a closure's captures included. Every type is evaluated so (`evalType` runs `eval`
-under `inStatement`). It is a property of the whole evaluation, not of one leaf: the induction proves it as a second
-postcondition of every function returning a value, and D156's test supplies it at each door where Ω's content enters
-a value (`accessInside`'s exit, which every read, borrow and capture passes, and an embedded value), docs/31 D327. -/
-def EvalErasedFree : Prop :=
-  ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) (s : MState) (b : Nat) (r : Value × Option Value)
-    (s' : MState), 0 < s.erasedDepth → Runs (Ochr.eval n typed t hint) s b r s' → r.1.anyAtom loanAtom = false
 
 /-- A value with no loan atom has no loan of any label. -/
 theorem hasLoan_of_loanAtom {v : Value} (h : v.anyAtom loanAtom = false) (l : Nat) : v.hasLoan l = false := by
@@ -90,5 +75,11 @@ theorem evalType_field (hev : ∀ n, EvalField n) (hE : EvalErasedFree) :
       rw [e]
       exact CleanIn.of_at fun s hs => cleanAt_inStatement hs.2.2.2 cmono_ty (cleanAt_exhausted _)
   | n + 1, t, A, ht => evalType_step (hev n) hE t A ht
+
+/-- **`MachineClean.evalType` is not independent**: it follows from the fields `eval` and `evalErased`. -/
+theorem MachineClean.evalType_of (hcl : MachineClean) :
+    ∀ (n : Nat) (t : Term) (A : MState), TermClean A.absTy.size t →
+      CleanIn A (Ochr.evalType n t) (fun T s' => TyClean s'.absTy.size T) :=
+  evalType_field hcl.eval hcl.evalErased
 
 end Ochr.Meaning.Steps.Form.Master

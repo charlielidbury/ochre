@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.CleanAttack
+import Ochr.Meaning.Steps.MachineClean
 
 /-!
 # Attacks on `MachineClean`'s fields before each is proved (mc1, 2026-11-30)
@@ -117,5 +118,10 @@ exit keeps the records, so `evalType`'s END state is unclean, and `generalizeNeu
 #guard isOk (Ochr.generalizeNeutral 1000 (.var 0) doorSt.env.back!.binds.back!.val) doorSt 100000 &&
   (fails (outSt (Ochr.generalizeNeutral 1000 (.var 0) doorSt.env.back!.binds.back!.val) doorSt 100000)).contains
     "neutrals"
+
+-- `MachineClean.evalErased` (`EvalErasedFree`), FALSE until D156: an erased read of `a` returns the fill with its hole
+#guard isOk (Ochr.eval 1000 true (.place (.var 0))) { doorSt with erasedDepth := 1 } 100000 &&
+  ((outVal (Ochr.eval 1000 true (.place (.var 0))) { doorSt with erasedDepth := 1 } 100000).1.anyAtom
+    Ochr.Meaning.Steps.Form.Master.loanAtom)
 
 end Ochr.Meaning.Steps.CleanAtk.MC1
