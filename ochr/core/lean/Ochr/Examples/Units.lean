@@ -785,6 +785,75 @@ def topNames (st : MState) : List String :=
 
 end Ochr.Units
 
+/-! ## A dependent constructor's fields are locals of the arm only when it has a data field (D155)
+
+D154 bound every field of a dependent constructor in an arm of a match on a proof (D49 (3): a later
+field's type may read an earlier one), so at a dependent subsingleton all of whose fields are proofs
+(`DS3 := MkDS3(p : True, q : Eq(True, p, p))`, the proof lane's `PMRes`, docs/31 D323) the typed
+check ran a rewritten arm where a run and the consistency proof's model run the arm written. Since
+D155 such a constructor's fields stay places, as `And`'s do, and a later field's type is computed
+from the earlier fields of the proof `⋆`, each `⋆` (`depFieldType`), as the locals held them. A
+dependent constructor with a data field, and a proposition with several constructors, still bind
+them. Pinned on the states the check records on entry to the arms' terms: at `DS3` the frame binds
+no local and the term at `q`'s range is the place `d.q`; at `DOr` (two constructors) and `DD` (a
+data field) the arms bind their fields. A write to `DS3`'s field in its arm is rejected, as at `And`
+(D154). Against the checker before D155 (df315969f) `WrP` is accepted (its pin fails) and the
+`DS3` guard fails (the frame binds `p` and `q`); the `DOr`/`DD` guard holds on both. -/
+
+namespace Ochr.Units
+
+#guard_msgs (drop warning) in
+ochr DepArms {
+  inductive DS3 : Prop := MkDS3(p : True, q : Eq(True, p, p))
+  inductive DOr : Prop := L(p : True, q : Eq(True, p, p)) | R(k : False)
+  inductive DD : Prop := MkDD(n : Nat, h : Eq(Nat, n, n))
+  def UseDS3 (d : DS3) : Nat := match d { MkDS3(p, q) => (let k : Eq(True, p, p) = q; S(Z)) }
+  def UseDS3Run : Eq(Nat, UseDS3(MkDS3(I, refl)), 1) := refl
+  def UseDS4 (d : DS3) : True := match d { MkDS3(p, q) => q }
+  def OrArm (d : DOr) : True := match d { L(p, q) => p, R(k) => match k {} }
+  def DdArm (d : DD) : True := match d { MkDD(n, h) => (let e : Eq(Nat, n, n) = h; I) }
+  reject def WrP (d : DS3) : True := match d { MkDS3(p, q) => (p := I; p) }
+}
+
+#guard (run "DepArms" DepArms).rejectedWith [("WrP", "no such place d.p: its path does not exist in ⋆")]
+
+/-- The source ranges of a declaration's body, a match, and of its arms' terms, in `b`. -/
+def armLocsIn (b : Block) (n : String) : Option (Loc × List Loc) := do
+  let d ← b.decls.find? (·.name == n)
+  let l ← d.body.loc?
+  let .matchGen _ arms := d.body.unloc | none
+  pure (l, ← arms.mapM (·.2.2.loc?))
+
+/-- The check of `DepArms`, recording the state at each located term (a function, as `armReport`). -/
+def depArmReport (_ : Unit) : Report :=
+  runWith (some Prelude) "DepArms" DepArms { recordStates := true } (located := true)
+
+/-- On entry to the arm at `l` of `n`'s match at `lm`, the frame binds exactly the match's names and
+then `fs`. -/
+def armBinds (r : Report) (n : String) (lm l : Loc) (fs : List String) : Bool :=
+  let atM := statesAt r n lm
+  atM.length == 1 && (statesAt r n l) matches _ :: _ &&
+    (statesAt r n l).all fun st => topNames st == topNames atM.head! ++ fs
+
+-- `DS3`: the arm checked is the arm written: no local, the term at `q` is the place `d.q`
+#guard match armLocsIn DepArms "UseDS4" with
+  | some (lm, [la]) =>
+    let r := depArmReport ()
+    armBinds r "UseDS4" lm la [] && (statesAt r "UseDS4" la).all fun st =>
+      match termsAt st la with
+      | [.place (.field g (.var 0))] => g.ty == "DS3" && g.ctor == 0 && g.idx == 1
+      | _ => false
+  | _ => false
+
+-- two constructors (`DOr`), a data field (`DD`): the arms bind their fields
+#guard match armLocsIn DepArms "OrArm", armLocsIn DepArms "DdArm" with
+  | some (lo, [l1, l2]), some (ld, [l3]) =>
+    let r := depArmReport ()
+    armBinds r "OrArm" lo l1 ["p", "q"] && armBinds r "OrArm" lo l2 ["k"] && armBinds r "DdArm" ld l3 ["n", "h"]
+  | _, _ => false
+
+end Ochr.Units
+
 /-! ## A value that enters a type or a record holds no loan and no mark (D156)
 
 At the exit of a call that returns a borrow, the borrow is in flight (the checker holds it, not
