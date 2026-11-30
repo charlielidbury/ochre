@@ -392,10 +392,14 @@ theorem fillPrefix_eq (st : MState) (s : SState) (π : Nat → Nat) (q p : Place
   · have hI := lentPrefix_absorbInv K ρ φ st s π pos q.steps.2 p.steps.2 ψ c hg hs hp hl hfol hψp hk
     exact SState.access_absorb hI hψp
 
-/-- `accessInside` stops where the place's content holds no live loan. -/
-theorem accessInside_final (p : Place) : ∀ (fuel : Nat) {st st' : MState} {b : Nat} {u : Unit},
+/-- **`accessInside`'s exit** (a read's, a borrow's or a capture's access, `owned = false`): the place's content holds no
+live loan, and, in an erased position, NO LOAN AND NO MARK AT ALL (main's D156: the exit test reads the loop's own loan
+list `Value.loans`, so a loan left, dead since every live one was ended, is rejected). The second half is THE DOOR'S
+POSTCONDITION of D156 as landed: `Value.loans` does not walk the declared types a closure or Π-type records for its
+captures (`rd`). Assumes nothing. -/
+theorem accessInside_exit (p : Place) : ∀ (fuel : Nat) {st st' : MState} {b : Nat} {u : Unit},
     Runs (Ochr.accessInside fuel p false) st b u st' →
-      ∃ v, ckContent st'.env p = some v ∧ liveLoansIn st'.env v = []
+      ∃ v, ckContent st'.env p = some v ∧ liveLoansIn st'.env v = [] ∧ (0 < st'.erasedDepth → v.loans = [])
   | 0, st, st', b, u, h => by
     obtain ⟨L, left, log, h⟩ := h
     simp [Ochr.accessInside, runMachineL_exhausted] at h
@@ -408,21 +412,42 @@ theorem accessInside_final (p : Place) : ∀ (fuel : Nat) {st st' : MState} {b :
     obtain ⟨hx, hst₂⟩ := runs_get_inv hg
     subst x; subst st₂
     simp only [Bool.false_eq_true, ↓reduceIte] at h2
-    have hk : ∀ {b₃ : Nat}, Runs (match liveLoansIn st.env v with
+    -- the `unless`: a `fire`, or nothing; then the loop's match, the same in both
+    have hm : ∃ b₃, Runs (match liveIn st.env v.loans with
         | l :: _ => do Ochr.endTopLoan fuel l "accessInside" (some p); Ochr.accessInside fuel p
-        | [] => pure ()) st b₃ u st' → ∃ v, ckContent st'.env p = some v ∧ liveLoansIn st'.env v = [] := by
-      intro b₃ h3
+        | [] => do
+          let d ← get
+          if (!false && !v.loans.isEmpty && decide (d.erasedDepth > 0)) = true then do
+            let s ← ppPlace p
+            err (toString "INTERNAL [Access] " ++ toString s ++ toString ", read in an erased position, holds a loan or a mark whose borrow is not in Ω (D156: a value that enters a type or a record holds no loan and no mark; please report)")
+          else pure ()) st b₃ u st' := by
+      split at h2
+      · exact ⟨_, h2⟩
+      · obtain ⟨u₁, st₃, b₃, hf, h3⟩ := Runs.bind_inv h2
+        rw [runs_fire_inv hf] at h3
+        exact ⟨_, h3⟩
+    obtain ⟨b₃, h3⟩ := hm
+    split at h3
+    · obtain ⟨u₂, st₄, b₄, he, h4⟩ := Runs.bind_inv h3
+      exact accessInside_exit p fuel h4
+    · rename_i hnil
+      obtain ⟨x, st₅, b₅, hg5, h3⟩ := Runs.bind_inv h3
+      obtain ⟨hx5, hst₅⟩ := runs_get_inv hg5
+      subst x; subst st₅
       split at h3
-      · obtain ⟨u₂, st₄, b₄, he, h4⟩ := Runs.bind_inv h3
-        exact accessInside_final p fuel h4
-      · rename_i hnil
+      · obtain ⟨_, _, _, -, h5⟩ := Runs.bind_inv h3
+        exact (runs_err_false h5).elim
+      · rename_i hcond
         rw [(runs_pure_inv h3).2]
-        exact ⟨v, hcv, hnil⟩
-    split at h2
-    · exact hk h2
-    · obtain ⟨u₁, st₃, b₃, hf, h3⟩ := Runs.bind_inv h2
-      rw [runs_fire_inv hf] at h3
-      exact hk h3
+        refine ⟨v, hcv, by simpa [liveLoansIn] using hnil, fun hd => ?_⟩
+        simpa [hd] using hcond
+
+/-- `accessInside` stops where the place's content holds no live loan. -/
+theorem accessInside_final (p : Place) (fuel : Nat) {st st' : MState} {b : Nat} {u : Unit}
+    (h : Runs (Ochr.accessInside fuel p false) st b u st') :
+    ∃ v, ckContent st'.env p = some v ∧ liveLoansIn st'.env v = [] :=
+  let ⟨v, h1, h2, _⟩ := accessInside_exit p fuel h
+  ⟨v, h1, h2⟩
 
 /-- **After the checker's access of a place (path and inside), its content holds no live hole**:
 `accessInside` stops only where the content holds no live loan, and a fill's holes are live loans

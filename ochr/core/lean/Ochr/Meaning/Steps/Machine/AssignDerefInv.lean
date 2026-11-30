@@ -103,10 +103,12 @@ theorem runs_accessInside_deref (hn : DerefAt st i f j bd l w) {n : Nat} {o : Bo
     obtain ⟨v, s₁, b₁, hc, h₁⟩ := Runs.bind_inv h
     obtain ⟨e, rfl⟩ := runs_content_deref hn hc
     rw [e] at h₁
-    have h1 : liveOwnedLoansIn s₁.env w = [] := by
-      simp [liveOwnedLoansIn, Value.Num.ownedLoans_nil hn.num]
-    have h2 : liveLoansIn s₁.env w = [] := liveLoansIn_nil (Value.Num.loans_nil hn.num)
-    cases o <;> (peel h₁; simp only [h1, h2, Bool.false_eq_true, if_false, if_true, List.isEmpty_nil] at h₁; peel h₁; exact (runs_pure_inv h₁).2)
+    have hl : w.loans = [] := Value.Num.loans_nil hn.num
+    have ho : w.ownedLoans = [] := Value.Num.ownedLoans_nil hn.num
+    -- D156's exit test reads the loan list, empty here
+    cases o <;> (peel h₁; simp only [hl, ho, liveIn, List.foldl_nil, Bool.false_eq_true, if_false, if_true,
+      ite_true, ite_false, List.isEmpty_nil, Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_and,
+      Bool.and_false] at h₁; peel h₁; exact (runs_pure_inv h₁).2)
 
 theorem binds_popTempE (E : Env) (f i : Nat) :
     (Env.popTempE E)[f]?.bind (fun fr : Frame => fr.binds[i]?) = E[f]?.bind (fun fr : Frame => fr.binds[i]?) := by

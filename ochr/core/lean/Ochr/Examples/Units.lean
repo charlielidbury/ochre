@@ -1,4 +1,7 @@
 import Ochr.Examples.Nat
+import Ochr.Examples.Functions
+import Ochr.Examples.CaseSplits
+import Ochr.Examples.Universes
 
 /-! # Unit tests of individual rules, run directly on the machine functions
 
@@ -779,5 +782,234 @@ def topNames (st : MState) : List String :=
         (termsAt st l).contains (.place (.var 0))
     atM.length == 1 && bound la "h" && bound lb "k"
   | _ => false
+
+end Ochr.Units
+
+/-! ## A dependent constructor's fields are locals of the arm only when it has a data field (D155)
+
+D154 bound every field of a dependent constructor in an arm of a match on a proof (D49 (3): a later
+field's type may read an earlier one), so at a dependent subsingleton all of whose fields are proofs
+(`DS3 := MkDS3(p : True, q : Eq(True, p, p))`, the proof lane's `PMRes`, docs/31 D323) the typed
+check ran a rewritten arm where a run and the consistency proof's model run the arm written. Since
+D155 such a constructor's fields stay places, as `And`'s do, and a later field's type is computed
+from the earlier fields of the proof `⋆`, each `⋆` (`depFieldType`), as the locals held them. A
+dependent constructor with a data field, and a proposition with several constructors, still bind
+them. Pinned on the states the check records on entry to the arms' terms: at `DS3` the frame binds
+no local and the term at `q`'s range is the place `d.q`; at `DOr` (two constructors) and `DD` (a
+data field) the arms bind their fields. A write to `DS3`'s field in its arm is rejected, as at `And`
+(D154). Against the checker before D155 (df315969f) `WrP` is accepted (its pin fails) and the
+`DS3` guard fails (the frame binds `p` and `q`); the `DOr`/`DD` guard holds on both. -/
+
+namespace Ochr.Units
+
+#guard_msgs (drop warning) in
+ochr DepArms {
+  inductive DS3 : Prop := MkDS3(p : True, q : Eq(True, p, p))
+  inductive DOr : Prop := L(p : True, q : Eq(True, p, p)) | R(k : False)
+  inductive DD : Prop := MkDD(n : Nat, h : Eq(Nat, n, n))
+  def UseDS3 (d : DS3) : Nat := match d { MkDS3(p, q) => (let k : Eq(True, p, p) = q; S(Z)) }
+  def UseDS3Run : Eq(Nat, UseDS3(MkDS3(I, refl)), 1) := refl
+  def UseDS4 (d : DS3) : True := match d { MkDS3(p, q) => q }
+  def OrArm (d : DOr) : True := match d { L(p, q) => p, R(k) => match k {} }
+  def DdArm (d : DD) : True := match d { MkDD(n, h) => (let e : Eq(Nat, n, n) = h; I) }
+  reject def WrP (d : DS3) : True := match d { MkDS3(p, q) => (p := I; p) }
+}
+
+#guard (run "DepArms" DepArms).rejectedWith [("WrP", "no such place d.p: its path does not exist in ⋆")]
+
+/-- The source ranges of a declaration's body, a match, and of its arms' terms, in `b`. -/
+def armLocsIn (b : Block) (n : String) : Option (Loc × List Loc) := do
+  let d ← b.decls.find? (·.name == n)
+  let l ← d.body.loc?
+  let .matchGen _ arms := d.body.unloc | none
+  pure (l, ← arms.mapM (·.2.2.loc?))
+
+/-- The check of `DepArms`, recording the state at each located term (a function, as `armReport`). -/
+def depArmReport (_ : Unit) : Report :=
+  runWith (some Prelude) "DepArms" DepArms { recordStates := true } (located := true)
+
+/-- On entry to the arm at `l` of `n`'s match at `lm`, the frame binds exactly the match's names and
+then `fs`. -/
+def armBinds (r : Report) (n : String) (lm l : Loc) (fs : List String) : Bool :=
+  let atM := statesAt r n lm
+  atM.length == 1 && (statesAt r n l) matches _ :: _ &&
+    (statesAt r n l).all fun st => topNames st == topNames atM.head! ++ fs
+
+-- `DS3`: the arm checked is the arm written: no local, the term at `q` is the place `d.q`
+#guard match armLocsIn DepArms "UseDS4" with
+  | some (lm, [la]) =>
+    let r := depArmReport ()
+    armBinds r "UseDS4" lm la [] && (statesAt r "UseDS4" la).all fun st =>
+      match termsAt st la with
+      | [.place (.field g (.var 0))] => g.ty == "DS3" && g.ctor == 0 && g.idx == 1
+      | _ => false
+  | _ => false
+
+-- two constructors (`DOr`), a data field (`DD`): the arms bind their fields
+#guard match armLocsIn DepArms "OrArm", armLocsIn DepArms "DdArm" with
+  | some (lo, [l1, l2]), some (ld, [l3]) =>
+    let r := depArmReport ()
+    armBinds r "OrArm" lo l1 ["p", "q"] && armBinds r "OrArm" lo l2 ["k"] && armBinds r "DdArm" ld l3 ["n", "h"]
+  | _, _ => false
+
+end Ochr.Units
+
+/-! ## A value that enters a type or a record holds no loan and no mark (D156)
+
+At the exit of a call that returns a borrow, the borrow is in flight (the checker holds it, not
+Ω) and the loan it left in its lender, inside the call's fill (a sealed program), is dead: no
+borrow in Ω ends it. No program evaluates a type in that window (a call's arguments are
+temporaries in Ω, D115), but nothing in the state kept a type evaluated there from reading the
+lender: the access ends only live loans, and `readPlace`'s D111 assertion looks only outside
+sealed programs. So the type `Eq(Nat, a, 0)` came back holding the dead `loan_2`, and the
+consistency proof's whole-checker fact (every function keeps its values well formed) was false
+at that state. Since D156 a value is tested where it ENTERS a type or a record, as an internal
+error: in an erased position (every type is evaluated in one) an accessed place's content, every
+live loan in it ended (`accessInside`'s exit: a read, a borrow, a capture), and an embedded value
+(`evalCore`'s `.val`); in every mode the neutral a match generalises and records
+(`generalizeNeutral`, `generalizeFound`). Pinned at the call's exit as the check records it (the
+proof lane's `MC1Hole`, `MC1Doors`), one door each: a type reading the lender; an inductive type
+at a value parameter; a constructor's written parameter (its returned type); a Π-type capturing
+`a`, in its domain and in its codomain; `&a` in a type (sealed into a stuck call's program); an
+embedded mark; a stuck match on `a`, generalised; `generalizeNeutral` and `generalizeFound` on
+the fill. Against the checker before D156 (f7ed21c6f) every door succeeds, returning a type or
+leaving a record that holds the dead loan or the mark, and the guard on every recorded state
+fails at the call's exit. In an erased read D156's test runs before D111's assertion and covers
+it (a dead loan outside a sealed program is a loan): at a lender holding a bare dead loan the
+erased read reports D156 and the runtime read D111. -/
+
+namespace Ochr.Units
+
+#guard_msgs (drop warning) in
+ochr TypeDoors {
+  def Pick (n : Nat) (x : &Nat) (y : &Nat) : &Nat := match n { Z => x, S _ => y }
+  def G (n : Nat) (x : &Nat) : Nat := match n { Z => 0, S _ => 1 }
+  inductive DP (n : Nat) := MkDP(z : Nat)
+  def E (n : Nat) (b : Nat) : Unit := (let a = 0; let q = Pick(n, &a, &b); ())
+}
+
+/-- The states the check of `TypeDoors` records at its located terms, each with whether it is a
+term's exit and the value in flight there (a function, as `armReport`). -/
+def doorStates (_ : Unit) : List (Bool × Option (Value × Option Value) × MState) :=
+  let r := runWith (some Prelude) "TypeDoors" TypeDoors { recordStates := true } (located := true)
+  r.rows.flatMap fun row => row.trace.toList.filterMap fun
+    | .state _ ex fl st => some (ex, fl, st)
+    | _ => none
+
+/-- The recorded exits with the borrow `borrow_l` in flight. -/
+def exitsWith (l : Nat) : List MState :=
+  (doorStates ()).filterMap fun
+    | (true, some (.borrow l' _, _), st) => if l' == l then some st else none
+    | _ => none
+
+/-- The exit of the call `Pick(n, &a, &b)` in `E`: the returned `borrow_2` in flight; `a`
+(variable 0) holds the call's fill `⌈…; *r := loan_2; c1⌉`, its hole dead. -/
+def doorSt (_ : Unit) : MState := (exitsWith 2).head!
+
+/-- The error a run of `x` from `st` ends with, if it fails. -/
+def errAt {α : Type} (x : M α) (st : MState) : Option String :=
+  match (runMachine x st 100000).1 with
+  | .fail (.error m _) => some m
+  | _ => none
+
+/-- The value a run of `x` from `st` returns and the state it ends in, if it succeeds. -/
+def okAt {α : Type} (x : M α) (st : MState) : Option (α × MState) :=
+  match (runMachine x st 100000).1 with
+  | .ok a st' => some (a, st')
+  | _ => none
+
+def d156 : String := "(D156: a value that enters a type or a record holds no loan and no mark; please report)"
+def d156Access (p : String) : String :=
+  s!"INTERNAL [Access] {p}, read in an erased position, holds a loan or a mark whose borrow is not in Ω {d156}"
+def d156Val : String := s!"INTERNAL [Val] an embedded value in an erased position holds a loan or a mark {d156}"
+def d156Split : String := s!"INTERNAL [Split] the neutral at a, generalised and recorded, holds a loan or a mark {d156}"
+def d156Found : String := s!"INTERNAL [Split] the neutral found in the goal, generalised and recorded, holds a loan or a mark {d156}"
+
+/-- `a`'s content at the call's exit: the fill. -/
+def fillA (_ : Unit) : Value := (doorSt ()).env.back!.binds.back!.val
+
+def eqA (t : Term) : Term := .eq .nat t .zero
+
+-- the state: one exit with `borrow_2` in flight; `a` holds the fill, its `loan_2` dead
+#guard (exitsWith 2).length == 1 && (fillA ()) matches .sealed _ && (fillA ()).loans == [2] &&
+  !liveLoan (doorSt ()).env 2
+-- through a read: a type reading the lender; an inductive type at a value parameter; a
+-- constructor's written parameter (evaluated in an erased position, `inStatement`), at a runtime
+-- position: its returned type was `DP(⌈…loan_2…⌉)`
+#guard errAt (evalType 1000 (eqA (.place (.var 0)))) (doorSt ()) == some (d156Access "a")
+#guard errAt (evalType 1000 (.tind "DP" [.place (.var 0)])) (doorSt ()) == some (d156Access "a")
+#guard errAt (eval 1000 true (.ctor "DP" 0 ⟨"MkDP"⟩ [.place (.var 0)] [.zero])) (doorSt ()) == some (d156Access "a")
+-- through a capture: a Π-type capturing `a` in its domain, in its codomain
+#guard errAt (evalType 1000 (.pi [⟨"y"⟩] [eqA (.place (.var 0))] .nat)) (doorSt ()) == some (d156Access "a")
+#guard errAt (evalType 1000 (.pi [⟨"y"⟩] [.nat] (eqA (.place (.var 1))))) (doorSt ()) == some (d156Access "a")
+-- through a borrow: `&a` in a type, the argument of a stuck call whose program [Close] seals
+#guard errAt (evalType 1000 (eqA (.call (.const "G") [.val (.abs 0), .borrow (.var 0)] false))) (doorSt ()) ==
+  some (d156Access "a")
+-- an embedded value holding a mark
+#guard errAt (evalType 1000 (eqA (.val (.gloan 7 .zero)))) (doorSt ()) == some d156Val
+-- a record: a stuck match on `a` in a type generalises the fill, and `neutrals` would keep it;
+-- `generalizeNeutral` and `generalizeFound` on the fill, in a runtime position too
+#guard errAt (evalType 1000 (eqA (.matchNat (.var 0) .zero (.succ .zero)))) (doorSt ()) == some d156Split
+#guard errAt (generalizeNeutral 1000 (.var 0) (fillA ())) (doorSt ()) == some d156Split
+#guard errAt (generalizeFound 1000 (fillA ()) .tNat) (doorSt ()) == some d156Found
+-- an erased read of `a`; a runtime read is not a door (its value enters Ω, not a type) and
+-- returns the fill; a type not reading the lender is evaluated
+#guard errAt (eval 1000 true (.place (.var 0))) { doorSt () with erasedDepth := 1 } == some (d156Access "a")
+#guard (okAt (eval 1000 true (.place (.var 0))) (doorSt ())).map (·.1.1) == some (fillA ())
+#guard (okAt (evalType 1000 (eqA .zero)) (doorSt ())).isSome
+-- at every recorded state and every variable bound there, the type `Eq(Nat, x_i, 0)` is
+-- rejected or holds no loan and no mark, and no record does after it
+#guard (doorStates ()).all fun (_, _, st) => (List.range 4).all fun i =>
+  match okAt (evalType 1000 (eqA (.place (.var i)))) st with
+  | some (T, st') => !T.hasLoanOrMark && !st'.neutrals.any (·.1.hasLoanOrMark)
+  | none => true
+-- D111 at a lender holding a bare dead loan (`a = loan_0` at an exit with `borrow_0` in flight):
+-- an erased read meets D156's test first, a runtime read D111's assertion
+/-- The recorded exits with `borrow_0` in flight where `a` (variable 0) holds `loan_0`. -/
+def bareSts (_ : Unit) : List MState := (exitsWith 0).filter fun st =>
+  st.env.back!.binds.back!.hint.name == "a" && st.env.back!.binds.back!.val == .loan 0
+#guard !(bareSts ()).isEmpty && (bareSts ()).all fun st =>
+  errAt (evalType 1000 (eqA (.place (.var 0)))) st == some (d156Access "a") &&
+  errAt (eval 1000 true (.place (.var 0))) st ==
+    some "INTERNAL [Read] a holds a loan whose borrow is not in Ω (D111: every loan outside a sealed program is live; please report)"
+
+/-! The access's test reads the content's loan list (`Value.loans`), which does not look at the
+declared types a closure or Π-type records for its captures: each is the result of an erased
+evaluation, made through the doors above. Guarded on the states the check records in blocks of
+closures and Π-types (`Functions`, `RenormPi`, `PiSorts`, and `TypeDoors`): no recorded capture
+type, in any value of the state (Ω's contents and stored types, its temporaries and theirs, the
+records, the goal, the unknowns' types) or in flight, holds a loan or a mark; and some value
+there records a capture (the guard is not vacuous). -/
+
+/-- Some closure or Π-type inside `v` records a capture's declared type holding a loan or a mark. -/
+def rdDirty (v : Value) : Bool := v.anyAtom fun
+  | .clo _ _ rd | .tPi _ _ rd => rd.any (·.2.hasLoanOrMark)
+  | _ => false
+
+/-- Some closure or Π-type inside `v` records a capture. -/
+def hasRd (v : Value) : Bool := v.anyAtom fun
+  | .clo _ _ (_ :: _) | .tPi _ _ (_ :: _) => true
+  | _ => false
+
+/-- Every value a state holds, and the value and type in flight. -/
+def heldValues (fl : Option (Value × Option Value)) (st : MState) : List Value :=
+  (st.env.toList.flatMap fun f =>
+    f.binds.toList.flatMap (fun b => b.val :: b.ty.toList) ++ f.temps.toList ++ f.tempTys.toList.filterMap id) ++
+  st.refs.map (·.2) ++ st.etaRefs.map (·.2) ++ st.neutrals.map (·.1) ++ st.goal.toList ++ st.absTy.toList ++
+  (fl.map fun (v, T) => v :: T.toList).getD []
+
+/-- Every value held at every state the check of `b` records. -/
+def recordedValues (n : String) (b : Block) : List Value :=
+  (runWith (some Prelude) n b { recordStates := true } (located := true)).rows.flatMap fun row =>
+    row.trace.toList.flatMap fun
+      | .state _ _ fl st => heldValues fl st
+      | _ => []
+
+/-- The values recorded in the blocks of the guard (a function, as `armReport`). -/
+def rdValues (_ : Unit) : List Value :=
+  recordedValues "Functions" Functions ++ recordedValues "RenormPi" RenormPi ++
+    recordedValues "PiSorts" PiSorts ++ recordedValues "TypeDoors" TypeDoors
+
+#guard (rdValues ()).all (!rdDirty ·) && (rdValues ()).any hasRd
 
 end Ochr.Units

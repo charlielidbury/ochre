@@ -163,7 +163,8 @@ open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt) in
 place whose value is a sealed program holding a live loan (a stuck borrow-returning call's hole, `*r := loan_l`)
 returns that loan, at recorded states of `Drops`, `HoleSites`, `StaticEnds` (the guard below); the type's evaluation
 around it leaves no loan (the probes `T1` to `T4`: a type naming such a place while its borrow is live, every state
-clean). -/
+clean). SINCE main's D156 the access itself holds it: an erased access whose content keeps a loan or a mark is rejected
+(the guard below is flipped). -/
 
 /-- The erased reads of variables `0..9` at `st` that succeed and return a value holding a loan. -/
 def erasedReadLoan (st : MState) : Bool :=
@@ -173,7 +174,9 @@ def erasedReadLoan (st : MState) : Bool :=
     Ochr.Meaning.Regress.GenNeutralContent.isOk x s 100000 &&
       !loanFree (Ochr.Meaning.Regress.GenNeutralContent.outVal x s 100000)
 
-#guard (recorded (block "Drops")).any erasedReadLoan
+-- FLIPPED by main's D156 (merged by mc2, 2026-11-30): an erased access's content holds no loan and no mark (the test at
+-- `accessInside`'s exit), so no erased read of `Drops`' recorded states returns a loan; before D156 some did
+#guard !(recorded (block "Drops")).any erasedReadLoan
 
 end Ochr.Meaning.Steps.CleanAtk
 

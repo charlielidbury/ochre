@@ -151,9 +151,12 @@ theorem runs_accessInside_bot {n : Nat} {o : Bool} {st' : MState} {b : Nat} {u :
     unfold accessInside at h
     obtain ⟨v, s₁, b₁, hc, h₁⟩ := Runs.bind_inv h
     obtain ⟨rfl, rfl⟩ := runs_content_at hpos hv hc
-    have h1 : ∀ E, liveOwnedLoansIn E .bot = [] := fun E => rfl
-    have h2 : ∀ E, liveLoansIn E .bot = [] := fun E => liveLoansIn_nil rfl
-    cases o <;> (peel h₁; simp only [h1, h2, Bool.false_eq_true, if_false, if_true, ↓reduceIte, List.isEmpty_nil] at h₁; peel h₁; exact (runs_pure_inv h₁).2)
+    have hl : Value.bot.loans = [] := rfl
+    have ho : Value.bot.ownedLoans = [] := rfl
+    -- D156's exit test reads the loan list, empty here
+    cases o <;> (peel h₁; simp only [hl, ho, liveIn, List.foldl_nil, Bool.false_eq_true, if_false, if_true, ↓reduceIte,
+      ite_true, ite_false, List.isEmpty_nil, Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_and,
+      Bool.and_false] at h₁; peel h₁; exact (runs_pure_inv h₁).2)
 
 theorem noRun_readPlace_bot {n : Nat} (hpos : ckVarPos st.env i = some (.bind f j))
     (hv : valAt st.env (.bind f j) = .bot) {b : Nat} {v : Value} {st' : MState} :

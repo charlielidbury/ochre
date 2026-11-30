@@ -37,7 +37,7 @@ theorem runs_endLoansOfTopBind_lent {k f : Nat} {st st' : MState} {bh : Nat} {b 
     rw [hb] at h
     peel h
     have hll : liveLoansIn st.env b.val = [m] := by
-      simp [liveLoansIn, hv, Value.loans, liveLoan, hfb]
+      simp [liveLoansIn, liveIn, hv, Value.loans, liveLoan, hfb]
     rw [hll] at h
     peel h
     rw [hfb] at h

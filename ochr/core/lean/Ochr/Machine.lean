@@ -1329,17 +1329,32 @@ def accessPath (fuel : Nat) (p : Place) : M Unit := do
   | none => pure ()
 termination_by structural fuel
 
-/-- [Access], content part: end every borrow whose loan occurs inside `content(p)`. -/
+/-- [Access], content part: end every borrow whose loan occurs inside `content(p)`.
+
+D156: in an erased position (every type is evaluated in one), when the loop ends and the access
+is not an assignment's, the content's loans (`Value.loans`: every `loan_ℓ` and mark `lent_ℓ`,
+inside sealed programs, closures' and Π-types' code and captured values, data and types) must be
+none: the loop ended every live one, so one left is dead (a fill whose borrow is in flight, a
+mark whose borrow is gone) and would enter what the evaluation returns. A read, a borrow and a
+capture all take the content after this access, so a successful erased access returns a content
+`v` with `v.loans = []`. It is the loop's own list, so the test walks nothing more (the walk
+`Value.hasLoanOrMark` here cost +0.41% on `Quicksort`; DECISIONS D156). Not walked: the declared
+types a closure or Π-type records for its captures, each made by an erased evaluation, through
+these doors. Not before an assignment (`owned`: a held borrow's loans stay, D67). -/
 def accessInside (fuel : Nat) (p : Place) (owned : Bool := false) : M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let v ← content p
   -- D67: before an assignment, only the part of the content the place owns (`owned`)
-  let ls := (if owned then liveOwnedLoansIn else liveLoansIn) (← get).env v
+  let all := if owned then v.ownedLoans else v.loans
+  let ls := liveIn (← get).env all
   unless ls.isEmpty do
     fire .Access fun _ => s!"loans {ls} inside {v}{if owned then " (the part the place owns: before an assignment, D67)" else ""}"
   match ls with
   | l :: _ => endTopLoan fuel' l "accessInside" (some p); accessInside fuel' p owned
-  | [] => pure ()
+  | [] =>
+    -- D156: every loan left is dead; in an erased position none may be left
+    if !owned && !all.isEmpty && (← get).erasedDepth > 0 then
+      err s!"INTERNAL [Access] {← ppPlace p}, read in an erased position, holds a loan or a mark whose borrow is not in Ω (D156: a value that enters a type or a record holds no loan and no mark; please report)"
 termination_by structural fuel
 
 /-- D64 [Open], D112: a write or borrow through an index field of a dependent constructor value
@@ -1728,7 +1743,14 @@ def depFieldType (fuel : Nat) (d : IndDecl) (ps : List Value) (g : FieldRef) (q 
     | some T => return T
     | none => err s!"{← ppPlace q}.{g.name}: no such field"
   let cv ← content q
-  let some fs ← ctorFields cv g
+  -- D155: a proof (`⋆`) of a dependent constructor all of whose fields are proofs: each field is
+  -- `⋆` (a field of a proof is a proof), so a later field's type is computed from `⋆`s, as the
+  -- locals a match bound before D155 held them
+  let allProof ← match d.ctors[g.ctor]? with
+    | some (_, fields) => if cv == .proof && d.sort == 0 then fields.allM fun (_, FT) => fieldTermIsProp d FT else pure false
+    | none => pure false
+  let fs? ← if allProof then pure (some ((d.ctors[g.ctor]!).2.map fun _ => Value.proof)) else ctorFields cv g
+  let some fs := fs?
     | err s!"{← ppPlace q}.{g.name}: its type depends on the earlier fields of {g.ty}, but {← ppPlace q} holds {cv}, not a value of its constructor (match on it first)"
   -- D64: a field's type from the earlier fields' contents
   let some (_, T) := (← fieldTypesOf fuel' d ps g.ctor fs (some (g.idx + 1)))[g.idx]?
@@ -2006,12 +2028,14 @@ def indValType? (fuel : Nat) (t : String) (c : Nat) (fs : List Value) : M (Optio
   pure ((sol.toList.mapM id).map fun ps => .tInd t ps)
 termination_by structural fuel
 
-/-- D49 (3), D138, D153, D154: in an arm of a match on a proof, a field of the arm's constructor is
-a local of the arm exactly where it is not read as a place (`fieldRead?`'s "no": a data field,
-D45; any field of a proposition with several constructors, D153), and every field of a dependent
-constructor is (D49 (3): a later field's type reads the earlier ones): a data field bound to a
-fresh abstract value (as [Def] binds a parameter), a proof field to `⋆` at its type. Any other
-field, a proof field of a proposition with one constructor (`And`'s `l`, `r`), stays the field
+/-- D49 (3), D138, D153, D154, D155: in an arm of a match on a proof, a field of the arm's
+constructor is a local of the arm exactly where it is not read as a place (`fieldRead?`'s "no": a
+data field, D45; any field of a proposition with several constructors, D153), and every field of a
+dependent constructor that has a data field is (D49 (3): a later proof field's type may read the
+data local): a data field bound to a fresh abstract value (as [Def] binds a parameter), a proof
+field to `⋆` at its type. Any other field, a proof field of a proposition with one constructor
+(`And`'s `l`, `r`; D155: also at a dependent constructor all of whose fields are proofs, `DS3 :=
+MkDS3(p : True, q : Eq(True, p, p))`, where a later field's type reads only proofs), stays the field
 place, read as `.i` reads it (`proofField`): the arm checked is the arm written, as a run and the
 consistency proof's model run it (D153 had bound it too, so the typed check ran a rewritten arm
 where the untyped run read `p.l`). So the checker writes no field place a read rejects. The arm
@@ -2026,10 +2050,12 @@ def bindDataFields (fuel : Nat) (p : Place) (d : IndDecl) (ps : List Value) (c :
   let dep := d.dependent c
   let fts ← if dep then fieldsGeneric fuel' d ps c
     else pure ((← fieldTypes fuel' d ps c).map fun (f, T) => (f, T, Value.bot))
+  -- D155: a dependent constructor binds its fields only when it has a data field
+  let depData ← if dep then fields.anyM fun (_, FT) => do pure !(← fieldTermIsProp d FT) else pure false
   let mut datas : Array (Nat × String × Value × Term) := #[]
   for (((fname, FT), (_, T, v)), i) in (fields.zip fts).zipIdx do
     -- D154: a field a place reads stays that place
-    unless dep || ((← fieldRead? d i) matches .error _) do continue
+    unless depData || ((← fieldRead? d i) matches .error _) do continue
     if ← fieldTermIsProp d FT then
       datas := datas.push (i, fname, T, .ascribe (.val .proof) (.val T))
     else
@@ -2736,6 +2762,9 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let v ← if ← isPropV fuel' g.ty then pure .proof else pure g.val
     pure (v, some g.ty)
   | .val v =>
+    -- D156: an embedded value in an erased position enters what the evaluation returns
+    if (← get).erasedDepth > 0 && v.hasLoanOrMark then
+      err s!"INTERNAL [Val] an embedded value in an erased position holds a loan or a mark (D156: a value that enters a type or a record holds no loan and no mark; please report)"
     -- an embedded value is typed by the position it was embedded at (the hint), as below
     let hint ← forceHint fuel' hint
     -- D124, an embedded value's type: the untyped run types it as the typed check does (below), by
@@ -3754,6 +3783,9 @@ opaque call, deriver-e346 §E4.3): generalise first, i.e. replace every occurren
 (Ω, stored types, goal) by a fresh `σ`, then split on it (v1.2, D22). -/
 def generalizeNeutral (fuel : Nat) (p : Place) (n : Value) : M Nat := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
+  -- D156: the record `neutrals` is a type's (WF11), in every mode
+  if n.hasLoanOrMark then
+    err s!"INTERNAL [Split] the neutral at {← ppPlace p}, generalised and recorded, holds a loan or a mark (D156: a value that enters a type or a record holds no loan and no mark; please report)"
   -- v1.8: σ has the matched place's type
   let T ← placeType fuel' p
   let σ ← freshAbsR fuel' T
@@ -4852,6 +4884,9 @@ termination_by structural fuel
 for a sealed scrutinee (D34, D37), and return `σ`. -/
 def generalizeFound (fuel : Nat) (n : Value) (T : Value) : M Nat := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
+  -- D156: the record `neutrals` is a type's (WF11), in every mode
+  if n.hasLoanOrMark then
+    err s!"INTERNAL [Split] the neutral found in the goal, generalised and recorded, holds a loan or a mark (D156: a value that enters a type or a record holds no loan and no mark; please report)"
   let σ ← freshAbsR fuel' T
   trace fun _ => s!"[Split] generalise {n} to σ{σ} : {T}"
   substEnv fuel' n (.abs σ) true

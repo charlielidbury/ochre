@@ -22,7 +22,7 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.DecideScope Ochr.Meaning.
 open Ochr.Meaning.Steps.Form
 
 theorem liveLoansIn_nil {env : Env} {v : Value} (h : v.loans = []) : liveLoansIn env v = [] := by
-  simp [liveLoansIn, h]
+  simp [liveLoansIn, liveIn, h]
 
 theorem Value.Num.outerLoans_nil {v : Value} (h : v.Num) : v.outerLoans = [] := by
   induction h with
@@ -213,10 +213,12 @@ theorem runs_accessInside_num {n i f j : Nat} {bd : Binding} {o : Bool} {st st' 
     unfold accessInside at h
     obtain ⟨v, s₁, b₁, hc, h₁⟩ := Runs.bind_inv h
     obtain ⟨rfl, rfl⟩ := runs_content_var hn hc
-    have h1 : liveOwnedLoansIn s₁.env bd.val = [] := by
-      simp [liveOwnedLoansIn, Value.Num.ownedLoans_nil hn.num]
-    have h2 : liveLoansIn s₁.env bd.val = [] := liveLoansIn_nil (Value.Num.loans_nil hn.num)
-    cases o <;> (peel h₁; simp only [h1, h2, Bool.false_eq_true, if_false, if_true, List.isEmpty_nil] at h₁; peel h₁; exact (runs_pure_inv h₁).2)
+    have hl : bd.val.loans = [] := Value.Num.loans_nil hn.num
+    have ho : bd.val.ownedLoans = [] := Value.Num.ownedLoans_nil hn.num
+    -- D156's exit test reads the loan list, empty here
+    cases o <;> (peel h₁; simp only [hl, ho, liveIn, List.foldl_nil, Bool.false_eq_true, if_false, if_true,
+      ite_true, ite_false, List.isEmpty_nil, Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_and,
+      Bool.and_false] at h₁; peel h₁; exact (runs_pure_inv h₁).2)
 
 theorem runs_copyRead_inv {m : Nat} {p : Place} {st st' : MState} {b : Nat} {c : Bool}
     (h : Runs (copyRead m p) st b c st') :

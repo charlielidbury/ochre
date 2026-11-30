@@ -517,6 +517,10 @@ end
 as a sealed program's text, a hole. Marks (`lent_ℓ`) are not holes. -/
 def Term.hasLoanAtom (t : Term) : Bool := t.anyAtom fun | .loan _ => true | _ => false
 
+/-- D156: a value holds a loan or a mark (`lent_ℓ`) anywhere, sealed programs, closures and
+captures included. No value that enters a type or a record does. -/
+def Value.hasLoanOrMark (v : Value) : Bool := v.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false
+
 /-- D97: a sealed program's text as its chain of `let`s (the bound terms, innermost first, so that
 variable `i` of the body is the `i`-th) and its tail, through sequences. -/
 def Term.letChain : Term → List Term × Term

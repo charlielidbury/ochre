@@ -148,7 +148,11 @@ binds BOTH fields as locals (`bindDataFields`: any field of a dependent construc
 runs hold different positions inside the arm (D302 (b)'s shape gap, back at dependent subsingletons). Not a fault of the
 checker: `q`'s type is the same whatever proof `p` is, both runs read every field in an erased position (`•` at
 `prop True`), and nothing false follows; but the step's induction hypothesis at the rewritten arm is not about the
-reference's run of the written one. -/
+reference's run of the written one.
+
+CLOSED by main's D155 (merged into the proof line by mc2, 2026-11-30): at a dependent constructor all of whose fields are
+proofs the arm binds nothing (`bindDataFields`' `depData`), so the typed check runs the arm as written; a field place
+`d.q` is typed by `depFieldType` from the earlier fields read as `⋆` (`Eq(True, ⋆, ⋆)`). The guards below are flipped. -/
 
 open Ochr.Test in
 #guard_msgs (drop warning) in
@@ -195,8 +199,12 @@ def boundRes (nm : String) : Option Term :=
 -- `DS3`'s constructor is dependent; the binding `d` holds `⋆`
 #guard (entryRes "UseDS4").any fun st => (st.inds.find? (·.name == "DS3")).any (·.dependent 0)
 #guard (entryRes "UseDS4").any fun st => st.env[1]!.binds[1]!.val == .proof
--- the written arm reads the field place `d.q`; the typed check's arm binds both fields as locals first
+-- the written arm reads the field place `d.q`
 #guard match armRes "UseDS4" with | .place (.field g (.var 0)) => g.ty == "DS3" && g.name == "q" | _ => false
-#guard match boundRes "UseDS4" with | some (.letIn _ _ (.letIn _ _ _)) => true | _ => false
+-- FLIPPED by main's D155 (a dependent constructor's fields are locals of the arm only when it has a data field): the
+-- typed check's arm IS the arm as written at `DS3` (all fields proofs), no field bound; before D155 it was
+-- `let p = ⋆; let q = ⋆; …`
+#guard boundRes "UseDS4" == some (armRes "UseDS4")
+#guard boundRes "UseDS3" == some (armRes "UseDS3")
 
 end Ochr.Meaning.Steps.ProofMatchAtk

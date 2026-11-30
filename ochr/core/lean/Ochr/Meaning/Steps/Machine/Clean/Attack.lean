@@ -31,14 +31,25 @@ def recordedF (b : Surface.Block) : List (Bool × Option (Value × Option Value)
     | .deep ex fl st => some (ex, fl, st)
     | _ => none
 
-/-! ## (i) `evalType`: FALSE as stated until main's D156 (docs/31 D326, D327); these guards are its regression
+/-! ## (i) `evalType`: FALSE as stated until main's D156 (docs/31 D326, D327); D156 is merged (mc2): REJECTED
 
 The field asks: from a clean state, at a clean term, `evalType` returns a clean TYPE (no loan). At the exit of the
 call `Pick(n, &a, &b)` in `E` (the state `eval`'s own postcondition produces: clean, the returned borrow `borrow_2 …` in
 flight, not in Ω), `a`'s content is the call's fill `⌈…; *r := loan_2; c1⌉`, whose hole `loan_2` is DEAD (its borrow is
-the value in flight, so `liveLoan` is false). The type `Eq(Nat, a, 0)` evaluated there reads `a` on a private copy: the
-access ends only LIVE loans (`accessPath`, `accessInside`), `readPlace`'s D111 assertion looks only outside sealed
-programs (`outerLoans`), so the fill is read as it is and the type returned holds `loan_2`. -/
+the value in flight, so `liveLoan` is false). Before D156 the type `Eq(Nat, a, 0)` evaluated there read `a` on a private
+copy (the access ended only LIVE loans, `readPlace`'s D111 assertion looked only outside sealed programs) and returned
+the dead hole. SINCE D156 (merged into the proof line by mc2, 2026-11-30): the erased access's exit finds the content's
+loan list non-empty and rejects the evaluation with D156's internal error. The guards below were the counterexample;
+each is flipped to "rejected by D156". -/
+
+/-- The message of a failed run (`""` when it succeeds, is stuck or runs out of fuel). -/
+def errOf {α : Type} (f : M α) (st : MState) : String :=
+  match (runMachine f st 100000).1 with
+  | .fail (.error m _) => m
+  | _ => ""
+
+/-- The run is rejected by one of main's D156 tests. -/
+def byD156 {α : Type} (f : M α) (st : MState) : Bool := ((errOf f st).splitOn "D156").length > 1
 
 /-- The type `Eq(Nat, x_i, 0)`. -/
 def tyA (i : Nat) : Term := .eq .nat (.place (.var i)) .zero
@@ -50,16 +61,16 @@ def evalTypeUnclean (st : MState) : Bool :=
     isOk (Ochr.evalType 1000 (tyA i)) st 100000 &&
       !tyC st.absTy.size (outVal (Ochr.evalType 1000 (tyA i)) st 100000)
 
--- the counterexample: exactly one recorded state, the exit of the call with the borrow in flight
-#guard ((recordedF MC1Hole).filter fun (_, _, st) => evalTypeUnclean st).length == 1
-#guard (recordedF MC1Hole).any fun (ex, fl, st) =>
-  evalTypeUnclean st && ex && (fl.any fun (v, _) => v matches .borrow 2 _)
--- the type returned holds the dead hole `loan_2`, and the state after it is still clean (only the result is unclean)
-#guard (recordedF MC1Hole).any fun (_, _, st) =>
-  evalTypeUnclean st && isOk (Ochr.evalType 1000 (tyA 0)) st 100000 &&
-    (outVal (Ochr.evalType 1000 (tyA 0)) st 100000).hasLoan 2 && !liveLoan st.env 2 &&
-    (fails (outSt (Ochr.evalType 1000 (tyA 0)) st 100000)).isEmpty
+/-- The call's exit with `borrow_2` in flight and `loan_2` dead, as the check records it. -/
+def exitOf (b : Surface.Block) : MState := ((recordedF b).find? fun (ex, fl, st) =>
+  ex && (fl.any fun (v, _) => v matches .borrow 2 _) && !liveLoan st.env 2).get!.2.2
 
+-- the counterexample is gone: at no recorded state does `evalType` return an unclean type
+#guard (recordedF MC1Hole).all fun (_, _, st) => !evalTypeUnclean st
+-- at the call's exit (clean; `a`, variable 0, holds the fill over the dead `loan_2`) the type is rejected by D156
+#guard (fails (exitOf MC1Hole)).isEmpty && !liveLoan (exitOf MC1Hole).env 2 &&
+  (exitOf MC1Hole).env.back!.binds.back!.val.hasLoan 2 &&
+  byD156 (Ochr.evalType 1000 (tyA 0)) (exitOf MC1Hole)
 
 end Ochr.Meaning.Steps.CleanAtk.MC1
 
@@ -78,23 +89,23 @@ open Ochr Ochr.Meaning Ochr.Test
 open Ochr.Meaning.Steps.CleanAtk (fails tyC loanFree)
 open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
 
-/-! ## (i), the doors (docs/31 D327): where a value enters a type without `readPlace`
+/-! ## (i), the doors (docs/31 D327): where a value enters a type without `readPlace`; each REJECTED by D156 (mc2)
 
 At the same state (`MC1Doors`' copy of the call's exit: `a` is variable 0 and holds the fill over the dead `loan_2`; `n` is
-moved), `evalType` returns a type holding the dead hole through three more doors, each bypassing `readPlace`'s read:
-a Π-type's CAPTURE (`capture` reads `content p` after its own access), a BORROW in a type sealed into a stuck call's
-program (`borrowPlace`'s content, embedded by [Close]), and an EMBEDDED value of the term (`.val`, here a mark). And
-`eval`'s own field fails too: a constructor whose written parameter reads `a` returns the TYPE `DP(⌈…loan_2…⌉)` (the
-parameter is evaluated by `inStatement (eval …)`, so this one goes through `readPlace`). -/
+moved), `evalType` returned, before main's D156, a type holding the dead hole through three more doors, each bypassing
+`readPlace`'s read: a Π-type's CAPTURE (`capture` reads `content p` after its own access), a BORROW in a type sealed
+into a stuck call's program (`borrowPlace`'s content, embedded by [Close]), and an EMBEDDED value of the term (`.val`,
+here a mark). And `eval`'s own field failed too: a constructor whose written parameter reads `a` returned the TYPE
+`DP(⌈…loan_2…⌉)`. Since D156 (merged by mc2) every one of them is rejected by D156's internal error: the first three and
+the constructor at `accessInside`'s erased exit, the embedded mark at `evalCore`'s `.val`. -/
 
-/-- The clean state of `MC1Doors` at which the type `Eq(Nat, a, 0)` returns the hole. -/
-def doorSt : MState := ((recordedF MC1Doors).find? fun (_, _, st) => evalTypeUnclean st).get!.2.2
+/-- The clean state of `MC1Doors` at the call's exit (`a` holds the fill over the dead `loan_2`). -/
+def doorSt : MState := exitOf MC1Doors
 
-/-- `evalType t` at `doorSt` succeeds and returns a value that is not a clean type. -/
-def tyBad (t : Term) : Bool :=
-  isOk (Ochr.evalType 1000 t) doorSt 100000 && !tyC doorSt.absTy.size (outVal (Ochr.evalType 1000 t) doorSt 100000)
+/-- `evalType t` at `doorSt` is rejected by D156 (before D156 it returned a value that is not a clean type). -/
+def tyBad (t : Term) : Bool := byD156 (Ochr.evalType 1000 t) doorSt
 
-#guard (fails doorSt).isEmpty && !liveLoan doorSt.env 2
+#guard (fails doorSt).isEmpty && !liveLoan doorSt.env 2 && doorSt.env.back!.binds.back!.val.hasLoan 2
 -- a Π-type capturing `a` (in its domain, in its codomain)
 #guard tyBad (.pi [⟨"y"⟩] [.eq .nat (.place (.var 0)) .zero] .nat)
 #guard tyBad (.pi [⟨"y"⟩] [.nat] (.eq .nat (.place (.var 1)) .zero))
@@ -104,25 +115,26 @@ def tyBad (t : Term) : Bool :=
 #guard tyBad (.eq .nat (.val (.gloan 7 .zero)) .zero)
 -- an inductive type at a value parameter read from `a` (through `readPlace`)
 #guard tyBad (.tind "DP" [.place (.var 0)])
--- `eval`'s field: the TYPE returned for a constructor with a written parameter reading `a` is not clean
-#guard isOk (Ochr.eval 1000 true (.ctor "DP" 0 ⟨"MkDP"⟩ [.place (.var 0)] [.zero])) doorSt 100000 &&
-  !((outVal (Ochr.eval 1000 true (.ctor "DP" 0 ⟨"MkDP"⟩ [.place (.var 0)] [.zero])) doorSt 100000).2.all
-    (tyC doorSt.absTy.size))
+-- `eval`'s field: a constructor with a written parameter reading `a` (evaluated erased) is rejected
+#guard byD156 (Ochr.eval 1000 true (.ctor "DP" 0 ⟨"MkDP"⟩ [.place (.var 0)] [.zero])) doorSt
+-- the controls: the runtime read returns the fill (not a door); a type not reading `a` evaluates, clean
+#guard isOk (Ochr.eval 1000 true (.place (.var 0))) doorSt 100000 &&
+  (outVal (Ochr.eval 1000 true (.place (.var 0))) doorSt 100000).1.hasLoan 2
+#guard isOk (Ochr.evalType 1000 (.eq .nat .zero .zero)) doorSt 100000 &&
+  tyC doorSt.absTy.size (outVal (Ochr.evalType 1000 (.eq .nat .zero .zero)) doorSt 100000)
 
-/-! A RECORD door (docs/31 D327): a stuck match on `a` (in a type, or anywhere) generalises the fill, and the
-generalisation record `neutrals` (asked to be a clean TYPE, as WF11 asks it loan-free) keeps the dead hole; the copy's
-exit keeps the records, so `evalType`'s END state is unclean, and `generalizeNeutral`'s field is FALSE at the fill. -/
-#guard isOk (Ochr.evalType 1000 (.eq .nat (.matchNat (.var 0) .zero (.succ .zero)) .zero)) doorSt 100000 &&
-  (fails (outSt (Ochr.evalType 1000 (.eq .nat (.matchNat (.var 0) .zero (.succ .zero)) .zero)) doorSt 100000)).contains
-    "neutrals"
-#guard isOk (Ochr.generalizeNeutral 1000 (.var 0) doorSt.env.back!.binds.back!.val) doorSt 100000 &&
-  (fails (outSt (Ochr.generalizeNeutral 1000 (.var 0) doorSt.env.back!.binds.back!.val) doorSt 100000)).contains
-    "neutrals"
+/-! A RECORD door (docs/31 D327): a stuck match on `a` (in a type, or anywhere) generalised the fill, and the
+generalisation record `neutrals` (asked to be a clean TYPE, as WF11 asks it loan-free) kept the dead hole; the copy's
+exit keeps the records, so `evalType`'s END state was unclean, and `generalizeNeutral`'s field was FALSE at the fill.
+Since D156 (merged by mc2) `generalizeNeutral` rejects a neutral holding a loan or a mark, in every mode. -/
+#guard byD156 (Ochr.evalType 1000 (.eq .nat (.matchNat (.var 0) .zero (.succ .zero)) .zero)) doorSt
+#guard byD156 (Ochr.generalizeNeutral 1000 (.var 0) doorSt.env.back!.binds.back!.val) doorSt
+-- in a runtime position too (a record is a type's in every mode)
+#guard byD156 (Ochr.eval 1000 true (.matchNat (.var 0) .zero (.succ .zero))) doorSt
 
--- `MachineClean.evalErased` (`EvalErasedFree`), FALSE until D156: an erased read of `a` returns the fill with its hole
-#guard isOk (Ochr.eval 1000 true (.place (.var 0))) { doorSt with erasedDepth := 1 } 100000 &&
-  ((outVal (Ochr.eval 1000 true (.place (.var 0))) { doorSt with erasedDepth := 1 } 100000).1.anyAtom
-    Ochr.Meaning.Steps.Form.Master.loanAtom)
+-- `MachineClean.evalErased` (`EvalErasedFree`), FALSE until D156: an erased read of `a` returned the fill with its hole;
+-- since D156 it is rejected
+#guard byD156 (Ochr.eval 1000 true (.place (.var 0))) { doorSt with erasedDepth := 1 }
 
 end Ochr.Meaning.Steps.CleanAtk.MC1
 
@@ -222,26 +234,41 @@ open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
 /-- A sealed fill over the dead hole `loan_7`. -/
 def fillDead : Value := .sealed (.seq (.assign (.deref (.var 0)) (.val (.loan 7))) .zero)
 
--- (viii) a pure reader at a dependent field whose earlier field holds the dead fill: the declared type `Box(fill)` is
--- not returned (the content `MkBox[0](0)` does not fit it; to fit, the hole would sit at a parameter, which the third
--- clause excludes); the content's own type is, clean
+-- (viii) a pure reader at a dependent field whose earlier field holds the dead fill. Before main's D156 the declared
+-- type `Box(fill)` was not returned (the content `MkBox[0](0)` did not fit it) and the content's own type was, clean.
+-- Since D156 (merged by mc2) the field's type is not computed at all: `depFieldType` evaluates `Box(n)` reading the
+-- earlier field `n` in an erased position, and the access's exit rejects the fill's dead hole (D156)
 def depSt0 : MState := (((recordedF MC1Dep).map (·.2.2)).filter fun st =>
   st.inds.any (·.name == "W") && (fails st).isEmpty).getLast!
 def wVal : Value := .ind "W" 0 ⟨"MkW"⟩ [] [fillDead, .ind "Box" 0 ⟨"MkBox"⟩ [.zero] [.zero]]
 def depSt : MState := { depSt0 with env := #[{ binds := #[bindOf "w" (.tInd "W" []) wVal] }] }
-#guard (fails depSt).isEmpty && isOk (Ochr.placeType? 1000 (.field ⟨"W", 0, 1, "b"⟩ (.var 0))) depSt 100000 &&
-  (outVal (Ochr.placeType? 1000 (.field ⟨"W", 0, 1, "b"⟩ (.var 0))) depSt 100000).all (tyC depSt.absTy.size) &&
-  (fails (outSt (Ochr.placeType? 1000 (.field ⟨"W", 0, 1, "b"⟩ (.var 0))) depSt 100000)).isEmpty
+#guard (fails depSt).isEmpty && byD156 (Ochr.placeType? 1000 (.field ⟨"W", 0, 1, "b"⟩ (.var 0))) depSt &&
+  byD156 (Ochr.placeType 1000 (.field ⟨"W", 0, 1, "b"⟩ (.var 0))) depSt
 
 -- (iii) the conversion, at the dead-hole state: of two clean types; and of two Π-types clean as VALUES only (a capture
--- holds the dead hole: not clean types): both end clean (the side condition is not shown necessary by these)
-def piCap (k : Term) : Value := outVal (Ochr.evalType 1000 (.pi [⟨"y"⟩] [.eq .nat (.place (.var 0)) k] .nat)) doorSt 100000
+-- holds the dead hole: not clean types): before D156 both ended clean (the side condition was not shown necessary by
+-- these); since D156 the first ends clean and the second is rejected (below). Since
+-- D156 no evaluation returns such a Π-type (`tyBad` above), so it is built by hand: the Π-type evaluated where `a`
+-- holds `0`, its capture replaced by the fill
+/-- `a`'s content at `doorSt`: the fill over the dead `loan_2`. -/
+def fillA : Value := doorSt.env.back!.binds.back!.val
+/-- `doorSt` with `a` holding `0`. -/
+def doorSt0 : MState := { doorSt with env := doorSt.env.modify (doorSt.env.size - 1) fun fr =>
+  { fr with binds := fr.binds.modify (fr.binds.size - 1) fun b => { b with val := .zero } } }
+/-- A Π-type value with its one capture replaced. -/
+def withCap (c : Value) : Value → Value
+  | .tPi _ t rd => .tPi [c] t rd
+  | v => v
+def piCap (k : Term) : Value :=
+  withCap fillA (outVal (Ochr.evalType 1000 (.pi [⟨"y"⟩] [.eq .nat (.place (.var 0)) k] .nat)) doorSt0 100000)
 def piA : Value := outVal (Ochr.evalType 1000 (.pi [⟨"y"⟩] [.nat] (.eq .nat (.place (.var 0)) .zero))) doorSt 100000
 def piB : Value := outVal (Ochr.evalType 1000 (.pi [⟨"y"⟩] [.nat] (.eq .nat .zero (.place (.var 0))))) doorSt 100000
+#guard (fails doorSt0).isEmpty && fillA.hasLoan 2 && (piCap .zero).hasLoan 2 && (piCap .zero matches .tPi [_] _ _)
+-- since D156 the comparison of the two Π-types whose capture holds the dead hole is itself rejected (its domains are
+-- evaluated reading the capture in an erased position)
 #guard valC doorSt.absTy.size (piCap .zero) && !tyC doorSt.absTy.size (piCap .zero) &&
-  isOk (Ochr.conv 1000 (piCap .zero) (piCap (.succ .zero))) doorSt 100000 &&
-  (fails (outSt (Ochr.conv 1000 (piCap .zero) (piCap (.succ .zero))) doorSt 100000)).isEmpty
-#guard tyC doorSt.absTy.size piA && isOk (Ochr.conv 1000 piA piB) doorSt 100000 &&
+  byD156 (Ochr.conv 1000 (piCap .zero) (piCap (.succ .zero))) doorSt
+#guard (piA matches .tPi ..) && tyC doorSt.absTy.size piA && isOk (Ochr.conv 1000 piA piB) doorSt 100000 &&
   (fails (outSt (Ochr.conv 1000 piA piB) doorSt 100000)).isEmpty
 
 -- (vi) a write of Ω: the old content a borrow whose content is a TYPE value, its loan at the top of another binding; the

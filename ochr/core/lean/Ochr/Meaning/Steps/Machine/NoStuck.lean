@@ -424,11 +424,12 @@ theorem nsAt_accessInside_num {n i f j : Nat} {bd : Binding} {o : Bool} {st : MS
     unfold accessInside
     refine nsAt_bind (ns_content _ _) fun b v s' h => ?_
     obtain ⟨rfl, rfl⟩ := runs_content_var hn h
-    have h1 : ∀ E : Env, liveOwnedLoansIn E bd.val = [] := fun E => by
-      simp [liveOwnedLoansIn, Value.Num.ownedLoans_nil hn.num]
-    have h2 : ∀ E : Env, liveLoansIn E bd.val = [] := fun E => liveLoansIn_nil (Value.Num.loans_nil hn.num)
-    cases o <;> (refine nsAt_get_bind ?_; simp only [h1, h2, Bool.false_eq_true, if_false, if_true,
-      List.isEmpty_nil, Bool.not_true]; exact ns_pure _ _)
+    have hl : bd.val.loans = [] := Value.Num.loans_nil hn.num
+    have ho : bd.val.ownedLoans = [] := Value.Num.ownedLoans_nil hn.num
+    -- D156's exit test reads the loan list, empty here
+    cases o <;> refine nsAt_get_bind ?_ <;> simp only [hl, ho, liveIn, List.foldl_nil, Bool.false_eq_true, if_false,
+      if_true, ↓reduceIte, ite_true, ite_false, List.isEmpty_nil, Bool.not_true, Bool.not_false, Bool.true_and,
+      Bool.false_and, Bool.and_false] <;> refine nsAt_get_bind ?_ <;> exact ns_pure _ _
 
 set_option maxHeartbeats 4000000 in
 theorem nsAt_readPlace_num {n i f j : Nat} {bd : Binding} {st : MState} (hn : NumAt st i f j bd) :
