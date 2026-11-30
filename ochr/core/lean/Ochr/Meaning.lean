@@ -336,6 +336,8 @@ import Ochr.Meaning.Steps.UnderCheckAttack
 import Ochr.Meaning.Steps.ParamCellAttack
 import Ochr.Meaning.Steps.ProofFieldAttack
 import Ochr.Meaning.Steps.ProofFieldRead
+import Ochr.Meaning.Steps.ProofVarAttack
+import Ochr.Meaning.Steps.ErasedWrap
 import Ochr.Meaning.Steps.TabInvAttack
 import Ochr.Meaning.Steps.CleanAttack
 import Ochr.Meaning.Steps.LetPushAttack
