@@ -175,7 +175,11 @@ def ProofMatchRunG (K₀ : RunCtx) (φ : Future) : Prop :=
         (∀ (ρ' : Assignment) (Δ' : Nat → TyS), (∀ σ, σ < st.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = Δ σ) →
           Pre { K₀ with Δ := Δ' } ρ' stc₀ ∧ Pre { K₀ with Δ := Δ' } ρ' stc ∧
           Rel { K₀ with Δ := Δ' } ρ' φ π stc sA ∧ RecTie { K₀ with Δ := Δ' } ρ' stc) ∧
-        (∀ (ls : List ArmLocal) (arm' : Term), t = armLets ls arm' →
+        -- the comparison `conv A E` runs at the arm's exit `st₁`; `Pre` there only where it held at the arm body's end
+        -- (RESTATED by lead61, docs/31 D347: it was asked at EVERY assignment agreeing below the entry, which is FALSE
+        -- where the arm leaves an η record naming its own unknowns, `MP`: `Steps/ProofMatchAccept.lean`)
+        ∃ (m' : Nat) (st₁ st₂ : MState) (b₁ : Nat), Runs (Ochr.conv m' A E) st₁ b₁ true st₂ ∧
+        ∀ (ls : List ArmLocal) (arm' : Term), t = armLets ls arm' →
           (∀ P, a.valsOk P → arm'.valsOk P) ∧
           (∀ σ, arm'.anyAtom (· == .abs σ) = true → a.anyAtom (· == .abs σ) = true) ∧
           (a.hasHolePrim = false → arm'.hasHolePrim = false) ∧
@@ -185,10 +189,8 @@ def ProofMatchRunG (K₀ : RunCtx) (φ : Future) : Prop :=
             ∀ (ρ' : Assignment) (Δ' : Nat → TyS), (∀ σ, σ < st.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = Δ σ) →
               Pre { K₀ with Δ := Δ' } ρ' (stB'.withTempT vB (some AB)) →
               Pre { K₀ with Δ := Δ' } ρ' (st'.withTempT .proof (some E)) ∧
-              Rel { K₀ with Δ := Δ' } ρ' φ π (st'.withTempT .proof (some E)) s) ∧
-        ∃ (m' : Nat) (st₁ st₂ : MState) (b₁ : Nat), Runs (Ochr.conv m' A E) st₁ b₁ true st₂ ∧
-          ∀ (ρ' : Assignment) (Δ' : Nat → TyS), (∀ σ, σ < st.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = Δ σ) →
-            Pre { K₀ with Δ := Δ' } ρ' st₁)
+              Rel { K₀ with Δ := Δ' } ρ' φ π (st'.withTempT .proof (some E)) s ∧
+              Pre { K₀ with Δ := Δ' } ρ' st₁)
 
 /-- **An arm's fresh unknowns are not in the given type's support** (PROVED; the orchestrator's brief, task 2): the given
 type names only unknowns below the counter where the match is entered (`EvalAt`'s entry condition on `given`), and every
@@ -239,7 +241,7 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   -- the witness: a constructor and its fields
   obtain ⟨c, fs, -, hfits⟩ := proof_witness K₀.dm d r hsort htrue
   obtain ⟨x, a, m, stc₀, stc, stc', b, b', t, va, A, hget, hmn, hbind, hevt, hmc, htnc, hnec, hDc, hclc, hsz0, hsz1,
-    hstart, harm', hBA⟩ := harms c
+    hstart, m', st₁, st₂, b₁, hconv, harm'⟩ := harms c
   -- the locals `bindDataFields` made, and their types' meanings
   have hp0 := (hstart ρ Δ (fun _ _ => ⟨rfl, rfl⟩)).1
   obtain ⟨ls, arm', is, rfl, hlen, hok, hdist, hfresh, hloc⟩ :=
@@ -326,12 +328,11 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   have hagree_a : ∀ σ, σ < st.absTy.size → ρa σ = ρ σ ∧ Δa σ = Δ σ := fun σ hσ => by
     obtain ⟨e1, e2⟩ := hea.agree σ (Nat.lt_of_lt_of_le hσ hszB)
     exact ⟨e1.trans (hagreec σ hσ).1, e2.trans (hagreec σ hσ).2⟩
+  -- the end: `Pre` and the relation after the erased restore, and `Pre` where the comparison runs
+  obtain ⟨hpE, hrE, hpre1⟩ := hend ρa Δa hagree_a hpa
   -- the match's type is the GIVEN type, which the arm's type converts to (N3): one rule, one constructor as several
-  obtain ⟨m', st₁, st₂, b₁, hconv, hpre1⟩ := hBA
   have hB_true : (Value.tyS K₀.dm ({ K₀ with Δ := Δa } : RunCtx).M K₀.Γ ρa E).m = TyM.prop True :=
-    (hConv m' A E st₁ st₂ b₁ { K₀ with Δ := Δa } ρa hconv (hpre1 ρa Δa hagree_a)).symm.trans hA_true
-  -- the end: `Pre` and the relation after the erased restore
-  obtain ⟨hpE, hrE⟩ := hend ρa Δa hagree_a hpa
+    (hConv m' A E st₁ st₂ b₁ { K₀ with Δ := Δa } ρa hconv hpre1).symm.trans hA_true
   have hExt : Ext { K₀ with Δ := Δ } ρ π st st' ρa Δa π := ⟨habs, hlab, hagree_a, fun _ _ => rfl⟩
   refine ⟨⟨ρa, Δa, π, (.proof, .plain (TyM.prop True)), s, hExt,
     runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, rfl, ?_, rfl, hpE, hrE,
