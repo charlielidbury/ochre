@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.ProofMatchStep
+import Ochr.Meaning.Steps.RewriteRule
 
 /-!
 # The match on a proof: the induction hypothesis at the checker's REWRITTEN arm (lead59, 2026-11-30; docs/31 D337)
@@ -124,3 +125,541 @@ def boundArm (nm : String) (c : Nat) : Option Term :=
   | _ => false
 
 end Ochr.Meaning.Steps.ProofMatchArmG
+
+/-! ## The repair (P), ruled (docs/31 D338): the induction hypothesis at the arm AS WRITTEN, after the binding prefix
+
+The checker's run of `t_c* = let g_1 = u_1; …; let g_k = u_k; arm'` pushes each `g_j` (its `letIn` clause: `eval` of
+`u_j`, `pushBind`, then `eval` of the rest) and runs `eval … arm'` at a state whose new bindings hold `σ_j` (a data field)
+or `⋆` (a proof field) at `T_j`. The induction hypothesis is applied there, at `arm'` (its embedded values are the
+original arm's, so `valsOk` holds), from the reference state after the tag's access WITH THE WITNESS'S LOCALS PUSHED. -/
+
+namespace Ochr.Meaning.Steps.Form.Erased
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.Steps.Form.Master
+
+/-- **A local of a rewritten arm** (`bindDataFields`): its name, its type `T_j`, its value (`σ_j` at a data field, `⋆` at
+a proof field), and the proof flag and reading the checker's `let` gives the binding. -/
+structure ArmLocal where
+  hint : Hint
+  ty : Value
+  val : Value
+  proof : Bool
+  decl : DeclInfo
+
+/-- The right-hand side `bindDataFields` writes for a local: `(⋆ : T_j)` at a proof field, the value itself otherwise. -/
+def ArmLocal.term (l : ArmLocal) : Term :=
+  match l.val with
+  | .proof => .ascribe (.val .proof) (.val l.ty)
+  | v => .val v
+
+/-- The arm `bindDataFields` writes: the locals let-bound, in order, around the renamed arm. -/
+def armLets : List ArmLocal → Term → Term
+  | [], b => b
+  | l :: ls, b => .letIn l.hint l.term (armLets ls b)
+
+/-- The checker's environment with the locals pushed, in order (each `letIn`'s `pushBind`). -/
+def pushArmE (env : Env) : List ArmLocal → Env
+  | [] => env
+  | l :: ls => pushArmE (Env.pushBindE env l.hint (some l.ty) l.val l.proof l.decl) ls
+
+/-- **The binding prefix of a rewritten arm, inverted** (CHECKER ALONE; STATED; guarded below at `OrL`, `EqL`, `ExL`,
+`NestL`, `NoUseL`, `Q`): a successful typed run of `armLets ls body` (each local `σ_j` at its type in the state, or `⋆`)
+runs `eval m true body none` at less fuel from a state whose kernel is the start's with the locals pushed (the `letIn`
+clause: the right-hand side's run changes no kernel field, an embedded unknown being read and `(⋆ : T_j)` being erased,
+on a private copy), in the plain mode, with no tail flag and the reading handed down the body's own, and the body's
+type is the arm's (`letIn` returns its tail's). Every clause is about the checker's states and runs alone. -/
+def ArmPrefixInvG : Prop :=
+  ∀ (n : Nat) (ls : List ArmLocal) (body : Term) (st st' : MState) (bh : Nat) (v A : Value) (D : Decisions),
+    ModeR st → 0 < st.env.size → st.tailNext = false → DecTab D st' →
+    (∀ l ∈ ls, l.val = .proof ∨ ∃ σ, l.val = .abs σ ∧ st.absTy[σ]? = some l.ty) →
+    Runs (Ochr.eval n true (armLets ls body) none) st bh (v, some A) st' →
+    ∃ (m : Nat) (stB stB' : MState) (bB : Nat) (vB : Value), m < n ∧
+      Kern { st with env := pushArmE st.env ls } stB ∧ ModeR stB ∧ stB.tailNext = false ∧
+      (stB.tailDecl = none ∨ stB.tailDecl = some (D.declOf (DecideScope.topReadings stB) body)) ∧ DecTab D stB' ∧
+      Runs (Ochr.eval m true body none) stB bB (vB, some A) stB'
+
+end Ochr.Meaning.Steps.Form.Erased
+
+namespace Ochr.Meaning.Steps.Form
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps
+
+/-- **`rel_pushBind_inert` at a value holding no label, borrow, site or holder** (`Value.InertO`; unknowns and `⋆`
+allowed; the proof is `rel_pushBind_inert`'s, whose only use of `Inert` beyond `InertO` was the freshness of labels). -/
+theorem rel_pushBind_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState}
+    {s : SState} (hr : Rel K ρ φ π st s) (hne : 0 < st.env.size) (h : Hint) (T : Value) {v : Value}
+    (hv : v.InertO) (p : Bool) (d : DeclInfo) (R : TyS) (hR : (Value.tyS K.dm K.M K.Γ ρ T).m = R.m) (c : Sem)
+    (hc : ∀ (φ' : Future) (hint : TyS), Value.mean K.dm K.M K.Γ ρ φ' hint v = c) :
+    Rel K ρ φ π { st with env := Env.pushBindE st.env h (some T) v p d }
+      (s.pushBind { ty := R, val := fun _ => c, decl := d }) := by
+  generalize hb : ({ ty := R, val := fun _ => c, decl := d } : SBinding) = b
+  have hbv : b.val = fun _ => c := by rw [← hb]
+  have hbs : bindSkel b = (R.m, d) := by rw [← hb]; rfl
+  -- the two top frames, aligned by the skeleton
+  obtain ⟨fr, hfr⟩ : ∃ fr, st.env[st.env.size - 1]? = some fr :=
+    ⟨_, Array.getElem?_eq_getElem (by omega : st.env.size - 1 < st.env.size)⟩
+  obtain ⟨frs, hfrs, htop, hlen⟩ := skel_align K ρ st s hr.skel fr hfr
+  have hnew : Pos.bind s.topIdx frs.binds.length = Pos.bind (st.env.size - 1) fr.binds.size := by rw [htop, hlen]
+  -- the reference's new position holds nothing, so liveness, holders and their types are kept
+  have hsh : s.shape (Pos.bind s.topIdx frs.binds.length) = none := by
+    cases e : s.shape (Pos.bind s.topIdx frs.binds.length) with
+    | none => rfl
+    | some l => exact absurd (hr.holders _ l e) (newS_not_mem s frs hfrs)
+  have hlive : ∀ l, (s.pushBind b).Live l ↔ s.Live l := live_pushBind' s b frs hfrs hsh
+  have hhty : ∀ l, holderTy (s.pushBind b) l = holderTy s l := holderTy_pushBind s b frs hfrs hsh
+  have hF : ∀ ψ, (RelF φ (s.pushBind b) ψ ∧ TypedLive K (s.pushBind b) ψ) → RelF φ s ψ ∧ TypedLive K s ψ :=
+    fun ψ hψ => ⟨fun l hl => hψ.1 l (fun h' => hl ((hlive l).mp h')),
+      fun l hl => by have := hψ.2 l ((hlive l).mpr hl); rwa [hhty] at this⟩
+  -- the checker's new position holds a number: no borrow, no site
+  have hlv : ∀ l, liveLoan (Env.pushBindE st.env h (some T) v p d) l = liveLoan st.env l :=
+    fun l => liveLoan_pushBindE st.env h (some T) v p d fr hfr hne l (hv.holdsBorrow l)
+  have hvshape : Env.shape (Env.pushBindE st.env h (some T) v p d) (.bind (st.env.size - 1) fr.binds.size) = none := by
+    simp only [Env.shape, valAt_pushBindE_new st.env h (some T) v p d fr hfr]; exact hv.shape
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  · -- skel
+    rw [skel_pushBindE K ρ st h T v p d fr hfr, sskel_pushBind, hr.skel, htop, hbs, hR]
+  · -- fresh
+    intro l hl ho
+    obtain ⟨w, hw, ha⟩ := ho
+    rcases mem_values_pushBindE st.env h (some T) v p d fr hfr hne hw with rfl | hw
+    · exact Bool.noConfusion (ha.symm.trans (hv.occurs l))
+    · exact hr.fresh l hl ⟨w, hw, ha⟩
+  · -- the bindings' meanings
+    intro ψ hψ q hq
+    show Env.mean K.dm K.M K.Γ ρ _ (Env.pushBindE st.env h (some T) v p d) q = (s.pushBind b).valAt q ψ
+    by_cases hqn : q = .bind (st.env.size - 1) fr.binds.size
+    · subst hqn
+      rw [mean_pushBindE_new K.dm K.M K.Γ ρ st.env h v p d fr hfr _ T, hc, ← hnew,
+        valAt_pushBind_new s b frs hfrs, hbv]
+    · rw [mean_pushBindE_ne K.dm K.M K.Γ ρ st.env h (some T) v p d fr hfr _ q hqn,
+        valAt_pushBind_ne s b frs hfrs q (by rw [hnew]; exact hqn)]
+      exact hr.sim.1 ψ (hF ψ hψ) q hq
+  · -- holders at bindings, checker to reference
+    intro q l hq hs
+    change Env.shape (Env.pushBindE st.env h (some T) v p d) q = some l at hs
+    by_cases hqn : q = .bind (st.env.size - 1) fr.binds.size
+    · subst hqn; rw [hvshape] at hs; cases hs
+    · rw [shape_pushBindE_ne st.env h (some T) v p d fr hfr q hqn] at hs
+      exact hr.sim.2.1 q l hq hs
+  · -- holders at bindings, reference to checker
+    intro q l' hq hs
+    obtain ⟨l, h1, h2⟩ := hr.sim.2.2.1 q l' hq hs
+    have hqn : q ≠ .bind (st.env.size - 1) fr.binds.size := by
+      rintro rfl
+      have hs' : s.shape (Pos.bind s.topIdx frs.binds.length) = some l' := by rw [hnew]; exact hs
+      rw [hsh] at hs'; cases hs'
+    refine ⟨l, ?_, h2⟩
+    show Env.shape (Env.pushBindE st.env h (some T) v p d) q = some l
+    rw [shape_pushBindE_ne st.env h (some T) v p d fr hfr q hqn]; exact h1
+  · -- borrows in flight, checker to reference
+    intro f i l hs
+    have hqn : Pos.temp f i ≠ .bind (st.env.size - 1) fr.binds.size := by intro e; cases e
+    change Env.shape (Env.pushBindE st.env h (some T) v p d) (.temp f i) = some l at hs
+    rw [shape_pushBindE_ne st.env h (some T) v p d fr hfr _ hqn] at hs
+    obtain ⟨j, hj, hjv⟩ := hr.sim.2.2.2.1 f i l hs
+    refine ⟨j, hj, fun ψ hψ => ?_⟩
+    show Env.mean K.dm K.M K.Γ ρ _ (Env.pushBindE st.env h (some T) v p d) (.temp f i) =
+      (s.pushBind b).valAt (.temp f j) ψ
+    rw [mean_pushBindE_ne K.dm K.M K.Γ ρ st.env h (some T) v p d fr hfr _ _ hqn,
+      valAt_pushBind_ne s b frs hfrs _ (by intro e; cases e)]
+    exact hjv ψ (hF ψ hψ)
+  · -- borrows in flight, reference to checker
+    intro f j l' hs
+    obtain ⟨i, l, h1, h2⟩ := hr.sim.2.2.2.2 f j l' hs
+    refine ⟨i, l, ?_, h2⟩
+    show Env.shape (Env.pushBindE st.env h (some T) v p d) (.temp f i) = some l
+    rw [shape_pushBindE_ne st.env h (some T) v p d fr hfr _ (by intro e; cases e)]; exact h1
+  · -- inj
+    intro l l' hl hl' hπ
+    have hl1 : liveLoan (Env.pushBindE st.env h (some T) v p d) l = true := hl
+    have hl2 : liveLoan (Env.pushBindE st.env h (some T) v p d) l' = true := hl'
+    rw [hlv] at hl1 hl2
+    exact hr.inj l l' hl1 hl2 hπ
+  · -- sites
+    intro l hl x
+    have hl1 : liveLoan (Env.pushBindE st.env h (some T) v p d) l = true := hl
+    rw [hlv] at hl1
+    show x ∈ s.lent (π l) ↔ x ∈ Env.sitesOf (Env.pushBindE st.env h (some T) v p d) l
+    rw [sitesOf_pushBindE st.env h (some T) v p d fr hfr hne l (fun pos path => hv.sitesOf l pos path)]
+    exact hr.sites l hl1 x
+  · -- holders
+    intro q l hs
+    obtain ⟨A, B, h1, h2⟩ := positions_pushBind' s b frs hfrs
+    have hq := hr.holders q l hs
+    rw [h1] at hq; rw [h2]
+    rcases List.mem_append.mp hq with hq | hq
+    · exact List.mem_append_left _ hq
+    · exact List.mem_append_right _ (List.mem_cons_of_mem _ hq)
+  · -- records
+    intro l hl
+    rw [hhty]
+    exact hr.records l ((hlive l).mp hl)
+
+end Ochr.Meaning.Steps.Form
+
+namespace Ochr.Meaning.Steps.Form.Erased
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.Steps.Form.Master
+
+/-! ### The pushed reference state: related and good (PROVED from the witness) -/
+
+/-- A local's value's meaning: `ρ σ` at an unknown, `•` at `⋆`. -/
+def localSem (ρ : Assignment) : Value → Sem
+  | .abs σ => ρ σ
+  | _ => .proof
+
+/-- A local holds an unknown or the token (what `bindDataFields` writes). -/
+def ArmLocal.Ok (l : ArmLocal) : Prop := l.val = .proof ∨ ∃ σ, l.val = .abs σ
+
+/-- **The reference's binding for a local**, at an assignment: the type's meaning, the value's meaning, the checker's
+reading. -/
+noncomputable def refLocal (K : RunCtx) (ρ : Assignment) (l : ArmLocal) : SBinding :=
+  { ty := Value.tyS K.dm K.M K.Γ ρ l.ty, val := fun _ => localSem ρ l.val, decl := l.decl }
+
+/-- The reference state with bindings pushed, in order. -/
+def pushArmS (s : SState) : List SBinding → SState
+  | [] => s
+  | b :: bs => pushArmS (s.pushBind b) bs
+
+theorem inertO_abs (σ : Nat) : Value.InertO (.abs σ) :=
+  ⟨fun _ => by simp only [Value.anyAtom]; rfl, fun _ => rfl, fun _ _ _ => by simp [Value.sitesOf], rfl⟩
+
+theorem ArmLocal.Ok.inertO {l : ArmLocal} (h : l.Ok) : l.val.InertO := by
+  rcases h with e | ⟨σ, e⟩ <;> rw [e]
+  · exact inertO_proof
+  · exact inertO_abs σ
+
+theorem ArmLocal.Ok.mean {l : ArmLocal} (h : l.Ok) (K : RunCtx) (ρ : Assignment) (φ' : Future) (hint : TyS) :
+    Value.mean K.dm K.M K.Γ ρ φ' hint l.val = localSem ρ l.val := by
+  rcases h with e | ⟨σ, e⟩ <;> rw [e] <;> rfl
+
+theorem size_pushBindE (env : Env) (h : Hint) (ty : Option Value) (v : Value) (p : Bool) (d : DeclInfo) :
+    (Env.pushBindE env h ty v p d).size = env.size := by
+  simp [Env.pushBindE]
+
+/-- **The relation at the pushed states** (PROVED): the checker's state with the locals pushed is related to the
+reference's with each local's meaning pushed at its type's meaning (`rel_pushBind_inertO`, local by local). -/
+theorem rel_pushArm {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} :
+    ∀ (ls : List ArmLocal) {st : MState} {s : SState}, Rel K ρ φ π st s → 0 < st.env.size → (∀ l ∈ ls, l.Ok) →
+      Rel K ρ φ π { st with env := pushArmE st.env ls } (pushArmS s (ls.map (refLocal K ρ)))
+  | [], st, s, hr, _, _ => hr
+  | l :: ls, st, s, hr, hne, hok => by
+    have hl := hok l (by simp)
+    have h1 := rel_pushBind_inertO hr hne l.hint l.ty hl.inertO l.proof l.decl (Value.tyS K.dm K.M K.Γ ρ l.ty) rfl
+      (localSem ρ l.val) (hl.mean K ρ)
+    have h2 := rel_pushArm ls h1 (by simpa [size_pushBindE] using hne) (fun l' hl' => hok l' (by simp [hl']))
+    exact h2
+
+theorem env_ne_nil_pushBind {s : SState} (b : SBinding) (h : s.env ≠ []) : (s.pushBind b).env ≠ [] := by
+  simp only [SState.pushBind, ne_eq, List.modify_eq_nil_iff]; exact h
+
+/-- **The pushed reference state is good** (PROVED), where each local's meaning is a good value at its type's meaning
+(what the witness gives, below): label-free bindings (`sgood_pushBindShaped` at no label). -/
+theorem sgood_pushArm {K : RunCtx} {ρ : Assignment} {φ : Future} :
+    ∀ (ls : List ArmLocal) {s : SState}, Strict.SGood K.dm K.Γ φ s → s.env ≠ [] →
+      (∀ l ∈ ls, Strict.GoodRes K.dm.read (localSem ρ l.val, Value.tyS K.dm K.M K.Γ ρ l.ty)) →
+      Strict.SGood K.dm K.Γ φ (pushArmS s (ls.map (refLocal K ρ)))
+  | [], s, hs, _, _ => hs
+  | l :: ls, s, hs, hne, hg => by
+    have hlab : (refLocal K ρ l).ty.label = none := rfl
+    have h1 : Strict.SGood K.dm K.Γ φ (s.pushBind (refLocal K ρ l)) := by
+      have := Strict.sgood_pushBindShaped (K := K) (φ := φ) hs (refLocal K ρ l) (v := localSem ρ l.val) rfl
+        (hg l (by simp)) (fun l' h => by rw [hlab] at h; cases h) (fun l' h => by rw [hlab] at h; cases h) hne
+      have he : pushBindShaped s (refLocal K ρ l) = s.pushBind (refLocal K ρ l) := by simp [pushBindShaped, hlab]
+      rwa [he] at this
+    exact sgood_pushArm ls h1 (env_ne_nil_pushBind _ hne) (fun l' hl' => hg l' (by simp [hl']))
+
+/-- **A telescope's fit, field by field**: in a fitting telescope, field `j` fits its shape at the earlier fields'
+small readings. -/
+theorem fitsM_get (S : DataLib.Sig) (d : IndDecl) (r : Rec) (c : Nat) :
+    ∀ (n i : Nat) (e : List Small) (fs : List Sem), DataLib.FitsM S d r c i n e fs →
+      ∀ (j : Nat) (hj : j < fs.length),
+        DataLib.FitsOneM S (S.shape d r c (i + j) (e ++ (fs.take j).map Sem.small)) fs[j]
+  | 0, _, _, fs, hf, j, hj => by
+    have : fs = [] := hf
+    subst this; simp at hj
+  | n + 1, i, e, fs, hf, j, hj => by
+    obtain ⟨f, fs', rfl, h1, h2⟩ := hf
+    cases j with
+    | zero => simpa using h1
+    | succ j =>
+      have := fitsM_get S d r c n (i + 1) (e ++ [f.small]) fs' h2 j (by simpa using hj)
+      have ha : i + 1 + j = i + (j + 1) := by omega
+      rw [ha] at this
+      simpa [List.take_succ_cons, List.map_cons, List.append_assoc] using this
+
+/-- A member of a proposition's code is a proof of it, and then `•` is a member. -/
+theorem proof_mem_prop {R : DataRead} {P : Prop} {x : Sem} (h : x ∈ₛ[R] TyM.prop P) : Sem.proof ∈ₛ[R] TyM.prop P := by
+  obtain ⟨a, _⟩ := h
+  exact ⟨a, rfl⟩
+
+/-- **Each local's meaning is good at its type's meaning, from a WITNESS** (MODEL; PROVED): `fs` the fields of a
+witness of constructor `c` of `D` at the record `r` (`proof_witness`'s `FitsM`), each local standing for a field `i`
+whose checker type means the data model's field type there (`fieldTyR d r c i (fs.take i)`, not the error type, its
+shape's leaf canonical: `RecLeafOk`, from the declaration's faithfulness), a data local's unknown sent to that field,
+a proof local's type a proposition: then a data local's value is a member of its type (the witness's field fits its
+shape, `fitsOneM_mem`), and a proof local's type is TRUE (its field is a member of it), so `•` is a member. -/
+theorem localsGood_of_witness {K : RunCtx} {ρ : Assignment} {d : IndDecl} {r : Rec} {c : Nat} {fs : List Sem}
+    (hf : DataLib.FitsM K.dm.sig d r c 0 (DataLib.arity d c) [] fs) (ls : List ArmLocal)
+    (hloc : ∀ l ∈ ls, ∃ (i : Nat) (hi : i < fs.length),
+      (Value.tyS K.dm K.M K.Γ ρ l.ty).m = K.dm.fieldTyR d r c i (fs.take i) ∧
+      K.dm.fieldTyR d r c i (fs.take i) ≠ TyM.err ∧ K.dm.LeafOk (K.dm.sig.shape d r c i ((fs.take i).map Sem.small)) ∧
+      (∀ σ, l.val = .abs σ → ρ σ = fs[i]) ∧ (l.val = .proof → ∃ P : Prop, (Value.tyS K.dm K.M K.Γ ρ l.ty).m = TyM.prop P))
+    (hok : ∀ l ∈ ls, l.Ok) :
+    ∀ l ∈ ls, Strict.GoodRes K.dm.read (localSem ρ l.val, Value.tyS K.dm K.M K.Γ ρ l.ty) := by
+  intro l hl
+  obtain ⟨i, hi, hty, hne, hleaf, hdat, hprf⟩ := hloc l hl
+  have hfit := fitsM_get K.dm.sig d r c (DataLib.arity d c) 0 [] fs hf i hi
+  simp only [Nat.zero_add, List.nil_append] at hfit
+  have hmem : fs[i] ∈ₛ[K.dm.read] K.dm.fieldTyR d r c i (fs.take i) :=
+    K.dm.fitsOneM_mem _ _ hfit hne hleaf
+  refine .inl ?_
+  show localSem ρ l.val ∈ₛ[K.dm.read] (Value.tyS K.dm K.M K.Γ ρ l.ty).m
+  rcases hok l hl with e | ⟨σ, e⟩
+  · obtain ⟨P, hP⟩ := hprf e
+    rw [e, hP]
+    rw [hty] at hP
+    rw [hP] at hmem
+    exact proof_mem_prop hmem
+  · rw [e, hty]
+    show ρ σ ∈ₛ[K.dm.read] _
+    rw [hdat σ e]; exact hmem
+
+/-- **The locals `bindDataFields` makes, and what their types mean** (MIXED; STATED, not proved; the one named piece under
+`localsGood_of_witness`). CHECKER part: the rewritten arm is `armLets ls arm'`, each local an unknown or `⋆`
+(`ArmLocal.Ok`), standing for field `is[j]` of constructor `c` in order, the data locals' unknowns fresh and distinct,
+typed in the end state at the local's type. MIXED part (the field types' evaluation simulated, `fieldTele` run at the
+scrutinee's parameters and the earlier generic fields, against the declaration's faithfulness, `FieldsFaithfulAt`): at
+every witness `fs` of `D` at the scrutinee's record `r` and every assignment sending each data local's unknown to its
+field (and agreeing below the start), each local's type means the data model's field type at the earlier fields, which is
+not the error type, its shape's leaf canonical (`RecordsFaithfulAt.leafOk` at the scrutinee's parameters), and a proof
+local's type is a proposition. A proof field is `⋆` in the checker and `•` in the witness (`FitsOneM`'s `prf`), so the
+earlier fields of a dependent constructor mean the same on both sides; that a leaf-shaped proof field's encoding is `•`
+too is part of what is assumed. -/
+def ArmFieldTyG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (m : Nat) (p : Place) (d : IndDecl) (ps : List Value) (c : Nat) (a : Term)
+    (st st₁ : MState) (b : Nat) (t : Term) (r : Rec),
+    Pre K ρ st → Runs (Ochr.bindDataFields m p d ps c a) st b t st₁ →
+    (Value.tyS K.dm K.M K.Γ ρ (.tInd d.name ps)).m = K.dm.tyR d r →
+    ∃ (ls : List ArmLocal) (arm' : Term) (is : List Nat), t = armLets ls arm' ∧ is.length = ls.length ∧
+      (∀ l ∈ ls, l.Ok) ∧
+      (∀ (j j' : Nat) (l l' : ArmLocal) (σ : Nat), ls[j]? = some l → ls[j']? = some l' → l.val = .abs σ →
+        l'.val = .abs σ → j = j') ∧
+      (∀ l ∈ ls, ∀ σ, l.val = .abs σ → st.absTy.size ≤ σ ∧ st₁.absTy[σ]? = some l.ty) ∧
+      ∀ (fs : List Sem) (ρc : Assignment) (Δc : Nat → TyS),
+        DataLib.FitsM K.dm.sig d r c 0 (DataLib.arity d c) [] fs → (∀ σ, σ < st.absTy.size → ρc σ = ρ σ) →
+        (∀ (j i σ : Nat) (l : ArmLocal), ls[j]? = some l → is[j]? = some i → l.val = .abs σ → ρc σ = fs.getD i .err) →
+        ∀ (j i : Nat) (l : ArmLocal), ls[j]? = some l → is[j]? = some i → ∃ (_ : i < fs.length),
+          (Value.tyS K.dm ({ K with Δ := Δc } : RunCtx).M K.Γ ρc l.ty).m = K.dm.fieldTyR d r c i (fs.take i) ∧
+          K.dm.fieldTyR d r c i (fs.take i) ≠ TyM.err ∧
+          K.dm.LeafOk (K.dm.sig.shape d r c i ((fs.take i).map Sem.small)) ∧
+          (l.val = .proof → ∃ P : Prop, (Value.tyS K.dm ({ K with Δ := Δc } : RunCtx).M K.Γ ρc l.ty).m = TyM.prop P)
+
+/-- **`QZ`'s returned type is TRUE at the witness's assignment** (MODEL; PROVED): the stored type
+`Eq(Nat, σ0, 0)` (guarded below) means the TRUE proposition where `σ0` means `0`, which every witness of `ExZ` gives
+(its field `e : Eq(Nat, n, Z)` is true, so `n` is `0`). So the step's concluded assignment, sending `σ0` to the
+witness's `n`, meets the type agreement, and the `let` that then references `σ0` meets `Asg` (`0 ∈ Nat`). -/
+theorem qz_type_true {K : RunCtx} {ρ : Assignment} (h0 : ρ 0 = .el0 Nat 0) :
+    (Value.tyS K.dm K.M K.Γ ρ (.tEq .tNat (.abs 0) .zero)).m = TyM.prop True := by
+  rw [tyS_tEq_m]
+  have hA : Value.mean K.dm K.M K.Γ ρ (fun _ => .err) (.plain TyM.err) .tNat = .ty TyM.nat := rfl
+  have ha : ∀ T, Value.mean K.dm K.M K.Γ ρ (fun _ => .err) T (.abs 0) = .el0 Nat 0 := fun _ => h0
+  have hb : ∀ T, Value.mean K.dm K.M K.Γ ρ (fun _ => .err) T .zero = .el0 Nat 0 := fun _ => rfl
+  rw [ha, hb, hA]
+  have hok : EqOk K.dm.read (.ty TyM.nat) (.el0 Nat 0) (.el0 Nat 0) := ⟨rfl, .inr ⟨0, rfl⟩, .inr ⟨0, rfl⟩⟩
+  rw [if_pos hok]
+  exact congrArg TyM.prop (propext ⟨fun _ => trivial, fun _ => rfl⟩)
+
+end Ochr.Meaning.Steps.Form.Erased
+
+/-! ### The prefix fact attacked on the real checker -/
+
+open Ochr.Test in
+#guard_msgs (drop warning) in
+ochr PMPre {
+  inductive Or2 (P : Prop) (Q : Prop) : Prop := inl(p : P) | inr(q : Q)
+  inductive Ex : Prop := Wit(w : Nat, h : Eq(Nat, w, w))
+  def OrL (P : Prop) (h : Or2(P, P)) : P := (let r = match h { inl(a) => a, inr(b) => b, }; r)
+  def EqL (n : Nat) (h : Or2(Eq(Nat, n, Z), Eq(Nat, n, Z))) : Eq(Nat, n, Z) := (let r = match h { inl(a) => a, inr(b) => b, }; r)
+  def ExL (e : Ex) : True := (let r = match e { Wit(w, h) => (let k : Eq(Nat, w, w) = h; refl), }; r)
+  def NestL (P : Prop) (h : Or2(P, P)) (g : Or2(P, P)) : P := (let r = match h { inl(a) => match g { inl(c) => a, inr(d) => d, }, inr(b) => b, }; r)
+  def NoUseL (P : Prop) (h : Or2(P, True)) : True := (let r = match h { inl(a) => refl, inr(b) => refl, }; r)
+  def Q (e : Ex) : Nat := (let q = match e { Wit(w, h) => h, }; let z = Z; z)
+  inductive ExZ : Prop := WZ(n : Nat, e : Eq(Nat, n, Z))
+  def QZ (h : ExZ) : Nat := (let q = match h { WZ(n, e) => e, }; let z = Z; z)
+  def QZ2 (h : ExZ) : Nat := (let q = match h { WZ(n, e) => e, }; let q2 = match h { WZ(m, f) => f, }; let z = Z; z)
+}
+
+namespace Ochr.Meaning.Steps.ProofMatchArmG
+
+open Ochr
+
+#guard (Ochr.Test.runWith (some Prelude) "PMPre" PMPre {} (located := false)).allAsExpected
+
+/-- Every state the checker records (entry of a located term) while checking `nm`, with whether it is an exit. -/
+def statesOf (nm : String) : List (Bool × MState) :=
+  let r := Ochr.Test.runWith (some Prelude) "PMPre" PMPre { recordStates := true } (located := true)
+  match r.rows.find? (·.name == nm) with
+  | some row => row.trace.toList.filterMap fun e => match e with
+      | .state _ ex _ st => some (ex, st)
+      | _ => none
+  | none => []
+
+/-- The body's entry state: the first recorded state whose top frame holds exactly `np + 1` bindings. -/
+def entryP (nm : String) (np : Nat) : Option MState :=
+  ((statesOf nm).filterMap fun (ex, st) =>
+    if !ex && st.env.size == 2 && st.env[1]!.binds.size == np + 1 then some st else none).head?
+
+/-- The entry states of terms run with `k` more bindings than the body's entry (the arms' bodies, after the prefix),
+each with the entry state. -/
+def armStates (nm : String) (np k : Nat) : List (MState × MState) :=
+  match entryP nm np with
+  | some st0 => (statesOf nm).filterMap fun (ex, st) =>
+      if !ex && st.env.size == 2 && st.env[1]!.binds.size == np + 1 + k then some (st0, st) else none
+  | none => []
+
+/-- The arm bodies' entry states: the top frame is the entry's plus locals named `names`, in order. -/
+def armEntries (nm : String) (np : Nat) (names : List String) : List MState :=
+  (statesOf nm).filterMap fun (ex, st) =>
+    if !ex && st.env.size == 2 && st.env[1]!.binds.size == np + 1 + names.length &&
+        (st.env[1]!.binds.toList.drop (np + 1)).map (·.hint.name) == names then some st else none
+
+def showB' (b : Binding) : String × Value × Option Value := (b.hint.name, b.val, b.ty)
+
+/-- Two bindings alike in every field. -/
+def bindEq (b b' : Binding) : Bool :=
+  b.hint.name == b'.hint.name && b.ty == b'.ty && b.val == b'.val && b.proof == b'.proof && b.decl == b'.decl &&
+    b.cap == b'.cap && b.recUid == b'.recUid && b.lazyTy == b'.lazyTy
+
+def bindsEq (bs bs' : List Binding) : Bool := bs.length == bs'.length && (bs.zip bs').all fun (b, b') => bindEq b b'
+
+/-- **The prefix fact's conclusion at the recorded arm bodies**: the frame below and the entry frame's bindings as at the
+body's entry, the new bindings the locals (`σ_j` at its own stored type, or `⋆`; stored types; unmarked, not captures,
+not deferred), and the kernel's records and goal those of the entry. -/
+def prefixOk (nm : String) (np : Nat) (names : List String) : Bool :=
+  match entryP nm np with
+  | none => false
+  | some st0 =>
+    let arms := armEntries nm np names
+    !arms.isEmpty && arms.all fun st =>
+      bindsEq st.env[0]!.binds.toList st0.env[0]!.binds.toList && st.env[0]!.temps == st0.env[0]!.temps &&
+      bindsEq (st.env[1]!.binds.toList.take (np + 1)) st0.env[1]!.binds.toList && st.env[1]!.temps == st0.env[1]!.temps &&
+      (st.env[1]!.binds.toList.drop (np + 1)).all (fun b => b.recUid.isNone && b.lazyTy.isNone && !b.cap &&
+        b.ty.isSome && (b.val == .proof || match b.val with
+          | .abs σ => st.absTy[σ]? == b.ty
+          | _ => false)) &&
+      st.goal == st0.goal && st.refs == st0.refs && st.neutrals == st0.neutrals && st.etaRefs == st0.etaRefs &&
+      st.absTy.size == st.nextAbs
+
+-- the prefix fact's conclusion at every recorded arm body: two constructors with a proof field each (`OrL`; at an
+-- equation, `EqL`), a dependent constructor with a data field whose proof field's type names the data local's unknown
+-- (`ExL`, `Q`: `h : Eq(Nat, σ0, σ0)`, normalised to `⊤`), a nested match on a SECOND proof inside an arm (`NestL`: the
+-- outer local and the inner one, both arms of the inner match), arms that use no field (`NoUseL`)
+#guard [prefixOk "OrL" 2 ["p"], prefixOk "OrL" 2 ["q"], prefixOk "EqL" 2 ["p"], prefixOk "EqL" 2 ["q"],
+  prefixOk "ExL" 1 ["w", "h"], prefixOk "NestL" 3 ["p"], prefixOk "NestL" 3 ["p", "p"], prefixOk "NestL" 3 ["p", "q"],
+  prefixOk "NestL" 3 ["q"], prefixOk "NoUseL" 2 ["p"], prefixOk "NoUseL" 2 ["q"], prefixOk "Q" 1 ["w", "h"]].all id
+-- the locals' values and types: `⋆` at `σ0` (`P`), at `Eq(Nat, σ0, 0)`; the data local an unknown at `Nat`
+#guard (armEntries "OrL" 2 ["p"]).all fun st => match st.env[1]!.binds[3]? with
+  | some b => b.val == .proof && b.ty == some (.abs 0) && b.proof
+  | none => false
+#guard (armEntries "EqL" 2 ["q"]).all fun st => match st.env[1]!.binds[3]? with
+  | some b => b.val == .proof && b.ty == some (.tEq .tNat (.abs 0) .zero)
+  | none => false
+#guard (armEntries "ExL" 1 ["w", "h"]).all fun st => match st.env[1]!.binds[2]?, st.env[1]!.binds[3]? with
+  | some w, some h => w.val == .abs 0 && w.ty == some .tNat && !w.proof && h.val == .proof && h.ty == some (.tInd "True" [])
+  | _, _ => false
+
+/-! ### The step's END at `QZ` (the ruling's condition (3))
+
+`Ex := Wit(w : Nat, h : Eq(Nat, w, w))` does NOT make the returned type name the arm's unknown: `Eq(Nat, σ0, σ0)` is
+normalised to `⊤` (`Q` above: `q : ⊤`). `ExZ := WZ(n : Nat, e : Eq(Nat, n, Z))` does: after
+`let q = match h { WZ(n, e) => e, }` the unknown `σ0 : Nat` survives the erased run (its type kept by `restoreKeep`) and
+`q`'s stored type `Eq(Nat, σ0, 0)` names it, so the `let` makes it referenced. A second match on the SAME proof (`QZ2`)
+makes a NEW unknown `σ1`, unrelated to `σ0` by any record. -/
+
+/-- The bindings and the unknowns' types at every recorded state of `nm`'s check. -/
+def statesBT (nm : String) : List (List (String × Value × Option Value) × List Value) :=
+  (statesOf nm).filterMap fun (_, st) =>
+    if st.env.size == 2 then some ((st.env[1]!.binds.toList.drop 1).map showB', st.absTy.toList) else none
+
+#guard (statesBT "QZ").contains ([("h", .proof, some (.tInd "ExZ" [])), ("q", .proof, some (.tEq .tNat (.abs 0) .zero)),
+  ("z", .zero, some .tNat)], [.tNat])
+#guard (statesBT "QZ2").contains ([("h", .proof, some (.tInd "ExZ" [])), ("q", .proof, some (.tEq .tNat (.abs 0) .zero)),
+  ("q2", .proof, some (.tEq .tNat (.abs 1) .zero)), ("z", .zero, some .tNat)], [.tNat, .tNat])
+#guard (statesBT "Q").all fun (bs, _) => bs.all fun (x, _, T) => x != "q" || T == some (.tInd "True" [])
+
+end Ochr.Meaning.Steps.ProofMatchArmG
+
+/-! ## FINDING (docs/31 D338): an UNTYPED match on a proof whose type is wanted returns no type
+
+`evalMatchByType` does not run a match on a proof of a non-subsingleton in an untyped run (`!typed && !large`: `⋆`, no
+type), even where the context wants the type (`let`'s `demand true`: `wantTy`). The wrapper's (R4) (`OutL`'s
+`w → T? = none → r.2.m = err`, with `w = TyWanted`) then asks the reference's type to be `err`, and it is `prop True`:
+`ProofMatchStepG` (`EvalAtIf` at the match, every `typed`) is FALSE at such a run. Reached by an ACCEPTED program: `C`
+runs `D`'s body in place (untyped, `runBody`), and `let q = match h {…}` binds `q` to `⋆` with NO type, stored or
+deferred, so lead58's `ProofBindG` ("a binding holding `⋆` has a proposition's code as its reference type") is FALSE
+there too: `Env.hintAt` reads such a binding at `err` (`hintAt_untyped`). -/
+
+open Ochr.Test in
+#guard_msgs (drop warning) in
+ochr PMUnt {
+  inductive Or2 (P : Prop) (Q : Prop) : Prop := inl(p : P) | inr(q : Q)
+  def D (P : Prop) (h : Or2(P, P)) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; Z)
+  def C (u : Nat) : Nat := D(True, inl(refl))
+  def D2 (P : Prop) (h : Or2(P, P)) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; let k = q; Z)
+  def C2 (u : Nat) : Nat := D2(True, inl(refl))
+}
+
+namespace Ochr.Meaning.Steps.ProofMatchArmG
+
+open Ochr
+
+#guard (Ochr.Test.runWith (some Prelude) "PMUnt" PMUnt {} (located := false)).allAsExpected
+
+/-- The deep log (every evaluation at call depth above 0, private copies included) of a definition's check. -/
+def deepU (nm : String) : List LogEntry :=
+  let r := Ochr.Test.runWith (some Prelude) "PMUnt" PMUnt { recordDeep := true, recordDeepPrivate := true }
+    (located := true)
+  match r.rows.find? (·.name == nm) with
+  | some row => row.trace.toList
+  | none => []
+
+/-- The deep entries and exits, with the wanted and deferral flags, the mode, and the top frame's bindings. -/
+def deepRows (nm : String) : List (Bool × Option (Value × Option Value) × Bool × Bool × Bool × List Binding) :=
+  (deepU nm).filterMap fun e => match e with
+    | .deep ex fl st => some (ex, fl, st.wantTy, st.deferCallTy,
+        !st.headEval && !st.copying && !st.inPlace, (st.env.toList.getLast?.map (·.binds.toList)).getD [])
+    | _ => none
+
+-- `D`'s body in place: an entry with the type WANTED (not deferred, the mode plain), then an exit `⋆` with NO type
+#guard match deepRows "C" with
+  | _ :: (false, none, true, false, true, _) :: (true, some (.proof, none), _, _, _, _) :: _ => true
+  | _ => false
+-- then `q` is bound to `⋆` with neither a stored nor a deferred type
+#guard (deepRows "C").any fun (_, _, _, _, _, bs) =>
+  bs.any fun b => b.hint.name == "q" && b.val == .proof && b.ty.isNone && b.lazyTy.isNone
+-- and a read of `q` (`let k = q`) returns `⋆` with no type either
+#guard (deepRows "C2").any fun (_, _, _, _, _, bs) =>
+  bs.any fun b => b.hint.name == "k" && b.val == .proof && b.ty.isNone && b.lazyTy.isNone
+
+end Ochr.Meaning.Steps.ProofMatchArmG
+
+namespace Ochr.Meaning.Steps.Form.Erased
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
+
+/-- **A binding with neither a stored nor a deferred type is read at the error type** (PROVED): so at `q` above
+`ProofBindG`'s clause (ii), "its reference type is a proposition's code", fails (`prop_ne_err`). -/
+theorem hintAt_untyped {K : RunCtx} {ρ : Assignment} {env : Env} {f j : Nat} {b : Binding}
+    (hb : env[f]?.bind (·.binds[j]?) = some b) (hT : b.ty = none) (hL : b.lazyTy = none) :
+    (Env.hintAt K.dm K.M K.Γ ρ env (.bind f j)).m = TyM.err := by
+  simp only [Env.hintAt, hb, hT, hL]; rfl
+
+theorem not_prop_hintAt_untyped {K : RunCtx} {ρ : Assignment} {env : Env} {f j : Nat} {b : Binding}
+    (hb : env[f]?.bind (·.binds[j]?) = some b) (hT : b.ty = none) (hL : b.lazyTy = none) :
+    ¬ ∃ P : Prop, (Env.hintAt K.dm K.M K.Γ ρ env (.bind f j)).m = TyM.prop P := by
+  rintro ⟨P, hP⟩
+  rw [hintAt_untyped hb hT hL] at hP
+  exact prop_ne_err P hP.symm
+
+end Ochr.Meaning.Steps.Form.Erased
