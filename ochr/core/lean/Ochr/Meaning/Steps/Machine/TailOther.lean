@@ -49,7 +49,8 @@ theorem tailOtherInv : Form.Master.TailOtherInv := by
   all_goals first
     | (simp [Form.Master.tailShaped] at ht)
     | skip
-  rw [runs_get_bind] at hx
+  -- D157: the goal is read twice (the hint and the given type)
+  rw [runs_get_bind, runs_get_bind] at hx
   obtain ⟨⟨v, T?⟩, s₂, b₂, hev, hk⟩ := Runs.bind_inv hx
   have hg : st₀.goal = st.goal := by rw [← hl0]
   cases T? with

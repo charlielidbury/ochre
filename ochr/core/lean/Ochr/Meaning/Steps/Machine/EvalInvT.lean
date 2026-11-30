@@ -18,16 +18,16 @@ open Ochr.Meaning.Steps.Form
 
 set_option maxHeartbeats 4000000 in
 /-- `evalAt_inv'`, with the typing flag at `evalCore`'s entry. -/
-theorem evalAt_invT {n : Nat} {typed : Bool} {t : Term} {hint : Option Value} {st st' : MState} {bh : Nat}
+theorem evalAt_invT {n : Nat} {typed : Bool} {t : Term} {hint given : Option Value} {st st' : MState} {bh : Nat}
     {r : Value × Option Value} {dd : DeclInfo}
     (hh : st.headEval = false) (hv : ∀ w, t ≠ .val w) (hc : ∀ f as h, t ≠ .call f as h)
     (htd : st.tailDecl = none ∨ st.tailDecl = some dd)
     (hdd : ∀ s b d s', Kern st s → Runs (withLive true (Ochr.declOf n false [] [] t)) s b d s' → d = dd)
     (hany : dd ≠ .any) (hpr : dd.isProof = false)
-    (h : Runs (Ochr.evalAt (n + 1) typed t hint) st bh r st') :
+    (h : Runs (Ochr.evalAt (n + 1) typed t hint given) st bh r st') :
     ∃ st₀ st₁ bh', Kern st st₀ ∧ ModeEq st₀ { st with headEval := false } ∧ st₀.curTail = st.tailNext ∧
       st₀.tailNext = false ∧ st₀.tailDecl = none ∧ st₀.curDecl = some dd ∧
-      Runs (Ochr.evalCore n typed t hint) st₀ bh' r st₁ ∧ Kern st₁ st' ∧ ModeEq st₁ st' ∧ st'.tailDecl = st₁.tailDecl ∧ st₀.typing = typed := by
+      Runs (Ochr.evalCore n typed t hint given) st₀ bh' r st₁ ∧ Kern st₁ st' ∧ ModeEq st₁ st' ∧ st'.tailDecl = st₁.tailDecl ∧ st₀.typing = typed := by
   unfold Ochr.evalAt at h
   peel h
   rw [if_pos] at h
@@ -93,7 +93,7 @@ theorem evalAt_invT {n : Nat} {typed : Bool} {t : Term} {hint : Option Value} {s
 
 /-- **`EvalInvDT`, PROVED**: `evalInvD`'s proof, through `evalAt_invT`. -/
 theorem evalInvDT : Master.EvalInvDT := by
-  intro n typed t hint st st' bh v T? D hm hD hv hc hany hpr htd h
+  intro n typed t hint given st st' bh v T? D hm hD hv hc hany hpr htd h
   have hDst : DecTab D st := DecTab.back hD (Runs.grows (grows_eval _ _ _ _) h)
   rw [Ochr.eval.eq_1] at h
   obtain ⟨sa, ba, sb, hla, hna, hlb⟩ := Runs.located_inv h

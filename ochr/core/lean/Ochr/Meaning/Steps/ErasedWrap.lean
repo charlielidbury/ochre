@@ -217,15 +217,15 @@ binding's reading is a proof. Two cases: (a) no type computed, or the stored one
 (b) the binding's type is deferred and was computed (`bindTy?`'s `paramTypes`/`declCallType`, which may make unknowns
 whose types `restoreKeep` keeps): the copy's names survive, the environment and goal are the entry's. -/
 def ErasedVarInvG : Prop :=
-  ∀ (n : Nat) (typed : Bool) (x : Nat) (hint : Option Value) (st st' : MState) (bh : Nat) (v : Value)
-    (T? : Option Value) (D : Decisions),
+  ∀ (n : Nat) (typed : Bool) (x : Nat) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat)
+    (v : Value) (T? : Option Value) (D : Decisions),
     ModeR st → DecTab D st' → 0 < st.env.size →
     (st.tailDecl = none ∨ st.tailDecl = some (D.declOf (DecideScope.topReadings st) (.place (.var x)))) →
     (D.flags (DecideScope.topReadings st) (.place (.var x))).2 = true →
-    Runs (Ochr.eval n typed (.place (.var x)) hint) st bh (v, T?) st' →
+    Runs (Ochr.eval n typed (.place (.var x)) hint given) st bh (v, T?) st' →
     ∃ (fr : Frame) (b : Binding), st.env[st.env.size - 1]? = some fr ∧ x < fr.binds.size ∧
       fr.binds[fr.binds.size - 1 - x]? = some b ∧ v = b.val ∧ b.decl.isProof = true ∧
-      (TyWanted typed st → T?.isSome) ∧ Kept st st' ∧ st'.goal = st.goal ∧
+      Kept st st' ∧ st'.goal = st.goal ∧
       (((T? = none ∨ T? = b.ty) ∧ Kern st st') ∨ (b.ty = none ∧ b.lazyTy.isSome ∧ T?.isSome))
 
 /-- **E2: a binding read as a proof holds `⋆`** (CHECKER, an invariant of the checker's states; READ TRUE, unproved): a
@@ -261,11 +261,12 @@ binding's reference type, `CodeMeaning.paramTy` at the record (the content of `L
 call). Reached: `Steps/ProofVarAttack`'s `C1`. -/
 def ErasedVarLazyG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (typed : Bool) (x : Nat) (hint : Option Value)
+    {given : Option Value}
     (st st' : MState) (bh : Nat) (T : Value) (s : SState) (fr : Frame) (b : Binding),
     ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s → DecTab K.D st' →
     st.env[st.env.size - 1]? = some fr → x < fr.binds.size → fr.binds[fr.binds.size - 1 - x]? = some b →
     b.val = .proof → b.ty = none →
-    Runs (Ochr.eval n typed (.place (.var x)) hint) st bh (.proof, some T) st' →
+    Runs (Ochr.eval n typed (.place (.var x)) hint given) st bh (.proof, some T) st' →
     ∃ (ρ' : Assignment) (Δ' : Nat → TyS), Ext K ρ π st st' ρ' Δ' π ∧
       Pre { K with Δ := Δ' } ρ' (st'.withTempT .proof (some T)) ∧
       Rel { K with Δ := Δ' } ρ' φ π (st'.withTempT .proof (some T)) s ∧
@@ -287,10 +288,10 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindValG) (hPB : Pr
     (hIP : InvPushProofG) (hLz : ErasedVarLazyG) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Nat),
       ErasedProofAt { K with Δ := Δ } ρ φ n (.place (.var x)) := by
-  intro n _ Δ ρ x st st' typed hint v T? s π hQ hm _ hne htd hp _ hr hS _ _ _ _ _ _ hD bh h
+  intro n _ Δ ρ x st st' typed hint v T? s π hQ hm _ hne htd hp _ hr hS _ _ _ _ _ _ hD _ _ bh h
   have hQ' : (K.D.flags (DecideScope.topReadings st) (.place (.var x))).2 = true := by
     rw [← scopeOf_rel hr]; exact hQ
-  obtain ⟨fr, b, hfr, hx, hb, rfl, hdp, hw, hkept, hgoal, hcase⟩ :=
+  obtain ⟨fr, b, hfr, hx, hb, rfl, hdp, hkept, hgoal, hcase⟩ :=
     hE1 n typed x hint st st' bh v T? K.D hm hD hne htd hQ' h
   have hb' : st.env[st.env.size - 1]?.bind (·.binds[fr.binds.size - 1 - x]?) = some b := by
     rw [hfr]; exact hb
@@ -311,7 +312,7 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindValG) (hPB : Pr
   · refine ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s,
       ⟨hk.absTy ▸ Nat.le_refl _, hk.nextLoan ▸ Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
       hrun, rfl, ?_, rfl, Pre.withTempT_proof hIP (hp.of_kern hk) T?, rel_withTempT_inertO (hr.of_kern hk) inertO_proof T?,
-      laterOk_of_not_call (fun _ _ _ e => by cases e), ?_, by rw [hgoal]⟩, hkept⟩
+      laterOk_of_not_call (fun _ _ _ e => by cases e), by rw [hgoal]⟩, hkept⟩
     · intro T e
       rcases hT with hT | hT
       · rw [hT] at e; cases e
@@ -319,17 +320,14 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindValG) (hPB : Pr
         show (Value.tyS _ _ _ ρ T).m = TyM.prop True
         simp only [Env.hintAt, hb', ← hT] at htrue
         exact htrue
-    · intro hw' hn
-      have := hw hw'; rw [hn] at this; cases this
   · obtain ⟨T, rfl⟩ : ∃ T, T? = some T := Option.isSome_iff_exists.mp hTs
     obtain ⟨ρ', Δ', he, hp', hr', hag⟩ :=
       hLz _ ρ φ π n typed x hint st st' bh T s fr b hm hne hp hr hS hD hfr hx hb hbv hty h'
     refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, he, hrun, rfl, ?_, rfl, hp', hr',
-      laterOk_of_not_call (fun _ _ _ e => by cases e), ?_, goal_kept hp he hgoal⟩, hkept⟩
-    · intro T' e
-      cases e
-      exact hag.trans htrue
-    · intro _ hn; cases hn
+      laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp he hgoal⟩, hkept⟩
+    intro T' e
+    cases e
+    exact hag.trans htrue
 
 end
 

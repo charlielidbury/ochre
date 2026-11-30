@@ -22,16 +22,16 @@ set_option maxHeartbeats 4000000 in
 main's D130 by machine12): `evalAt` sets `wantHere := typed || wantTy` and the typing flag before `evalCore`, and
 consumes the deferral flag: `evalCore` starts with `deferCallTy` clear, `deferHere` the entry's flag and the record
 `callTyLater` cleared. -/
-theorem evalAt_invF {n : Nat} {typed : Bool} {t : Term} {hint : Option Value} {st st' : MState} {bh : Nat}
+theorem evalAt_invF {n : Nat} {typed : Bool} {t : Term} {hint given : Option Value} {st st' : MState} {bh : Nat}
     {r : Value × Option Value} {dd : DeclInfo}
     (hh : st.headEval = false) (hv : ∀ w, t ≠ .val w) (hc : ∀ f as h, t ≠ .call f as h)
     (htd : st.tailDecl = none ∨ st.tailDecl = some dd)
     (hdd : ∀ s b d s', Kern st s → Runs (withLive true (Ochr.declOf n false [] [] t)) s b d s' → d = dd)
     (hany : dd ≠ .any) (hpr : dd.isProof = false)
-    (h : Runs (Ochr.evalAt (n + 1) typed t hint) st bh r st') :
+    (h : Runs (Ochr.evalAt (n + 1) typed t hint given) st bh r st') :
     ∃ st₀ st₁ bh', Kern st st₀ ∧ ModeEq st₀ { st with headEval := false } ∧ st₀.curTail = st.tailNext ∧
       st₀.tailNext = false ∧ st₀.tailDecl = none ∧ st₀.curDecl = some dd ∧
-      Runs (Ochr.evalCore n typed t hint) st₀ bh' r st₁ ∧ Kern st₁ st' ∧ ModeEq st₁ st' ∧ st'.tailDecl = st₁.tailDecl ∧ st₀.typing = typed ∧
+      Runs (Ochr.evalCore n typed t hint given) st₀ bh' r st₁ ∧ Kern st₁ st' ∧ ModeEq st₁ st' ∧ st'.tailDecl = st₁.tailDecl ∧ st₀.typing = typed ∧
       st₀.wantHere = (typed || st.wantTy) ∧ st₀.deferCallTy = false ∧ st₀.deferHere = st.deferCallTy ∧
       st₀.callTyLater = none ∧ st'.deferCallTy = st₁.deferCallTy := by
   unfold Ochr.evalAt at h

@@ -304,13 +304,13 @@ theorem kzero_expectTy :
   unfold Ochr.expectTy; keeps_go
 
 theorem kzero_eval :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.eval 0 typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.eval 0 typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.eval; keeps_go
 
 theorem kzero_evalAt :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalAt 0 typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalAt 0 typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.evalAt; keeps_go
 
 theorem kzero_jMotiveAt :
@@ -319,8 +319,8 @@ theorem kzero_jMotiveAt :
   unfold Ochr.jMotiveAt; keeps_go
 
 theorem kzero_evalCore :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCore 0 typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCore 0 typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.evalCore; keeps_go
 
 theorem kzero_unknownLent :

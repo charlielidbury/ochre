@@ -26,7 +26,8 @@ theorem runs_checkDef_names {d : Def} {st st' : MState} {b : Nat} (h : Runs (che
     ∃ g : GDef, st'.globals = st.globals ++ [g] ∧ g.name = d.name ∧
       (d.doms.isEmpty = false → g.ty = .tPi [] (.pi d.hs d.doms d.cod) []) := by
   have hET : ∀ (G : Tab) (f : Nat) (t : Term), GrowsIn G (Ochr.evalType f t) := fun G f => (machineGrows f).evalType
-  have hEv : ∀ (G : Tab) (f : Nat) (typed : Bool) (t : Term) (hint : Option Value), GrowsIn G (Ochr.eval f typed t hint) :=
+  have hEv : ∀ (G : Tab) (f : Nat) (typed : Bool) (t : Term) (hint given : Option Value),
+      GrowsIn G (Ochr.eval f typed t hint given) :=
     fun G f => (machineGrows f).eval
   have hCv : ∀ (G : Tab) (f : Nat) (v w : Value), GrowsIn G (Ochr.conv f v w) := fun G f => (machineGrows f).conv
   have hBR : ∀ (G : Tab) (f : Nat) (what : String) (v T : Value) (lent : List Place) (lw : String),

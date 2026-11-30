@@ -23,7 +23,7 @@ def call(name,params,fuel):
     return f'Ochr.{name} '+' '.join(f'({a})' if ' ' in a else a for a in args)
 fields=[]
 for name,params in res:
-    if name in ('joinLogged','lentInFields'): continue
+    if name in ('joinLogged','lentInFields','ctorArms'): continue
     b=binders(name,params)
     q = ("∀ "+" ".join(b)+", ") if b else ""
     fields.append(f'  {name} : {q}GrowsIn tb ({call(name,params,"nf")})')
@@ -32,7 +32,7 @@ open('fields.lean','w').write('\n'.join(fields)+'\n')
 # step lemma stubs
 stubs={}
 for name,params in res:
-    if name in ('joinLogged','lentInFields'): continue
+    if name in ('joinLogged','lentInFields','ctorArms'): continue
     b=binders(name,params)
     names=[]
     for x in b:

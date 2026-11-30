@@ -276,9 +276,9 @@ typed), runs `I`'s body UNTYPED in tail position (the read of `n` returns `Z` wi
 it; `S` returns `S(Z)` at `Nat`), and pops the frame (`Steps/CallGuards.lean`). Its proof needs the
 untyped read of a lazily typed binding, which `VarNumAInv` (`b.ty.isSome`) does not cover. -/
 def CallJInv : Prop :=
-  ∀ (n : Nat) (hint : Option Value) (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value),
+  ∀ (n : Nat) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value),
     Kern stJ st → Mode st → st.tailNext = false → st.tailDecl = none → st.privateDepth = 0 →
-    Runs (Ochr.eval n true bodyJ hint) st bh (v, T?) st' →
+    Runs (Ochr.eval n true bodyJ hint given) st bh (v, T?) st' →
     v = .succ .zero ∧ T? = some .tNat ∧ Kern stJ st'
 
 namespace Guards
@@ -316,9 +316,9 @@ meaning), and whose decisions are the checker's at `stJ`. Each conclusion's sour
 - `Pre` and `Rel` after: the kernel is `stJ`'s again and the value in flight a number. -/
 theorem callJ_sim (hC : CallJInv) (hI : InvSteps) (K : RunCtx) (ρ : Assignment) (φ : Future)
     (hcall : ∀ s, callOf K.dm.read (K.C.global "I") [(.el0 Nat 0, .plain TyM.nat)] s = some ((.el0 Nat 1, .plain TyM.nat), s))
-    (hDJ : DecTab K.D stJ) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
+    (hDJ : DecTab K.D stJ) {n : Nat} {hint given : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stJ st) (hm : Mode st) (htl : st.tailNext = false) (htd : st.tailDecl = none) (hpd : st.privateDepth = 0)
-    (h : Runs (Ochr.eval n true bodyJ hint) st bh (v, T?) st') :
+    (h : Runs (Ochr.eval n true bodyJ hint given) st bh (v, T?) st') :
     Sim K ρ φ st st' (runT K ρ φ st.tailNext (hintM K ρ hint) bodyJ) v T? := by
   intro s π hp hr _
   obtain ⟨rfl, rfl, hk'⟩ := hC n hint st st' bh v T? hk hm htl htd hpd h
@@ -351,9 +351,9 @@ theorem column_J_ff (hC : CallJInv) (hV : VarNumAInv) (hN : InvNumA) (dm : DataM
     {nI : Nat} {cI : Option Value} {sI sI' : MState} {bhI : Nat} {vI : Value} {TI : Option Value}
     (hkI : Kern stI sI) (hmI : Mode sI) (htdI : sI.tailDecl = none)
     (hrI : Runs (Ochr.eval nI true bodyI cI) sI bhI (vI, TI) sI')
-    {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
+    {n : Nat} {hint given : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stJ st) (hm : Mode st) (htl : st.tailNext = false) (htd : st.tailDecl = none) (hpd : st.privateDepth = 0)
-    (h : Runs (Ochr.eval n true bodyJ hint) st bh (v, T?) st') :
+    (h : Runs (Ochr.eval n true bodyJ hint given) st bh (v, T?) st') :
     ∃ r s', runT (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ φ st.tailNext
         (hintM (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ hint) bodyJ
         (SM' (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ stJ) = some (r, s') ∧
@@ -386,7 +386,7 @@ def ConstRunJ : Prop :=
   ∀ (fuel : Nat) (st₁ : MState), Runs (checkDef CallGuards.defJ) { globals := [ColumnI.gI] } fuel () st₁ →
     ∃ (n : Nat) (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value),
       Kern stJ st ∧ Mode st ∧ st.tailNext = false ∧ st.tailDecl = none ∧ st.privateDepth = 0 ∧
-        Runs (Ochr.eval n true bodyJ (some .tNat)) st bh (v, T?) st'
+        Runs (Ochr.eval n true bodyJ (some .tNat) (some .tNat)) st bh (v, T?) st'
 
 /-- **The column `J` from the checker's acceptance of `I` and of `J`**: where `checkDef defI` succeeds
 from the empty state and `checkDef defJ` from the state holding `I`'s global, there are runs of the two

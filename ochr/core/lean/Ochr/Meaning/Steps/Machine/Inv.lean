@@ -34,6 +34,16 @@ theorem runs_err_bind {m : String} {k : α → M β} {st st' : MState} {b : Nat}
     Runs (err m >>= k) st b y st' ↔ False :=
   ⟨fun h => by obtain ⟨_, _, _, h₁, -⟩ := Runs.bind_inv h; exact runs_err_false h₁, False.elim⟩
 
+/-- **D158's door** (main's `let`: "a `let` binds its value at a type"): a run through `if c then err m; rest` took the
+`else` branch, so the condition is false and the rest ran. -/
+theorem runs_door_inv {c : Prop} [Decidable c] {m : String} {k : Unit → M β} {x : M β} {st st' : MState} {b : Nat}
+    {y : β} (h : Runs (if c then err m >>= k else x) st b y st') : ¬ c ∧ Runs x st b y st' := by
+  by_cases hc : c
+  · rw [if_pos hc] at h
+    obtain ⟨_, _, _, h₁, -⟩ := Runs.bind_inv h
+    exact (runs_err_false h₁).elim
+  · rw [if_neg hc] at h; exact ⟨hc, h⟩
+
 theorem runs_err_iff {m : String} {st st' : MState} {b : Nat} {y : β} :
     Runs (err m : M β) st b y st' ↔ False := ⟨runs_err_false, False.elim⟩
 

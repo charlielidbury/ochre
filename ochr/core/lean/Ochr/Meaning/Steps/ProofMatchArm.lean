@@ -488,15 +488,18 @@ open Ochr.Test in
 ochr PMPre {
   inductive Or2 (P : Prop) (Q : Prop) : Prop := inl(p : P) | inr(q : Q)
   inductive Ex : Prop := Wit(w : Nat, h : Eq(Nat, w, w))
-  def OrL (P : Prop) (h : Or2(P, P)) : P := (let r = match h { inl(a) => a, inr(b) => b, }; r)
-  def EqL (n : Nat) (h : Or2(Eq(Nat, n, Z), Eq(Nat, n, Z))) : Eq(Nat, n, Z) := (let r = match h { inl(a) => a, inr(b) => b, }; r)
-  def ExL (e : Ex) : True := (let r = match e { Wit(w, h) => (let k : Eq(Nat, w, w) = h; refl), }; r)
-  def NestL (P : Prop) (h : Or2(P, P)) (g : Or2(P, P)) : P := (let r = match h { inl(a) => match g { inl(c) => a, inr(d) => d, }, inr(b) => b, }; r)
-  def NoUseL (P : Prop) (h : Or2(P, True)) : True := (let r = match h { inl(a) => refl, inr(b) => refl, }; r)
-  def Q (e : Ex) : Nat := (let q = match e { Wit(w, h) => h, }; let z = Z; z)
+  -- D157 (main, merged by lead60): a match on a proof of a non-subsingleton outside tail position is checked against a
+  -- GIVEN type; the five bodies the prefix fact is guarded at carry the annotation their authors would write
+  def OrL (P : Prop) (h : Or2(P, P)) : P := (let r : P = match h { inl(a) => a, inr(b) => b, }; r)
+  def EqL (n : Nat) (h : Or2(Eq(Nat, n, Z), Eq(Nat, n, Z))) : Eq(Nat, n, Z) := (let r : Eq(Nat, n, Z) = match h { inl(a) => a, inr(b) => b, }; r)
+  def ExL (e : Ex) : True := (let r : True = match e { Wit(w, h) => (let k : Eq(Nat, w, w) = h; refl), }; r)
+  def NestL (P : Prop) (h : Or2(P, P)) (g : Or2(P, P)) : P := (let r : P = match h { inl(a) => match g { inl(c) => a, inr(d) => d, }, inr(b) => b, }; r)
+  def NoUseL (P : Prop) (h : Or2(P, True)) : True := (let r : True = match h { inl(a) => refl, inr(b) => refl, }; r)
+  -- D157: no given type, rejected ("annotate …"); the escaping witness (`QZ`, `QZ2`) is gone with the inferred type
+  reject def Q (e : Ex) : Nat := (let q = match e { Wit(w, h) => h, }; let z = Z; z)
   inductive ExZ : Prop := WZ(n : Nat, e : Eq(Nat, n, Z))
-  def QZ (h : ExZ) : Nat := (let q = match h { WZ(n, e) => e, }; let z = Z; z)
-  def QZ2 (h : ExZ) : Nat := (let q = match h { WZ(n, e) => e, }; let q2 = match h { WZ(m, f) => f, }; let z = Z; z)
+  reject def QZ (h : ExZ) : Nat := (let q = match h { WZ(n, e) => e, }; let z = Z; z)
+  reject def QZ2 (h : ExZ) : Nat := (let q = match h { WZ(n, e) => e, }; let q2 = match h { WZ(m, f) => f, }; let z = Z; z)
 }
 
 namespace Ochr.Meaning.Steps.ProofMatchArmG
@@ -566,7 +569,7 @@ def prefixOk (nm : String) (np : Nat) (names : List String) : Bool :=
 -- outer local and the inner one, both arms of the inner match), arms that use no field (`NoUseL`)
 #guard [prefixOk "OrL" 2 ["p"], prefixOk "OrL" 2 ["q"], prefixOk "EqL" 2 ["p"], prefixOk "EqL" 2 ["q"],
   prefixOk "ExL" 1 ["w", "h"], prefixOk "NestL" 3 ["p"], prefixOk "NestL" 3 ["p", "p"], prefixOk "NestL" 3 ["p", "q"],
-  prefixOk "NestL" 3 ["q"], prefixOk "NoUseL" 2 ["p"], prefixOk "NoUseL" 2 ["q"], prefixOk "Q" 1 ["w", "h"]].all id
+  prefixOk "NestL" 3 ["q"], prefixOk "NoUseL" 2 ["p"], prefixOk "NoUseL" 2 ["q"]].all id
 -- the locals' values and types: `⋆` at `σ0` (`P`), at `Eq(Nat, σ0, 0)`; the data local an unknown at `Nat`
 #guard (armEntries "OrL" 2 ["p"]).all fun st => match st.env[1]!.binds[3]? with
   | some b => b.val == .proof && b.ty == some (.abs 0) && b.proof
@@ -591,10 +594,11 @@ def statesBT (nm : String) : List (List (String × Value × Option Value) × Lis
   (statesOf nm).filterMap fun (_, st) =>
     if st.env.size == 2 then some ((st.env[1]!.binds.toList.drop 1).map showB', st.absTy.toList) else none
 
-#guard (statesBT "QZ").contains ([("h", .proof, some (.tInd "ExZ" [])), ("q", .proof, some (.tEq .tNat (.abs 0) .zero)),
-  ("z", .zero, some .tNat)], [.tNat])
-#guard (statesBT "QZ2").contains ([("h", .proof, some (.tInd "ExZ" [])), ("q", .proof, some (.tEq .tNat (.abs 0) .zero)),
-  ("q2", .proof, some (.tEq .tNat (.abs 1) .zero)), ("z", .zero, some .tNat)], [.tNat, .tNat])
+-- D157: a RECORD about a checker that no longer exists (it inferred the match's type from its arms). On main before
+-- D157, `QZ`'s check reached `q : Eq(Nat, σ0, 0)` and `QZ2`'s `q2 : Eq(Nat, σ1, 0)`; now both are rejected before `q` is
+-- bound, so no recorded state binds it (`qz_type_true` above stays as the record of why that case was satisfiable)
+#guard !((statesBT "QZ").any fun (bs, _) => bs.any fun (x, _, _) => x == "q")
+#guard !((statesBT "QZ2").any fun (bs, _) => bs.any fun (x, _, _) => x == "q")
 #guard (statesBT "Q").all fun (bs, _) => bs.all fun (x, _, T) => x != "q" || T == some (.tInd "True" [])
 
 end Ochr.Meaning.Steps.ProofMatchArmG
@@ -613,10 +617,13 @@ open Ochr.Test in
 #guard_msgs (drop warning) in
 ochr PMUnt {
   inductive Or2 (P : Prop) (Q : Prop) : Prop := inl(p : P) | inr(q : Q)
-  def D (P : Prop) (h : Or2(P, P)) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; Z)
-  def C (u : Nat) : Nat := D(True, inl(refl))
-  def D2 (P : Prop) (h : Or2(P, P)) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; let k = q; Z)
-  def C2 (u : Nat) : Nat := D2(True, inl(refl))
+  -- D157 (main, merged by lead60): `D` and `D2` are now rejected at their definition (no given type), so no accepted
+  -- program runs such a match in place, and `C`, `C2` are rejected for want of them. The finding is a RECORD about a
+  -- checker that no longer exists; D158 makes a typeless `let` an internal error in every run besides.
+  reject def D (P : Prop) (h : Or2(P, P)) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; Z)
+  reject def C (u : Nat) : Nat := D(True, inl(refl))
+  reject def D2 (P : Prop) (h : Or2(P, P)) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; let k = q; Z)
+  reject def C2 (u : Nat) : Nat := D2(True, inl(refl))
 }
 
 namespace Ochr.Meaning.Steps.ProofMatchArmG
@@ -640,16 +647,10 @@ def deepRows (nm : String) : List (Bool × Option (Value × Option Value) × Boo
         !st.headEval && !st.copying && !st.inPlace, (st.env.toList.getLast?.map (·.binds.toList)).getD [])
     | _ => none
 
--- `D`'s body in place: an entry with the type WANTED (not deferred, the mode plain), then an exit `⋆` with NO type
-#guard match deepRows "C" with
-  | _ :: (false, none, true, false, true, _) :: (true, some (.proof, none), _, _, _, _) :: _ => true
-  | _ => false
--- then `q` is bound to `⋆` with neither a stored nor a deferred type
-#guard (deepRows "C").any fun (_, _, _, _, _, bs) =>
-  bs.any fun b => b.hint.name == "q" && b.val == .proof && b.ty.isNone && b.lazyTy.isNone
--- and a read of `q` (`let k = q`) returns `⋆` with no type either
-#guard (deepRows "C2").any fun (_, _, _, _, _, bs) =>
-  bs.any fun b => b.hint.name == "k" && b.val == .proof && b.ty.isNone && b.lazyTy.isNone
+-- D157: flipped. Before, `D`'s body ran in place with the type wanted, exited `⋆` with no type, and bound `q` (and `k`)
+-- with neither a stored nor a deferred type; now no state of `C`'s or `C2`'s check binds either
+#guard !((deepRows "C").any fun (_, _, _, _, _, bs) => bs.any fun b => b.hint.name == "q")
+#guard !((deepRows "C2").any fun (_, _, _, _, _, bs) => bs.any fun b => b.hint.name == "k")
 
 end Ochr.Meaning.Steps.ProofMatchArmG
 

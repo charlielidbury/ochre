@@ -13,32 +13,36 @@ another definition.
 open Ochr.Test in
 #guard_msgs (drop warning) in
 ochr PMSurv {
+  -- D157 (main, merged by lead60): every producer `D_i` (and `E2`) is an unannotated match on a proof of a
+  -- non-subsingleton outside tail position, now REJECTED at its definition ("annotate …"), so no accepted program runs
+  -- one in place and every `C_i` (and `F2`) is rejected for want of it. The survey below is a RECORD about a checker
+  -- that no longer exists; D158 makes a typeless `let` an internal error in every run besides (`Units.LetDoor` on main).
   inductive Or2 (P : Prop) (Q : Prop) : Prop := inl(p : P) | inr(q : Q)
   inductive U1 : Prop := MkU1(t : True)
   inductive SigU : Type := MkSigU(n : Nat, p : U1)
   inductive SigP (P : Prop) : Type := MkSigP(n : Nat, p : P)
   def LemU (u : U1) : True := match u { MkU1(t) => t, }
   def FunU (u : U1) : Nat := Z
-  def D1 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; match q { MkU1(t) => S(Z), })
-  def C1 (u : Nat) : Nat := D1(inl(refl))
-  def D2 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; let k = q.0; Z)
+  reject def D1 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; match q { MkU1(t) => S(Z), })
+  reject def C1 (u : Nat) : Nat := D1(inl(refl))
+  reject def D2 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; let k = q.0; Z)
   reject def C2 (u : Nat) : Nat := D2(inl(refl))
-  def D3 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; let k = LemU(q); Z)
-  def C3 (u : Nat) : Nat := D3(inl(refl))
-  def D4 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; FunU(q))
-  def C4 (u : Nat) : Nat := D4(inl(refl))
-  def D5 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; let s = MkSigU(Z, q); Z)
-  def C5 (u : Nat) : Nat := D5(inl(refl))
-  def D6 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; let s = MkSigP(Z, q); Z)
-  def C6 (u : Nat) : Nat := D6(inl(refl))
-  def D7 (n : Nat) (h : Or2(Eq(Nat, n, Z), Eq(Nat, n, Z))) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; J(Nat, n, Z, λ(k : Nat) : Type => Nat, q, S(Z)))
-  def C7 (u : Nat) : Nat := D7(Z, inl(refl))
-  def D8 (n : Nat) (h : Or2(Eq(Nat, n, Z), Eq(Nat, n, Z))) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; let c : Eq(Nat, n, Z) = (rewrite q in refl); Z)
-  def C8 (u : Nat) : Nat := D8(Z, inl(refl))
-  def D9 (n : Nat) (h : Or2(Eq(Nat, n, Z), Eq(Nat, n, Z))) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; let c = symm(q); let d = trans(q, c); let e = cong(λ(x : Nat) : Nat => S(x), q); Z)
-  def C9 (u : Nat) : Nat := D9(Z, inl(refl))
+  reject def D3 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; let k = LemU(q); Z)
+  reject def C3 (u : Nat) : Nat := D3(inl(refl))
+  reject def D4 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; FunU(q))
+  reject def C4 (u : Nat) : Nat := D4(inl(refl))
+  reject def D5 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; let s = MkSigU(Z, q); Z)
+  reject def C5 (u : Nat) : Nat := D5(inl(refl))
+  reject def D6 (h : Or2(True, True)) : Nat := (let q = match h { inl(a) => MkU1(a), inr(b) => MkU1(b), }; let s = MkSigP(Z, q); Z)
+  reject def C6 (u : Nat) : Nat := D6(inl(refl))
+  reject def D7 (n : Nat) (h : Or2(Eq(Nat, n, Z), Eq(Nat, n, Z))) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; J(Nat, n, Z, λ(k : Nat) : Type => Nat, q, S(Z)))
+  reject def C7 (u : Nat) : Nat := D7(Z, inl(refl))
+  reject def D8 (n : Nat) (h : Or2(Eq(Nat, n, Z), Eq(Nat, n, Z))) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; let c : Eq(Nat, n, Z) = (rewrite q in refl); Z)
+  reject def C8 (u : Nat) : Nat := D8(Z, inl(refl))
+  reject def D9 (n : Nat) (h : Or2(Eq(Nat, n, Z), Eq(Nat, n, Z))) : Nat := (let q = match h { inl(a) => a, inr(b) => b, }; let c = symm(q); let d = trans(q, c); let e = cong(λ(x : Nat) : Nat => S(x), q); Z)
+  reject def C9 (u : Nat) : Nat := D9(Z, inl(refl))
   inductive ExA : Prop := W(n : Nat)
-  def E2 (h : ExA) : Nat := (let q = match h { W(n) => MkU1(refl), }; let k = q.0; Z)
+  reject def E2 (h : ExA) : Nat := (let q = match h { W(n) => MkU1(refl), }; let k = q.0; Z)
   reject def F2 : Nat := E2(W(Z))
 }
 
@@ -50,12 +54,16 @@ def verdicts : List (String × String) :=
   (Ochr.Test.runWith (some Prelude) "PMSurv" PMSurv {} (located := false)).rows.map fun r =>
     (r.name, match r.verdict with | .accepted => "accepted" | .rejected m _ => m | .undecided m => s!"undecided: {m}")
 
-/-- The message `F2`'s call in place is rejected with. -/
-def projMsg : String := "q.0: q is not known to be of an inductive type (`.0` names a field of a type with one constructor)"
+/-- D157's message. -/
+def ann : String := "annotate a match on a proof outside tail position (let x : T = match p {…})"
 
--- every definition accepted at its own check; every call in place accepted but `C2` and `F2` (a FAULT OF
--- COMPLETENESS, below)
-#guard verdicts.filter (fun r => r.2 != "accepted") == [("C2", projMsg), ("F2", projMsg)]
+-- D157: every producer rejected at its definition, every call in place for want of it (before: every definition
+-- accepted, every call in place accepted but `C2` and `F2`, the fault of completeness `q.0`)
+#guard verdicts.filter (fun r => r.2 != "accepted") ==
+  [("D1", ann), ("C1", "unknown constant D1"), ("D2", ann), ("C2", "unknown constant D2"), ("D3", ann),
+   ("C3", "unknown constant D3"), ("D4", ann), ("C4", "unknown constant D4"), ("D5", ann), ("C5", "unknown constant D5"),
+   ("D6", ann), ("C6", "unknown constant D6"), ("D7", ann), ("C7", "unknown constant D7"), ("D8", ann),
+   ("C8", "unknown constant D8"), ("D9", ann), ("C9", "unknown constant D9"), ("E2", ann), ("F2", "unknown constant E2")]
 
 /-- The deep log of a definition's check (every evaluation at call depth above 0, private copies included). -/
 def deepS (nm : String) : List LogEntry :=
@@ -88,11 +96,10 @@ def typelessTemp (nm : String) : Bool :=
 (P3) `symm`, `trans`, `cong` of a typeless proof (their untyped clauses' last lines: `c`, `d`, `e` in `C9`); (P4) a
 typeless `⋆` held as a TEMPORARY with no stored type, as a call's argument (`LemU(q)` in `C3`, `FunU(q)` in `C4`) and
 a constructor's field (`MkSigU(Z, q)`, `MkSigP(Z, q)` in `C5`, `C6`). -/
-#guard ["C1", "C3", "C4", "C5", "C6", "C7", "C8", "C9"].all fun nm => typelessAt nm "q"
-#guard ["c", "d", "e"].all fun x => typelessAt "C9" x
--- the argument of a call held as a temporary with no stored type (the log records `LemU`'s call frame: its head at
--- `Π(u : U1). ⊤`, then `q` at none); at `C4` to `C6` the argument or field is bound before any evaluation the log records
-#guard typelessTemp "C3"
+-- D157: flipped (before: each of these held a typeless `⋆`; the argument of `LemU`'s call a typeless temporary)
+#guard ["C1", "C3", "C4", "C5", "C6", "C7", "C8", "C9"].all fun nm => !typelessAt nm "q"
+#guard ["c", "d", "e"].all fun x => !typelessAt "C9" x
+#guard !typelessTemp "C3"
 
 /-! ### The consumers (each a definition accepted at its own check, then run in place)
 

@@ -32,7 +32,7 @@ theorem succInv : SuccInv := by
 theorem letInv : LetInv := by
   intro n x u w hint st st' bh v T? D hm htn htd hD h
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, bh₁, bh₂, bh₃, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
-    h12, h13, h14, h15, h16⟩ := Machine.letInvR n x u w hint st st' bh v T? D hm htn htd hD h
+    h12, h13, h14, h15, h16, -⟩ := Machine.letInvR n x u w hint st st' bh v T? D hm htn htd hD h
   exact ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, bh₁, bh₂, bh₃, h1, h2, h3, h4, h5, h6, h7, h8, .ofMachine h9, h10,
     h11, h12, h13, .ofMachine h14, h15, h16⟩
 

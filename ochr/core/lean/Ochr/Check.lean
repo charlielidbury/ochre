@@ -200,7 +200,9 @@ def checkDef (d : Def) : M Unit := do
     -- a constant
     modify fun s => { s with env := #[{}], goal := none, recStack := [], refs := [] }
     let goal ← evalType (← fuelLeft) d.cod
-    let (v, T) ← eval (← fuelLeft) true d.body goal     -- the goal: a hint for a constructor's parameters
+    -- the goal: a hint for a constructor's parameters; D157: and the type the body is checked against
+    -- (the constant's declared type, its type in every run)
+    let (v, T) ← eval (← fuelLeft) true d.body goal goal
     located d.body <| unless (← match T with | some T => do conv (← fuelLeft) T goal | none => pure false) do
       err s!"the body of {d.name} has type {T.getD .bot}, but the goal is {goal}"
     -- [Return] (D76): a constant's body is a checked body, and its value is what it returns

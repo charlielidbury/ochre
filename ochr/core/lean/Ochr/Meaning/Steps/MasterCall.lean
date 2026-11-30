@@ -169,8 +169,9 @@ def EvalAtIf (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
     t.hasHolePrim = false → (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
-    ∀ bh, Runs (Ochr.eval n typed t hint) st bh (v, T?) st' →
-    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t (TyWanted typed st) ∧ Kept st st'
+    ∀ (given : Option Value), OptTyClean st.absTy.size given →
+    ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st'
 
 /-- An `EvalAtIf` at a split of the reference states is `EvalAt`. -/
 theorem evalAt_of_split {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} (Q : SState → Prop)
@@ -193,14 +194,14 @@ set, `getFlags`, and its pre-pass reads no reading of the call's head). The same
 starts at a state with `st`'s kernel and mode, its tail flag `curTail` the entry's `tailNext`, the deferral flag
 consumed into `deferHere` (D130), the wanted flag into `wantHere`; and ends with `st'`'s kernel and mode. -/
 def EvalInvDCall : Prop :=
-  ∀ (n : Nat) (typed : Bool) (f : Term) (as : List Term) (hd : Bool) (hint : Option Value) (st st' : MState) (bh : Nat)
-    (v : Value) (T? : Option Value) (D : Decisions),
+  ∀ (n : Nat) (typed : Bool) (f : Term) (as : List Term) (hd : Bool) (hint : Option Value) {given : Option Value}
+    (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value) (D : Decisions),
     ModeR st → DecTab D st' → (st.tailDecl = none ∨ st.tailDecl = some (D.declOf (DecideScope.topReadings st) (.call f as hd))) →
     (D.declOf (DecideScope.topReadings st) (.call f as hd)).isProof = false →
-    Runs (Ochr.eval (n + 2) typed (.call f as hd) hint) st bh (v, T?) st' →
+    Runs (Ochr.eval (n + 2) typed (.call f as hd) hint given) st bh (v, T?) st' →
     ∃ (st₀ st₁ : MState) (bh' : Nat), Kern st st₀ ∧ ModeEq st st₀ ∧ st₀.curTail = st.tailNext ∧
       st₀.tailNext = false ∧ st₀.tailDecl = none ∧
-      Runs (Ochr.evalCore n typed (.call f as hd) hint) st₀ bh' (v, T?) st₁ ∧ Kern st₁ st' ∧ ModeEq st₁ st' ∧
+      Runs (Ochr.evalCore n typed (.call f as hd) hint given) st₀ bh' (v, T?) st₁ ∧ Kern st₁ st' ∧ ModeEq st₁ st' ∧
       st₀.deferCallTy = false ∧ st₀.deferHere = st.deferCallTy ∧ st₀.callTyLater = none ∧
       st₀.wantHere = (typed || st.wantTy)
 
@@ -256,12 +257,14 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
       EvalSimK { K with Δ := Δ } ρ φ n (.call (.const g) as hd)
         (fun st => 0 < st.env.size ∧
           (K.D.declOf (DecideScope.topReadings st) (.call (.const g) as hd)).isProof = false) := by
-  intro n ih Δ ρ g as hd st st' typed hint v T? s π hP _ hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD bh h
+  intro n ih Δ ρ g as hd st st' typed hint v T? s π hP _ hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   by_cases hn : n < 3
   · exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, h₀, hk₁, hm₁, -, -, -, -⟩ :=
     hE (m + 1) typed (.const g) as hd hint st st' bh v T? K.D hm hD htd hP.2 h
+  -- a call does not read the given type (D157)
+  rw [GivenFree.call] at h₀
   have hD₁ : DecTab K.D st₁ := DecTab.of_kern hk₁.symm hD
   obtain ⟨m', stc, st₂, fT, ws, tys, cf, bh'', hlt, -, -, hkc, htnc, hfT, hlen, hrun, hk₂, hm₂, hcpc,
       ρc, Δc, πc, asR, sc, hext, hgc, hargs, hpt⟩ :=

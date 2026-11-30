@@ -1013,3 +1013,54 @@ def rdValues (_ : Unit) : List Value :=
 #guard (rdValues ()).all (!rdDirty ·) && (rdValues ()).any hasRd
 
 end Ochr.Units
+
+
+/-! ## A `let` binds its value at a type, in every run (D158)
+
+D82 says every binding, in every run, has its declared type; D158 enforces it where a binding
+enters: a `let` (`evalCore`'s and `checkTail`'s) whose value would get neither a stored type nor a
+deferred one (D130) is an internal error ("a fault of the checker, please report"). No run of a
+checked program reaches it (D157 rejects the one known producer, an unannotated match on a proof of
+a non-subsingleton, at its definition); these runs are of a core term the checked run rejects.
+`E2`'s body (`ProofMatchGiven`), run unchecked with `h ↦ ⋆ : ExA` bound as a call in place binds
+it: before D158 the run bound `q` with no type and failed later, at `q.0`, with the user-facing
+"q is not known to be of an inductive type"; now it fails at the `let`. Its annotated form
+(`let q : U1 = match …`) runs to its value. -/
+
+namespace Ochr.Units
+
+#guard_msgs (drop warning) in
+ochr LetDoor uses Nats {
+  inductive U1 : Prop := MkU1(t : True)
+  inductive ExA : Prop := W(n : Nat)
+}
+
+/-- The state after the library and `LetDoor` (a function, as `stArm`). -/
+def stLet (_ : Unit) : MState :=
+  let p := Ochr.Test.libOf {} 2000000 LetDoor ++ LetDoor.decls
+  let (g, i) := globalsAfter {} (p.filterMap fun d => (resolveProgram p d).toOption)
+  { globals := g, inds := i }
+
+/-- `match h { W(n) => MkU1(refl) }`, `h` the variable 0. -/
+def letMatch : Term := .matchInd (.var 0) "ExA" [(⟨"W"⟩, .ctor "U1" 0 ⟨"MkU1"⟩ [] [reflT])]
+
+/-- `E2`'s body, `let q = match h {…}; let k = q.0; Z`, or annotated, `let q = (match h {…} : U1); …`. -/
+def letBody (ann : Bool) : Term :=
+  .letIn ⟨"q"⟩ (if ann then .ascribe letMatch (.tind "U1" []) else letMatch)
+    (.letIn ⟨"k"⟩ (.place (.proj 0 (.var 0))) .zero)
+
+/-- The unchecked run of `t` with `h ↦ ⋆ : ExA` bound: its value, or its error. -/
+def letRun (t : Term) : String :=
+  let fr : Frame := { binds := #[{ hint := ⟨"h"⟩, ty := some (.tInd "ExA" []), val := .proof, decl := .prop }] }
+  let s0 : MState := { stLet () with env := #[fr] }
+  match (runMachine (Ochr.eval 1000 false t) s0 1000000).1 with
+  | .ok (v, _) _ => s!"ok {v}"
+  | .fail (.error m _) => m
+  | .fail (.stuck _) => "stuck"
+  | .exhausted m => s!"exhausted {m}"
+
+#guard letRun (letBody false) ==
+  "INTERNAL [Let] a let binds q with no type (D82: every binding has its declared type; this is a fault of the checker, please report)"
+#guard letRun (letBody true) == "ok 0"
+
+end Ochr.Units

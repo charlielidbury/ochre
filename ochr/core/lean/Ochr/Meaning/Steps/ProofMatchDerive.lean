@@ -287,8 +287,8 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   have hnhB : arm'.hasHolePrim = false := hht (arms_get_hole hget (by simpa [Term.hasHolePrim] using hnh))
   -- THE INDUCTION HYPOTHESIS at the witness's arm, as written, after its prefix
   obtain ⟨hO, -⟩ := (ih mB (Nat.lt_trans hmB hmn) Δc ρc).1 arm' stB stB' true none vB (some A) sB π hmB'
-    (fun _ => htnB) hneB htdB hpB hrtB hrelB hSB hvarm habB (hintBelow_none _) hecB hnhB (fun e => by cases e) hDB bB hrunB
-  obtain ⟨ρa, Δa, πa, ra, sa, hea, hxa, -, haga, -, hpa, -, -, -, -⟩ := hO
+    (fun _ => htnB) hneB htdB hpB hrtB hrelB hSB hvarm habB (hintBelow_none _) hecB hnhB (fun e => by cases e) hDB none (optTyClean_none _) bB hrunB
+  obtain ⟨ρa, Δa, πa, ra, sa, hea, hxa, -, haga, -, hpa, -, -, -⟩ := hO
   -- the arm's type is TRUE at the induction hypothesis's assignment
   obtain ⟨hflB, hend⟩ := hbody stB stB' mB bB vB A hkB hrunB
   have hflB' : ((({ K₀ with Δ := Δc } : RunCtx)).D.flags (scopeOf sB) arm').2 = true := by
@@ -313,7 +313,7 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   have hExt : Ext { K₀ with Δ := Δ } ρ π st st' ρa Δa π := ⟨habs, hlab, hagree_a, fun _ _ => rfl⟩
   refine ⟨⟨ρa, Δa, π, (.proof, .plain (TyM.prop True)), s, hExt,
     runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, rfl, ?_, rfl, hpE, hrE,
-    laterOk_of_not_call (fun _ _ _ e => by cases e), (fun _ h => by cases h), goal_kept hp hExt hgoal⟩, hK⟩
+    laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt hgoal⟩, hK⟩
   intro T e
   cases e
   exact hB_true
@@ -349,12 +349,12 @@ def matchExitOk (nm : String) (np : Nat) : Bool :=
       bindsEq st.env[1]!.binds.toList st0.env[1]!.binds.toList && st.env[1]!.temps == st0.env[1]!.temps &&
       st.goal == st0.goal && st.refs == st0.refs && st.absTy.size == st.nextAbs && st0.absTy.size ≤ st.absTy.size
 
--- `⋆` with a type returned, the environment and goal put back, at every program with a match out of tail position
-#guard [matchExitOk "OrL" 2, matchExitOk "EqL" 2, matchExitOk "ExL" 1, matchExitOk "NestL" 3, matchExitOk "NoUseL" 2,
-  matchExitOk "Q" 1].all id
--- the type returned is the arm's: `P` (`σ0`) at `OrL`, the equation at `EqL`, `⊤` at the one-constructor `ExL`
-#guard (matchExits "OrL" 2).all (·.1 == .abs 0)
-#guard (matchExits "EqL" 2).all (·.1 == .tEq .tNat (.abs 0) .zero)
-#guard (matchExits "ExL" 1).all (·.1 == .tInd "True" [])
+-- D157 (main, merged by lead60): the five bodies carry an annotation, and an annotated match is run by the ascription
+-- itself (`evalMatchInd … (some A')`, not through `eval`), so the match's own exit is no longer a recorded state (the guard
+-- `matchExitOk` at the body's frame, kept above, held on the pre-D157 checker). What is recorded: each arm leaves `⋆` at
+-- the type it is compared with, the annotation: `P` (`σ0`) at `OrL`, the equation at `EqL`, `⊤` at the one-constructor `ExL`
+#guard (exitsOf "OrL").any (·.1 == some (.proof, some (.abs 0)))
+#guard (exitsOf "EqL").any (·.1 == some (.proof, some (.tEq .tNat (.abs 0) .zero)))
+#guard (exitsOf "ExL").any (·.1 == some (.proof, some (.tInd "True" [])))
 
 end Ochr.Meaning.Steps.ProofMatchArmG

@@ -89,13 +89,15 @@ def EvalAtIfT (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) 
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
     t.hasHolePrim = false → DecTab K.D st' →
     ∀ bh, Runs (Ochr.eval n true t hint) st bh (v, T?) st' →
-    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t (TyWanted true st) ∧ Kept st st'
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st'
 
-/-- `EvalAtIf` gives its typed half. -/
+/-- `EvalAtIf` gives its typed half (at no given type: since main's D157 a typed run of a match on a proof of a
+non-subsingleton with no given type is REJECTED, so at such a match this half is vacuous; lead60, docs/31 D342). -/
 theorem EvalAtIf.typed {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} {Q : SState → Prop}
     (h : EvalAtIf K ρ φ n t Q) : EvalAtIfT K ρ φ n t Q :=
   fun st st' hint v T? s π hQ hm htn hne htd hp hrt hr hS hv hab hhb hec hnh hD bh hrun =>
-    h st st' true hint v T? s π hQ hm (fun _ => htn) hne htd hp hrt hr hS hv hab hhb hec hnh (fun e => by cases e) hD bh hrun
+    h st st' true hint v T? s π hQ hm (fun _ => htn) hne htd hp hrt hr hS hv hab hhb hec hnh (fun e => by cases e) hD none
+      (optTyClean_none _) bh hrun
 
 /-- **The step for a match on a proof of a proposition that is NOT a subsingleton, out of tail position, TYPED**
 (STATED; RESTATED by lead59 at `typed = true`, docs/31 D339: at an untyped run with its type wanted the checker returns

@@ -255,11 +255,13 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     (hHU : SuccHintUG) (hc : Strict.FundCtx K)
     {ρ : Assignment} {m : Nat} {u : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.succ u) (fun st => 0 < st.env.size) := by
-  intro st st' typed hint v T? s π hne hTY hm hctl htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD bh h
+  intro st st' typed hint v T? s π hne hTY hm hctl htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   -- the untyped run at an argument form whose run reads the hint: the named fact (D150)
   by_cases hres : typed = false ∧ u.argHinted = true ∧ Term.tailHintFree K.Γ u = false
   · exact hHU K φ ρ m u hres.2.1 hres.2.2 ih st st' typed hint v T? s π hne hres.1 hm hctl htn htd hcd hp hrt hr hS hv
-      hab hhb hec hnh hfl hok hD bh h
+      hab hhb hec hnh hfl hok hD given hgc bh h
+  -- `S(u)` does not read the given type (D157)
+  rw [GivenFree.succ] at h
   obtain ⟨st₀, st₁, v₀, T₀, bh₁, hk₀, hm₀, htn₀, htd₀, hu₀, rfl, rfl, hq, hme, hDb, hty⟩ :=
     Machine.succInvD m typed u hint st st' bh v T? htn htd h
   -- D150: the hint `u` ran at (`argTakesHint`), and the reference's clause's (`Term.succHint`) give one run of `u` up to
@@ -316,7 +318,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
   have hOu := (ih m (by omega) K.Δ ρ).1 u st₀ st₁ typed hu v₀ T₀ s π (hm.of_modeEq hm₀) (fun _ => htn₀)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS (by simpa [Term.valsOk] using hv) hab' hHB
     ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, hHC⟩ hnh' hokU
-    (hDb K.D hD) bh₁ hu₀
+    (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
   replace hOu := outGK_of_outLK hOu
   rw [htn₀] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu⟩, hK₁⟩ := hOu
@@ -404,7 +406,7 @@ theorem stepSucc (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT 
           (K.D.declOf (DecideScope.topReadings st) (.succ u)).isProof = false) := by
   intro n ih Δ ρ u
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bh h
+  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.succ u)

@@ -74,7 +74,16 @@ theorem rml_untyped_matchInd (n : Nat) (p : Place) (ty : String) (arms : List (H
     (st : MState) (hct : st.curTail = false) (b : Nat) (L : Array LogEntry) :
     runMachineL (Ochr.evalCore (n + 1) false (.matchInd p ty arms) hint) st b L =
       runMachineL (Ochr.evalCore (n + 1) false (.matchInd p ty arms) none) st b L := by
-  untyped_tail_hint hct b
+  -- `untyped_tail_hint`, with D157's choice of the given type (an untyped run: the hint in tail position)
+  unfold Ochr.evalCore
+  rw [runMachineL_bind, runMachineL_bind]
+  cases b with
+  | zero => rfl
+  | succ _ =>
+    rw [runMachineL_tick_succ]
+    dsimp only
+    rw [rml_get_bind, rml_get_bind, rml_wanted_bind, rml_wanted_bind]
+    simp only [Term.placeOperand?, hct, Bool.not_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
 
 /-- **`UntypedLetTailNoHint`, PROVED** (main's D124 at a `let`'s tail). -/
 theorem untypedLetTailNoHint : Form.HintSites.UntypedLetTailNoHint :=

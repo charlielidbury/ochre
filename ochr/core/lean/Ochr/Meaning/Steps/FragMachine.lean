@@ -61,8 +61,8 @@ def VarBotInv : Prop :=
 /-- **`eval` below fuel `3` fails** for a term that is not an embedded value (`eval` and `evalAt` each
 take one unit, `evalCore 0` is out of fuel at once). -/
 def EvalLow : Prop :=
-  ∀ (m : Nat) (typed : Bool) (t : Term) (hint : Option Value) (st st' : MState) (bh : Nat) (r : Value × Option Value),
-    m < 3 → (∀ w, t ≠ .val w) → ¬ Runs (Ochr.eval m typed t hint) st bh r st'
+  ∀ (m : Nat) (typed : Bool) (t : Term) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat)
+    (r : Value × Option Value), m < 3 → (∀ w, t ≠ .val w) → ¬ Runs (Ochr.eval m typed t hint given) st bh r st'
 
 /-! ## For the open cases (`let` and `;` ending a borrow; lead10, stated for the machine lane's review) -/
 

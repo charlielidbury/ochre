@@ -161,9 +161,9 @@ theorem decTab_chain (fuel : Nat) (st : MState) : DecTab (chainDecisions fuel st
 
 /-- **The checker's value of `S(Z)`** (PROVED): every successful run of `eval` on `S(Z)`, at any erased depth, out of
 tail position with no reading handed down, returns the value `S(Z)` at `Nat`. -/
-theorem eval_one_inv {n : Nat} {typed : Bool} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value}
+theorem eval_one_inv {n : Nat} {typed : Bool} {hint given : Option Value} {st st' : MState} {bh : Nat} {v : Value}
     {T? : Option Value} (hm : ModeR st) (htd : st.tailDecl = none)
-    (h : Runs (Ochr.eval n typed (.succ .zero) hint) st bh (v, T?) st') : v = .succ .zero ∧ T? = some .tNat := by
+    (h : Runs (Ochr.eval n typed (.succ .zero) hint given) st bh (v, T?) st') : v = .succ .zero ∧ T? = some .tNat := by
   by_cases hn : n < 3
   · exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
@@ -172,6 +172,7 @@ theorem eval_one_inv {n : Nat} {typed : Bool} {hint : Option Value} {st st' : MS
   obtain ⟨st₀, st₁, bh', -, hme, -, htn₀, htd₀, -, hcore, -, -⟩ := Machine.evalInvD (m + 1) typed (.succ .zero) hint st st' bh v T?
     _ hm hD (fun w e => by cases e) (fun f as h e => by cases e) (by rw [hd1]; exact fun e => by cases e)
     (by rw [hd1]; rfl) (Or.inl htd) h
+  rw [GivenFree.succ] at hcore
   obtain ⟨s₀, s₁, v₀, T₀, bh₁, -, hme₀, -, htd₁, hev, rfl, hT, -, -, -, -⟩ :=
     Machine.succInvD m typed .zero hint st₀ st₁ bh' v T? htn₀ htd₀ hcore
   replace hev := hev.plain rfl
@@ -210,7 +211,7 @@ evaluated its body `S(Z)` from `stB I _` to the value `S(Z)` at `Nat`, converted
 theorem one_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
     (hr : (runMachine (checkItem (.defn ProgSanity.oneDef)) { globals := [], inds := I } fuel).1 = .ok () st') :
     ∃ (r s₂ s₀ s₃ s₃' s₄ : MState) (n bh : Nat) (at' : List (Nat × Value)) (ad : List (Nat × DeclInfo)),
-      Runs (Ochr.eval n true (.succ .zero) (some .tNat)) (stB I r) bh (.succ .zero, some .tNat) s₂ ∧
+      Runs (Ochr.eval n true (.succ .zero) (some .tNat) (some .tNat)) (stB I r) bh (.succ .zero, some .tNat) s₂ ∧
       s₂.globals = [] ∧ s₂.inds = I ∧ Machine.LocsEq s₂ s₀ ∧ (∃ f b, Runs (Ochr.conv f .tNat .tNat) s₀ b true s₃) ∧ Machine.LocsEq s₃ s₃' ∧
       (∃ f b, Runs (Ochr.bodyReturns f s!"{ProgSanity.oneDef.name} is defined as it" (.succ .zero) .tNat [] "") s₃' b () s₄) ∧
       st'.globals = [{ name := "one", ty := .tNat, fn? := none, val := .succ .zero, absTys := at', absDecls := ad }] := by
@@ -288,8 +289,8 @@ theorem one_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
   rw [Machine.runs_get_bind] at h₉
   obtain ⟨ad, s₁₆, b₁₆, hmap, h₉⟩ := Runs.bind_inv h₉
   have hg16 : TablesGrow s₁₃ s₁₆ := Runs.grows (Machine.growsM_of_growsIn fun G => by
-    have hEv : ∀ (G : Machine.Tab) (f : Nat) (typed : Bool) (t : Term) (hint : Option Value),
-      Machine.GrowsIn G (Ochr.eval f typed t hint) := fun G f => (Machine.machineGrows f).eval
+    have hEv : ∀ (G : Machine.Tab) (f : Nat) (typed : Bool) (t : Term) (hint given : Option Value),
+      Machine.GrowsIn G (Ochr.eval f typed t hint given) := fun G f => (Machine.machineGrows f).eval
     grows_goI) hmap
   have hst := Machine.runs_modify_inv h₉
   subst hst

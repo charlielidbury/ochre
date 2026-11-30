@@ -28,13 +28,13 @@ theorem kstep_expectTy (ih : MachineKeeps nf) :
   unfold Ochr.expectTy; keeps_go ih
 
 theorem kstep_eval (ih : MachineKeeps nf) :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.eval ((nf + 1)) typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.eval ((nf + 1)) typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.eval; keeps_go ih
 
 theorem kstep_evalAt (ih : MachineKeeps nf) :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalAt ((nf + 1)) typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalAt ((nf + 1)) typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.evalAt; keeps_go ih
 
 theorem kstep_jMotiveAt (ih : MachineKeeps nf) :
@@ -44,8 +44,8 @@ theorem kstep_jMotiveAt (ih : MachineKeeps nf) :
 
 set_option maxHeartbeats 4000000 in
 theorem kstep_evalCore (ih : MachineKeeps nf) :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCore ((nf + 1)) typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCore ((nf + 1)) typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.evalCore; keeps_go ih
 
 theorem kstep_lentProofAssign (ih : MachineKeeps nf) :

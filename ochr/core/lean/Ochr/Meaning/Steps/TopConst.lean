@@ -58,7 +58,7 @@ writes the location table), not provable at one program. -/
 def ConstCheckAt (P : ProgState) (d : Def) (st' : MState) (w : ConstWit) : Prop :=
   ModeR w.st₁ ∧ w.st₁.tailNext = false ∧ 0 < w.st₁.env.size ∧ w.st₁.tailDecl = none ∧ w.st₁.globals = P.globals ∧
   w.st₁.recStack = [] ∧
-  Runs (Ochr.eval w.n true d.body (some w.goal)) w.st₁ w.bh (w.v, some w.T) w.st₂ ∧
+  Runs (Ochr.eval w.n true d.body (some w.goal) (some w.goal)) w.st₁ w.bh (w.v, some w.T) w.st₂ ∧
   (∃ s f b, Machine.LocsEq w.st₂ s ∧ Runs (Ochr.conv f w.T w.goal) s b true w.st₃) ∧
   (∃ s f b, Machine.LocsEq w.st₃ s ∧ Runs (Ochr.bodyReturns f s!"{d.name} is defined as it" w.v w.goal [] "") s b () w.st₄) ∧
   (∃ g : GDef, st'.globals = P.globals ++ [g] ∧ g.name = d.name ∧ g.fn? = none) ∧
@@ -154,7 +154,8 @@ theorem const_member
   have hall := hsteps (P.ctx dm D Γ w.st₂) noFuture (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   obtain ⟨⟨ρ', Δ', π', r, s', -, hx, hmv, hstr, -, hpre', -, -, -⟩, -⟩ :=
     eval_all hall (fun _ => .err) w.n d.body w.st₁ w.st₂ true (some w.goal) w.v (some w.T) _ id hm (fun _ => htn) hsz
-      (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab hhb hec hhole (fun h => by cases h) hdt w.bh hev
+      (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab hhb hec hhole (fun h => by cases h) hdt (some w.goal)
+      hec.hintC w.bh hev
   rw [htn] at hx
   have hgood := (Strict.fund_all hfc d.body hvals false _ _ s' r hsg hx).1
   have hmem := hleaf ρ' Δ' π' r hpre' hmv (hstr w.T rfl) hgood

@@ -72,7 +72,7 @@ def TailOtherInv : Prop :=
     ∃ (m : Nat) (st₀ st₁ st₂ : MState) (v T : Value) (b₁ b₂ : Nat),
       m + 2 ≤ n ∧ Kern st st₀ ∧ ModeEq st st₀ ∧ st₀.tailDecl = st.tailDecl ∧ st₀.tailNext = st.tailNext ∧
       st₀.goal = st.goal ∧
-      Runs (Ochr.eval m true t st.goal) st₀ b₁ (v, some T) st₁ ∧ Runs (k v T) st₁ b₂ () st₂ ∧
+      Runs (Ochr.eval m true t st.goal st.goal) st₀ b₁ (v, some T) st₁ ∧ Runs (k v T) st₁ b₂ () st₂ ∧
       { st₂ with locs := st'.locs } = st'
 
 namespace TailGuards
@@ -131,7 +131,7 @@ theorem tStepOther (hT : TailOtherInv) (K : RunCtx) (φ : Future) : TStepOther K
     ⟨hcl.of_kern hk₀, hrf, fun G hG => by rw [← hk₀.absTy]; exact hcl.2.2.1 G hG⟩
   have hO := (ih m (by omega) Δ ρ).1 t st₀ st₁ true st.goal v (some T) s π (hm.of_modeEq hme₀)
     (fun _ => htn₀.trans htn) (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne)
-    (Or.inl (htd₀.trans htd)) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv hab₀ hgb hec hnh (fun e => by cases e) hD₁ b₁ hev
+    (Or.inl (htd₀.trans htd)) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv hab₀ hgb hec hnh (fun e => by cases e) hD₁ st.goal hec.hintC b₁ hev
   refine TailConcl.of_K ⟨st₁, v, T, ⟨b₂, st₂, hkr⟩, ?_, (Kept.of_kern hk₀ hme₀).trans hO.2⟩
   rw [runT_tl_indep t ht true st₀.tailNext]
   exact OutG.of_kern hk₀ (Kern.rfl' _) hO.1.outG

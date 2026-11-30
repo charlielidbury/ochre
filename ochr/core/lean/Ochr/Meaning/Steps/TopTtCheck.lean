@@ -71,14 +71,14 @@ abbrev stT2 (I : List IndDecl) : MState := { stT I with curDecl := some .prop, l
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 theorem bodyTt_ok {l0 l1 l2 l3 : IndDecl} {k b : Nat} {r : Value × Option Value} {s : MState}
-    (h : Runs (Ochr.eval (k + 6) true bodyTt (some (.tInd "True" []))) (stT (shT l0 l1 l2 l3)) (b + 1) r s) :
+    (h : Runs (Ochr.eval (k + 6) true bodyTt (some (.tInd "True" [])) (some (.tInd "True" []))) (stT (shT l0 l1 l2 l3)) (b + 1) r s) :
     r = (.proof, some (.tInd "True" [])) ∧ s = stT2 (shT l0 l1 l2 l3) :=
   runs_inv_eval h fun _ => by with_unfolding_all rfl
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem bodyTt_sh {l0 l1 l2 l3 : IndDecl} {k b : Nat} {r : Value × Option Value} {s : MState}
-    (h : Runs (Ochr.eval k true bodyTt (some (.tInd "True" []))) (stT (shT l0 l1 l2 l3)) b r s) :
+    (h : Runs (Ochr.eval k true bodyTt (some (.tInd "True" [])) (some (.tInd "True" []))) (stT (shT l0 l1 l2 l3)) b r s) :
     r = (.proof, some (.tInd "True" [])) ∧ s = stT2 (shT l0 l1 l2 l3) := by
   rcases k with _ | _ | _ | _ | _ | _ | k <;> rcases b with _ | b
   any_goals exact (runs_false_eval h fun _ => ⟨_, by with_unfolding_all rfl⟩).elim
@@ -86,7 +86,7 @@ theorem bodyTt_sh {l0 l1 l2 l3 : IndDecl} {k b : Nat} {r : Value × Option Value
 
 /-- **`refl` evaluated at the goal `⊤` after the library** (PROVED, kernel): `⋆` at `⊤`. -/
 theorem bodyTt_inv {k b : Nat} {r : Value × Option Value} {s : MState}
-    (h : Runs (Ochr.eval k true bodyTt (some (.tInd "True" []))) (stT libInds) b r s) :
+    (h : Runs (Ochr.eval k true bodyTt (some (.tInd "True" [])) (some (.tInd "True" []))) (stT libInds) b r s) :
     r = (.proof, some (.tInd "True" [])) ∧ s = stT2 libInds := by
   rw [libInds_shT] at h ⊢
   exact bodyTt_sh h
@@ -106,7 +106,7 @@ theorem goalTt' {I : List IndDecl} (hI : libInds = I) {k b : Nat} {g : Value} {s
   subst hI; exact goalTt h
 
 theorem bodyTt_inv' {I : List IndDecl} (hI : libInds = I) {k b : Nat} {r : Value × Option Value} {s : MState}
-    (h : Runs (Ochr.eval k true bodyTt (some (.tInd "True" []))) (stT I) b r s) :
+    (h : Runs (Ochr.eval k true bodyTt (some (.tInd "True" [])) (some (.tInd "True" []))) (stT I) b r s) :
     r = (.proof, some (.tInd "True" [])) ∧ s = stT2 I := by
   subst hI; exact bodyTt_inv h
 
@@ -117,7 +117,7 @@ set_option maxHeartbeats 8000000 in
 theorem tt_check_inv {fuel : Nat} {st' : MState}
     (hr : (runMachine (checkItem (.defn ttDef)) { globals := [], inds := libInds } fuel).1 = .ok () st') :
     ∃ (s₂ s₀ s₃ s₃' s₄ : MState) (n bh : Nat) (at' : List (Nat × Value)) (ad : List (Nat × DeclInfo)),
-      Runs (Ochr.eval n true ttDef.body (some (.tInd "True" []))) (stT libInds) bh (.proof, some (.tInd "True" [])) s₂ ∧
+      Runs (Ochr.eval n true ttDef.body (some (.tInd "True" [])) (some (.tInd "True" []))) (stT libInds) bh (.proof, some (.tInd "True" [])) s₂ ∧
       s₂.globals = [] ∧ s₂.inds = libInds ∧ Machine.LocsEq s₂ s₀ ∧
       (∃ f b, Runs (Ochr.conv f (.tInd "True" []) (.tInd "True" [])) s₀ b true s₃) ∧ Machine.LocsEq s₃ s₃' ∧
       (∃ f b, Runs (Ochr.bodyReturns f s!"{ttDef.name} is defined as it" .proof (.tInd "True" []) [] "") s₃' b () s₄) ∧
@@ -202,8 +202,8 @@ theorem tt_check_inv {fuel : Nat} {st' : MState}
   rw [Machine.runs_get_bind] at h₉
   obtain ⟨ad, s₁₆, b₁₆, hmap, h₉⟩ := Runs.bind_inv h₉
   have hg16 : TablesGrow s₁₃ s₁₆ := Runs.grows (Machine.growsM_of_growsIn fun G => by
-    have hEv : ∀ (G : Machine.Tab) (f : Nat) (typed : Bool) (t : Term) (hint : Option Value),
-      Machine.GrowsIn G (Ochr.eval f typed t hint) := fun G f => (Machine.machineGrows f).eval
+    have hEv : ∀ (G : Machine.Tab) (f : Nat) (typed : Bool) (t : Term) (hint given : Option Value),
+      Machine.GrowsIn G (Ochr.eval f typed t hint given) := fun G f => (Machine.machineGrows f).eval
     grows_goI) hmap
   have hst := Machine.runs_modify_inv h₉
   subst hst

@@ -51,7 +51,9 @@ ochr PMAtk {
   def SortOf (s : Nat) : Type₁ := match s { Z => Prop, S(k) => Type, }
   def IsZero (n : Nat) : Nat := match n { Z => Z, S(k) => S(Z), }
   def Set1 (x : &Nat) : Unit := *x := S(Z)
-  def Q (h : ExZ) : Nat := (let q = match h { WZ(n, e) => e, }; Z)
+  -- D157 (main, merged by lead60): a match on a proof of a non-subsingleton outside tail position needs a GIVEN type;
+  -- `Q` infers none and is rejected ("annotate …"), the escaping witness's program gone
+  reject def Q (h : ExZ) : Nat := (let q = match h { WZ(n, e) => e, }; Z)
   reject def LE1 : False := (let f = (λ(h : Or2(True, True)) : Nat => match h { inl(p) => Z, inr(q) => S(Z), }); let a : Eq(Nat, f(inl(refl)), Z) = refl; let b : Eq(Nat, f(inr(refl)), S(Z)) = refl; let c : Eq(Nat, f(inl(refl)), f(inr(refl))) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
   reject def LE2 : False := (let f = (λ(h : Or2(True, True)) : (Π(x : Nat). Nat) => match h { inl(p) => (λ(x : Nat) : Nat => Z), inr(q) => (λ(x : Nat) : Nat => S(Z)), }); let gl = f(inl(refl)); let gr = f(inr(refl)); let a : Eq(Nat, gl(Z), Z) = refl; let b : Eq(Nat, gr(Z), S(Z)) = refl; let c : Eq(Nat, gl(Z), gr(Z)) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
   reject def LE3 : False := (let f = (λ(h : Or2(True, True)) : Nat => (let n = match h { inl(p) => Z, inr(q) => S(Z), }; n)); let a : Eq(Nat, f(inl(refl)), Z) = refl; let b : Eq(Nat, f(inr(refl)), S(Z)) = refl; let c : Eq(Nat, f(inl(refl)), f(inr(refl))) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
@@ -98,17 +100,24 @@ def verdicts : List (String × String) :=
   (Ochr.Test.runWith (some Prelude) "PMAtk" PMAtk {} (located := false)).rows.map fun r =>
     (r.name, match r.verdict with | .accepted => "accepted" | .rejected m _ => m | .undecided m => s!"undecided: {m}")
 
--- every verdict as expected: the declarations and `Q` accepted, every attempt rejected
+-- every verdict as expected: the declarations accepted, every attempt rejected, and `Q` rejected since D157
 #guard (Ochr.Test.runWith (some Prelude) "PMAtk" PMAtk {} (located := false)).allAsExpected
 
 /-- D45's message at a large elimination from `n`. -/
 def d45 (n : String) : String :=
   s!"[D45] a match on a proof of {n} returns a non-proof, but {n} is not a subsingleton (it has 2 constructors): large elimination would tell apart proofs that proof irrelevance identifies"
 
--- each rejection's reason, pinned
+/-- D157's message: a match on a proof of a non-subsingleton outside tail position with no given type. -/
+def ann : String := "annotate a match on a proof outside tail position (let x : T = match p {…})"
+
+-- each rejection's reason, pinned. Since D157 (main, merged by lead60) `Q`, `LE3` to `LE7`, `RF3`, `EQ1` and `SQ` stop at
+-- "annotate" (their unannotated match outside tail position), and `OF3` at the comparison inside the match; main's battery
+-- (`Examples/Propositions.lean`, `ProofMatchAttacks`) carries each annotated as its author would write it, rejected for
+-- its own reason. No row became accepted.
 #guard verdicts.filter (fun r => r.2 != "accepted") == [
-  ("LE1", d45 "Or2"), ("LE2", d45 "Or2"), ("LE3", d45 "Or2"), ("LE4", d45 "Or2"), ("LE5", d45 "Or2"),
-  ("LE6", d45 "Or2"), ("LE7", d45 "Or2"), ("LE8", d45 "Or2"), ("LE9", d45 "Or2"),
+  ("Q", ann),
+  ("LE1", d45 "Or2"), ("LE2", d45 "Or2"), ("LE3", ann), ("LE4", ann), ("LE5", ann),
+  ("LE6", ann), ("LE7", ann), ("LE8", d45 "Or2"), ("LE9", d45 "Or2"),
   ("LE10", "[D55] A is written where a type is expected, but its declared type is not a sort (it is a type only by computation)"),
   ("LE11", "[D45] a match on a proof of ExZ returns a non-proof, but ExZ is not a subsingleton (its constructor has a field that is not a proposition): large elimination would tell apart proofs that proof irrelevance identifies"),
   ("MM1", "[Match] on h : ⊤, with the constructors of FB"),
@@ -117,7 +126,7 @@ def d45 (n : String) : String :=
   ("MM4", "[Match] on h, whose type ⌈PF(σ0)⌉ is not an inductive type"),
   ("OF1", "unknown constant h.q"),
   ("OF2", "(surface) match on Or2: no arm for inl"),
-  ("OF3", "the arms of a match on a proof have different types (⊤ and False); annotate it"),
+  ("OF3", "an arm of the annotated match has type ⊤, but the annotation is False"),
   ("OF4", "h.1: Or2 has 2 constructors, and `.1` names a field of a type with exactly one (use match)"),
   ("OF5", "h.0: Or2 has 2 constructors, and `.0` names a field of a type with exactly one (use match)"),
   ("OF6", "h2.0: Or2 has 2 constructors, and `.0` names a field of a type with exactly one (use match)"),
@@ -127,11 +136,11 @@ def d45 (n : String) : String :=
   ("BM3", "[Match] on e, whose type Eq(Nat, σ0, 0) is not an inductive type"),
   ("BM4", "[Match] on k, whose type Eq(Nat, σ0, 0) is not an inductive type"),
   ("BM5", "the ascribed term has type Eq(Nat, σ0, 0), expected False"),
-  ("RF3", "[Match] on k, whose type Eq(Nat, σ0, 0) is not an inductive type"),
-  ("EQ1", "trans: Eq(Nat, 0, σ0) and Eq(Nat, σ1, 0) do not compose"),
+  ("RF3", ann),
+  ("EQ1", ann),
   ("EQ2", "the ascribed term has type ⊤, expected Eq(Nat, σ0, σ1)"),
   ("EQ3", "the ascribed term has type ⊤, expected Eq(Nat, σ0, σ1)"),
-  ("SQ", "the ascribed term has type ⊤, expected Eq(Nat, σ1, 1)"),
+  ("SQ", ann),
   ("FL1", "the body of _ has type ⊤, but the goal is Eq(Nat, ⌈IsZero(σ0)⌉, 1)"),
   ("FL2", "the body of _ has type ⊤, but the goal is Eq(Nat, ⌈IsZero(σ0)⌉, 1)"),
   ("FL3", "the body of _ has type ⊤, but the goal is Eq(Nat, ⌈IsZero(σ0)⌉, 1)")]

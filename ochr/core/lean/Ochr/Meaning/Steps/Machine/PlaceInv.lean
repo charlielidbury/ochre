@@ -45,7 +45,7 @@ theorem runs_readPlace_zero {p : Place} {st st' : MState} {b : Nat} {v : Value}
 set_option maxHeartbeats 4000000 in
 /-- **`PlaceInvD`, PROVED**. -/
 theorem placeInvD : Master.PlaceInvD := by
-  intro m typed p hint st st' bh v T? hd h
+  intro m typed p hint given st st' bh v T? hd h
   unfold Ochr.evalCore at h
   obtain ⟨b₁, h⟩ := Runs.tick_bind h
   obtain ⟨want, s₁, b₂, hw, h⟩ := Runs.bind_inv (runs_get_bind.mp h)

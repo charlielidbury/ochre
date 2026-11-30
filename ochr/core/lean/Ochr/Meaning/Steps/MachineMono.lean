@@ -145,8 +145,8 @@ theorem grows_mkEqM (fuel : Nat) (A a b : Value) : GrowsM (Ochr.mkEqM fuel A a b
   growsM_of_growsIn fun _ => (machineGrows fuel).mkEqM A a b
 theorem grows_evalType (fuel : Nat) (t : Term) : GrowsM (Ochr.evalType fuel t) :=
   growsM_of_growsIn fun _ => (machineGrows fuel).evalType t
-theorem grows_eval (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value) :
-    GrowsM (Ochr.eval fuel typed t hint) := growsM_of_growsIn fun _ => (machineGrows fuel).eval typed t hint
+theorem grows_eval (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value) {given : Option Value} :
+    GrowsM (Ochr.eval fuel typed t hint given) := growsM_of_growsIn fun _ => (machineGrows fuel).eval typed t hint given
 theorem grows_blockEntry (fuel : Nat) (mt : Term) : GrowsM (Ochr.blockEntry fuel mt) :=
   growsM_of_growsIn fun _ => (machineGrows fuel).blockEntry mt
 /-- FALSE as stated: the arms run inside `closeBlock`, and an arm's world exit (`exitWorld`) keeps

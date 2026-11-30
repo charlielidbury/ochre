@@ -28,13 +28,13 @@ theorem step_expectTy (ih : MachineGrows tb nf) :
   unfold Ochr.expectTy; grows_go ih
 
 theorem step_eval (ih : MachineGrows tb nf) :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), GrowsIn tb (Ochr.eval ((nf + 1)) typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), GrowsIn tb (Ochr.eval ((nf + 1)) typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.eval; grows_go ih
 
 theorem step_evalAt (ih : MachineGrows tb nf) :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), GrowsIn tb (Ochr.evalAt ((nf + 1)) typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), GrowsIn tb (Ochr.evalAt ((nf + 1)) typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.evalAt; grows_go ih
 
 theorem step_jMotiveAt (ih : MachineGrows tb nf) :
@@ -44,8 +44,8 @@ theorem step_jMotiveAt (ih : MachineGrows tb nf) :
 
 set_option maxHeartbeats 4000000 in
 theorem step_evalCore (ih : MachineGrows tb nf) :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), GrowsIn tb (Ochr.evalCore ((nf + 1)) typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), GrowsIn tb (Ochr.evalCore ((nf + 1)) typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.evalCore; grows_go ih
 
 theorem step_lentProofAssign (ih : MachineGrows tb nf) :

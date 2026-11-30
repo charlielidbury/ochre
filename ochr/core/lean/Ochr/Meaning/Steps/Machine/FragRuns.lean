@@ -43,12 +43,14 @@ theorem NoRun.withErased {α : Type} {x : M α} (hx : NoRun x) : NoRun (Ochr.wit
   rw [runs_modify_bind] at h
   exact (NoRun.onFail hx).bind _ _ _ _ h
 
-theorem noRun_evalCore_zero (typed : Bool) (t : Term) (hint : Option Value) : NoRun (Ochr.evalCore 0 typed t hint) := by
+theorem noRun_evalCore_zero (typed : Bool) (t : Term) (hint : Option Value) {given : Option Value} :
+    NoRun (Ochr.evalCore 0 typed t hint given) := by
   intro s b a s' h
   unfold Ochr.evalCore at h
   exact runs_exhausted_iff.mp h
 
-theorem noRun_evalAt_zero (typed : Bool) (t : Term) (hint : Option Value) : NoRun (Ochr.evalAt 0 typed t hint) := by
+theorem noRun_evalAt_zero (typed : Bool) (t : Term) (hint : Option Value) {given : Option Value} :
+    NoRun (Ochr.evalAt 0 typed t hint given) := by
   intro s b a s' h
   unfold Ochr.evalAt at h
   exact runs_exhausted_iff.mp h
@@ -66,7 +68,8 @@ theorem NoRun.ite {α : Type} {c : Prop} [Decidable c] {x y : M α} (hx : NoRun 
   · rw [if_neg h]; exact hy
 
 set_option maxHeartbeats 4000000 in
-theorem noRun_evalAt_one (typed : Bool) (t : Term) (hint : Option Value) : NoRun (Ochr.evalAt 1 typed t hint) := by
+theorem noRun_evalAt_one (typed : Bool) (t : Term) (hint : Option Value) {given : Option Value} :
+    NoRun (Ochr.evalAt 1 typed t hint given) := by
   unfold Ochr.evalAt
   repeat (any_goals (first
     | (apply NoRun.bind; apply NoRun.onFail; apply NoRun.ite
@@ -77,8 +80,8 @@ theorem noRun_evalAt_one (typed : Bool) (t : Term) (hint : Option Value) : NoRun
     | (dsimp only)
     | split))
 
-theorem noRun_eval_low (m : Nat) (hm : m < 3) (typed : Bool) (t : Term) (hint : Option Value) :
-    NoRun (Ochr.eval m typed t hint) := by
+theorem noRun_eval_low (m : Nat) (hm : m < 3) (typed : Bool) (t : Term) (hint : Option Value) {given : Option Value} :
+    NoRun (Ochr.eval m typed t hint given) := by
   intro s b a s' h
   match m, hm with
   | 0, _ => unfold Ochr.eval at h; exact runs_exhausted_iff.mp h
@@ -93,7 +96,7 @@ theorem noRun_eval_low (m : Nat) (hm : m < 3) (typed : Bool) (t : Term) (hint : 
     obtain ⟨_, h⟩ := Runs.noteValue_inv h
     exact noRun_evalAt_one _ _ _ _ _ _ _ h
 
-theorem evalLow : EvalLow := fun m typed t hint st st' bh r hm _ h => noRun_eval_low m hm typed t hint st bh r st' h
+theorem evalLow : EvalLow := fun m typed t hint _ st st' bh r hm _ h => noRun_eval_low m hm typed t hint st bh r st' h
 
 /-! ## A variable holding `⊥` -/
 

@@ -32,7 +32,7 @@ theorem modeEq_form {a b : MState} (h : Machine.ModeEq a b) : Form.ModeEq a b :=
 
 /-- **`eval` around `evalCore`, at any erased depth** (`Master.EvalInvD`): `evalInvR`'s proof with the depth free. -/
 theorem evalInvD : EvalInvD := by
-  intro n typed t hint st st' bh v T? D hm hD hv hc hany hpr htd h
+  intro n typed t hint given st st' bh v T? D hm hD hv hc hany hpr htd h
   have hDst : DecTab D st := DecTab.back hD (Runs.grows (grows_eval _ _ _ _) h)
   rw [Ochr.eval.eq_1] at h
   obtain ⟨sa, ba, sb, hla, hna, hlb⟩ := Runs.located_inv h
@@ -55,10 +55,10 @@ theorem evalInvD : EvalInvD := by
 /-- **`evalCore` of a typed `let`, at any erased depth**: the machine lane's `LetInvR` with no mode hypothesis
 and the mode at `u`'s entry the `let`'s (`ModeEq`) where `LetInvR` concludes `Mode`. -/
 def LetInvD : Prop :=
-  ∀ (n : Nat) (h : Hint) (u w : Term) (hint : Option Value) (st st' : MState) (bh : Nat) (v : Value)
-    (T? : Option Value) (D : Decisions),
+  ∀ (n : Nat) (h : Hint) (u w : Term) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat)
+    (v : Value) (T? : Option Value) (D : Decisions),
     st.tailNext = false → st.tailDecl = none → DecTab D st' →
-    Runs (Ochr.evalCore (n + 1) true (.letIn h u w) hint) st bh (v, T?) st' →
+    Runs (Ochr.evalCore (n + 1) true (.letIn h u w) hint given) st bh (v, T?) st' →
     ∃ (du : DeclInfo) (st₀ st₁ stB st₂ st₃ : MState) (v₀ r : Value) (T₀ : Option Value) (p : Bool)
       (bh₁ bh₂ bh₃ : Nat),
       Kern st st₀ ∧ Form.ModeEq st st₀ ∧ st₀.tailNext = false ∧ st₀.tailDecl = none ∧ stB.tailDecl = st.curDecl ∧
@@ -66,16 +66,17 @@ def LetInvD : Prop :=
       D.declOf (DecideScope.topReadings st) u = du ∧
       Kern { st₁ with env := Env.pushBindE st₁.env h T₀ v₀ p du } stB ∧ Form.ModeEq st₁ stB ∧
       stB.tailNext = st.curTail ∧
-      Runs (Ochr.eval n true w none) stB bh₂ (r, T?) st₂ ∧
+      Runs (Ochr.eval n true w none given) stB bh₂ (r, T?) st₂ ∧
       Runs (Ochr.dropTopBind n) (st₂.withTempT r T?) bh₃ () st₃ ∧
       Kern st₃ (st'.withTempT v T?) ∧ Form.ModeEq st₃ st' ∧
       DecTab D st₁ ∧ DecTab D st₂ ∧
-      (∀ T', T₀ = some T' → ∃ (s : MState) (b : Nat), Kern st₁ s ∧ Runs (Ochr.readingAgrees n h T' du v₀) s b () s)
+      (∀ T', T₀ = some T' → ∃ (s : MState) (b : Nat), Kern st₁ s ∧ Runs (Ochr.readingAgrees n h T' du v₀) s b () s) ∧
+      T₀.isSome = true
 
 set_option maxHeartbeats 4000000 in
 /-- **`LetInvD`, PROVED**: `letInvR`'s proof; the mode at `u`'s entry is the `let`'s state with `wantTy` set. -/
 theorem letInvD : LetInvD := by
-  intro n x u w hint st st' bh v T? D htn htd hD h
+  intro n x u w hint given st st' bh v T? D htn htd hD h
   have hDst : DecTab D st := DecTab.back hD (Runs.grows (grows_evalCore _ _ _ _) h)
   unfold Ochr.evalCore at h
   obtain ⟨b₁, h⟩ := Runs.tick_bind h
@@ -109,52 +110,10 @@ theorem letInvD : LetInvD := by
   rw [if_pos trivial] at h₄
   cases T₀ with
   | none =>
+    -- D158: a `let` whose right-hand side returned no type and deferred none is an internal error
     simp only at h₄
     obtain ⟨_, s₆, b₇, hpb, h₅⟩ := Runs.bind_inv h₄
-    clear h₄
-    have hs6 := runs_pushBind_inv hpb
-    subst hs6
-    simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true, if_false] at h₅
-    rw [if_pos (by simp [BEq.beq, DeclInfo.beq_refl])] at h₅
-    peel h₅
-    simp only [Bool.true_or, if_true, ite_true] at h₅
-    obtain ⟨⟨r, R⟩, s₇, b₈, hw', h₆⟩ := Runs.bind_inv h₅
-    clear h₅
-    obtain ⟨fl, s₈, b₉, hgf, h₇⟩ := Runs.bind_inv h₆
-    clear h₆
-    obtain ⟨rfl, rfl⟩ := runs_getFlags_inv hgf
-    obtain ⟨_, s₉, b₁₀, hpt, h₈⟩ := Runs.bind_inv h₇
-    clear h₇
-    have hs9 := runs_pushTemp_inv hpt
-    subst hs9
-    obtain ⟨⟨⟩, s₁₀, b₁₁, hdr, h₉⟩ := Runs.bind_inv h₈
-    clear h₈
-    unfold setFlags at h₉
-    rw [runs_modify_bind] at h₉
-    obtain ⟨pv, s₁₁, b₁₂, hpop, h₁₀⟩ := Runs.bind_inv h₉
-    clear h₉
-    obtain ⟨hvt, rfl⟩ := runs_pure_inv h₁₀
-    simp only [Prod.mk.injEq] at hvt
-    obtain ⟨rfl, rfl⟩ := hvt
-    obtain ⟨hback, rfl⟩ := runs_popTemp_inv hpop
-    have hg₂ := (TablesGrow.withTempT _ _ _).trans (Runs.grows (grows_dropTopBind _) hdr)
-    have hk3 := kern_popTemp_withTempT _ _ T? hback
-    refine ⟨du', { s₂ with wantTy := true }, s₃,
-      { s₃ with env := Env.pushBindE s₃.env x none v₀ (s₃.lastProof || du'.isProof) du', callTyLater := none, tailDecl := s₂.curDecl, wantTy := s₂.wantHere, tailNext := s₂.curTail },
-      s₈, s₁₀, v₀, r, none, s₃.lastProof || du'.isProof, _, _, _, ?_, ?_, htn, htd, rfl, hu, ?_, ?_, ?_, rfl, hw',
-      hdr, ?_, ?_, ?_, ?_, ?_⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨rfl, rfl, rfl, rfl⟩
-    · exact decTab_declOf_at hDst hdu
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨rfl, rfl, rfl, rfl⟩
-    · exact Kern.trans (by exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) hk3
-    · exact ⟨rfl, rfl, rfl, rfl⟩
-    · exact DecTab.back hD (TablesGrow.trans (TablesGrow.of_fields (by rfl) (by rfl) (by rfl) (by rfl) (by rfl))
-        ((Runs.grows (grows_eval _ _ _ _) hw').trans (hg₂.trans
-          (TablesGrow.of_fields (by rfl) (by rfl) (by rfl) (by rfl) (by rfl)))))
-    · exact DecTab.back hD (hg₂.trans (TablesGrow.of_fields (by rfl) (by rfl) (by rfl) (by rfl) (by rfl)))
-    · intro T' e; cases e
+    exact (runs_err_false hpb).elim
   | some T' =>
     simp only at h₄
     obtain ⟨_, s₆', b₆', hra, h₄⟩ := Runs.bind_inv h₄
@@ -192,7 +151,7 @@ theorem letInvD : LetInvD := by
     refine ⟨du', { s₂ with wantTy := true }, s₃,
       { s₃ with env := Env.pushBindE s₃.env x (some T') v₀ (s₃.lastProof || du'.isProof) du', callTyLater := none, tailDecl := s₂.curDecl, wantTy := s₂.wantHere, tailNext := s₂.curTail },
       s₈, s₁₀, v₀, r, (some T'), s₃.lastProof || du'.isProof, _, _, _, ?_, ?_, htn, htd, rfl, hu, ?_, ?_, ?_, rfl, hw',
-      hdr, ?_, ?_, ?_, ?_, ?_⟩
+      hdr, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · exact ⟨rfl, rfl, rfl, rfl⟩
     · exact decTab_declOf_at hDst hdu
@@ -207,6 +166,7 @@ theorem letInvD : LetInvD := by
     · intro T'' e; cases e
       refine ⟨_, _, ?_, hra⟩
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rfl
 
 /-- **`evalCore` of `S(u)`, at any erased depth** (lead24): the machine lane's `SuccInvR` with `ModeR` for `Mode` and
 the mode at `u`'s entry the entry's (`ModeEq`) where `SuccInvR` concludes `Mode`. -/

@@ -305,13 +305,13 @@ theorem zero_expectTy :
   unfold Ochr.expectTy; grows_go
 
 theorem zero_eval :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), GrowsIn tb (Ochr.eval 0 typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), GrowsIn tb (Ochr.eval 0 typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.eval; grows_go
 
 theorem zero_evalAt :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), GrowsIn tb (Ochr.evalAt 0 typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), GrowsIn tb (Ochr.evalAt 0 typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.evalAt; grows_go
 
 theorem zero_jMotiveAt :
@@ -320,8 +320,8 @@ theorem zero_jMotiveAt :
   unfold Ochr.jMotiveAt; grows_go
 
 theorem zero_evalCore :
-    ∀ (typed : Bool) (t : Term) (hint : Option Value), GrowsIn tb (Ochr.evalCore 0 typed t hint) := by
-  intro typed t hint
+    ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), GrowsIn tb (Ochr.evalCore 0 typed t hint given) := by
+  intro typed t hint given
   unfold Ochr.evalCore; grows_go
 
 theorem zero_unknownLent :

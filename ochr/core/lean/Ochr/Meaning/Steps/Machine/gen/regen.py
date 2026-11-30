@@ -12,7 +12,7 @@ def body(name):
 groups=[
  ('StepSubst','substitution and normal forms','substV,substT,substEnv,nfSealed'),
  ('StepBorrow','borrows ([End], [Access], [Repack])','endBorrow,lentUnknown,repackCheck,repackAt,bodyReturns,endAll,obsResult,endTopLoan,accessPath,accessInside,accessNeutralHead'),
- ('StepPlace',"reads, borrows, assignments, drops, a place's type",'openWrite,readPlace,copyRead,borrowPlace,assignPlace,dropTopBind,endLoansOfTopBind,dropValue,endLoansOfTopTemp,popFrame,placeType?,placeType,natPlace,projIn,projMatch,depFieldType'),
+ ('StepPlace',"reads, borrows, assignments, drops, a place's type",'openWrite,readPlace,copyRead,borrowPlace,assignPlace,dropTopBind,endLoansOfTopBind,dropValue,endLoansOfTopTemp,popFrame,popBody,placeType?,placeType,natPlace,projIn,projMatch,projStep,depFieldType'),
  ('StepTypes',"values' types, fields, captures",'packedErr,convVal,valType?,valType,sealedType?,fieldDeclType,fieldTele,fieldTypes,fieldTypesOf,fieldsGeneric,fieldTypeAt,indValType?,bindDataFields,piSort,evalType,capture'),
  ('StepConv','the comparison','conv,convList,convTList,convPi,convT,convFn,convFnRun'),
  ('StepEval','evaluation','mkEqM,rewriteGoal,expectTy,eval,evalAt,jMotiveAt,evalCore,lentProofAssign,evalTInd,evalParams,checkParams,evalCtor'),
@@ -22,7 +22,7 @@ groups=[
  ('StepTail','observations, Id, tail position, [Fix]','observe,idType,stuckScrutinee,findSplit,generalizeFound,splitTarget,checkTail,checkTailAt,checkFix'),
 ]
 res=json.load(open('sigs.json'))
-names=[n for n,_ in res if n not in ('joinLogged','lentInFields')]
+names=[n for n,_ in res if n not in ('joinLogged','lentInFields','ctorArms')]
 listed=[x for g in groups for x in g[2].split(',')]
 missing=set(names)-set(listed); extra=set(listed)-set(names)
 assert not missing and not extra, (missing,extra)

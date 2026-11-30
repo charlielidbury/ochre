@@ -480,7 +480,7 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
     have hvf := hG.codeValFree g gd _ hfind hfn
     simp only [Term.valFree, Bool.and_eq_true] at hvf
     exact valsOk_of_valFree _ body hvf.2
-  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, hext₂, hx, hmean, -, hlab₂, hpre₂, hrel₂, -, -, hgl₂⟩, hkept⟩ :=
+  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, hext₂, hx, hmean, -, hlab₂, hpre₂, hrel₂, -, hgl₂⟩, hkept⟩ :=
     (ih m hmn Δ₁ ρ₁).1 body stP stE false hint v₀ T₀ (refStart { K with Δ := Δ } ρ φ g dec ds c asR sc) π₁
       hE.mode (fun h => by cases h) hE.size (Or.inl hE.decl) hE.pre
       (hrt.move hE.stack hE.ext.abs fun σ hσ => (hE.ext.agree σ hσ).1) hE.rel hSG
@@ -488,7 +488,7 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
       (fun σ hσ => by rw [noAbs_of_noVal hnv σ] at hσ; cases hσ)
       (hE.hintBelow.mono hE.ext.abs) ⟨hE.clean, hbodyR, hE.hintClean⟩ hE.hole
       (fun _ => by rw [hE.tail, hH]; exact hbR)
-      (DecTab.of_rest hD (grows_exitM e v₀) hexit) b hbody
+      (DecTab.of_rest hD (grows_exitM e v₀) hexit) none (optTyClean_none _) b hbody
   rw [hE.tail, hH] at hx
   -- the pop and the tail
   obtain ⟨hcon, hkept'⟩ := hex n Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body stP stE

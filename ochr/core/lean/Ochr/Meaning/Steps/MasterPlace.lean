@@ -205,16 +205,16 @@ lane: `EvalInvD` with one more conjunct, `evalAt`'s `modify typing := typed` bef
 end tests come from the checker's own tests only where the checker runs [Repack], which it does in a typed run
 (`typing`); `CoreSimK` does not say which runs those are. -/
 def EvalInvDT : Prop :=
-  ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) (st st' : MState) (bh : Nat) (v : Value)
+  ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat) (v : Value)
     (T? : Option Value) (D : Decisions),
     ModeR st → DecTab D st' → (∀ w, t ≠ .val w) → (∀ f as h, t ≠ .call f as h) →
     D.declOf (DecideScope.topReadings st) t ≠ .any → (D.declOf (DecideScope.topReadings st) t).isProof = false →
     (st.tailDecl = none ∨ st.tailDecl = some (D.declOf (DecideScope.topReadings st) t)) →
-    Runs (Ochr.eval (n + 2) typed t hint) st bh (v, T?) st' →
+    Runs (Ochr.eval (n + 2) typed t hint given) st bh (v, T?) st' →
     ∃ (st₀ st₁ : MState) (bh' : Nat), Kern st st₀ ∧ ModeEq st st₀ ∧ st₀.curTail = st.tailNext ∧
       st₀.tailNext = false ∧ st₀.tailDecl = none ∧ st₀.curDecl = some (D.declOf (DecideScope.topReadings st₀) t) ∧
       st₀.typing = typed ∧
-      Runs (Ochr.evalCore n typed t hint) st₀ bh' (v, T?) st₁ ∧ Kern st₁ st' ∧ ModeEq st₁ st'
+      Runs (Ochr.evalCore n typed t hint given) st₀ bh' (v, T?) st₁ ∧ Kern st₁ st' ∧ ModeEq st₁ st'
 
 /-- `CoreSimK` from states whose typing flag is the run's (`EvalInvDT`). -/
 def CoreSimKT (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (P : MState → Prop := fun _ => True) :
@@ -229,7 +229,8 @@ def CoreSimKT (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) 
     t.hasHolePrim = false → K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
-    ∀ bh, Runs (Ochr.evalCore n typed t hint) st bh (v, T?) st' →
+    ∀ (given : Option Value), OptTyClean st.absTy.size given →
+    ∀ bh, Runs (Ochr.evalCore n typed t hint given) st bh (v, T?) st' →
     OutG K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T? ∧ Kept st st'
 
 /-- **`eval` around `evalCore`, with the typing flag**: `eval_of_coreK` from `CoreSimKT`. -/
@@ -239,13 +240,13 @@ theorem eval_of_coreKT {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalIn
     (hany : ∀ st, P st → K.D.declOf (DecideScope.topReadings st) t ≠ .any ∧
       (K.D.declOf (DecideScope.topReadings st) t).isProof = false) (hc : CoreSimKT K ρ φ n t P) :
     EvalSimK K ρ φ (n + 2) t P := by
-  intro st st' typed hint v T? s π hPs _ hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD bh h
+  intro st st' typed hint v T? s π hPs _ hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, hty₀, h₀, hk₁, hm₁⟩ :=
     hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 htd h
   obtain ⟨hc', hkp⟩ := hc st₀ st₁ typed hint v T? s π (hP st st₀ hk₀ hPs) hty₀ (hm.of_modeEq hm₀)
     (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
     (by rw [← hk₀.absTy]; exact hab) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
-    (DecTab.of_kern hk₁.symm hD) bh' h₀
+    (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀
   rw [hct] at hc'
   exact ⟨OutG.of_kern hk₀ hk₁ hc', ((Kept.of_kern hk₀ hm₀).trans hkp).trans (Kept.of_kern hk₁ hm₁)⟩
 
@@ -259,9 +260,9 @@ def placeTyPart (n : Nat) (typed want : Bool) (p : Place) : M (Option Value) := 
 projection to run as a match (`projIn` finds none), then the type part (`placeTyPart`, at the wanted flag), then
 `readPlace` at the same fuel; `readPlace 0` is out of fuel. -/
 def PlaceInvD : Prop :=
-  ∀ (m : Nat) (typed : Bool) (p : Place) (hint : Option Value) (st st' : MState) (bh : Nat) (v : Value)
-    (T? : Option Value),
-    p.Direct → Runs (Ochr.evalCore (m + 1) typed (.place p) hint) st bh (v, T?) st' →
+  ∀ (m : Nat) (typed : Bool) (p : Place) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat)
+    (v : Value) (T? : Option Value),
+    p.Direct → Runs (Ochr.evalCore (m + 1) typed (.place p) hint given) st bh (v, T?) st' →
     ∃ (n : Nat) (st₁ : MState) (b₁ b₂ : Nat), m = n + 1 ∧
       Runs (placeTyPart m typed st.wantHere p) st b₁ T? st₁ ∧ Runs (Ochr.readPlace m p) st₁ b₂ v st'
 
@@ -325,7 +326,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
     (hRO : ReadOutG)
     {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) :
     CoreSimKT K ρ φ (m + 1) (.place p) (fun st => 0 < st.env.size) := by
-  intro st st' typed hint v T? s π hne hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ hfl hok hD bh h
+  intro st st' typed hint v T? s π hne hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ hfl hok hD _ _ bh h
   obtain ⟨n, st₁, b₁, b₂, rfl, hT, hR⟩ := hPI m typed p hint st st' bh v T? hdir h
   obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁⟩ :=
     hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T? hfl hm hne hp hr hS hT
@@ -356,7 +357,7 @@ theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) 
           (K.D.declOf (DecideScope.topReadings st) (.place p)).isProof = false) := by
   intro n _ Δ ρ p hdir
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bh h
+  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   exact eval_of_coreKT (K := { K with Δ := Δ }) hET

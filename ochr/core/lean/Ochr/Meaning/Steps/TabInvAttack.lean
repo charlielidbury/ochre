@@ -205,7 +205,12 @@ A match on a proof outside tail position runs each arm in a world (`enterWorld`/
 read inside the world: at `Ex := Wit(w : Nat, h : Eq(Nat, w, 0))`, `match e { Wit(w, h) => h }` has the type
 `Eq(Nat, σ0, 0)` with `σ0` the arm's generic `w`, made in the world and a leftover once it is left; the `let` then stores it
 as `q`'s type. So an exited world's unknown IS named again: by the value `inWorld` returns (the same at `closeBlock`, whose
-worlds return each arm's value, type and end state). -/
+worlds return each arm's value, type and end state).
+
+SINCE D157 (main, merged by lead60) this route is closed: a match on a proof of a non-subsingleton outside tail position is
+checked against a GIVEN type and returns it, so `Q` (no given type) is rejected and no arm's unknown escapes through the
+match's type (an annotation, evaluated before the match, cannot name it). The guard below is flipped; `closeBlock`'s worlds
+still return each arm's value and type. -/
 
 end Ochr.Meaning.Steps.TabInvAtk
 
@@ -213,15 +218,14 @@ open Ochr.Test in
 #guard_msgs (drop warning) in
 ochr TabEsc {
   inductive Ex : Prop := Wit(w : Nat, h : Eq(Nat, w, 0))
-  def Q (e : Ex) : Nat := (let q = match e { Wit(w, h) => h, }; let z = 0; z)
+  reject def Q (e : Ex) : Nat := (let q = match e { Wit(w, h) => h, }; let z = 0; z)   -- D157: no given type
 }
 
 namespace Ochr.Meaning.Steps.TabInvAtk
 
 #guard (Ochr.Test.runWith (some Prelude) "TabEsc" TabEsc {} (located := false)).allAsExpected
--- inside the arm `w ↦ σ0`; after the match (the world left) `q : Eq(Nat, σ0, 0)`
-#guard (recorded TabEsc).any fun st =>
-  st.env.toList.any fun fr => fr.binds.toList.any fun b =>
-    b.hint.name == "q" && b.ty == some (.tEq .tNat (.abs 0) .zero)
+-- D157: rejected before `q` is bound (was: after the match, the world left, `q : Eq(Nat, σ0, 0)`)
+#guard !((recorded TabEsc).any fun st =>
+  st.env.toList.any fun fr => fr.binds.toList.any fun b => b.hint.name == "q")
 
 end Ochr.Meaning.Steps.TabInvAtk

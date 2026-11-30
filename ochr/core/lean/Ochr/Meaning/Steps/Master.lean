@@ -2,6 +2,7 @@ import Ochr.Meaning.Steps.FormTail
 import Ochr.Meaning.Steps.Column
 import Ochr.Meaning.Steps.ColumnC
 import Ochr.Meaning.Steps.CleanDefs
+import Ochr.Meaning.Steps.GivenFree
 
 /-!
 # The master induction of (II): the general step, by term former (lead22, 2026-11-22; docs/31 D150)
@@ -260,8 +261,8 @@ mutual block (every function keeps the flag clear; only the `let` sets it, immed
 it; a failure inside a `try` resumes from the state at the `try`, the state living inside `M`'s success result). The
 `;` step will need it where its tail starts in the state its first part ends in. Guarded in `Steps/MasterKind.lean`. -/
 def DeferClearG : Prop :=
-  ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) (st st' : MState) (bh : Nat) (r : Value × Option Value),
-    Runs (Ochr.eval n typed t hint) st bh r st' → st'.deferCallTy = false
+  ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (st st' : MState) (bh : Nat) (r : Value × Option Value),
+    Runs (Ochr.eval n typed t hint given) st bh r st' → st'.deferCallTy = false
 
 /-! ## The goal clause (the ruling on docs/31 D286; D288's plan, built by lead48, D290) -/
 
@@ -352,13 +353,14 @@ theorem OutG.of_kern {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → 
   · intro σ hσ; rw [h₀.absTy] at hσ; exact he.agree σ hσ
   · intro l hl; rw [h₀.nextLoan] at hl; exact he.ren l hl
 
-/-- **`Out` with the deferred type and the promised type** (the lead's rulings on D180, D183 and (ii) on D185): `Out`,
-and inside its existential, at its extended context and assignment, `LaterOk` for the run of `t`, and, where the run
-promises its type (`w`, `TyWanted` in `EvalAt`), a missing type reads as the reference's: its result type is `err`
-(what `Rel.skel` compares a binding with no type to; `some T` is `StrAgree`), and the goal's meaning kept (the ruling on
-docs/31 D286; D290). `EvalAt`'s conclusion. -/
+/-- **`Out` with the deferred type** (the lead's rulings on D180, D183): `Out`, and inside its existential, at its
+extended context and assignment, `LaterOk` for the run of `t`, and the goal's meaning kept (the ruling on docs/31 D286;
+D290). `EvalAt`'s conclusion. Its clause R4 (ruling (ii) on D185: where the run promises its type, `TyWanted`, a missing
+type reads as the reference's, `T? = none → r.2.m = err`) is DELETED (lead60, docs/31 D342): its only consumers were the
+`let` steps, relating a binding with no type, and since main's D158 a `let` binds its value at a type or a deferred one
+in every run (an internal error otherwise: `LetInvD`, `LetInvDUn`, `LetCallInvU` conclude it), so nothing consumed it. -/
 def OutL (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState) (s : SState)
-    (x : SM Res) (v : Value) (T? : Option Value) (t : Term) (w : Prop) : Prop :=
+    (x : SM Res) (v : Value) (T? : Option Value) (t : Term) : Prop :=
   ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
     Ext K ρ π st st' ρ' Δ' π' ∧ x s = some (r, s') ∧
     meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧
@@ -367,48 +369,44 @@ def OutL (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st'
     Pre { K with Δ := Δ' } ρ' (st'.withTempT v T?) ∧
     Rel { K with Δ := Δ' } ρ' φ π' (st'.withTempT v T?) s' ∧
     LaterOk { K with Δ := Δ' } ρ' t st st' r.2 ∧
-    (w → T? = none → r.2.m = TyM.err) ∧
     hintM { K with Δ := Δ' } ρ' st'.goal = hintM K ρ st.goal
 
 theorem OutL.out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} {w : Prop} (h : OutL K ρ φ π st st' s x v T? t w) :
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t) :
     Out K ρ φ π st st' s x v T? :=
   let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, _⟩ := h
   ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr⟩
 
 theorem OutL.outG {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} {w : Prop} (h : OutL K ρ φ π st st' s x v T? t w) :
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t) :
     OutG K ρ φ π st st' s x v T? :=
-  let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, _, _, hg⟩ := h
+  let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, _, hg⟩ := h
   ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg⟩
 
-/-- The promised type's clause of a run that returns a type wherever it promises one is vacuous. -/
+/-- `OutL` of a step for a term that is not a call (`LaterOk` is vacuous there). -/
 theorem OutL.of_out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} {w : Prop} (ht : ∀ f as hd, t ≠ .call f as hd)
-    (hT : w → T?.isSome = true) (h : OutG K ρ φ π st st' s x v T?) : OutL K ρ φ π st st' s x v T? t w :=
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (ht : ∀ f as hd, t ≠ .call f as hd)
+    (h : OutG K ρ φ π st st' s x v T?) : OutL K ρ φ π st st' s x v T? t :=
   let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg⟩ := h
-  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, laterOk_of_not_call ht,
-    (fun hw hn => by have := hT hw; rw [hn] at this; cases this), hg⟩
+  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, laterOk_of_not_call ht, hg⟩
 
 /-- `EvalAt`'s conclusion read as `Out`'s (every consumer but the `let` of a call). -/
 theorem outK_of_outLK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} {w : Prop} (h : OutL K ρ φ π st st' s x v T? t w ∧ Kept st st') :
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st') :
     Out K ρ φ π st st' s x v T? ∧ Kept st st' :=
   ⟨h.1.out, h.2⟩
 
 /-- `EvalAt`'s conclusion read as `OutG`'s. -/
 theorem outGK_of_outLK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} {w : Prop} (h : OutL K ρ φ π st st' s x v T? t w ∧ Kept st st') :
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st') :
     OutG K ρ φ π st st' s x v T? ∧ Kept st st' :=
   ⟨h.1.outG, h.2⟩
 
-/-- A step for a term that is not a call, returning a type wherever it promises one, concludes `EvalAt`'s form from
-`OutG`'s. -/
+/-- A step for a term that is not a call concludes `EvalAt`'s form from `OutG`'s. -/
 theorem outLK_of_outK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} {w : Prop} (ht : ∀ f as hd, t ≠ .call f as hd)
-    (hT : w → T?.isSome = true)
-    (h : OutG K ρ φ π st st' s x v T? ∧ Kept st st') : OutL K ρ φ π st st' s x v T? t w ∧ Kept st st' :=
-  ⟨OutL.of_out ht hT h.1, h.2⟩
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (ht : ∀ f as hd, t ≠ .call f as hd)
+    (h : OutG K ρ φ π st st' s x v T? ∧ Kept st st') : OutL K ρ φ π st st' s x v T? t ∧ Kept st st' :=
+  ⟨OutL.of_out ht h.1, h.2⟩
 
 /-- **The evaluation step at fuel `n`, for one term**: from a state in the plain mode at any erased depth
 (`ModeR`) with a frame,
@@ -430,8 +428,9 @@ def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     t.hasHolePrim = false →
     (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
-    ∀ bh, Runs (Ochr.eval n typed t hint) st bh (v, T?) st' →
-    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t (TyWanted typed st) ∧ Kept st st'
+    ∀ (given : Option Value), OptTyClean st.absTy.size given →
+    ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st'
 
 /-- **A tail step's conclusion, with what the run keeps**: `TailOut` (some leaf `stl` where the continuation
 ran, `Out` there) with `Kept` from the start to the leaf, and the goal's meaning kept at the leaf (`OutG`; the ruling on
@@ -576,7 +575,8 @@ def CoreSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
-    ∀ bh, Runs (Ochr.evalCore n typed t hint) st bh (v, T?) st' →
+    ∀ (given : Option Value), OptTyClean st.absTy.size given →
+    ∀ bh, Runs (Ochr.evalCore n typed t hint given) st bh (v, T?) st' →
     OutG K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T? ∧ Kept st st'
 
 /-- `Column.EvalSim` at any erased depth, with `Kept`, and the goal's meaning kept (`OutG`, D290). -/
@@ -592,7 +592,8 @@ def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
-    ∀ bh, Runs (Ochr.eval n typed t hint) st bh (v, T?) st' →
+    ∀ (given : Option Value), OptTyClean st.absTy.size given →
+    ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
     OutG K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? ∧ Kept st st'
 
 /-- **`eval` around `evalCore`, at any erased depth** (a fact about the checker alone; `Machine.EvalInvR` with
@@ -601,15 +602,15 @@ def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
 `st₀.deferCallTy = st.deferCallTy`): `evalAt` consumes it, so `evalCore` starts with it CLEAR, its copy `deferHere`
 holding the entry's flag (what `evalCall` reads) and the record `callTyLater` cleared. -/
 def EvalInvD : Prop :=
-  ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) (st st' : MState) (bh : Nat) (v : Value)
-    (T? : Option Value) (D : Decisions),
+  ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat)
+    (v : Value) (T? : Option Value) (D : Decisions),
     ModeR st → DecTab D st' → (∀ w, t ≠ .val w) → (∀ f as h, t ≠ .call f as h) →
     D.declOf (DecideScope.topReadings st) t ≠ .any → (D.declOf (DecideScope.topReadings st) t).isProof = false →
     (st.tailDecl = none ∨ st.tailDecl = some (D.declOf (DecideScope.topReadings st) t)) →
-    Runs (Ochr.eval (n + 2) typed t hint) st bh (v, T?) st' →
+    Runs (Ochr.eval (n + 2) typed t hint given) st bh (v, T?) st' →
     ∃ (st₀ st₁ : MState) (bh' : Nat), Kern st st₀ ∧ ModeEq st st₀ ∧ st₀.curTail = st.tailNext ∧
       st₀.tailNext = false ∧ st₀.tailDecl = none ∧ st₀.curDecl = some (D.declOf (DecideScope.topReadings st₀) t) ∧
-      Runs (Ochr.evalCore n typed t hint) st₀ bh' (v, T?) st₁ ∧ Kern st₁ st' ∧ ModeEq st₁ st' ∧
+      Runs (Ochr.evalCore n typed t hint given) st₀ bh' (v, T?) st₁ ∧ Kern st₁ st' ∧ ModeEq st₁ st' ∧
       st₀.deferCallTy = false ∧ st₀.deferHere = st.deferCallTy ∧ st₀.callTyLater = none
 
 /-- **`eval` around `evalCore`, with what the run keeps**: `Column.eval_of_core` at any erased depth, carrying
@@ -621,13 +622,13 @@ theorem eval_of_coreK {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInv
     (hany : ∀ st, P st → K.D.declOf (DecideScope.topReadings st) t ≠ .any ∧
       (K.D.declOf (DecideScope.topReadings st) t).isProof = false) (hc : CoreSimK K ρ φ n t P TY) :
     EvalSimK K ρ φ (n + 2) t P TY := by
-  intro st st' typed hint v T? s π hPs hty hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD bh h
+  intro st st' typed hint v T? s π hPs hty hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, h₀, hk₁, hm₁, hdf₀⟩ :=
     hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 htd h
   obtain ⟨hc', hkp⟩ := hc st₀ st₁ typed hint v T? s π (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀)
     (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
     (by rw [← hk₀.absTy]; exact hab) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
-    (DecTab.of_kern hk₁.symm hD) bh' h₀
+    (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀
   rw [hct] at hc'
   exact ⟨OutG.of_kern hk₀ hk₁ hc', ((Kept.of_kern hk₀ hm₀).trans hkp).trans (Kept.of_kern hk₁ hm₁)⟩
 
