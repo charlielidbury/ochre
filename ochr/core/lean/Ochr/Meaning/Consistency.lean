@@ -83,6 +83,8 @@ theorem const_split (fuel : Nat) (P : ProgState) (d : Def) (st' : MState) (hd : 
     ∃ (f : Nat) (st₁ st₂ st₃ : MState) (b₁ b₂ : Nat) (goal v : Value) (T? : Option Value),
       Good dm (P.ctx dm D Γ st').M (P.ctx dm D Γ st').Γ (fun _ => .err) st₁ ∧ Steps.CtxOk (P.ctx dm D Γ st') (fun _ => .err) st₁ ∧
       Steps.Rel (P.ctx dm D Γ st') (fun _ => .err) noFuture id st₁ (emptyState st₁.nextLoan) ∧ st₁.tailNext = false ∧
+      -- (lead60, docs/31 D342: since main's D157 the checker runs a constant's body at `given := goal`, a run this
+      -- legacy statement, off `master`'s route, no longer describes)
       Steps.Runs (Ochr.eval f true d.body (some goal)) st₁ b₁ (v, T?) st₂ ∧
       -- the item's final decisions are aligned after the body (the tables only grow to the end)
       Steps.DecTab (P.ctx dm D Γ st').D st₂ ∧

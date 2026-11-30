@@ -168,15 +168,17 @@ runs `eval m true body none` at less fuel from a state whose kernel is the start
 clause: the right-hand side's run changes no kernel field, an embedded unknown being read and `(⋆ : T_j)` being erased,
 on a private copy), in the plain mode, with no tail flag and the reading handed down the body's own, and the body's
 type is the arm's (`letIn` returns its tail's). Every clause is about the checker's states and runs alone. -/
+-- (D157, lead60: the arm runs at the match's GIVEN type, which a typed `let` hands its tail: the prefix passes it on)
 def ArmPrefixInvG : Prop :=
-  ∀ (n : Nat) (ls : List ArmLocal) (body : Term) (st st' : MState) (bh : Nat) (v A : Value) (D : Decisions),
+  ∀ (n : Nat) (ls : List ArmLocal) (body : Term) {given : Option Value} (st st' : MState) (bh : Nat) (v A : Value)
+    (D : Decisions),
     ModeR st → 0 < st.env.size → st.tailNext = false → DecTab D st' →
     (∀ l ∈ ls, l.val = .proof ∨ ∃ σ, l.val = .abs σ ∧ st.absTy[σ]? = some l.ty) →
-    Runs (Ochr.eval n true (armLets ls body) none) st bh (v, some A) st' →
+    Runs (Ochr.eval n true (armLets ls body) none given) st bh (v, some A) st' →
     ∃ (m : Nat) (stB stB' : MState) (bB : Nat) (vB : Value), m < n ∧
       Kern { st with env := pushArmE st.env ls } stB ∧ ModeR stB ∧ stB.tailNext = false ∧
       (stB.tailDecl = none ∨ stB.tailDecl = some (D.declOf (DecideScope.topReadings stB) body)) ∧ DecTab D stB' ∧
-      Runs (Ochr.eval m true body none) stB bB (vB, some A) stB'
+      Runs (Ochr.eval m true body none given) stB bB (vB, some A) stB'
 
 end Ochr.Meaning.Steps.Form.Erased
 

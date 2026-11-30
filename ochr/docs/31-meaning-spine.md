@@ -4811,3 +4811,37 @@ Merged `origin/main` 15e2a489e (D157: a match on a proof of a non-subsingleton i
 ### D343. D339's model change (`typelessTy`) WITHDRAWN (sixtieth lead, 2026-11-30; `spine-lead60`)
 
 The change stated in D339 (read a typeless `⋆` slot at `prop True`; R4 as the equation `T? = none → r.2.m = typelessTy v`) is WITHDRAWN, not built: D157 rejects every program that produced a typeless `⋆` binding (the unannotated match on a proof outside tail position, `PMSurv`'s producers), D158 makes a `let` with no type an internal error in every run, and R4 itself is deleted (D342 (c)). The `q.0` completeness fault (D339) is gone with its producer (`E2` is rejected at its definition; its annotated twin `E3`/`F3` is accepted, `PMW`).
+
+### D344. The match on a proof at the GIVEN type, every run: `ProofMatchStepG` RESTATED over every `typed` and DERIVED; the inferred case DELETED; the rewrite's goal a named clean-type fact (sixtieth lead, 2026-11-30; `spine-lead60`; the brief's task 2, RULING-MERGE-60)
+
+`Steps/ProofMatchStep.lean`, `Steps/ProofMatchDerive.lean`, `Steps/GivenAttack.lean`, `Steps/MachineClean.lean`. Row of D320: **match on a proof, several constructors or a data field**, out of tail position.
+
+**The rewrite's goal (RULING-MERGE-60 item 2).** `rewriteGoal` is no field of `MachineClean`: it evaluates `h` (its type a clean `Eq(A, a, b)` by `MachineClean.eval`), makes a fresh unknown at `A` (`freshAbsR`) and substitutes twice with `substV`, a value function no field covers. Read: the output names only unknowns below the counter, holds no loan, and has no misplaced `&`. NAMED `RewriteGoalCleanG` (`MachineClean.lean`, not proved), guarded (block `RwClean`) at a goal holding an unknown (`R1`, `Eq(Nat, σ0, 0)`) and at a rewritten side that is a stuck call (`R2`, `f(0)`): both goals and both rewritten goals decided clean (`tyCleanB`). No state found where it is not a clean type.
+**`ProofMatchStepG` restated** as `EvalAtIf` (every `typed`, every `given` with its clean-type entry condition); `EvalAtIfT` and `EvalAtIf.typed` DELETED. **`ProofMatchRunG` restated** at D157's run: the common part (`⋆`, `Kept`, the goal, the counters, `TagOk`, the tag), then UNTYPED (no type, `Pre` and `Rel` at the entry's assignment after the erased restore) and TYPED (`given = some E`, `T? = some E`, each arm run AT `E`, `conv A E` succeeding: ONE rule for one constructor and several; the disjunct `B = A`, the inferred case, DELETED). `ArmPrefixInvG` takes `{given}` (a typed `let` hands its tail the given type, so the prefix passes it on).
+**`proofMatchStepG_of`: DERIVED (standard axioms) over every run.** Untyped: the reference's `•` at `prop True` at the same state, at the ENTRY's assignment (no extension). Typed: as D340, the induction hypothesis once, at the witness's arm as written after its prefix, now at the given type (its clean-type condition at the pushed state by `OptTyClean.mono`); `E` true by N3 from the arm's type. Assumes 7 facts: `ProofMatchRunG` (MIXED, stated, restated), `ArmFieldTyG` (MIXED, stated, unread), `ArmPrefixInvG` (CHECKER, stated, guarded at the annotated bodies), `ArmPushPreG` (MIXED, read true), `ArmConvG` (MIXED, N3; open at code), `ErasedResTrueG` (MODEL, read true), `ValsCongrA` (MODEL). (Between the merge and this entry it was vacuous, D342.)
+**"An arm's fresh unknowns are not in `E`'s support": PROVED** (`given_support`, from `EvalAt`'s entry condition on `given`: `E` names only unknowns below the counter at the match's entry, every arm unknown is at or above it), and guarded where the annotation is evaluated at a state already holding an unknown (block `GivenSupp`: the annotation can name only `σ0`, the arm's data locals are `σ1`, `σ2`). So `E`'s truth is the entry assignment's: no extension survives IN THE TYPE. What may still need the witness's values at the end: a ONE-constructor arm runs in no world (D157's `armAt` without `enterWorld`), so its η and generalisation records survive the erased restore (`restoreKeep` keeps `etaRefs`, `neutrals`) and name its leftover unknowns; the derivation concludes at the induction hypothesis's assignment, which satisfies them. At several constructors every arm is in its own world and nothing survives.
+**Not done:** the TAIL form (`ProofMatchTailG`: `checkTail` of a match on a proof; the same route at `TailAt`, `E` the goal); a cheap corollary "`E` true at the entry assignment" (from `given_support` and the meaning's congruence at atoms) not built.
+**`Consistency.lean`'s legacy `const_split`** (RULING-MERGE-60 item 4): not a one-line restatement (its consumer runs the old `eval_step`); one line of comment says it describes a run the checker no longer makes.
+
+### D345. THE TABLE's status column (D320, as updated through D344), at lead60's stop (sixtieth lead, 2026-11-30)
+
+| Former | Status (copy into the theory) |
+|---|---|
+| erased wrapper | STATED (`ErasedProofAt`, D322), at every given type |
+| proof variable | `stepPlace_proofVar`: assumes 6 facts (`ProofBindG` TRUE as stated since D158, read; R4's obligation gone, D342) |
+| proof field | not stated |
+| constructor of a proposition | stated; `proof_mem_tyR` PROVED |
+| call of a lemma | stated from 4 facts, each unproved; attack not done (task 3) |
+| `J`, `cong` | stated; attacked (D325) |
+| `symm`, `trans` | rule lemmas PROVED at the equation's value (D325) |
+| `rewrite` | stated (`RewriteStepG`); `eq_sides_of_true` PROVED; substitution lemma owed; the rewritten goal's cleanliness NAMED (`RewriteGoalCleanG`, guarded) |
+| match on a proof, one constructor, all fields proofs | tail: from 13 facts, `ProofMatchTailG` named |
+| match on a proof, several constructors or a data field | OUT OF TAIL, EVERY RUN, AT THE GIVEN TYPE: DERIVED (`proofMatchStepG_of`, D344) from 7 facts (`ProofMatchRunG` mixed stated, `ArmFieldTyG` mixed stated, `ArmPrefixInvG` checker stated guarded, `ArmPushPreG` mixed read true, `ArmConvG` N3 open at code, `ErasedResTrueG` model read true, `ValsCongrA`); `given_support` PROVED; TAIL form not derived |
+| split on data at the end of a proof | derived from 13 named facts |
+| match on data in a proof, not at the end | known case stated, block not stated |
+| `split f in u` | stated |
+| `let`, `;`, ascription | inner steps derived (the `let`'s at D158's door, R4 deleted); wrapper not; ascription stated |
+| global proof constant | stated |
+| hole | excluded |
+
+**For the theory, lead60's items:** 132 (a given type is evaluated once and not refreshed by the term's in-place refinements: sound, incomplete), 133 (a clause of the general statement can outlive its consumers: R4 died with D158's door), 134 (a constructor in an arm of an annotated match on a proof is not handed the given type as its hint: `inr(refl)` needs its own ascription, block `GivenSupp`; completeness only).

@@ -131,42 +131,45 @@ def ArmPushPreG : Prop :=
     Kern { st with env := pushArmE st.env ls } stB →
     ∃ Δ' : Nat → TyS, (∀ σ, σ < st.absTy.size → Δ' σ = K.Δ σ) ∧ Pre { K with Δ := Δ' } ρ stB ∧ StClean stB
 
-/-- **The typed run of a match on a proof of a non-subsingleton, inverted, against the reference's tag** (MIXED; STATED,
-not proved; the run's BOOKKEEPING, every clause of which is either about the checker alone or a transfer of `Pre`/`Rel`
-across states that differ by unreferenced unknowns). CHECKER: `evalAt`'s erased path (`inStatement`, `env := before`,
-`restoreKeep`), `evalMatchInd` to `evalMatchByType` (a direct scrutinee; `[Proj]` names a projected one first), the
-access, `scrutType` (`d`, `ps`), `ctorArms` (one arm per constructor), and per constructor `c`: the arm's start (its
-world's base after the earlier arms, or the access state at one constructor), `bindDataFields` to `t`, `eval … t` to the
-arm's type `A`, the arm's body read as a proof in its locals' scope (the run's `pf` check, `needProof`), its embedded
-values, unknowns and holes the written arm's (`mapFreePlace` moves places only); the result `⋆` at `B`, `B` the arm's
-type (one constructor) or `conv`-checked against it; `Kept`, the goal, the counters. MIXED: the reference's tag of the
-scrutinee is `•` after a strict access (`TagOk`), at a good state; the scrutinee's type means `D` at a record `r` where
-`•` is a member (the scrutinee is a proof binding: `ProofVarTrueG` at a variable, the field's truth at a field; NOTE:
-`ProofVarTrueG` rests on `ProofBindG`, false at untyped runs until D339's change, while this is a typed run); `Pre`,
-`Rel` (to the state after the tag), `RecTie` at each arm's start and `Pre` where the arms' types are compared, under ANY
-assignment agreeing below the entry's unknowns (the arms' fresh unknowns are named only by terms, an earlier arm's are
-unreferenced after `exitWorld`); and the END: `Pre` and `Rel` after the erased restore wherever `Pre` held at the arm's
-body's end (a one-constructor arm's records survive `restoreKeep`, so the end needs that arm's assignment). -/
+/-- **The run of a match on a proof of a non-subsingleton, inverted, against the reference's tag** (MIXED; STATED, not
+proved; RESTATED by lead60 at main's D157, docs/31 D344: every run, typed or not, at the GIVEN type; the inferred case,
+`B = A`, DELETED). The run's BOOKKEEPING, every clause either about the checker alone or a transfer of `Pre`/`Rel` across
+states that differ by unreferenced unknowns. CHECKER: `evalAt`'s erased path (`inStatement`, `env := before`,
+`restoreKeep`), `evalMatchInd` to `evalMatchByType` (a direct scrutinee; `[Proj]` names a projected one first), the access.
+UNTYPED (`!typed && !large`): `⋆` with NO type, the match not run: `Pre` and `Rel` at the entry's assignment after the
+erased restore. TYPED: the given type is some `E` (else "annotate …"), the result `⋆` at `E`; `scrutType` (`d`, `ps`),
+`ctorArms` (one arm per constructor), and per constructor `c` (`armAt`, one constructor as several): the arm's start (its
+world's base after the earlier arms, or the access state at one constructor), `bindDataFields` to `t`, `eval … t` AT THE
+GIVEN TYPE to the arm's type `A`, the arm's body read as a proof in its locals' scope, its embedded values, unknowns and
+holes the written arm's; `conv A E` succeeds. MIXED: the reference's tag of the scrutinee is `•` after a strict access
+(`TagOk`), at a good state; the scrutinee's type means `D` at a record `r` where `•` is a member; `Pre`, `Rel`, `RecTie`
+at each arm's start and `Pre` where the types are compared, under ANY assignment agreeing below the entry's unknowns; and
+the END: `Pre` and `Rel` after the erased restore wherever `Pre` held at the arm's body's end (a one-constructor arm runs
+in no world, so its records, η and generalisation, survive `restoreKeep`: the end may need that arm's assignment at its
+leftover unknowns; the TYPE never does, `given_support`). -/
 def ProofMatchRunG (K₀ : RunCtx) (φ : Future) : Prop :=
   ∀ (Δ : Nat → TyS) (ρ : Assignment) (n : Nat) (p : Place) (ty : String) (arms : List (Hint × Term))
-    (st st' : MState) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState) (π : Nat → Nat) (bh : Nat),
+    (st st' : MState) (typed : Bool) (hint given : Option Value) (v : Value) (T? : Option Value) (s : SState)
+    (π : Nat → Nat) (bh : Nat),
     K₀.D.subsingleton ty = false → (K₀.D.flags (scopeOf s) (.matchInd p ty arms)).2 = true →
-    ModeR st → st.tailNext = false → 0 < st.env.size →
+    ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     Pre { K₀ with Δ := Δ } ρ st → RecTie { K₀ with Δ := Δ } ρ st → Rel { K₀ with Δ := Δ } ρ φ π st s →
-    Strict.SGood K₀.dm K₀.Γ φ s → StClean st → DecTab K₀.D st' →
-    Runs (Ochr.eval n true (.matchInd p ty arms) hint) st bh (v, T?) st' →
+    Strict.SGood K₀.dm K₀.Γ φ s → StClean st → OptTyClean st.absTy.size given → DecTab K₀.D st' →
+    Runs (Ochr.eval n typed (.matchInd p ty arms) hint given) st bh (v, T?) st' →
     v = .proof ∧ Kept st st' ∧ st'.goal = st.goal ∧ st.absTy.size ≤ st'.absTy.size ∧ st.nextLoan ≤ st'.nextLoan ∧
     TagOk { K₀ with Δ := Δ } φ p s ∧
-    ∃ (sA : SState) (d : IndDecl) (ps : List Value) (r : Rec) (B : Value),
-      tagOf { K₀ with Δ := Δ } φ p indTag s = some (.proof, sA) ∧ Strict.SGood K₀.dm K₀.Γ φ sA ∧ sA.env ≠ [] ∧
-      T? = some B ∧ (d.sort == 0) = true ∧
+    ∃ sA : SState, tagOf { K₀ with Δ := Δ } φ p indTag s = some (.proof, sA) ∧
+    (typed = false → T? = none ∧ Pre { K₀ with Δ := Δ } ρ (st'.withTempT .proof none) ∧
+      Rel { K₀ with Δ := Δ } ρ φ π (st'.withTempT .proof none) s) ∧
+    (typed = true → ∃ (E : Value) (d : IndDecl) (ps : List Value) (r : Rec),
+      given = some E ∧ T? = some E ∧ Strict.SGood K₀.dm K₀.Γ φ sA ∧ sA.env ≠ [] ∧ (d.sort == 0) = true ∧
       (Value.tyS K₀.dm ({ K₀ with Δ := Δ } : RunCtx).M K₀.Γ ρ (.tInd d.name ps)).m = K₀.dm.tyR d r ∧
       Sem.proof ∈ₛ[K₀.dm.read] K₀.dm.tyR d r ∧
       ∀ c : Fin d.ctors.length, ∃ (x : Hint) (a : Term) (m : Nat) (stc₀ stc stc' : MState) (b b' : Nat) (t : Term)
           (va A : Value),
         arms[c.val]? = some (x, a) ∧ m < n ∧
         Runs (Ochr.bindDataFields m p d ps c.val a) stc₀ b t stc ∧
-        Runs (Ochr.eval m true t none) stc b' (va, some A) stc' ∧
+        Runs (Ochr.eval m true t none (some E)) stc b' (va, some A) stc' ∧
         ModeR stc ∧ stc.tailNext = false ∧ 0 < stc.env.size ∧ DecTab K₀.D stc' ∧ StClean stc ∧
         st.absTy.size ≤ stc₀.absTy.size ∧ stc₀.absTy.size ≤ stc.absTy.size ∧
         (∀ (ρ' : Assignment) (Δ' : Nat → TyS), (∀ σ, σ < st.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = Δ σ) →
@@ -177,15 +180,25 @@ def ProofMatchRunG (K₀ : RunCtx) (φ : Future) : Prop :=
           (∀ σ, arm'.anyAtom (· == .abs σ) = true → a.anyAtom (· == .abs σ) = true) ∧
           (a.hasHolePrim = false → arm'.hasHolePrim = false) ∧
           ∀ (stB stB' : MState) (mB bB : Nat) (vB AB : Value), Kern { stc with env := pushArmE stc.env ls } stB →
-            Runs (Ochr.eval mB true arm' none) stB bB (vB, some AB) stB' →
+            Runs (Ochr.eval mB true arm' none (some E)) stB bB (vB, some AB) stB' →
             (K₀.D.flags (DecideScope.topReadings stB) arm').2 = true ∧
             ∀ (ρ' : Assignment) (Δ' : Nat → TyS), (∀ σ, σ < st.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = Δ σ) →
               Pre { K₀ with Δ := Δ' } ρ' (stB'.withTempT vB (some AB)) →
-              Pre { K₀ with Δ := Δ' } ρ' (st'.withTempT .proof T?) ∧
-              Rel { K₀ with Δ := Δ' } ρ' φ π (st'.withTempT .proof T?) s) ∧
-        (B = A ∨ ∃ (m' : Nat) (st₁ st₂ : MState) (b₁ : Nat), Runs (Ochr.conv m' A B) st₁ b₁ true st₂ ∧
+              Pre { K₀ with Δ := Δ' } ρ' (st'.withTempT .proof (some E)) ∧
+              Rel { K₀ with Δ := Δ' } ρ' φ π (st'.withTempT .proof (some E)) s) ∧
+        ∃ (m' : Nat) (st₁ st₂ : MState) (b₁ : Nat), Runs (Ochr.conv m' A E) st₁ b₁ true st₂ ∧
           ∀ (ρ' : Assignment) (Δ' : Nat → TyS), (∀ σ, σ < st.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = Δ σ) →
             Pre { K₀ with Δ := Δ' } ρ' st₁)
+
+/-- **An arm's fresh unknowns are not in the given type's support** (PROVED; the orchestrator's brief, task 2): the given
+type names only unknowns below the counter where the match is entered (`EvalAt`'s entry condition on `given`), and every
+unknown an arm makes is at or above it; so the given type means the same at every assignment agreeing with the entry's
+below that counter, the witness's extension included: its truth needs no extension. -/
+theorem given_support {n σ : Nat} {E : Value} (hE : OptTyClean n (some E)) (hσ : n ≤ σ) :
+    E.hasAbs σ = false := by
+  cases h : E.hasAbs σ with
+  | false => rfl
+  | true => exact absurd ((hE E rfl).1.1 σ h) (Nat.not_lt.mpr hσ)
 
 /-! ## The derivation -/
 
@@ -193,26 +206,36 @@ theorem pushArmE_size : ∀ (env : Env) (ls : List ArmLocal), (pushArmE env ls).
   | _, [] => rfl
   | env, l :: ls => by rw [pushArmE, pushArmE_size, size_pushBindE]
 
-/-- **The step for a match on a proof of a non-subsingleton, TYPED, DERIVED** (docs/31 D340; D320's row "a match on a
-proof, several constructors or a data field"). ASSUMES 7 facts: `ProofMatchRunG` (MIXED, the run's bookkeeping, stated),
-`ArmFieldTyG` (MIXED, the locals and their types' meanings, stated), `ArmPrefixInvG` (CHECKER, the binding prefix,
-stated, guarded at 12 arm bodies), `ArmPushPreG` (MIXED, `Pre` at the pushed state, stated), `ArmConvG` (MIXED, N3 at the
-arms' comparison; read true without code, open at code), `ErasedResTrueG` (MODEL, the reference's type at a proof,
-read true), `ValsCongrA` (MODEL, named before). PROVED here: the witness (`proof_witness`) and its assignment (`extW`:
-the data locals' unknowns sent to the witness's fields, everything else as before); every entry condition of the
-induction hypothesis at the arm AS WRITTEN after its prefix (`Pre` from the witness's membership, `RecTie` moved, the
-relation and the reference state's goodness at the pushed reference state from the witness, `rel_pushArm`,
-`sgood_pushArm`, `localsMem_of_witness`, the arm's embedded values, unknowns and holes the written arm's, cleanliness,
-the reading handed down); the arm's type TRUE at the induction hypothesis's assignment; the match's type the same
-(the arm's own, or by N3); the reference's run (`runT_matchInd_proofErased`); the extension and the goal. -/
+/-- **The step for a match on a proof of a non-subsingleton, at the GIVEN type, DERIVED** (docs/31 D340, restated at
+main's D157 by lead60, D344; D320's row "a match on a proof, several constructors or a data field"), over EVERY run.
+UNTYPED: `⋆` with no type, the reference's `•` at `prop True` at the same state, the entry's assignment (no extension).
+TYPED: the induction hypothesis at the witness's arm as written after its prefix, run AT THE GIVEN TYPE `E`; the arm's type
+TRUE there, `E` TRUE by N3 (each arm's type converts to `E`: one rule, one constructor as several); `E`'s support lies
+below the entry's counter (`given_support`), so its truth is the entry assignment's. ASSUMES 7 facts: `ProofMatchRunG`
+(MIXED, the run's bookkeeping, stated, restated at D157), `ArmFieldTyG` (MIXED, stated), `ArmPrefixInvG` (CHECKER, stated,
+guarded), `ArmPushPreG` (MIXED, stated), `ArmConvG` (MIXED, N3 at the comparison; read true without code, open at code),
+`ErasedResTrueG` (MODEL, read true), `ValsCongrA` (MODEL, named before). -/
 theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG K₀ φ) (hFT : ArmFieldTyG)
     (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA) :
     ProofMatchStepG K₀ φ := by
-  intro n ih Δ ρ p ty arms hns st st' hint v T? s π hQ hm htn hne htd hp hrt hr hS hv hab hhb hec hnh hD bh hrun
+  intro n ih Δ ρ p ty arms hns st st' typed hint v T? s π hQ hm htl hne htd hp hrt hr hS hv hab hhb hec hnh _ hD given hgc
+    bh hrun
   obtain ⟨hfl2, -⟩ := hQ
-  obtain ⟨hvp, hK, hgoal, habs, hlab, hTok, sA, d, ps, r, B, htag, hSA, hsAne, hTB, hsort, hscrTy, htrue, harms⟩ :=
-    hRun Δ ρ n p ty arms st st' hint v T? s π bh hns hfl2 hm htn hne hp hrt hr hS hec.clean hD hrun
-  subst hvp; subst hTB
+  obtain ⟨hvp, hK, hgoal, habs, hlab, hTok, sA, htag, hU, hT⟩ :=
+    hRun Δ ρ n p ty arms st st' typed hint given v T? s π bh hns hfl2 hm htl hne hp hrt hr hS hec.clean hgc hD hrun
+  subst hvp
+  cases typed with
+  | false =>
+  -- UNTYPED: the match is not run; `⋆` with no type, at the entry's assignment (no extension at all)
+  obtain ⟨rfl, hpE, hrE⟩ := hU rfl
+  have hExt0 : Ext { K₀ with Δ := Δ } ρ π st st' ρ Δ π := ⟨habs, hlab, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
+  exact ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s, hExt0,
+    runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, rfl, (fun T h => by cases h), rfl, hpE, hrE,
+    laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt0 hgoal⟩, hK⟩
+  | true =>
+  -- TYPED: at the given type `E`
+  obtain ⟨E, d, ps, r, rfl, rfl, hSA, hsAne, hsort, hscrTy, htrue, harms⟩ := hT rfl
+  have htn : st.tailNext = false := htl rfl
   -- the witness: a constructor and its fields
   obtain ⟨c, fs, -, hfits⟩ := proof_witness K₀.dm d r hsort htrue
   obtain ⟨x, a, m, stc₀, stc, stc', b, b', t, va, A, hget, hmn, hbind, hevt, hmc, htnc, hnec, hDc, hclc, hsz0, hsz1,
@@ -287,7 +310,7 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   have hnhB : arm'.hasHolePrim = false := hht (arms_get_hole hget (by simpa [Term.hasHolePrim] using hnh))
   -- THE INDUCTION HYPOTHESIS at the witness's arm, as written, after its prefix
   obtain ⟨hO, -⟩ := (ih mB (Nat.lt_trans hmB hmn) Δc ρc).1 arm' stB stB' true none vB (some A) sB π hmB'
-    (fun _ => htnB) hneB htdB hpB hrtB hrelB hSB hvarm habB (hintBelow_none _) hecB hnhB (fun e => by cases e) hDB none (optTyClean_none _) bB hrunB
+    (fun _ => htnB) hneB htdB hpB hrtB hrelB hSB hvarm habB (hintBelow_none _) hecB hnhB (fun e => by cases e) hDB (some E) (hgc.mono hszB) bB hrunB
   obtain ⟨ρa, Δa, πa, ra, sa, hea, hxa, -, haga, -, hpa, -, -, -⟩ := hO
   -- the arm's type is TRUE at the induction hypothesis's assignment
   obtain ⟨hflB, hend⟩ := hbody stB stB' mB bB vB A hkB hrunB
@@ -303,11 +326,10 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   have hagree_a : ∀ σ, σ < st.absTy.size → ρa σ = ρ σ ∧ Δa σ = Δ σ := fun σ hσ => by
     obtain ⟨e1, e2⟩ := hea.agree σ (Nat.lt_of_lt_of_le hσ hszB)
     exact ⟨e1.trans (hagreec σ hσ).1, e2.trans (hagreec σ hσ).2⟩
-  -- the match's type is the arm's, or converts with it (N3)
-  have hB_true : (Value.tyS K₀.dm ({ K₀ with Δ := Δa } : RunCtx).M K₀.Γ ρa B).m = TyM.prop True := by
-    rcases hBA with rfl | ⟨m', st₁, st₂, b₁, hconv, hpre1⟩
-    · exact hA_true
-    · exact (hConv m' A B st₁ st₂ b₁ { K₀ with Δ := Δa } ρa hconv (hpre1 ρa Δa hagree_a)).symm.trans hA_true
+  -- the match's type is the GIVEN type, which the arm's type converts to (N3): one rule, one constructor as several
+  obtain ⟨m', st₁, st₂, b₁, hconv, hpre1⟩ := hBA
+  have hB_true : (Value.tyS K₀.dm ({ K₀ with Δ := Δa } : RunCtx).M K₀.Γ ρa E).m = TyM.prop True :=
+    (hConv m' A E st₁ st₂ b₁ { K₀ with Δ := Δa } ρa hconv (hpre1 ρa Δa hagree_a)).symm.trans hA_true
   -- the end: `Pre` and the relation after the erased restore
   obtain ⟨hpE, hrE⟩ := hend ρa Δa hagree_a hpa
   have hExt : Ext { K₀ with Δ := Δ } ρ π st st' ρa Δa π := ⟨habs, hlab, hagree_a, fun _ _ => rfl⟩

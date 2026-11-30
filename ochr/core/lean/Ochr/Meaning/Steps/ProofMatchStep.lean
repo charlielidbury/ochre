@@ -78,38 +78,17 @@ theorem proofMatch_rule (dm : DataModel) (d : IndDecl) (r : Rec) (hs : (d.sort =
 
 /-! ## The step out of tail position, in the wrapper's form, and the fact it rests on -/
 
-/-- **`EvalAtIf` at TYPED runs only** (lead59, docs/31 D339): the form a step is stated in while its untyped case waits for
-the model's reading of a typeless `⋆` (the ruling RULING-TYPELESS-EQUATION on D338: at an untyped run whose type is
-wanted the checker returns `⋆` with no type, and `OutL`'s clause R4 as it stands asks the reference's type to be `err`). -/
-def EvalAtIfT (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (Q : SState → Prop) : Prop :=
-  ∀ (st st' : MState) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState) (π : Nat → Nat),
-    Q s → ModeR st → st.tailNext = false → 0 < st.env.size →
-    (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
-    Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
-    t.hasHolePrim = false → DecTab K.D st' →
-    ∀ bh, Runs (Ochr.eval n true t hint) st bh (v, T?) st' →
-    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st'
-
-/-- `EvalAtIf` gives its typed half (at no given type: since main's D157 a typed run of a match on a proof of a
-non-subsingleton with no given type is REJECTED, so at such a match this half is vacuous; lead60, docs/31 D342). -/
-theorem EvalAtIf.typed {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} {Q : SState → Prop}
-    (h : EvalAtIf K ρ φ n t Q) : EvalAtIfT K ρ φ n t Q :=
-  fun st st' hint v T? s π hQ hm htn hne htd hp hrt hr hS hv hab hhb hec hnh hD bh hrun =>
-    h st st' true hint v T? s π hQ hm (fun _ => htn) hne htd hp hrt hr hS hv hab hhb hec hnh (fun e => by cases e) hD none
-      (optTyClean_none _) bh hrun
-
-/-- **The step for a match on a proof of a proposition that is NOT a subsingleton, out of tail position, TYPED**
-(STATED; RESTATED by lead59 at `typed = true`, docs/31 D339: at an untyped run with its type wanted the checker returns
-`⋆` with no type, `PMUnt`'s `C`, and as `OutL`'s R4 stands the untyped case is FALSE; it returns with the typeless reading,
-RULING-TYPELESS-EQUATION). The wrapper at a `.matchInd` whose scrutinee the reference reads as a proof (`tagOf` giving
-`•`): the checker's typed run (every arm checked with its fields as locals, `⋆` at the match's type) is simulated by the
-reference's `•` at `prop True` at the same state, and the checker's type means the TRUE proposition. Its derivation:
+/-- **The step for a match on a proof of a proposition that is NOT a subsingleton, out of tail position** (RESTATED by
+lead60 at main's D157, docs/31 D344: over EVERY run, typed or not, at every given type; before, at typed runs with no
+given type, where since D157 the checker rejects, so it was vacuous). The wrapper at a `.matchInd` whose scrutinee the
+reference reads as a proof (`tagOf` giving `•`): the reference's `•` at `prop True` at the same state simulates the
+checker's run, which is `⋆` with no type untyped (the match is not run), and `⋆` at the GIVEN type typed (every arm
+checked against it, one constructor as several), the given type meaning the TRUE proposition. Its derivation:
 `Steps/ProofMatchDerive.lean`. -/
 def ProofMatchStepG (K₀ : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K₀ φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)),
     K₀.D.subsingleton ty = false →
-    EvalAtIfT { K₀ with Δ := Δ } ρ φ n (.matchInd p ty arms)
+    EvalAtIf { K₀ with Δ := Δ } ρ φ n (.matchInd p ty arms)
       (fun s => (K₀.D.flags (scopeOf s) (.matchInd p ty arms)).2 = true ∧
         ∃ s₁, tagOf { K₀ with Δ := Δ } φ p indTag s = some (.proof, s₁))
 

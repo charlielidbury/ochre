@@ -53,6 +53,17 @@ def EvalErasedFree : Prop :=
     (s' : MState), StClean s → TermClean s.absTy.size t → OptTyClean s.absTy.size hint → OptTyClean s.absTy.size given →
       0 < s.erasedDepth → Runs (Ochr.eval n typed t hint given) s b r s' → r.1.anyAtom loanAtom = false
 
+/-- **The rewrite's goal is a clean type** (lead60, docs/31 D344, the orchestrator's RULING-MERGE-60 item 2; NAMED, NOT
+proved, read true): the supplier of the given type at `rewrite h in u` (D157: `u` is checked against the rewritten goal).
+`rewriteGoal` is no field of `MachineClean`: it runs `eval` on `h` (its type `Eq(A, a, b)` clean by `MachineClean.eval`), a
+fresh unknown at `A` (`freshAbsR`), and two `substV`s (a value function no field covers). From a clean goal and a clean
+proof term, the output names only unknowns below the counter, holds no loan, and has no misplaced `&` (a side of a clean
+equation is not a borrow type at a `&`-sensitive position). Guarded at a goal holding an unknown and at a rewritten side
+that is a stuck call (`GivenAttack`, block `RwClean`). -/
+def RewriteGoalCleanG : Prop :=
+  ∀ (n : Nat) (rev : Bool) (h : Term) (G : Value) (A : MState), TermClean A.absTy.size h → TyClean A.absTy.size G →
+    CleanIn A (Ochr.rewriteGoal n rev h G) (fun G' s' => TyClean s'.absTy.size G')
+
 /-- **The checker keeps every value clean** (the ONE named fact; NOT proved; docs/31 D311). Each field: from a clean state
 grown from the anchor `A` (`CleanIn`), at arguments clean at `A`'s counter, every successful run ends clean, with the
 result meeting the postcondition shown. A computation argument is asked to keep cleanliness at clean arguments from
