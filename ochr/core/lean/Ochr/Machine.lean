@@ -1329,17 +1329,32 @@ def accessPath (fuel : Nat) (p : Place) : M Unit := do
   | none => pure ()
 termination_by structural fuel
 
-/-- [Access], content part: end every borrow whose loan occurs inside `content(p)`. -/
+/-- [Access], content part: end every borrow whose loan occurs inside `content(p)`.
+
+D156: in an erased position (every type is evaluated in one), when the loop ends and the access
+is not an assignment's, the content's loans (`Value.loans`: every `loan_ℓ` and mark `lent_ℓ`,
+inside sealed programs, closures' and Π-types' code and captured values, data and types) must be
+none: the loop ended every live one, so one left is dead (a fill whose borrow is in flight, a
+mark whose borrow is gone) and would enter what the evaluation returns. A read, a borrow and a
+capture all take the content after this access, so a successful erased access returns a content
+`v` with `v.loans = []`. It is the loop's own list, so the test walks nothing more (the walk
+`Value.hasLoanOrMark` here cost +0.41% on `Quicksort`; DECISIONS D156). Not walked: the declared
+types a closure or Π-type records for its captures, each made by an erased evaluation, through
+these doors. Not before an assignment (`owned`: a held borrow's loans stay, D67). -/
 def accessInside (fuel : Nat) (p : Place) (owned : Bool := false) : M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let v ← content p
   -- D67: before an assignment, only the part of the content the place owns (`owned`)
-  let ls := (if owned then liveOwnedLoansIn else liveLoansIn) (← get).env v
+  let all := if owned then v.ownedLoans else v.loans
+  let ls := liveIn (← get).env all
   unless ls.isEmpty do
     fire .Access fun _ => s!"loans {ls} inside {v}{if owned then " (the part the place owns: before an assignment, D67)" else ""}"
   match ls with
   | l :: _ => endTopLoan fuel' l "accessInside" (some p); accessInside fuel' p owned
-  | [] => pure ()
+  | [] =>
+    -- D156: every loan left is dead; in an erased position none may be left
+    if !owned && !all.isEmpty && (← get).erasedDepth > 0 then
+      err s!"INTERNAL [Access] {← ppPlace p}, read in an erased position, holds a loan or a mark whose borrow is not in Ω (D156: a value that enters a type or a record holds no loan and no mark; please report)"
 termination_by structural fuel
 
 /-- D64 [Open], D112: a write or borrow through an index field of a dependent constructor value
@@ -2736,6 +2751,9 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let v ← if ← isPropV fuel' g.ty then pure .proof else pure g.val
     pure (v, some g.ty)
   | .val v =>
+    -- D156: an embedded value in an erased position enters what the evaluation returns
+    if (← get).erasedDepth > 0 && v.hasLoanOrMark then
+      err s!"INTERNAL [Val] an embedded value in an erased position holds a loan or a mark (D156: a value that enters a type or a record holds no loan and no mark; please report)"
     -- an embedded value is typed by the position it was embedded at (the hint), as below
     let hint ← forceHint fuel' hint
     -- D124, an embedded value's type: the untyped run types it as the typed check does (below), by
@@ -3754,6 +3772,9 @@ opaque call, deriver-e346 §E4.3): generalise first, i.e. replace every occurren
 (Ω, stored types, goal) by a fresh `σ`, then split on it (v1.2, D22). -/
 def generalizeNeutral (fuel : Nat) (p : Place) (n : Value) : M Nat := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
+  -- D156: the record `neutrals` is a type's (WF11), in every mode
+  if n.hasLoanOrMark then
+    err s!"INTERNAL [Split] the neutral at {← ppPlace p}, generalised and recorded, holds a loan or a mark (D156: a value that enters a type or a record holds no loan and no mark; please report)"
   -- v1.8: σ has the matched place's type
   let T ← placeType fuel' p
   let σ ← freshAbsR fuel' T
@@ -4852,6 +4873,9 @@ termination_by structural fuel
 for a sealed scrutinee (D34, D37), and return `σ`. -/
 def generalizeFound (fuel : Nat) (n : Value) (T : Value) : M Nat := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
+  -- D156: the record `neutrals` is a type's (WF11), in every mode
+  if n.hasLoanOrMark then
+    err s!"INTERNAL [Split] the neutral found in the goal, generalised and recorded, holds a loan or a mark (D156: a value that enters a type or a record holds no loan and no mark; please report)"
   let σ ← freshAbsR fuel' T
   trace fun _ => s!"[Split] generalise {n} to σ{σ} : {T}"
   substEnv fuel' n (.abs σ) true

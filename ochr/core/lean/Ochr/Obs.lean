@@ -196,8 +196,11 @@ def Value.outerLoansList : List Value → List Nat
   | v :: vs => v.outerLoans ++ Value.outerLoansList vs
 end
 
-def liveLoansIn (env : Env) (v : Value) : List Nat :=
-  v.loans.foldl (fun acc l => if !acc.contains l && liveLoan env l then acc ++ [l] else acc) []
+/-- The live labels of a list of loans, without duplicates, in order. -/
+def liveIn (env : Env) (ls : List Nat) : List Nat :=
+  ls.foldl (fun acc l => if !acc.contains l && liveLoan env l then acc ++ [l] else acc) []
+
+def liveLoansIn (env : Env) (v : Value) : List Nat := liveIn env v.loans
 
 /-- D67: the live loans in the part of `v` its place owns (`Value.ownedLoans`). -/
 def liveOwnedLoansIn (env : Env) (v : Value) : List Nat :=
