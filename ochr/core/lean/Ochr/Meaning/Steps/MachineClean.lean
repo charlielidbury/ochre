@@ -134,9 +134,10 @@ structure MachineClean : Prop where
   getFlags : ∀ (A : MState), CleanIn A Ochr.getFlags
   setFlags : ∀ (f : Bool × Bool) (A : MState), CleanIn A (Ochr.setFlags f)
   trace : ∀ (f : Unit → String) (A : MState), CleanIn A (Ochr.trace f)
-  /-- A world left, back to a clean snapshot the current state grew from. -/
+  /-- A world left, back to a clean snapshot the current state grew from, at the current erased flag (the anchor
+  carries the flag since mc2's step (a): `exitWorld` restores the snapshot's). -/
   exitWorld : ∀ (w : World) (A : MState), StClean w.saved → TablesGrow w.saved A →
-    w.saved.absTy.size ≤ A.absTy.size → CleanIn A (Ochr.exitWorld w)
+    w.saved.absTy.size ≤ A.absTy.size → w.saved.erasedDepth = A.erasedDepth → CleanIn A (Ochr.exitWorld w)
   /-- The discard of a sequence's first value (`u; w`), at a clean value and a clean type (lead55, docs/31 D312: the
   `;` step's state before `w` is the end of this run; the value and type are `eval`'s, clean by the field above). -/
   dropValue : ∀ (n : Nat) (v : Value) (T : Option Value) (A : MState), ValClean A.absTy.size v →
@@ -162,10 +163,10 @@ theorem ValClean.mono {n n' : Nat} {v : Value} (h : ValClean n v) (hn : n ≤ n'
 theorem TyClean.mono {n n' : Nat} {v : Value} (h : TyClean n v) (hn : n ≤ n') : TyClean n' v :=
   ⟨h.1.mono hn, h.2⟩
 
-theorem OnAnchorC.refl {s : MState} (h : StClean s) : OnAnchorC s s := ⟨TablesGrow.refl s, Nat.le_refl _, h, h⟩
+theorem OnAnchorC.refl {s : MState} (h : StClean s) : OnAnchorC s s := ⟨TablesGrow.refl s, Nat.le_refl _, h, h, rfl⟩
 
 theorem OnAnchorC.trans {A s s' : MState} (h₁ : OnAnchorC A s) (h₂ : OnAnchorC s s') : OnAnchorC A s' :=
-  ⟨h₁.1.trans h₂.1, Nat.le_trans h₁.le h₂.le, h₁.anchorClean, h₂.clean⟩
+  ⟨h₁.1.trans h₂.1, Nat.le_trans h₁.le h₂.le, h₁.anchorClean, h₂.clean, h₂.erased.trans h₁.erased⟩
 
 /-- Bind, re-anchoring the rest of the run at the state the first part ends in. -/
 theorem cleanIn_bind {A : MState} {α β : Type} {x : M α} {k : α → M β} {P : α → MState → Prop}
@@ -333,7 +334,7 @@ theorem WorldsReach.clean (hcl : MachineClean) {β : Type} {R : Nat → M β} {a
   | _, .base => OnAnchorC.refl hS
   | _, .next (c := c) h ha hr hj hc hg _ hx => by
     have hcur := world_clean hcl hR (harm c _ ha) hk (WorldsReach.clean hcl hR harm hk hS h) hr hj hc
-    have hE := ((hcl.exitWorld ⟨stS⟩ _ hS hg hcur.le).run hcur.clean hx).1
+    have hE := ((hcl.exitWorld ⟨stS⟩ _ hS hg hcur.le hcur.erased.symm).run hcur.clean hx).1
     exact hcur.trans hE
 
 end Ochr.Meaning.Steps.Form.Master

@@ -369,9 +369,11 @@ def fillA : Value := st2.env.back!.binds.back!.val
 def flight : Value × Option Value := (((recordedF MC2Doors).find? fun (ex, fl, st) =>
   ex && (fl.any fun (v, _) => v matches .borrow 2 _) && !liveLoan st.env 2).get!.2.1).get!
 def dOf (n : String) : IndDecl := (st2.inds.find? (·.name == n)).get!
-/-- A run that succeeds ends clean and its result meets `R`. -/
+/-- A run that succeeds ends clean, at the erased flag it started from (the anchor's `erased` field, mc2's step (a)),
+and its result meets `R`. -/
 def okC {α : Type} [Inhabited α] (f : M α) (st : MState) (R : α → MState → Bool := fun _ _ => true) : Bool :=
-  !isOk f st 100000 || ((fails (outSt f st 100000)).isEmpty && R (outVal f st 100000) (outSt f st 100000))
+  !isOk f st 100000 || ((fails (outSt f st 100000)).isEmpty &&
+    (outSt f st 100000).erasedDepth == st.erasedDepth && R (outVal f st 100000) (outSt f st 100000))
 /-- … and it succeeds. -/
 def runsC {α : Type} [Inhabited α] (f : M α) (st : MState) (R : α → MState → Bool := fun _ _ => true) : Bool :=
   isOk f st 100000 && okC f st R
@@ -433,5 +435,12 @@ def sweepSt (st : MState) : Bool := (places st).all (fun p =>
 def cleanSts (sts : List MState) : List MState := sts.filter fun st => (fails st).isEmpty && st.env.size > 0
 #guard (cleanSts ((recordedF MC2Doors).map (·.2.2))).all sweepSt
 #guard ["Drops", "StaticEnds", "HoleSites"].all fun n => (cleanSts (recorded (block n))).all sweepSt
+-- the anchor's erased field, attacked with the flag raised: every evaluation and type evaluation of `Eq(Nat, x_i, 0)`
+-- and of `x_i` at every clean recorded state of `MC2Doors`, erased, ends at the flag it started from
+#guard (cleanSts ((recordedF MC2Doors).map (·.2.2))).all fun st =>
+  let s := { st with erasedDepth := st.erasedDepth + 1 }
+  (List.range (st.env.back!.binds.size)).all fun i =>
+    okC (Ochr.eval 1000 true (.place (.var i))) s && okC (Ochr.evalType 1000 (.eq .nat (.place (.var i)) .zero)) s &&
+      okC (Ochr.eval 1000 true (.eq .nat (.place (.var i)) .zero)) st
 
 end Ochr.Meaning.Steps.CleanAtk.MC2Atk

@@ -24,7 +24,7 @@ def CleanAt (s : MState) {α : Type} (x : M α) (post : α → MState → Prop :
   ∀ b a s', Runs x s b a s' → OnAnchorC s s' ∧ post a s'
 
 /-- A postcondition that survives growth of the state (clean at a counter stays clean at a larger one). -/
-def CMono {α : Type} (Q : α → MState → Prop) : Prop := ∀ a s s', OnAnchorC s s' → Q a s → Q a s'
+def CMono {α : Type} (Q : α → MState → Prop) : Prop := ∀ a s s', s.absTy.size ≤ s'.absTy.size → Q a s → Q a s'
 
 variable {α β : Type} {A s : MState} {x : M α} {Q P : α → MState → Prop}
 
@@ -78,19 +78,19 @@ theorem cleanAt_onFail {c : M Unit} (hx : CleanAt s x Q) : CleanAt s (onFail x c
 theorem OnAnchorC.of_eqs {s s' : MState} (hs : StClean s) (e₁ : s'.env = s.env) (e₂ : s'.absTy = s.absTy)
     (e₃ : s'.goal = s.goal) (e₄ : s'.refs = s.refs) (e₅ : s'.etaRefs = s.etaRefs) (e₆ : s'.neutrals = s.neutrals)
     (e₇ : s'.globals = s.globals) (e₈ : s'.inds = s.inds) (e₉ : s'.absDecl = s.absDecl) (e₁₀ : s'.nextAbs = s.nextAbs)
-    (e₁₁ : s'.nextLoan = s.nextLoan) : OnAnchorC s s' := by
+    (e₁₁ : s'.nextLoan = s.nextLoan) (e₁₂ : s'.erasedDepth = s.erasedDepth) : OnAnchorC s s' := by
   refine ⟨⟨e₇, e₈, e₉ ▸ Nat.le_refl _, fun _ _ => by rw [e₉], e₁₀ ▸ Nat.le_refl _, e₁₁ ▸ Nat.le_refl _⟩,
-    e₂ ▸ Nat.le_refl _, hs, ?_⟩
+    e₂ ▸ Nat.le_refl _, hs, ?_, e₁₂⟩
   unfold StClean CounterAligned at *
   rw [e₁, e₂, e₃, e₄, e₅, e₆, e₇, e₁₀]
   exact hs
 
 /-- A postcondition clean at the end's counter is monotone. -/
 theorem cmono_ty {f : α → Value} : CMono (fun (a : α) (s : MState) => TyClean s.absTy.size (f a)) :=
-  fun _ _ _ h hQ => hQ.mono h.le
+  fun _ _ _ h hQ => hQ.mono h
 
 theorem cmono_val {f : α → Value} : CMono (fun (a : α) (s : MState) => ValClean s.absTy.size (f a)) :=
-  fun _ _ _ h hQ => hQ.mono h.le
+  fun _ _ _ h hQ => hQ.mono h
 
 theorem cmono_true : CMono (fun (_ : α) (_ : MState) => True) := fun _ _ _ _ _ => trivial
 
@@ -105,11 +105,14 @@ theorem cleanAt_withErased (hs : StClean s) (hQ : CMono Q)
   obtain ⟨hs₁, hq⟩ := hx b r s₁ h₁'
   rw [runs_modify_bind] at h₂
   obtain ⟨rfl, rfl⟩ := runs_pure_inv h₂
-  have h0 : OnAnchorC s { s with erasedDepth := s.erasedDepth + 1 } :=
-    OnAnchorC.of_eqs hs rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  have h2 : OnAnchorC s₁ { s₁ with erasedDepth := s₁.erasedDepth - 1 } :=
-    OnAnchorC.of_eqs hs₁.clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  exact ⟨(h0.trans hs₁).trans h2, hQ _ _ _ h2 hq⟩
+  -- the flag is raised inside and lowered at the exit: the anchor at `s` is kept, the flag back at `s`'s
+  have he : s₁.erasedDepth = s.erasedDepth + 1 := hs₁.erased
+  have g0 : TablesGrow s { s with erasedDepth := s.erasedDepth + 1 } :=
+    ⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩
+  have g2 : TablesGrow s₁ { s₁ with erasedDepth := s₁.erasedDepth - 1 } :=
+    ⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩
+  exact ⟨⟨(g0.trans hs₁.grows).trans g2, hs₁.le, hs, hs₁.clean, by show s₁.erasedDepth - 1 = s.erasedDepth; omega⟩,
+    hQ a s₁ _ (Nat.le_refl _) hq⟩
 
 /-! ## The restores: a private copy's exit -/
 
@@ -151,13 +154,14 @@ theorem StClean.of_merge {saved cur s' : MState} (hsv : StClean saved) (hc : StC
 saved Ω, goal, refinements and globals, clean at the saved counter; the copy's unknowns' types and records, clean at
 the copy's counter, which the exit keeps). -/
 theorem cleanAt_restoreKeep {saved : MState} (hs : StClean s) (hsv : StClean saved) (hg : TablesGrow saved s)
-    (hn : saved.absTy.size ≤ s.absTy.size) : CleanAt s (restoreKeep saved) := by
+    (hn : saved.absTy.size ≤ s.absTy.size) (he : saved.erasedDepth = s.erasedDepth) :
+    CleanAt s (restoreKeep saved) := by
   intro b u s' h
   unfold restoreKeep at h
   have e := Machine.runs_modify_inv h
   subst e
   refine ⟨⟨⟨hg.globals.symm, hg.inds.symm, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩,
-    Nat.le_of_eq (size_absTy_merge hn).symm, hs, StClean.of_merge hsv hs hn rfl rfl rfl rfl rfl rfl rfl rfl⟩, trivial⟩
+    Nat.le_of_eq (size_absTy_merge hn).symm, hs, StClean.of_merge hsv hs hn rfl rfl rfl rfl rfl rfl rfl rfl, he⟩, trivial⟩
 
 /-- **`privately`** (`onCopy`): the computation runs from the state with the private flag raised, and the copy's exit
 keeps cleanliness; a monotone postcondition of the result survives the exit. -/
@@ -170,12 +174,12 @@ theorem cleanAt_privately (hs : StClean s) (hQ : CMono Q)
       restoreKeep saved
       pure r) := rfl
   rw [e]
-  refine cleanAt_get_bind (cleanAt_modify_bind (OnAnchorC.of_eqs hs rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl) ?_)
+  refine cleanAt_get_bind (cleanAt_modify_bind (OnAnchorC.of_eqs hs rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl) ?_)
   refine cleanAt_bind (cleanAt_onFail hx) fun r s₁ h₁ hq => ?_
   refine cleanAt_bind (P := fun _ _ => True) (cleanAt_restoreKeep h₁.clean hs
     ((⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩ :
-      TablesGrow s { s with privateDepth := s.privateDepth + 1 }).trans h₁.1) h₁.le) fun _ s₂ h₂ _ => ?_
-  exact cleanAt_pure _ h₂.clean (hQ _ _ _ h₂ hq)
+      TablesGrow s { s with privateDepth := s.privateDepth + 1 }).trans h₁.1) h₁.le h₁.erased.symm) fun _ s₂ h₂ _ => ?_
+  exact cleanAt_pure _ h₂.clean (hQ _ _ _ h₂.le hq)
 
 /-- **`inStatement`** (a statement position: a private copy, erased): the computation runs from the state with both
 flags raised. -/

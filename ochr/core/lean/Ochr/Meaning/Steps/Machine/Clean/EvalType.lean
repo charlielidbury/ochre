@@ -63,7 +63,7 @@ theorem evalType_step {n : Nat} (hev : EvalField n) (hE : EvalErasedFree) (t : T
   refine CleanIn.of_at fun s hs => ?_
   rw [evalType_succ']
   exact cleanAt_inStatement hs.clean cmono_ty (evalType_body hev hE
-    (OnAnchorC.of_eqs hs.clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).clean (Nat.succ_pos _) (ht.mono hs.le))
+    hs.clean (Nat.succ_pos _) (ht.mono hs.le))
 
 /-- **Field (i), exactly `MachineClean.evalType`'s statement**: from `eval`'s field at every fuel and `EvalErasedFree`
 (D156). At fuel `0` the evaluation is out of fuel. -/

@@ -172,6 +172,10 @@ structure OnAnchorC (A s : MState) : Prop where
   le : A.absTy.size ≤ s.absTy.size
   anchorClean : StClean A
   clean : StClean s
+  /-- The erased flag is the anchor's (mc2, the plan's step (a); docs/31 D328's choice): every function of the block ends
+  at the flag it started from (`withErased`, `withRuntime` restore it; a private copy's exit restores the saved state's),
+  so a value-returning function's second clause can read the flag of its start at its end. -/
+  erased : s.erasedDepth = A.erasedDepth
 
 /-- **`x` keeps cleanliness, anchored at `A`**: every successful run from a clean state grown from `A` ends in one, and its
 result and end state meet `post`. -/
