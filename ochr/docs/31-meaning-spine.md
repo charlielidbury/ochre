@@ -4869,3 +4869,28 @@ The change stated in D339 (read a typeless `⋆` slot at `prop True`; R4 as the 
 ### D349. FINDING (model): the reference's run of a CALL OF A LEMMA is `none`; `ErasedCallG` unsatisfiable at every lemma call (sixty-first lead, 2026-11-30; `spine-lead61`; RULING-61-T3 items 2 and 3)
 
 `Steps/LemmaCallRef.lean`. Row of D320: **call of a lemma**. Found while instantiating the step's hypotheses at `def U (n : Nat) : Eq(Nat, n, n) := L(n)` (`L` the top's acceptance lemma). `runT`'s `.call` clause runs the head, the arguments, then `callOf R fv as`, which dispatches on the head's type: `.t0 _ (.pi _ t)` (or `.t1`, `.t2`). A Π-type at sort `Prop` means `TyM.prop (piProp …)` (`piTyAt` at `0`) `= .t0 _ (.prop _)`: no case, `none`. The erased wrapper (`SM.erasedIf`; the table reads a lemma call as a proof) keeps `•` only where the inner run succeeds, so the call's run is `none` whatever its arguments (`runT_lemmaCall_none`, PROVED); at `L` at every context with `GlobalsOk` and `DecL` (`runT_callL_none`, PROVED, standard axioms). So `EvalAt` (whose conclusion asks the reference's run to succeed) cannot hold at a typed run of a lemma call at any related state: `ErasedCallG` is unsatisfiable at every lemma call, the tail form at a body ending in one (`U`) likewise; no accepted program that calls a lemma has a simulation as the model stands. The repair is the model's, NOT DONE (the orchestrator's ruling first): at a head whose type is a proposition, the erased call gives `•` after its arguments' runs on copies, as `cong`, `symm`, `trans` do. The checker's type's truth then comes from `GlobalsOk.mem` (`•` a member of `prop (piProp …)`, i.e. `piProp` holds) applied to member arguments; `piProp` quantifies over each domain's level-1 carrier (`(p.dom acc).el1`, encoded by `code1.2.enc`), so the elimination at a member argument needs "a member is an encoding" (no lemma states it; `piProp_of` is the introduction).
+
+### D350. THE TABLE's status column (D320, as updated through D349), at lead61's stop; the model repair measured and reverted (sixty-first lead, 2026-11-30)
+
+**RULING-61-MODEL, measured.** The repair (a head whose type means a proposition: its call is `•` at `prop True`, the state unchanged) in ONE place, `Run.lean`'s `callOf` (`| .t0 _ (.prop _) => some ((.proof, .plain (TyM.prop True)), s)`). Three waves broke: `Mono.callOf_fresh`, `MonoHolders.callOf_readsBelow`, `RunPresInd`'s `.call` case (each fixed by a one-line branch), then `FrameLocal/Prims.lean:692`, `Exists/RunLemmas.lean:402`, `Regress/ShapeAgree.lean:86` (a lemma FALSE after the repair: `callOf`'s success gives a `codAt?`; to restate), `Strict/Call.lean:104, 149` (the fundamental lemma's call case: the new branch's `•` at `prop True` is good); the rest blocked behind them. Over this lead's budget: REVERTED; details and the partial fixes in handoff sixty-one.
+
+| Former | Status (copy into the theory) |
+|---|---|
+| erased wrapper | STATED (`ErasedProofAt`, D322), at every given type |
+| proof variable | `stepPlace_proofVar`: assumes 6 facts |
+| proof field | not stated |
+| constructor of a proposition | stated; `proof_mem_tyR` PROVED |
+| call of a lemma | ATTACKED (D346: 54, all rejected); the reference's run of it is `none` (D349, PROVED): no simulation until the model repair (measured, reverted, D350); the elimination `piProp_elim` unstated; step not stated beyond `ErasedCallG` |
+| `J`, `cong` | stated; attacked (D325) |
+| `symm`, `trans` | rule lemmas PROVED at the equation's value (D325) |
+| `rewrite` | stated (`RewriteStepG`); `eq_sides_of_true` PROVED; substitution lemma owed |
+| match on a proof, one constructor, all fields proofs | tail: from 13 facts, `ProofMatchTailG` named |
+| match on a proof, several constructors or a data field | OUT OF TAIL, EVERY RUN, AT THE GIVEN TYPE: the content at the shared callee DERIVED (`proofMatchCore`, D348); BOTH routes derived, `proofMatchStepG_of` (through `eval`) and `ascribeProofMatchStepG_of` (the annotated `let`, an ascription), each from 8 facts; one clause found false and restated (D347); acceptance-tested at 7 programs; TAIL form not derived |
+| split on data at the end of a proof | derived from 13 named facts |
+| match on data in a proof, not at the end | known case stated, block not stated |
+| `split f in u` | stated |
+| `let`, `;`, ascription | inner steps derived; wrapper not; ascription: its case at a proof match DERIVED (D348), the rest stated |
+| global proof constant | stated |
+| hole | excluded |
+
+**For the theory, lead61's items:** 135 (a statement position's copy undoes an in-place refinement but the argument's type keeps the refined names), 136 ([Rec] must read values: a syntactic reading would accept a loop; the fact that carries it is the fixpoint equation's descent clause, to be checked stated over values), 137 (a clause over every assignment agreeing below a counter needs the state silent above it; an arm's exit is not), 138 (two routes to one rule: state the content at the shared callee), 139 (one rule, two entries: the ascription's direct call of `evalMatchInd` beside `eval`'s), 140 (the reference's success under `SM.strictS` proves an untyped run's annotation true), 141 (the reference had no clause for calling a proof, so NO accepted program that calls a lemma had a simulation, and no derived step had noticed, because none consumed a lemma call: found by instantiating at `U := L(n)`, the smallest lemma call there is).
