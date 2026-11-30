@@ -1,5 +1,37 @@
-# Lead handoff (fifty-seventh lead, lead57, 2026-11-30; fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
+# Lead handoff (fifty-eighth lead, lead58, 2026-11-30; fifty-seventh lead, lead57, 2026-11-30; fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
 
+
+## FIFTY-EIGHTH LEAD (lead58, 2026-11-30; `spine-lead58`, branched from `origin/spine` c5a4f508)
+
+**Done (docs/31 D322 to D325; reports/lead58.md).** (1) THE ERASED WRAPPER STATED, `Steps/ErasedWrap.ErasedProofAt` (`EvalAtIf` at
+`flags.2 = true`; D320's (R1)–(R5) are its unfolding, no new clause; `evalAt_of_erasedProof` recombines). Its instance at
+a proof VARIABLE PROVED from 6 named facts (`stepPlace_proofVar`); `ProofVarTrueG` RESTATED at `Env.hintAt` and PROVED from
+`ProofBindG` (skeleton + meanings at the typed future + `SGood.bind`). (2) The match on a proof: 36 `False` attempts, all
+rejected (`ProofMatchAttack`); `ProofMatchStepG` STATED; `proof_witness`, `proofMatch_rule` PROVED; `DS3` (a dependent
+subsingleton) pins D229's residual. (3) `rewrite`: 6 attempts + 3 probes (`RewriteAttack`); `RewriteRuleG`/`RewriteStepG`
+STATED; `eq_sides_of_true` PROVED. (4) `J`, `cong`, `symm`, `trans`: 12 attempts (`EqPrimAttack`); `symm_tEq_true`,
+`trans_tEq_true` PROVED.
+
+**Findings worth knowing.** (a) At a stored-type proof read the checker's erased path leaves the WHOLE kernel unchanged
+(guarded): E3 ("`Pre` across the restore") is needed only where the copy computes (a deferred type, an inner run making
+unknowns). (b) A data function's body run in place binds its parameters UNTYPED (`lazyTy`); any "binding's type" statement
+must be at `Env.hintAt`, not `b.ty`. (c) "`•` is a member only of a proposition's code" is FALSE as worded (lifted codes);
+use `ProofBindG`'s "the type is `prop P`" plus `prop_eq_true_of_mem`. (d) The checker's discipline closes doubts the table
+put on rule lemmas: `cong`'s head runs see the same state (no captured borrow, each erased run on its own copy); a dependent
+proof field of an arm is typed at the witness's unknown, so a write to the data local cannot make it lie (`BM1`–`BM5`);
+`rewrite` matches by `exact` with recorded parameters (`RP2`).
+
+**Next agent's tasks.** (1) Prove the cheap facts of the variable step: `RefReadProofG` (the reference's read of a
+variable at a `•` binding: no label lent there, `Rel.sites`; `ReadGood` from `SGood`) and `InvPushProofG` (widen
+`InvEnv.Bland` with `⋆`: machine lane). (2) The wrapper at the next former by the same pattern: the `let` of a proof (its
+truth is the inner run's `StrAgree`) or a constructor of a proposition (`proof_mem_tyR` PROVED), each with its E1.
+(3) `ProofMatchStepG`'s derivation (D323's list). (4) `RewriteRuleG`'s substitution lemma at `substV`.
+
+**Traps.** (1) `ochr` blocks: a λ in a `let` needs parentheses (`let f = (λ(x : T) : R => …); …`); a hole `?` makes a λ
+accept anything (drop holes from attack programs). (2) `recordStates` logs only call depth 0: an in-place body's reads
+need `recordDeep` (`ProofVarAttack.deepOf`). (3) A closure's capture of `h` is named `κ` in the body's frame.
+(4) Dot notation on `Pre` resolves in `Ochr.Meaning.Steps.Form`, not in `…Form.Erased`: call `Pre.withTempT_proof hIP hp`
+explicitly. (5) `#guard` lists of messages: run an `#eval` of the list first; one changed message fails the whole guard.
 
 ## FIFTY-SEVENTH LEAD (lead57, 2026-11-30; `spine-lead57`, branched from `origin/spine` 42012c1c)
 
