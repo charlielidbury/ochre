@@ -125,3 +125,65 @@ exit keeps the records, so `evalType`'s END state is unclean, and `generalizeNeu
     Ochr.Meaning.Steps.Form.Master.loanAtom)
 
 end Ochr.Meaning.Steps.CleanAtk.MC1
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC1
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails tyC loanFree)
+open Ochr.Meaning.Steps.TabInvAtk (recorded block)
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
+
+/-! ## (ii) substitution: the side condition `r.isRefV = false` cannot be supplied at [End] (docs/31 D329)
+
+`MachineClean.substEnv` asks the replacement not to be a borrow type; [End] (`endBorrow`: `substEnv (.loan l) c false`)
+substitutes a borrow's CONTENT `c`, which "clean" does not keep from being a type value `&Nat`, for the loan, which
+"clean" does not keep from sitting under `Eq`. At the clean state `a ↦ Eq(Nat, loan_1, 0)`, `r ↦ borrow_1 (&Nat)`,
+ending borrow 1 leaves `Eq(Nat, &Nat, 0)`: a misplaced `&`. So every function that can end a borrow is FALSE as stated
+at such a state, `MachineClean.dropValue` among the 28 fields (at `a` alone, dropping the clean value `borrow_1 (&Nat)`).
+Unreachable (`&` of a type is rejected, D66; loans under `Eq` come only from erased evaluations, which D156 makes
+loan-free), but not excluded by "clean". -/
+
+/-- A binding at a stored type. -/
+def bindOf (n : String) (T : Value) (v : Value) : Binding := { hint := ⟨n⟩, ty := some T, val := v }
+/-- `a ↦ Eq(Nat, loan_1, 0)`, `r ↦ borrow_1 (&Nat)`: clean. -/
+def stE : MState := { env := #[{ binds := #[bindOf "a" (.sort 0) (.tEq .tNat (.loan 1) .zero),
+  bindOf "r" (.tRef (.sort 1)) (.borrow 1 (.tRef .tNat))] }], nextLoan := 2 }
+/-- `a ↦ Eq(Nat, loan_1, 0)` alone: clean. -/
+def stD : MState := { env := #[{ binds := #[bindOf "a" (.sort 0) (.tEq .tNat (.loan 1) .zero)] }], nextLoan := 2 }
+
+#guard (fails stE).isEmpty && (fails stD).isEmpty
+#guard isOk (Ochr.endBorrow 1000 1) stE 100000 && (fails (outSt (Ochr.endBorrow 1000 1) stE 100000)).contains "omega.vals"
+#guard isOk (Ochr.accessInside 1000 (.var 1)) stE 100000 &&
+  (fails (outSt (Ochr.accessInside 1000 (.var 1)) stE 100000)).contains "omega.vals"
+-- `MachineClean.dropValue`, at a clean value and no type, from a clean state: ends unclean
+#guard isOk (Ochr.dropValue 1000 (.borrow 1 (.tRef .tNat)) none) stD 100000 &&
+  (fails (outSt (Ochr.dropValue 1000 (.borrow 1 (.tRef .tNat)) none) stD 100000)).contains "omega.vals"
+
+/-- The restatement's new clause of "clean" (docs/31 D329): no loan or mark at a `&`-sensitive position (under `&`, as
+a parameter of an inductive type or of a constructor value, as the type or a side of `Eq`). -/
+def loanMisplaced (v : Value) : Bool :=
+  let la := fun (w : Value) => w.anyAtom Ochr.Meaning.Steps.Form.Master.loanAtom
+  v.anyAtom fun
+    | .tRef A => la A
+    | .tInd _ ps => ps.any la
+    | .ind _ _ _ ps _ => ps.any la
+    | .tEq A a b => la A || la a || la b
+    | _ => false
+
+/-- Every value of Ω at a state meets the new clause. -/
+def loansPlaced (st : MState) : Bool :=
+  (st.env.toList.flatMap (·.binds.toList)).all (fun b => !loanMisplaced b.val) &&
+    (st.env.toList.flatMap (·.temps.toList)).all (fun v => !loanMisplaced v)
+
+-- the clause holds at every recorded state of the blocks the cheap test reads (and fails at the attack's state)
+#guard !loansPlaced stE
+#guard ["MatchRd", "CaseSplits", "ArmEta", "DepFields", "ClosingOff", "FieldHints", "Splitting", "ConvModel", "Borrows",
+  "Drops", "Moves", "MovedBorrows", "ReturnedBorrows", "Reborrows", "StaticEnds", "HoleSites", "ObsMoved",
+  "BlockCaptures", "CloseOffModel", "InFlight", "StuckBlocks", "LentIndex", "ScaffoldLoans", "MarkedFields",
+  "MarkedNested", "EarlyEnd", "FnBorrows", "BorrowTypes", "CloneCaptured", "SplitJoinLent", "Snapshots", "Rewriting",
+  "Equality", "RenormPi", "GenType", "JoinDeref", "SplitJoin", "SplitJoinInd", "Recursion", "UnderCheck", "LocalRec",
+  "GlobalRecords", "ArmRecords", "CallUnknown", "ErasedLets", "Subsingletons", "Destructuring"].all
+  fun nm => (recorded (block nm)).all loansPlaced
+#guard (recorded MC1Hole).all loansPlaced && (recorded MC1Doors).all loansPlaced
+
+end Ochr.Meaning.Steps.CleanAtk.MC1
