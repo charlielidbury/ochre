@@ -1486,7 +1486,7 @@ The proof lane's batteries are not re-run here: the 35 definitions of `False` at
 
 == The ledger of decisions, by principle <sec-ledger>
 
-Every entry of `ochr/core/DECISIONS.md` (D1 to D134, with amendments), the rulings D135 to D138 recorded in docs/32, and the eight accepted proofs of `False` since October, each in one row: the decision in words with its number after, what went wrong (or, for a design choice that fixed no fault, what it decides), the principle of @sec-principles it restores or establishes, and the principle written before 27 November it fits, if any (docs/18's seven of 2 November: locality, closing off, worlds, wholeness, erasure and captures, recursion, observation; or `CLAUDE.md`'s three standards: no catch-and-default, total code, decisions never read a run). "Design" marks a founding choice and "feature" an addition that repairs nothing. Where a row has two principles, the first is the one the fix restores. Later rulings: D136 (local functions are not recursive) restores principle 10's order and removes the case D78 repaired; D137 and D138 correct the documents to the checker (principles 6 and 3); D139 (blocks name a function under check by its global, held for decision (b)) restores principle 4.
+Every entry of `ochr/core/DECISIONS.md` (D1 to D156, with amendments) and the nine accepted definitions of `False` since October (the ninth in the core only), each in one row: the decision in words with its number after, what went wrong (or, for a design choice that fixed no fault, what it decides), the principle of @sec-principles it restores or establishes, and the principle written before 27 November it fits, if any (docs/18's seven of 2 November: locality, closing off, worlds, wholeness, erasure and captures, recursion, observation; or `CLAUDE.md`'s three standards: no catch-and-default, total code, decisions never read a run). "Design" marks a founding choice and "feature" an addition that repairs nothing. Where a row has two principles, the first is the one the fix restores. Principles 13 to 16 were found in the rows of the last table, D136 to D156.
 
 #let L(..xs) = table(columns: (17%, 52%, 13%, 18%), align: left, table.header([*Decision*], [*What went wrong, or what it decides*], [*Principle*], [*Written before as*]), ..xs)
 
@@ -1649,7 +1649,34 @@ Every entry of `ochr/core/DECISIONS.md` (D1 to D134, with amendments), the rulin
   [While a function is checked, a call of it closes off (D135, on `main` since f63e5a84)], [`Loop`: a typed recursive call ran the body under check, untested, for ever.], [4], [recursion (R3, unexplained)],
 )
 
-=== The eight accepted proofs of `False` since October
+=== The proof's findings, continued: D136 to D156
+
+#L(
+  [A local function is not recursive (D136)], [A local recursive function has no counterpart in the model during its own check; the October route to `False` (`CapSplit`) and the recognition of a function by its code.], [10, 14], [recursion],
+  [[Close] keeps a `Unit` place's hole in the borrow row (D137)], [The documents said otherwise; under their rule `QU` would refute a type safe Rust inhabits.], [6], [closing off],
+  [A match on a proof binds its data fields as locals (D138)], [The documents said the fields were written at the scrutinee, under which `Nest` is rejected.], [3], [erasure],
+  [A λ inside a function under check names it by its global (D139)], [A λ captured the function under check at its declared type, where the model's stage is not a member (`CL0r`).], [10, 14], [recursion],
+  [A field's head read from what is written (D140)], [The data model's existence needed a fact the checker decided only by a run.], [1], [none],
+  [A declaration's parameter whose type cannot be read is rejected from the text (D141)], [The same, for a value parameter that varies; found `CPT`'s internal error.], [1], [none],
+  [A lemma's and a type function's body leaves no effect behind its pop (D142)], [One proof got two verdicts by position (`Lc` rejected, `Dc` accepted); the model failed at a type function's call.], [16, 4], [none],
+  [A result type that reads as a sort is written as one (D143)], [`GL` accepted, every use an internal error: one reader read the written type, another its reading.], [3, 16], [none],
+  [`Eq` reads a constructor's parameters from the equation's type only (D144)], [An unused fallback cost the proof of conversion two assumed facts.], [2], [none],
+  [A match on a field at the end of a body is named as a run names it (D145)], [`TB` rejected where `TB2` was accepted: the end-of-body check lacked the evaluator's step.], [16], [none],
+  [The core checks one arm per constructor (D146)], [A core match with an arm missing passed the check with a world missing; a call ran the wrong arm.], [13], [none],
+  [A definition without `by` enters Σ after its check (D147)], [At a non-recursive function's check the core call `f(a)` ran its unchecked body.], [13, 14], [none],
+  [A function's own-name slot holds it exactly with `by` (D148)], [At a λ's own check the slot held the closure, where the model has nothing to put there.], [14], [none],
+  [A declaration binds its earlier parameters with their readings (D149)], [`CPT` failed with an internal error; `LB`'s pinned rejection was the same artefact.], [3], [none],
+  [`S(a)` is the successor, typed as a call's argument (D150)], [Every successor formed and called a hidden closure; the successor handed its argument no expected type.], [16], [none],
+  [The core checks a call's argument count and a function's binder lists (D151)], [A body ran with the wrong number of arguments; `refl` proved an equation between two different function types.], [13, 2], [none],
+  [A constructor's field is handed its type as a call's argument is (D152)], [`MkBx(?)` rejected where `Id1(?)` was accepted: two lists of the same cases.], [16], [none],
+  [A field of a proof is read only where the positional projection could be (D153)], [The core accepted `False`: a named field place on a proof built by another constructor.], [13, 16], [none],
+  [A field is a local of the arm only where it is not a place (D154)], [D153's rewrite made the typed check's arm a different term from the run's and the model's.], [16, 4], [none],
+  [A dependent constructor's fields are locals only with a data field (D155)], [The same, at a dependent proposition of proof fields (`DS3`).], [16, 4], [none],
+  [A value that enters a type or a record holds no loan or mark (D156)], [A type evaluated at a call's exit read a fill over a dead loan; so did a returned type and a record.], [15, 12], [none],
+  [Place functions by structural recursion; a total order of a block's captures (for the record)], [Lean's kernel could not compute through well-founded recursion, nor reason about the library's sort.], [5], [total code],
+)
+
+=== The nine accepted definitions of `False` since October
 
 #table(columns: (30%, 50%, 20%), align: left, table.header([*Proof of `False`*], [*Where it broke*], [*Principle*]),
   [An index field lent through a returned borrow (`GetN`, D73)], [A part still lent at a whole-again point was read at its current content.], [9 wholeness],
@@ -1660,9 +1687,12 @@ Every entry of `ochr/core/DECISIONS.md` (D1 to D134, with amendments), the rulin
   [A declaration nested at its own parameter used negatively (D107)], [A declaration with no model.], [1 meanings exist],
   [An unchecked write into a dependent field (D110)], [A field typed by a content (`⋆`) that does not say its type; a borrow stored in data.], [3 and 12],
   [A dependent field lent to a call's returned borrow (D112 amended)], [A mark with no readable type, given the declared type.], [3 readings],
+  [A named field of a proof, in the core only (`Bad`, D153)], [A proof does not record its constructor; a field place naming another constructor was typed at that constructor's field.], [13 the core's premises; 16 one test],
 )
 
-*The residue, and the principles it gave.* Of the 139 rows, 10 are design choices or features. Of the other 129, 67 fit a principle written before 27 November and 62 fit none. The 62 fall into five groups, each one idea nobody had written down: declarations that have no model (principle 1); identifications that fail at some instance (principle 2); readings that are the same on every path but wrong (principle 3); a run of checked code that is not the checked computation (principle 4: D12 is its root, D33 its first instance, the two-paths faults of the generic call against an instance its old half, D124, D125, D134, D135 its new one); values outside the state and state that is not the program's (principle 5, from which exclusive access was later split as principle 12). The seven of 2 November explain most faults found before they were written; of those since, they explain only `EtaBoom`, a sealed program run over a hole (D97), a comparison's leftover record (D103), two of observation (D113, D114) and two of wholeness (D98, D127).
+*The residue, and the principles it gave.* (Of the rows through D135.) Of the 139 rows, 10 are design choices or features. Of the other 129, 67 fit a principle written before 27 November and 62 fit none. The 62 fall into five groups, each one idea nobody had written down: declarations that have no model (principle 1); identifications that fail at some instance (principle 2); readings that are the same on every path but wrong (principle 3); a run of checked code that is not the checked computation (principle 4: D12 is its root, D33 its first instance, the two-paths faults of the generic call against an instance its old half, D124, D125, D134, D135 its new one); values outside the state and state that is not the program's (principle 5, from which exclusive access was later split as principle 12). The seven of 2 November explain most faults found before they were written; of those since, they explain only `EtaBoom`, a sealed program run over a hole (D97), a comparison's leftover record (D103), two of observation (D113, D114) and two of wholeness (D98, D127).
+
+*The rows since, D136 to D156.* Of the 22 rows, three correct the documents to the checker or are not design changes (D137, D138, the place functions); of the other nineteen, two fit a principle written before 27 November (recursion: D136, D139), and every one fits one of the sixteen. The four new principles came from these rows as the five of 27 November came from theirs: eight rows fit one decision, one function (16), four the core checks its own premises (13), four a function has a self exactly when it recurses (14), and one the doors (15), whose instance was found by the proof's whole-checker fact and not by a program.
 
 == How this document was made <sec-made>
 
