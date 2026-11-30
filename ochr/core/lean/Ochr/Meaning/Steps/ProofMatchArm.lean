@@ -399,22 +399,20 @@ whose checker type means the data model's field type there (`fieldTyR d r c i (f
 shape's leaf canonical: `RecLeafOk`, from the declaration's faithfulness), a data local's unknown sent to that field,
 a proof local's type a proposition: then a data local's value is a member of its type (the witness's field fits its
 shape, `fitsOneM_mem`), and a proof local's type is TRUE (its field is a member of it), so `•` is a member. -/
-theorem localsGood_of_witness {K : RunCtx} {ρ : Assignment} {d : IndDecl} {r : Rec} {c : Nat} {fs : List Sem}
+theorem localsMem_of_witness {K : RunCtx} {ρ : Assignment} {d : IndDecl} {r : Rec} {c : Nat} {fs : List Sem}
     (hf : DataLib.FitsM K.dm.sig d r c 0 (DataLib.arity d c) [] fs) (ls : List ArmLocal)
     (hloc : ∀ l ∈ ls, ∃ (i : Nat) (hi : i < fs.length),
       (Value.tyS K.dm K.M K.Γ ρ l.ty).m = K.dm.fieldTyR d r c i (fs.take i) ∧
       K.dm.fieldTyR d r c i (fs.take i) ≠ TyM.err ∧ K.dm.LeafOk (K.dm.sig.shape d r c i ((fs.take i).map Sem.small)) ∧
       (∀ σ, l.val = .abs σ → ρ σ = fs[i]) ∧ (l.val = .proof → ∃ P : Prop, (Value.tyS K.dm K.M K.Γ ρ l.ty).m = TyM.prop P))
     (hok : ∀ l ∈ ls, l.Ok) :
-    ∀ l ∈ ls, Strict.GoodRes K.dm.read (localSem ρ l.val, Value.tyS K.dm K.M K.Γ ρ l.ty) := by
+    ∀ l ∈ ls, localSem ρ l.val ∈ₛ[K.dm.read] (Value.tyS K.dm K.M K.Γ ρ l.ty).m := by
   intro l hl
   obtain ⟨i, hi, hty, hne, hleaf, hdat, hprf⟩ := hloc l hl
   have hfit := fitsM_get K.dm.sig d r c (DataLib.arity d c) 0 [] fs hf i hi
   simp only [Nat.zero_add, List.nil_append] at hfit
   have hmem : fs[i] ∈ₛ[K.dm.read] K.dm.fieldTyR d r c i (fs.take i) :=
     K.dm.fitsOneM_mem _ _ hfit hne hleaf
-  refine .inl ?_
-  show localSem ρ l.val ∈ₛ[K.dm.read] (Value.tyS K.dm K.M K.Γ ρ l.ty).m
   rcases hok l hl with e | ⟨σ, e⟩
   · obtain ⟨P, hP⟩ := hprf e
     rw [e, hP]
@@ -424,6 +422,17 @@ theorem localsGood_of_witness {K : RunCtx} {ρ : Assignment} {d : IndDecl} {r : 
   · rw [e, hty]
     show ρ σ ∈ₛ[K.dm.read] _
     rw [hdat σ e]; exact hmem
+
+/-- The same, as goodness. -/
+theorem localsGood_of_witness {K : RunCtx} {ρ : Assignment} {d : IndDecl} {r : Rec} {c : Nat} {fs : List Sem}
+    (hf : DataLib.FitsM K.dm.sig d r c 0 (DataLib.arity d c) [] fs) (ls : List ArmLocal)
+    (hloc : ∀ l ∈ ls, ∃ (i : Nat) (hi : i < fs.length),
+      (Value.tyS K.dm K.M K.Γ ρ l.ty).m = K.dm.fieldTyR d r c i (fs.take i) ∧
+      K.dm.fieldTyR d r c i (fs.take i) ≠ TyM.err ∧ K.dm.LeafOk (K.dm.sig.shape d r c i ((fs.take i).map Sem.small)) ∧
+      (∀ σ, l.val = .abs σ → ρ σ = fs[i]) ∧ (l.val = .proof → ∃ P : Prop, (Value.tyS K.dm K.M K.Γ ρ l.ty).m = TyM.prop P))
+    (hok : ∀ l ∈ ls, l.Ok) :
+    ∀ l ∈ ls, Strict.GoodRes K.dm.read (localSem ρ l.val, Value.tyS K.dm K.M K.Γ ρ l.ty) :=
+  fun l hl => .inl (localsMem_of_witness hf ls hloc hok l hl)
 
 /-- **The locals `bindDataFields` makes, and what their types mean** (MIXED; STATED, not proved; the one named piece under
 `localsGood_of_witness`). CHECKER part: the rewritten arm is `armLets ls arm'`, each local an unknown or `⋆`
