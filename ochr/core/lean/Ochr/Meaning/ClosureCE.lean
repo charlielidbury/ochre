@@ -99,7 +99,7 @@ theorem closure_mem_prop_false (R : DataRead) :
   have hm := h 0 noFuture [] outN (fun _ => some ⟨.el0 Nat 0, [], none⟩) (by omega)
     (fun args _ => ⟨_, rfl, ⟨⟨0, rfl⟩, fun i d hd _ => by simp at hd⟩⟩)
   obtain ⟨⟨p⟩, -⟩ := hm
-  exact p
+  exact (piProp_nil R [] _).mp p
 
 /-- **`closure_mem_of_total` at a returned borrow is false**: a good function returning no label. -/
 theorem closure_mem_ref_false (R : DataRead) :

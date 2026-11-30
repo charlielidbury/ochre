@@ -41,11 +41,55 @@ structure PiCod : Type 3 where
   isRef : Bool
   cod : List Sem → TyM
 
-/-- A Π into a proposition: a proposition, however large the domains (impredicativity). Each
-parameter ranges over its level-1 carrier so that `Π(A : Type₀). P(A)` and `Π(P : Prop). Q(P)`
-are covered; a borrow parameter contributes nothing to a proof. -/
-def piProp (R : DataRead) : List PiDom → List Sem → (List Sem → Prop) → Prop
-  | [], acc, P => P acc
-  | p :: ps, acc, P => ∀ a : (p.dom acc).el1, piProp R ps (acc ++ [(p.dom acc).code1.2.enc R a]) P
+/-- **A Π into a proposition means: at EVERY member of each domain, the body holds** (docs/31 D351, D352;
+RULING-62-PIPROP). The arguments after `acc` range over the MEMBERS of their domains, each domain read at the arguments
+before it; impredicativity lets the domains be as large as they like (`Π(A : Type₁). P(A)`, `Π(P : Prop). Q(P)`).
+A borrow parameter ranges over its CONTENT type's members (the argument's meaning is the content, `PiDom.dom`).
+It used to range each parameter over its domain's LEVEL-1 CARRIER (`el1`, encoded by `code1`): wherever a domain's own
+level was higher (`Type₁`, a function type of sort `3`) that range was EMPTY, so a universally quantified falsehood read
+as true: the model read `Π(A : Type₁). False` as true and the accepted `U1 (f : Π(A : Type₁). False) : False` as false
+(`Steps/LemmaCallElim.lean`). Membership (`Sem.mem`) is "an encoding at the type's own code", so ranging over members is
+ranging over every carrier at once. -/
+def piProp (R : DataRead) (ds : List PiDom) (acc : List Sem) (P : List Sem → Prop) : Prop :=
+  ∀ rest : List Sem, (rest.length = ds.length ∧
+    ∀ (i : Nat) (a : Sem) (d : PiDom), rest[i]? = some a → ds[i]? = some d → a ∈ₛ[R] d.dom (acc ++ rest.take i)) →
+    P (acc ++ rest)
+
+/-- **The headline**: a Π into a proposition holds iff its body holds at every tuple of member arguments, each a member
+of its domain at the earlier ones (`Steps.DomMembers`' clauses; `piProp_iff_domMembers` in `Closure.lean`). -/
+theorem piProp_iff (R : DataRead) (ds : List PiDom) (Q : List Sem → Prop) :
+    piProp R ds [] Q ↔ ∀ args : List Sem, (args.length = ds.length ∧
+      ∀ (i : Nat) (a : Sem) (d : PiDom), args[i]? = some a → ds[i]? = some d → a ∈ₛ[R] d.dom (args.take i)) →
+      Q args := by
+  simp [piProp]
+
+/-- The unfolding at no parameter: the body at the arguments so far. -/
+theorem piProp_nil (R : DataRead) (acc : List Sem) (P : List Sem → Prop) : piProp R [] acc P ↔ P acc := by
+  refine ⟨fun h => by simpa using h [] ⟨rfl, fun i a d ha _ => by simp at ha⟩, fun h rest hr => ?_⟩
+  have : rest = [] := List.eq_nil_of_length_eq_zero (by simpa using hr.1)
+  subst this; simpa using h
+
+/-- The unfolding at a parameter: for every member of its domain at the arguments so far, the rest. -/
+theorem piProp_cons (R : DataRead) (p : PiDom) (ps : List PiDom) (acc : List Sem) (P : List Sem → Prop) :
+    piProp R (p :: ps) acc P ↔ ∀ a, a ∈ₛ[R] p.dom acc → piProp R ps (acc ++ [a]) P := by
+  constructor
+  · intro h a ha rest hr
+    have := h (a :: rest) ⟨by simp [hr.1], fun i a' d ha' hd => by
+      cases i with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at ha' hd
+        subst ha'; subst hd; simpa using ha
+      | succ i =>
+        simp only [List.getElem?_cons_succ] at ha' hd
+        simpa [List.take_succ_cons] using hr.2 i a' d ha' hd⟩
+    simpa using this
+  · intro h rest hr
+    match rest, hr with
+    | [], hr => simp at hr
+    | x :: rest, hr =>
+      have hx : x ∈ₛ[R] p.dom acc := by simpa using hr.2 0 x p rfl rfl
+      have := h x hx rest ⟨by simpa using hr.1, fun i a' d ha' hd => by
+        simpa [List.take_succ_cons] using hr.2 (i + 1) a' d ha' hd⟩
+      simpa using this
 
 end Ochr.Meaning

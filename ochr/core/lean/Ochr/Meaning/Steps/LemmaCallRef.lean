@@ -19,9 +19,10 @@ body ending in one (`U`'s). No accepted program that calls a lemma has a simulat
 the model's (not done: the orchestrator's ruling first): at a head whose type is a proposition, the erased call should
 give `•` (the arguments run on copies, as now), as `cong`/`symm`/`trans` do (`SM.onCopy … pure (•, prop True)`); the
 truth of the checker's type then comes from the global's membership (`GlobalsOk.mem`: `•` a member of `prop (piProp …)`,
-i.e. `piProp` holds) applied to member arguments, which `piProp` gives only through each domain's level-1 carrier
-(`(p.dom acc).el1` and its encoding): a member argument must be shown an encoding (`code1.2.enc`), no lemma states that
-elimination (`piProp_of` is the introduction).
+i.e. `piProp` holds) applied to member arguments. (lead62, D351, D352: `piProp` ranged each domain over its LEVEL-1
+carrier, empty at `Type₁`, which made the model read the accepted `U1 (f : Π(A : Type₁). False) : False` as false;
+RULING-62-PIPROP redefined it as "at every member of each domain", so the elimination is its definition:
+`Closure.piProp_elim`, `LemmaCallElim.piTyAt0_elim`.)
 -/
 
 namespace Ochr.Meaning.Steps.Form.Master

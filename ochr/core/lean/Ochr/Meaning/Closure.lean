@@ -446,27 +446,19 @@ theorem closure_apply' (l : Nat) (φ : Future) (ds : List PiDom) (out : PiCod)
   · exact closureL_apply (lvl1 R) (lvl1_lawful R) (lvl1_fits R) φ g ds out hdata hcod htot args s o hmem hdom hcanon hg
   · exact closureL_apply (lvl2 R) (lvl2_lawful R) (lvl2_fits R) φ g ds out hdata hcod htot args s o hmem hdom hcanon hg
 
-/-- A Π into a proposition holds when its body holds at every member argument tuple. -/
-theorem piProp_of (Q : List Sem → Prop) :
-    ∀ (ds : List PiDom) (acc : List Sem), (∀ rest, DomMembersFrom (lvl1 R) ds acc rest → Q (acc ++ rest)) →
-      piProp R ds acc Q
-  | [], acc, h => by
-    have := h [] ⟨rfl, fun i a d ha _ => by simp at ha⟩
-    simp only [List.append_nil] at this
-    exact this
-  | p :: ps, acc, h => fun a => by
-    apply piProp_of Q ps _
-    intro rest hr
-    have := h ((p.dom acc).code1.2.enc R a :: rest) ⟨by simp [hr.1], fun i a' d ha' hd => by
-      cases i with
-      | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at ha' hd
-        subst ha'; subst hd
-        simpa using (lvl1_fits R).enc_mem (p.dom acc) a
-      | succ i =>
-        simp only [List.getElem?_cons_succ] at ha' hd
-        simpa [List.take_succ_cons] using hr.2 i a' d ha' hd⟩
-    simpa using this
+/-- A Π into a proposition holds when its body holds at every member argument tuple (its definition, `Pi.lean`). -/
+theorem piProp_of (Q : List Sem → Prop) (ds : List PiDom) (acc : List Sem)
+    (h : ∀ rest, DomMembersFrom (lvl1 R) ds acc rest → Q (acc ++ rest)) : piProp R ds acc Q := h
+
+/-- **The elimination** (RULING-62-PIPROP): a Π into a proposition holds at every member argument tuple. -/
+theorem piProp_elim (Q : List Sem → Prop) (ds : List PiDom) (acc rest : List Sem) (h : piProp R ds acc Q)
+    (hm : DomMembersFrom (lvl1 R) ds acc rest) : Q (acc ++ rest) := h rest hm
+
+/-- **The headline in `DomMembers`' words**: a Π into a proposition holds iff its body holds at every tuple of
+arguments each a member of its domain at the earlier ones. -/
+theorem piProp_iff_domMembers (Q : List Sem → Prop) (ds : List PiDom) :
+    piProp R ds [] Q ↔ ∀ args, DomMembers R ds args → Q args :=
+  piProp_iff R ds Q
 
 /-- **The closure lemma at sort `0`**: a closure into propositions is `⋆`, a member of its type (the
 proposition that its codomain holds everywhere) when its function is defined at every member
@@ -477,7 +469,7 @@ theorem closure_mem_prop' (φ : Future) (ds : List PiDom) (out : PiCod) (g : Lis
     (htot : ∀ args, DomMembers R ds args → ∃ o, g args = some o ∧ o.result ∈ₛ[R] out.cod args) :
     closureAt R 0 φ ds out g ∈ₛ[R] piTyAt R 0 ds out := by
   have hQ : piProp R ds [] (fun acc => if out.isRef then False else (out.cod acc).true) := by
-    apply piProp_of R _ ds []
+    refine piProp_of R _ ds [] ?_
     intro rest hr
     have hm : DomMembers R ds rest := ⟨hr.1, fun i a d ha hd => by simpa using hr.2 i a d ha hd⟩
     obtain ⟨P, hP⟩ := hprop rest hm

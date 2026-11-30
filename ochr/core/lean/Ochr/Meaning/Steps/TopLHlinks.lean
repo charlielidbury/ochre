@@ -29,7 +29,7 @@ theorem piTyL_true (hd : DecL K.D) : piTyAt K.dm.read 0 psI (outG K ρ φ [.nat]
   show TyM.prop (piProp K.dm.read psI [] _) = _
   congr 1
   refine propext ⟨fun _ => trivial, fun _ => ?_⟩
-  apply piProp_of
+  refine piProp_of _ _ _ _ ?_
   intro rest hr
   obtain ⟨m, rfl⟩ := ColumnR.domMembers_one (show DomMembers K.dm.read psI rest from hr)
   show (if (outG K ρ φ [.nat] codL).isRef = true then False

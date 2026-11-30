@@ -103,15 +103,16 @@ end
 theorem piProp_congr (R : DataRead) : ∀ (ps ps' : List PiDom) (acc : List Sem) (P P' : List Sem → Prop),
     DomAgree acc.length ps ps' → (∀ a : List Sem, a.length = acc.length + ps.length → P a = P' a) →
     piProp R ps acc P = piProp R ps' acc P'
-  | [], [], acc, P, P', _, hP => by simp only [piProp]; exact hP acc (by simp)
+  | [], [], acc, P, P', _, hP => by
+    rw [propext (piProp_nil R acc P), propext (piProp_nil R acc P')]; exact hP acc (by simp)
   | [], _ :: _, _, _, _, h, _ => absurd h.1 (by simp)
   | _ :: _, [], _, _, _, h, _ => absurd h.1 (by simp)
   | p :: ps, p' :: ps', acc, P, P', h, hP => by
     obtain ⟨-, hd⟩ := h.head
-    simp only [piProp]
+    rw [propext (piProp_cons R p ps acc P), propext (piProp_cons R p' ps' acc P')]
     rw [hd acc rfl]
-    exact forall_congr fun a => piProp_congr R ps ps' _ P P' (by simpa using h.tail) fun x hx =>
-      hP x (by simp at hx ⊢; omega)
+    exact forall_congr fun a => by
+      rw [piProp_congr R ps ps' _ P P' (by simpa using h.tail) fun x hx => hP x (by simp at hx ⊢; omega)]
 
 /-- `PiOk` reads each domain, and the codomain, at the right number of arguments. -/
 theorem piOk_congr (R : DataRead) : ∀ (ps ps' : List PiDom) (acc : List Sem) (out out' : PiCod),
