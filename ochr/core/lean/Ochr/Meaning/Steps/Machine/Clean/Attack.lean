@@ -444,3 +444,62 @@ def cleanSts (sts : List MState) : List MState := sts.filter fun st => (fails st
       okC (Ochr.eval 1000 true (.eq .nat (.place (.var i)) .zero)) st
 
 end Ochr.Meaning.Steps.CleanAtk.MC2Atk
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC2Leaves
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails tyC valC)
+open Ochr.Meaning.Steps.CleanAtk.MC1 (recordedF bindOf byD156 errOf)
+open Ochr.Meaning.Steps.CleanAtk.MC2Atk (okC cleanSts)
+open Ochr.Meaning.Steps.TabInvAtk (recorded block)
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
+
+/-! ## mc2, the plan's step (d): the riskiest leaves attacked before any is proved (docs/31 D336)
+
+**`substV` (and `mapState`, `nfSealed` inside it)**: a substitution into a sealed program re-runs it (`nfSealed`), so a
+fill whose program, once its hole is filled, builds a TYPE over the hole's content could put the content's loan or mark
+into a type. The program `⌈let c = loan_2; Eq(Nat, c, 0)⌉` (clean: the loan sits in a `let`, not at a sensitive position)
+with its hole filled by a dead mark `lent_7 0`: REJECTED by D156 (the re-run evaluates the `Eq` erased, reading `c`); by
+a bare loan: stays sealed, clean; by `1`: `False`, clean. In a state: dropping the borrow in flight whose content is the
+dead mark (its [End] fills the hole): REJECTED by D156. STANDING. -/
+def prog : Term := .letIn ⟨"c"⟩ (.val (.loan 2)) (.eq .nat (.place (.var 0)) .zero)
+#guard valC 0 (.sealed prog) && byD156 (Ochr.substV 1000 (.loan 2) (.gloan 7 .zero) (.sealed prog)) {}
+#guard isOk (Ochr.substV 1000 (.loan 2) (.loan 9) (.sealed prog)) {} 100000 &&
+  valC 0 (outVal (Ochr.substV 1000 (.loan 2) (.loan 9) (.sealed prog)) {} 100000)
+#guard isOk (Ochr.substV 1000 (.loan 2) (.succ .zero) (.sealed prog)) {} 100000 &&
+  tyC 0 (outVal (Ochr.substV 1000 (.loan 2) (.succ .zero) (.sealed prog)) {} 100000)
+def stF : MState :=
+  { env := #[{ binds := #[bindOf "f" .tNat (.sealed prog)], temps := #[.borrow 2 (.gloan 7 .zero)] }], nextLoan := 8 }
+#guard (fails stF).isEmpty && byD156 (Ochr.dropValue 1000 (.borrow 2 (.gloan 7 .zero)) none) stF
+
+/-! **[End] (`endBorrow`: `substEnv` of a loan by the borrow's content, through `mapState` and `substV`)** at every borrow
+in Ω of every clean recorded state of `Drops`, `StaticEnds`, `HoleSites` (4,000 successful [End]s when written): the
+end state is clean, at the flag it started from. STANDING. -/
+def borrowsOf (st : MState) : List Nat :=
+  (st.env.toList.flatMap fun fr => fr.binds.toList.map (·.val) ++ fr.temps.toList).filterMap fun v => match v with
+    | .borrow l _ => some l
+    | _ => none
+#guard ["Drops", "StaticEnds", "HoleSites"].all fun n =>
+  (cleanSts (recorded (block n))).all fun st => (borrowsOf st).all fun l => okC (Ochr.endBorrow 1000 l) st
+
+/-! **`lendV`** (a mark `lent_ℓ` is a loan atom: it must never land at a sensitive position or in a recorded type): every
+op (`mark`, `ended` to a borrow and to none, `into`) at every label every binding's value of every clean recorded state
+of the three blocks holds: the result is clean. `lendV` rewrites loan and mark atoms in place, enters constructor values'
+FIELDS (not parameters), captured values (not recorded types), sealed programs' text (not a `fix`'s domains, an
+ascription's type, a constructor's parameters). STANDING. -/
+def labels (v : Value) : List Nat := (v.loans ++ (match v with | .borrow l _ => [l] | _ => [])).eraseDups
+#guard ["Drops", "StaticEnds", "HoleSites"].all fun n =>
+  (cleanSts (recorded (block n))).all fun st => (st.env.toList.flatMap (·.binds.toList)).all fun b =>
+    (labels b.val).all fun l => [LendOp.mark l 99, .ended l [98], .ended l [], .into l 97].all fun op =>
+      !isOk (Ochr.lendV 1000 op b.val) st 100000 || valC st.absTy.size (outVal (Ochr.lendV 1000 op b.val) st 100000)
+
+/-! **`renormV` (`renormAll`: every sealed program of the state re-run after a refinement, `canonNeutral`)**: at every
+clean recorded state of `CaseSplits` and `Splitting` (1,744 states, 907 holding a generalisation record), refining each
+typed unknown of type `Nat` to `0` (`refine`: the substitution, then `renormAll` when a generalisation record names it;
+2,327 refinements, all successful) and `renormAll` alone: the end state is clean, at its flag. STANDING. -/
+def natUnknowns (st : MState) : List Nat := (List.range st.absTy.size).filter fun σ => st.absTy[σ]! == .tNat
+#guard ["CaseSplits", "Splitting"].all fun n =>
+  (cleanSts (recorded (block n))).all fun st =>
+    okC (Ochr.renormAll 1000) st && (natUnknowns st).all fun σ => okC (Ochr.refine 1000 σ .zero) st
+
+end Ochr.Meaning.Steps.CleanAtk.MC2Leaves
