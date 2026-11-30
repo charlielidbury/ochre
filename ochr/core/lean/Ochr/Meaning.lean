@@ -348,6 +348,8 @@ import Ochr.Meaning.Steps.CleanAttack
 import Ochr.Meaning.Steps.LetPushAttack
 import Ochr.Meaning.Steps.KeepsCleanAttack
 import Ochr.Meaning.Steps.Machine.Clean.Attack
+import Ochr.Meaning.Steps.Machine.Clean.Core
+import Ochr.Meaning.Steps.Machine.Clean.EvalType
 import Ochr.Meaning.Steps.MatchAttack
 import Ochr.Meaning.Steps.MasterMatch
 import Ochr.Meaning.Steps.MatchRead
