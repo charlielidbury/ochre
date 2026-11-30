@@ -104,3 +104,44 @@ with `q` as the equation (`C8`), `symm`/`trans`/`cong` of `q` (`C9`): ALL ACCEPT
 (`D2`, `E2`) is accepted: a FAULT OF COMPLETENESS (docs/31 D339). -/
 
 end Ochr.Meaning.Steps.ProofTypelessG
+
+/-! ### An ANNOTATED match on a proof run without checking (the orchestrator's question on D157)
+
+`E3` is `E2` with the `let` annotated. In the unchecked run the `let` wants its right-hand side's type, so the
+ascription is entered with the type wanted; `Machine.evalCore`'s `.ascribe u A` unchecked branch evaluates `A` and then
+runs `eval fuel' false u (some A')` with NO `demand`, and `evalAt` clears `wantTy` at every entry: the inner match is
+entered with the type NOT wanted (R4 is vacuous there), returns `⋆` with no type, and the ascription returns it at
+`A'`. So `q` is bound at `U1` and `q.0` works: `F3` accepted. -/
+
+open Ochr.Test in
+#guard_msgs (drop warning) in
+ochr PMW {
+  inductive U1 : Prop := MkU1(t : True)
+  inductive ExA : Prop := W(n : Nat)
+  def E3 (h : ExA) : Nat := (let q : U1 = match h { W(n) => MkU1(refl), }; let k = q.0; Z)
+  def F3 : Nat := E3(W(Z))
+}
+
+namespace Ochr.Meaning.Steps.ProofTypelessG
+
+open Ochr
+
+#guard (Ochr.Test.runWith (some Prelude) "PMW" PMW {} (located := false)).allAsExpected
+
+/-- The deep entries and exits of `F3`'s check: exit or entry, what is in flight, whether the type is wanted. -/
+def deepW : List (Bool × Option (Value × Option Value) × Bool) :=
+  let r := Ochr.Test.runWith (some Prelude) "PMW" PMW { recordDeep := true, recordDeepPrivate := true } (located := true)
+  match r.rows.find? (·.name == "F3") with
+  | some row => row.trace.toList.filterMap fun e => match e with
+      | .deep ex fl st => some (ex, fl, st.wantTy)
+      | _ => none
+  | none => []
+
+-- the ascription entered with the type WANTED; the annotation evaluated; the inner match entered with it NOT wanted and
+-- leaving `⋆` with no type; the ascription leaving `⋆` at `U1`
+#guard match deepW with
+  | _ :: (false, none, true) :: (false, none, false) :: (true, some (.tInd "U1" [], _), _) ::
+      (false, none, false) :: (true, some (.proof, none), _) :: (true, some (.proof, some (.tInd "U1" [])), _) :: _ => true
+  | _ => false
+
+end Ochr.Meaning.Steps.ProofTypelessG
