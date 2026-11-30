@@ -2737,6 +2737,13 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let p := (← getFlags).2 || du'.isProof
     -- D131: in a typed run the binding's reading agrees with its type
     if typed then if let some T' := T then readingAgrees fuel' h T' du' v
+    -- D158: D82 enforced where a binding enters, in every run: a `let` binds its value at a type,
+    -- stored or deferred (D130's declared codomain at the arguments)
+    let deferred := match later with
+      | some (.tPi _ (.pi _ _ _) _, _) => true
+      | _ => false
+    if T.isNone && !deferred then
+      err s!"INTERNAL [Let] a let binds {h.name} with no type (D82: every binding has its declared type; this is a fault of the checker, please report)"
     pushBind h T v p du'
     -- D82: a call's type, the declared codomain at its arguments, evaluated when it is read
     if let some (P, ws) := later then
@@ -4986,6 +4993,9 @@ def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Uni
     let du' ← refineDecl du
     -- D131: the binding's reading agrees with its type
     if let some T' := T then readingAgrees fuel' h T' du' v
+    -- D158: as at `evalCore`'s `let`
+    if T.isNone then
+      err s!"INTERNAL [Let] a let binds {h.name} with no type (D82: every binding has its declared type; this is a fault of the checker, please report)"
     pushBind h T v (← getFlags).2 du'
     checkTail fuel' w fun r R => do
       let fl ← getFlags      -- the path's tail flags (dropping may normalise)
