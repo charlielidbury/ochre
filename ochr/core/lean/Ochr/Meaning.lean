@@ -349,6 +349,7 @@ import Ochr.Meaning.Steps.LetPushAttack
 import Ochr.Meaning.Steps.KeepsCleanAttack
 import Ochr.Meaning.Steps.Machine.Clean.Attack
 import Ochr.Meaning.Steps.Machine.Clean.Core
+import Ochr.Meaning.Steps.Machine.Clean.Door
 import Ochr.Meaning.Steps.Machine.Clean.EvalType
 import Ochr.Meaning.Steps.Machine.Clean.Tactic
 import Ochr.Meaning.Steps.MatchAttack

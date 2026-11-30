@@ -285,3 +285,55 @@ def env0 : Env := #[{ binds := #[bindOf "a" .tNat .zero] }, { binds := #[bindOf 
   (fails (outSt (Ochr.popBody 1000 (some env0) (.succ .zero) (some .tNat) "t") stP 100000)).isEmpty
 
 end Ochr.Meaning.Steps.CleanAtk.MC1
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC2
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails tyC valC absOk)
+open Ochr.Meaning.Steps.CleanAtk.MC1 (bindOf byD156 errOf)
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
+open Ochr.Meaning.Steps.Form.Master (loanAtom)
+
+/-! ## mc2 (docs/31 D333): the four "false until D156" fields against D156 AS LANDED
+
+**`EvalErasedFree` was FALSE as stated even after D156**, twice over. D156's access test reads `Value.loans`, which does
+not walk the declared types a closure or Π-type records for its captures (`rd`); "clean" (`ValClean`) did not exclude a
+loan or a mark there (`rd` is not a `&`-sensitive position). At the hand-built state `P ↦ Π(y : Nat). Nat` capturing
+`0` with the recorded type `lent_3 Nat`, clean in the old form, an erased read of `P` passes D156's test
+(`Value.loans` is empty) and returns the mark. And the field asked no clean start at all. RESTATED: "clean" gains the
+clause (no loan or mark in a recorded capture type: `Value.loanMisplaced`'s second half, `Value.rdAny`), and
+`EvalErasedFree` asks the start clean (state, term, hint, as `MachineClean.eval` does). The checker records only stored
+types there (`capture`: `bindTy?`), clean TYPES; main's D156 guards it on 19,433 recorded values. -/
+
+/-- `Π(y : Nat). Nat`, capturing `0`, with the recorded capture type `T`. -/
+def piRd (T : Value) : Value := .tPi [.zero] (.pi [⟨"y"⟩] [.nat] .nat) [(default, T)]
+def stRd (T : Value) : MState := { env := #[{ binds := #[bindOf "P" (.sort 0) (piRd T)] }], nextLoan := 4 }
+
+/-- "Clean" as it stood before D333: no loan or mark at a `&`-sensitive position only. -/
+def valOld (n : Nat) (v : Value) : Bool :=
+  absOk n v && !v.refMisplaced && !v.sensAny (·.anyAtom loanAtom)
+
+-- the state was clean in the old form, and is not now (the new clause)
+#guard valOld 0 (piRd (.gloan 3 .tNat)) && !valC 0 (piRd (.gloan 3 .tNat)) &&
+  (fails (stRd (.gloan 3 .tNat))) == ["omega.vals"]
+-- the erased read passes D156's test (the content's loan list is empty) and returns the mark
+#guard (piRd (.gloan 3 .tNat)).loans.isEmpty &&
+  isOk (Ochr.eval 1000 true (.place (.var 0))) { stRd (.gloan 3 .tNat) with erasedDepth := 1 } 100000 &&
+  (outVal (Ochr.eval 1000 true (.place (.var 0))) { stRd (.gloan 3 .tNat) with erasedDepth := 1 } 100000).1.anyAtom
+    loanAtom
+-- the control: with the recorded type `Nat` the state is clean and the erased read returns no loan atom
+#guard (fails (stRd .tNat)).isEmpty &&
+  isOk (Ochr.eval 1000 true (.place (.var 0))) { stRd .tNat with erasedDepth := 1 } 100000 &&
+  !(outVal (Ochr.eval 1000 true (.place (.var 0))) { stRd .tNat with erasedDepth := 1 } 100000).1.anyAtom loanAtom
+
+/-! **`generalizeNeutral` was FALSE as stated for any value** (its field asked nothing of `v`): at a clean state, the value
+`σ1000` (an unknown above the counter) is recorded in `neutrals`, which asks a clean TYPE. RESTATED: `v` is asked
+clean (`ValClean`); its callers pass a place's content (`StClean.content`, PROVED) or a value found in the goal. -/
+def stN : MState := { env := #[{ binds := #[bindOf "x" .tNat .zero] }] }
+#guard (fails stN).isEmpty && isOk (Ochr.generalizeNeutral 1000 (.var 0) (.abs 1000)) stN 100000 &&
+  (fails (outSt (Ochr.generalizeNeutral 1000 (.var 0) (.abs 1000)) stN 100000)).contains "neutrals"
+-- the control: a clean value (a sealed program naming no unknown) leaves the state clean
+#guard isOk (Ochr.generalizeNeutral 1000 (.var 0) (.sealed (.succ .zero))) stN 100000 &&
+  (fails (outSt (Ochr.generalizeNeutral 1000 (.var 0) (.sealed (.succ .zero))) stN 100000)).isEmpty
+
+end Ochr.Meaning.Steps.CleanAtk.MC2

@@ -24,7 +24,7 @@ theorem OptTyClean.some' {n : Nat} {T : Value} (h : TyClean n T) : OptTyClean n 
 
 theorem ValClean.abs' {n σ : Nat} (h : σ < n) : ValClean n (.abs σ) :=
   ⟨fun σ' h' => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h'; omega,
-    by simp [Value.refMisplaced, Value.anyAtom], by simp [Value.loanMisplaced, Value.sensAny, Value.anyAtom]⟩
+    by simp [Value.refMisplaced, Value.anyAtom], by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.anyAtom]⟩
 
 /-- The counter fact an anchor carries. -/
 theorem OnAnchorC.le {A s : MState} (h : OnAnchorC A s) : A.absTy.size ≤ s.absTy.size := h.2.1

@@ -35,16 +35,23 @@ namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
-/-- **What main's D156 makes true of an evaluation in an erased position** (mc1, docs/31 D327, D328; FALSE until D156 is
-merged: `Machine/Clean/Attack.lean`): every successful run of `eval` from a state whose erased flag is raised returns a
-value holding no loan and no mark, a sealed program's text and a closure's captures included. Every type is evaluated
-so (`evalType` runs `eval` under `inStatement`). It is a property of the whole evaluation, not of one leaf: the
+/-- **What main's D156 makes true of an evaluation in an erased position** (mc1, docs/31 D327, D328; restated by mc2,
+docs/31 D333, against D156 as landed): every successful run of `eval` from a CLEAN start (the state, the term and the
+hint as `MachineClean.eval` asks them) whose erased flag is raised returns a value holding no loan and no mark, a
+sealed program's text, a closure's captures and the types it records for them included. Every type is evaluated so
+(`evalType` runs `eval` under `inStatement`). It is a property of the whole evaluation, not of one leaf: the
 whole-checker induction proves it as a second clause of every value-returning function's field, under the erased flag
-of the start (carried by the anchor), and D156's test supplies it at each door where Ω's content or a term's value
-enters a value (`accessInside`'s exit, which every read, borrow and capture passes; an embedded value). -/
+of the start (carried by the anchor). D156's tests supply it at each door where Ω's content or a term's value enters a
+value: `accessInside`'s exit, which every read, borrow and capture passes (`accessInside_exit`: the content's
+`Value.loans` is empty), and an embedded value (`hasLoanOrMark`, the whole walk). `Value.loans` does not walk the
+declared types a closure or Π-type records for its captures; that they hold no loan comes from "clean"
+(`Value.loanMisplaced`'s second half, D333) and `anyAtom_loanAtom_of_loans`. As first stated (no clean start) it was
+FALSE even after D156: at a state whose binding holds a closure with a mark in a recorded type the erased read passes
+D156's test and returns the mark (`Machine/Clean/Attack.lean`, `MC2Rd`). -/
 def EvalErasedFree : Prop :=
   ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) (s : MState) (b : Nat) (r : Value × Option Value)
-    (s' : MState), 0 < s.erasedDepth → Runs (Ochr.eval n typed t hint) s b r s' → r.1.anyAtom loanAtom = false
+    (s' : MState), StClean s → TermClean s.absTy.size t → OptTyClean s.absTy.size hint → 0 < s.erasedDepth →
+      Runs (Ochr.eval n typed t hint) s b r s' → r.1.anyAtom loanAtom = false
 
 /-- **The checker keeps every value clean** (the ONE named fact; NOT proved; docs/31 D311). Each field: from a clean state
 grown from the anchor `A` (`CleanIn`), at arguments clean at `A`'s counter, every successful run ends clean, with the
@@ -56,17 +63,17 @@ structure MachineClean : Prop where
   checkTail : ∀ (n : Nat) (t : Term) (k : Value → Value → M Unit) (A : MState),
     TermClean A.absTy.size t → KeepsCleanFrom A k → CleanIn A (Ochr.checkTail n t k)
   /-- Evaluation: a clean value, a clean type, and the deferred call's record clean (read right after, by the `let`).
-  FALSE until main's D156 (docs/31 D327): at a fill over a dead hole (a call's returned borrow in flight), a constructor
-  whose written parameter reads it returns the type `DP(⌈…loan…⌉)` (`Machine/Clean/Attack.lean`); after D156 the
-  parameter's read (erased) is rejected. -/
+  FALSE before main's D156 (docs/31 D327): at a fill over a dead hole (a call's returned borrow in flight), a constructor
+  whose written parameter reads it returned the type `DP(⌈…loan…⌉)`; since D156 (merged, docs/31 D332) the parameter's
+  read (erased) is rejected (`Machine/Clean/Attack.lean`, guarded). -/
   eval : ∀ (n : Nat) (typed : Bool) (t : Term) (hint : Option Value) (A : MState),
     TermClean A.absTy.size t → OptTyClean A.absTy.size hint →
     CleanIn A (Ochr.eval n typed t hint) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
       ∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, TyClean s'.absTy.size w)
-  /-- Leaf 3: a type's evaluation returns a clean TYPE (no loan, though a read alone may return one). FALSE until main's
-  D156 (docs/31 D326, D327: a fill over a dead hole read, captured or borrowed into a type, guarded in
-  `Machine/Clean/Attack.lean`). Not independent: it follows from `eval` and `evalErased`
-  (`Machine/Clean/EvalType.lean`, `MachineClean.evalType_of`). -/
+  /-- Leaf 3: a type's evaluation returns a clean TYPE (no loan). FALSE before main's D156 (docs/31 D326, D327: a fill
+  over a dead hole read, captured or borrowed into a type); since D156 every such door is rejected (`Machine/Clean/
+  Attack.lean`, guarded). Not independent: it follows from `eval` and `evalErased` (`Machine/Clean/EvalType.lean`,
+  `MachineClean.evalType_of`). -/
   evalType : ∀ (n : Nat) (t : Term) (A : MState), TermClean A.absTy.size t →
     CleanIn A (Ochr.evalType n t) (fun T s' => TyClean s'.absTy.size T)
   /-- The join's continuation: built cleanly, and keeping cleanliness where the given one does. -/
@@ -93,10 +100,12 @@ structure MachineClean : Prop where
   accessPath : ∀ (n : Nat) (p : Place) (A : MState), CleanIn A (Ochr.accessPath n p)
   accessNeutralHead : ∀ (n : Nat) (p : Place) (A : MState), CleanIn A (Ochr.accessNeutralHead n p)
   abstractMatchCheck : ∀ (p : Place) (ty : String) (A : MState), CleanIn A (Ochr.abstractMatchCheck p ty)
-  /-- A sealed scrutinee (or an inert loan) generalised: the new unknown is typed. FALSE until main's D156 (docs/31
-  D327): the record `neutrals` (asked a clean TYPE) takes the scrutinee's value, which at a fill over a dead hole holds
-  the hole (guarded); D156 tests the recorded value in every mode. -/
-  generalizeNeutral : ∀ (n : Nat) (p : Place) (v : Value) (A : MState),
+  /-- A sealed scrutinee (or an inert loan) generalised, at a clean value: the new unknown is typed. FALSE before main's
+  D156 (docs/31 D327): the record `neutrals` (asked a clean TYPE) took the scrutinee's value, which at a fill over a
+  dead hole holds the hole; since D156 the recorded value is tested in every mode (guarded). The value is asked CLEAN
+  (mc2, docs/31 D333: as first stated it was any value, and a value naming an unknown above the counter was recorded,
+  guarded in `Machine/Clean/Attack.lean`; its callers pass a place's content or a value found in the goal, clean). -/
+  generalizeNeutral : ∀ (n : Nat) (p : Place) (v : Value) (A : MState), ValClean A.absTy.size v →
     CleanIn A (Ochr.generalizeNeutral n p v) (fun σ s' => σ < s'.absTy.size)
   /-- The scrutinee's declaration and parameters: the parameters clean types. -/
   scrutType : ∀ (n : Nat) (p : Place) (ty : String) (A : MState),
@@ -134,9 +143,10 @@ structure MachineClean : Prop where
   argHint : ∀ (n : Nat) (fv : Value) (fT : Option Value) (ws : Array Value) (A : MState), ValClean A.absTy.size fv →
     OptTyClean A.absTy.size fT → (∀ w ∈ ws.toList, ValClean A.absTy.size w) →
     CleanIn A (Ochr.argHint n fv fT ws) (fun r s' => OptTyClean s'.absTy.size r)
-  /-- An evaluation in an erased position returns a value holding no loan and no mark (`EvalErasedFree`; FALSE until
-  main's D156, docs/31 D327, D328). The run-level form of the second clause the induction gives every value-returning
-  function under the erased flag (the generated fields carry it in the anchor; this is its projection at `eval`). -/
+  /-- An evaluation in an erased position, from a clean start, returns a value holding no loan and no mark
+  (`EvalErasedFree`; FALSE before main's D156, docs/31 D327, D328; restated with the clean start, D333). The run-level
+  form of the second clause the induction gives every value-returning function under the erased flag (the generated
+  fields carry it in the anchor; this is its projection at `eval`). -/
   evalErased : EvalErasedFree
 
 /-! ## Monotonicity and the monad's combinators -/
@@ -228,6 +238,50 @@ theorem tyClean_of_closed {n : Nat} {T : Value} (h : T.anyAtom badAtom = false) 
 
 /-- A clean type is a clean value. -/
 theorem TyClean.val {n : Nat} {T : Value} (h : TyClean n T) : ValClean n T := h.1
+
+/-! ## A place's content in a clean state is clean (mc2, docs/31 D333) -/
+
+/-- An atom-walk that finds nothing in a value finds nothing in its sub-value at a path. -/
+theorem anyAtom_follow_false {P : Value → Bool} {ss : List Step} {v u : Value} (hf : v.follow ss = some u)
+    (h : v.anyAtom P = false) : u.anyAtom P = false := by
+  cases e : u.anyAtom P
+  · rfl
+  · rw [anyAtom_of_follow ss v u hf e] at h; cases h
+
+/-- A sub-value at a path of a clean value is clean: each clause is an atom-walk. -/
+theorem ValClean.follow {n : Nat} {ss : List Step} {v u : Value} (h : ValClean n v) (hf : v.follow ss = some u) :
+    ValClean n u := by
+  obtain ⟨h1, h2, h3⟩ := h
+  refine ⟨fun σ hσ => h1 σ (anyAtom_of_follow ss v u hf hσ), ?_, ?_⟩
+  · exact anyAtom_follow_false hf h2
+  · unfold Value.loanMisplaced Value.sensAny Value.rdAny at h3 ⊢
+    simp only [Bool.or_eq_false_iff] at h3 ⊢
+    exact ⟨anyAtom_follow_false hf h3.1, anyAtom_follow_false hf h3.2⟩
+
+/-- **A place's content in a clean state is clean** (PROVED, assumes nothing): the content is a sub-value of a binding's
+value of the top frame (`ckContent`), and every binding's value is clean (`StClean`). What `generalizeNeutral`'s
+precondition asks of the scrutinee's content at its callers. -/
+theorem StClean.content {st : MState} {p : Place} {v : Value} (h : StClean st) (hc : ckContent st.env p = some v) :
+    ValClean st.absTy.size v := by
+  unfold ckContent ckVarPos at hc
+  split at hc
+  · rename_i hi
+    simp only [Option.bind_some, valAt] at hc
+    have hne : 0 < st.env.size := by
+      rcases Nat.eq_zero_or_pos st.env.size with h0 | h0
+      · exfalso
+        have : st.env[st.env.size - 1]! = default := by
+          rw [getElem!_neg st.env (st.env.size - 1) (by omega)]
+        have h0' : (default : Frame).binds.size = 0 := rfl
+        rw [this, h0'] at hi; omega
+      · exact h0
+    have hfr : st.env[st.env.size - 1]! ∈ st.env.toList := by
+      rw [getElem!_pos st.env (st.env.size - 1) (by omega)]; exact Array.getElem_mem_toList ..
+    have hb : (st.env[st.env.size - 1]!).binds[(st.env[st.env.size - 1]!).binds.size - 1 - p.steps.1]! ∈
+        (st.env[st.env.size - 1]!).binds.toList := by
+      rw [getElem!_pos (st.env[st.env.size - 1]!).binds _ (by omega)]; exact Array.getElem_mem_toList ..
+    exact ((h.frame hfr).2 _ hb).1.follow hc
+  · cases hc
 
 /-! ## A split's worlds, in order
 

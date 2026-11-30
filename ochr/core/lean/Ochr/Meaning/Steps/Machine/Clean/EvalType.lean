@@ -47,7 +47,7 @@ theorem evalType_body {n : Nat} (hev : EvalField n) (hE : EvalErasedFree) {t : T
       | some T => err s!"{t.pp []} is not a type (it has type {T})"
       | none => pure v) (fun T s' => TyClean s'.absTy.size T) := by
   refine cleanAt_bind (((hev true t none s₀ ht (optTyClean_none _)).at hs₀).and_runs
-    fun b r s' h => hE n true t none s₀ b r s' hd h) fun r s₁ h₁ hr => ?_
+    fun b r s' h => hE n true t none s₀ b r s' hs₀ ht (optTyClean_none _) hd h) fun r s₁ h₁ hr => ?_
   obtain ⟨v, T?⟩ := r
   obtain ⟨⟨hv, _⟩, hfree⟩ := hr
   have hfin : CleanAt s₁ (pure v : M Value) (fun T s' => TyClean s'.absTy.size T) :=

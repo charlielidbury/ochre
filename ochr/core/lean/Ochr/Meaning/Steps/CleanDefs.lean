@@ -12,7 +12,8 @@ borrow in Ω; WF3, WF12, WF14) are not of that kind: `borrowPlace` from a state 
 RETURNS `borrow_l v`, so at its boundary WF2 fails and `Inv` holds only with the result in flight. They stay with the
 simulation's steps, which hold the value in flight (`withTempT`).
 
-* `ValClean n v`: `v` names only unknowns below `n` (WF6's content) and has no misplaced `&` (WF8's).
+* `ValClean n v`: `v` names only unknowns below `n` (WF6's content), has no misplaced `&` (WF8's), and no loan or
+  mark where a type is held inside it (a `&`-sensitive position, docs/31 D329; a recorded capture type, D333).
 * `TyClean n T`: a clean value that also holds no loan, anywhere, a sealed program's holes included (WF11's): what a
   TYPE must be (a stored, deferred or unknown's type, the goal, a record, a refinement, a global's type).
 * `StClean st`: the counter is the number of typed unknowns (`CounterAligned`, D330), and every value the KERNEL holds is clean (`Kern` keeps it: `StClean.of_kern`): Ω's values (bindings'
@@ -50,16 +51,29 @@ def _root_.Ochr.Value.sensAny (P : Value → Bool) (v : Value) : Bool := v.anyAt
 /-- The checker's `refMisplaced` (WF8) is `sensAny` of "a borrow type": a borrow type at a sensitive position. -/
 theorem refMisplaced_eq_sensAny (v : Value) : v.refMisplaced = v.sensAny Value.isRefV := rfl
 
-/-- **A loan or a mark at a `&`-sensitive position** (mc1, docs/31 D329, the ruling (R-a)): where a type is read, no loan
-sits. "Clean" was not inductive without it: [End] substitutes a borrow's content, whatever it is, where its loan was. -/
-def _root_.Ochr.Value.loanMisplaced (v : Value) : Bool := v.sensAny (·.anyAtom loanAtom)
+/-- **The declared types a closure or Π-type records for its captures** (D82's `rd`), anywhere inside a value: `P` is
+asked of each. These are stored TYPES held inside a value (`capture` records the captured binding's stored type), and
+the one part of a value `Value.loans` does not walk (main's D156: its access test reads `Value.loans`). -/
+def _root_.Ochr.Value.rdAny (P : Value → Bool) (v : Value) : Bool := v.anyAtom fun
+  | .clo _ _ rd | .tPi _ _ rd => rd.any fun e => P e.2
+  | _ => false
+
+/-- **A loan or a mark where a TYPE is held inside a value**: at a `&`-sensitive position (mc1, docs/31 D329, the ruling
+(R-a): where a type is read, no loan sits; "clean" was not inductive without it: [End] substitutes a borrow's content,
+whatever it is, where its loan was), or anywhere in a declared type a closure or Π-type records for its captures (mc2,
+docs/31 D333: D156's access test reads `Value.loans`, which does not walk those types, so an erased read of a closure
+whose recorded type held a loan would pass the test and return the loan; `capture` records only stored types, clean
+TYPES, so every recorded type the checker makes is loan-free). -/
+def _root_.Ochr.Value.loanMisplaced (v : Value) : Bool :=
+  v.sensAny (·.anyAtom loanAtom) || v.rdAny (·.anyAtom loanAtom)
 
 /-- No misplaced `&` and no loan or mark at a `&`-sensitive position: the part of `ValClean` that does not read the
 counter (D329: the second half added). -/
 def RefOk (v : Value) : Prop := v.refMisplaced = false ∧ v.loanMisplaced = false
 
 /-- **A clean value**: it names only unknowns below `n` (WF6's content), has no misplaced `&` (WF8's) and no loan or
-mark at a `&`-sensitive position (docs/31 D329). It may hold loans elsewhere (a lender's place does). -/
+mark at a `&`-sensitive position (docs/31 D329) or in a recorded capture type (D333). It may hold loans elsewhere (a
+lender's place does). -/
 def ValClean (n : Nat) (v : Value) : Prop := (∀ σ, v.hasAbs σ = true → σ < n) ∧ RefOk v
 
 instance (v : Value) : Decidable (RefOk v) := inferInstanceAs (Decidable (_ ∧ _))
