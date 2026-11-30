@@ -7,13 +7,13 @@ import Ochr.Meaning.Steps.ProofMatchDerive
 INSTANTIATED at the checker's own run of accepted programs (`PMAcc`): the match's entry state (a recorded state), the
 match's `eval` from it at the given type, each arm's `bindDataFields`, the arm's run, the state where `conv A E` runs.
 
-**Which programs reach the step at all.** The brief's smallest program `M0` (`let r : True = match h {…}`) does NOT: the
-surface makes it `let r = (match h {…} : True)`, and the checker's `.ascribe` runs a match DIRECTLY
-(`Machine.evalCore`'s `.ascribe`: `evalMatchInd fuel' true p ty arms (some A')`, no `eval` of the match), so its match is
-carried by the ASCRIPTION's step (`StepAscribe`), which nothing derives at a match yet. `ProofMatchStepG` is about
-`eval (.matchInd …)` with a given type: a match in a `let`'s or `;`'s tail under an annotation, in an arm of an annotated
-match on a proof, a constant's body, a rewrite's term. The programs below put the match in a `;`'s tail under the
-annotation (`let r : True = ((); match h {…})`), which reaches it.
+**Which programs reach which step.** The brief's smallest program `M0` (`let r : True = match h {…}`) is an ASCRIPTION of
+the match, and the checker's `.ascribe` runs a match DIRECTLY (`evalMatchInd fuel' true p ty arms (some A')`, no `eval`
+of the match): its step is the ascription's at a match (`AscribeProofMatchStepG`). A match in a `let`'s or `;`'s tail
+under an annotation (`M`, `MZ`, `MP`, `MO`: `let r : True = ((); match h {…})`), in an arm of an annotated match on a
+proof, a constant's body or a rewrite's term is reached through `eval` with the given type (`ProofMatchStepG`). Since
+lead61 (docs/31 D348) both are corollaries of ONE lemma at the shared callee, `proofMatchCore`. The guards below run the
+brief's form too (`M0`, `MZ0`, `MP0`, `MO0`), and pin that the two routes, from the same state, leave the same state.
 
 **FINDING (Lean, below): `ProofMatchRunG`'s comparison clause was FALSE as stated** (`convPre_unmeetable`): it asked
 `Pre` at the state where `conv A E` runs (the arm's exit) at EVERY assignment agreeing with the entry's below the entry
@@ -37,6 +37,10 @@ ochr PMAcc {
   def MZ (h : ExZ) : Nat := (let r : True = ((); match h { WZ(n, e) => (let k : Eq(Nat, n, Z) = e; refl), }); Z)
   def MP (h : WP) : Nat := (let r : True = ((); match h { MkWP(x) => (let y = match x { MkP(a, b) => a, }; refl), }); Z)
   def MO (h : OP) : Nat := (let r : True = ((); match h { o1(x) => (let u = match x { MkP(a, b) => a, }; refl), o2(y) => refl, }); Z)
+  -- the brief's own form (an ascription of the match, run directly), at the same arms
+  def MZ0 (h : ExZ) : Nat := (let r : True = match h { WZ(n, e) => (let k : Eq(Nat, n, Z) = e; refl), }; Z)
+  def MP0 (h : WP) : Nat := (let r : True = match h { MkWP(x) => (let y = match x { MkP(a, b) => a, }; refl), }; Z)
+  def MO0 (h : OP) : Nat := (let r : True = match h { o1(x) => (let u = match x { MkP(a, b) => a, }; refl), o2(y) => refl, }; Z)
 }
 
 namespace Ochr.Meaning.Steps.ProofMatchAcc
@@ -67,6 +71,7 @@ def bodyOf (nm : String) : Option Term :=
 def matchOf (nm : String) : Option (Place × String × List (Hint × Term)) :=
   match bodyOf nm with
   | some (.letIn _ (.ascribe (.seq _ (.matchInd q ty arms)) _) _) => some (q, ty, arms)
+  | some (.letIn _ (.ascribe (.matchInd q ty arms) _) _) => some (q, ty, arms)
   | _ => none
 
 /-- The match's entry state: the last entry record at the body's frame holding the self slot and `h` only. -/
@@ -80,7 +85,7 @@ def tT : Value := .tInd "True" []
 -- directly (`evalMatchInd … (some A')`), so `ProofMatchStepG` (about `eval (.matchInd …)`) is not what covers it
 #guard match bodyOf "M0" with | some (.letIn _ (.ascribe (.matchInd ..) _) _) => true | _ => false
 -- the four programs put the match in a `;`'s tail under the annotation, reached through `eval` with the given type
-#guard ["M", "MZ", "MP", "MO"].all fun nm => (matchOf nm).isSome && (entryM nm).isSome
+#guard ["M", "MZ", "MP", "MO", "M0", "MZ0", "MP0", "MO0"].all fun nm => (matchOf nm).isSome && (entryM nm).isSome
 -- the entry counter is 0 at each (no unknown before the match)
 #guard ["M", "MZ", "MP", "MO"].all fun nm => (entryM nm).any (·.absTy.size == 0)
 
@@ -155,28 +160,53 @@ def nArms (nm : String) : Nat := ((matchOf nm).map (·.2.2.length)).getD 0
   | [(_, .val (.abs σ))] => σ | _ => 99) == [some 0, some 3]
 -- `ArmFieldTyG`'s checker part: every data local's unknown is fresh (at or above the entry counter, 0) and typed at the
 -- arm's start; `ArmPrefixInvG`'s premise holds (each local `⋆` or an unknown typed there)
-#guard ["M", "MZ", "MP", "MO"].all fun nm => (List.range (nArms nm)).all fun c => (armRun nm c).any fun (stc, t, _, _) =>
+#guard ["M", "MZ", "MP", "MO", "M0", "MZ0", "MP0", "MO0"].all fun nm => (List.range (nArms nm)).all fun c => (armRun nm c).any fun (stc, t, _, _) =>
   (prefixOf t).1.all fun (_, u) => match u with
     | .val (.abs σ) => σ < stc.absTy.size
     | .ascribe (.val .proof) (.val _) => true
     | _ => false
 -- `ProofMatchRunG`'s START clause (`Pre` and `Rel` at the arm's start at every assignment agreeing below the entry): the
 -- arm's start names no unknown at or above the entry counter, so nothing there reads the assignment above it
-#guard ["M", "MZ", "MP", "MO"].all fun nm => (List.range (nArms nm)).all fun c =>
+#guard ["M", "MZ", "MP", "MO", "M0", "MZ0", "MP0", "MO0"].all fun nm => (List.range (nArms nm)).all fun c =>
   (armRun nm c).any fun (stc, _, _, _) => namedAbove 0 stc == []
 -- the arm's type is the given type (`conv A E` trivially): `⊤` at every arm
-#guard ["M", "MZ", "MP", "MO"].all fun nm => (List.range (nArms nm)).all fun c =>
+#guard ["M", "MZ", "MP", "MO", "M0", "MZ0", "MP0", "MO0"].all fun nm => (List.range (nArms nm)).all fun c =>
   (armRun nm c).any fun (_, _, _, A) => A == some tT
 -- THE COMPARISON CLAUSE as first stated: where `conv A E` runs (the arm's exit) `MP`'s arm leaves its η record
 -- `σ0 := MkP(σ1, σ2)`, so `σ0`, `σ1`, `σ2` are named there; `σ1`'s type is `Nat`. At the other programs nothing is named.
-#guard (armRun "MP" 0).any fun (_, _, st1, _) =>
+#guard ["MP", "MP0"].all fun nm => (armRun nm 0).any fun (_, _, st1, _) =>
   namedAbove 0 st1 == [0, 1, 2] && st1.etaRefs.length == 1 &&
     (match st1.etaRefs[0]!, st1.absTy[1]? with
       | (0, .ind _ _ _ _ _), some Value.tNat => (st1.etaRefs[0]!).2.hasAbs 1
       | _, _ => false)
-#guard ["M", "MZ"].all fun nm => (List.range (nArms nm)).all fun c => (armRun nm c).any fun (_, _, st1, _) => namedAbove 0 st1 == []
+#guard ["M", "MZ", "M0", "MZ0"].all fun nm => (List.range (nArms nm)).all fun c => (armRun nm c).any fun (_, _, st1, _) => namedAbove 0 st1 == []
 -- at several constructors an arm's η record does not reach the next arm's start (the world is left): `MO`'s second arm
-#guard (armRun "MO" 1).any fun (stc, _, _, _) => stc.etaRefs == []
+#guard ["MO", "MO0"].all fun nm => (armRun nm 1).any fun (stc, _, _, _) => stc.etaRefs == []
+-- THE TWO ROUTES (the orchestrator's RULING-61-T2A (a)): the ascription of the match (the brief's form) and the ascription
+-- of `((); match …)` (through `eval`), run from the body's entry, leave the same state and return the same pair (the
+-- probe also compared the inner calls, `evalMatchInd … (some E)` against `eval (.matchInd …) none (some E)`: they differ
+-- only in `curDecl`, the pre-pass's reading of the term being evaluated, which `evalAt` overwrites at every entry before
+-- any case reads it)
+def ascRun (nm : String) (t : Term) : Option (Value × Option Value × MState) :=
+  match ((recs nm).filter fun (x, _, st) => !x && st.env.size == 2 && st.env[1]!.binds.size == 2).head? with
+  | some (_, _, st) =>
+    let prog : M (Value × Option Value) := do
+      modify fun s => { s with headEval := false, tailDecl := none, wantTy := false, deferCallTy := false, tailNext := false, curTail := false }
+      eval 1000 true t none none
+    match runMachine prog st 1000000 with
+    | (.ok (v, T) st', _, _) => some (v, T, st')
+    | _ => none
+  | none => none
+def ascOf (nm : String) : Option Term :=
+  match bodyOf nm with | some (.letIn _ u@(.ascribe ..) _) => some u | _ => none
+def stSig (st : MState) : String :=
+  let bs := st.env.toList.map fun fr => fr.binds.toList.map fun b => s!"{b.val}:{b.ty}:{b.proof}"
+  let fl := (st.lastErased, st.lastProof)
+  s!"{bs} {st.nextAbs} {st.absTy.toList} {st.etaRefs} {st.refs} {st.neutrals} {st.goal} {st.nextLoan} {fl} {st.erasedDepth} {st.privateDepth}"
+#guard [("MZ0", "MZ"), ("MP0", "MP"), ("MO0", "MO")].all fun (d, e) =>
+  match (ascOf d).bind (ascRun d), (ascOf e).bind (ascRun d) with
+  | some (v, T, st), some (v', T', st') => v == v' && T == T' && stSig st == stSig st'
+  | _, _ => false
 
 end Ochr.Meaning.Steps.ProofMatchAcc
 
