@@ -173,3 +173,30 @@ def refsOk (st : MState) : Bool :=
   (recordedF MC1Doors).all (fun (_, _, st) => (fails st).isEmpty)
 
 end Ochr.Meaning.Steps.CleanAtk.MC1
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC1
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails tyC)
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
+
+/-! ## (v) `freshAbsR`: FALSE as stated at a clean state whose counter is not the number of typed unknowns (docs/31 D330)
+
+"Clean" reads the counter as `absTy.size`; the checker names a new unknown by `nextAbs`. Nothing in `StClean` or
+`OnAnchorC` aligns them (that is the shape fact's `TabOk`, proved kept by every function: `Machine.machineKeeps`). At
+the clean state with `nextAbs = 5` and no typed unknown, `freshAbsR` at the clean type `Nat` returns `σ5` with one typed
+unknown: the postcondition `σ < absTy.size` fails, and `absOf` returns the value `σ5`, not clean at the end. -/
+
+def stMis : MState := { nextAbs := 5 }
+
+#guard (fails stMis).isEmpty
+#guard isOk (Ochr.freshAbsR 1000 .tNat) stMis 100000 && outVal (Ochr.freshAbsR 1000 .tNat) stMis 100000 == 5 &&
+  (outSt (Ochr.freshAbsR 1000 .tNat) stMis 100000).absTy.size == 1
+#guard isOk (Ochr.absOf 1000 .tNat) stMis 100000 &&
+  !Ochr.Meaning.Steps.CleanAtk.valC (outSt (Ochr.absOf 1000 .tNat) stMis 100000).absTy.size
+    (outVal (Ochr.absOf 1000 .tNat) stMis 100000)
+-- the control: aligned (`nextAbs = absTy.size`), the new unknown is below the counter
+#guard isOk (Ochr.freshAbsR 1000 .tNat) {} 100000 && outVal (Ochr.freshAbsR 1000 .tNat) {} 100000 == 0 &&
+  (fails (outSt (Ochr.freshAbsR 1000 .tNat) {} 100000)).isEmpty
+
+end Ochr.Meaning.Steps.CleanAtk.MC1
