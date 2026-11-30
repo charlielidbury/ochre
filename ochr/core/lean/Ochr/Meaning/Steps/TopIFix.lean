@@ -44,7 +44,7 @@ theorem stClean_st0I (I : List IndDecl) (u : Nat) : StClean (st0I I u) := by
   · intro σ r h; simp [st0I, stI] at h
   · intro σ r h; simp [st0I, stI] at h
   · intro m σ h; simp [st0I, stI] at h
-  · intro g hg'; simp [st0I, stI] at hg'
+  · exact ⟨fun g hg' => by simp [st0I, stI] at hg', by first | rfl | simp [CounterAligned, st0I, stI]⟩
 
 /-- **`FixNG` at `Idn`'s program** (PROVED but for `KeepsTabFixI`, itself PROVED, `keepsTabFixI`, `KeepsCleanFix`, NOT
 proved, docs/31 D309, and the three leaf facts): the witness of `Idn`'s

@@ -291,7 +291,7 @@ theorem stClean_st0L (I : List IndDecl) (u : Nat) : StClean (st0L I u) := by
   · intro σ r h; simp [st0L, stI] at h
   · intro σ r h; simp [st0L, stI] at h
   · intro m σ h; simp [st0L, stI] at h
-  · intro g hg'; simp [st0L, stI] at hg'
+  · exact ⟨fun g hg' => by simp [st0L, stI] at hg', by first | rfl | simp [CounterAligned, st0L, stI]⟩
 
 section
 variable {items : List Item}

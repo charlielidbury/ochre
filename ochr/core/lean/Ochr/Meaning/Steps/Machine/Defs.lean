@@ -19,6 +19,11 @@ namespace Ochr.Meaning.Steps
 
 open Ochr Ochr.Meaning
 
+/-- **The counter of unknowns is the number of typed unknowns** (`absTy.size = nextAbs`): the ONE definition, shared by
+the tables' shape (`Master.TabInv`, `Machine.TabOk`) and by "clean" (`Master.StClean`), so that "below the counter" reads
+the number the checker names new unknowns by (mc1, docs/31 D330). -/
+abbrev CounterAligned (st : MState) : Prop := st.absTy.size = st.nextAbs
+
 /-- **The tables a decision reads only grow** from `st` to `st'`: the globals and the declarations
 are kept, the frozen readings of the old unknowns are kept and new ones may follow, and the
 counters of unknowns and labels are not lowered. -/

@@ -503,7 +503,7 @@ theorem stClean_stB (I : List IndDecl) (r : MState) : StClean (stB I r) := by
   · intro σ r h; simp [stB] at h
   · intro σ r h; simp [stB] at h
   · intro m σ h; simp [stB] at h
-  · intro g hg'; simp [stB] at hg'
+  · exact ⟨fun g hg' => by simp [stB] at hg', rfl⟩
 
 /-! ## The constant's links at `one`, PROVED -/
 

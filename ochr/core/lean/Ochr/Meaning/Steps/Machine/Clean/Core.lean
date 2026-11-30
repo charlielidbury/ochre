@@ -81,8 +81,8 @@ theorem OnAnchorC.of_eqs {s s' : MState} (hs : StClean s) (e₁ : s'.env = s.env
     (e₁₁ : s'.nextLoan = s.nextLoan) : OnAnchorC s s' := by
   refine ⟨⟨e₇, e₈, e₉ ▸ Nat.le_refl _, fun _ _ => by rw [e₉], e₁₀ ▸ Nat.le_refl _, e₁₁ ▸ Nat.le_refl _⟩,
     e₂ ▸ Nat.le_refl _, hs, ?_⟩
-  unfold StClean at *
-  rw [e₁, e₂, e₃, e₄, e₅, e₆, e₇]
+  unfold StClean CounterAligned at *
+  rw [e₁, e₂, e₃, e₄, e₅, e₆, e₇, e₁₀]
   exact hs
 
 /-- A postcondition clean at the end's counter is monotone. -/
@@ -135,12 +135,12 @@ theorem StClean.of_merge {saved cur s' : MState} (hsv : StClean saved) (hc : StC
     (hn : saved.absTy.size ≤ cur.absTy.size) (e₁ : s'.env = saved.env)
     (e₂ : s'.absTy = saved.absTy ++ cur.absTy.extract saved.absTy.size cur.absTy.size) (e₃ : s'.goal = saved.goal)
     (e₄ : s'.refs = saved.refs) (e₅ : s'.etaRefs = cur.etaRefs) (e₆ : s'.neutrals = cur.neutrals)
-    (e₇ : s'.globals = saved.globals) : StClean s' := by
+    (e₇ : s'.globals = saved.globals) (e₈ : s'.nextAbs = cur.nextAbs) : StClean s' := by
   have hsz : s'.absTy.size = cur.absTy.size := by rw [e₂]; exact size_absTy_merge hn
-  unfold StClean
-  rw [hsz, e₁, e₃, e₄, e₅, e₆, e₇, e₂]
+  unfold StClean CounterAligned
+  rw [hsz, e₁, e₃, e₄, e₅, e₆, e₇, e₈, e₂]
   refine ⟨fun fr hfr => FrClean.mono (hsv.1 fr hfr) hn, fun T hT => ?_, fun G hG => (hsv.2.2.1 G hG).mono hn,
-    fun σ r hm => ?_, hc.2.2.2.2.1, hc.2.2.2.2.2.1, fun g hg => (hsv.2.2.2.2.2.2 g hg).mono hn⟩
+    fun σ r hm => ?_, hc.2.2.2.2.1, hc.2.2.2.2.2.1, fun g hg => (hsv.2.2.2.2.2.2.1 g hg).mono hn, hc.2.2.2.2.2.2.2⟩
   · rcases mem_absTy_merge hT with h | h
     · exact (hsv.2.1 T h).mono hn
     · exact hc.2.1 T h
@@ -157,7 +157,7 @@ theorem cleanAt_restoreKeep {saved : MState} (hs : StClean s) (hsv : StClean sav
   have e := Machine.runs_modify_inv h
   subst e
   refine ⟨⟨⟨hg.globals.symm, hg.inds.symm, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩,
-    Nat.le_of_eq (size_absTy_merge hn).symm, hs, StClean.of_merge hsv hs hn rfl rfl rfl rfl rfl rfl rfl⟩, trivial⟩
+    Nat.le_of_eq (size_absTy_merge hn).symm, hs, StClean.of_merge hsv hs hn rfl rfl rfl rfl rfl rfl rfl rfl⟩, trivial⟩
 
 /-- **`privately`** (`onCopy`): the computation runs from the state with the private flag raised, and the copy's exit
 keeps cleanliness; a monotone postcondition of the result survives the exit. -/

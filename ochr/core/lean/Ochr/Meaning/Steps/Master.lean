@@ -497,7 +497,7 @@ frozen readings from there. As first stated it lacked the second conjunct (`fres
 writes the reading `Sort l` beside an old type: `TabInvAttack.misaligned`) and had the stored-types clause, which reads
 values (`TabInvAttack`, the `σ9` guard). -/
 def TabInv (st : MState) : Prop :=
-  st.absTy.size = st.nextAbs ∧ st.absDecl.size = st.nextAbs ∧ ReadingsSorted st
+  CounterAligned st ∧ st.absDecl.size = st.nextAbs ∧ ReadingsSorted st
 
 /-- **A computation keeps the tables' invariant** (docs/31 D250): every successful run from a state meeting `TabInv` ends
 in one. Machine code does (`freshAbs` grows the counter and the types together; `restoreKeep` and `exitWorld` keep a

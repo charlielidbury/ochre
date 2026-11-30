@@ -180,7 +180,8 @@ open Ochr Ochr.Meaning Ochr.Test
 open Ochr.Meaning.Steps.CleanAtk (fails tyC)
 open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
 
-/-! ## (v) `freshAbsR`: FALSE as stated at a clean state whose counter is not the number of typed unknowns (docs/31 D330)
+/-! ## (v) `freshAbsR`: FALSE as first stated at a clean state whose counter is not the number of typed unknowns (docs/31
+D330; the ruling: `StClean` gains `CounterAligned`, the one definition shared with `TabInv`)
 
 "Clean" reads the counter as `absTy.size`; the checker names a new unknown by `nextAbs`. Nothing in `StClean` or
 `OnAnchorC` aligns them (that is the shape fact's `TabOk`, proved kept by every function: `Machine.machineKeeps`). At
@@ -189,7 +190,8 @@ unknown: the postcondition `σ < absTy.size` fails, and `absOf` returns the valu
 
 def stMis : MState := { nextAbs := 5 }
 
-#guard (fails stMis).isEmpty
+-- the regression against the old form: clean but for the alignment (now a clause of `StClean`, `CounterAligned`)
+#guard (fails stMis) == ["aligned"]
 #guard isOk (Ochr.freshAbsR 1000 .tNat) stMis 100000 && outVal (Ochr.freshAbsR 1000 .tNat) stMis 100000 == 5 &&
   (outSt (Ochr.freshAbsR 1000 .tNat) stMis 100000).absTy.size == 1
 #guard isOk (Ochr.absOf 1000 .tNat) stMis 100000 &&
@@ -198,5 +200,61 @@ def stMis : MState := { nextAbs := 5 }
 -- the control: aligned (`nextAbs = absTy.size`), the new unknown is below the counter
 #guard isOk (Ochr.freshAbsR 1000 .tNat) {} 100000 && outVal (Ochr.freshAbsR 1000 .tNat) {} 100000 == 0 &&
   (fails (outSt (Ochr.freshAbsR 1000 .tNat) {} 100000)).isEmpty
+
+end Ochr.Meaning.Steps.CleanAtk.MC1
+
+open Ochr.Test in
+#guard_msgs (drop warning) in
+ochr MC1Dep {
+  inductive Box (n : Nat) := MkBox(c : Nat)
+  inductive W := MkW(n : Nat, b : Box(n))
+  def T1 (w : W) : Unit := ()
+}
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC1
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails tyC valC)
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
+
+/-! ## (iii), (vi), (viii), (x): attacked, STANDING (docs/31 D331) -/
+
+/-- A sealed fill over the dead hole `loan_7`. -/
+def fillDead : Value := .sealed (.seq (.assign (.deref (.var 0)) (.val (.loan 7))) .zero)
+
+-- (viii) a pure reader at a dependent field whose earlier field holds the dead fill: the declared type `Box(fill)` is
+-- not returned (the content `MkBox[0](0)` does not fit it; to fit, the hole would sit at a parameter, which the third
+-- clause excludes); the content's own type is, clean
+def depSt0 : MState := (((recordedF MC1Dep).map (·.2.2)).filter fun st =>
+  st.inds.any (·.name == "W") && (fails st).isEmpty).getLast!
+def wVal : Value := .ind "W" 0 ⟨"MkW"⟩ [] [fillDead, .ind "Box" 0 ⟨"MkBox"⟩ [.zero] [.zero]]
+def depSt : MState := { depSt0 with env := #[{ binds := #[bindOf "w" (.tInd "W" []) wVal] }] }
+#guard (fails depSt).isEmpty && isOk (Ochr.placeType? 1000 (.field ⟨"W", 0, 1, "b"⟩ (.var 0))) depSt 100000 &&
+  (outVal (Ochr.placeType? 1000 (.field ⟨"W", 0, 1, "b"⟩ (.var 0))) depSt 100000).all (tyC depSt.absTy.size) &&
+  (fails (outSt (Ochr.placeType? 1000 (.field ⟨"W", 0, 1, "b"⟩ (.var 0))) depSt 100000)).isEmpty
+
+-- (iii) the conversion, at the dead-hole state: of two clean types; and of two Π-types clean as VALUES only (a capture
+-- holds the dead hole: not clean types): both end clean (the side condition is not shown necessary by these)
+def piCap (k : Term) : Value := outVal (Ochr.evalType 1000 (.pi [⟨"y"⟩] [.eq .nat (.place (.var 0)) k] .nat)) doorSt 100000
+def piA : Value := outVal (Ochr.evalType 1000 (.pi [⟨"y"⟩] [.nat] (.eq .nat (.place (.var 0)) .zero))) doorSt 100000
+def piB : Value := outVal (Ochr.evalType 1000 (.pi [⟨"y"⟩] [.nat] (.eq .nat .zero (.place (.var 0))))) doorSt 100000
+#guard valC doorSt.absTy.size (piCap .zero) && !tyC doorSt.absTy.size (piCap .zero) &&
+  isOk (Ochr.conv 1000 (piCap .zero) (piCap (.succ .zero))) doorSt 100000 &&
+  (fails (outSt (Ochr.conv 1000 (piCap .zero) (piCap (.succ .zero))) doorSt 100000)).isEmpty
+#guard tyC doorSt.absTy.size piA && isOk (Ochr.conv 1000 piA piB) doorSt 100000 &&
+  (fails (outSt (Ochr.conv 1000 piA piB) doorSt 100000)).isEmpty
+
+-- (vi) a write of Ω: the old content a borrow whose content is a TYPE value, its loan at the top of another binding; the
+-- drop ends it and [End] puts `&Nat` where the loan was (the third clause's point): clean
+def fW : Frame := { binds := #[bindOf "a" (.sort 1) (.loan 1), bindOf "r" (.tRef (.sort 1)) (.borrow 1 (.tRef .tNat))], temps := #[.zero] }
+def stW : MState := { env := #[fW], nextLoan := 2 }
+#guard (fails stW).isEmpty && isOk (Ochr.assignPlace 1000 (.var 0)) stW 100000 &&
+  (fails (outSt (Ochr.assignPlace 1000 (.var 0)) stW 100000)).isEmpty
+
+-- (x) `popBody` with a start environment (an erased body's), at a clean value and type: clean
+def stP : MState := { env := #[{ binds := #[bindOf "a" .tNat .zero] }, { binds := #[bindOf "x" .tNat (.succ .zero)] }] }
+def env0 : Env := #[{ binds := #[bindOf "a" .tNat .zero] }, { binds := #[bindOf "y" .tNat .zero] }]
+#guard (fails stP).isEmpty && isOk (Ochr.popBody 1000 (some env0) (.succ .zero) (some .tNat) "t") stP 100000 &&
+  (fails (outSt (Ochr.popBody 1000 (some env0) (.succ .zero) (some .tNat) "t") stP 100000)).isEmpty
 
 end Ochr.Meaning.Steps.CleanAtk.MC1

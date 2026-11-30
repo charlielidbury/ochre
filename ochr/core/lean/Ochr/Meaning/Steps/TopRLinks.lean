@@ -46,7 +46,7 @@ theorem stClean_st0R (I : List IndDecl) (u : Nat) : StClean (st0R I u) := by
   · intro σ r h; simp [st0R, stR] at h
   · intro σ r h; simp [st0R, stR] at h
   · intro m σ h; simp [st0R, stR] at h
-  · intro g hg'
+  · refine ⟨fun g hg' => ?_, by first | rfl | simp [CounterAligned, st0R, stR]⟩
     simp [st0R, stR] at hg'
     subst hg'
     exact ⟨hpi, hg.1, fun σ T h => by simp [gR] at h⟩

@@ -23,7 +23,7 @@ open Ochr Ochr.Meaning Ochr.Meaning.DecideScope Ochr.Meaning.Steps
 
 /-- **The tables' shape** (`Master.TabInv`, docs/31 D306). -/
 def TabOk (st : MState) : Prop :=
-  st.absTy.size = st.nextAbs ∧ st.absDecl.size = st.nextAbs ∧ ReadingsSorted st
+  CounterAligned st ∧ st.absDecl.size = st.nextAbs ∧ ReadingsSorted st
 
 /-- `s` grew from the anchor `A` and has the tables' shape. -/
 def OnAnchor (A s : MState) : Prop := TablesGrow A s ∧ TabOk s
@@ -38,7 +38,7 @@ structure RetK {α : Type} (x : M α) (P : α → Prop) : Prop where
 
 theorem TabOk.of_eqs {s s' : MState} (h : TabOk s) (e₁ : s'.absTy = s.absTy) (e₂ : s'.absDecl = s.absDecl)
     (e₃ : s'.nextAbs = s.nextAbs) : TabOk s' := by
-  unfold TabOk ReadingsSorted at *; rw [e₁, e₂, e₃]; exact h
+  unfold TabOk CounterAligned ReadingsSorted at *; rw [e₁, e₂, e₃]; exact h
 
 theorem _root_.Ochr.Meaning.Steps.TablesGrow.of_eqs {A s s' : MState} (h : TablesGrow A s) (e₁ : s'.globals = s.globals) (e₂ : s'.inds = s.inds)
     (e₃ : s'.absDecl = s.absDecl) (e₄ : s'.nextAbs = s.nextAbs) (e₅ : s'.nextLoan = s.nextLoan) : TablesGrow A s' :=
@@ -329,7 +329,8 @@ theorem tabOk_merge {saved cur s' : MState} (hs : TabOk saved) (hc : TabOk cur) 
   have hle : saved.absTy.size ≤ cur.absTy.size := by have := hg.nextAbs; omega
   have hsz : s'.absTy.size = cur.absTy.size := by
     rw [e₁, Array.size_append, Array.size_extract]; omega
-  refine ⟨by rw [hsz, e₃]; exact hc1, by rw [e₂, e₃]; exact hc2, by rw [hsz, e₂]; omega, fun σ l h => ?_⟩
+  refine ⟨by show s'.absTy.size = s'.nextAbs; rw [hsz, e₃]; exact hc1, by rw [e₂, e₃]; exact hc2, by rw [hsz, e₂]; omega,
+    fun σ l h => ?_⟩
   rw [e₂] at h
   rw [e₁]
   by_cases hσ : σ < saved.absTy.size
@@ -403,7 +404,7 @@ theorem keepsIn_freshAbs (ty : Value) (d : DeclInfo) (hd : ∀ l, d = .sort l �
   cases h
   obtain ⟨h1, h2, -, h3⟩ := hs.2
   refine ⟨hs.1.trans ⟨rfl, rfl, by simp, fun σ hσ => by simp [Array.getElem?_push, Nat.ne_of_lt hσ], Nat.le_succ _,
-    Nat.le_refl _⟩, by simp [h1], by simp [h2], by simp [h1, h2], fun σ k hσ => ?_⟩
+    Nat.le_refl _⟩, by simp [CounterAligned, h1], by simp [h2], by simp [h1, h2], fun σ k hσ => ?_⟩
   simp only [Array.getElem?_push] at hσ ⊢
   by_cases e₁ : σ = s.absDecl.size
   · rw [if_pos e₁] at hσ

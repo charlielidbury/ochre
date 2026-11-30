@@ -15,7 +15,7 @@ simulation's steps, which hold the value in flight (`withTempT`).
 * `ValClean n v`: `v` names only unknowns below `n` (WF6's content) and has no misplaced `&` (WF8's).
 * `TyClean n T`: a clean value that also holds no loan, anywhere, a sealed program's holes included (WF11's): what a
   TYPE must be (a stored, deferred or unknown's type, the goal, a record, a refinement, a global's type).
-* `StClean st`: every value the KERNEL holds is clean (`Kern` keeps it: `StClean.of_kern`): Ω's values (bindings'
+* `StClean st`: the counter is the number of typed unknowns (`CounterAligned`, D330), and every value the KERNEL holds is clean (`Kern` keeps it: `StClean.of_kern`): Ω's values (bindings'
   and temporaries'), the bindings' stored and deferred types, the unknowns' types, the goal, the refinements, the η and
   generalisation records, the globals (type, value, the holes' unknowns and types). Not read: the temporaries' stored
   types (the checker never reads them, D104), the conversion and [Rec] stacks (compared only), the deferred call's record
@@ -91,12 +91,13 @@ def StClean (st : MState) : Prop :=
   (∀ σ r, (σ, r) ∈ st.refs → σ < st.absTy.size ∧ TyClean st.absTy.size r) ∧
   (∀ σ r, (σ, r) ∈ st.etaRefs → σ < st.absTy.size ∧ TyClean st.absTy.size r) ∧
   (∀ m σ, (m, σ) ∈ st.neutrals → σ < st.absTy.size ∧ TyClean st.absTy.size m) ∧
-  (∀ g ∈ st.globals, GDefClean st.absTy.size g)
+  (∀ g ∈ st.globals, GDefClean st.absTy.size g) ∧
+  CounterAligned st
 
 /-- A state with the same kernel is clean alike. -/
 theorem StClean.of_kern {st st' : MState} (hk : Kern st st') (h : StClean st) : StClean st' := by
-  unfold StClean at *
-  rw [← hk.env, ← hk.absTy, ← hk.goal, ← hk.refs, ← hk.etaRefs, ← hk.neutrals, ← hk.globals]
+  unfold StClean CounterAligned at *
+  rw [← hk.env, ← hk.absTy, ← hk.goal, ← hk.refs, ← hk.etaRefs, ← hk.neutrals, ← hk.globals, ← hk.nextAbs]
   exact h
 
 /-- No optional type at all is clean. -/

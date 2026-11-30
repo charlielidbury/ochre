@@ -44,6 +44,7 @@ def fails (st : MState) : List String :=
   let temps := st.env.toList.flatMap (·.temps.toList)
   let ttys := st.env.toList.flatMap (·.tempTys.toList)
   let chk (nm : String) (b : Bool) : List String := if b then [] else [nm]
+  chk "aligned" (st.absTy.size == st.nextAbs) ++
   chk "omega.vals" (binds.all (fun b => valC n b.val) && temps.all (valC n)) ++
   chk "bind.ty" (binds.all fun b => b.ty.all (tyC n)) ++
   chk "bind.lazy" (binds.all fun b => b.lazyTy.all fun (P, ws, _) => tyC n P && ws.all (tyC n)) ++
