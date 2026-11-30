@@ -87,8 +87,11 @@ structure MachineClean : Prop where
   substEnv : ∀ (n : Nat) (x r : Value) (types : Bool) (A : MState), ValClean A.absTy.size r →
     (types = true → TyClean A.absTy.size r ∧ r.isRefV = false) → (types = false → ∃ l, x = .loan l) →
     CleanIn A (Ochr.substEnv n x r types)
-  /-- A refinement `σ := r` (through `substEnv … true`), at a clean refinement that is not a borrow type. -/
-  refine : ∀ (n σ : Nat) (r : Value) (A : MState), TyClean A.absTy.size r → r.isRefV = false →
+  /-- A refinement `σ := r` (through `substEnv … true`), of an unknown below the counter, at a clean refinement that is
+  not a borrow type. `σ < A.absTy.size` added by mc2 (docs/31 D334): as first stated any `σ` was allowed, and the record
+  `refs` (asked `σ` below the counter) took `σ1000` at a clean state (`Machine/Clean/Attack.lean`, `MC2Atk`); its
+  callers refine the scrutinee's unknown, a place's content in a clean state (`StClean.absContent`). -/
+  refine : ∀ (n σ : Nat) (r : Value) (A : MState), σ < A.absTy.size → TyClean A.absTy.size r → r.isRefV = false →
     CleanIn A (Ochr.refine n σ r)
   /-- A fresh unknown at a clean type: it is typed. -/
   freshAbsR : ∀ (n : Nat) (T : Value) (A : MState), TyClean A.absTy.size T →
@@ -113,8 +116,10 @@ structure MachineClean : Prop where
   /-- A constructor's refinement at clean parameters: a clean value, not a borrow type. -/
   ctorRefinement : ∀ (n : Nat) (d : IndDecl) (ps : List Value) (c : Nat) (A : MState), (∀ w ∈ ps, TyClean A.absTy.size w) →
     CleanIn A (Ochr.ctorRefinement n d ps c) (fun r s' => TyClean s'.absTy.size r ∧ r.isRefV = false)
-  etaInPlace : ∀ (n σ : Nat) (d : IndDecl) (ps : List Value) (A : MState), (∀ w ∈ ps, TyClean A.absTy.size w) →
-    CleanIn A (Ochr.etaInPlace n σ d ps)
+  /-- An unknown below the counter refined in place to its one constructor, at clean parameters. `σ < A.absTy.size`
+  added by mc2 (docs/31 D334; as `refine`: the records `etaRefs` and `refs` took `σ1000`). -/
+  etaInPlace : ∀ (n σ : Nat) (d : IndDecl) (ps : List Value) (A : MState), σ < A.absTy.size →
+    (∀ w ∈ ps, TyClean A.absTy.size w) → CleanIn A (Ochr.etaInPlace n σ d ps)
   wholeReturned : ∀ (v : Value) (A : MState), CleanIn A (Ochr.wholeReturned v)
   bodyReturns : ∀ (n : Nat) (what : String) (v T : Value) (lent : List Place) (lw : String) (A : MState),
     ValClean A.absTy.size v → TyClean A.absTy.size T → CleanIn A (Ochr.bodyReturns n what v T lent lw)
@@ -282,6 +287,11 @@ theorem StClean.content {st : MState} {p : Place} {v : Value} (h : StClean st) (
       rw [getElem!_pos (st.env[st.env.size - 1]!).binds _ (by omega)]; exact Array.getElem_mem_toList ..
     exact ((h.frame hfr).2 _ hb).1.follow hc
   · cases hc
+
+/-- An unknown held at a place of a clean state is below the counter. -/
+theorem StClean.absContent {st : MState} {p : Place} {σ : Nat} (h : StClean st)
+    (hc : ckContent st.env p = some (.abs σ)) : σ < st.absTy.size :=
+  (h.content hc).1 σ (by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq])
 
 /-! ## A split's worlds, in order
 

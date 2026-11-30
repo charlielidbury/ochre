@@ -133,10 +133,11 @@ theorem tyClean_succAbs {n σ : Nat} (h : σ < n) : TyClean n (.succ (.abs σ)) 
       by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
 
 /-- A world's refinement keeps cleanliness (from `MachineClean`). -/
-theorem refineNat_clean (hcl : MachineClean) (m σ : Nat) : ∀ (c : Nat) (A : MState), CleanIn A (refineNat m σ c)
-  | 0, A => hcl.refine m σ .zero A (tyClean_zero _) rfl
-  | _ + 1, A => cleanIn_bind (hcl.freshAbsR m .tNat A (tyClean_nat _)) fun σ' s₁ _ h =>
-      hcl.refine m σ (.succ (.abs σ')) s₁ (tyClean_succAbs h) rfl
+theorem refineNat_clean (hcl : MachineClean) (m σ : Nat) {n : Nat} (hσ : σ < n) :
+    ∀ (c : Nat) (A : MState), n ≤ A.absTy.size → CleanIn A (refineNat m σ c)
+  | 0, A, hA => hcl.refine m σ .zero A (by omega) (tyClean_zero _) rfl
+  | _ + 1, A, hA => cleanIn_bind (hcl.freshAbsR m .tNat A (tyClean_nat _)) fun σ' s₁ hs h =>
+      hcl.refine m σ (.succ (.abs σ')) s₁ (by have := hs.2.1; omega) (tyClean_succAbs h) rfl
 
 /-- The scrutinee's access keeps cleanliness (from `MachineClean`). -/
 theorem natAccess_clean (hcl : MachineClean) {m : Nat} {p : Place} {s s' : MState} {b : Nat} (hs : StClean s)
@@ -476,9 +477,11 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
     obtain ⟨c, hcn, hc2⟩ := hAb σ hσ
     obtain ⟨stB, stW, stJ, st₁, kc, bw, bj, b₁, hreach, href, hDW, hjc, harm, hD₁⟩ := hworlds c hc2
     have harmC := natArm_clean habA hrM
-    have hbase := worldBase_of_reach hcl (fun c A _ => refineNat_clean hcl m σ c A) harmC (hkc.mono heA.abs) hclA hreach
-    have hclB := (WorldsReach.clean hcl (fun c A _ => refineNat_clean hcl m σ c A) harmC (hkc.mono heA.abs) hclA hreach).2.2.2
-    have hclW := ((refineNat_clean hcl m σ c stB).run hclB href).1.2.2.2
+    have hσA := hclA.absContent hσ
+    have hbase := worldBase_of_reach hcl (fun c A hA => refineNat_clean hcl m σ hσA c A hA) harmC (hkc.mono heA.abs) hclA hreach
+    have hAB := WorldsReach.clean hcl (fun c A hA => refineNat_clean hcl m σ hσA c A hA) harmC (hkc.mono heA.abs) hclA hreach
+    have hclB := hAB.2.2.2
+    have hclW := ((refineNat_clean hcl m σ hσA c stB hAB.2.1).run hclB href).1.2.2.2
     obtain ⟨ρW, ΔW, heW, hKW, htnW, htdW, hgW, hpW, hrW⟩ :=
       hW { K with Δ := ΔA } ρA φ πA stA stB stW s sA p σ c m bw tg (ih.lower (by omega) ΔA) hneA hpA hrA hSA htag hσ hcn hbase hDW href
     exact matchArm_leaf hJI hJ hVC hc hcl ih (by omega) hfl (harmfl c) hTok htag hcn hm hne hk hkt hkc hclW hrM hSA hv hab hnh
@@ -688,9 +691,11 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
   · obtain ⟨c, hcn, hc2⟩ := hAb σ hσ
     obtain ⟨stB, stW, stJ, st₁, kc, bw, bj, b₁, hreach, href, hDW, hjc, harm, hD₁⟩ := hworlds c hc2
     have harmC := natArm_clean habA hrM
-    have hbase := worldBase_of_reach hcl (fun c A _ => refineNat_clean hcl m σ c A) harmC (hkc.mono heA.abs) hclA hreach
-    have hclB := (WorldsReach.clean hcl (fun c A _ => refineNat_clean hcl m σ c A) harmC (hkc.mono heA.abs) hclA hreach).2.2.2
-    have hclW := ((refineNat_clean hcl m σ c stB).run hclB href).1.2.2.2
+    have hσA := hclA.absContent hσ
+    have hbase := worldBase_of_reach hcl (fun c A hA => refineNat_clean hcl m σ hσA c A hA) harmC (hkc.mono heA.abs) hclA hreach
+    have hAB := WorldsReach.clean hcl (fun c A hA => refineNat_clean hcl m σ hσA c A hA) harmC (hkc.mono heA.abs) hclA hreach
+    have hclB := hAB.2.2.2
+    have hclW := ((refineNat_clean hcl m σ hσA c stB hAB.2.1).run hclB href).1.2.2.2
     obtain ⟨ρW, ΔW, heW, hKW, htnW, htdW, hgW, hpW, hrW⟩ :=
       hW { K with Δ := ΔA } ρA φ πA stA stB stW s sA p σ c m bw tg (ih.lower (by omega) ΔA) hneA hpA hrA hSA htag hσ hcn hbase hDW href
     exact matchArm_leafE hJI hPJ hPA hVC hcl ih (by omega) hfl2 hr hTok htag hcn hsc hm hne hk hkt hkc hclW hrM hSA hv hab hnh

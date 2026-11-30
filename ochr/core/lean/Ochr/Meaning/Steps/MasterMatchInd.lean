@@ -460,9 +460,10 @@ variable {K : RunCtx} {φ : Future}
 
 /-- A world's refinement keeps cleanliness at parameters clean at the snapshot (from `MachineClean`). -/
 theorem indRefine_clean (hcl : MachineClean) {m : Nat} {d : IndDecl} {ps : List Value} {σ n : Nat}
-    (hps : ∀ w ∈ ps, TyClean n w) : ∀ (c : Nat) (A : MState), n ≤ A.absTy.size → CleanIn A (indRefine m d ps σ c) :=
-  fun c A hA => cleanIn_bind (hcl.ctorRefinement m d ps c A fun w hw => (hps w hw).mono hA) fun r s₁ _ h =>
-    cleanIn_bind (hcl.refine m σ r s₁ h.1 h.2) fun _ s₂ _ _ => cleanIn_pure r fun _ _ => trivial
+    (hps : ∀ w ∈ ps, TyClean n w) (hσ : σ < n) :
+    ∀ (c : Nat) (A : MState), n ≤ A.absTy.size → CleanIn A (indRefine m d ps σ c) :=
+  fun c A hA => cleanIn_bind (hcl.ctorRefinement m d ps c A fun w hw => (hps w hw).mono hA) fun r s₁ hs h =>
+    cleanIn_bind (hcl.refine m σ r s₁ (by have := hs.2.1; omega) h.1 h.2) fun _ s₂ _ _ => cleanIn_pure r fun _ _ => trivial
 
 /-- The scrutinee's access keeps cleanliness (from `MachineClean`). -/
 theorem indAccess_clean (hcl : MachineClean) {m : Nat} {p : Place} {ty : String} {s s' : MState} {b : Nat}
@@ -564,7 +565,7 @@ theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : M
           heta
       have he : Ext K ρ π st stE ρE ΔE πA := (heA.trans heS).trans heE
       have hclS := (hcl.scrutType m p ty stA).run hclA hscr
-      have hclE := ((hcl.etaInPlace m σ d ps stS hclS.2).run hclS.1.2.2.2 heta).1.2.2.2
+      have hclE := ((hcl.etaInPlace m σ d ps stS (hclS.1.2.2.2.absContent hσS) hclS.2).run hclS.1.2.2.2 heta).1.2.2.2
       have hK' : Kept st stE := (hKA.trans hKS).trans hKE
       have hagree : ∀ σ', (Term.matchInd p ty arms).anyAtom (· == .abs σ') = true → AgreeA K ΔE ρ ρE σ' :=
         fun σ' hσ' => by obtain ⟨a', d'⟩ := he.agree σ' (hab σ' hσ'); exact ⟨a'.symm, d'.symm⟩
@@ -589,7 +590,7 @@ theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : M
       have hclS := (hcl.scrutType m p ty stA).run hclA hscr
       have harmC := indArm_clean (fun σ hσ => Nat.lt_of_lt_of_le (habA σ hσ) hclS.1.2.1) hrM
       have hRC : ∀ c (A : MState), stS.absTy.size ≤ A.absTy.size → CleanIn A (indRefine m d ps σ c) :=
-        indRefine_clean hcl hclS.2
+        indRefine_clean hcl hclS.2 (hclS.1.2.2.2.absContent hσS)
       have hbase := worldBase_of_reach hcl hRC harmC (hkc.mono (heA.trans heS).abs) hclS.1.2.2.2 hreach
       have hclB := WorldsReach.clean hcl hRC harmC (hkc.mono (heA.trans heS).abs) hclS.1.2.2.2 hreach
       have hclW : StClean stW := ((hRC cT stB hclB.2.1).run hclB.2.2.2 href).1.2.2.2
@@ -757,7 +758,7 @@ theorem tStepMatchInd_proofRead (hInv : TailMatchIndInv) (hJI : JoinContInv) (hP
           heta
       have he : Ext K ρ π st stE ρE ΔE πA := (heA.trans heS).trans heE
       have hclS := (hcl.scrutType m p ty stA).run hclA hscr
-      have hclE := ((hcl.etaInPlace m σ d ps stS hclS.2).run hclS.1.2.2.2 heta).1.2.2.2
+      have hclE := ((hcl.etaInPlace m σ d ps stS (hclS.1.2.2.2.absContent hσS) hclS.2).run hclS.1.2.2.2 heta).1.2.2.2
       have hK' : Kept st stE := (hKA.trans hKS).trans hKE
       have hagree : ∀ σ', (Term.matchInd p ty arms).anyAtom (· == .abs σ') = true → AgreeA K ΔE ρ ρE σ' :=
         fun σ' hσ' => by obtain ⟨a', d'⟩ := he.agree σ' (hab σ' hσ'); exact ⟨a'.symm, d'.symm⟩
@@ -784,7 +785,7 @@ theorem tStepMatchInd_proofRead (hInv : TailMatchIndInv) (hJI : JoinContInv) (hP
       have hclS := (hcl.scrutType m p ty stA).run hclA hscr
       have harmC := indArm_clean (fun σ hσ => Nat.lt_of_lt_of_le (habA σ hσ) hclS.1.2.1) hrM
       have hRC : ∀ c (A : MState), stS.absTy.size ≤ A.absTy.size → CleanIn A (indRefine m d ps σ c) :=
-        indRefine_clean hcl hclS.2
+        indRefine_clean hcl hclS.2 (hclS.1.2.2.2.absContent hσS)
       have hbase := worldBase_of_reach hcl hRC harmC (hkc.mono (heA.trans heS).abs) hclS.1.2.2.2 hreach
       have hclB := WorldsReach.clean hcl hRC harmC (hkc.mono (heA.trans heS).abs) hclS.1.2.2.2 hreach
       have hclW : StClean stW := ((hRC cT stB hclB.2.1).run hclB.2.2.2 href).1.2.2.2

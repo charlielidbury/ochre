@@ -337,3 +337,101 @@ def stN : MState := { env := #[{ binds := #[bindOf "x" .tNat .zero] }] }
   (fails (outSt (Ochr.generalizeNeutral 1000 (.var 0) (.sealed (.succ .zero))) stN 100000)).isEmpty
 
 end Ochr.Meaning.Steps.CleanAtk.MC2
+
+open Ochr.Test in
+#guard_msgs (drop warning) in
+ochr MC2Doors {
+  def Pick (n : Nat) (x : &Nat) (y : &Nat) : &Nat := match n { Z => x, S _ => y }
+  def H (n : Nat) (e : Eq(Nat, n, 0)) : Nat := 0
+  inductive DP (n : Nat) := MkDP(z : Nat)
+  inductive Box (n : Nat) := MkBox(c : Nat)
+  inductive W := MkW(n : Nat, b : Box(n))
+  def E (n : Nat) (b : Nat) : Unit := (let a = 0; let q = Pick(n, &a, &b); ())
+}
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC2Atk
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails tyC valC)
+open Ochr.Meaning.Steps.CleanAtk.MC1 (recordedF bindOf byD156 errOf exitOf)
+open Ochr.Meaning.Steps.TabInvAtk (recorded block)
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
+
+/-! ## mc2, task 3 (docs/31 D334): the fields not attacked before, each at a clean state chosen to break it
+
+The door state again (`MC2Doors`, the call's exit: `a`, variable 0, and `b`, variable 1, hold fills over the dead
+`loan_2`, the borrow `borrow_2 …` in flight), with a function `H` whose second domain reads the first argument, two
+inductives with a parameter, and a dependent constructor `MkW(n : Nat, b : Box(n))`. -/
+
+def st2 : MState := exitOf MC2Doors
+def fillA : Value := st2.env.back!.binds.back!.val
+/-- The value in flight at the call's exit, with its type. -/
+def flight : Value × Option Value := (((recordedF MC2Doors).find? fun (ex, fl, st) =>
+  ex && (fl.any fun (v, _) => v matches .borrow 2 _) && !liveLoan st.env 2).get!.2.1).get!
+def dOf (n : String) : IndDecl := (st2.inds.find? (·.name == n)).get!
+/-- A run that succeeds ends clean and its result meets `R`. -/
+def okC {α : Type} [Inhabited α] (f : M α) (st : MState) (R : α → MState → Bool := fun _ _ => true) : Bool :=
+  !isOk f st 100000 || ((fails (outSt f st 100000)).isEmpty && R (outVal f st 100000) (outSt f st 100000))
+/-- … and it succeeds. -/
+def runsC {α : Type} [Inhabited α] (f : M α) (st : MState) (R : α → MState → Bool := fun _ _ => true) : Bool :=
+  isOk f st 100000 && okC f st R
+
+#guard (fails st2).isEmpty && fillA.hasLoan 2 && !liveLoan st2.env 2 && flight.1 matches .borrow 2 _
+
+/-! **`refine` and `etaInPlace`: FALSE as stated** (any `σ`): at the clean `st2` (two typed unknowns), `σ1000` is recorded
+in `refs` (and `etaRefs`), which ask `σ` below the counter. RESTATED: `σ < A.absTy.size` (callers refine the
+scrutinee's unknown, a place's content in a clean state: `StClean.absContent`). Control: `σ0` refined to `0`, clean. -/
+#guard isOk (Ochr.refine 1000 1000 .tNat) st2 100000 && (fails (outSt (Ochr.refine 1000 1000 .tNat) st2 100000)) == ["refs"]
+#guard isOk (Ochr.etaInPlace 1000 1000 (dOf "DP") [.zero]) st2 100000 &&
+  (fails (outSt (Ochr.etaInPlace 1000 1000 (dOf "DP") [.zero]) st2 100000)) == ["refs", "etaRefs"]
+#guard runsC (Ochr.refine 1000 0 .zero) st2
+
+/-! **`scrutType`**: at a dependent field whose earlier field holds the fill, the place's type reads it erased: REJECTED
+by D156; at every place of every clean recorded state (sweep below) the parameters are clean types. -/
+def wVal : Value := .ind "W" 0 ⟨"MkW"⟩ [] [fillA, .ind "Box" 0 ⟨"MkBox"⟩ [.zero] [.zero]]
+def stW : MState := { st2 with env := st2.env.push { binds := #[bindOf "w" (.tInd "W" []) wVal] } }
+#guard (fails stW).isEmpty && byD156 (Ochr.scrutType 1000 (.field ⟨"W", 0, 1, "b"⟩ (.var 0)) "Box") stW
+
+/-! **`ctorRefinement`**: at a parameter and at a dependent constructor (fresh unknowns typed from the earlier ones): a
+clean type, not a borrow type, the state clean (the counter aligned). STANDING. -/
+#guard runsC (Ochr.ctorRefinement 1000 (dOf "DP") [.zero] 0) st2 fun r s => tyC s.absTy.size r && !r.isRefV
+#guard runsC (Ochr.ctorRefinement 1000 (dOf "W") [] 0) st2 fun r s => tyC s.absTy.size r && !r.isRefV
+
+/-! **`argHint`**: `H`'s second domain `Eq(Nat, n, 0)` with `n` bound to the fill (a clean argument VALUE): REJECTED by
+D156 (the domain reads `n` erased); before D156 it returned the type holding the dead hole. At `0`: a clean type. -/
+#guard byD156 (Ochr.argHint 1000 (.gfn "H") none #[fillA]) st2
+#guard runsC (Ochr.argHint 1000 (.gfn "H") none #[.zero]) st2 fun r s => r.all (tyC s.absTy.size)
+
+/-! **`dropValue`** (after D329's third clause): the borrow in flight dropped: [End] puts its content into the fills'
+holes (inside sealed programs, not at a sensitive position): clean. STANDING. -/
+#guard runsC (Ochr.dropValue 1000 flight.1 flight.2) st2
+
+/-! **`checkTail`, `bodyReturns`, `exitWorld`, `joinCont`**: the fill read at the tail; returned with `a` lent; a world
+left after a fresh unknown and a refinement (the counter aligned, the records restored); a join's continuation built and
+run. STANDING. -/
+#guard runsC (Ochr.checkTail 1000 (.place (.var 0)) (fun _ _ => pure ())) st2
+#guard runsC (Ochr.bodyReturns 1000 "t" fillA .tNat [.var 0] "lw") st2
+def stA : MState := outSt (do let σ ← Ochr.freshAbsR 1000 .tNat; Ochr.refine 1000 σ .zero) st2 100000
+#guard (fails stA).isEmpty && stA.refs.length == st2.refs.length + 1 &&
+  runsC (Ochr.exitWorld ⟨st2⟩) stA fun _ s => s.absTy.size == stA.absTy.size && s.refs == st2.refs
+#guard runsC (do let kc ← Ochr.joinCont 1000 (.matchNat (.var 0) .zero .zero) (fun _ _ => pure ()); kc .zero .tNat) st2
+
+/-! **The sweep**: at every clean recorded state of `MC2Doors`, `Drops`, `StaticEnds`, `HoleSites` (5,369 states), at
+every place `x_i`, `*x_i`, `x_i.0` of the top frame: `accessPath`, `accessNeutralHead`, `natScrutinee`, `scrutType`
+(parameters clean types), `abstractMatchCheck`; and at the state: `dropTopBind`, `popTemp` (a clean value), `getFlags`,
+`setFlags`, `trace`, `pushTemp` and `wholeReturned` of each binding's value. Every successful run ends clean (68,311
+successful runs of the four place functions, measured when written). STANDING. -/
+def places (st : MState) : List Place :=
+  (List.range (st.env.back!.binds.size)).flatMap fun i => [Place.var i, .deref (.var i), .proj 0 (.var i)]
+def sweepSt (st : MState) : Bool := (places st).all (fun p =>
+  okC (Ochr.accessPath 1000 p) st && okC (Ochr.accessNeutralHead 1000 p) st && okC (Ochr.natScrutinee 1000 p) st &&
+  okC (Ochr.scrutType 1000 p "") st (fun r s => r.2.all (tyC s.absTy.size)) &&
+  okC (Ochr.abstractMatchCheck p "DP") st) &&
+  okC (Ochr.dropTopBind 1000) st && okC Ochr.popTemp st (fun v s => valC s.absTy.size v) &&
+  okC Ochr.getFlags st && okC (Ochr.setFlags (true, true)) st && okC (Ochr.trace fun _ => "x") st &&
+  (st.env.back!.binds.toList.all fun b => okC (Ochr.pushTemp b.val none "t") st && okC (Ochr.wholeReturned b.val) st)
+def cleanSts (sts : List MState) : List MState := sts.filter fun st => (fails st).isEmpty && st.env.size > 0
+#guard (cleanSts ((recordedF MC2Doors).map (·.2.2))).all sweepSt
+#guard ["Drops", "StaticEnds", "HoleSites"].all fun n => (cleanSts (recorded (block n))).all sweepSt
+
+end Ochr.Meaning.Steps.CleanAtk.MC2Atk
