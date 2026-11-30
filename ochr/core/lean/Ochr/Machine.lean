@@ -2517,13 +2517,15 @@ termination_by structural fuel
 evaluated on a private copy of Ω, argument evaluation included, and the copy is
 discarded. Every value of a proposition is `⋆` (C7) and only such terms evaluate to
 `⋆`, so this is decided on the value, in both modes. -/
-def eval (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none) : M (Value × Option Value) := do
+def eval (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none)
+    (given : Option Value := none) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   -- the editor: an error here is reported at `t`, and hovering `t` shows its value
-  located t (noteValue t (evalAt fuel' typed t hint)) (flight := some) (ownTyping := some typed)
+  located t (noteValue t (evalAt fuel' typed t hint given)) (flight := some) (ownTyping := some typed)
 termination_by structural fuel
 
-def evalAt (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none) : M (Value × Option Value) := do
+def evalAt (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none)
+    (given : Option Value := none) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let before := (← get).env
   -- the erasure pre-pass: decided before the term runs, from declared types (a call's
@@ -2561,10 +2563,10 @@ def evalAt (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none) 
   let erasedHere := pre matches some (true, _)
   let r ← onFail (if erasedHere then do
         -- the classification flags the term set are its own, not the copy's
-        let (r, fl) ← inStatement (do let r ← evalCore fuel' typed t hint; pure (r, ← getFlags))
+        let (r, fl) ← inStatement (do let r ← evalCore fuel' typed t hint given; pure (r, ← getFlags))
         setFlags fl
         pure r
-      else evalCore fuel' typed t hint)
+      else evalCore fuel' typed t hint given)
     (modify fun s => { s with typing := typing0, wantHere := wantHere0 })
   modify fun s => { s with typing := typing0, wantHere := wantHere0 }
   -- D28 (v1.5): whether this term is erased is decided syntactically and by declared
@@ -2630,8 +2632,14 @@ def jMotiveAt (fuel : Nat) (A P : Term) (av : Value) : M Value := do
 termination_by structural fuel
 
 /-- `hint`: the type the context requires of `t`, used only to infer the parameters of a
-constructor application that its fields do not determine (v2.0, D46). -/
-def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none) : M (Value × Option Value) := do
+constructor application that its fields do not determine (v2.0, D46). `given` (D157, typed runs
+only): the type `t` is checked against where every run knows `t` by it: an annotation's term, the
+end of a body (`checkTailAt`) and a constant's body have it from the context (the annotation, the
+goal), a rewrite's term the rewritten goal; a `let`'s and a `;`'s tail and the operand of `clone`,
+`peek`, `inplace` have their own term's, an arm of a match on a proof the match's. Only a match on
+a proof reads it, and the positional projection that is one. -/
+def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none)
+    (given : Option Value := none) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   tick
   -- static ends: this term's tail position, read before any nested `eval` sets it again
@@ -2647,7 +2655,9 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
   if let some (p, k) := t.placeOperand? then
     if let some st ← projIn fuel' p then
       let (q, n, h, p') ← projStep fuel' st
-      return ← evalMatchInd fuel' typed q n [(h, k p')] (tail := tail)
+      -- D157: a match on a proof is checked against the type the operand is given
+      let E ← if typed && (← byTypeMatch n [(h, k p')]) then pure given else pure none
+      return ← evalMatchInd fuel' typed q n [(h, k p')] E (tail := tail)
   match t with
   | .place p =>
     let T ← if typed then some <$> placeType fuel' p else if want then placeType? fuel' p else pure none
@@ -2737,8 +2747,9 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     if du' == du then modify fun s => { s with tailDecl := myD }
     demand want
     modify fun s => { s with tailNext := tail }     -- static ends: the body is the let's tail
-    -- D89: the tail's hint; D124: only in tail position, where the typed check hands it the goal
-    let (r, R) ← eval fuel' typed w (if typed || !tail then none else hint)
+    -- D89: the tail's hint; D124: only in tail position, where the typed check hands it the goal.
+    -- D157: in a typed run the tail is checked against what the `let` is
+    let (r, R) ← eval fuel' typed w (if typed || !tail then none else hint) (if typed then given else none)
     let fl ← getFlags     -- the body's erasure flags (dropping may normalise)
     pushTemp r R "letIn"
     dropTopBind fuel'
@@ -2751,10 +2762,16 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     modify fun s => { s with tailDecl := myD }     -- the tail's reading is this sequence's
     demand want
     modify fun s => { s with tailNext := tail }     -- static ends: the tail is the sequence's
-    eval fuel' typed w (if typed || !tail then none else hint)     -- D124: as a `let`'s tail
+    -- D124, D157: as a `let`'s tail
+    eval fuel' typed w (if typed || !tail then none else hint) (if typed then given else none)
   -- D124: an untyped match hands its arms the hint only in tail position, as the typed check does
   | .matchNat p z s => evalMatch fuel' typed p z s (if typed || !tail then none else hint) (tail := tail)
-  | .matchInd p ty arms => evalMatchInd fuel' typed p ty arms (if typed || !tail then none else hint) (tail := tail)
+  | .matchInd p ty arms =>
+    -- D157: a typed match on a proof is checked against its given type (a match on data, as before:
+    -- only an annotation gives it one, `.ascribe`)
+    let E ← if typed then (do if ← byTypeMatch ty arms then pure given else pure none)
+      else pure (if tail then hint else none)
+    evalMatchInd fuel' typed p ty arms E (tail := tail)
   | .tind n as => evalTInd fuel' typed n as
   | .ctor ty c h ps as => evalCtor fuel' typed ty c h ps as hint
   | .const n =>
@@ -2963,7 +2980,9 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let some G := hint
       | err "rewrite: the goal is not known here (use it in tail position, as a call's argument, or under an annotation `let x : T = …`)"
     let G' ← rewriteGoal fuel' (t matches .prim "rewriteR" _) h G
-    let (_, Tu) ← eval fuel' true u (some G')
+    -- D157: the rewritten term is checked against the rewritten goal (an untyped run does not run
+    -- it: the rewrite's type is its hint)
+    let (_, Tu) ← eval fuel' true u (some G') (some G')
     expectTy fuel' "the rewritten term" Tu G'
     pure (.proof, some G)
   | .prim "split" [_, u] =>
@@ -2998,14 +3017,15 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     -- K2: cloning a view at runtime copies it
     if let some v ← content? p then unsizedCheck p v "cloned"
     demand want
-    withCopying (withErased (eval fuel' typed u hint))
+    withCopying (withErased (eval fuel' typed u hint given))     -- D157: `given` as the hint
   | .prim "peek" [u] => do
     unless u matches .place _ do err s!"[D122] peek takes a place: peek({u.pp []})"
-    demand want; withCopying (withErased (eval fuel' typed u hint))
+    demand want
+    withCopying (withErased (eval fuel' typed u hint given))
   | .prim "inplace" [t] =>
     if t matches .place _ then modify fun s => { s with inPlace := true }
     demand want
-    let r ← eval fuel' typed t hint
+    let r ← eval fuel' typed t hint given
     modify fun s => { s with inPlace := false }
     pure r
   | .prim n _ => err s!"unknown primitive {n}"
@@ -3024,7 +3044,9 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let (v, T) ← match u with
       | .matchNat p z s => evalMatch fuel' true p z s (some A')
       | .matchInd p ty arms => evalMatchInd fuel' true p ty arms (some A')
-      | _ => eval fuel' true u (some A')      -- the annotation is a hint for a constructor's parameters
+      -- the annotation is a hint for a constructor's parameters; D157: and the type the term is
+      -- checked against (a match on a proof in a `let`'s tail is given it)
+      | _ => eval fuel' true u (some A') (some A')
     let fl ← getFlags
     expectTy fuel' "the ascribed term" T A'
     setFlags fl
@@ -3976,11 +3998,12 @@ termination_by structural fuel
 /-- D45 (v2.0): a match on a proof (the arms' constructors are those of a Prop inductive),
 or with no arms, is by the scrutinee's *type*: its content (`⋆`, or an abstract value) is
 never inspected, so the decision is the same on every path. No constructors: no arms, any
-result type (the annotation's), erased and unreachable (its value is `⋆`). One: its arm,
-the fields being places holding `⋆`. Several: each arm is checked and each must be a proof,
-so the match is a proof, `⋆` (it cannot pick an arm). Subsingleton elimination: unless
-the type has no constructors or one whose fields are all propositions, every arm must be
-a proof (the declared reading of "its result is a proposition", D42). -/
+result type (the annotation's), erased and unreachable (its value is `⋆`). Subsingleton
+elimination: unless the type has no constructors or one whose fields are all propositions,
+every arm must be a proof (the declared reading of "its result is a proposition", D42), and
+the match is a proof, `⋆` (it cannot pick an arm), erased: D157, its type is the one it is
+given (`expected`), each arm checked against it, one constructor as several. A subsingleton's
+match runs its one arm, the fields being places holding `⋆`, and has the arm's type. -/
 def evalMatchByType (fuel : Nat) (typed : Bool) (p : Place) (ty : String) (arms : List (Hint × Term))
     (expected : Option Value) (tail : Bool := false) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
@@ -4020,15 +4043,43 @@ def evalMatchByType (fuel : Nat) (typed : Bool) (p : Place) (ty : String) (arms 
     setFlags (true, true)
     return (.proof, none)
   let carms ← ctorArms d p arms     -- D146
+  if needProof then
+    -- D157: checked against its GIVEN type, as a match with no arms is: the annotation, the goal in
+    -- tail position (`checkTailAt`), or what the match's context is given (`given`). Its type is
+    -- not inferred from its arms: an arm's type may name the fresh unknown it binds for a data field
+    -- of the proof (`WZ(n, e) => e`), which the match's type cannot name (an existential's witness
+    -- escaping its elimination), and an untyped run, which does not run the match, could not repeat
+    -- the inference: it would bind the proof with no type (D82)
+    let some E := expected
+      | err "annotate a match on a proof outside tail position (let x : T = match p {…})"
+    -- each arm, for one constructor as for several: checked against `E` (an arm stands where the
+    -- match stands, so a match in it is given `E` too), and a proof
+    let armAt (c : Nat) (a0 : Term) : M Unit := do
+      let a ← bindDataFields fuel' p d ps c a0
+      let (_, T) ← eval fuel' true a none (some E)
+      if !(← getFlags).2 then subErr
+      let some T := T | err "internal: untyped arm"
+      unless ← conv fuel' T E do err s!"an arm of the annotated match has type {T}, but the annotation is {E}"
+    if let [(_, a)] := carms then
+      demand (← wanted)
+      -- static ends: its one arm is in tail position where the match is
+      modify fun s => { s with tailNext := tail }
+      armAt 0 a
+    else
+      let w ← enterWorld
+      for ((_, a), c) in carms.zipIdx do
+        inWorld w (armAt c a)
+    setFlags (true, true)
+    return (.proof, some E)
+  -- a subsingleton: large elimination is allowed, and its one arm is run
   if let [(_, a)] := carms then
     let a ← if typed then bindDataFields fuel' p d ps 0 a else pure a
     demand (← wanted)
     -- static ends: its one arm is in tail position where the match is (`checkTail` checks it so)
     modify fun s => { s with tailNext := tail }
-    -- D124: in tail position the untyped run hands the arm the hint, as `checkTail` hands it the goal
-    let r ← eval fuel' typed a (if typed || !tail then none else expected)
-    if needProof && !(← getFlags).2 then subErr
-    return r
+    -- D124: in tail position the untyped run hands the arm the hint, as `checkTail` hands it the goal.
+    -- D157: the arm stands where the match stands: in a typed run it is given the match's type
+    return ← eval fuel' typed a (if typed || !tail then none else expected) (if typed then expected else none)
   if !typed then
     -- not reached by checked programs (a subsingleton has at most one constructor): an
     -- erased match is ⋆, otherwise no arm can be chosen and the match is stuck
@@ -4037,30 +4088,7 @@ def evalMatchByType (fuel : Nat) (typed : Bool) (p : Place) (ty : String) (arms 
       pure (← getFlags).2
     if pf then setFlags (true, true); return (.proof, none)
     stuckNow
-  let w ← enterWorld
-  let mut tys := #[]
-  let mut allProof := true
-  for ((_, a0), c) in carms.zipIdx do
-    let (T, pf) ← inWorld w do
-      let a ← bindDataFields fuel' p d ps c a0
-      let (_, T) ← eval fuel' true a
-      let pf := (← getFlags).2
-      let some T := T | err "internal: untyped arm"
-      if let some E := expected then
-        unless ← conv fuel' T E do err s!"an arm of the annotated match has type {T}, but the annotation is {E}"
-      pure (T, pf)
-    allProof := allProof && pf
-    tys := tys.push T
-  let B ← match expected with
-    | some E => pure E
-    | none =>
-      let T0 := tys[0]!
-      for T in tys do
-        unless ← conv fuel' T T0 do err s!"the arms of a match on a proof have different types ({T0} and {T}); annotate it"
-      pure T0
-  if !allProof then subErr
-  setFlags (true, true)
-  pure (.proof, some B)
+  err s!"internal: a match on a proof of the subsingleton {d.name} with {carms.length} arms (a subsingleton has at most one constructor)"
 termination_by structural fuel
 
 /-- [Match] / [Split] on a declared inductive type. -/
@@ -5067,7 +5095,9 @@ def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Uni
       let (v, T) ← eval fuel' true t
       k v T.get!
   | _ =>
-    let (v, T) ← eval fuel' true t (← get).goal     -- the goal: a hint for a constructor's parameters
+    -- the goal: a hint for a constructor's parameters; D157: and the type the term is checked
+    -- against (a call's declared codomain, in a run)
+    let (v, T) ← eval fuel' true t (← get).goal (← get).goal
     match T with
     | some T => k v T
     | none => err "internal: untyped result in the checker"

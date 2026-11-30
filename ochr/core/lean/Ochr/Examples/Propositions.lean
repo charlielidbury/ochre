@@ -547,12 +547,21 @@ checker itself; every rejection's message is pinned. The routes:
   call returning a proposition (`MM4`).
 * **The other constructor's field**: by name (`OF1`), a one-arm nested match (`OF2`), positionally
   in the other arm (`OF4`, `OF5`), through an alias (`OF6`), through a closure's capture (`OF7`);
-  `OF3` reads `h.0` in its own arm (the arms' types then differ).
+  `OF3` reads `h.0` in its own arm (that arm's type, `⊤`, is not the match's, `False`).
 * **A dependent field after a write to the data field it mentions** (`BM1` to `BM5`; `RF3` reads
   `h.1` outside any match, at a fresh unknown for the data field).
 * **Two matches assumed equal**: sequential matches (`EQ1`, `SQ`), nested matches on two proofs
   of one proposition (`EQ2`) or on an alias (`EQ3`).
-* **An arm's refinement kept by the next arm** (`FL1` to `FL3`). -/
+* **An arm's refinement kept by the next arm** (`FL1` to `FL3`).
+
+D157: a match on a proof of a non-subsingleton is checked against a type it is given (an annotation,
+the goal in tail position, or its context's), never one inferred from its arms. So `Q`, the escaping
+witness (the match's type `Eq(Nat, σ, 0)` naming the arm's fresh unknown for `n`), is rejected where it
+is written, and the rows whose match was out of tail position with no type (`LE3` to `LE7`, `RF3`,
+`EQ1`, `SQ`) carry the annotation their author would write, so that each is still rejected for its
+own reason. `RF3` and `EQ1` claim a type for the witness (`Eq(Nat, 1, 0)`, `Eq(Nat, 0, 0)`), and the
+witness, an unknown, is neither: the two matches of `EQ1` can no longer even be stated with their
+witnesses, which no annotation can name. -/
 
 #guard_msgs (drop warning) in
 ochr ProofMatchAttacks {
@@ -567,14 +576,16 @@ ochr ProofMatchAttacks {
   def SortOf (s : Nat) : Type₁ := match s { Z => Prop, S(k) => Type, }
   def IsZero (n : Nat) : Nat := match n { Z => Z, S(k) => S(Z), }
   def Set1 (x : &Nat) : Unit := *x := S(Z)
-  def Q (h : ExZ) : Nat := (let q = match h { WZ(n, e) => e, }; Z)
+  -- D157: the escaping witness (`e : Eq(Nat, σ, 0)`, `σ` the arm's fresh unknown for `n`, as the match's
+  -- type), rejected where it is written: a match on a proof outside tail position needs its type given
+  reject def Q (h : ExZ) : Nat := (let q = match h { WZ(n, e) => e, }; Z)
   reject def LE1 : False := (let f = (λ(h : Or2(True, True)) : Nat => match h { inl(p) => Z, inr(q) => S(Z), }); let a : Eq(Nat, f(inl(refl)), Z) = refl; let b : Eq(Nat, f(inr(refl)), S(Z)) = refl; let c : Eq(Nat, f(inl(refl)), f(inr(refl))) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
   reject def LE2 : False := (let f = (λ(h : Or2(True, True)) : (Π(x : Nat). Nat) => match h { inl(p) => (λ(x : Nat) : Nat => Z), inr(q) => (λ(x : Nat) : Nat => S(Z)), }); let gl = f(inl(refl)); let gr = f(inr(refl)); let a : Eq(Nat, gl(Z), Z) = refl; let b : Eq(Nat, gr(Z), S(Z)) = refl; let c : Eq(Nat, gl(Z), gr(Z)) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
-  reject def LE3 : False := (let f = (λ(h : Or2(True, True)) : Nat => (let n = match h { inl(p) => Z, inr(q) => S(Z), }; n)); let a : Eq(Nat, f(inl(refl)), Z) = refl; let b : Eq(Nat, f(inr(refl)), S(Z)) = refl; let c : Eq(Nat, f(inl(refl)), f(inr(refl))) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
-  reject def LE4 : False := (let f = (λ(h : Or2(True, True)) (k : Nat) : Nat => (let r = match k { Z => match h { inl(p) => Z, inr(q) => S(Z), }, S(j) => Z, }; r)); let a : Eq(Nat, f(inl(refl), Z), Z) = refl; let b : Eq(Nat, f(inr(refl), Z), S(Z)) = refl; let c : Eq(Nat, f(inl(refl), Z), f(inr(refl), Z)) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
-  reject def LE5 : False := (let f = (λ(h : Or2(True, True)) : Nat => K1(match h { inl(p) => Z, inr(q) => S(Z), })); let a : Eq(Nat, f(inl(refl)), Z) = refl; let b : Eq(Nat, f(inr(refl)), S(Z)) = refl; let c : Eq(Nat, f(inl(refl)), f(inr(refl))) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
-  reject def LE6 : False := (let a : Eq(Nat, (let w : Or2(True, True) = inr(refl); match w { inl(p) => Z, inr(q) => S(Z), }), S(Z)) = refl; let c : Eq(Nat, (let w : Or2(True, True) = inl(refl); match w { inl(p) => Z, inr(q) => S(Z), }), (let w : Or2(True, True) = inr(refl); match w { inl(p) => Z, inr(q) => S(Z), })) = refl; let b : Eq(Nat, (let w : Or2(True, True) = inl(refl); match w { inl(p) => Z, inr(q) => S(Z), }), Z) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(b), trans(c, a)); match d {})
-  reject def LE7 : False := (let t : Id(Nat, (let w : Or2(True, True) = inl(refl); match w { inl(p) => Z, inr(q) => S(Z), }), Z) = refl; let u : Id(Nat, (let w : Or2(True, True) = inl(refl); match w { inl(p) => Z, inr(q) => S(Z), }), (let w : Or2(True, True) = inr(refl); match w { inl(p) => Z, inr(q) => S(Z), })) = refl; refl)
+  reject def LE3 : False := (let f = (λ(h : Or2(True, True)) : Nat => (let n : Nat = match h { inl(p) => Z, inr(q) => S(Z), }; n)); let a : Eq(Nat, f(inl(refl)), Z) = refl; let b : Eq(Nat, f(inr(refl)), S(Z)) = refl; let c : Eq(Nat, f(inl(refl)), f(inr(refl))) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
+  reject def LE4 : False := (let f = (λ(h : Or2(True, True)) (k : Nat) : Nat => (let r = match k { Z => (match h { inl(p) => Z, inr(q) => S(Z), } : Nat), S(j) => Z, }; r)); let a : Eq(Nat, f(inl(refl), Z), Z) = refl; let b : Eq(Nat, f(inr(refl), Z), S(Z)) = refl; let c : Eq(Nat, f(inl(refl), Z), f(inr(refl), Z)) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
+  reject def LE5 : False := (let f = (λ(h : Or2(True, True)) : Nat => K1((match h { inl(p) => Z, inr(q) => S(Z), } : Nat))); let a : Eq(Nat, f(inl(refl)), Z) = refl; let b : Eq(Nat, f(inr(refl)), S(Z)) = refl; let c : Eq(Nat, f(inl(refl)), f(inr(refl))) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(a), trans(c, b)); match d {})
+  reject def LE6 : False := (let a : Eq(Nat, (let w : Or2(True, True) = inr(refl); (match w { inl(p) => Z, inr(q) => S(Z), } : Nat)), S(Z)) = refl; let c : Eq(Nat, (let w : Or2(True, True) = inl(refl); (match w { inl(p) => Z, inr(q) => S(Z), } : Nat)), (let w : Or2(True, True) = inr(refl); (match w { inl(p) => Z, inr(q) => S(Z), } : Nat))) = refl; let b : Eq(Nat, (let w : Or2(True, True) = inl(refl); (match w { inl(p) => Z, inr(q) => S(Z), } : Nat)), Z) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(b), trans(c, a)); match d {})
+  reject def LE7 : False := (let t : Id(Nat, (let w : Or2(True, True) = inl(refl); (match w { inl(p) => Z, inr(q) => S(Z), } : Nat)), Z) = refl; let u : Id(Nat, (let w : Or2(True, True) = inl(refl); (match w { inl(p) => Z, inr(q) => S(Z), } : Nat)), (let w : Or2(True, True) = inr(refl); (match w { inl(p) => Z, inr(q) => S(Z), } : Nat))) = refl; refl)
   reject def LE8 : False := (let f = (λ(h : Or2(True, True)) : Prop => match h { inl(p) => True, inr(q) => False, }); let t : f(inl(refl)) = refl; let e : Eq(Prop, f(inl(refl)), f(inr(refl))) = refl; J(Prop, f(inl(refl)), f(inr(refl)), λ(X : Prop) : Prop => X, e, t))
   reject def LE9 : False := (let f = (λ(A : Type) (a : A) (b : A) (h : Or2(True, True)) : A => match h { inl(p) => a, inr(q) => b, }); let x : Eq(Nat, f(Nat, Z, S(Z), inl(refl)), Z) = refl; let y : Eq(Nat, f(Nat, Z, S(Z), inr(refl)), S(Z)) = refl; let c : Eq(Nat, f(Nat, Z, S(Z), inl(refl)), f(Nat, Z, S(Z), inr(refl))) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(x), trans(c, y)); match d {})
   reject def LE10 : False := (let f = (λ(s : Nat) (A : SortOf(s)) (a : A) (b : A) (h : Or2(True, True)) : A => match h { inl(p) => a, inr(q) => b, }); let x : Eq(Nat, f(S(Z), Nat, Z, S(Z), inl(refl)), Z) = refl; let y : Eq(Nat, f(S(Z), Nat, Z, S(Z), inr(refl)), S(Z)) = refl; let c : Eq(Nat, f(S(Z), Nat, Z, S(Z), inl(refl)), f(S(Z), Nat, Z, S(Z), inr(refl))) = refl; let d : Eq(Nat, Z, S(Z)) = trans(symm(x), trans(c, y)); match d {})
@@ -595,11 +606,11 @@ ochr ProofMatchAttacks {
   reject def BM3 : False := (let h : ExZ = WZ(Z, refl); match h { WZ(n, e) => (Set1(&n); match h { WZ(n2, e2) => match e2 {}, }), })
   reject def BM4 : False := (let h : ExZ = WZ(Z, refl); match h { WZ(n, e) => (n := S(Z); let k = h.1; match k {}), })
   reject def BM5 : False := (let h : ExZ = WZ(Z, refl); match h { WZ(n, e) => (n := S(Z); let k : Eq(Nat, h.0, Z) = e; match k {}), })
-  reject def RF3 : False := (let h : ExZ = WZ(Z, refl); let k = h.1; match k {})
-  reject def EQ1 : False := (let h : ExZ = WZ(Z, refl); let q = match h { WZ(n, e) => e, }; let r = match h { WZ(m, f) => f, }; let z = trans(symm(q), r); refl)
+  reject def RF3 : False := (let h : ExZ = WZ(Z, refl); let k : Eq(Nat, S(Z), Z) = h.1; match k {})
+  reject def EQ1 : False := (let h : ExZ = WZ(Z, refl); let q : Eq(Nat, Z, Z) = match h { WZ(n, e) => e, }; let r : Eq(Nat, Z, Z) = match h { WZ(m, f) => f, }; let z = trans(symm(q), r); refl)
   reject def EQ2 : False := (let h1 : Any = MkAny(Z); let h2 : Any = MkAny(S(Z)); match h1 { MkAny(a) => match h2 { MkAny(b) => (let q : Eq(Nat, a, b) = refl; refl), }, })
   reject def EQ3 : False := (let h1 : Any = MkAny(Z); let h2 = h1; match h1 { MkAny(a) => match h2 { MkAny(b) => (let q : Eq(Nat, a, b) = refl; refl), }, })
-  reject def SQ : False := (let h : ExZ = WZ(Z, refl); let a = match h { WZ(n, e) => (n := S(Z); refl), }; match h { WZ(m, e) => (let q : Eq(Nat, m, S(Z)) = refl; let z : Eq(Nat, S(Z), Z) = trans(symm(q), e); match z {}), })
+  reject def SQ : False := (let h : ExZ = WZ(Z, refl); let a : True = match h { WZ(n, e) => (n := S(Z); refl), }; match h { WZ(m, e) => (let q : Eq(Nat, m, S(Z)) = refl; let z : Eq(Nat, S(Z), Z) = trans(symm(q), e); match z {}), })
   reject def FL1 : False := (let f = (λ(n : Nat) (h : Or2(False, True)) : Eq(Nat, IsZero(n), S(Z)) => match h { inl(p) => match n { Z => match p {}, S(k) => refl, }, inr(q) => refl, }); f(Z, inr(refl)))
   reject def FL2 : False := (let f = (λ(n : Nat) (h : Or2(True, False)) : Eq(Nat, IsZero(n), S(Z)) => match h { inl(p) => refl, inr(q) => match n { Z => match q {}, S(k) => refl, }, }); f(Z, inl(refl)))
   reject def FL3 : False := (let f = (λ(n : Nat) (h : ExA) : Eq(Nat, IsZero(n), S(Z)) => match h { W(m) => match m { Z => refl, S(k) => refl, }, }); f(Z, W(Z)))
@@ -612,6 +623,7 @@ def pmaD45 (n : String) : String :=
 
 -- every rejection's reason, pinned
 #guard (run "ProofMatchAttacks" ProofMatchAttacks).rejectedWith [
+  ("Q", "annotate a match on a proof outside tail position (let x : T = match p {…})"),
   ("LE1", pmaD45 "Or2"), ("LE2", pmaD45 "Or2"), ("LE3", pmaD45 "Or2"), ("LE4", pmaD45 "Or2"), ("LE5", pmaD45 "Or2"),
   ("LE6", pmaD45 "Or2"), ("LE7", pmaD45 "Or2"), ("LE8", pmaD45 "Or2"), ("LE9", pmaD45 "Or2"),
   ("LE10", "[D55] A is written where a type is expected, but its declared type is not a sort (it is a type only by computation)"),
@@ -622,7 +634,7 @@ def pmaD45 (n : String) : String :=
   ("MM4", "[Match] on h, whose type ⌈PF(σ0)⌉ is not an inductive type"),
   ("OF1", "unknown constant h.q"),
   ("OF2", "(surface) match on Or2: no arm for inl"),
-  ("OF3", "the arms of a match on a proof have different types (⊤ and False); annotate it"),
+  ("OF3", "an arm of the annotated match has type ⊤, but the annotation is False"),
   ("OF4", "h.1: Or2 has 2 constructors, and `.1` names a field of a type with exactly one (use match)"),
   ("OF5", "h.0: Or2 has 2 constructors, and `.0` names a field of a type with exactly one (use match)"),
   ("OF6", "h2.0: Or2 has 2 constructors, and `.0` names a field of a type with exactly one (use match)"),
@@ -632,11 +644,88 @@ def pmaD45 (n : String) : String :=
   ("BM3", "[Match] on e, whose type Eq(Nat, σ0, 0) is not an inductive type"),
   ("BM4", "[Match] on k, whose type Eq(Nat, σ0, 0) is not an inductive type"),
   ("BM5", "the ascribed term has type Eq(Nat, σ0, 0), expected False"),
-  ("RF3", "[Match] on k, whose type Eq(Nat, σ0, 0) is not an inductive type"),
-  ("EQ1", "trans: Eq(Nat, 0, σ0) and Eq(Nat, σ1, 0) do not compose"),
+  ("RF3", "an arm of the annotated match has type Eq(Nat, σ0, 0), but the annotation is False"),
+  ("EQ1", "an arm of the annotated match has type Eq(Nat, σ0, 0), but the annotation is ⊤"),
   ("EQ2", "the ascribed term has type ⊤, expected Eq(Nat, σ0, σ1)"),
   ("EQ3", "the ascribed term has type ⊤, expected Eq(Nat, σ0, σ1)"),
   ("SQ", "the ascribed term has type ⊤, expected Eq(Nat, σ1, 1)"),
   ("FL1", "the body of _ has type ⊤, but the goal is Eq(Nat, ⌈IsZero(σ0)⌉, 1)"),
   ("FL2", "the body of _ has type ⊤, but the goal is Eq(Nat, ⌈IsZero(σ0)⌉, 1)"),
   ("FL3", "the body of _ has type ⊤, but the goal is Eq(Nat, ⌈IsZero(σ0)⌉, 1)")]
+
+
+/-! ## A match on a proof is given its type (D157)
+
+A match on a proof of a proposition that is not a subsingleton is erased: no run runs it, so a run
+has no type for it unless one is given, and a `let` binding it would hold a proof with no type
+(D82). Its type is therefore given, never inferred from its arms: by an annotation, by the goal in
+tail position, or by its context (a `let`'s or `;`'s tail, an arm of a match on a proof, `clone`,
+`peek`, `inplace`, stand where their term stands), and each arm is checked against it, for one
+constructor as for several. This is Lean's discipline for eliminating an existential: the type of
+the elimination is given, since only it, not the arm, cannot name the witness.
+* **The fault** (`E2`): accepted before at its definition, its type inferred from its arm, and
+  rejected at every call that runs its body in place ("q is not known to be of an inductive type":
+  the run bound `q` with no type). Now rejected where it is written.
+* **Annotated, accepted at the definition and at the call in place**, in the five shapes the fault
+  was found in: a data definition (`F3`), through a copy (`F4`), over a proposition with two
+  constructors (`F5`), the projection as a lemma's argument (`F6`), from a lemma's statement (`F7`).
+* **The positional projection on such a proof is that match** (D81): `p.1` unannotated is rejected
+  (`P1`, whose call in place failed as `E2`'s did), given its type accepted (`P2`, `P3`).
+* **The given type reaches a match that stands where the given one does**: in an arm, under the
+  arm's binding of its data field (`N1`, the projection's match on `p` whose arm is the match on
+  `p.k`; `N2`, a match written in an arm), and in a `let`'s tail (`N3`).
+* **Each arm is checked against it, inside the match** (`T1`, one constructor; `T2`, several), and
+  the escaping witness cannot be claimed (`T3`).
+* **`J`'s transported term is not given `P(a)`** (`J1`): a run of `J` has its term's own type, so a
+  `let` would bind the match's proof with none, and `J1`'s call in place failed as `E2`'s did;
+  annotated, accepted (`J2`).
+* **A subsingleton's match is unchanged** (`S1`): its one arm is run, its type is the arm's. -/
+
+#guard_msgs (drop warning) in
+ochr ProofMatchGiven {
+  inductive U1 : Prop := MkU1(t : True)
+  inductive ExA : Prop := W(n : Nat)
+  inductive ExZ : Prop := WZ(n : Nat, e : Eq(Nat, n, Z))
+  inductive Or2 (P : Prop) (Q : Prop) : Prop := inl(p : P) | inr(q : Q)
+  inductive WP : Prop := MkWP(n : Nat, k : U1)
+  inductive WQ : Prop := MkWQ(n : Nat, k : Or2(U1, U1))
+  def Lem (t : True) : Nat := Z
+  def PU (n : Nat) : Prop := U1
+  reject def E2 (h : ExA) : Nat := (let q = match h { W(n) => MkU1(refl), }; let k = q.0; Z)
+  def E3 (h : ExA) : Nat := (let q : U1 = match h { W(n) => MkU1(refl), }; let k = q.0; Z)
+  def F3 : Nat := E3(W(Z))
+  def E4 (h : ExA) : Nat := (let q : U1 = match h { W(n) => MkU1(refl), }; let r = q; let k = r.0; Z)
+  def F4 : Nat := E4(W(Z))
+  def E5 (h : Or2(U1, U1)) : Nat := (let q : U1 = match h { inl(a) => a, inr(b) => b, }; let k = q.0; Z)
+  def F5 : Nat := E5(inl(MkU1(refl)))
+  def E6 (h : ExA) : Nat := (let q : U1 = match h { W(n) => MkU1(refl), }; Lem(q.0))
+  def F6 : Nat := E6(W(Z))
+  def F7 : Eq(Nat, E3(W(Z)), Z) := refl
+  reject def P1 (p : WP) : Nat := (let k = p.1; let j = k.0; Z)
+  def P2 (p : WP) : Nat := (let k : U1 = p.1; let j = k.0; Z)
+  def P2c : Nat := P2(MkWP(Z, MkU1(refl)))
+  def P3 (p : WP) : U1 := p.1
+  def P3c : Nat := (let u = P3(MkWP(Z, MkU1(refl))); let k = u.0; Z)
+  def N1 (p : WQ) : Nat := (let r : True = match p.1 { inl(a) => a.0, inr(b) => b.0, }; Z)
+  def N1c : Nat := N1(MkWQ(Z, inl(MkU1(refl))))
+  def N2 (h : ExA) (g : Or2(True, True)) : Nat := (let r : True = match h { W(n) => match g { inl(a) => a, inr(b) => b, }, }; Z)
+  def N2c : Nat := N2(W(Z), inl(refl))
+  def N3 (h : ExA) : Nat := (let r : U1 = (let z = Z; match h { W(n) => MkU1(refl), }); let k = r.0; Z)
+  def N3c : Nat := N3(W(Z))
+  reject def T1 (h : ExA) : Nat := (let q : True = match h { W(n) => MkU1(refl), }; Z)
+  reject def T2 (h : Or2(U1, U1)) : Nat := (let q : U1 = match h { inl(a) => a, inr(b) => refl, }; Z)
+  reject def T3 (h : ExZ) : Nat := (let q : Eq(Nat, Z, Z) = match h { WZ(n, e) => e, }; Z)
+  reject def J1 (h : ExA) (e : Eq(Nat, Z, Z)) : Nat := (let x = J(Nat, Z, Z, λ(n : Nat) : Prop => PU(n), e, match h { W(n) => MkU1(refl), }); let k = x.0; Z)
+  def J2 (h : ExA) (e : Eq(Nat, Z, Z)) : Nat := (let x = J(Nat, Z, Z, λ(n : Nat) : Prop => PU(n), e, (match h { W(n) => MkU1(refl), } : U1)); let k = x.0; Z)
+  def J2c : Nat := J2(W(Z), refl)
+  def S1 (h : And(True, U1)) : Nat := (let a = match h { Intro(x, y) => y, }; let k = a.0; Z)
+  def S1c : Nat := S1(Intro(refl, MkU1(refl)))
+}
+
+#guard (run "ProofMatchGiven" ProofMatchGiven).rejectedWith [
+  ("E2", "annotate a match on a proof outside tail position (let x : T = match p {…})"),
+  ("P1", "annotate a match on a proof outside tail position (let x : T = match p {…})"),
+  ("T1", "an arm of the annotated match has type U1, but the annotation is ⊤"),
+  ("T2", "an arm of the annotated match has type ⊤, but the annotation is U1"),
+  ("T3", "an arm of the annotated match has type Eq(Nat, σ0, 0), but the annotation is ⊤"),
+  ("J1", "annotate a match on a proof outside tail position (let x : T = match p {…})")]
