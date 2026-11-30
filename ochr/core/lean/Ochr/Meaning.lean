@@ -343,6 +343,7 @@ import Ochr.Meaning.Steps.ProofMatchStep
 import Ochr.Meaning.Steps.RewriteAttack
 import Ochr.Meaning.Steps.RewriteRule
 import Ochr.Meaning.Steps.ProofMatchArm
+import Ochr.Meaning.Steps.ProofTypeless
 import Ochr.Meaning.Steps.EqPrimAttack
 import Ochr.Meaning.Steps.TabInvAttack
 import Ochr.Meaning.Steps.CleanAttack
