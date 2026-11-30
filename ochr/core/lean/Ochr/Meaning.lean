@@ -340,6 +340,8 @@ import Ochr.Meaning.Steps.ProofVarAttack
 import Ochr.Meaning.Steps.ErasedWrap
 import Ochr.Meaning.Steps.ProofMatchAttack
 import Ochr.Meaning.Steps.ProofMatchStep
+import Ochr.Meaning.Steps.RewriteAttack
+import Ochr.Meaning.Steps.RewriteRule
 import Ochr.Meaning.Steps.TabInvAttack
 import Ochr.Meaning.Steps.CleanAttack
 import Ochr.Meaning.Steps.LetPushAttack
