@@ -5,7 +5,7 @@
 // Standalone: compile with
 //   typst compile ochr/docs/18-principles.typ
 // Notation macros are copied from the top of 18-consistency-proof-plan.typ (which copies the paper's).
-// The passes that produced this document (seven authors, six referees, then an audit and a revision) are in git history.
+// The passes that produced this document (seven authors, six referees, then an audit and two revisions) are in git history.
 
 #set document(title: [Why the Ochr checker is correct])
 
@@ -84,7 +84,7 @@
 #align(center, text(size: 16pt, weight: "bold")[Why the Ochr checker is correct])
 #align(center, text(size: 11pt)[The current theory: where it stands, the decisions it waits on, its principles, its named theorems and their arguments, and the programs that test them])
 #v(0.3em)
-#align(center, text(size: 9pt, fill: muted-ink)[Consolidated by `theory8` on 28 November 2026 from the passes of seven authors (`theory1` to `theory7`) and six adversarial referees (`referee1` to `referee6`), and the lanes' measurements (`checker13`, `checker14`, `exists12`, `lead37`); audited by `referee7` and revised by `theory9` the same day, its account of the Lean brought to the proof line `spine` at 73f1a1075. Every program shown was run on the checker of `main` (217e22529, whose checker sources are those of b3f6a3854 and of today's `main`) unless its block says otherwise.])
+#align(center, text(size: 9pt, fill: muted-ink)[Consolidated by `theory8` on 28 November 2026 from the passes of seven authors (`theory1` to `theory7`) and six adversarial referees (`referee1` to `referee6`), and the lanes' measurements (`checker13`, `checker14`, `exists12`, `lead37`); audited by `referee7` and revised by `theory9` the same day, its account of the Lean brought to the proof line `spine` at 73f1a1075; brought to the proof line at fe992604 by `theory10` on 30 November (four principles found by the proof, three named theorems, where consistency's content sits, the decisions landed since 27 November, and the evidence of 28 to 30 November). Every program shown was run on the checker of `main` (217e22529, whose checker sources are those of b3f6a3854 and of today's `main`) unless its block says otherwise.])
 #v(0.6em)
 #outline(depth: 2, indent: auto)
 #pagebreak()
@@ -1707,3 +1707,4 @@ Seven authors and six adversarial referees worked in alternation on 27 and 28 No
 - `theory8` consolidated the document into its present form, settled `Leak`, presented the choice of N1's model as settled (it is decision (f)), and re-ran the evidence.
 - `referee7` audited the consolidation against the version it replaced, the Lean, the experiments and the checker, re-ran every program block (475 verdicts, all as written) and 52 programs cited from the old reports, and found its account of the Lean stale in both directions: it had missed docs/31 D221 to D231. It corrected four statuses and a number itself and left a table of the rest.
 - `theory9` applied that table: the section on a proof's data fields rewritten to the model as built; the frame property's hypotheses and proof clause by clause as Lean has them; N1's statement moved to decision (f); every status brought to the proof line at 73f1a1075, a theorem that assumes facts reported with them; and the [Call-type] route of the observation's fault added to the evidence (`CallH`, `CallF`).
+- `theory10` brought the document to the proof line of 30 November (`spine` at fe992604, `main` at 5eb453deb), from the proof line's log (docs/31, its "for the theory" items 53 to 125 and the entries they cite), docs/32 and DECISIONS D135 to D156. It rewrote where the theory stands, in the form "assumes N facts"; added four principles the proof found (13 to 16) and a rule of method; added the named theorems N10 to N12 and a section on where consistency's content sits, with the table of proof formers; replaced decision (c) by the list D135 to D156 and added the design questions raised since (g); added the evidence of 28 to 30 November, re-run on `main`'s checker; and extended the ledger. _Restructured:_ the principles section now has three parts (the twelve of 27 November; the four found by the proof; the rule of method), because the new four have a different origin and none has been refereed; the theorem section gained a section on N12 before N1 (it says where the theorem's content sits, which the reader needs before the named theorems) and one on N10 and N11 after N9. Nothing written in this pass has been refereed.
