@@ -539,28 +539,40 @@ theorem ih_all {K : RunCtx} {φ : Future} (hs : AllSteps K φ) : ∀ N, IH K φ 
   fun _ m _ Δ ρ => master hs m Δ ρ
 
 /-- **The leaf's comparison, with its entry conditions** (CHECKER + MIXED; the restated `LeafGoalPopG`, read true where
-that one is; UNREAD in this new part): the comparison `fixCont` makes, of the leaf's type against the goal, starts from a
-state meeting the entry conditions at every assignment meeting the leaf's state. -/
+that one is): the comparison `fixCont` makes, of the leaf's type against the goal, after `bodyReturns` and the pop
+(`popBody`), starts from a state meeting the entry conditions under an EXTENSION of every assignment meeting the leaf's
+state (the pop's ends re-run sealed programs and may close off again, naming fresh unknowns: the same assignment is the
+wrong form; as first written here it said the same assignment). -/
 def LeafGoalPopAt (K : RunCtx) : Prop :=
   ∀ (n : Nat) (name : String) (start : Option Env) (v T : Value) (stl stk : MState) (bk : Nat),
     Runs (Top.fixCont n name start v T) stl bk () stk →
     ∀ (Δ : Nat → TyS) (ρ : Assignment), Pre { K with Δ := Δ } ρ (stl.withTempT v (some T)) →
-      ∃ (st₂ st₃ : MState) (b : Nat), Runs (Ochr.conv n T (stl.goal.getD .bot)) st₂ b true st₃ ∧
-        ConvEntry { K with Δ := Δ } ρ st₂ st₃
+      ∃ (Δ' : Nat → TyS) (ρ' : Assignment) (st₂ st₃ : MState) (b : Nat),
+        (∀ σ, σ < stl.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = Δ σ) ∧
+        Runs (Ochr.conv n T (stl.goal.getD .bot)) st₂ b true st₃ ∧ ConvEntry { K with Δ := Δ' } ρ' st₂ st₃
 
-/-- **The leaf's side conditions, restated** (MIXED; `LeafSideG`'s, at one context, plus the types loan-free; READ TRUE
-where `LeafSideG` is: a goal and a returned type are types, and types hold no loan, `TyClean`). -/
+/-- **The leaf's side conditions, restated** (MIXED; `LeafSideG`'s, at one context, at every extension agreeing below the
+leaf's counter, plus: the types loan-free and naming only unknowns below the leaf's counter, and the leaf's type not
+D124's deferred hint; READ TRUE where `LeafSideG` is: the leaf's type is the body's returned type and the goal is the
+state's, both CLEAN (`TyClean`: no loan, unknowns below the counter; `KeepsClean`'s clean value and type, `StClean`'s
+goal), so loan-freedom comes from cleanliness, NOT from the stored-type clause: the leaf's type is not stored). -/
 def LeafSideAt (K : RunCtx) : Prop :=
   ∀ (n : Nat) (name : String) (start : Option Env) (v T : Value) (stl stk : MState) (bk : Nat),
     Runs (Top.fixCont n name start v T) stl bk () stk →
     ∀ (Δ : Nat → TyS) (ρ : Assignment), Pre { K with Δ := Δ } ρ (stl.withTempT v (some T)) →
-      ∃ g, stl.goal = some g ∧ deferredHint? g = none ∧ FO T ∧ FO g ∧ NoProp { K with Δ := Δ } T ∧
-        NoProp { K with Δ := Δ } g ∧ (∀ l, T.hasLoanM l = true → False) ∧ (∀ l, g.hasLoanM l = true → False) ∧
-        (Value.tyM K.dm (codeMeaning { K with Δ := Δ }) K.Γ ρ (fun _ => .err) T).level.isSome = true
+      ∃ g, stl.goal = some g ∧ deferredHint? g = none ∧ deferredHint? T = none ∧ FO T ∧ FO g ∧
+        HintBelow (some T) stl.absTy.size ∧ HintBelow (some g) stl.absTy.size ∧
+        (∀ l, T.hasLoanM l = true → False) ∧ (∀ l, g.hasLoanM l = true → False) ∧
+        ∀ (Δ' : Nat → TyS) (ρ' : Assignment), (∀ σ, σ < stl.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = Δ σ) →
+          NoProp { K with Δ := Δ' } T ∧ NoProp { K with Δ := Δ' } g ∧
+          (Value.tyM K.dm (codeMeaning { K with Δ := Δ' }) K.Γ ρ' (fun _ => .err) T).level.isSome = true ∧
+          (Value.tyM K.dm (codeMeaning { K with Δ := Δ' }) K.Γ ρ' (fun _ => .err) g).level.isSome = true
 
 /-- **The leaf's type against the goal, at one context** (`LeafConvG` restated: the same conclusion at the contexts whose
 induction holds). DERIVED from the 32 steps (`AllSteps K φ`, through `master`), N3 at code at every fuel, `LeafGoalPopAt`,
-`LeafSideAt`, and `convAt_fo`'s facts. `N3Hyps` (with `PremFn` at every state and context) is GONE. -/
+`LeafSideAt`, `hK`, and `convAt_fo`'s facts. `N3Hyps` (with `PremFn` at every state and context) is GONE. The comparison
+is under the pop's extension; both types name only unknowns below the leaf's counter, so their meanings are the same
+under it (`hintM_congrA`). -/
 theorem leafConvAt_of {K : RunCtx} {φ : Future} (hs : AllSteps K φ) (hF : CallFnG K φ) (hR : GenRunG)
     (hP : GenPtG K φ) (hO : ObsExtG K φ) (hC : CurApartG K) (hN : NamesPreG K) (hL : LibAt K)
     (hcode : ∀ N, ConvAt K φ N CodePair) (hK : ∀ g, (K.C.global g).2.label = none)
@@ -570,16 +582,17 @@ theorem leafConvAt_of {K : RunCtx} {φ : Future} (hs : AllSteps K φ) (hF : Call
       ∀ (Δ : Nat → TyS) (ρ : Assignment), Pre { K with Δ := Δ } ρ (stl.withTempT v (some T)) →
         (Value.tyS K.dm (codeMeaning { K with Δ := Δ }) K.Γ ρ T).m = (hintM { K with Δ := Δ } ρ stl.goal).m := by
   intro n name start v T stl stk bk hk Δ ρ hpre
-  obtain ⟨st₂, st₃, b, hconv, he⟩ := hp n name start v T stl stk bk hk Δ ρ hpre
-  obtain ⟨g, hg, hdh, fT, fg, nT, ng, lfT, lfg, lT⟩ := hsd n name start v T stl stk bk hk Δ ρ hpre
+  obtain ⟨Δ', ρ', st₂, st₃, b, hag, hconv, he⟩ := hp n name start v T stl stk bk hk Δ ρ hpre
+  obtain ⟨g, hg, hdh, hdT, fT, fg, hbT, hbg, lfT, lfg, hrest⟩ := hsd n name start v T stl stk bk hk Δ ρ hpre
+  obtain ⟨nT, ng, lT, lg⟩ := hrest Δ' ρ' hag
   rw [hg, Option.getD_some] at hconv
-  have hgl : (Value.tyM K.dm (codeMeaning { K with Δ := Δ }) K.Γ ρ (fun _ => .err) g).level.isSome = true :=
-    hpre.asg.goalLv _ (show (stl.withTempT v (some T)).norm.goal.map _ = _ by
-      show (stl.withTempT v (some T)).goal.map _ = _
-      show stl.goal.map _ = _
-      rw [hg]; rfl)
   have hc := convAt_fo_all hF hR hP hO hC hN hL (ih_all hs) hcode n
-  rw [hg, hintM_of_none hdh]
-  exact tyEq_of_convAt hc (Nat.le_refl n) hK he fT fg nT ng lfT lfg lT hgl hconv
+  have e := tyEq_of_convAt hc (Nat.le_refl n) hK he fT fg nT ng lfT lfg lT lg hconv
+  have cT := hintM_congrA (K := { K with Δ := Δ }) hbT hag
+  have cg := hintM_congrA (K := { K with Δ := Δ }) hbg hag
+  rw [hintM_of_none hdT, hintM_of_none hdT] at cT
+  rw [hintM_of_none hdh, hintM_of_none hdh] at cg
+  rw [hg, hintM_of_none hdh, ← cT, ← cg]
+  exact e
 
 end Ochr.Meaning.Conv
