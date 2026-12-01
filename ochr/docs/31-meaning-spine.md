@@ -5028,10 +5028,36 @@ Not members (they CONSUME a membership or a fit given to them): `LetPushG`, `Let
 
 **`RefReadProofG` at an unchecked run.** RESTATED at a CHECKED run only (`K.uc = none`). At an unchecked read of a proof variable the step (`stepPlace_proofVar`) reads the reference's run off the entry condition: the erased wrapper's success is `•` at `prop True` at the entry state (`erasedIf_eq_of_isSome`, moved to `ErasedWrap`).
 
-**`EvalFitsU`.** Already turned round (lead27, D185): it TAKES the reference's success (`(runT … u s).isSome`). Its derivation from the strict tests is through the two links of D189 (`TableSoundL1`, the table sound against the reference's result type; `MemShapeL2`, a member's checker value has its type's shape; L2 READ FALSE as stated at a borrow, D192, needing a third link). Nothing restated.
+**`EvalFitsU`.** Already turned round (lead27, D185): it TAKES the reference's success (`(runT … u s).isSome`). Its derivation from the strict tests is through the two links of D189 (`TableSoundL1`, the table sound against the reference's result type; `MemShapeL2`, a member's checker value has its type's shape; L2 READ FALSE as stated at a borrow, D192, needing a third link). Nothing restated. CORRECTED (D360): `EvalFitsU` ITSELF is read FALSE as stated (D193), a hole, not only a wrong decomposition; see D360.
 
 **Tested at real accepted programs whose check runs a body in place** (`Steps/UcAccept.lean`, guard (iii)): `G3` runs `F3`'s body in place, which calls `Jn(x)` UNCHECKED (`Jn`'s frame the fourth, its parameter `S(σ0)` with its type deferred, the run untyped); `G4` runs `F4`'s body in place, which calls `W(&x)` UNCHECKED with a BORROW argument (`W`'s `y` a borrow at `&Nat`; `F4`'s `x` reads `0` after the write). The unchecked read of a proof variable: guard (i) (`q` read in `F`'s body run in place); the checked read: guard (ii) (`C`'s tail `h`).
 
 **Also (RULING-65-T4's preamble).** `AscribeProofMatchRunG` LOST a clause: its untyped branch's "a type returned is TRUE" (unread since D358). `LemmaCallRunG`'s clause "the deferred record is clear" (D358) GUARDED at `U`, `V`, `V6` (every exit returning `⋆`, located log) and at `G`'s body run in place (its three exits returning `⋆`, deep log).
 
 **Facts of the family that could NOT be read off the reference's success:** none. `ArgsHeld`'s call-specific content is the strict test; what remains is a property of the callee's type (above).
+
+### D360. THE TABLE's status column at lead65's stop; `EvalFitsU` exactly; the conversion branch's rebase (sixty-fifth lead, 2026-12-01; `spine-lead65`, `spine-lead65-t4`; RULING-65-STOP)
+
+Wording: "proved" means a theorem with NO unproved hypothesis; everything else is "derived from N named facts", each fact proved / satisfied at named programs / read true / unread. Changed rows since D356 in bold.
+
+| Former | Status |
+|---|---|
+| erased wrapper | stated (`ErasedProofAt`, D322), at every given type and every boundary (D358) |
+| **proof variable** | **derived from 6 named facts** (`stepPlace_proofVar`): `ErasedVarInvG` (E1, satisfied at the attack programs), `ProofBindValG` (E2, read true), `InvPushProofG` (read true), `ProofBindG` (read true; RESTATED without its unchecked half, D358), `RefReadProofG` (read true; RESTATED at checked runs, the unchecked read off the entry condition, D359), `ErasedVarLazyG` (read true; RESTATED without its unchecked half, D358) |
+| proof field | not stated |
+| constructor of a proposition | stated; `proof_mem_tyR` proved |
+| **call of a lemma** | **derived from 3 named facts** (`lemmaCallStep_of`): `LemmaCallRunG` (read true; its deferred-record clause satisfied at `U`, `V`, `V6`, `G`, D359), `LemmaHeadG` (read true), `LemmaCallTypeG` (read true); `LemmaDeclTypeG` (F3u, doubted) DELETED (D358); a recursive lemma's call of itself not covered |
+| `J`, `cong` | stated; attacked (D325) |
+| `symm`, `trans` | rule lemmas proved at the equation's value (D325) |
+| `rewrite` | stated (`RewriteStepG`); `eq_sides_of_true` proved; the substitution lemma owed |
+| match on a proof, one constructor, all fields proofs | tail: derived from 13 named facts, `ProofMatchTailG` among them (named, not derived; gains `K.uc = none`, D358) |
+| **match on a proof, several constructors or a data field** | out of tail, every run, at the given type: derived from 8 named facts on each route (`proofMatchStepG_of`, `ascribeProofMatchStepG_of`); **`AscribeProofMatchRunG` lost its unchecked truth clause (D359)**; tail form not derived |
+| split on data at the end of a proof | derived from 13 named facts |
+| match on data in a proof, not at the end | known case stated, block not stated (the typed close-off's step: see D358's constraint on the stuck block's call) |
+| `split f in u` | stated |
+| `let`, `;`, ascription | inner steps derived (from 8 and 4 named facts); the wrapper not; the ascription's case at a proof match derived from 8 named facts, the rest stated |
+| **call of a data function, in place** | **derived** (`callFnGW_of_facts`): at an UNCHECKED call the call point's memberships read off the reference's success: `DomMembers` and `BorrowArgsTyped` PROVED (`callPtMembers_of`), `ArgsHeld` from `ArgsHeldUG` (MODEL, NEW, read true, D359) |
+
+**`EvalFitsU`, exactly.** (L2) `MemShapeL2` asserts that a checker value whose meaning is a member of a data type `n`'s code is, at every sub-path where the reference's type is `n`'s code, a constructor of `n` or a stand-in (`fitsInd n`), and `⋆` only where that type is a proposition. It is FALSE at a borrow: `borrow_0(MkB)` at `B`'s data code is a member (`meanV` means `borrow_ℓ w` by `w`'s meaning) but at the empty path is a borrow, not `fitsInd B` (D192); restricted to non-borrows it reads true, and the derivation then needs a third link. `EvalFitsU` ITSELF IS DOUBTED, A HOLE, not only a wrong decomposition: D193 reads it FALSE as stated (the untyped `let` runs no binding test, so `FitProofCE`'s `uJ`, `⋆` read as data, at a state `Pre` admits, refutes it); it is believed true only at code that passed the typed check, so its restatement needs that as a clause of the context (as R3 has for calls).
+
+**The conversion branch's rebase** (`origin/spine-conv3` df093d1f7; base `spine` ae8b6ab3f; 12 files, all under `Conv/`): the edits it will meet are listed in `Steps/LEAD-HANDOFF.md`, section SIXTY-FIFTH LEAD, item 1 (`IH` over the boundary, `ih_all`/`convAt_merged_all` taking the steps at every boundary, `CallFnG` textually unchanged with its unchecked instance fed as now, `UcEntry.of_none` checked-only, `ArgsHeldUG` and the new `CallPtLocalG` if Conv derives `CallFnG`).
