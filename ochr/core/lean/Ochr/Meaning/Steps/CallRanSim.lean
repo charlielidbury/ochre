@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.CallStep
+import Ochr.Meaning.Steps.UcTransport
 import Ochr.Meaning.Steps.MachineMono
 
 /-!
@@ -248,7 +249,11 @@ whole contents make the reference's strict ends pass (D98, N7); `popFrame`'s dro
 (`pushTempAt`, `popTemp` against `popCallFrame`'s re-park); `renameInto` against `endInto` (D99; `ExitFits`); η at
 `Unit`; the deferred type (`callTyLater`) and the call's type `B` against the codomain at the arguments. It takes the
 body's goal clause (the induction hypothesis concludes it) and concludes the call's (lead48, docs/31 D290: read true, the
-pop's drops end borrows with `types := false`, and the moves of the result write no goal). -/
+pop's drops end borrows with `types := false`, and the moves of the result write no goal).
+RESTATED (lead64, RULING-64-CONGR, docs/31 D358): the body's end relation is taken at the BODY's boundary
+(`bodyUc K.uc (stP.env.size - 1)`: the body's frame and above unchecked), where the induction hypothesis concludes it; it
+was at the caller's (`K`). Still read true: the pop removes the body's frame, the only frame the body's boundary erases
+beyond the caller's, and at the frames left the two relations are one (`Rel.narrow`, PROVED). -/
 def CallExitG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (hd typed : Bool)
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
@@ -268,7 +273,8 @@ def CallExitG (K : RunCtx) (φ : Future) : Prop :=
     runT { K with Δ := Δ } ρ φ true (refHint { K with Δ := Δ } ρ φ ds c asR) body
       (refStart { K with Δ := Δ } ρ φ g dec ds c asR sc) = some (r, s₂) →
     meanV { K with Δ := Δ₂ } ρ₂ (fun l => φ (π₂ l)) r.2 v₀ = r.1 → r.2.label = (Value.heldLabel v₀).map π₂ →
-    Pre { K with Δ := Δ₂ } ρ₂ (stE.withTempT v₀ T₀) → Rel { K with Δ := Δ₂ } ρ₂ φ π₂ (stE.withTempT v₀ T₀) s₂ →
+    Pre { K with Δ := Δ₂ } ρ₂ (stE.withTempT v₀ T₀) →
+    Rel { K with Δ := Δ₂, uc := bodyUc K.uc (stP.env.size - 1) } ρ₂ φ π₂ (stE.withTempT v₀ T₀) s₂ →
     hintM { K with Δ := Δ₂ } ρ₂ stE.goal = hintM { K with Δ := Δ₁ } ρ₁ stP.goal →
     Kept stP stE → Runs (exitM e v₀) stE b' (v, T?) st₁ →
     CallConcl K φ Δ ρ π stc st₁ (runCallRef { K with Δ := Δ } ρ φ (K.C.global g) [] (.fix self hs ds c dec body) [] asR)
@@ -480,16 +486,29 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
     have hvf := hG.codeValFree g gd _ hfind hfn
     simp only [Term.valFree, Bool.and_eq_true] at hvf
     exact valsOk_of_valFree _ body hvf.2
+  -- the body runs UNCHECKED at its own boundary (lead64, RULING-64-CONGR): its frame and above are the unchecked
+  -- suffix; every part of the hypothesis but the relation ignores the boundary (`UcTransport`, PROVED)
+  have hK₁ : ({ K with Δ := Δ₁, uc := bodyUc K.uc (stP.env.size - 1) } : RunCtx) =
+      KU { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1)) := rfl
   obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, hext₂, hx, hmean, -, hlab₂, hpre₂, hrel₂, -, hgl₂⟩, hkept⟩ :=
-    (ih m hmn Δ₁ ρ₁).1 body stP stE false hint v₀ T₀ (refStart { K with Δ := Δ } ρ φ g dec ds c asR sc) π₁
-      hE.mode (fun h => by cases h) hE.size (Or.inl hE.decl) hE.pre
-      (hrt.move hE.stack hE.ext.abs fun σ hσ => (hE.ext.agree σ hσ).1) hE.rel hSG
-      (acceptedGlobalG_of hG g gd self hs ds c dec body hfind hcur hfn Δ₁ ρ₁ φ).2.2.2
+    (ih m hmn Δ₁ ρ₁).1 (bodyUc K.uc (stP.env.size - 1)) body stP stE false hint v₀ T₀
+      (refStart { K with Δ := Δ } ρ φ g dec ds c asR sc) π₁
+      (ucEntry_body { K with Δ := Δ₁ } hE.size)
+      hE.mode (fun h => by cases h) hE.size (Or.inl hE.decl) ((pre_uc { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1)) ρ₁ stP).2 hE.pre)
+      ((recTie_uc { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1)) ρ₁ stP).2 (hrt.move hE.stack hE.ext.abs fun σ hσ => (hE.ext.agree σ hσ).1))
+      (hE.rel.widen (bodyUc K.uc (stP.env.size - 1)) (bodyUc_widen _ _)) hSG
+      (by rw [hK₁, valsP_uc]; exact (acceptedGlobalG_of hG g gd self hs ds c dec body hfind hcur hfn Δ₁ ρ₁ φ).2.2.2)
       (fun σ hσ => by rw [noAbs_of_noVal hnv σ] at hσ; cases hσ)
       (hE.hintBelow.mono hE.ext.abs) ⟨hE.clean, hbodyR, hE.hintClean⟩ hE.hole
-      (fun _ => by rw [hE.tail, hH]; exact hbR)
+      (fun _ => by rw [hK₁, runT_uc, hintM_uc, hE.tail, hH]; exact hbR)
       (DecTab.of_rest hD (grows_exitM e v₀) hexit) none (optTyClean_none _) b hbody
-  rw [hE.tail, hH] at hx
+  rw [hK₁, runT_uc, hintM_uc, hE.tail, hH] at hx
+  have hK₂ : ({ K with Δ := Δ₂, uc := bodyUc K.uc (stP.env.size - 1) } : RunCtx) =
+      KU { K with Δ := Δ₂ } (bodyUc K.uc (stP.env.size - 1)) := rfl
+  rw [hK₂, meanV_uc] at hmean
+  rw [hK₂, hK₁, hintM_uc, hintM_uc] at hgl₂
+  replace hpre₂ := (pre_uc { K with Δ := Δ₂ } (bodyUc K.uc (stP.env.size - 1)) _ _).1 hpre₂
+  replace hext₂ := (ext_uc { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1))).1 hext₂
   -- the pop and the tail
   obtain ⟨hcon, hkept'⟩ := hex n Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body stP stE
     hint ρ₁ Δ₁ π₁ v₀ T₀ b' e ρ₂ Δ₂ π₂ r s₂ hcur hns hG hfind hfn hl0 hff hm htn hsz hcp hfT hD hrun hE hfits hext₂ hx
