@@ -39,6 +39,25 @@ noncomputable def Sem.as2 (A : Type 2) : Sem → Option A
   | .el2 B b => if h : B = A then some (h ▸ b) else none
   | _ => none
 
+/-- Read a meaning as a function at level 0 ALONG A CODE (RULING-69-FN): `some` exactly at a function tagged with that
+code (its own), `none` at any other code, a carrier-equal one included. -/
+noncomputable def Sem.asFn0 (C : Type) (t : Tel Code0 PUnit C) : Sem → Option C
+  | .fn0 C' t' f => if h : (⟨C', t'⟩ : (C : Type) × Tel Code0 PUnit C) = ⟨C, t⟩ then some (cast (congrArg Sigma.fst h) f)
+    else none
+  | _ => none
+
+/-- `Sem.asFn0` at level 1. -/
+noncomputable def Sem.asFn1 (C : Type 1) (t : Tel Code1 PUnit C) : Sem → Option C
+  | .fn1 C' t' f => if h : (⟨C', t'⟩ : (C : Type 1) × Tel Code1 PUnit C) = ⟨C, t⟩ then some (cast (congrArg Sigma.fst h) f)
+    else none
+  | _ => none
+
+/-- `Sem.asFn0` at level 2. -/
+noncomputable def Sem.asFn2 (C : Type 2) (t : Tel Code2 PUnit C) : Sem → Option C
+  | .fn2 C' t' f => if h : (⟨C', t'⟩ : (C : Type 2) × Tel Code2 PUnit C) = ⟨C, t⟩ then some (cast (congrArg Sigma.fst h) f)
+    else none
+  | _ => none
+
 /-- A carrier level. -/
 structure Lvl : Type (max 3 (u + 2)) where
   /-- How a data element is read (docs/31 D61): the data model's, which the encoding reads. -/
@@ -49,19 +68,19 @@ structure Lvl : Type (max 3 (u + 2)) where
   codeOf : TyM → (A : Type u) × Code A
   toTy : {A : Type u} → Code A → TyM
   pi : (C : Type u) → Tel Code PUnit C → Code C
-  pack : (A : Type u) → A → Sem
-  unpack : (A : Type u) → Sem → Option A
+  pack : (C : Type u) → Tel Code PUnit C → C → Sem
+  unpack : (C : Type u) → Tel Code PUnit C → Sem → Option C
 
 noncomputable abbrev lvl0 (R : DataRead) : Lvl.{0} :=
-  ⟨R, Code0, Code0.enc R, Code0.dec R, TyM.code0, fun c => .t0 _ c, Code0.pi, .el0, Sem.as⟩
+  ⟨R, Code0, Code0.enc R, Code0.dec R, TyM.code0, fun c => .t0 _ c, Code0.pi, Sem.fn0, Sem.asFn0⟩
 
 /-- Level 1: `Type₁`, the universes `Prop` and `Type₀`, lower levels lifted. -/
 noncomputable abbrev lvl1 (R : DataRead) : Lvl.{1} :=
-  ⟨R, Code1, Code1.enc R, Code1.dec R, TyM.code1, TyM.of1, Code1.pi, .el1, Sem.as1⟩
+  ⟨R, Code1, Code1.enc R, Code1.dec R, TyM.code1, TyM.of1, Code1.pi, Sem.fn1, Sem.asFn1⟩
 
 /-- Level 2: `Type₂`, the universe `Type₁`, lower levels lifted. -/
 noncomputable abbrev lvl2 (R : DataRead) : Lvl.{2} :=
-  ⟨R, Code2, Code2.enc R, Code2.dec R, TyM.code2, TyM.of2, Code2.pi, .el2, Sem.as2⟩
+  ⟨R, Code2, Code2.enc R, Code2.dec R, TyM.code2, TyM.of2, Code2.pi, Sem.fn2, Sem.asFn2⟩
 
 /-- A level is lawful: decoding inverts encoding both ways, a function-type code encodes its
 elements by their tag, which unpacking reads back, and a function-type code read back as a type
@@ -69,35 +88,29 @@ has exactly those encodings as members. -/
 structure Lvl.Lawful (L : Lvl.{u}) : Prop where
   enc_of_dec : ∀ {A : Type u} (c : L.Code A) {s : Sem} {a : A}, L.dec c s = some a → L.enc c a = s
   dec_enc : ∀ {A : Type u} (c : L.Code A) (a : A), L.dec c (L.enc c a) = some a
-  enc_pi : ∀ (C : Type u) (t : Tel L.Code PUnit C) (f : C), L.enc (L.pi C t) f = L.pack C f
-  unpack_pack : ∀ (A : Type u) (a : A), L.unpack A (L.pack A a) = some a
+  enc_pi : ∀ (C : Type u) (t : Tel L.Code PUnit C) (f : C), L.enc (L.pi C t) f = L.pack C t f
+  unpack_pack : ∀ (C : Type u) (t : Tel L.Code PUnit C) (f : C), L.unpack C t (L.pack C t f) = some f
   mem_pi : ∀ (C : Type u) (t : Tel L.Code PUnit C) (s : Sem), (s ∈ₛ[L.read] L.toTy (L.pi C t)) ↔ ∃ f, L.enc (L.pi C t) f = s
 
 theorem lvl0_lawful (R : DataRead) : (lvl0 R).Lawful where
   enc_of_dec c _ _ h := Code0.enc_of_dec R c h
   dec_enc c a := Code0.dec_enc R c a
   enc_pi _ _ _ := rfl
-  unpack_pack A a := by
-    show (if h : A = A then some (h ▸ a) else none) = some a
-    rw [dif_pos rfl]
+  unpack_pack C t f := by simp [Sem.asFn0]
   mem_pi _ _ _ := Iff.rfl
 
 theorem lvl1_lawful (R : DataRead) : (lvl1 R).Lawful where
   enc_of_dec c _ _ h := Code1.enc_of_dec R c h
   dec_enc c a := Code1.dec_enc R c a
   enc_pi _ _ _ := rfl
-  unpack_pack A a := by
-    show (if h : A = A then some (h ▸ a) else none) = some a
-    rw [dif_pos rfl]
+  unpack_pack C t f := by simp [Sem.asFn1]
   mem_pi _ _ _ := Iff.rfl
 
 theorem lvl2_lawful (R : DataRead) : (lvl2 R).Lawful where
   enc_of_dec c _ _ h := Code2.enc_of_dec R c h
   dec_enc c a := Code2.dec_enc R c a
   enc_pi _ _ _ := rfl
-  unpack_pack A a := by
-    show (if h : A = A then some (h ▸ a) else none) = some a
-    rw [dif_pos rfl]
+  unpack_pack C t f := by simp [Sem.asFn2]
   mem_pi _ _ _ := Iff.rfl
 
 /-- What a body's run gives at a tuple of arguments: the result (at the run's future), the final
@@ -245,14 +258,14 @@ def piTyL {C : Type u} (t : Tel L.Code PUnit C) : TyM := L.toTy (L.pi C t)
 `mkTelL` builds along the type's code, tagged at the code's carrier; `err` where it fails. -/
 noncomputable def closureL (φ : Future) {C : Type u} (t : Tel L.Code PUnit C) (g : List Sem → Option BodyOut) : Sem :=
   match mkTelL L φ t [] (fun fs => some (PUnit.unit, fs)) g with
-  | some F => L.pack C F
+  | some F => L.pack C t F
   | none => .err
 
 /-- Apply a function meaning at level `L` along its type's telescope code: unpack it at the code's
 carrier, then walk the code. -/
 noncomputable def applyFnL {C : Type u} (t : Tel L.Code PUnit C) (F : Sem) (args : List Sem) :
     Option (AppResultL L) :=
-  (L.unpack C F).bind fun F => applyTelL L t (fun _ => []) F args
+  (L.unpack C t F).bind fun F => applyTelL L t (fun _ => []) F args
 
 /-- **A closure is a member of its own type, or `err`**: it is built in the carrier its type's code
 is indexed by. -/

@@ -172,7 +172,7 @@ theorem callOfL_mem_ref (hL : L.Lawful) (hE : L.EncMem) {C : Type u} (t : Tel L.
   rw [hL.enc_pi] at hF
   subst hF
   obtain ⟨U', c, fwd, back, hap, hU⟩ := applyTelL_ref L t (fun _ => []) F _ U hcod
-  have happ : applyFnL L t (L.pack C F) (args.map (·.1)) = some (.ref U' c fwd back) := by
+  have happ : applyFnL L t (L.pack C t F) (args.map (·.1)) = some (.ref U' c fwd back) := by
     unfold applyFnL
     rw [hL.unpack_pack, Option.bind_some]
     exact hap

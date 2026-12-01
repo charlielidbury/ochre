@@ -37,7 +37,7 @@ theorem callOfL_telL_data_label.{u} {L : Lvl.{u}} (hL : L.Lawful) (out : PiCod) 
   · rename_i U c fwd back happ
     exfalso
     unfold applyFnL at happ
-    cases hu : L.unpack _ fv with
+    cases hu : L.unpack _ _ fv with
     | none => rw [hu] at happ; cases happ
     | some F =>
       rw [hu] at happ

@@ -37,14 +37,14 @@ theorem applyTelL_cod : ∀ {Fin C : Type u} (t : Tel L.Code Fin C) (rf : Fin �
 /-- A call at level `L` that succeeds unpacked its callee and reached a codomain. -/
 theorem callOfL_some {C : Type u} {t : Tel L.Code PUnit C} {fv : Sem} {args : List Res} {s s' : SState} {r : Res}
     (h : callOfL L t fv args s = some (r, s')) :
-    (∃ F, L.unpack C fv = some F) ∧ ∃ b B, telCodL L t (args.map (·.1)) = some (b, B) := by
+    (∃ F, L.unpack C t fv = some F) ∧ ∃ b B, telCodL L t (args.map (·.1)) = some (b, B) := by
   unfold callOfL at h
   simp only at h
   cases ha : applyFnL L t fv (args.map (·.1)) with
   | none => rw [ha] at h; cases h
   | some out =>
     unfold applyFnL at ha
-    cases hu : L.unpack C fv with
+    cases hu : L.unpack C t fv with
     | none => rw [hu] at ha; cases ha
     | some F =>
       rw [hu, Option.bind_some] at ha
@@ -69,6 +69,18 @@ theorem el1_of_as {A : Type 1} {v : Sem} {a : A} (h : Sem.as1 A v = some a) : v 
 
 theorem el2_of_as {A : Type 2} {v : Sem} {a : A} (h : Sem.as2 A v = some a) : v ≠ .moved ∧ ∀ n r c fs, v ≠ .dat n r c fs := by
   cases v <;> simp_all [Sem.as2]
+
+theorem fn0_of_as {C : Type} {t : Tel Code0 PUnit C} {v : Sem} {a : C} (h : Sem.asFn0 C t v = some a) :
+    v ≠ .moved ∧ ∀ n r c fs, v ≠ .dat n r c fs := by
+  cases v <;> simp_all [Sem.asFn0]
+
+theorem fn1_of_as {C : Type 1} {t : Tel Code1 PUnit C} {v : Sem} {a : C} (h : Sem.asFn1 C t v = some a) :
+    v ≠ .moved ∧ ∀ n r c fs, v ≠ .dat n r c fs := by
+  cases v <;> simp_all [Sem.asFn1]
+
+theorem fn2_of_as {C : Type 2} {t : Tel Code2 PUnit C} {v : Sem} {a : C} (h : Sem.asFn2 C t v = some a) :
+    v ≠ .moved ∧ ∀ n r c fs, v ≠ .dat n r c fs := by
+  cases v <;> simp_all [Sem.asFn2]
 
 /-- **A call's result is a member of the type the call gives it**: a good callee that the call
 unpacks is a member of its function type, and application lands in the codomain (`app_mem'`, at a
@@ -100,7 +112,7 @@ theorem callOf_res_mem {R : DataRead} {fv : Res} {args : List Res} {s s' : SStat
     | pi C t =>
       dsimp only at h
       obtain ⟨⟨F, hu⟩, hc⟩ := callOfL_some (lvl0 R) h
-      exact fin (key (el0_of_as hu) (fun h => by injection h with h1 h2; subst h1; cases h2)) hc
+      exact fin (key (fn0_of_as hu) (fun h => by injection h with h1 h2; subst h1; cases h2)) hc
     -- RULING-61-MODEL: a proposition-typed head's call is the token at the true proposition, a member
     | prop P => cases h; exact ⟨⟨trivial⟩, rfl⟩
     | _ => simp at h
@@ -109,14 +121,14 @@ theorem callOf_res_mem {R : DataRead} {fv : Res} {args : List Res} {s s' : SStat
     | pi C t =>
       dsimp only at h
       obtain ⟨⟨F, hu⟩, hc⟩ := callOfL_some (lvl1 R) h
-      exact fin (key (el1_of_as hu) (by simp [TyM.err])) hc
+      exact fin (key (fn1_of_as hu) (by simp [TyM.err])) hc
     | _ => simp at h
   | t2 A c =>
     cases c with
     | pi C t =>
       dsimp only at h
       obtain ⟨⟨F, hu⟩, hc⟩ := callOfL_some (lvl2 R) h
-      exact fin (key (el2_of_as hu) (by simp [TyM.err])) hc
+      exact fin (key (fn2_of_as hu) (by simp [TyM.err])) hc
     | _ => simp at h
 
 /-- The repaired call returns what `callOf` returns (only the lenders' reading at an undecodable final
