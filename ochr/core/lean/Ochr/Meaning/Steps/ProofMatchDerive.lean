@@ -234,7 +234,7 @@ arm's type TRUE there, `E` TRUE by N3; and the route's end at that assignment. A
 facts: `ArmFieldTyG`, `ArmPrefixInvG`, `ArmPushPreG`, `ArmConvG`, `ErasedResTrueG`, `ValsCongrA`, `AgreeBelowG`. -/
 theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG)
     (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA) (hAB : AgreeBelowG)
-    {n : Nat} (ih : IH K₀ φ n) {Δ : Nat → TyS} {ρ : Assignment} {p : Place} {ty : String}
+    {n : Nat} (ih : IH K₀ φ n) (huc : K₀.uc = none) {Δ : Nat → TyS} {ρ : Assignment} {p : Place} {ty : String}
     {arms : List (Hint × Term)} {st : MState} {s sA : SState} {π : Nat → Nat} {E : Value}
     {EndP : Assignment → (Nat → TyS) → Prop}
     (hp : Pre { K₀ with Δ := Δ } ρ st) (hrt : RecTie { K₀ with Δ := Δ } ρ st)
@@ -330,7 +330,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
     ⟨hclB, hvt _ (arms_get_valsOk hget (by simpa [Term.valsOk] using hvc)), fun T h => by cases h⟩
   have hnhB : arm'.hasHolePrim = false := hht (arms_get_hole hget (by simpa [Term.hasHolePrim] using hnh))
   -- THE INDUCTION HYPOTHESIS at the witness's arm, as written, after its prefix
-  obtain ⟨hO, -⟩ := (ih mB (Nat.lt_trans hmB hmn) Δc ρc).1 arm' stB stB' true none vB (some A) sB π hmB'
+  obtain ⟨hO, -⟩ := (ih mB (Nat.lt_trans hmB hmn) Δc ρc).1 K₀.uc arm' stB stB' true none vB (some A) sB π (UcEntry.of_none huc) hmB'
     (fun _ => htnB) hneB htdB hpB hrtB hrelB hSB hvarm habB (hintBelow_none _) hecB hnhB (fun e => by cases e) hDB (some E) (hgc.mono hszB) bB hrunB
   obtain ⟨ρa, Δa, πa, ra, sa, hea, hxa, -, haga, -, hpa, -, -, -⟩ := hO
   -- the arm's type is TRUE at the induction hypothesis's assignment
@@ -339,7 +339,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
     rw [scopeOf_rel hrelB]; exact hflB
   obtain ⟨P, hP, hPt⟩ := hRes { K₀ with Δ := Δc } ρc φ _ _ arm' sB sa ra hSB hflB' hxa
   have hA_true : (Value.tyS K₀.dm ({ K₀ with Δ := Δa } : RunCtx).M K₀.Γ ρa A).m = TyM.prop True := by
-    have h := haga A rfl
+    have h := haga A rfl (.inl huc)
     unfold StrAgree at h
     rw [h, hP]
     exact congrArg TyM.prop (propext ⟨fun _ => trivial, fun _ => hPt⟩)
@@ -364,7 +364,7 @@ ASSUMES 8 facts: `ProofMatchRunG` (MIXED, the run's bookkeeping, stated), `ArmFi
 theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG K₀ φ) (hFT : ArmFieldTyG)
     (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA)
     (hAB : AgreeBelowG) : ProofMatchStepG K₀ φ := by
-  intro n ih Δ ρ p ty arms hns st st' typed hint v T? s π hQ hm htl hne htd hp hrt hr hS hv hab hhb hec hnh _ hD given hgc
+  intro n ih Δ ρ p ty arms hns st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab hhb hec hnh _ hD given hgc
     bh hrun
   obtain ⟨hfl2, -⟩ := hQ
   obtain ⟨hvp, hK, hgoal, habs, hlab, hTok, sA, htag, hU, hT⟩ :=
@@ -376,18 +376,18 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   obtain ⟨rfl, hpE, hrE⟩ := hU rfl
   have hExt0 : Ext { K₀ with Δ := Δ } ρ π st st' ρ Δ π := ⟨habs, hlab, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
   exact ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s, hExt0,
-    runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, rfl, (fun T h => by cases h), rfl, hpE, hrE,
+    runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, rfl, (fun T h _ => by cases h), rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt0 hgoal⟩, hK⟩
   | true =>
   -- TYPED: at the given type `E`, the shared callee's content
   obtain ⟨E, rfl, rfl, hA⟩ := hT rfl
   obtain ⟨ρa, Δa, hagree_a, hB_true, hpE, hrE⟩ :=
-    proofMatchCore hFT hPfx hPush hConv hRes hVC hAB ih hp hrt hr hv hab hec.vals hnh hgc hA
+    proofMatchCore hFT hPfx hPush hConv hRes hVC hAB ih hue.none_of_typed hp hrt hr hv hab hec.vals hnh hgc hA
   have hExt : Ext { K₀ with Δ := Δ } ρ π st st' ρa Δa π := ⟨habs, hlab, hagree_a, fun _ _ => rfl⟩
   refine ⟨⟨ρa, Δa, π, (.proof, .plain (TyM.prop True)), s, hExt,
     runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, rfl, ?_, rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt hgoal⟩, hK⟩
-  intro T e
+  intro T e _
   cases e
   exact hB_true
 
@@ -477,7 +477,7 @@ facts: `AscribeProofMatchRunG` (MIXED, stated) and `proofMatchCore`'s 7. -/
 theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeProofMatchRunG K₀ φ) (hFT : ArmFieldTyG)
     (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA)
     (hAB : AgreeBelowG) : AscribeProofMatchStepG K₀ φ := by
-  intro n ih Δ ρ p ty arms A hns st st' typed hint v T? s π hQ hm htl hne htd hp hrt hr hS hv hab hhb hec hnh hsome hD
+  intro n ih Δ ρ p ty arms A hns st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab hhb hec hnh hsome hD
     given hgc bh hrun
   obtain ⟨hfl, -⟩ := hQ
   obtain ⟨hvp, hK, hgoal, habs, hlab, hfl2, hTok, sA, htag, hU, hT⟩ :=
@@ -485,14 +485,15 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
   subst hvp
   cases typed with
   | false =>
-  obtain ⟨htrue, hpE, hrE⟩ := hU rfl
+  -- RULING-65-UCENTRY: the unchecked run has a boundary, so nothing is owed at `⋆` (the fact's truth clause is unread)
+  obtain ⟨-, hpE, hrE⟩ := hU rfl
   have hExt0 : Ext { K₀ with Δ := Δ } ρ π st st' ρ Δ π := ⟨habs, hlab, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
   have hx : runT { K₀ with Δ := Δ } ρ φ st.tailNext (hintM { K₀ with Δ := Δ } ρ hint) (.ascribe (.matchInd p ty arms) A) s
       = some ((.proof, .plain (TyM.prop True)), s) := by
     have h := hsome rfl
     rw [runT] at h ⊢
     exact erasedIf_eq_of_isSome hfl h
-  exact ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s, hExt0, hx, rfl, htrue, rfl, hpE, hrE,
+  exact ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s, hExt0, hx, rfl, (fun _ _ hg => absurd hg hue.not_owed_tok), rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt0 hgoal⟩, hK⟩
   | true =>
   obtain ⟨E, TA, RA, sC, rfl, hEc, hAr, hTA, hA⟩ := hT rfl
@@ -505,7 +506,7 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
   have hnhm : (Term.matchInd p ty arms).hasHolePrim = false := by
     simp only [Term.hasHolePrim, Bool.or_eq_false_iff] at hnh; exact hnh.1
   obtain ⟨ρa, Δa, hagree_a, hB_true, hpE, hrE⟩ :=
-    proofMatchCore hFT hPfx hPush hConv hRes hVC hAB ih hp hrt hr hvm habm hvcm hnhm hEc hA
+    proofMatchCore hFT hPfx hPush hConv hRes hVC hAB ih hue.none_of_typed hp hrt hr hvm habm hvcm hnhm hEc hA
   -- `E` is TRUE at the entry's assignment too: it names only unknowns below the entry counter
   have hE0 : StrAgree { K₀ with Δ := Δ } ρ E (.plain (TyM.prop True)) :=
     strAgree_congrA (K := { K₀ with Δ := Δa }) (ρ := ρa) (n := st.absTy.size)
@@ -516,7 +517,7 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
   refine ⟨⟨ρa, Δa, π, (.proof, .plain (TyM.prop True)), s, hExt,
     runT_ascribe_proofMatch _ _ p ty arms A hfl hfl2 hTok htag hns hAr hTA', rfl, ?_, rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt hgoal⟩, hK⟩
-  intro T e
+  intro T e _
   cases e
   exact hB_true
 

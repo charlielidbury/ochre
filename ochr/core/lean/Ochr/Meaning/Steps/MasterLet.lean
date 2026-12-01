@@ -179,14 +179,15 @@ the invariant's WF6, WF8, WF11 ask of the stored type, which nothing else here g
 `⟦&A⟧ = ⟦A⟧`). The step supplies it from `MachineClean.eval` at the right-hand side's own run. As stated before
 (`LetPushG_unclean`) it read FALSE: a returned `Eq(&Nat, 0, 0)` agrees with `Eq(Nat, 0, 0)` and breaks WF8 when stored.
 RESTATED (lead64, RULING-64-GUARD, docs/31 D358): the agreement is GUARDED (`AgreeOwed K v₀`, what the right-hand side's
-step gives) and the boundary is below the frame count (`UcEntry K false st₁`). Still read true: where the guard fails the
+step gives) and the boundary is below the frame count (`UcBelow K st₁`; lead64 wrote it `UcEntry K false st₁`, which meant
+the same until RULING-65-UCENTRY made the no-boundary case checked-only). Still read true: where the guard fails the
 context has a boundary `k` and `v₀` is the token `⋆`, so the new position (frame `st₁.env.size - 1 ≥ k`) is ERASED in
 the relation's skeleton (`tokAt`), and `⋆` means `•` at every hint (`Value.mean`), so nothing else the push concludes
 reads the type; where it holds, the hypotheses are the old ones. Before: `LetPushG_noBoundary`. -/
 def LetPushG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ stB : MState) (v₀ : Value)
     (T₀ : Option Value) (x : Hint) (p : Bool) (du : DeclInfo) (ru : Res) (s₁ : SState),
-    0 < st₁.env.size → UcEntry K false st₁ →
+    0 < st₁.env.size → UcBelow K st₁ →
     Pre K ρ (st₁.withTempT v₀ T₀) → Rel K ρ φ π (st₁.withTempT v₀ T₀) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
     meanV K ρ (fun l => φ (π l)) ru.2 v₀ = ru.1 → (∀ T, T₀ = some T → AgreeOwed K v₀ → StrAgree K ρ T ru.2) →
     (T₀ = none → ru.2.m = TyM.err) →
@@ -399,7 +400,7 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
     (hFT K.D K.Γ m x u st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀).inv hD₁ (hm.of_modeEq hm₀) htn₀ htd₀ hru
       (by rw [← ColumnC.topReadings_kern hk₀, hdu]; exact hRA))
   -- the push, on both sides
-  obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (UcEntry.of_none huc) hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hT₀s (by rw [hn]; decide)) hlu
+  obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (UcBelow.of_none huc) hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hT₀s (by rw [hn]; decide)) hlu
     hgu hlabu hlouu hfit (hEK K ρ m true u none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inl rfl) hru) hcT₀ hkB
   -- the pushed state is clean (the push lemma, PROVED)
   have hclB : StClean stB := (hcl₁.pushBindE hcv₀ hcT₀).of_kern hkB

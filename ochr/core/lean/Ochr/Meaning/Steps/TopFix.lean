@@ -382,8 +382,8 @@ theorem knot_step
   have hfc0 : Strict.FundCtx (ctxB dm D Γ P d st' ρ φ b) :=
     fundCtx_ctxAt dm Γ P (D st') d.name b _ hP.mem hP.lab (.inl hGmem) rfl hsorts
   have hfc : Strict.FundCtx (ctxBΔ dm D Γ P d st' ρ φ b Δa) := ⟨hfc0.globals, hfc0.sorts⟩
-  have hall := hsteps (ctxBΔ dm D Γ P d st' ρ φ b Δa) φ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
-  have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ hm htn hsz htd hgr hkt hkc hcl0 hrb hpre htie
+  have hall := fun u => hsteps (KU (ctxBΔ dm D Γ P d st' ρ φ b Δa) u) φ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
+  have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ rfl hm htn hsz htd hgr hkt hkc hcl0 hrb hpre htie
     hrel hsg hvals hab hhole hdt hrt
   have heq := (congrArg (fun h => runT (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa φ true h d.body
       (startAt (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b a)) hhint).trans

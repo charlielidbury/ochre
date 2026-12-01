@@ -219,7 +219,9 @@ theorem rel_pushBind_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
     simp only [Env.shape, valAt_pushBindE_new st.env h (some T) v p d fr hfr]; exact hv.shape
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · -- skel
-    rw [skel_pushBindE K ρ st h T v p d fr hfr, sskel_pushBind, hr.skel, htop, hbs, hR]
+    exact skelAt_push_of (skel_pushBindE K ρ st h T v p d fr hfr) (by rw [sskel_pushBind, htop])
+      (fun f q hne => tokAt_pushBindE_old _ _ h (some T) v p d fr hfr f q (by rwa [skel_topLen K ρ st fr hfr] at hne))
+      (by rw [hbs, hR]) hr.skel
   · -- fresh
     intro l hl ho
     obtain ⟨w, hw, ha⟩ := ho
