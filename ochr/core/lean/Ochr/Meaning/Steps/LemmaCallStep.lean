@@ -131,6 +131,18 @@ def deepOf (nm : String) : List LogEntry :=
     | .deep true (some (.proof, T)) _ => some (T.map Value.pp)
     | _ => none) == [some "Π(a : Nat) (b : Nat) (h : Eq(Nat, a, b)). Eq(Nat, b, a)", none, some "⊤"]
 
+-- `LemmaCallRunG`'s clause on the deferred record (lead65, docs/31 D358): at every exit returning `⋆` (each erased call's
+-- among them) the record of a deferred call type is clear, at `U`, `V`, `V6` (the located log) and at `G`'s body run in
+-- place (the deep log: the head, the argument `refl`, the call `Sy(x, x, refl)` that the `let` does not defer)
+#guard ["U", "V", "V6"].all fun nm => (logOf nm).all fun e => match e with
+  | .state _ true (some (.proof, _)) st => st.callTyLater.isNone
+  | _ => true
+#guard ["U", "V", "V6"].all fun nm => ((logOf nm).filter fun e => e matches .state _ true (some (.proof, _)) _).length > 0
+#guard ((deepOf "G").filter fun e => match e with
+  | .deep true (some (.proof, _)) st => st.callTyLater.isNone
+  | _ => false).length == 3
+#guard ((deepOf "G").filter fun e => e matches .deep true (some (.proof, _)) _).length == 3
+
 end Ochr.Meaning.Steps.LemmaCallStep
 
 /-! ## The step, and the facts it is derived from -/

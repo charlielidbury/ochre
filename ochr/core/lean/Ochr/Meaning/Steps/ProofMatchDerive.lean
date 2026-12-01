@@ -431,8 +431,8 @@ theorem runT_ascribe_proofMatch {K : RunCtx} {ρ : Assignment} {φ : Future} (tl
 docs/31 D348): the ascription's route to the rule (`evalCore`'s `.ascribe`: the annotation evaluated, `evalMatchInd …
 (some A')` called directly, `expectTy`, the erased restore of the ascription's own `evalAt`). CHECKER: `⋆`, `Kept`, the
 goal, the counters; the table reads the inner match as a proof too. UNTYPED: `Pre`, `Rel` at the entry's assignment
-after the restore, and a type returned (the annotation, where the type is wanted) TRUE there (read: the reference's own
-success, a hypothesis of the general statement at untyped runs, puts `•` in the annotation's meaning, `SM.strictS`).
+after the restore. (Until lead65 also: a type returned TRUE there. That clause LOST (docs/31 D358): an unchecked run has
+a boundary, the agreement at `⋆` is not owed there, and nobody read it.)
 TYPED: the result's type is the annotation's value `E`, a clean type at the entry; the reference's run of the annotation
 on a copy means `E` (the annotation's agreement: the induction hypothesis at `A`); the arms as `ProofMatchArmsAt` says
 at `E`, with the END after the ascription's erased restore. -/
@@ -449,7 +449,6 @@ def AscribeProofMatchRunG (K₀ : RunCtx) (φ : Future) : Prop :=
     (K₀.D.flags (scopeOf s) (.matchInd p ty arms)).2 = true ∧ TagOk { K₀ with Δ := Δ } φ p s ∧
     ∃ sA : SState, tagOf { K₀ with Δ := Δ } φ p indTag s = some (.proof, sA) ∧
     (typed = false →
-      (∀ E, T? = some E → (Value.tyS K₀.dm ({ K₀ with Δ := Δ } : RunCtx).M K₀.Γ ρ E).m = TyM.prop True) ∧
       Pre { K₀ with Δ := Δ } ρ (st'.withTempT .proof T?) ∧ Rel { K₀ with Δ := Δ } ρ φ π (st'.withTempT .proof T?) s) ∧
     (typed = true → ∃ (E : Value) (TA : Sem) (RA : TyS) (sC : SState), T? = some E ∧ OptTyClean st.absTy.size (some E) ∧
       runT { K₀ with Δ := Δ } ρ φ false (.plain TyM.err) A s = some ((TA, RA), sC) ∧
@@ -485,8 +484,8 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
   subst hvp
   cases typed with
   | false =>
-  -- RULING-65-UCENTRY: the unchecked run has a boundary, so nothing is owed at `⋆` (the fact's truth clause is unread)
-  obtain ⟨-, hpE, hrE⟩ := hU rfl
+  -- RULING-65-UCENTRY: the unchecked run has a boundary, so nothing is owed at `⋆`
+  obtain ⟨hpE, hrE⟩ := hU rfl
   have hExt0 : Ext { K₀ with Δ := Δ } ρ π st st' ρ Δ π := ⟨habs, hlab, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
   have hx : runT { K₀ with Δ := Δ } ρ φ st.tailNext (hintM { K₀ with Δ := Δ } ρ hint) (.ascribe (.matchInd p ty arms) A) s
       = some ((.proof, .plain (TyM.prop True)), s) := by
