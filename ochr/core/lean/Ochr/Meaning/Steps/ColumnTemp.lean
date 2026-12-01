@@ -192,6 +192,11 @@ theorem sitesOf_pushTempEA (env : Env) (v : Value) (fr : Frame) (hfr : env[env.s
 section
 variable (K : RunCtx) (ρ : Assignment)
 
+/-- A temporary pushed keeps every binding, so every token position. -/
+theorem tokSame_pushTempE (u : Option Nat) (env : Env) (v : Value) : TokSame u env (Env.pushTempE env v) :=
+  TokSame.of_binds fun f q => by
+    unfold Env.pushTempE; rw [Array.getElem?_modify]; split <;> (cases env[f]? <;> rfl)
+
 /-- The skeleton of the checker's state read as a reference state is unchanged by a temporary. -/
 theorem skel_pushTempE (st : MState) (v : Value) :
     (SM' K ρ { st with env := Env.pushTempE st.env v }).env.map (fun fr => fr.binds.map bindSkel) =
@@ -238,7 +243,7 @@ theorem rel_withTemp_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
     simp only [henv, Env.shape, valAt_pushTempE_new st.env v fr hfr]
     exact hv.shape
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records⟩
-  · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v) hr.skel
+  · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v) (tokSame_pushTempE _ _ _) hr.skel
   · intro l hl ho
     apply hr.fresh l hl
     obtain ⟨w, hw, ha⟩ := ho
@@ -441,7 +446,7 @@ theorem rel_of_withTemp_inertA {K : RunCtx} {ρ : Assignment} {φ : Future} {π 
   have hsk := hr.skel
   have hsim := hr.sim
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records⟩
-  · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v).symm hsk
+  · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v).symm (tokSame_pushTempE _ _ _).symm hsk
   · intro l hl ho
     apply hr.fresh l hl
     obtain ⟨w, hw, ha⟩ := ho

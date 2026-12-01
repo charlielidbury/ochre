@@ -85,6 +85,10 @@ end
 theorem occurs_erase (st : MState) (l : Nat) : MState.Occurs { st with env := st.env.erase } l ↔ st.Occurs l := by
   unfold MState.Occurs; rw [values_erase]
 
+/-- Erasing the temporaries' stored types keeps every binding, so every token position. -/
+theorem tokSame_erase (u : Option Nat) (env : Env) : TokSame u env.erase env :=
+  TokSame.of_binds fun f q => by rw [Env.erase_get?]; cases env[f]? <;> rfl
+
 /-- **`Rel` does not read the temporaries' stored types.** -/
 theorem rel_erase {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState} :
     Rel K ρ φ π { st with env := st.env.erase } s ↔ Rel K ρ φ π st s := by
@@ -95,14 +99,14 @@ theorem rel_erase {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat
   constructor
   · intro hr
     refine ⟨?_, ?_, ?_, ?_, ?_, hr.holders, hr.records⟩
-    · rw [← e1]; exact hr.skel
+    · exact skelAt_trans_of_eq (by rw [e1]) (tokSame_erase _ _) hr.skel
     · intro l hl ho; exact hr.fresh l hl ((occurs_erase st l).mpr ho)
     · rw [← e2]; exact hr.sim
     · have := hr.inj; simp only [liveLoan_erase] at this; exact this
     · have := hr.sites; simp only [liveLoan_erase, sitesOf_erase] at this; exact this
   · intro hr
     refine ⟨?_, ?_, ?_, ?_, ?_, hr.holders, hr.records⟩
-    · rw [e1]; exact hr.skel
+    · exact skelAt_trans_of_eq (by rw [e1]) (tokSame_erase _ _).symm hr.skel
     · intro l hl ho; exact hr.fresh l hl ((occurs_erase st l).mp ho)
     · rw [e2]; exact hr.sim
     · show ∀ l l', liveLoan st.env.erase l = true → _; simp only [liveLoan_erase]; exact hr.inj

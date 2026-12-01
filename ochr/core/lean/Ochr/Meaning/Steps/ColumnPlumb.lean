@@ -54,6 +54,7 @@ theorem rel_pushBind_inert {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Na
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · -- skel
     exact skelAt_push_of (skel_pushBindE K ρ st h T v p d fr hfr) (by rw [sskel_pushBind, htop])
+      (fun f q hne => tokAt_pushBindE_old _ _ h (some T) v p d fr hfr f q (by rwa [skel_topLen K ρ st fr hfr] at hne))
       (by rw [hbs, hR]) hr.skel
   · -- fresh
     intro l hl ho
@@ -279,7 +280,8 @@ theorem rel_popBind_noSites {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
     rw [he]; exact sitesOf_popTop st.env fr hfr hn hne l (by rw [hbv]; exact hns l)
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · -- skel
-    exact skelAt_pop_of (skel_popTop K ρ st fr hfr) (by rw [sskel_dropLast, htop]) hr.skel
+    exact skelAt_pop_of (skel_popTop K ρ st fr hfr) (by rw [sskel_dropLast, htop])
+      (fun f q hne => tokAt_popTop_old _ _ fr hfr f q (by rwa [skel_topLen K ρ st fr hfr] at hne)) hr.skel
   · -- fresh
     intro l hl ho
     obtain ⟨w, hw, ha⟩ := ho
