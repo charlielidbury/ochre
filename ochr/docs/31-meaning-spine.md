@@ -5258,3 +5258,11 @@ Wording as D368. Rows not listed are unchanged from D368.
 | **function formed in a body (`fix`, a λ, a closure with captures)** | **stated (`StepFix`). The reference's run and the relation's meaning clause at the binding PROVED at the smallest instances `A`, `B2` (D369); in general the meaning clause is (M2), NOT BUILT (R1/R2, D370, ruling pending); the success is one application of the induction hypothesis at the body from `checkFix`'s frame, VACUOUS while `capture` inlines a captured proof (D370 finding)** |
 | **call through a place (a local closure)** | **covered by `StepCall` only: no decomposed statement (head read, call point at a closure value, the body's start with captures: written in handoff 67, item 2); the call PROVED at `A`, `B2`'s reference side (`runT_callA`, `runT_callB`); the membership's source is the reference's head read and the relation at the binding, no `GlobalsOk` (D369 (iii))** |
 | call of a data function, in place | as D368 (`ArgsHeldUG`'s restatement written in handoff 66, item 1; untouched) |
+
+### D372. RULING-67-R2 recorded; the table's row for a closure reading a captured proof (sixty-seventh lead, 2026-12-01; `spine-lead67`)
+
+**Ruled (the orchestrator, RULING-67-R2):** R2, built AFTER the checker stops inlining a captured proof (main's D160, queued for the checker lane and measured first: a closure reads a captured proof through its capture slot, as any captured value; the embedded `(⋆ : T)` and its case in the evaluator deleted). Not R1. R2 then reads each capture as `capsVals` does (`meanV` at the hint `.plain TyM.err`) and each recorded type as `capsTys` does, so the meaning clause at the binding holds by definition (handoff 67, item 1).
+
+| Former | Status |
+|---|---|
+| **a closure whose code reads a captured proof** | **OUTSIDE the general statement at both of its runs (the formation's typed check, every call in place) until the checker's inlining is deleted (D160, queued): `EvalAt`'s and `TailAt`'s entry condition on embedded values is false at that code (`not_valsOk_capBody`, D370). A derivation of the `fix` step or of a call through a place does NOT cover such a closure until then.** |
