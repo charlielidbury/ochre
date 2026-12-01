@@ -94,7 +94,9 @@ theorem encLeaf_small_inj : ∀ {B : Type} (c : Code0 B) {a b : B}, (encLeaf c a
   | _, .prop _, a, b, _ => by cases a; cases b; rfl
   | _, .nat, _, _, h => by simp only [encLeaf, Sem.small, Small.el.injEq, heq_eq_eq, true_and] at h; exact h
   | _, .unit, a, b, _ => by cases a; cases b; rfl
-  | _, .pi _ _, _, _, h => by simp only [encLeaf, Sem.small, Small.el.injEq, heq_eq_eq, true_and] at h; exact h
+  | _, .pi _ _, _, _, h => by
+    simp only [encLeaf, Sem.small, Small.node.injEq, List.cons.injEq, Small.el.injEq, heq_eq_eq, true_and, and_true] at h
+    exact h
   | _, .data _ _ _, _, _, h => by simp only [encLeaf, Sem.small, Small.el.injEq, heq_eq_eq, true_and] at h; exact h
   | _, .err, a, _, _ => nomatch a
 

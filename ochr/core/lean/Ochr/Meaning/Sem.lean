@@ -343,7 +343,9 @@ mutual
 /-- A meaning read small (docs/34 §8): its constructor tree and its leaves, no records. -/
 def Sem.small : Sem → Small
   | .el0 A a => .el A a
-  | .fn0 C _ f => .el C f
+  -- RULING-69-FN: a function is read by its carrier element (its code is its field's), marked so that no small
+  -- reading of a function is a leaf element's (`Step2.small_el`)
+  | .fn0 C _ f => .node 0 [.el C f]
   | .proof => .proof
   | .dat _ _ c fs => .node c (Sem.smallList fs)
   | _ => .other

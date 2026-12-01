@@ -85,7 +85,7 @@ theorem lenV_small : ∀ v : Sem, lenV v = lenS v.small
   | .dat n r 1 [] => rfl
   | .dat n r 1 [_] => rfl
   | .dat n r 1 (_ :: _ :: _ :: _) => rfl
-  | .el0 _ _ | .el1 _ _ | .el2 _ _ | .ty _ | .proof | .moved | .err => rfl
+  | .el0 _ _ | .el1 _ _ | .el2 _ _ | .ty _ | .proof | .moved | .err | .fn0 .. | .fn1 .. | .fn2 .. => rfl
 
 /-- `LenL`'s closure at `A`: a Lean function on `List`'s carrier at `A`'s record, its body run on
 the encoding of its argument (`closureAt`'s form). -/
