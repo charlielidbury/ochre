@@ -162,7 +162,7 @@ def CallFnG (K : RunCtx) (φ : Future) : Prop :=
 def EvalAtIf (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (Q : SState → Prop) : Prop :=
   ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat),
-    Q s → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
+    UcEntry K typed st → Q s → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
@@ -175,10 +175,10 @@ def EvalAtIf (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
 /-- An `EvalAtIf` at a split of the reference states is `EvalAt`. -/
 theorem evalAt_of_split {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} (Q : SState → Prop)
     (h₁ : EvalAtIf K ρ φ n t Q) (h₂ : EvalAtIf K ρ φ n t (fun s => ¬ Q s)) : EvalAt K ρ φ n t := by
-  intro st st' typed hint v T? s π
+  intro st st' typed hint v T? s π hue
   by_cases hq : Q s
-  · exact h₁ st st' typed hint v T? s π hq
-  · exact h₂ st st' typed hint v T? s π hq
+  · exact h₁ st st' typed hint v T? s π hue hq
+  · exact h₂ st st' typed hint v T? s π hue hq
 
 /-- **The erased call** (D158's wrapper at a call; not built): `EvalAt` for `g(ā)` where the table erases it (a call of
 a global returning a type, or a proof: `evalAt` runs it on a private copy, `inStatement`; the reference on a copy,
@@ -256,7 +256,7 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
       EvalSimK { K with Δ := Δ } ρ φ n (.call (.const g) as hd)
         (fun st => 0 < st.env.size ∧
           (K.D.declOf (DecideScope.topReadings st) (.call (.const g) as hd)).isProof = false) := by
-  intro n ih Δ ρ g as hd st st' typed hint v T? s π hP _ hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro n ih Δ ρ g as hd st st' typed hint v T? s π hue hP _ hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   by_cases hn : n < 3
   · exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
