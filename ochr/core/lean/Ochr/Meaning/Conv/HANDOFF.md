@@ -81,8 +81,12 @@ Entries `NOTES.md` C1 to C4 (the orchestrator folds them into docs/31). Report: 
 - `AttackCur.lean`, `AttackCode.lean` (attacks), `AccConvAt.lean` (the acceptance test: `convFnRun` replayed to the generic call point at `EF`, `EW`, `UV`, `ERC`).
 - `Statement.lean`/`Refine.lean`: the fuel bound of the generic runs (`machPremisesRF`, `conv_refine_fuel`).
 
+## THE ONE REBASE OWED
+When the lead lane's boundary for unchecked runs lands on `spine`, the induction hypothesis ranges over a boundary. The generic call inside [Conv-fun] (`premFnFO_of`'s two applications of `CallFnG`, at `typed = false`) instantiates it at 0: `convFnRun` replaces the environment by one fresh frame, so the whole environment is unchecked, as at a sealed program's re-run. The derivation uses NO truth of a proof's type from the generic runs. That is checked in `premFnFO_of`: `CallFnG`'s type agreement (`StrAgree`), label, deferred-type and goal clauses are discarded (the `-` patterns). `ObsExtG` asks only the results' meanings and the reference's call at member argument lists. The call point has no typed argument, and a proof parameter's generic argument is `⋆` (`NOTES.md` C2).
+
 ## Open, in the order to take it
-1. The class `Q` of values the checker holds, DEFINED on the proof line (the rules trial's `ShapeSweep`), and `CodeClass Q`, `ObsQG` for it.
+1. The class `Q`: `ClassQ.lean` defines the smallest one (WF10, WF16, WF8 per value) and sweeps it. NOT [Close]'s full shape; `CodeClass Q` is unproved. Port or restate the rules trial's `ShapeSweep` if `SealedQ`'s readings argument needs the full shape.
+0. FIRST for a successor: the strict run's congruence in its embedded values' meanings and readings (the model fact under CV3, `SealedQ`/`PiCongQ`). Statement: two texts equal but for embedded values alike at their positions, with readings equal at [Close]'s three reading points, have the same strict run. Size: `RunCongr.lean` (the futures' congruence, ~1500 lines over every clause of `runT`) is the template and the measure. It reduces to a value-level congruence at `meanV`'s `.val` clause (an embedded value read at its type: membership and reading) plus the run's clauses passing meanings through unchanged. Then the closure's call step (CV5 at a closure: `StepCall`'s closure case, the `.fix` clause's meaning), then `CurApartG`'s three parts (in its docstring).
 2. `GenPtG` and `ObsExtG` (the generic call point related; a function is its observation): the content of CV5; then `PremFnCloAt` with the closure's call step.
 3. `SealedQ`/`PiCongQ`: the strict run's congruence in embedded values' meanings (not a theorem; the size of `RunCongr.lean`).
 4. `ReflQ`: the run's indifference to binder names; the recorded-parameter half to attack first.

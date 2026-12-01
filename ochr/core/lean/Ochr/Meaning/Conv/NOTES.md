@@ -73,3 +73,45 @@ The new facts are attacked as follows. `ObsQG` at the first-order class is refut
 **RULING-C3-T3 note 2: is item 147 in the paper?** YES. The paper's [Conv-fun] (appendix, after [Conv-pi]) says "their captured values are pairwise convertible (none, for a top-level function)", and the next paragraph says "There is no η rule". So `EtaL` and `WF3` (different numbers of captures) are rejected as the paper states. Nothing for the checker lane.
 
 **`CurApartG`: not proved, the argument written beside it.** Its part (3), the descent in the least relation, is short. Parts (1) (the observation of the function under check is a sealed call headed by it: `callFn`'s closed-off branch) and (2) (no earlier global names it: an invariant of the globals table the proof line does not state) are facts about whole machine functions and the table. Over 30k.
+
+## C5. `ReflQ`'s recorded-parameter half attacked; the class `Q` instantiated and swept (conv3, 2026-12-01; RULING-C3-T4)
+
+**`ReflQ`, the recorded-parameter half** (`AttackRec.lean`, 14 declarations, verdicts and reasons asserted; guards on `==`): no false equation is accepted. `==` ignores a constructor value's recorded parameters (guarded: `MkPh[Nat](Z) == MkPh[Unit](Z)`), and the run reads them. `R2` is accepted and TRUE: two closures whose captures are exactly those two values. The closures themselves are not `==`, because their recorded capture types differ (guarded). So [Conv-fun] runs, and both observe `0`. The captures are alike only vacuously: no type has both as members.
+
+Rejected:
+- a returned value's parameters pinned by the codomain: `R3`, and `R3L` (`Nil` at `Li(Nat)` against `Li(Unit)`);
+- one position, different parameters: `R4`, `R6b`, `R9`, at typing;
+- through an unknown function: `R5` (a type parameter), `R6` (a value parameter `2` against `1`);
+- through a refinement in place: `R8` true, `R8f` false.
+
+An unchecked generic run records the parameters too (`NilF` against `NilG`, guarded in `AccConvAt`).
+
+**The rule that makes the ignored parameters determined**, which the fact's statement can carry:
+- A constructor value's type is its declaration at its RECORDED parameters (`ctorType`; D88, D105: written, inferred from the fields' types, or the expected type's).
+- Every position a value enters compares that type with the position's by conversion: [Call-type], the field check, `Eq`'s and `Id`'s sides, an ascription, a typed `let`, the leaf against the goal. A capture's position is its recorded type, which `==` on code DOES compare.
+- So two `==` values at ONE position mean the same.
+
+**The class `Q`** (`ClassQ.lean`). The rules trial's [Close]-shape invariant is on the unmerged branch and is not ported. The smallest definition from what the proof line names, per value (`QB`):
+- every constructor value records its parameters (WF10);
+- every sealed program ends in a read (WF16);
+- no misplaced `&` (WF8).
+
+It is not [Close]'s full shape, so that half stays in `SealedQ`'s debt. It was SWEPT before anything was proved about it. At every state recorded over `CleanAttack`'s 47 blocks, every value the state holds is in `Q`: Ω's values, temporaries, stored types, unknowns' types, the goal, the records, the globals' types and values, and the comparison stack's pairs (the values a running [Conv-fun]/[Conv-pi] holds). At `ERC` the generic observations (closures) are in `Q`. `Q` is not every value (guard: a bare `Nil` is outside). NO value the checker holds is outside `Q`. `CodeClass Q` is not proved.
+
+## The table of N3's clauses at the stop (wording: proved / derived from N named facts / read true / unread)
+
+| Clause | Lean | Status |
+|---|---|---|
+| The machine half with the generic runs' fuel | `conv_refine_fuel` | proved |
+| CV2 data, at any values | `convV_alike_Q`'s constructor cases (`alike_*`) | proved |
+| The claim carried to the comparison's end | `ConvAt.atEnd`, `Alike.congrA`, `noProp_congr` | proved |
+| CV5 at two globals | `premFnFO_of` | derived from 6 named facts (`CallFnG` unread here, the lead's; `GenRunG` read true, guarded at 4 programs; `GenPtG` read true, guarded in part; `ObsExtG` read true; `CurApartG` read true, attacked at 18; `NamesPreG` read true) and N3 below `N` |
+| N3 at first-order pairs | `convAt_fo` | derived from those 6 + `LibAt` (read true) and `CodeAt` |
+| N3 at the checker's class, one induction | `convAt_merged` | derived from those 6 + `CodeClass Q` (unread; `Q` swept), `CodeModelAt` (below), `PremPiAt`, `PremFnCloAt`, `ObsQG` (read true at `Q`, guarded at `ERC`) |
+| CV1/CV4 `==` on code | `ReflQ` | unread as a proof; recorded-parameter half attacked (`AttackRec`), binder-name half unread |
+| CV3 sealed and the Π-closure fast path | `SealedQ`, `PiCongQ` | read true (attacked at task 3's (B), (C)); unproved |
+| CV5 at a closure | `PremFnCloAt` | unread as a proof (needs the closure's call step); attacked at task 3's (A), (E), (F), (I) |
+| CV6 [Conv-pi] | `PremPiAt` | unread as a proof; attacked at task 3's (D) |
+| unit laws on code | `UnitOk Q` | read true |
+| the arm's comparison | `armConvAt_of` | derived from `ConvAt` and `hK` |
+| the leaf's comparison | `leafConvAt_of` | derived from the 32 steps, `convAt_fo`'s facts, `CodeAt`, `hK`, `LeafGoalPopAt` (restated under an extension; read), `LeafSideAt` |

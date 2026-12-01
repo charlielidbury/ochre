@@ -41,6 +41,10 @@ ochr ConvAcc uses Nats, Fixtures {
   def RC1 (n : Nat) : (Π(k : Nat). Nat) := λ(k : Nat) : Nat => clone(n)
   def RC2 (n : Nat) : (Π(k : Nat). Nat) := (let m = clone(n); (λ(k : Nat) : Nat => clone(m)))
   def ERC : Eq(Π(n : Nat). (Π(k : Nat). Nat), RC1, RC2) := refl
+  inductive Li (A : Type) := Nil | Cons(h : A, t : Li(A))
+  def NilF (k : Nat) : Li(Nat) := Nil
+  def NilG (k : Nat) : Li(Nat) := Nil[Nat]
+  def ENil : Eq(Π(k : Nat). Li(Nat), NilF, NilG) := refl
   def Hole (n : Nat) : Nat := ?
 }
 
@@ -184,6 +188,10 @@ def convKeeps (a b : String) : Bool :=
 -- task 4, finding (v) at a real accepted program: `ERC` compares two first-order values (two globals) and its generic
 -- observations are CLOSURES: values without code are not closed under observations, so N3 for them needs N3 at code
 -- (`ObsQG` fails at the first-order class; `CodeAt.convAt_merged` takes the class of values the checker holds)
+-- an unchecked generic run records a constructor value's parameters too (`NilF`'s `Nil` against `NilG`'s `Nil[Nat]`)
+#guard match obsOf "NilF" "NilG" "NilF", obsOf "NilF" "NilG" "NilG" with
+  | some (.ind _ _ _ ps _, _), some (.ind _ _ _ qs _, _) => ps.length == 1 && ps == qs
+  | _, _ => false
 #guard convKeeps "RC1" "RC2" && genPointOk "RC1" "RC2" "RC1" && sameCall "RC1" "RC2" "RC2"
 #guard match obsOf "RC1" "RC2" "RC1", obsOf "RC1" "RC2" "RC2" with
   | some (.clo _ _ _, []), some (.clo _ _ _, []) => true
