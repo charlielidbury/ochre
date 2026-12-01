@@ -308,7 +308,16 @@ the brief's (iii)): at a state tied to the function under check, a successful ge
 globals names neither. Its generic call closes off at once (D135, `underCheck`) to the sealed call of itself at the
 generic arguments; the other global was checked before it and cannot name it; so nothing it observes converts to that
 sealed call. Needed because the induction hypothesis is NOT available there: the reference's call of `K.cur` at the
-generic unknowns, which are above the rank bound, need not succeed. -/
+generic unknowns, which are above the rank bound, need not succeed. ATTACKED (`AttackCur.lean`, 18 verdicts: the
+function under check is a value only as the head of its own closed-off call, fix L1; every comparison reaching it
+through sealed heads is rejected). THE ARGUMENT (task 4; not proved: over the 30k the orchestrator set, since its parts
+(1) and (2) are facts about whole machine functions): (1) `f`'s generic observation is a sealed program whose text is a
+call headed `f` (`callFn`'s `underCheck` branch, `closeCall`, `obsResult` of a sealed value); (2) no global before `f`
+names `f` in its code (the globals table is checked in order); (3) a derivation of `⌈f(…)⌉ ≡ o_g` in the least
+relation therefore contains a derivation of `f ≡ X` for a global `X` named in `o_g`'s head, which is not `f` by (2),
+of SMALLER height; by induction on the height, no derivation of `f ≡ X` (`X ≠ f`) exists. Part (3) is about the
+relation alone (`Rules.lean`) and is short; (1) needs `GenRunG`'s inversion extended into `callFn`'s closed-off branch;
+(2) needs an invariant of the globals table the proof line does not state. -/
 def CurApartG (K : RunCtx) : Prop :=
   ∀ (Δ : Nat → TyS) (ρ : Assignment) (st₁ : MState) (fuel : Nat) (a b : String) (pf : Value) (cs : List Value)
     (hs : List Hint) (ds : List Term) (c : Term) (st₂ : MState) (bh : Nat),
@@ -334,20 +343,32 @@ theorem convList_namesKept {k : Nat} {vs ws : List Value} {st st' : MState} {bh 
     (h : Runs (Ochr.convList k vs ws) st bh b st') : NamesKept st st' :=
   ((allOK StateRel.names (fun _ => True) k (fun _ _ => trivial)).2.1 st st st' vs ws bh b (NamesKept.refl st) h).1
 
+/-- A pair class, pointwise on two lists (lists of different lengths: no condition). -/
+def PairL (P : Value → Value → Prop) : List Value → List Value → Prop
+  | [], [] => True
+  | v :: vs, w :: ws => P v w ∧ PairL P vs ws
+  | _, _ => True
+
+theorem pairL_true : ∀ (vs ws : List Value), PairL (fun _ _ => True) vs ws
+  | [], [] => trivial
+  | _ :: vs, _ :: ws => ⟨trivial, pairL_true vs ws⟩
+  | [], _ :: _ => trivial
+  | _ :: _, [] => trivial
+
 /-- **N3 on lists, from N3 on values**: a successful `convList` at fuel `k`, from a state meeting the entry conditions,
-makes the two lists alike pointwise, given `ConvAt` at `k` for every pair. -/
-theorem alikeL_of_convList {K : RunCtx} {φ : Future} (hN : NamesPreG K) :
-    ∀ (k : Nat), ConvAt K φ k (fun _ _ => True) →
+makes two lists pointwise in the class `P` alike pointwise, given `ConvAt` at `k` for `P`. -/
+theorem alikeL_of_convList {K : RunCtx} {φ : Future} {P : Value → Value → Prop} (hN : NamesPreG K) :
+    ∀ (k : Nat), ConvAt K φ k P →
     ∀ {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {vs ws : List Value} {st st' : MState} {bh : Nat},
-      ConvEntry { K with Δ := Δ } ρ st st' → Runs (Ochr.convList k vs ws) st bh true st' →
+      ConvEntry { K with Δ := Δ } ρ st st' → PairL P vs ws → Runs (Ochr.convList k vs ws) st bh true st' →
       AlikeL { K with Δ := Δ } ρ (fun l => φ (π l)) vs ws
-  | 0, _, _, _, _, vs, ws, st, st', bh, _, h => by
+  | 0, _, _, _, _, vs, ws, st, st', bh, _, _, h => by
     unfold Ochr.convList at h
     split at h
     · trivial
     · exact (runs_exhausted_false h).elim
     · obtain ⟨h1, -⟩ := runs_pure_inv h; cases h1
-  | k + 1, hc, Δ, ρ, π, vs, ws, st, st', bh, he, h => by
+  | k + 1, hc, Δ, ρ, π, vs, ws, st, st', bh, he, hP, h => by
     unfold Ochr.convList at h
     split at h
     · trivial
@@ -359,8 +380,9 @@ theorem alikeL_of_convList {K : RunCtx} {φ : Future} (hN : NamesPreG K) :
       obtain ⟨rfl, rfl⟩ := hb'
       have k₂ := convList_namesKept h3
       have e₁ : ConvEntry { K with Δ := Δ } ρ st st₁ := ConvEntry.names hN he (NamesKept.refl st) k₂.tablesGrow
-      obtain ⟨k₁, al⟩ := hc Δ ρ π k st st₁ _ _ _ (Nat.le_succ k) e₁ trivial h1
-      exact ⟨al, alikeL_of_convList hN k (hc.mono (Nat.le_succ k)) (ConvEntry.names hN he k₁ (TablesGrow.refl _)) h3⟩
+      obtain ⟨k₁, al⟩ := hc Δ ρ π k st st₁ _ _ _ (Nat.le_succ k) e₁ hP.1 h1
+      exact ⟨al, alikeL_of_convList hN k (hc.mono (Nat.le_succ k)) (ConvEntry.names hN he k₁ (TablesGrow.refl _))
+        hP.2 h3⟩
     · obtain ⟨h1, -⟩ := runs_pure_inv h; cases h1
 
 /-! ## [Conv-fun]'s premise from the induction hypothesis -/
@@ -378,7 +400,8 @@ The [Rec] stack's tie, the mode, the tail flag and the frame at both call points
 observations are DERIVED here from the comparison's own entry conditions. -/
 theorem premFnFO_of {K : RunCtx} {φ : Future} (hF : CallFnG K φ) (hR : GenRunG) (hP : GenPtG K φ)
     (hO : ObsExtG K φ) (hC : CurApartG K) (hN : NamesPreG K) {N : Nat} (ih : IH K φ N)
-    (hc : ∀ k, k < N → ConvAt K φ k (fun _ _ => True))
+    {P : Value → Value → Prop} (hc : ∀ k, k < N → ConvAt K φ k P)
+    (hobs : ∀ k a b st₁ (D : GenData), GenOk k a b st₁ D → P D.of D.og ∧ PairL P D.cellsf D.cellsg)
     {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {m : Nat} {st st' : MState} (hm : m ≤ N)
     (he : ConvEntry { K with Δ := Δ } ρ st st') :
     PremFnFO { K with Δ := Δ } ρ (fun l => φ (π l)) (machPremisesRF NamesKept (· < m) st) := by
@@ -435,8 +458,10 @@ theorem premFnFO_of {K : RunCtx} {φ : Future} (hF : CallFnG K φ) (hR : GenRunG
       hD.cmp.2.2.1 mode₁, hD.cmp.2.1.trans tail₁, hdz⟩
   have hexy : ConvEntry { K with Δ := Δg } ρg D.stx D.sty :=
     { hexz with dec := DecTab.back hdz hkl.tablesGrow }
-  obtain ⟨-, halo⟩ := hc k hkN Δg ρg πg k D.stx D.sty D.of D.og bx (Nat.le_refl k) hexy trivial hconvx
-  have hcl := alikeL_of_convList (π := πg) hN k (hc k hkN) (ConvEntry.names hN hexz hkx (TablesGrow.refl _)) hcells
+  obtain ⟨hPo, hPc⟩ := hobs k a b st₁ D hD
+  obtain ⟨-, halo⟩ := hc k hkN Δg ρg πg k D.stx D.sty D.of D.og bx (Nat.le_refl k) hexy hPo hconvx
+  have hcl := alikeL_of_convList (π := πg) hN k (hc k hkN) (ConvEntry.names hN hexz hkx (TablesGrow.refl _)) hPc
+    hcells
   exact ⟨πf, scf, asf, ρf, Δf, πf', rF, sF, scg, asg, ρg, Δg, πg, rG, sG, hcpf, hreff, hextf, hmf, hpref, hrelf,
     hcpg, hrefg, hextg, hmg, hpreg, hrelg, halo, hcl⟩
 
@@ -465,7 +490,8 @@ theorem convAt_fo {K : RunCtx} {φ : Future} (hF : CallFnG K φ) (hR : GenRunG) 
       (IHN k hk (ih.mono (Nat.le_of_lt hk)) (fun j hj => hcode j (Nat.lt_trans hj hk))).all (hcode k hk)
     obtain ⟨d, hk⟩ := conv_refine_fuel m st st' v w bh h
     obtain ⟨hd, ha⟩ := hL Δ ρ (fun l => φ (π l))
-    exact ⟨hk, convV_alike_foP (premFnFO_of hF hR hP hO hC hN ih hall hm he)
+    exact ⟨hk, convV_alike_foP (premFnFO_of hF hR hP hO hC hN ih hall
+      (fun _ _ _ _ D _ => ⟨trivial, pairL_true D.cellsf D.cellsg⟩) hm he)
       (unitOk_fo (libOk_of hd ha) hd.andP) d hq.1 hq.2⟩
 
 /-- **Every fuel**: with the induction's conclusion at every fuel (`master`'s), N3 for values that hold no code at

@@ -22,7 +22,9 @@ private wrappers, so the call point is observable), then check each clause the n
   discarded environment;
 - `CurApartG`: vacuous at these runs (the function under check is not recursive: the stack is empty); exercised in
   `AttackCur.lean`;
-- the whole comparison keeps names only (`NamesKept`'s content).
+- the whole comparison keeps names only (`NamesKept`'s content);
+- (task 4) `ERC`: two globals returning closures; the comparison of the first-order pair observes CLOSURES (finding
+  (v): the first-order class is not closed under observations).
 -/
 
 open Ochr Ochr.Test Ochr.Meaning.Conv
@@ -36,6 +38,9 @@ ochr ConvAcc uses Nats, Fixtures {
   def EW : Eq(Π(x : &Nat). Unit, W1, W2) := refl
   def P6 (x : Π(m : Nat). Nat) (e : Eq(Π(m : Nat). Nat, x, F)) : Nat := Z
   def UV : Nat := P6(H, refl)
+  def RC1 (n : Nat) : (Π(k : Nat). Nat) := λ(k : Nat) : Nat => clone(n)
+  def RC2 (n : Nat) : (Π(k : Nat). Nat) := (let m = clone(n); (λ(k : Nat) : Nat => clone(m)))
+  def ERC : Eq(Π(n : Nat). (Π(k : Nat). Nat), RC1, RC2) := refl
   def Hole (n : Nat) : Nat := ?
 }
 
@@ -176,5 +181,12 @@ def convKeeps (a b : String) : Bool :=
 #guard obsOf "F" "H" "F" == some (.zero, []) && obsOf "F" "H" "H" == some (.zero, [])
 #guard (obsOf "W1" "W2" "W1").map (·.2) == some [.zero] && (obsOf "W1" "W2" "W2").map (·.2) == some [.zero]
 #guard (obsOf "W1" "W2" "W1").map (·.1) == (obsOf "W1" "W2" "W2").map (·.1)
+-- task 4, finding (v) at a real accepted program: `ERC` compares two first-order values (two globals) and its generic
+-- observations are CLOSURES: values without code are not closed under observations, so N3 for them needs N3 at code
+-- (`ObsQG` fails at the first-order class; `CodeAt.convAt_merged` takes the class of values the checker holds)
+#guard convKeeps "RC1" "RC2" && genPointOk "RC1" "RC2" "RC1" && sameCall "RC1" "RC2" "RC2"
+#guard match obsOf "RC1" "RC2" "RC1", obsOf "RC1" "RC2" "RC2" with
+  | some (.clo _ _ _, []), some (.clo _ _ _, []) => true
+  | _, _ => false
 
 end Ochr.Meaning.Conv.Acc

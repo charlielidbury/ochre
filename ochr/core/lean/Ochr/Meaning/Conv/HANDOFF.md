@@ -70,3 +70,26 @@ Report: `scratchpad/reports/conv2.md`; docs/31 D282.
 - Structural recursion over `EqTo`/`EqL` works for a mutual pair; a THIRD theorem in the block that receives a sub-derivation and passes it on unchanged breaks it (inline it instead).
 - `SideOkV` is a `def`: `generalize` does not see the `meanV` inside it; give the side as `.inr (show meanV … ∈ₛ … by rw …)`.
 - `uShape`'s match on an `Entry` constructor needs `dsimp only` before `rw [if_pos …]`.
+
+# conv3's section (2026-12-01; branch `spine-conv3`, worktree `../ochre-conv3`)
+
+Entries `NOTES.md` C1 to C4 (the orchestrator folds them into docs/31). Report: the scratchpad's `reports/conv3.md`.
+
+## Files added
+- `ConvAt.lean`: `ConvAt` (N3 at fuel `n` in the consumer's form); `premFnFO_of` ([Conv-fun] at two globals from the induction hypothesis through `CallFnG`, at any pair class); `convAt_fo`; the restated consumers `armConvAt_of`, `leafConvAt_of`; the named facts `GenRunG`, `GenPtG`, `ObsExtG`, `CurApartG` (with its argument), `NamesPreG`, `LibAt`, `LeafGoalPopAt`, `LeafSideAt`.
+- `CodeAt.lean`: `AlikeT`, the class `CodeClass`, the clauses `ReflQ`, `SealedQ`, `PiCongQ`, `PremPiQ`, `PremFnQ`; the walk `convV_alike_Q`; `Alike.congrA`, `ConvAt.atEnd`; `convAt_merged` (ONE induction at the class).
+- `AttackCur.lean`, `AttackCode.lean` (attacks), `AccConvAt.lean` (the acceptance test: `convFnRun` replayed to the generic call point at `EF`, `EW`, `UV`, `ERC`).
+- `Statement.lean`/`Refine.lean`: the fuel bound of the generic runs (`machPremisesRF`, `conv_refine_fuel`).
+
+## Open, in the order to take it
+1. The class `Q` of values the checker holds, DEFINED on the proof line (the rules trial's `ShapeSweep`), and `CodeClass Q`, `ObsQG` for it.
+2. `GenPtG` and `ObsExtG` (the generic call point related; a function is its observation): the content of CV5; then `PremFnCloAt` with the closure's call step.
+3. `SealedQ`/`PiCongQ`: the strict run's congruence in embedded values' meanings (not a theorem; the size of `RunCongr.lean`).
+4. `ReflQ`: the run's indifference to binder names; the recorded-parameter half to attack first.
+5. `CurApartG`: its part (3) is short; (1) and (2) need `callFn`'s closed-off branch and an invariant of the globals table.
+
+## Traps (added)
+- The generic call is UNTYPED: N3 uses the unchecked instance of the hypothesis (boundary 0 when the lead lane's boundary lands).
+- `g`'s generic call is applied at the extension `f`'s produced (the runs are sequential, names kept); do not merge two independent extensions.
+- The first-order class is not closed under observations (`ERC`).
+- Lean: `NoProp {K with Δ := Δ'} v` is not defeq-checked against another `Δ` (use `noProp_congr`); `Ext` needs `Steps.Form.Ext` inside `Conv`; machine names need `Ochr.` inside `Conv` sub-namespaces.
