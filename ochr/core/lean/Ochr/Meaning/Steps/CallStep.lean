@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.CallStartInv
 import Ochr.Meaning.Steps.UnderCheck
+import Ochr.Meaning.Steps.CallPtUnchecked
 
 /-!
 # The step for a call of an accepted global, in place: what it assumes (lead39, 2026-11-28; docs/31 D241)
@@ -30,9 +31,11 @@ The facts, read against today's checker (`Machine.callFn`, `runBody`, `runBodyCo
   The closed-off half is lead29's/lead31's `CallClosedG` (D206), unchanged.
 - `CallPtLocalG` (MIXED): at a related call point, the reference's state meets C1's hypotheses: goodness, locality,
   well-founded lending (from the checker's acyclic loans through the relation, N5), every site at a position, the
-  borrow arguments' labels live and distinct, the arguments members of the domains (typed: [Call-type]; untyped: (E4)),
-  labelled exactly at the borrow parameters, `BorrowArgsTyped` (the reference's own strict test) and `ArgsHeld` (D240:
-  from `BorrowArgsTyped` and the round trip of codes under the knot's `PiCallable`).
+  borrow arguments' labels live and distinct, labelled exactly at the borrow parameters; and AT A TYPED CALL ONLY (lead65,
+  RULING-65-T4, docs/31 D359) the arguments members of the domains ([Call-type]), `BorrowArgsTyped` (the reference's own
+  strict test) and `ArgsHeld` (D240: from `BorrowArgsTyped` and the round trip of codes). At an UNCHECKED call these
+  three are read off the reference's success (`callPtMembers_of`: `domMembers_of_callOf`, `bat_of_refCall`, PROVED;
+  `ArgsHeldUG`, MODEL).
 - `AcceptedGlobalG` (MODEL, a clause of the context): an accepted global's meaning is the `.fix` clause's closure at its
   forming state, a member of its type, its body's embedded values good (from `GlobalsOk.fn`, `.mem` and the `.fix`
   clause, `run_fix_def`; by reading).
@@ -83,8 +86,36 @@ def CallRanSimG (K : RunCtx) (φ : Future) : Prop :=
       CallConcl K φ Δ ρ π stc st₁ (callOf K.dm.read (K.C.global g) asR) sc v T? cf typed) ∧
     Kept stc st₁
 
-/-- **The reference's call point meets C1's hypotheses** (MIXED; see the module docstring). -/
+/-- **The reference's call point meets C1's hypotheses** (MIXED; see the module docstring). RESTATED (lead65,
+RULING-65-T4, docs/31 D359; the family turned round): at the call point of a run of `callFn` at the flag `typed`, its
+three membership clauses (the arguments members of the domains, `DomMembers`; the reference's strict test
+`BorrowArgsTyped`; the labels held at the parameters' content types, `ArgsHeld`) are asserted only at a TYPED call, where
+the checker's [Call-type] compared each argument with its domain. At an UNCHECKED call neither run checks them; they are
+read off the reference's success there, which the call's entry condition gives (`typed = false → refCall … isSome`):
+`domMembers_of_callOf`, `bat_of_refCall` (PROVED, `Steps/CallPtUnchecked`) and `ArgsHeldUG` (MODEL). The rest (goodness,
+locality, well-founded lending, sites, live and distinct labels, labels exactly at the borrow parameters) at every call
+point, as before. -/
 def CallPtLocalG (K : RunCtx) (φ : Future) : Prop :=
+  ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (ws : Array Value) (tys : Array (Option Value))
+    (stc : MState) (sc : SState) (asR : List Res) (gd : GDef) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term)
+    (dec : Option Nat) (body : Term) (n : Nat) (hd typed : Bool) (fT : Option Value) (cf : CallFlags) (st₁ : MState)
+    (bh : Nat) (v : Value) (T? : Option Value),
+    stc.globals.find? (·.name == g) = some gd → gd.fn? = some (.fix self hs ds c dec body) →
+    CallPt { K with Δ := Δ } ρ φ π stc sc g ws tys (K.C.global g) asR →
+    Runs (Ochr.callFn n typed fT ws.size tys hd none none cf.res cf.fills cf.want cf.defer none) stc bh (v, T?) st₁ →
+    Strict.SGood K.dm K.Γ φ (callPre c asR sc) ∧ SState.RInv (fun _ => False) (callPre c asR sc) ∧
+    LendWF (callPre c asR sc) ∧
+    (∀ l (y : Site), y ∈ (callPre c asR sc).lent l → y.pos ∈ (callPre c asR sc).positions) ∧
+    (∀ a ∈ asR, ∀ l, a.2.label = some l → (callPre c asR sc).Live l) ∧ (argLabels asR).Nodup ∧
+    (∀ (i : Nat) (a : Res) (d : PiDom), asR[i]? = some a → (psG { K with Δ := Δ } ρ φ ds)[i]? = some d →
+      (a.2.label.isSome = d.isRef)) ∧
+    (typed = true →
+      DomMembers K.dm.read (psG { K with Δ := Δ } ρ φ ds) (asR.map (·.1)) ∧
+      BorrowArgsTyped K.dm.read (K.C.global g) asR sc ∧ ArgsHeld { K with Δ := Δ } ρ φ ds c asR (callPre c asR sc))
+
+/-- **`CallPtLocalG` as stated before lead65** (kept as the record): the three membership clauses at EVERY call point,
+an unchecked one included, where neither run checks them. -/
+def CallPtLocalG_allRuns (K : RunCtx) (φ : Future) : Prop :=
   ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (ws : Array Value) (tys : Array (Option Value))
     (stc : MState) (sc : SState) (asR : List Res) (gd : GDef) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term)
     (dec : Option Nat) (body : Term),
@@ -98,6 +129,25 @@ def CallPtLocalG (K : RunCtx) (φ : Future) : Prop :=
     (∀ (i : Nat) (a : Res) (d : PiDom), asR[i]? = some a → (psG { K with Δ := Δ } ρ φ ds)[i]? = some d →
       (a.2.label.isSome = d.isRef)) ∧
     BorrowArgsTyped K.dm.read (K.C.global g) asR sc ∧ ArgsHeld { K with Δ := Δ } ρ φ ds c asR (callPre c asR sc)
+
+/-- **The labels at an unchecked call are held at their parameters' content types** (MODEL; READ TRUE; lead65,
+RULING-65-T4, docs/31 D359): at an accepted global's call point whose arguments are members of the domains and whose
+strict test passes (both read off the reference's success at an unchecked call: `domMembers_of_callOf`,
+`bat_of_refCall`), each borrow argument's label is held at its parameter's content type as the closure's binder reads
+it (`ArgsHeld`). The strict test reads the content types off the function type's telescope CODE (`refTysOf`: the toTy of
+each borrow domain's code), the binder off its meaning (`paramBind`): they agree by the round trip of codes,
+`toTy (codeOf T) = T` at a canonical type that fits the level (`Lvl.Fits.toTy_code`), which a borrow domain meets: its
+content is in `Type₀` (D66, [T-Ref] at the definition's typed check), a level-0 code, canonical and fitting every data
+sort. A property of the global's TYPE, established at its acceptance; nothing about the run (D240 named the route). -/
+def ArgsHeldUG (K : RunCtx) (φ : Future) : Prop :=
+  ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (ws : Array Value) (tys : Array (Option Value))
+    (stc : MState) (sc : SState) (asR : List Res) (gd : GDef) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term)
+    (dec : Option Nat) (body : Term),
+    stc.globals.find? (·.name == g) = some gd → K.cur.map (·.1) ≠ some g → gd.fn? = some (.fix self hs ds c dec body) →
+    GlobalsOk K stc → CallPt { K with Δ := Δ } ρ φ π stc sc g ws tys (K.C.global g) asR →
+    DomMembers K.dm.read (psG { K with Δ := Δ } ρ φ ds) (asR.map (·.1)) →
+    BorrowArgsTyped K.dm.read (K.C.global g) asR sc →
+    ArgsHeld { K with Δ := Δ } ρ φ ds c asR (callPre c asR sc)
 
 /-- **An accepted global's meaning is its `.fix` closure at its forming state** (MODEL; a clause of the context, by
 reading from `GlobalsOk.fn`, `.mem` and `run_fix_def`), at every `Δ`; its body's embedded values are good. -/
@@ -170,6 +220,46 @@ theorem acceptedGlobalG_of {K : RunCtx} {st : MState} (h : GlobalsOk K st) : Acc
   simp only [Term.valFree, Bool.and_eq_true] at hvf
   exact ⟨h1, h2, h3, valsOk_of_valFree _ body hvf.2⟩
 
+/-- **The call point's clauses at every flag** (lead65, RULING-65-T4, docs/31 D359): `CallPtLocalG`'s, with its three
+membership clauses at a TYPED call from it and at an UNCHECKED call read off the reference's success, which the call's
+entry condition supplies however the caller obtained it (the call in place's body, the comparison's generic call):
+`DomMembers` (`domMembers_of_callOf`, PROVED: the reference's data call decodes every argument at its domain's code),
+`BorrowArgsTyped` (`bat_of_refCall`, PROVED: `refCall`'s own strict test), `ArgsHeld` (`ArgsHeldUG`, MODEL). The
+conclusion is the old `CallPtLocalG`'s, so its consumers read it unchanged. -/
+theorem callPtMembers_of {K : RunCtx} {φ : Future} (hpt : CallPtLocalG K φ) (hAH : ArgsHeldUG K φ)
+    {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {g : String} {ws : Array Value} {tys : Array (Option Value)}
+    {stc : MState} {sc : SState} {asR : List Res} {gd : GDef} {self : Hint} {hs : List Hint} {ds : List Term}
+    {c : Term} {dec : Option Nat} {body : Term} {n : Nat} {hd typed : Bool} {fT : Option Value} {cf : CallFlags}
+    {st₁ : MState} {bh : Nat} {v : Value} {T? : Option Value}
+    (hcur : K.cur.map (·.1) ≠ some g) (hG : GlobalsOk K stc) (hl0 : lG K hs ds c ≠ 0)
+    (hfind : stc.globals.find? (·.name == g) = some gd) (hfn : gd.fn? = some (.fix self hs ds c dec body))
+    (hcp : CallPt { K with Δ := Δ } ρ φ π stc sc g ws tys (K.C.global g) asR)
+    (hrun : Runs (Ochr.callFn n typed fT ws.size tys hd none none cf.res cf.fills cf.want cf.defer none) stc bh (v, T?) st₁)
+    (hok : typed = false → (refCall { K with Δ := Δ } (K.C.global g) asR sc).isSome) :
+    Strict.SGood K.dm K.Γ φ (callPre c asR sc) ∧ SState.RInv (fun _ => False) (callPre c asR sc) ∧
+    LendWF (callPre c asR sc) ∧
+    (∀ l (y : Site), y ∈ (callPre c asR sc).lent l → y.pos ∈ (callPre c asR sc).positions) ∧
+    (∀ a ∈ asR, ∀ l, a.2.label = some l → (callPre c asR sc).Live l) ∧ (argLabels asR).Nodup ∧
+    DomMembers K.dm.read (psG { K with Δ := Δ } ρ φ ds) (asR.map (·.1)) ∧
+    (∀ (i : Nat) (a : Res) (d : PiDom), asR[i]? = some a → (psG { K with Δ := Δ } ρ φ ds)[i]? = some d →
+      (a.2.label.isSome = d.isRef)) ∧
+    BorrowArgsTyped K.dm.read (K.C.global g) asR sc ∧ ArgsHeld { K with Δ := Δ } ρ φ ds c asR (callPre c asR sc) := by
+  obtain ⟨hgood, hloc, hlw, hsites, hlive, hnd, hlab, hT⟩ :=
+    hpt Δ ρ π g ws tys stc sc asR gd self hs ds c dec body n hd typed fT cf st₁ bh v T? hfind hfn hcp hrun
+  have key : DomMembers K.dm.read (psG { K with Δ := Δ } ρ φ ds) (asR.map (·.1)) ∧
+      BorrowArgsTyped K.dm.read (K.C.global g) asR sc ∧ ArgsHeld { K with Δ := Δ } ρ φ ds c asR (callPre c asR sc) := by
+    cases typed with
+    | true => exact hT rfl
+    | false =>
+      have hsucc := hok rfl
+      have hbt := bat_of_refCall hsucc
+      rw [refCall_eq_callOf hbt] at hsucc
+      obtain ⟨⟨r, s'⟩, hx⟩ := Option.isSome_iff_exists.mp hsucc
+      obtain ⟨-, hty, -, -⟩ := acceptedGlobalG_of hG g gd self hs ds c dec body hfind hcur hfn Δ ρ φ
+      have hdom := domMembers_of_callOf K.dm.read (lG { K with Δ := Δ } hs ds c) _ _ _ asR sc s' r hl0 hty hx
+      exact ⟨hdom, hbt, hAH Δ ρ π g ws tys stc sc asR gd self hs ds c dec body hfind hcur hfn hG hcp hdom hbt⟩
+  exact ⟨hgood, hloc, hlw, hsites, hlive, hnd, key.1, hlab, key.2.1, key.2.2⟩
+
 /-- **Every label occurring in a checker state after a call is live** (CHECKER; (WF2) outside a sealed program's run). -/
 def OccursLiveG (K : RunCtx) : Prop :=
   ∀ (Δ : Nat → TyS) (ρ : Assignment) (st : MState), Pre { K with Δ := Δ } ρ st →
@@ -200,7 +290,7 @@ model's C1 (`callInPlace_of`, its start PROVED, `callStartG`), which assumes the
 `FixEqG`. The run in place and `callOf` agree (C1), so the relation the checker's state has with the run in place's
 result transfers to `callOf`'s, which is `refCall`'s once its strict test passes (`BorrowArgsTyped`). -/
 theorem callAcceptedFF_of {K : RunCtx} {φ : Future} (hsim : CallRanSimG K φ) (hpt : CallPtLocalG K φ)
-    (hocc : OccursLiveG K)
+    (hAH : ArgsHeldUG K φ) (hocc : OccursLiveG K)
     (hpop : ∀ Δ ρ, CallPopG { K with Δ := Δ } ρ φ) (hfc : ∀ Δ, Strict.FundCtx { K with Δ := Δ })
     (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) :
     CallAcceptedFF K φ := by
@@ -209,7 +299,7 @@ theorem callAcceptedFF_of {K : RunCtx} {φ : Future} (hsim : CallRanSimG K φ) (
   obtain ⟨hdisj, hkept⟩ := hsim n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur
     hns hG hfind hfn hl0 hff hrt hcpc hm htn hsz hcp hfT hok hD hrun
   obtain ⟨hgood, hloc, hlw, hsites, hlive, hnd, hdom, hlab, hbt, hheld⟩ :=
-    hpt Δ ρ π g ws tys stc sc asR gd self hs ds c dec body hfind hfn hcp
+    callPtMembers_of hpt hAH hcur hG hl0 hfind hfn hcp hrun hok
   have hrefCall : refCall { K with Δ := Δ } (K.C.global g) asR sc = callOf K.dm.read (K.C.global g) asR sc := by
     unfold refCall; exact if_pos hbt
   refine ⟨?_, hkept⟩

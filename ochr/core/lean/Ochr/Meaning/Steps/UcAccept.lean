@@ -35,6 +35,12 @@ ochr UcAcc {
   def G (m : Nat) : Nat := F(S(m))
   def H (x : Pr) (n : Nat) : Nat := match n { Z => match x { MkP(a, b) => a, }, S(k) => Z, }
   def C (x : Pr) (h : Eq(Nat, Fst(x), Z)) : Eq(Nat, Fst(x), Z) := (H(x, S(Z)); h)
+  def Jn (n : Nat) : Nat := n
+  def F3 (x : Nat) : Nat := Jn(x)
+  def G3 (m : Nat) : Nat := F3(S(m))
+  def W (y : &Nat) : Nat := (*y := Z; Z)
+  def F4 (x : Nat) : Nat := (W(&x); x)
+  def G4 (m : Nat) : Nat := F4(S(m))
 }
 
 namespace Ochr.Meaning.Steps.UcAccept
@@ -50,6 +56,7 @@ theorem agreeOwed_iff (K : RunCtx) (v : Value) : AgreeOwed K v ↔ agreeOwedB K.
 
 -- every program is accepted
 #guard (Ochr.Test.runWith (some Prelude) "UcAcc" UcAcc {} (located := false)).allAsExpected
+#guard ((Ochr.Test.runWith (some Prelude) "UcAcc" UcAcc {} (located := false)).rows.length == 13)
 #guard ((Ochr.Test.runWith (some Prelude) "UcAcc" UcAcc {} (located := false)).rows.filter
   (fun r => !(r.verdict matches .accepted))).isEmpty
 
@@ -112,5 +119,26 @@ def callerH (st : MState) : Option (Bool × String × Option String × Nat) :=
       if st.env.size == 2 && v == .proof then some (T.map Value.pp, (bindAt st 1 "h").map (·.2.2.map Value.pp),
         st.etaRefs.length) else none
     | _ => none).getLast? == some (some "Eq(Nat, σ1, 0)", some (some "Eq(Nat, σ1, 0)"), 1)
+
+-- (iii) RULING-65-T4 (the family turned round, docs/31 D359): an UNCHECKED CALL in place, whose call point's membership
+-- clauses are read off the reference's success (`callPtMembers_of`). `G3` runs `F3`'s body in place, and that body calls
+-- `Jn(x)` unchecked: `Jn`'s frame is pushed above the unchecked suffix (four frames), its parameter bound to the argument
+-- `S(σ0)` with its type deferred, the run untyped
+#guard ((deepOf "G3").filterMap fun e => match e with
+    | .deep false _ st =>
+      if st.typing || st.env.size != 4 then none
+      else (bindAt st 3 "n").map fun (_, v, T) => (v.pp, T.map Value.pp)
+    | _ => none).eraseDups == [("S(σ0)", none)]
+-- `G4` runs `F4`'s body in place, which calls `W(&x)` unchecked with a BORROW argument (the clauses `BorrowArgsTyped`,
+-- `ArgsHeld` of the success): `W`'s parameter holds the borrow of `F4`'s `x`, whose content the write sets to `0`
+#guard ((deepOf "G4").filterMap fun e => match e with
+    | .deep false _ st =>
+      if st.typing || st.env.size != 4 then none
+      else (bindAt st 3 "y").map fun (_, v, T) => (v matches .borrow .., T.map Value.pp)
+    | _ => none).eraseDups == [(true, some "&Nat")]
+#guard ((deepOf "G4").filterMap fun e => match e with
+    | .deep true (some (v, _)) st =>
+      if st.typing || st.env.size != 3 then none else (bindAt st 2 "x").map fun (_, w, _) => (v.pp, w.pp)
+    | _ => none).contains ("0", "0")
 
 end Ochr.Meaning.Steps.UcAccept

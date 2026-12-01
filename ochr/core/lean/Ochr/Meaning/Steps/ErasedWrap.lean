@@ -250,11 +250,14 @@ content at a variable): at a related good state, the reference's guarded read of
 `SM.erasedIf`, run on a copy) succeeds with `•`. Its access ends nothing: nothing is lent at a proof binding (a borrow
 of a proof is ill-typed, [T-Ref]: `&A` needs `A : Type₀`; `Rel.sites` makes the reference's sites the checker's), so the
 strict end test (`ContentOk`) holds vacuously; the value read is `•` (`Rel.sim`), whole, and good at its type
-(`SGood`: `ReadGood`). -/
+(`SGood`: `ReadGood`).
+RESTATED (lead65, RULING-65-T4, docs/31 D359; the family turned round): at a CHECKED run only (`K.uc = none`). At an
+unchecked run the general statement's entry condition gives the reference's success outright, and the erased wrapper's
+success is `•` at `prop True` at the entry state (`erasedIf_eq_of_isSome`), so the step reads it off there. -/
 def RefReadProofG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) (s : SState) (x : Nat) (fr : Frame)
     (b : Binding) (c : Bool),
-    Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    K.uc = none → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     st.env[st.env.size - 1]? = some fr → x < fr.binds.size → fr.binds[fr.binds.size - 1 - x]? = some b →
     b.val = .proof →
     ∃ (R : TyS) (s' : SState), SM.guarded (ContentOk K φ (.var x)) (readPlace K φ (.var x) c) s = some ((.proof, R), s')
@@ -285,6 +288,16 @@ def ErasedVarLazyG : Prop :=
       (K.uc = none →
         StrAgree { K with Δ := Δ' } ρ' T (Env.hintAt K.dm K.M K.Γ ρ st.env (.bind (st.env.size - 1) (fr.binds.size - 1 - x))))
 
+/-- The erased wrapper, where it succeeds (moved here from `ProofMatchDerive` by lead65), gives `•` at `prop True` at the state it started from. -/
+theorem erasedIf_eq_of_isSome {fl : Bool × Bool} {x : SM (Sem × TyS)} {s : SState} (hfl : fl.2 = true)
+    (h : (SM.erasedIf fl x s).isSome) : SM.erasedIf fl x s = some ((.proof, .plain (TyM.prop True)), s) := by
+  unfold SM.erasedIf at h ⊢
+  rw [if_pos hfl] at h ⊢
+  revert h
+  rcases x s with _ | ⟨⟨v, R⟩, s'⟩
+  · intro h; cases h
+  · cases v <;> simp
+
 /-! ## Its instance at a read of a proof VARIABLE: the step -/
 
 section
@@ -301,7 +314,7 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindValG) (hPB : Pr
     (hIP : InvPushProofG) (hLz : ErasedVarLazyG) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Nat),
       ErasedProofAt { K with Δ := Δ } ρ φ n (.place (.var x)) := by
-  intro n _ Δ ρ x st st' typed hint v T? s π hue hQ hm _ hne htd hp _ hr hS _ _ _ _ _ _ hD _ _ bh h
+  intro n _ Δ ρ x st st' typed hint v T? s π hue hQ hm _ hne htd hp _ hr hS _ _ _ _ _ hok hD _ _ bh h
   have hQ' : (K.D.flags (DecideScope.topReadings st) (.place (.var x))).2 = true := by
     rw [← scopeOf_rel hr]; exact hQ
   obtain ⟨fr, b, hfr, hx, hb, rfl, hdp, hkept, hgoal, hcase⟩ :=
@@ -311,15 +324,23 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindValG) (hPB : Pr
   have hbv : b.val = .proof := hE2 _ ρ st _ _ b hp hb' hdp
   -- the truth is owed only at no boundary (`AgreeOwed` at `⋆`), where the binding is not erased
   have htrue (hu : K.uc = none) := proofVarTrueG_of hPB _ ρ φ π st s _ _ b hp hr hS hb' hbv (by simp [hu])
-  obtain ⟨R, s'', hrd⟩ :=
-    hRR _ ρ φ π st s x fr b (K.D.copy (K.D.placeDecl (scopeOf s) (.var x))) hp hr hS hfr hx hb hbv
   have hrun : runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.place (.var x)) s =
       some ((.proof, .plain (TyM.prop True)), s) := by
-    rw [runT]
-    show SM.erasedIf _ _ s = _
     have hQ2 : (K.D.flags (scopeOf s) (.place (.var x))).2 = true := hQ
-    simp only [SM.erasedIf]
-    rw [hrd, if_pos hQ2]
+    cases typed with
+    | false =>
+      -- UNCHECKED: the reference's success is the entry condition's (lead65, RULING-65-T4)
+      have hs := hok rfl
+      rw [runT] at hs ⊢
+      exact erasedIf_eq_of_isSome hQ2 hs
+    | true =>
+      -- CHECKED: the reference's read succeeds (`RefReadProofG`)
+      obtain ⟨R, s'', hrd⟩ :=
+        hRR _ ρ φ π st s x fr b (K.D.copy (K.D.placeDecl (scopeOf s) (.var x))) hue.none_of_typed hp hr hS hfr hx hb hbv
+      rw [runT]
+      show SM.erasedIf _ _ s = _
+      simp only [SM.erasedIf]
+      rw [hrd, if_pos hQ2]
   have h' := h
   rw [hbv] at h' ⊢
   rcases hcase with ⟨hT, hk⟩ | ⟨hty, -, hTs⟩

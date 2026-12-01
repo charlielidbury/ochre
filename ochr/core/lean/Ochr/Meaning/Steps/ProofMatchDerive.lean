@@ -398,15 +398,6 @@ DIRECTLY (`evalMatchInd fuel' true p ty arms (some A')`), not through `eval`: it
 reference's erased ascription runs the annotation on a copy and the match at it, and keeps the result only if `•` is a
 member of the annotation's meaning (`SM.strictS`): the annotation must be TRUE at the entry's assignment. -/
 
-/-- The erased wrapper, where it succeeds, gives `•` at `prop True` at the state it started from. -/
-theorem erasedIf_eq_of_isSome {fl : Bool × Bool} {x : SM (Sem × TyS)} {s : SState} (hfl : fl.2 = true)
-    (h : (SM.erasedIf fl x s).isSome) : SM.erasedIf fl x s = some ((.proof, .plain (TyM.prop True)), s) := by
-  unfold SM.erasedIf at h ⊢
-  rw [if_pos hfl] at h ⊢
-  revert h
-  rcases x s with _ | ⟨⟨v, R⟩, s'⟩
-  · intro h; cases h
-  · cases v <;> simp
 
 /-- **The reference's run of an ascription of a match on a proof of a non-subsingleton, both read as proofs** (MODEL;
 PROVED): the annotation's run on a copy gives `TA`; the match gives `•` (D229); `•` is a member of `TA` where `TA` is

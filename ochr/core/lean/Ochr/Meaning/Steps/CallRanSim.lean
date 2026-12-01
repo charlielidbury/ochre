@@ -440,7 +440,7 @@ body's simulation; the decision table at the body's end from the call's end (`ex
 `grows_exitM`); the pop and the tail are `CallExitG`. -/
 theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex : CallExitG K φ)
     (hhn : HintNoneG K φ) (hhd : HintDeferredG K φ) (hhc : HintComputedG K φ) (hco : CallOfOkG K φ)
-    (hpt : CallPtLocalG K φ)
+    (hpt : CallPtLocalG K φ) (hAH : ArgsHeldUG K φ)
     (hpop : ∀ Δ ρ, CallPopG { K with Δ := Δ } ρ φ) (hfc : ∀ Δ, Strict.FundCtx { K with Δ := Δ })
     (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) :
     CallRanSimG K φ := by
@@ -452,7 +452,7 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
   · exact ⟨Or.inr hcl, hkept⟩
   -- C1's data at the call point
   obtain ⟨hgood, hloc, hlw, hsites, hlive, hnd, hdom, hlab, hbt, hheld⟩ :=
-    hpt Δ ρ π g ws tys stc sc asR gd self hs ds c dec body hfind hfn hcp
+    callPtMembers_of hpt hAH hcur hG hl0 hfind hfn hcp hrun hok
   obtain ⟨hselfV, hselfT, hmem, hv⟩ := acceptedGlobalG_of hG g gd self hs ds c dec body hfind hcur hfn Δ ρ φ
   have hIP := callInPlace_of { K with Δ := Δ } ρ φ (callStartG _ ρ φ) (hpop Δ ρ) (hfc Δ) stc
     (hGΔ Δ stc hG) g gd self hs ds c dec body hfind hcur hfn hv hff asR sc hselfV hselfT hmem hgood hloc hlw hsites
@@ -525,12 +525,12 @@ callee body) from `CallUnderCheckG`, `GlobalFixG`, `OccursLiveG`, the in-place c
 theorem callFnGW_of_facts {K : RunCtx} {φ : Future} (hU : CallUnderCheckG K φ) (hF : GlobalFixG K φ)
     (hocc : OccursLiveG K) (hen : CallEnterG K φ) (hex : CallExitG K φ)
     (hhn : HintNoneG K φ) (hhd : HintDeferredG K φ) (hhc : HintComputedG K φ) (hco : CallOfOkG K φ)
-    (hpt : CallPtLocalG K φ)
+    (hpt : CallPtLocalG K φ) (hAH : ArgsHeldUG K φ)
     (hpop : ∀ Δ ρ, CallPopG { K with Δ := Δ } ρ φ) (hfc : ∀ Δ, Strict.FundCtx { K with Δ := Δ })
     (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) :
     CallFnGW K φ :=
   callFnGW_of hU
-    (callAcceptedFF_of (callRanSimG_of hen hex hhn hhd hhc hco hpt hpop hfc hGΔ) hpt hocc hpop hfc hGΔ)
+    (callAcceptedFF_of (callRanSimG_of hen hex hhn hhd hhc hco hpt hAH hpop hfc hGΔ) hpt hAH hocc hpop hfc hGΔ)
     hF
 
 end Ochr.Meaning.Steps.Form.Master
