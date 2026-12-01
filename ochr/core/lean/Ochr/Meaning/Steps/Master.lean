@@ -249,6 +249,12 @@ theorem laterOk_of_not_call {K : RunCtx} {ρ : Assignment} {t : Term} {st st' : 
     (ht : ∀ f as hd, t ≠ .call f as hd) : LaterOk K ρ t st st' R :=
   fun ⟨f, as, hd, e⟩ => absurd e (ht f as hd)
 
+/-- `LaterOk` where the run leaves no record (an erased call runs on a private copy, which puts back the record its
+`evalAt` cleared at the start: lead65, docs/31 D359). -/
+theorem laterOk_of_clear {K : RunCtx} {ρ : Assignment} {t : Term} {st st' : MState} {R : TyS}
+    (h : st'.callTyLater = none) : LaterOk K ρ t st st' R :=
+  fun _ _ _ _ _ _ _ _ e => by rw [h] at e; cases e
+
 /-- **The run promises its type** (the lead's ruling (ii) on D185, built by lead28, docs/31 D190): a typed run, or an
 untyped one whose type is wanted (`wantTy`, what `evalAt` reads) and not deferred (`deferCallTy` clear; a deferred
 call's type is `LaterOk`'s). -/

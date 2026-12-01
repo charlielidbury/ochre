@@ -161,7 +161,12 @@ and `Rel` across the restore). From the step's entry conditions, a successful ru
   (`declCallType`, untyped with the type wanted, D158), from the head's stored type `fT`;
 * after the restore (`restoreKeep`, `env := before`) the state with `⋆` in flight meets `Pre` and is related to the SAME
   reference state `s` under an extension `ρ'` that reads the call's type as `ρc` does (the copy's unknowns and their η
-  records kept: point (ii)'s link), and `LaterOk` holds at the token's type. -/
+  records kept: point (ii)'s link), and the run leaves NO deferred call type (`callTyLater` clear: `evalAt` clears the
+  record at the start, Machine.lean:2544, and the erased path runs on a private copy, `inStatement`, whose `restoreKeep`
+  puts back the saved state's record; a `let` never defers an erased call, 2716-2728).
+RESTATED (lead65, docs/31 D359): the last clause was `LaterOk … (prop True)`, "a deferred lemma call's codomain means the
+TRUE proposition", truth asserted at an unchecked run (the only runs that defer). It holds vacuously by the clause now
+stated, which is about the checker's record alone (`laterOk_of_clear`). -/
 def LemmaCallRunG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (g : String) (as : List Term) (hd : Bool)
     (st st' : MState) (typed : Bool) (hint given : Option Value) (v : Value) (T? : Option Value) (s : SState)
@@ -189,7 +194,7 @@ def LemmaCallRunG (K : RunCtx) (φ : Future) : Prop :=
       (∀ T, T? = some T → ∀ R, StrAgree { K with Δ := Δc } ρc T R → StrAgree { K with Δ := Δ' } ρ' T R) ∧
       Pre { K with Δ := Δ' } ρ' (st'.withTempT .proof T?) ∧
       Rel { K with Δ := Δ' } ρ' φ π (st'.withTempT .proof T?) s ∧
-      LaterOk { K with Δ := Δ' } ρ' (.call (.const g) as hd) st st' (.plain (TyM.prop True)) ∧
+      st'.callTyLater = none ∧
       hintM { K with Δ := Δ' } ρ' st'.goal = hintM { K with Δ := Δ } ρ st.goal
 
 /-- **(F2) The head of a call read as a proof is an accepted lemma** (MIXED: the checker's global table, the table's
@@ -255,7 +260,7 @@ theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (h
   -- the head's membership
   have hmem : (K.C.global g).1 ∈ₛ[K.dm.read] piTyAt K.dm.read 0 ds out := by
     rw [← hty]; exact hp.ctx.globals.mem g gd hfind hcur
-  refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, hext', hrun, rfl, ?_, rfl, hp', hr', hlater, hgm⟩, hkept⟩
+  refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, hext', hrun, rfl, ?_, rfl, hp', hr', laterOk_of_clear hlater, hgm⟩, hkept⟩
   -- (R3): the checker's type means the TRUE proposition
   intro T e hg
   obtain ⟨m, bh', st₂, hsrc⟩ := hTsrc T e
