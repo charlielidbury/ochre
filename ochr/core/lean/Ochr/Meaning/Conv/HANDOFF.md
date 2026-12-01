@@ -70,3 +70,32 @@ Report: `scratchpad/reports/conv2.md`; docs/31 D282.
 - Structural recursion over `EqTo`/`EqL` works for a mutual pair; a THIRD theorem in the block that receives a sub-derivation and passes it on unchanged breaks it (inline it instead).
 - `SideOkV` is a `def`: `generalize` does not see the `meanV` inside it; give the side as `.inr (show meanV … ∈ₛ … by rw …)`.
 - `uShape`'s match on an `Entry` constructor needs `dsimp only` before `rw [if_pos …]`.
+
+# conv3's section (2026-12-01; branch `spine-conv3`, worktree `../ochre-conv3`)
+
+Entries docs/31 D361 to D365 (folded by lead66 from the former `NOTES.md` C1 to C5; its table is D366). Report: the scratchpad's `reports/conv3.md`.
+
+## Files added
+- `ConvAt.lean`: `ConvAt` (N3 at fuel `n` in the consumer's form); `premFnFO_of` ([Conv-fun] at two globals from the induction hypothesis through `CallFnG`, at any pair class); `convAt_fo`; the restated consumers `armConvAt_of`, `leafConvAt_of`; the named facts `GenRunG`, `GenPtG`, `ObsExtG`, `CurApartG` (with its argument), `NamesPreG`, `LibAt`, `LeafGoalPopAt`, `LeafSideAt`.
+- `CodeAt.lean`: `AlikeT`, the class `CodeClass`, the clauses `ReflQ`, `SealedQ`, `PiCongQ`, `PremPiQ`, `PremFnQ`; the walk `convV_alike_Q`; `Alike.congrA`, `ConvAt.atEnd`; `convAt_merged` (ONE induction at the class).
+- `AttackCur.lean`, `AttackCode.lean` (attacks), `AccConvAt.lean` (the acceptance test: `convFnRun` replayed to the generic call point at `EF`, `EW`, `UV`, `ERC`).
+- `Statement.lean`/`Refine.lean`: the fuel bound of the generic runs (`machPremisesRF`, `conv_refine_fuel`).
+
+## THE ONE REBASE OWED
+When the lead lane's boundary for unchecked runs lands on `spine`, the induction hypothesis ranges over a boundary. The generic call inside [Conv-fun] (`premFnFO_of`'s two applications of `CallFnG`, at `typed = false`) instantiates it at 0: `convFnRun` replaces the environment by one fresh frame, so the whole environment is unchecked, as at a sealed program's re-run. The derivation uses NO truth of a proof's type from the generic runs. That is checked in `premFnFO_of`: `CallFnG`'s type agreement (`StrAgree`), label, deferred-type and goal clauses are discarded (the `-` patterns). `ObsExtG` asks only the results' meanings and the reference's call at member argument lists. The call point has no typed argument, and a proof parameter's generic argument is `⋆` (docs/31 D362).
+
+DONE (lead66, 2026-12-01, the merge commit on `spine-lead66`; docs/31 D366): `ih_all`, `convAt_merged_all`, `leafConvAt_of` take the steps at every boundary (`∀ u, AllSteps { K with uc := u } φ`); nothing else changed. `CallFnG` takes `IH`, which ranges over every boundary, and its derivation runs the callee's body at the body's own boundary; frame 0 of `convFnRun`'s environment holds only temporaries and lender slots, so the erasure is boundary 0's.
+
+## Open, in the order to take it
+1. The class `Q`: `ClassQ.lean` defines the smallest one (WF10, WF16, WF8 per value) and sweeps it. NOT [Close]'s full shape; `CodeClass Q` is unproved. Port or restate the rules trial's `ShapeSweep` if `SealedQ`'s readings argument needs the full shape.
+0. FIRST for a successor: the strict run's congruence in its embedded values' meanings and readings (the model fact under CV3, `SealedQ`/`PiCongQ`). Statement: two texts equal but for embedded values alike at their positions, with readings equal at [Close]'s three reading points, have the same strict run. Size: `RunCongr.lean` (the futures' congruence, ~1500 lines over every clause of `runT`) is the template and the measure. It reduces to a value-level congruence at `meanV`'s `.val` clause (an embedded value read at its type: membership and reading) plus the run's clauses passing meanings through unchanged. Then the closure's call step (CV5 at a closure: `StepCall`'s closure case, the `.fix` clause's meaning), then `CurApartG`'s three parts (in its docstring).
+2. `GenPtG` and `ObsExtG` (the generic call point related; a function is its observation): the content of CV5; then `PremFnCloAt` with the closure's call step.
+3. `SealedQ`/`PiCongQ`: the strict run's congruence in embedded values' meanings (not a theorem; the size of `RunCongr.lean`).
+4. `ReflQ`: the run's indifference to binder names; the recorded-parameter half to attack first.
+5. `CurApartG`: its part (3) is short; (1) and (2) need `callFn`'s closed-off branch and an invariant of the globals table.
+
+## Traps (added)
+- The generic call is UNTYPED: N3 uses the unchecked instance of the hypothesis (boundary 0 when the lead lane's boundary lands).
+- `g`'s generic call is applied at the extension `f`'s produced (the runs are sequential, names kept); do not merge two independent extensions.
+- The first-order class is not closed under observations (`ERC`).
+- Lean: `NoProp {K with Δ := Δ'} v` is not defeq-checked against another `Δ` (use `noProp_congr`); `Ext` needs `Steps.Form.Ext` inside `Conv`; machine names need `Ochr.` inside `Conv` sub-namespaces.

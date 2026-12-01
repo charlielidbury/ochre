@@ -125,7 +125,7 @@ theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 
     split at h1
     · obtain ⟨rfl, rfl⟩ := runs_pure_inv h1; exact ⟨hr1, .disj (by assumption)⟩
     · obtain ⟨rfl, rfl⟩ := runs_pure_inv h1; exact ⟨hr1, .stuck⟩
-  have convOK := (allOK R n).1
+  have convOK := (allOK R (fun _ => True) n (fun _ _ => trivial)).1
   split at h
   · rename_i hbot
     obtain ⟨u, s1, b1, h1, h2⟩ := Runs.bind_inv h

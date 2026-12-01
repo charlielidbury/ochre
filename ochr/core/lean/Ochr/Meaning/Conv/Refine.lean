@@ -142,39 +142,39 @@ theorem runs_funType_inv {fuel : Nat} {f pf : Value} {st st' : MState} {b : Nat}
 /-! ## The induction -/
 
 section
-variable (R : StateRel)
+variable (R : StateRel) (B : Nat → Prop)
 
 /-- `conv` at `fuel`: from any state the comparison reached, the state after is reached too, and a
 `true` answer is a derivation. -/
 def ConvOK (fuel : Nat) : Prop :=
   ∀ (st₀ st st' : MState) (v w : Value) (bh : Nat) (b : Bool), R.rel st₀ st →
     Runs (Ochr.conv fuel v w) st bh b st' →
-    R.rel st₀ st' ∧ (b = true → ConvV Syn.machine (machPremisesR R.rel st₀) st₀.globals v w)
+    R.rel st₀ st' ∧ (b = true → ConvV Syn.machine (machPremisesRF R.rel B st₀) st₀.globals v w)
 
 def ConvListOK (fuel : Nat) : Prop :=
   ∀ (st₀ st st' : MState) (vs ws : List Value) (bh : Nat) (b : Bool), R.rel st₀ st →
     Runs (Ochr.convList fuel vs ws) st bh b st' →
-    R.rel st₀ st' ∧ (b = true → ConvL Syn.machine (machPremisesR R.rel st₀) st₀.globals vs ws)
+    R.rel st₀ st' ∧ (b = true → ConvL Syn.machine (machPremisesRF R.rel B st₀) st₀.globals vs ws)
 
 def ConvTOK (fuel : Nat) : Prop :=
   ∀ (st₀ st st' : MState) (t u : Term) (bh : Nat) (b : Bool), R.rel st₀ st →
     Runs (Ochr.convT fuel t u) st bh b st' →
-    R.rel st₀ st' ∧ (b = true → ConvT Syn.machine (machPremisesR R.rel st₀) st₀.globals t u)
+    R.rel st₀ st' ∧ (b = true → ConvT Syn.machine (machPremisesRF R.rel B st₀) st₀.globals t u)
 
 def ConvTListOK (fuel : Nat) : Prop :=
   ∀ (st₀ st st' : MState) (ts us : List Term) (bh : Nat) (b : Bool), R.rel st₀ st →
     Runs (Ochr.convTList fuel ts us) st bh b st' →
-    R.rel st₀ st' ∧ (b = true → ConvTL Syn.machine (machPremisesR R.rel st₀) st₀.globals ts us)
+    R.rel st₀ st' ∧ (b = true → ConvTL Syn.machine (machPremisesRF R.rel B st₀) st₀.globals ts us)
 
 def ConvFnOK (fuel : Nat) : Prop :=
   ∀ (st₀ st st' : MState) (f g : Value) (bh : Nat) (b : Bool), R.rel st₀ st → isFnV f = true →
     isFnV g = true → Runs (Ochr.convFn fuel f g) st bh b st' →
-    R.rel st₀ st' ∧ (b = true → ConvH Syn.machine (machPremisesR R.rel st₀) st₀.globals f g)
+    R.rel st₀ st' ∧ (b = true → ConvH Syn.machine (machPremisesRF R.rel B st₀) st₀.globals f g)
 
 /-- The five at one fuel. -/
-def AllOK (fuel : Nat) : Prop := ConvOK R fuel ∧ ConvListOK R fuel ∧ ConvTOK R fuel ∧ ConvTListOK R fuel ∧ ConvFnOK R fuel
+def AllOK (fuel : Nat) : Prop := ConvOK R B fuel ∧ ConvListOK R B fuel ∧ ConvTOK R B fuel ∧ ConvTListOK R B fuel ∧ ConvFnOK R B fuel
 
-theorem allOK_zero : AllOK R 0 := by
+theorem allOK_zero : AllOK R B 0 := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro _ _ _ _ _ _ _ _ h; unfold Ochr.conv at h; exact (runs_exhausted_false h).elim
   · intro _ _ _ vs ws _ _ _ h
@@ -194,7 +194,7 @@ theorem allOK_zero : AllOK R 0 := by
     · obtain ⟨rfl, rfl⟩ := runs_pure_inv h; exact ⟨by assumption, fun h => by cases h⟩
   · intro _ _ _ _ _ _ _ _ _ _ h; unfold Ochr.convFn at h; exact (runs_exhausted_false h).elim
 
-theorem convList_step {n : Nat} (ih : AllOK R n) : ConvListOK R (n + 1) := by
+theorem convList_step {n : Nat} (ih : AllOK R B n) : ConvListOK R B (n + 1) := by
   intro st₀ st st' vs ws bh b hr h
   unfold Ochr.convList at h
   split at h
@@ -210,7 +210,7 @@ theorem convList_step {n : Nat} (ih : AllOK R n) : ConvListOK R (n + 1) := by
     exact .cons (d1 hb.1) (d2 hb.2)
   · obtain ⟨rfl, rfl⟩ := runs_pure_inv h; exact ⟨hr, fun h => by cases h⟩
 
-theorem convTList_step {n : Nat} (ih : AllOK R n) : ConvTListOK R (n + 1) := by
+theorem convTList_step {n : Nat} (ih : AllOK R B n) : ConvTListOK R B (n + 1) := by
   intro st₀ st st' ts us bh b hr h
   unfold Ochr.convTList at h
   split at h
@@ -227,7 +227,7 @@ theorem convTList_step {n : Nat} (ih : AllOK R n) : ConvTListOK R (n + 1) := by
   · obtain ⟨rfl, rfl⟩ := runs_pure_inv h; exact ⟨hr, fun h => by cases h⟩
 
 
-theorem convT_step {n : Nat} (ih : AllOK R n) : ConvTOK R (n + 1) := by
+theorem convT_step {n : Nat} (ih : AllOK R B n) : ConvTOK R B (n + 1) := by
   intro st₀ st st' t u bh b hr h
   unfold Ochr.convT at h
   split at h
@@ -367,7 +367,7 @@ theorem isFn_match (x : Value) :
 
 /-- `conv`'s inner block (inside D103's wrapper): a `true` answer is a derivation. Its final state is
 not asked: the wrapper restores the start state but for names whatever the block did. -/
-theorem conv_inner {n : Nat} (ih : AllOK R n) {st₀ st s₁ : MState} {v w : Value} {bh : Nat} {b : Bool}
+theorem conv_inner {n : Nat} (ih : AllOK R B n) {st₀ st s₁ : MState} {v w : Value} {bh : Nat} {b : Bool}
     (hr : R.rel st₀ st)
     (h : Runs (do
       if v == w then return true
@@ -387,13 +387,13 @@ theorem conv_inner {n : Nat} (ih : AllOK R n) {st₀ st s₁ : MState} {v w : Va
       | f, g =>
         let isFn : Value → Bool := fun | .gfn _ | .clo _ _ _ => true | _ => false
         if isFn f && isFn g then Ochr.convFn n f g else pure false : M Bool) st bh b s₁) :
-    b = true → ConvV Syn.machine (machPremisesR R.rel st₀) st₀.globals v w := by
+    b = true → ConvV Syn.machine (machPremisesRF R.rel B st₀) st₀.globals v w := by
   split at h
   · obtain ⟨rfl, rfl⟩ := runs_pure_inv h
     exact fun _ => .refl (by assumption)
   · simp only at h
-    have unitD : ConvH Syn.machine (machPremisesR R.rel st₀) st₀.globals (unitTop v) (unitTop w) →
-        ConvV Syn.machine (machPremisesR R.rel st₀) st₀.globals v w := fun d => .unit trivial trivial d
+    have unitD : ConvH Syn.machine (machPremisesRF R.rel B st₀) st₀.globals (unitTop v) (unitTop w) →
+        ConvV Syn.machine (machPremisesRF R.rel B st₀) st₀.globals v w := fun d => .unit trivial trivial d
     generalize unitTop v = v' at h unitD
     generalize unitTop w = w' at h unitD
     split at h
@@ -458,19 +458,19 @@ theorem grows_restoreNamesOf_conv {n : Nat} {v w : Value} {st s₁ : MState} {bh
     (h : Runs (Ochr.conv n v w) st bh b (restoreNamesOf st s₁)) : TablesGrow st (restoreNamesOf st s₁) :=
   Runs.grows (grows_conv _ _ _) h
 
-theorem conv_step {n : Nat} (ih : AllOK R n) : ConvOK R (n + 1) := by
+theorem conv_step {n : Nat} (ih : AllOK R B n) : ConvOK R B (n + 1) := by
   intro st₀ st st' v w bh b hr h
   have hg := Runs.grows (grows_conv _ _ _) h
   rw [Ochr.conv.eq_1] at h
   obtain ⟨r', s₁, b₁, h₁, h₂⟩ := Runs.bind_inv (runs_get_bind.mp h)
   replace h₁ := Runs.onFail_inv h₁
   obtain ⟨rfl, rfl⟩ := runs_restoreNames_pure h₂
-  exact ⟨R.trans hr (R.ofNames (namesKept_restoreNamesOf hg)), conv_inner R ih hr h₁⟩
+  exact ⟨R.trans hr (R.ofNames (namesKept_restoreNamesOf hg)), conv_inner R B ih hr h₁⟩
 
 theorem grows_convFn' (n : Nat) (f g : Value) : GrowsM (Ochr.convFn n f g) :=
   growsM_of_growsIn fun _ => (machineGrows n).convFn f g
 
-theorem convFn_step {n : Nat} (ih : AllOK R n) : ConvFnOK R (n + 1) := by
+theorem convFn_step {n : Nat} (hB : B n) (ih : AllOK R B n) : ConvFnOK R B (n + 1) := by
   intro st₀ st st' f g bh b hr hf hg h
   have hgr := Runs.grows (grows_convFn' _ _ _) h
   rw [Ochr.convFn.eq_1] at h
@@ -502,16 +502,17 @@ theorem convFn_step {n : Nat} (ih : AllOK R n) : ConvFnOK R (n + 1) := by
           subst hb
           have gl := R.globals hr
           rw [gl] at hpf hpg
-          exact .fn hf hg hpf hpg (d4 hx) (d5 hy) ⟨_, _, _, _, _, cs, hs, ds, c, rd, r5, hpf, rfl, h9⟩
+          exact .fn hf hg hpf hpg (d4 hx) (d5 hy) ⟨_, _, _, _, _, cs, hs, ds, c, rd, r5, hpf, rfl, h9, hB⟩
         · obtain ⟨rfl, rfl⟩ := runs_pure_inv h9; exact fun h => by cases h
       · obtain ⟨rfl, rfl⟩ := runs_pure_inv h9; exact fun h => by cases h
     · obtain ⟨rfl, rfl⟩ := runs_pure_inv h7; exact fun h => by cases h
 
-theorem allOK : ∀ n, AllOK R n
-  | 0 => allOK_zero R
-  | n + 1 =>
-    have ih := allOK n
-    ⟨conv_step R ih, convList_step R ih, convT_step R ih, convTList_step R ih, convFn_step R ih⟩
+theorem allOK : ∀ n, (∀ m, m < n → B m) → AllOK R B n
+  | 0, _ => allOK_zero R B
+  | n + 1, hB =>
+    have ih := allOK n fun m hm => hB m (Nat.lt_succ_of_lt hm)
+    ⟨conv_step R B ih, convList_step R B ih, convT_step R B ih, convTList_step R B ih,
+      convFn_step R B (hB n (Nat.lt_succ_self n)) ih⟩
 
 end
 
@@ -522,12 +523,23 @@ only in names; and the state after differs from the state before only in names (
 theorem conv_refine (fuel : Nat) (st st' : MState) (v w : Value) (bh : Nat)
     (h : Runs (Ochr.conv fuel v w) st bh true st') :
     ConvV Syn.machine (machPremises st) st.globals v w ∧ NamesKept st st' := by
-  obtain ⟨r, d⟩ := (allOK StateRel.names fuel).1 st st st' v w bh true (NamesKept.refl st) h
+  obtain ⟨r, d⟩ := (allOK StateRel.names (fun _ => True) fuel (fun _ _ => trivial)).1 st st st' v w bh true (NamesKept.refl st) h
   exact ⟨d rfl, r⟩
 
 /-- Every comparison, whatever its answer, changes only names. -/
 theorem conv_namesKept {fuel : Nat} {st st' : MState} {v w : Value} {bh : Nat} {b : Bool}
     (h : Runs (Ochr.conv fuel v w) st bh b st') : NamesKept st st' :=
-  ((allOK StateRel.names fuel).1 st st st' v w bh b (NamesKept.refl st) h).1
+  ((allOK StateRel.names (fun _ => True) fuel (fun _ _ => trivial)).1 st st st' v w bh b (NamesKept.refl st) h).1
+
+/-- **The machine half with the fuel of the generic runs** (conv3): a successful comparison at `fuel` is a derivation
+whose [Conv-fun] premises are runs of `convFnRun` at a fuel BELOW `fuel` (`convFn` at `k + 1` runs it at `k`, and
+`conv` at `k + 1` runs `convFn` at `k`). PROVED, assumes nothing. This is what lets the simulation's induction
+hypothesis be applied at the generic call: the call inside a comparison at fuel `m` runs at a fuel below `m`. -/
+theorem conv_refine_fuel (fuel : Nat) (st st' : MState) (v w : Value) (bh : Nat)
+    (h : Runs (Ochr.conv fuel v w) st bh true st') :
+    ConvV Syn.machine (machPremisesRF NamesKept (· < fuel) st) st.globals v w ∧ NamesKept st st' := by
+  obtain ⟨r, d⟩ := (allOK StateRel.names (· < fuel) fuel (fun _ h => h)).1 st st st' v w bh true
+    (NamesKept.refl st) h
+  exact ⟨d rfl, r⟩
 
 end Ochr.Meaning.Conv

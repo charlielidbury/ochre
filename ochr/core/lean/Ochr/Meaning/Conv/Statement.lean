@@ -72,16 +72,21 @@ def NamesKept (st st' : MState) : Prop :=
 sub-computations, from a state `R`-related to the comparison's start (`R` is `NamesKept` for the
 checker as it is: under D103 every sub-computation of a comparison starts from a state that differs
 from the comparison's start only in names). -/
-def machPremisesR (R : MState → MState → Prop) (st : MState) : Premises where
+def machPremisesRF (R : MState → MState → Prop) (B : Nat → Prop) (st : MState) : Premises where
   fn f g := ∃ (st₁ st₂ : MState) (fuel bh : Nat) (pf : Value) (cs : List Value) (hs : List Hint)
       (ds : List Term) (c : Term) (rd : List (DeclInfo × Value)),
     R st st₁ ∧ fnTyOf st.globals f = some pf ∧ pf = .tPi cs (.pi hs ds c) rd ∧
-      Steps.Runs (Ochr.convFnRun fuel f g pf cs hs ds c) st₁ bh true st₂
+      Steps.Runs (Ochr.convFnRun fuel f g pf cs hs ds c) st₁ bh true st₂ ∧ B fuel
   pi P Q := ∃ (st₁ st₂ : MState) (fuel bh : Nat), R st st₁ ∧
     Steps.Runs (Ochr.convPi fuel P Q) st₁ bh true st₂
   fieldTys d args c fs Ts := ∃ (st₁ st₂ : MState) (fuel bh : Nat) (Ts' : List (String × Value)),
     R st st₁ ∧ Steps.Runs (Ochr.fieldTypesOf fuel d args c fs) st₁ bh Ts' st₂ ∧
       Ts = Ts'.map (·.2)
+
+/-- The premises with no bound on the fuel of [Conv-fun]'s generic run (conv3: `machPremisesRF` bounds it, so
+that the induction hypothesis of the simulation is available at the generic call: `Conv/ConvAt.lean`). -/
+abbrev machPremisesR (R : MState → MState → Prop) (st : MState) : Premises :=
+  machPremisesRF R (fun _ => True) st
 
 /-- The premises of a comparison started at `st`. -/
 abbrev machPremises (st : MState) : Premises := machPremisesR NamesKept st
