@@ -242,6 +242,47 @@ theorem tokVal_updAt_bot : ∀ (steps : List Step) (v v' : Value),
       · cases hw
     · cases hw
 
+/-- A write along a non-empty path finds no structure in the token: its old content was not the token. -/
+theorem tokVal_of_updAt_cons {g : Value → Value} {s : Step} {ss : List Step} {v v' : Value}
+    (h : Value.updAt g (s :: ss) v = some v') : tokVal v = false := by
+  cases v with
+  | proof => unfold Value.updAt Value.updUnderGloans at h; cases s <;> simp at h
+  | _ => rfl
+
+/-- A value with `⊥` along a path is not the token (the token has no structure, and is not `⊥`). -/
+theorem tokVal_of_follow_bot : ∀ (steps : List Step) (v : Value), v.follow steps = some .bot → tokVal v = false
+  | [], v, h => by simp only [Value.follow, Option.some.injEq] at h; subst h; rfl
+  | s :: ss, v, h => by
+    cases v with
+    | proof =>
+      cases s <;> simp [Value.follow, stepV] at h
+      all_goals exact absurd (tokVal_of_follow_bot ss .proof h) (by simp [tokVal])
+    | _ => rfl
+
+/-- **A write keeps the token positions** where the binding written holds the token before exactly when after. -/
+theorem tokSame_setAtE (u : Option Nat) (env : Env) (f i : Nat) (v' : Value)
+    (h : tokVal (valAt env (.bind f i)) = tokVal v') : TokSame u env (Env.setAtE env (.bind f i) v') :=
+  TokSame.of_binds fun f' q => by
+    unfold Env.setAtE
+    rw [Array.getElem?_modify]
+    split
+    · next he =>
+      subst he
+      cases hfr : env[f]? with
+      | none => rfl
+      | some fr =>
+        simp only [Option.map_some, Option.bind_some, Array.getElem?_modify]
+        split
+        · next hq =>
+          subst hq
+          cases hb : fr.binds[i]? with
+          | none => rfl
+          | some b =>
+            have : valAt env (.bind f i) = b.val := by rw [valAt_bind_eq, hfr]; simp [hb]
+            simp only [Option.map_some, ← h, this]
+        · rfl
+    · rfl
+
 /-- **A write of `⊥` keeps the token positions** where the binding written did not hold the token. -/
 theorem tokSame_setAtE_bot (u : Option Nat) (env : Env) (f i : Nat) (steps : List Step) (v' : Value)
     (hold : tokVal (valAt env (.bind f i)) = false) (hv : Value.updAt (fun _ => .bot) steps (valAt env (.bind f i)) = some v') :

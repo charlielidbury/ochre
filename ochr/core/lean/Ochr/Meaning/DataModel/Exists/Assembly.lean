@@ -1058,7 +1058,7 @@ theorem inv_ind_faithful (hN : NamesFact D fuel items)
     have hjl : j < d'.params.length := (List.getElem?_eq_some_iff.1 hj).1
     have hQ : Knot.paramTerm d' j = Q := by simp [Knot.paramTerm, hj]
     exact DeclStep.param_transfer (st := st') (st' := st') hQ (fun K' ρ' ps' mask => hDSp' K' ρ' ps' j mask hjl)
-      Kb (ctx0 D fuel items dm k st') rfl rfl rfl rfl rfl (stageNames (indsOf {} fuel items) (stage D fuel items dm k))
+      Kb (ctx0 D fuel items dm k st') rfl rfl rfl rfl rfl rfl (stageNames (indsOf {} fuel items) (stage D fuel items dm k))
       (agreeN_stage (K := { Kb with Δ := (ctx0 D fuel items dm k st').Δ, D := D st' }) _ rfl hpP
         (fun M hM => ⟨(hKbM M hM).1.symm, (hKbM M hM).2.symm⟩) (fun _ _ => rfl))
       (hQ ▸ hpnv j) (hQ ▸ hnames.2 j) _ _ ps _ hKbd.2

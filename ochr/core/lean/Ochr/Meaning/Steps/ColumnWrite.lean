@@ -44,6 +44,12 @@ theorem typedFut_rel {K : RunCtx} {φ : Future} {s : SState} (hs : Strict.SGood 
 
 /-! ## A number written over a number at a binding -/
 
+/-- An inert value is not the token (RULING-63-VALUE). -/
+theorem _root_.Ochr.Value.Inert.tokVal_false {v : Value} (h : v.Inert) : tokVal v = false := by
+  cases v with
+  | proof => have := h.anyAtom tokVal rfl rfl rfl (fun _ => rfl); simp [Value.anyAtom, tokVal] at this
+  | _ => rfl
+
 theorem sitesOf_setAtE_inert {env : Env} {pos : Pos} {v' : Value} (hp : pos ∈ allPos env)
     (hw : (valAt env pos).Inert) (hv' : v'.Inert) (l : Nat) :
     Env.sitesOf (Env.setAtE env pos v') l = Env.sitesOf env l := by
@@ -84,8 +90,9 @@ theorem rel_setNum {π : Nat → Nat} {st : MState} {s : SState} {f i : Nat} {v'
         rwa [holderTy_setAt] at this⟩
   have hp' : Pos.bind f i ∈ allPos (Env.setAtE st.env (Pos.bind f i) v') := by rw [allPos_setAtE]; exact hp
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
-  · rw [skel_setAtE K ρ st f i v', hs.skel]
-    exact (skel_setAt s _ _).symm
+  · exact skelAt_sandwich (skel_setAtE K ρ st f i v')
+      (tokSame_setAtE _ _ f i v' (by rw [hw.tokVal_false]; generalize v' = w at hv'; cases hv' <;> rfl)) hs.skel
+      (skel_setAt s _ _).symm
   · intro l hl ho
     rw [SState.nextLoan_setAt']
     refine hs.fresh l hl ?_
@@ -267,7 +274,7 @@ theorem assign_core (hA : AssignNumInv) (hI : InvSteps) (hPL : PlaceLocal K.D) (
     rcases hfr : st₂.env[f]? with _ | fr
     · rw [hfr] at hlk₂; cases hlk₂
     · rw [hfr] at hlk₂; exact bind_mem_allPos st₂.env f j fr b hfr hlk₂
-  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr₂ hlk₂
+  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr₂ hlk₂ (tokAt_of_val hlk₂ (by rw [hbw]; rfl))
   have htyN : (s₁.tyAt (.bind f j)).m = TyM.nat := by
     rw [htyS]; simp only [Env.hintAt, hlk₂, htb']; rfl
   have hns : ∀ l, (valAt st₂.env (.bind f j)).sitesOf l (.bind f j) [] = [] := fun l => by

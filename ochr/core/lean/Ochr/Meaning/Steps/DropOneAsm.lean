@@ -345,8 +345,8 @@ theorem dropOne_exists (fuel : Nat) (ih : StepsIHBelow fuel)
         obtain ⟨f, i, hposfi, hpb, hsp, hroot, hplain, hnat⟩ :=
           botWrite_hyps K ρ φ st s π q pos _ hg hctx.shapes hs hck hgrain hnb hself
         subst hposfi
-        have hrel := botWrite_rel K ρ φ st s π f i q.steps.2 _ hs hg.2.2.1 hpb hsp hself hroot
-          (fun l hl x hx hxp => hclr l hl x hx hxp) hplain hnat
+        have hrel := botWrite_rel K ρ φ st s π f i q.steps.2 _ hs hg.2.2.1 hpb hsp hself
+          (tokVal_of_follow_bot _ _ hn) hroot (fun l hl x hx hxp => hclr l hl x hx hxp) hplain hnat
         rw [setAtE_self_bind st.env f i hpb] at hrel
         exact hrel
       · -- the write cannot be made at every typed future: nothing

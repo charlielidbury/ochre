@@ -364,43 +364,46 @@ def OutL (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st'
   ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
     Ext K ρ π st st' ρ' Δ' π' ∧ x s = some (r, s') ∧
     meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧
-    (∀ T, T? = some T → (K.uc = none ∨ (K.D.flags (scopeOf s) t).2 = false) → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
+    (∀ T, T? = some T → (K.uc = none ∨ tokVal v = false) → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
     r.2.label = (Value.heldLabel v).map π' ∧
     Pre { K with Δ := Δ' } ρ' (st'.withTempT v T?) ∧
     Rel { K with Δ := Δ' } ρ' φ π' (st'.withTempT v T?) s' ∧
     LaterOk { K with Δ := Δ' } ρ' t st st' r.2 ∧
     hintM { K with Δ := Δ' } ρ' st'.goal = hintM K ρ st.goal
 
+/-- The guard on `OutL`'s agreement clause (lead63, RULING-63-VALUE): no boundary, or the value is not the token. -/
+abbrev AgreeOwed (K : RunCtx) (v : Value) : Prop := K.uc = none ∨ tokVal v = false
+
 theorem OutL.out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t) :
-    Out K ρ φ π st st' s x v T? :=
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t)
+    (hg : AgreeOwed K v) : Out K ρ φ π st st' s x v T? :=
   let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, _⟩ := h
-  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr⟩
+  ⟨ρ', Δ', π', r, s', he, hx, hm, fun T e => ha T e hg, hl, hp, hr⟩
 
 theorem OutL.outG {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t) :
-    OutG K ρ φ π st st' s x v T? :=
-  let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, _, hg⟩ := h
-  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg⟩
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t)
+    (hg : AgreeOwed K v) : OutG K ρ φ π st st' s x v T? :=
+  let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, _, hg'⟩ := h
+  ⟨ρ', Δ', π', r, s', he, hx, hm, fun T e => ha T e hg, hl, hp, hr, hg'⟩
 
 /-- `OutL` of a step for a term that is not a call (`LaterOk` is vacuous there). -/
 theorem OutL.of_out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
     {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (ht : ∀ f as hd, t ≠ .call f as hd)
     (h : OutG K ρ φ π st st' s x v T?) : OutL K ρ φ π st st' s x v T? t :=
   let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg⟩ := h
-  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, laterOk_of_not_call ht, hg⟩
+  ⟨ρ', Δ', π', r, s', he, hx, hm, fun T e _ => ha T e, hl, hp, hr, laterOk_of_not_call ht, hg⟩
 
-/-- `EvalAt`'s conclusion read as `Out`'s (every consumer but the `let` of a call). -/
+/-- `EvalAt`'s conclusion read as `Out`'s (every consumer but the `let` of a call), where the agreement is owed. -/
 theorem outK_of_outLK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st') :
-    Out K ρ φ π st st' s x v T? ∧ Kept st st' :=
-  ⟨h.1.out, h.2⟩
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st')
+    (hg : AgreeOwed K v) : Out K ρ φ π st st' s x v T? ∧ Kept st st' :=
+  ⟨h.1.out hg, h.2⟩
 
-/-- `EvalAt`'s conclusion read as `OutG`'s. -/
+/-- `EvalAt`'s conclusion read as `OutG`'s, where the agreement is owed. -/
 theorem outGK_of_outLK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st') :
-    OutG K ρ φ π st st' s x v T? ∧ Kept st st' :=
-  ⟨h.1.outG, h.2⟩
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st')
+    (hg : AgreeOwed K v) : OutG K ρ φ π st st' s x v T? ∧ Kept st st' :=
+  ⟨h.1.outG hg, h.2⟩
 
 /-- A step for a term that is not a call concludes `EvalAt`'s form from `OutG`'s. -/
 theorem outLK_of_outK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
