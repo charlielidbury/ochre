@@ -5194,3 +5194,26 @@ It is not [Close]'s full shape, so that half stays in `SealedQ`'s debt. It was S
 **Task 2 (RULING-66-DOOR: shape (a), for the whole fit that is a function of the reading and the value).** The specification for the checker lane is lead66's report, heading "D159 specification": test at the unchecked `let`'s push and at `runBodyCore`'s parameters (and, unified with D131 in one function whose type half is switched on by the run flag, at the typed sites) that the value fits the declared reading, walked along the value's own fields and borrowed contents with each place read as `placeDecl` reads it from the binding's reading: the token only at a reading of a proof; a reading of a proof holds the token, an unknown, a sealed program (below the binding also `⊥`); a reading of inductive `n` a stand-in or a constructor of `n`; alternatives a stand-in, `()` at a `Unit` alternative or a constructor of a named one. OUT: the own-name slot, captures, a proof match's fields (typed only), the scaffolding of private copies. NOT tested: the class of a non-token value (K6), D131's type half in an unchecked run, the `.proj` view of a field. Pin: the closed `J(Nat, Z, Z, λ(x : Nat) : PropF(x) => ⊤, refl, refl)` (FitProofCE's `uJ` at concrete endpoints; `uJ` itself is stuck unchecked) — today an unchecked `let` of it binds `⋆` at `other`, measured; after D159 an INTERNAL error. Measured beforehand (`lake exe sweep --door-private`, the test as specified, every binding of every recorded state walked): it fires nowhere outside the OUT sites over the registry and the probe blocks (1,159,953 states; Quicksort's walk running at this commit, its root scan clean).
 
 **The fact, conditional on D159.** `BindFitsG` (stated in the report): where the push's test passes at `(d, v)`, `FitsAt D Γ sc d v`, for a table aligned with the checker's readers (`DecTab`, `Inv`). One fact for every `let` and every parameter, about the checker's `Decide` code alone: (C⋆)'s copy-ness from "the token only at a proof reading" and `declCopy`'s first line (D100); the `.proj` views from `placeDecl`'s `.proj` case equal to the walked `.field` view where the parent is a constructor of the one single-constructor inductive its reading names. Nothing from the reference: `EvalFitsT`, `EvalFitsU`, `TableSoundL1`, `MemShapeL2` and the third link D192 asked for become unneeded; shape (b) is not needed.
+
+### D368. THE TABLE's status column at lead66's stop (sixty-sixth lead, 2026-12-01; `spine-lead66`; RULING-66-STOP)
+
+Wording: "proved" means a theorem with NO unproved hypothesis; everything else is "derived from N named facts", each proved / satisfied at named programs / read true / unread. Changed rows since D360 in bold.
+
+| Former | Status |
+|---|---|
+| erased wrapper | stated (`ErasedProofAt`, D322), at every given type and every boundary (D358) |
+| proof variable | derived from 6 named facts (`stepPlace_proofVar`; D360's row unchanged) |
+| proof field | not stated |
+| constructor of a proposition | stated; `proof_mem_tyR` proved |
+| call of a lemma | derived from 3 named facts (`lemmaCallStep_of`; D360) |
+| `J`, `cong` | stated; attacked (D325) |
+| `symm`, `trans` | rule lemmas proved at the equation's value (D325) |
+| `rewrite` | stated (`RewriteStepG`); `eq_sides_of_true` proved; the substitution lemma owed |
+| match on a proof, one constructor, all fields proofs | tail: derived from 13 named facts, `ProofMatchTailG` among them (named, not derived) |
+| match on a proof, several constructors or a data field | out of tail, every run, at the given type: derived from 8 named facts on each route |
+| split on data at the end of a proof | derived from 13 named facts |
+| match on data in a proof, not at the end | known case stated, block not stated |
+| `split f in u` | stated |
+| **`let`, `;`, ascription** | inner steps derived (from 8 and 4 named facts); **the `let`'s fit (`EvalFitsT` typed, `EvalFitsU` untyped, the latter a hole read FALSE as stated, D193) to become ONE fact about the checker alone, `BindFitsG`, once the checker's door D159 (specified, D367) is on the proof line**; the wrapper not |
+| **call of a data function, in place** | derived (`callFnGW_of_facts`); at an unchecked call `DomMembers`, `BorrowArgsTyped` proved from the success; `ArgsHeld` from `ArgsHeldUG` (MODEL), **which as stated needs two more hypotheses (labels exactly at the borrow parameters; the borrow domains canonical, a slice of the open `fix_canon`): restatement written in handoff 66, item 1** |
+| **comparison (N3)** | **merged onto the proof line (D366)**: `convAt_merged` derived from 6 named facts for the generic call of globals plus `CodeClass Q`, `CodeModelAt`, `PremPiAt`, `PremFnCloAt`, `ObsQG` (D364's table) |
