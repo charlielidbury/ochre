@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.CallStartInv
 import Ochr.Meaning.Steps.UnderCheck
 import Ochr.Meaning.Steps.CallPtUnchecked
+import Ochr.Meaning.Steps.ArgsHeldU
 
 /-!
 # The step for a call of an accepted global, in place: what it assumes (lead39, 2026-11-28; docs/31 D241)
@@ -139,6 +140,8 @@ each borrow domain's code), the binder off its meaning (`paramBind`): they agree
 `toTy (codeOf T) = T` at a canonical type that fits the level (`Lvl.Fits.toTy_code`), which a borrow domain meets: its
 content is in `Type₀` (D66, [T-Ref] at the definition's typed check), a level-0 code, canonical and fitting every data
 sort. A property of the global's TYPE, established at its acceptance; nothing about the run (D240 named the route). -/
+-- SUPERSEDED (lead70): not provable as stated (handoff 66, item 1); restated as `ArgsHeldU.ArgsHeldUR` and PROVED
+-- (`ArgsHeldU.argsHeldUR`); its consumers now take the one named fact `ArgsHeldU.BorrowDomsCanonG`. Kept as a record.
 def ArgsHeldUG (K : RunCtx) (φ : Future) : Prop :=
   ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (ws : Array Value) (tys : Array (Option Value))
     (stc : MState) (sc : SState) (asR : List Res) (gd : GDef) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term)
@@ -226,7 +229,7 @@ entry condition supplies however the caller obtained it (the call in place's bod
 `DomMembers` (`domMembers_of_callOf`, PROVED: the reference's data call decodes every argument at its domain's code),
 `BorrowArgsTyped` (`bat_of_refCall`, PROVED: `refCall`'s own strict test), `ArgsHeld` (`ArgsHeldUG`, MODEL). The
 conclusion is the old `CallPtLocalG`'s, so its consumers read it unchanged. -/
-theorem callPtMembers_of {K : RunCtx} {φ : Future} (hpt : CallPtLocalG K φ) (hAH : ArgsHeldUG K φ)
+theorem callPtMembers_of {K : RunCtx} {φ : Future} (hpt : CallPtLocalG K φ) (hBC : ArgsHeldU.BorrowDomsCanonG K φ)
     {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {g : String} {ws : Array Value} {tys : Array (Option Value)}
     {stc : MState} {sc : SState} {asR : List Res} {gd : GDef} {self : Hint} {hs : List Hint} {ds : List Term}
     {c : Term} {dec : Option Nat} {body : Term} {n : Nat} {hd typed : Bool} {fT : Option Value} {cf : CallFlags}
@@ -257,7 +260,10 @@ theorem callPtMembers_of {K : RunCtx} {φ : Future} (hpt : CallPtLocalG K φ) (h
       obtain ⟨⟨r, s'⟩, hx⟩ := Option.isSome_iff_exists.mp hsucc
       obtain ⟨-, hty, -, -⟩ := acceptedGlobalG_of hG g gd self hs ds c dec body hfind hcur hfn Δ ρ φ
       have hdom := domMembers_of_callOf K.dm.read (lG { K with Δ := Δ } hs ds c) _ _ _ asR sc s' r hl0 hty hx
-      exact ⟨hdom, hbt, hAH Δ ρ π g ws tys stc sc asR gd self hs ds c dec body hfind hcur hfn hG hcp hdom hbt⟩
+      -- lead70: `ArgsHeldUG` restated and PROVED (`ArgsHeldU.argsHeldUR`); its one named fact is the borrow domains'
+      -- canonicity (`BorrowDomsCanonG`)
+      exact ⟨hdom, hbt, ArgsHeldU.argsHeldUR K φ Δ ρ g stc sc asR gd self hs ds c dec body hfind hcur hfn hG hl0
+        (hok rfl) hlab (hBC Δ ρ stc g gd self hs ds c dec body _ hfind hcur hfn hG hdom)⟩
   exact ⟨hgood, hloc, hlw, hsites, hlive, hnd, key.1, hlab, key.2.1, key.2.2⟩
 
 /-- **Every label occurring in a checker state after a call is live** (CHECKER; (WF2) outside a sealed program's run). -/
@@ -290,7 +296,7 @@ model's C1 (`callInPlace_of`, its start PROVED, `callStartG`), which assumes the
 `FixEqG`. The run in place and `callOf` agree (C1), so the relation the checker's state has with the run in place's
 result transfers to `callOf`'s, which is `refCall`'s once its strict test passes (`BorrowArgsTyped`). -/
 theorem callAcceptedFF_of {K : RunCtx} {φ : Future} (hsim : CallRanSimG K φ) (hpt : CallPtLocalG K φ)
-    (hAH : ArgsHeldUG K φ) (hocc : OccursLiveG K)
+    (hBC : ArgsHeldU.BorrowDomsCanonG K φ) (hocc : OccursLiveG K)
     (hpop : ∀ Δ ρ, CallPopG { K with Δ := Δ } ρ φ) (hfc : ∀ Δ, Strict.FundCtx { K with Δ := Δ })
     (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) :
     CallAcceptedFF K φ := by
@@ -299,7 +305,7 @@ theorem callAcceptedFF_of {K : RunCtx} {φ : Future} (hsim : CallRanSimG K φ) (
   obtain ⟨hdisj, hkept⟩ := hsim n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur
     hns hG hfind hfn hl0 hff hrt hcpc hm htn hsz hcp hfT hok hD hrun
   obtain ⟨hgood, hloc, hlw, hsites, hlive, hnd, hdom, hlab, hbt, hheld⟩ :=
-    callPtMembers_of hpt hAH hcur hG hl0 hfind hfn hcp hrun hok
+    callPtMembers_of hpt hBC hcur hG hl0 hfind hfn hcp hrun hok
   have hrefCall : refCall { K with Δ := Δ } (K.C.global g) asR sc = callOf K.dm.read (K.C.global g) asR sc := by
     unfold refCall; exact if_pos hbt
   refine ⟨?_, hkept⟩

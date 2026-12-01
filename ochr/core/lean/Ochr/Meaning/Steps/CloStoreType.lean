@@ -315,6 +315,81 @@ theorem n3_mean_eq {st : MState} (hG : GlobalsOk K st) (gF gG : GDef) (selfF sel
 
 end
 
+/-! ## Task 2: the head type at a call is canonical (`headOwn_of_mem`'s hypothesis)
+
+`headOwn_of_mem` needs the head type `T` CANONICAL (no lifted code at the top: `.t1 _ (.lift ..)`, `.t2 _ (.lift ..)`).
+A lifted code is never a function type's shape, so `callOf` at a lifted head type is `none` (`canon_of_callOf`): where
+the reference's call succeeds (an unchecked call's entry condition; a checked call once `CallOfOkVG` gives it) the head
+type is canonical. At a checked call through a place, `CallPtV.headTy` makes the head type the meaning of the checker's
+stored type value; that value is a Π-type value of a `pi` term (the checker calls only through such a type), whose
+meaning is canonical (`canon_meanV_tPi_pi`). Every type the model's function types produce is canonical
+(`piTyAt_canon`). Combined: `headOwn_of_call`, `headOwn` with no canonicity hypothesis. -/
+
+theorem err_canon : TyM.err.Canon := trivial
+
+/-- **A function type's meaning is canonical**, at every sort (PROVED). -/
+theorem piTyAt_canon (R : DataRead) (l : Nat) (ds : List PiDom) (out : PiCod) : (piTyAt R l ds out).Canon := by
+  match l with
+  | 0 => trivial
+  | 1 => trivial
+  | 2 => trivial
+  | 3 => trivial
+  | n + 4 => trivial
+
+/-- **Where the reference's call succeeds, the head type is canonical** (PROVED): `callOf` answers only at a function
+type's code at one of the three levels or at a proposition. -/
+theorem canon_of_callOf (R : DataRead) (fv : Res) (as : List Res) (s : SState) (h : (callOf R fv as s).isSome) :
+    fv.2.m.Canon := by
+  obtain ⟨v, m, lb⟩ := fv
+  dsimp only at h ⊢
+  rcases m with ⟨A, c⟩ | ⟨A, c⟩ | ⟨A, c⟩
+  · trivial
+  · cases c with
+    | lift => simp [callOf] at h
+    | _ => trivial
+  · cases c with
+    | lift => simp [callOf] at h
+    | _ => trivial
+
+section
+variable (K : RunCtx) (ρ : Assignment) (φ : Future)
+
+/-- **The meaning of a Π-type value of a `pi` term is canonical** (PROVED): its function type's meaning, or `err`. -/
+theorem canon_meanV_tPi_pi (h : TyS) (cs : List Value) (hs : List Hint) (ds : List Term) (c : Term)
+    (rd : List (DeclInfo × Value)) : (meanV K ρ φ h (.tPi cs (.pi hs ds c) rd)).asTy.Canon := by
+  simp only [meanV]
+  split
+  · split
+    · rename_i v R s' hr
+      rw [run_pi_def] at hr
+      split at hr
+      · cases hr; exact piTyAt_canon K.dm.read _ _ _
+      · cases hr
+    · exact err_canon
+  · exact err_canon
+
+/-- **`headOwn` where the reference's call succeeds** (PROVED; no canonicity hypothesis): the head type of a call
+whose `callOf` answers, holding a closure's meaning as a member, is the closure's own Π-type at its `capFrame`, or the
+closure is the token. -/
+theorem headOwn_of_call (ψ : Future) (hint : TyS) (cs : List Value) (self : Hint) (hs : List Hint) (ds : List Term)
+    (c : Term) (dec : Option Nat) (body : Term) (rd : List (DeclInfo × Value)) (fvR : Res) (as : List Res) (s : SState)
+    (hcall : (callOf K.dm.read fvR as s).isSome)
+    (hm : meanV K ρ ψ hint (.clo cs (.fix self hs ds c dec body) rd) ∈ₛ[K.dm.read] fvR.2.m) :
+    fvR.2.m = Master.piTC K ρ ψ cs rd hs ds c ∨ meanV K ρ ψ hint (.clo cs (.fix self hs ds c dec body) rd) = .proof :=
+  headOwn_of_mem K ρ ψ hint cs self hs ds c dec body rd fvR.2.m (canon_of_callOf _ _ _ _ hcall) hm
+
+/-- **`headOwn` at a checked call through a place** (PROVED from `headTy`'s equation): the head type is the meaning of
+the checker's stored Π-type value. -/
+theorem headOwn_of_headTy (ψ : Future) (hint : TyS) (cs : List Value) (self : Hint) (hs : List Hint) (ds : List Term)
+    (c : Term) (dec : Option Nat) (body : Term) (rd : List (DeclInfo × Value)) (T : TyM) (h' : TyS) (cs' : List Value)
+    (hs' : List Hint) (ds' : List Term) (c' : Term) (rd' : List (DeclInfo × Value))
+    (hty : T = (meanV K ρ ψ h' (.tPi cs' (.pi hs' ds' c') rd')).asTy)
+    (hm : meanV K ρ ψ hint (.clo cs (.fix self hs ds c dec body) rd) ∈ₛ[K.dm.read] T) :
+    T = Master.piTC K ρ ψ cs rd hs ds c ∨ meanV K ρ ψ hint (.clo cs (.fix self hs ds c dec body) rd) = .proof :=
+  headOwn_of_mem K ρ ψ hint cs self hs ds c dec body rd T (hty ▸ canon_meanV_tPi_pi K ρ ψ _ _ _ _ _ _) hm
+
+end
+
 /-! ## The checker's verdicts at the further storing sites (lead70; guarded)
 
 The unit laws are conversion (D50: `And(True, P) ≡ P ≡ And(P, True)`): a parameter at `And(True, PT)` stored against
