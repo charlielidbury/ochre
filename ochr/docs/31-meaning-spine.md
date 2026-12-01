@@ -5248,3 +5248,13 @@ Wording: "proved" means a theorem with NO unproved hypothesis; everything else i
 
 **For the theory.**
 161. A captured proof inlined as `(⋆ : T)` puts a token in code the checker RUNS (at the formation's check and at every call in place), where the general statement's entry condition forbids it. The inlining predates the rule that every binding has a stored type (D51's reason, "no type for ⋆ in isolation", is gone since D82); read through its slot, a captured proof is like any capture.
+
+### D371. THE TABLE's status column at lead67's stop: the rows changed since D368 (sixty-seventh lead, 2026-12-01; `spine-lead67`; RULING-67-C)
+
+Wording as D368. Rows not listed are unchanged from D368.
+
+| Former | Status |
+|---|---|
+| **function formed in a body (`fix`, a λ, a closure with captures)** | **stated (`StepFix`). The reference's run and the relation's meaning clause at the binding PROVED at the smallest instances `A`, `B2` (D369); in general the meaning clause is (M2), NOT BUILT (R1/R2, D370, ruling pending); the success is one application of the induction hypothesis at the body from `checkFix`'s frame, VACUOUS while `capture` inlines a captured proof (D370 finding)** |
+| **call through a place (a local closure)** | **covered by `StepCall` only: no decomposed statement (head read, call point at a closure value, the body's start with captures: written in handoff 67, item 2); the call PROVED at `A`, `B2`'s reference side (`runT_callA`, `runT_callB`); the membership's source is the reference's head read and the relation at the binding, no `GlobalsOk` (D369 (iii))** |
+| call of a data function, in place | as D368 (`ArgsHeldUG`'s restatement written in handoff 66, item 1; untouched) |
