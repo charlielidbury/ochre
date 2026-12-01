@@ -354,6 +354,8 @@ import Ochr.Meaning.Steps.CloAttack
 import Ochr.Meaning.Steps.CloSmallRef
 import Ochr.Meaning.Steps.CloSmallRefB
 import Ochr.Meaning.Steps.CloProofCap
+import Ochr.Meaning.Steps.MasterCallPlace
+import Ochr.Meaning.Steps.CloCallPlace
 import Ochr.Meaning.Steps.UncheckedAttack
 import Ochr.Meaning.Steps.UcAccept
 import Ochr.Meaning.Steps.GivenFree
