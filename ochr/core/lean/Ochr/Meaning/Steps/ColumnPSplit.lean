@@ -31,10 +31,11 @@ theorem rel_transfer {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π : Nat 
       (SM' K ρ st).env.map (fun fr => fr.binds.map bindSkel))
     (e2 : MState.mean K.dm ({ K with Δ := Δ' } : RunCtx).M K.Γ ρ' st' = MState.mean K.dm K.M K.Γ ρ st)
     (hl : st'.nextLoan = st.nextLoan) (e3 : ∀ l, st'.Occurs l ↔ st.Occurs l)
-    (e4 : ∀ l, liveLoan st'.env l = liveLoan st.env l) (e5 : ∀ l, Env.sitesOf st'.env l = Env.sitesOf st.env l) :
+    (e4 : ∀ l, liveLoan st'.env l = liveLoan st.env l) (e5 : ∀ l, Env.sitesOf st'.env l = Env.sitesOf st.env l)
+    (e6 : TokSame K.uc st.env st'.env) :
     Rel { K with Δ := Δ' } ρ' φ π st' s := by
   refine ⟨?_, ?_, ?_, ?_, ?_, hr.holders, hr.records⟩
-  · rw [e1]; exact hr.skel
+  · exact skelAt_trans_of_eq e1 e6 hr.skel
   · intro l hl' ho; rw [hl] at hl'; exact hr.fresh l hl' ((e3 l).mp ho)
   · rw [e2]; exact hr.sim
   · intro l l' h1 h2; rw [e4] at h1 h2; exact hr.inj l l' h1 h2
@@ -78,7 +79,7 @@ theorem refP_of_rel {ρ : Assignment} {π : Nat → Nat} {s : SState} (hr : Rel 
         rw [List.mem_mergeSort]
         exact List.mem_filterMap.mpr ⟨p, hp, e⟩
       rw [hlive] at this; cases this
-  have hsk := congrArg (fun L => L.map List.length) hr.skel
+  have hsk := congrArg (fun L => L.map List.length) (hr.skel_none rfl)
   have hlen : s.env.map (fun fr => fr.binds.length) = [0, 2] := by
     have : (SM' (KP dm D φ Δ) ρ stP).env.map (fun fr => (fr.binds.map bindSkel).length) = [0, 2] := by
       simp [SM', MState.sstate, stP]
@@ -93,7 +94,7 @@ theorem refP_of_rel {ρ : Assignment} {π : Nat → Nat} {s : SState} (hr : Rel 
   · unfold SState.topIdx; rw [hen]; rfl
   · rw [← hr.sim.1 φ hF (.bind 1 1) (by simp [IsTemp])]; exact mean_stP_n (dm := dm) (D := D) (φ := φ) (Δ := Δ) ρ (fun l => φ (π l))
   · rw [← hr.sim.1 φ hF (.bind 1 0) (by simp [IsTemp])]; exact mean_stP_self (dm := dm) (D := D) (φ := φ) (Δ := Δ) ρ (fun l => φ (π l))
-  · rw [(rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (hp := rfl)).2]; rfl
+  · rw [(rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (by simp [KP]) (hp := rfl)).2]; rfl
 
 end
 
@@ -241,7 +242,7 @@ theorem rel_refine {Δ Δ' : Nat → TyS} {ρ ρ' : Assignment} {π : Nat → Na
     (mean_envN_eq Δ Δ' ρ ρ' stP_env he' hv hv' hn) hl
     (fun l => ⟨fun h => absurd h (occurs_envN hv' st' he' l), fun h => absurd h (occurs_envN hv stP stP_env l)⟩)
     (fun l => by rw [he', stP_env, liveLoan_envN hv', liveLoan_envN hv])
-    (fun l => by rw [he', stP_env, sitesOf_envN hv', sitesOf_envN hv])
+    (fun l => by rw [he', stP_env, sitesOf_envN hv', sitesOf_envN hv]) (fun _ _ => by simp [KP])
 
 theorem kern_of_env {a b : MState} (he : a.env = b.env) (hg : a.globals = b.globals) (hi : a.inds = b.inds)
     (hl : a.nextLoan = b.nextLoan) (hna : a.nextAbs = b.nextAbs) (ht : a.absTy = b.absTy) (hd : a.absDecl = b.absDecl)
@@ -256,9 +257,9 @@ theorem rel_leafZ {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : S
     Rel (KP dm D φ Δ) ρ φ π leafZ (dropN (KP dm D φ Δ) s) := by
   have hz : Value.zero ∈ NVals := by simp [NVals]
   have h₀ : Rel (KP dm D φ Δ) ρ φ π stZ0 s := rel_refine (Δ' := Δ) hr rfl hz rfl (fun _ => h0.symm)
-  have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (hp := rfl)).1
+  have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (by simp [KP]) (hp := rfl)).1
   have h₁ := botWrite_rel (KP dm D φ Δ) ρ φ stZ0 s π 1 1 [] .bot h₀ (wf1_envN hz)
-    (by show _ ∈ allPos (envN _); rw [allPos_envN]; simp) hsp (by show Value.updAt _ [] _ = _; rw [Value.updAt])
+    (by show _ ∈ allPos (envN _); rw [allPos_envN]; simp) hsp (by show Value.updAt _ [] _ = _; rw [Value.updAt]) rfl
     (fun _ => shape_envN hz _) (fun l hl => by simp [stZ0, liveLoan_envN hz] at hl)
     ⟨rfl, rfl⟩ (fun _ => by rw [NatAlong]; trivial)
   refine h₁.of_kern (kern_of_env ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
@@ -275,10 +276,10 @@ theorem rel_leafS {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : S
   have h₀ : Rel (KP dm D φ ΔPS) (ρS ρ a) φ π stS0 s := rel_refine (Δ' := ΔPS) hr rfl hS rfl (fun ψ => by
     show (Value.mean _ _ _ (ρS ρ a) ψ (.plain TyM.nat) (.abs 1)).succ = _
     rw [h0]; show (Sem.el0 Nat a).succ = _; rw [Sem.succ_el0])
-  have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (hp := rfl)).1
+  have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (by simp [KP]) (hp := rfl)).1
   have h₁ := botWrite_rel (KP dm D φ ΔPS) (ρS ρ a) φ stS0 s π 1 1 [.proj 0] (.succ .bot) h₀ (wf1_envN hS)
     (by show _ ∈ allPos (envN _); rw [allPos_envN]; simp) hsp
-    (by show Value.updAt _ [.proj 0] (.succ (.abs 1)) = _; simp [updAt_old])
+    (by show Value.updAt _ [.proj 0] (.succ (.abs 1)) = _; simp [updAt_old]) rfl
     (fun e => by cases e) (fun l hl => by simp [stS0, liveLoan_envN hS] at hl)
     ⟨rfl, rfl⟩ (fun ψ => by
       show NatAlong _ _ _ _ _ [.proj 0] (Value.succ (.abs 1))
@@ -291,6 +292,7 @@ theorem rel_leafS {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : S
     _ π 1 1 [] .bot h₁ (by rw [he₁]; exact wf1_envN hSb)
     (by rw [he₁]; show _ ∈ allPos (envN _); rw [allPos_envN]; simp)
     (by rw [SState.positions_setAt]; exact hsp) (by rw [he₁]; show Value.updAt _ [] _ = _; rw [Value.updAt])
+    (by rw [he₁]; rfl)
     (fun _ => by rw [he₁]; exact shape_envN hSb _) (fun l hl => by rw [he₁, liveLoan_envN hSb] at hl; cases hl)
     (by rw [he₁]; exact ⟨rfl, rfl⟩) (fun _ => by rw [NatAlong]; trivial)
   refine h₂.of_kern (kern_of_env ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
@@ -657,7 +659,7 @@ theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fu
   cases m with
   | zero =>
     refine ⟨stlZ, .zero, .tNat, ⟨bkZ, stkZ, hrZ⟩, ρ, Δ, π, (.el0 Nat 0, .plain TyM.nat), dropN (KP dm D φ Δ) s,
-      ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hZ hm0, rfl, fun T e => by cases e; rfl, rfl, ?_, ?_⟩
+      ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hZ hm0, rfl, fun T e _ => by cases e; rfl, rfl, ?_, ?_⟩
     · rw [hsz, ← hkZ.absTy]; decide
     · rw [← hkZ.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
     · exact (pre_lzT Δ ρ hm0).of_kern (kern_lzT.trans (hkZ.withTempT _ _))
@@ -665,7 +667,7 @@ theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fu
   | succ a =>
     refine ⟨stlS, .abs 1, .tNat, ⟨bkS, stkS, hrS⟩, ρS ρ a, ΔPS, π, (.el0 Nat a, .plain TyM.nat),
       dropN (KP dm D φ ΔPS) (setN0 (KP dm D φ Δ) s),
-      ⟨?_, ?_, fun σ hσ => ?_, fun _ _ => rfl⟩, hS a hm0, ?_, fun T e => by cases e; rfl, rfl, ?_, ?_⟩
+      ⟨?_, ?_, fun σ hσ => ?_, fun _ _ => rfl⟩, hS a hm0, ?_, fun T e _ => by cases e; rfl, rfl, ?_, ?_⟩
     · rw [hsz, ← hkS.absTy]; decide
     · rw [← hkS.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
     · rw [hsz] at hσ

@@ -599,7 +599,7 @@ extension by `runT_congrA` and `hintM_congrA` (the hint's unknowns are below the
 theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG)
     (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.seq u w) (fun st => 0 < st.env.size) (· = false) := by
-  intro st st' typed hint v T? s π hne hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hne hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨st₁, s₄, stW, v₀, T₀, bh₁, bh₃, bh₂, hru, hD₁, hdv, -, hkW, hmeW, htdW, htnW, hrw⟩ :=
     Machine.seqInvDU m u w hint st st' bh v T? K.D hD h
@@ -616,7 +616,7 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG)
   have hoku : (runT K ρ φ false (.plain TyM.err) u s).isSome := by
     revert hok'; simp only [bind, Option.bind]; cases runT K ρ φ false (.plain TyM.err) u s <;> simp
   -- the step for `u`, from the entry state itself
-  have hOu := (ih m (by omega) K.Δ ρ).1 u st st₁ false none v₀ T₀ s π hm (fun e => by cases e) hne (.inl htd) hp hrt hr hS
+  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st st₁ false none v₀ T₀ s π hue hm (fun e => by cases e) hne (.inl htd) hp hrt hr hS
     hv.1 habu (hintBelow_none _) ⟨hec.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun _ => by rw [htn]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
   -- `u` returns a clean value and type, and the discard keeps the state clean (`MachineClean`, lead55, docs/31 D312)
   obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec.clean ⟨habu, hec.vals.1⟩ (optTyClean_none _) hru
@@ -650,8 +650,8 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG)
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by
     obtain ⟨a, d⟩ := he₁.agree σ (habw σ hσ)
     exact ⟨a.symm, d.symm⟩
-  have hOw := (ih m (by omega) Δ₁ ρ₁).1 w stW st' false _ v T? (discardEnd ru.2 s₁) π₁
-    (hm.of_modeEq hKW.mode) (fun e => by cases e) (by rw [hKW.size]; exact hne) htdW'
+  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stW st' false _ v T? (discardEnd ru.2 s₁) π₁
+    (hue.mono (by simp [hKW.size])) (hm.of_modeEq hKW.mode) (fun e => by cases e) (by rw [hKW.size]; exact hne) htdW'
     (hP₄.of_kern hkW) (hrt.move hKW.stack habW fun σ hσ => (he₁.agree σ hσ).1) (hR₄.of_kern hkW) hS₂
     (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habW) (hHb.mono habW)
     ⟨hcl₄.of_kern hkW, hec.vals.2, (optTyClean_ite st.curTail hec.hintC).mono habW⟩ hnhw
@@ -688,14 +688,14 @@ theorem stepSeq_untyped (hST : SeqTailDecl K.D) (hDV : DropValueG)
           (K.D.declOf (DecideScope.topReadings st) (.seq u w)).isProof = false) (· = false) := by
   intro n ih Δ ρ u w
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.seq u w)
       (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.seq u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.seq u w)).isProof = false) (· = false) :=
-    fun st st' typed hint v T? s π hP => seq_coreU (K := { K with Δ := Δ }) hST hDV hVC hcl ⟨hc.globals, hc.sorts⟩ ih
-      st st' typed hint v T? s π hP.1
+    fun st st' typed hint v T? s π hue hP => seq_coreU (K := { K with Δ := Δ }) hST hDV hVC hcl ⟨hc.globals, hc.sorts⟩ ih
+      st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)
@@ -707,7 +707,7 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (
     (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term}
     (hnc : ∀ f as hd, u ≠ .call f as hd) (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size ∧ st.deferCallTy = false) (· = false) := by
-  intro st st' typed hint v T? s π ⟨hne, hflag⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue ⟨hne, hflag⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
     hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hwt₀⟩ := Machine.letInvDUn m x u w hint st st' bh v T? K.D hnc htn htd hD h
@@ -728,7 +728,7 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (
   have habu₀ : u.absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
   obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.vals.1⟩ (optTyClean_none _) hru
   -- the step for `u`
-  have hOu := (ih m (by omega) K.Δ ρ).1 u st₀ st₁ false none v₀ T₀ s π (hm.of_modeEq hm₀) (fun e => by cases e)
+  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ (hintBelow_none _)
     ⟨hec₀.clean, hec.vals.1, optTyClean_none _⟩ hnhu
     (fun _ => by rw [htn₀]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
@@ -744,7 +744,7 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (
   have hfit := fitsAt_of_eval hk₀ htop₁ hdu
     (hFU K ρ φ π m u st₀ st₁ bh₁ v₀ T₀ s (hp.of_kern hk₀) (hr.of_kern hk₀) hS hD₁ (hm.of_modeEq hm₀) htn₀ htd₀ hoku hru)
   -- the push, on both sides
-  obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hwt₀.2.2 (by rw [hn]; decide)) hlu
+  obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (hue.below.mono (by omega)) hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hwt₀.2.2 (by rw [hn]; decide)) hlu
     hgu hlabu hlouu hfit (hEK K ρ m false u none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inr hwt₀.1) hru) hcT₀ hkB
   -- the pushed state is clean (the push lemma, PROVED)
   have hclB : StClean stB := (hcl₁.pushBindE hcv₀ hcT₀).of_kern hkB
@@ -780,7 +780,7 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (
     have hσ' : σ < st₀.absTy.size := by rw [← hk₀.absTy]; exact habw σ hσ
     obtain ⟨a, d⟩ := he₁.agree σ hσ'
     exact ⟨a.symm, d.symm⟩
-  have hOw := (ih m (by omega) Δ₁ ρ₁).1 w stB st₂ false _ r T? _ π₁ (hm₁.of_modeEq hmeB)
+  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ false _ r T? _ π₁ (hue.mono (by omega)) (hm₁.of_modeEq hmeB)
     (fun e => by cases e) (by omega) htdB'
     hpB ((hrt.of_kern hk₀).move (by rw [← hkB.recStack]; exact hK₁.stack) (by rw [← hkB.absTy]; exact he₁.abs)
       fun σ hσ => (he₁.agree σ hσ).1) hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB) (hHb.mono habB)
@@ -866,7 +866,7 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
     (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {f : Term} {as : List Term}
     {hd : Bool} {w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x (.call f as hd) w) (fun st => 0 < st.env.size ∧ st.deferCallTy = false) (· = false) := by
-  intro st st' typed hint v T? s π ⟨hne, hdfz⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue ⟨hne, hdfz⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, lz, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
     hlz, hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hwt₀⟩ :=
@@ -890,7 +890,7 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
   have habu₀ : (Term.call f as hd).absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
   obtain ⟨hcl₁, hcv₀, hcT₀, hcz⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.vals.1⟩ (optTyClean_none _) hru
   -- the step for `u`
-  have hOu := (ih m (by omega) K.Δ ρ).1 (.call f as hd) st₀ st₁ false none v₀ T₀ s π (hm.of_modeEq hm₀) (fun e => by cases e)
+  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc (.call f as hd) st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ (hintBelow_none _)
     ⟨hec₀.clean, hec.vals.1, optTyClean_none _⟩ hnhu
     (fun _ => by rw [htn₀]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
@@ -915,14 +915,14 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
         subst e
         obtain ⟨caps, hs, ds, cod, rd, ws, hrec⟩ := hLP K ρ m f as hd st₀ st₁ bh₁ v₀ (hp.of_kern hk₀) hwt₀ hdf₀ hru
         exact absurd hrec (hnr caps hs ds cod rd ws rfl)
-      exact hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ hp₁ hr₁ hS₁ hmu hau hT hlu
+      exact hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (hue.below.mono (by omega)) hp₁ hr₁ hS₁ hmu hau hT hlu
         hgu hlabu hlouu hfit (hEK K ρ m false _ none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inr hwt₀) hru) hcT₀ hkB
     · have hz := hlat ⟨f, as, hd, rfl⟩ hdf₀ caps hs ds cod rd ws hrec
       exact hPL { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ x p du _ ru s₁ hz hne₁ hp₁ hr₁ hS₁ hmu hlu
         hgu hlabu hlouu hfit (hcz _ _ hrec).1 (hcz _ _ hrec).2 hkB
     · -- main's D132: a call the pre-pass erases is not deferred; it runs wanted with the flag clear, so a missing type
       -- reads as the reference's `err` (the call's own `OutL`). Since D158 no type missing: the `let` binds at a type
-      exact hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ hp₁ hr₁ hS₁ hmu hau
+      exact hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (hue.below.mono (by omega)) hp₁ hr₁ hS₁ hmu hau
         (fun hn => absurd hT₀s (by rw [hn]; decide)) hlu
         hgu hlabu hlouu hfit (hEK K ρ m false _ none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inr hwt₀) hru) hcT₀ hkB
   -- the pushed state is clean: the push lemma, then the deferred record's lemma (both PROVED), the record clean by
@@ -968,7 +968,7 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
     have hσ' : σ < st₀.absTy.size := by rw [← hk₀.absTy]; exact habw σ hσ
     obtain ⟨a, d⟩ := he₁.agree σ hσ'
     exact ⟨a.symm, d.symm⟩
-  have hOw := (ih m (by omega) Δ₁ ρ₁).1 w stB st₂ false _ r T? _ π₁ (hm₁.of_modeEq hmeB)
+  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ false _ r T? _ π₁ (hue.mono (by omega)) (hm₁.of_modeEq hmeB)
     (fun e => by cases e) (by omega) htdB'
     hpB ((hrt.of_kern hk₀).move (by rw [← hkB.recStack]; exact hK₁.stack) (by rw [← hkB.absTy]; exact he₁.abs)
       fun σ hσ => (he₁.agree σ hσ).1) hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB) (hHb.mono habB)
@@ -1033,14 +1033,14 @@ theorem stepLetIn_untyped (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKi
         (· = false) := by
   intro n ih Δ ρ x u w hnc
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = false) :=
-    fun st st' typed hint v T? s π hP => letIn_coreU (K := { K with Δ := Δ }) hLT hPu hEK hDr hVC hFU hcl ⟨hc.globals, hc.sorts⟩
-      hnc ih st st' typed hint v T? s π hP.1
+    fun st st' typed hint v T? s π hue hP => letIn_coreU (K := { K with Δ := Δ }) hLT hPu hEK hDr hVC hFU hcl ⟨hc.globals, hc.sorts⟩
+      hnc ih st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)
@@ -1049,10 +1049,10 @@ theorem stepLetIn_untyped (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKi
 /-- A step proved for typed runs and for untyped runs on one class of states is the step for both. -/
 theorem evalSimK_of_typed_untyped {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} {P : MState → Prop}
     (h₁ : EvalSimK K ρ φ n t P (· = true)) (h₂ : EvalSimK K ρ φ n t P (· = false)) : EvalSimK K ρ φ n t P := by
-  intro st st' typed hint v T? s π hP _
+  intro st st' typed hint v T? s π hue hP _
   cases typed
-  · exact h₂ st st' false hint v T? s π hP rfl
-  · exact h₁ st st' true hint v T? s π hP rfl
+  · exact h₂ st st' false hint v T? s π hue hP rfl
+  · exact h₁ st st' true hint v T? s π hue hP rfl
 
 /-- **The step for `u; w`, typed or untyped, at every tail flag, where the table reads it as decided data**
 (docs/31 D180): `stepSeq_typed` with `stepSeq_untyped`. ASSUMES 3 facts: `SeqTailDecl` (table), `DropValueG`
@@ -1092,14 +1092,14 @@ theorem stepLetIn_untypedCall (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : Ev
         (· = false) := by
   intro n ih Δ ρ x f as hd w
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x (.call f as hd) w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x (.call f as hd) w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x (.call f as hd) w)).isProof = false) (· = false) :=
-    fun st st' typed hint v T? s π hP => letCall_coreU (K := { K with Δ := Δ }) hLT hPu hEK hLP hPL hDr hVC hFU
-      hcl ⟨hc.globals, hc.sorts⟩ ih st st' typed hint v T? s π hP.1
+    fun st st' typed hint v T? s π hue hP => letCall_coreU (K := { K with Δ := Δ }) hLT hPu hEK hLP hPL hDr hVC hFU
+      hcl ⟨hc.globals, hc.sorts⟩ ih st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)

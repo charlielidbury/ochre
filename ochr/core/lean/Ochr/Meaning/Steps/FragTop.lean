@@ -63,7 +63,7 @@ theorem frag_run {D : Decisions} (hf : FragFacts D) (dm : DataModel) (ρ : Assig
       st st' true hint v T? (SM' (KC dm D) ρ stC) id hP rfl hm (.inl htd) ((pre_stC dm D ρ).of_kern hk)
       ((rel_stC dm D ρ φ).of_kern hk) (sgood_stC dm D ρ φ) (hty.valsOk _) (fun σ hσ => hty.absBelow _ σ hσ)
       hty.noHole hfl (fun e => by cases e) hD bh h
-  have hm2 : r.2.m = A.tyM := by rw [← hagree A.ty hT]; cases A <;> rfl
+  have hm2 : r.2.m = A.tyM := by rw [← hagree A.ty hT (.inl rfl)]; cases A <;> rfl
   refine ⟨r, s', hx, hT, hm2, ?_⟩
   rw [hm2, ← hmean, ← meanV_eq_mean]
   cases A with

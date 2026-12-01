@@ -98,7 +98,7 @@ theorem fixNLeaf_of (hRet : LeafReturnG) (hConv : LeafConvG) (hPop : LeafPopG)
   rw [heq] at hx
   obtain ⟨hgood, hsg⟩ := hfund r s' hx
   have hty : r.2.m = (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod).cod a := by
-    rw [← hstr T rfl, hConv _ _ _ v T stl stk bk hk _ ρ' hpl, hgoal, hhint]
+    rw [← hstr T rfl (.inl rfl), hConv _ _ _ v T stl stk bk hk _ ρ' hpl, hgoal, hhint]
     rfl
   have hmem : r.1 ∈ₛ[dm.read] (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod).cod a := by
     rcases hgood with h | h | ⟨he, -⟩

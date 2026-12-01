@@ -174,7 +174,7 @@ theorem refR_of_rel {ρ : Assignment} {π : Nat → Nat} {s : SState} (hr : Rel 
         rw [List.mem_mergeSort]
         exact List.mem_filterMap.mpr ⟨p, hp, e⟩
       rw [hlive] at this; cases this
-  have hsk := congrArg (fun L => L.map List.length) hr.skel
+  have hsk := congrArg (fun L => L.map List.length) (hr.skel_none rfl)
   have hlen : s.env.map (fun fr => fr.binds.length) = [0, 2] := by
     have : (SM' (KR dm D Δ G b) ρ stR).env.map (fun fr => (fr.binds.map bindSkel).length) = [0, 2] := by
       simp [SM', MState.sstate, stR]
@@ -189,7 +189,7 @@ theorem refR_of_rel {ρ : Assignment} {π : Nat → Nat} {s : SState} (hr : Rel 
   · unfold SState.topIdx; rw [hen]; rfl
   · rw [← hr.sim.1 φ hF (.bind 1 1) (by simp [IsTemp])]; exact mean_stR_n (dm := dm) (D := D) (Δ := Δ) (G := G) (b := b) ρ (fun l => φ (π l))
   · rw [← hr.sim.1 φ hF (.bind 1 0) (by simp [IsTemp])]; exact mean_stR_self (dm := dm) (D := D) (Δ := Δ) (G := G) (b := b) ρ (fun l => φ (π l))
-  · rw [(rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (hp := rfl)).2]; rfl
+  · rw [(rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (by simp [KR]) (hp := rfl)).2]; rfl
 
 end
 
@@ -197,7 +197,7 @@ end
 theorem tySelf_of_rel {dm : DataModel} {D : Decisions} {φ : Future} {Δ : Nat → TyS} {G : Sem × TyS} {b : Nat}
     {ρ : Assignment} {π : Nat → Nat} {s : SState} (hr : Rel (KR dm D Δ G b) ρ φ π stR s) :
     (s.tyAt (.bind 1 0)).m = G.2.m := by
-  rw [(rel_bind_refTy hr (b := selfR) (f := 1) (j := 0) rfl).2, Binding.refTy_marked _ _ _ _ _ _ _ _ 0 rfl rfl]
+  rw [(rel_bind_refTy hr (b := selfR) (f := 1) (j := 0) rfl (by simp [KR])).2, Binding.refTy_marked _ _ _ _ _ _ _ _ 0 rfl rfl]
   simp [KR, CR, selfR, RunCtx.M, codeMeaning]
 
 /-! ## The frames of the split's states -/
@@ -342,7 +342,7 @@ theorem rel_refine {Δ Δ' : Nat → TyS} {ρ ρ' : Assignment} {π : Nat → Na
     (mean_envN_eq Δ Δ' ρ ρ' stR_env he' hv hv' hn) hl
     (fun l => ⟨fun h => absurd h (occurs_envN hv' st' he' l), fun h => absurd h (occurs_envN hv stR stR_env l)⟩)
     (fun l => by rw [he', stR_env, liveLoan_envN hv', liveLoan_envN hv])
-    (fun l => by rw [he', stR_env, sitesOf_envN hv', sitesOf_envN hv])
+    (fun l => by rw [he', stR_env, sitesOf_envN hv', sitesOf_envN hv]) (fun _ _ => by simp [KR])
 
 /-- **World `Z`'s leaf is related to the reference's state after the match** (the refinement, then the join's
 drop of `n`). -/
@@ -351,9 +351,9 @@ theorem rel_leafZR {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : 
     Rel (KR dm D Δ G b) ρ φ π leafZR (dropN (KR dm D Δ G b) s) := by
   have hz : Value.zero ∈ NVals := by simp [NVals]
   have h₀ : Rel (KR dm D Δ G b) ρ φ π stZ0 s := rel_refine (Δ' := Δ) hr rfl hz rfl (fun _ => h0.symm)
-  have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (hp := rfl)).1
+  have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (by simp [KR]) (hp := rfl)).1
   have h₁ := botWrite_rel (KR dm D Δ G b) ρ φ stZ0 s π 1 1 [] .bot h₀ (wf1_envN hz)
-    (by show _ ∈ allPos (envN _); rw [allPos_envN]; simp) hsp (by show Value.updAt _ [] _ = _; rw [Value.updAt])
+    (by show _ ∈ allPos (envN _); rw [allPos_envN]; simp) hsp (by show Value.updAt _ [] _ = _; rw [Value.updAt]) rfl
     (fun _ => shape_envN hz _) (fun l hl => by simp [stZ0, liveLoan_envN hz] at hl)
     ⟨rfl, rfl⟩ (fun _ => by rw [NatAlong]; trivial)
   refine h₁.of_kern (kern_of_env ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
@@ -370,10 +370,10 @@ theorem rel_leafSR {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : 
   have h₀ : Rel (KR dm D ΔPS G b) (ρS ρ a) φ π stS0 s := rel_refine (Δ' := ΔPS) hr rfl hS rfl (fun ψ => by
     show (Value.mean _ _ _ (ρS ρ a) ψ (.plain TyM.nat) (.abs 1)).succ = _
     rw [h0]; show (Sem.el0 Nat a).succ = _; rw [Sem.succ_el0])
-  have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (hp := rfl)).1
+  have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (by simp [KR]) (hp := rfl)).1
   have h₁ := botWrite_rel (KR dm D ΔPS G b) (ρS ρ a) φ stS0 s π 1 1 [.proj 0] (.succ .bot) h₀ (wf1_envN hS)
     (by show _ ∈ allPos (envN _); rw [allPos_envN]; simp) hsp
-    (by show Value.updAt _ [.proj 0] (.succ (.abs 1)) = _; simp [updAt_old])
+    (by show Value.updAt _ [.proj 0] (.succ (.abs 1)) = _; simp [updAt_old]) rfl
     (fun e => by cases e) (fun l hl => by simp [stS0, liveLoan_envN hS] at hl)
     ⟨rfl, rfl⟩ (fun ψ => by
       show NatAlong _ _ _ _ _ [.proj 0] (Value.succ (.abs 1))
@@ -386,6 +386,7 @@ theorem rel_leafSR {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : 
     _ π 1 1 [] .bot h₁ (by rw [he₁]; exact wf1_envN hSb)
     (by rw [he₁]; show _ ∈ allPos (envN _); rw [allPos_envN]; simp)
     (by rw [SState.positions_setAt]; exact hsp) (by rw [he₁]; show Value.updAt _ [] _ = _; rw [Value.updAt])
+    (by rw [he₁]; rfl)
     (fun _ => by rw [he₁]; exact shape_envN hSb _) (fun l hl => by rw [he₁, liveLoan_envN hSb] at hl; cases hl)
     (by rw [he₁]; exact ⟨rfl, rfl⟩) (fun _ => by rw [NatAlong]; trivial)
   refine h₂.of_kern (kern_of_env ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
@@ -767,7 +768,7 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
   cases m with
   | zero =>
     refine ⟨stlZ, .zero, .tNat, ⟨bkZ, stkZ, hrZ⟩, ρ, Δ, π, (.el0 Nat 0, .plain TyM.nat), dropN (KR dm D Δ (GR dm.read φ b fn) b) s,
-      ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hZ hm0, rfl, fun T e => by cases e; rfl, rfl, ?_, ?_⟩
+      ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hZ hm0, rfl, fun T e _ => by cases e; rfl, rfl, ?_, ?_⟩
     · rw [hsz, ← hkZ.absTy]; decide
     · rw [← hkZ.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
     · exact (pre_lzTR rfl hMB Δ ρ hm0).of_kern (kern_lzT.trans (hkZ.withTempT _ _))
@@ -779,7 +780,7 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
     have hx := hS a _ hm0 hc
     refine ⟨stlS, vR, .tNat, ⟨bkS, stkS, hrS⟩, ρS ρ a, ΔPS, π, (o.result, .plain TyM.nat),
       dropN (KR dm D ΔPS (GR dm.read φ b fn) b) (setN0 (KR dm D Δ (GR dm.read φ b fn) b) s),
-      ⟨?_, ?_, fun σ hσ => ?_, fun _ _ => rfl⟩, hx, ?_, fun T e => by cases e; exact strAgree_tNat, rfl, ?_, ?_⟩
+      ⟨?_, ?_, fun σ hσ => ?_, fun _ _ => rfl⟩, hx, ?_, fun T e _ => by cases e; exact strAgree_tNat, rfl, ?_, ?_⟩
     · rw [hsz, ← hkS.absTy]; decide
     · rw [← hkS.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
     · rw [hsz] at hσ

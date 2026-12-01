@@ -345,8 +345,8 @@ theorem dropOne_exists (fuel : Nat) (ih : StepsIHBelow fuel)
         obtain ⟨f, i, hposfi, hpb, hsp, hroot, hplain, hnat⟩ :=
           botWrite_hyps K ρ φ st s π q pos _ hg hctx.shapes hs hck hgrain hnb hself
         subst hposfi
-        have hrel := botWrite_rel K ρ φ st s π f i q.steps.2 _ hs hg.2.2.1 hpb hsp hself hroot
-          (fun l hl x hx hxp => hclr l hl x hx hxp) hplain hnat
+        have hrel := botWrite_rel K ρ φ st s π f i q.steps.2 _ hs hg.2.2.1 hpb hsp hself
+          (tokVal_of_follow_bot _ _ hn) hroot (fun l hl x hx hxp => hclr l hl x hx hxp) hplain hnat
         rw [setAtE_self_bind st.env f i hpb] at hrel
         exact hrel
       · -- the write cannot be made at every typed future: nothing
@@ -438,7 +438,21 @@ theorem dropOne_exists (fuel : Nat) (ih : StepsIHBelow fuel)
     obtain ⟨f, i, hposfi, hpb, hsp, hroot, hplain, hnat⟩ :=
       botWrite_hyps { K with Δ := Δ₂ } ρ₂ φ st₃ _ π q pos v' hg₃ hsh₃ hs₃ hck'' hgrain₁ hns₁ hupd
     subst hposfi
-    have hrel := botWrite_rel { K with Δ := Δ₂ } ρ₂ φ st₃ _ π f i q.steps.2 v' hs₃ hg₃.2.2.1 hpb hsp hupd hroot hclear₃ hplain hnat
+    -- the old content is not the token: under a step, the token has no structure; at the root, a
+    -- place at the grain holding `⋆` is a copy ((C⋆)), which the join does not drop
+    have hold : tokVal (valAt st₃.env (.bind f i)) = false := by
+      cases hsteps : q.steps.2 with
+      | cons s₀ ss => rw [hsteps] at hupd; exact tokVal_of_updAt_cons hupd
+      | nil =>
+        cases hvt : valAt st₃.env (.bind f i) with
+        | proof =>
+          exfalso
+          have h := hsh₃.proofCopy q (by rw [← rel_scopeOf _ ρ₂ φ hs₃]; exact hgrain₁)
+            (by unfold ckContent; simp [hck'', hsteps, hvt, Value.follow])
+          rw [← rel_scopeOf _ ρ₂ φ hs₃, hcopy₁] at h
+          cases h
+        | _ => rfl
+    have hrel := botWrite_rel { K with Δ := Δ₂ } ρ₂ φ st₃ _ π f i q.steps.2 v' hs₃ hg₃.2.2.1 hpb hsp hupd hold hroot hclear₃ hplain hnat
     -- the reference's write can be made: its reading of the position after its access is the
     -- meaning of the checker's value there (the relation, at the typed future), and writing `⊥`
     -- commutes with the meaning along a place at the grain (`mean_updAt_botS`, L2)

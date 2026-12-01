@@ -19,6 +19,11 @@ inductive _root_.Ochr.Value.Num : Value → Prop
   | zero : Value.Num .zero
   | succ {v : Value} : Value.Num v → Value.Num (.succ v)
 
+/-- A number is not the token (lead64: the value side of the agreement's guard, `AgreeOwed`). -/
+theorem _root_.Ochr.Value.Num.tokVal_false {v : Value} (h : v.Num) : tokVal v = false := by cases h <;> rfl
+
+theorem _root_.Ochr.Value.Num.agree {K : RunCtx} {v : Value} (h : v.Num) : AgreeOwed K v := .inr h.tokVal_false
+
 theorem _root_.Ochr.Value.Num.anyAtom {v : Value} (h : v.Num) {P : Value → Bool} (h0 : P .zero = false)
     (hs : ∀ w, P (.succ w) = false) : v.anyAtom P = false := by
   induction h with
@@ -192,6 +197,11 @@ theorem sitesOf_pushTempEA (env : Env) (v : Value) (fr : Frame) (hfr : env[env.s
 section
 variable (K : RunCtx) (ρ : Assignment)
 
+/-- A temporary pushed keeps every binding, so every token position. -/
+theorem tokSame_pushTempE (u : Option Nat) (env : Env) (v : Value) : TokSame u env (Env.pushTempE env v) :=
+  TokSame.of_binds fun f q => by
+    unfold Env.pushTempE; rw [Array.getElem?_modify]; split <;> (cases env[f]? <;> rfl)
+
 /-- The skeleton of the checker's state read as a reference state is unchanged by a temporary. -/
 theorem skel_pushTempE (st : MState) (v : Value) :
     (SM' K ρ { st with env := Env.pushTempE st.env v }).env.map (fun fr => fr.binds.map bindSkel) =
@@ -238,8 +248,7 @@ theorem rel_withTemp_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
     simp only [henv, Env.shape, valAt_pushTempE_new st.env v fr hfr]
     exact hv.shape
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records⟩
-  · show (SM' K ρ { st with env := Env.pushTempE st.env v }).env.map _ = _
-    rw [skel_pushTempE]; exact hr.skel
+  · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v) (tokSame_pushTempE _ _ _) hr.skel
   · intro l hl ho
     apply hr.fresh l hl
     obtain ⟨w, hw, ha⟩ := ho
@@ -442,8 +451,7 @@ theorem rel_of_withTemp_inertA {K : RunCtx} {ρ : Assignment} {φ : Future} {π 
   have hsk := hr.skel
   have hsim := hr.sim
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records⟩
-  · have : (SM' K ρ { st with env := Env.pushTempE st.env v }).env.map (fun fr => fr.binds.map bindSkel) = _ := hsk
-    rw [skel_pushTempE] at this; exact this
+  · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v).symm (tokSame_pushTempE _ _ _).symm hsk
   · intro l hl ho
     apply hr.fresh l hl
     obtain ⟨w, hw, ha⟩ := ho

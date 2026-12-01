@@ -207,6 +207,108 @@ theorem SState.nextLoan_setAt' (s : SState) (p : Pos) (g : SVal) : (s.setAt p g)
 theorem SState.live_setAt (s : SState) (p : Pos) (g : SVal) (l : Nat) : (s.setAt p g).Live l ↔ s.Live l := by
   simp only [SState.Live, SState.liveLabels, SState.positions_setAt, SState.shape_setAt]
 
+/-- Under the constructors a non-empty path goes through, nothing becomes the token. -/
+theorem tokVal_updUnderGloans {k : Value → Option Value} (hk : ∀ w w', k w = some w' → tokVal w' = false)
+    (v v' : Value) (h : Value.updUnderGloans k v = some v') : tokVal v' = false := by
+  cases v with
+  | gloan l w =>
+    unfold Value.updUnderGloans at h
+    cases e : Value.updUnderGloans k w with
+    | none => rw [e] at h; cases h
+    | some w' => rw [e] at h; simp only [Option.map_some, Option.some.injEq] at h; subst h; rfl
+  | _ => unfold Value.updUnderGloans at h; exact hk _ _ h
+
+theorem tokVal_map_ctor {c : Value → Value} {x : Option Value} {w' : Value} (hc : ∀ y, tokVal (c y) = false)
+    (hx : x.map c = some w') : tokVal w' = false := by
+  cases x with
+  | none => cases hx
+  | some y => simp only [Option.map_some, Option.some.injEq] at hx; rw [← hx]; exact hc y
+
+/-- A write of `⊥` never leaves the token (RULING-63-VALUE: a write at a binding holding data keeps it data). -/
+theorem tokVal_updAt_bot : ∀ (steps : List Step) (v v' : Value),
+    Value.updAt (fun _ => .bot) steps v = some v' → tokVal v' = false
+  | [], _, v', h => by simp only [Value.updAt, Option.some.injEq] at h; subst h; rfl
+  | s :: ss, v, v', h => by
+    unfold Value.updAt at h
+    refine tokVal_updUnderGloans (fun w w' hw => ?_) v v' h
+    split at hw
+    · exact tokVal_map_ctor (fun _ => rfl) hw
+    · exact tokVal_map_ctor (fun _ => rfl) hw
+    · split at hw
+      · exact tokVal_map_ctor (fun _ => rfl) hw
+      · cases hw
+    · split at hw
+      · exact tokVal_map_ctor (fun _ => rfl) hw
+      · cases hw
+    · cases hw
+
+/-- A write along a non-empty path finds no structure in the token: its old content was not the token. -/
+theorem tokVal_of_updAt_cons {g : Value → Value} {s : Step} {ss : List Step} {v v' : Value}
+    (h : Value.updAt g (s :: ss) v = some v') : tokVal v = false := by
+  cases v with
+  | proof => unfold Value.updAt Value.updUnderGloans at h; cases s <;> simp at h
+  | _ => rfl
+
+/-- A value with `⊥` along a path is not the token (the token has no structure, and is not `⊥`). -/
+theorem tokVal_of_follow_bot : ∀ (steps : List Step) (v : Value), v.follow steps = some .bot → tokVal v = false
+  | [], v, h => by simp only [Value.follow, Option.some.injEq] at h; subst h; rfl
+  | s :: ss, v, h => by
+    cases v with
+    | proof =>
+      cases s <;> simp [Value.follow, stepV] at h
+      all_goals exact absurd (tokVal_of_follow_bot ss .proof h) (by simp [tokVal])
+    | _ => rfl
+
+/-- **A write keeps the token positions** where the binding written holds the token before exactly when after. -/
+theorem tokSame_setAtE (u : Option Nat) (env : Env) (f i : Nat) (v' : Value)
+    (h : tokVal (valAt env (.bind f i)) = tokVal v') : TokSame u env (Env.setAtE env (.bind f i) v') :=
+  TokSame.of_binds fun f' q => by
+    unfold Env.setAtE
+    rw [Array.getElem?_modify]
+    split
+    · next he =>
+      subst he
+      cases hfr : env[f]? with
+      | none => rfl
+      | some fr =>
+        simp only [Option.map_some, Option.bind_some, Array.getElem?_modify]
+        split
+        · next hq =>
+          subst hq
+          cases hb : fr.binds[i]? with
+          | none => rfl
+          | some b =>
+            have : valAt env (.bind f i) = b.val := by rw [valAt_bind_eq, hfr]; simp [hb]
+            simp only [Option.map_some, ← h, this]
+        · rfl
+    · rfl
+
+/-- **A write of `⊥` keeps the token positions** where the binding written did not hold the token. -/
+theorem tokSame_setAtE_bot (u : Option Nat) (env : Env) (f i : Nat) (steps : List Step) (v' : Value)
+    (hold : tokVal (valAt env (.bind f i)) = false) (hv : Value.updAt (fun _ => .bot) steps (valAt env (.bind f i)) = some v') :
+    TokSame u env (Env.setAtE env (.bind f i) v') :=
+  TokSame.of_binds fun f' q => by
+    have hnew := tokVal_updAt_bot steps _ v' hv
+    unfold Env.setAtE
+    rw [Array.getElem?_modify]
+    split
+    · next he =>
+      subst he
+      cases hfr : env[f]? with
+      | none => rfl
+      | some fr =>
+        simp only [Option.map_some, Option.bind_some, Array.getElem?_modify]
+        split
+        · next hq =>
+          subst hq
+          cases hb : fr.binds[i]? with
+          | none => rfl
+          | some b =>
+            have : valAt env (.bind f i) = b.val := by rw [valAt_bind_eq, hfr]; simp [hb]
+            simp only [Option.map_some, hnew, ← this, hold]
+        · rfl
+    · rfl
+
 /-- **L3, the relation's half: the write of `⊥` keeps the relation.** After the access (no live
 borrow lent at, over or under the place), the checker's write of `⊥` at a binding's path and the
 reference's write of `moved` there give related states: the meanings by L2 (with sealed siblings
@@ -216,6 +318,7 @@ theorem botWrite_rel (st : MState) (s : SState) (π : Nat → Nat) (f i : Nat) (
     (hs : Rel K ρ φ π st s) (hwf1 : WF1 st.env)
     (hp : Pos.bind f i ∈ allPos st.env) (hsp : Pos.bind f i ∈ s.positions)
     (hv : Value.updAt (fun _ => .bot) steps (valAt st.env (.bind f i)) = some v')
+    (hold : tokVal (valAt st.env (.bind f i)) = false)
     (hroot : steps = [] → Env.shape st.env (.bind f i) = none)
     (hclear : ∀ l, liveLoan st.env l = true → ∀ x ∈ Env.sitesOf st.env l, x.pos = .bind f i →
       dataHit steps x.path = false)
@@ -257,8 +360,8 @@ theorem botWrite_rel (st : MState) (s : SState) (π : Nat → Nat) (f i : Nat) (
   have hp' : Pos.bind f i ∈ allPos (Env.setAtE st.env (Pos.bind f i) v') := by rw [allPos_setAtE]; exact hp
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · -- skel
-    rw [skel_setAtE K ρ st f i v', hs.skel]
-    exact (skel_setAt s _ _).symm
+    exact skelAt_sandwich (skel_setAtE K ρ st f i v') (tokSame_setAtE_bot _ _ f i steps v' hold hv) hs.skel
+      (skel_setAt s _ _).symm
   · -- fresh
     intro l hl ho
     rw [SState.nextLoan_setAt']

@@ -202,7 +202,10 @@ theorem rel_lendG (hK : ∀ n, (K.C.global n).2.label = none) {π : Nat → Nat}
     have h2 := skel_setAtE K ρ ({ st with nextLoan := st.nextLoan + 1 } : MState) f j (.loan st.nextLoan)
     have h3 : (SM' K ρ ({ st with nextLoan := st.nextLoan + 1 } : MState)).env.map (fun fr => fr.binds.map bindSkel) =
         (SM' K ρ st).env.map (fun fr => fr.binds.map bindSkel) := rfl
-    exact h1.trans (h2.trans (h3.trans (hr.skel.trans (skel_lend s _ _).symm)))
+    have htk : TokSame K.uc st.env (lendE st.env (.bind f j) st.nextLoan w) :=
+      (tokSame_setAtE K.uc st.env f j _ (by rw [hxv]; generalize w = w' at hnum; cases hnum <;> rfl)).trans
+        (tokSame_pushTempE K.uc _ _)
+    exact skelAt_sandwich (h1.trans (h2.trans h3)) htk hr.skel (skel_lend s _ _).symm
   · -- fresh
     intro l _ ho
     rw [lend_nextLoan]
@@ -431,7 +434,7 @@ theorem lend_out (hILG : InvLendG) (hPL : PlaceLocal K.D) (hInv : ∀ sc p, K.D.
     rw [show (Value.borrow st₁.nextLoan c == Value.abs σ) = false from rfl]
     exact hc.hasAbs σ
   refine ⟨ρ, K.Δ, renameAt π st₁.nextLoan s₂.nextLoan, _, _, ⟨?_, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_⟩, hxr, ?_,
-    fun T hT => ?_, ?_, ?_, ?_⟩
+    fun T hT _ => ?_, ?_, ?_, ?_⟩
   · rw [← hk.absTy]; exact hq.absSize
   · rw [← hk.nextLoan]; exact Nat.le_succ_of_le hq.nextLoan
   · intro l hl
@@ -542,12 +545,13 @@ theorem borF_core (hB : BorrowNumInv) (hBL : BorrowLentInv) (hBB : BorrowBotInv)
       rw [(lookup_pos hlk).2]; exact hnum.sitesOf l _ _
     have hacc : s.access (.bind f j) (dataHit []) = s := access_noSites (rel_noSites_at hr hns)
     have haok : AccessOk K φ s (.bind f j) (dataHit []) := accessOk_noSites (rel_noSites_at hr hns)
+    have htk : tokAt K.uc st.env f j = false := tokAt_of_val hlk (by generalize b.val = w at hnum; cases hnum <;> rfl)
     have hTy : (s.tyAt (.bind f j)).m = TyM.nat := by
-      rw [(rel_bind_ty hr hlk).2]; simp only [Env.hintAt, hlk, htyb]; rfl
+      rw [(rel_bind_ty hr hlk htk).2]; simp only [Env.hintAt, hlk, htyb]; rfl
     have hpos₁ : ckVarPos st₁.env i = some (.bind f j) := by rw [← ckVarPos_erase, ← hq.env, ckVarPos_erase]; exact hpos
     exact lend_out (E₂ := st₁.env) hILG hPL hInv hp hq hr₁ hS hlab₁ hP₁.vals hP₁.temps hP₁.frame
       (hki K.D K.Γ hp.inv) (Asg.of_quiet hq hp.asg hp.inv.wf6) hx hxv hnum (hP₁.natVar hi hpos₁)
-      (rel_bind_ty hr hlk).1 hTy hres hacc haok hfl hk
+      (rel_bind_ty hr hlk htk).1 hTy hres hacc haok hfl hk
   · -- `x` lent: the access ends its borrow, then the lend
     obtain ⟨f, j, b, f', j', l, c, hpos, hb, htyb, hdo, he, hlv⟩ := hL
     obtain ⟨-, st₁, hq, hki, rfl, rfl, hk⟩ := hBL n i hint st st' bh v T? f j b f' j' l c K.D hm hpos hb htyb he hD h
@@ -580,7 +584,7 @@ theorem borF_core (hB : BorrowNumInv) (hBL : BorrowLentInv) (hBB : BorrowBotInv)
     have hres : resolve s (.var i) = some (.bind f j, []) := rel_resolve_ck K ρ φ st s π (.var i) _ hr hpos
     have hb₁ : st₁.env[f]?.bind (fun fr : Frame => fr.binds[j]?) = some b := by
       rw [← lookup_erase, ← hq.env, lookup_erase]; exact hb
-    obtain ⟨hposS, htyS₀⟩ := rel_bind_ty hr₁ hb₁
+    obtain ⟨hposS, htyS₀⟩ := rel_bind_ty hr₁ hb₁ (tokAt_of_val hb₁ (by rw [← (lookup_pos hb₁).2, he₁.x]; rfl))
     have htyN : ((s.endAt (π l) r).tyAt (.bind f j)).m = TyM.nat := by
       rw [endAt_tyAt', htyS₀]; simp only [Env.hintAt, hb₁, htyb]; rfl
     have hvals₂ := he₁.vals_endE

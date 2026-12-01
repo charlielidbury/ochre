@@ -65,6 +65,28 @@ end Guards
 section
 variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
+/-- At an environment holding no token in any binding, the relation's skeleton is today's at every boundary. -/
+theorem skelAt_noTok' {u : Option Nat} {env : Env} (e : List SFrame) (h : ∀ f q, tokAt u env f q = false) :
+    skelAt u env e = e.map fun fr => fr.binds.map bindSkel := by
+  unfold skelAt eraseTok
+  have e' : (fun p : List (TyM × DeclInfo) × Nat => p.1.zipIdx.map fun q => eraseIf (tokAt u env p.2 q.2) q.1) =
+      Prod.fst := by
+    funext p; simp only [h, eraseIf_false]; exact List.zipIdx_map_fst 0 p.1
+  rw [e', List.zipIdx_map_fst]
+
+theorem noTok_stX (u : Option Nat) (f q : Nat) : tokAt u stX.env f q = false := by
+  unfold tokAt
+  rcases f with _ | f
+  · rcases q with _ | q <;> simp [stX, xB, tokVal]
+  · simp [stX]
+
+theorem noTok_stCJ2 (u : Option Nat) (f q : Nat) : tokAt u stCJ2.env f q = false := by
+  unfold tokAt
+  rcases f with _ | _ | f
+  · rcases q with _ | q <;> simp [stCJ2, xB, tokVal]
+  · rcases q with _ | _ | q <;> simp [stCJ2, selfU, nLazy, tokVal]
+  · simp [stCJ2]
+
 theorem shape_stX (p : Pos) : Env.shape stX.env p = none := by
   unfold Env.shape
   rcases p with ⟨f, i⟩ | ⟨f, i⟩
@@ -126,7 +148,9 @@ theorem rel_calleeJ2 {π : Nat → Nat} {s₂ : SState} {f : Sem} (hr : Rel K ρ
     unfold SState.liveLabels
     rw [List.filterMap_eq_nil_iff.mpr (fun p _ => hshI p), List.mergeSort_nil]
   -- the caller's reference frames: one frame of one binding
-  have hsk := congrArg (fun L => L.map List.length) hr.skel
+  have hsk0 : (SM' K ρ stX).env.map (fun fr => fr.binds.map bindSkel) = s₂.env.map (fun fr => fr.binds.map bindSkel) :=
+    (skelAt_noTok' _ (noTok_stX K.uc)).symm.trans (hr.skel.trans (skelAt_noTok' _ (noTok_stX K.uc)))
+  have hsk := congrArg (fun L => L.map List.length) hsk0
   have hlen : s₂.env.map (fun fr => fr.binds.length) = [1] := by
     have : (SM' K ρ stX).env.map (fun fr => (fr.binds.map bindSkel).length) = [1] := by
       simp [SM', MState.sstate, stX]
@@ -152,12 +176,12 @@ theorem rel_calleeJ2 {π : Nat → Nat} {s₂ : SState} {f : Sem} (hr : Rel K ρ
       simp only [bindSkel, List.cons.injEq, Prod.mk.injEq, and_true, List.map_nil]
       exact ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨hn, rfl⟩⟩
     have hcaller : s₂.env.map (fun fr => fr.binds.map bindSkel) = [[(TyM.nat, .other)]] := by
-      rw [← hr.skel]
+      rw [← hsk0]
       unfold SM' MState.sstate
       simp only [stX, List.zipIdx, List.map, Nat.zero_add]
       simp only [bindSkel, List.cons.injEq, Prod.mk.injEq, and_true]
       exact ⟨rfl, rfl⟩
-    rw [hlhs, henv]
+    rw [skelAt_noTok' _ (noTok_stCJ2 K.uc), skelAt_noTok' _ (noTok_stCJ2 K.uc), hlhs, henv]
     rw [hen] at hcaller
     simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at hcaller ⊢
     exact ⟨hcaller.symm, rfl, rfl⟩
@@ -621,7 +645,7 @@ theorem caller_of_rel {π : Nat → Nat} {s : SState} (hr : Rel K ρ φ π stX1 
   have hF : RelF φ s φ ∧ TypedLive K s φ :=
     ⟨fun _ _ => rfl, fun l hl => absurd hl (by show l ∉ s.liveLabels; rw [hlive]; simp)⟩
   have hb : stX1.env[0]?.bind (fun fr : Frame => fr.binds[0]?) = some (xB (.succ .zero)) := rfl
-  obtain ⟨hps, hty⟩ := rel_bind_ty hr hb (hp := rfl)
+  obtain ⟨hps, hty⟩ := rel_bind_ty hr hb (tokAt_of_val hb rfl) (hp := rfl)
   refine ⟨hlive, hsh, by rw [scopeOf_rel hr]; rfl, rel_resolve_ck _ ρ φ stX1 s π (.var 0) (.bind 0 0) hr rfl, ?_,
     by rw [hty]; rfl, ?_⟩
   · rw [← hr.sim.1 φ hF (.bind 0 0) (by simp [IsTemp])]
@@ -634,7 +658,7 @@ theorem caller_of_rel {π : Nat → Nat} {s : SState} (hr : Rel K ρ φ π stX1 
        fun p _ q _ l h => by rw [shape_stX1] at h; cases h⟩
       (by have : allPos stX1.env = [.bind 0 0] := by rw [allPos_eq]; simp [stX1, frameAllPos]
           rw [this]; simp) hps
-      (by show Value.updAt _ [] _ = _; rw [Value.updAt])
+      (by show Value.updAt _ [] _ = _; rw [Value.updAt]) rfl
       (fun _ => shape_stX1 _)
       (fun l hl => by
         have : liveLoan stX1.env l = false := by

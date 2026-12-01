@@ -177,8 +177,29 @@ related to the reference's state with the result bound (`pushBindShaped`, read `
 Since lead55 (docs/31 D312) also: the type is CLEAN (`OptTyClean`: only typed unknowns, no misplaced `&`, no loan), what
 the invariant's WF6, WF8, WF11 ask of the stored type, which nothing else here gives (`StrAgree` is meaning-level and
 `⟦&A⟧ = ⟦A⟧`). The step supplies it from `MachineClean.eval` at the right-hand side's own run. As stated before
-(`LetPushG_unclean`) it read FALSE: a returned `Eq(&Nat, 0, 0)` agrees with `Eq(Nat, 0, 0)` and breaks WF8 when stored. -/
+(`LetPushG_unclean`) it read FALSE: a returned `Eq(&Nat, 0, 0)` agrees with `Eq(Nat, 0, 0)` and breaks WF8 when stored.
+RESTATED (lead64, RULING-64-GUARD, docs/31 D358): the agreement is GUARDED (`AgreeOwed K v₀`, what the right-hand side's
+step gives) and the boundary is below the frame count (`UcBelow K st₁`; lead64 wrote it `UcEntry K false st₁`, which meant
+the same until RULING-65-UCENTRY made the no-boundary case checked-only). Still read true: where the guard fails the
+context has a boundary `k` and `v₀` is the token `⋆`, so the new position (frame `st₁.env.size - 1 ≥ k`) is ERASED in
+the relation's skeleton (`tokAt`), and `⋆` means `•` at every hint (`Value.mean`), so nothing else the push concludes
+reads the type; where it holds, the hypotheses are the old ones. Before: `LetPushG_noBoundary`. -/
 def LetPushG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ stB : MState) (v₀ : Value)
+    (T₀ : Option Value) (x : Hint) (p : Bool) (du : DeclInfo) (ru : Res) (s₁ : SState),
+    0 < st₁.env.size → UcBelow K st₁ →
+    Pre K ρ (st₁.withTempT v₀ T₀) → Rel K ρ φ π (st₁.withTempT v₀ T₀) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
+    meanV K ρ (fun l => φ (π l)) ru.2 v₀ = ru.1 → (∀ T, T₀ = some T → AgreeOwed K v₀ → StrAgree K ρ T ru.2) →
+    (T₀ = none → ru.2.m = TyM.err) →
+    ru.2.label = (Value.heldLabel v₀).map π →
+    Strict.GoodRes K.dm.read ru → Strict.LabOk K.dm s₁ ru → LoU s₁ ru.2.label →
+    FitsAt K.D K.Γ (DecideScope.topReadings st₁) du v₀ → v₀.KindOf T₀ → OptTyClean st₁.absTy.size T₀ →
+    Kern { st₁ with env := Env.pushBindE st₁.env x T₀ v₀ p du } stB →
+    Pre K ρ stB ∧ Rel K ρ φ π stB (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du })
+
+/-- **`LetPushG` as stated from lead55 to lead63**, before the boundary of the unchecked suffix (kept as the record): the
+agreement unguarded, no boundary hypothesis. -/
+def LetPushG_noBoundary : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ stB : MState) (v₀ : Value)
     (T₀ : Option Value) (x : Hint) (p : Bool) (du : DeclInfo) (ru : Res) (s₁ : SState),
     0 < st₁.env.size →
@@ -347,8 +368,9 @@ variable {K : RunCtx} {φ : Future}
 theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG)
     (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size) (· = true) := by
-  intro st st' typed hint v T? s π hne hty hm hctl htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl _ hD given hgc bh h
+  intro st st' typed hint v T? s π hue hne hty hm hctl htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl _ hD given hgc bh h
   subst hty
+  have huc : K.uc = none := hue.none_of_typed
   -- D158: the right-hand side returned a type (a typed run defers none), so the promised type's clause of its step is
   -- not consumed here
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
@@ -362,7 +384,7 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
   have habu₀ : u.absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
   obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.vals.1⟩ (optTyClean_none _) hru
   -- the step for `u`
-  have hOu := (ih m (by omega) K.Δ ρ).1 u st₀ st₁ true none v₀ T₀ s π (hm.of_modeEq hm₀) (fun _ => htn₀) (by omega) (.inl htd₀)
+  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ true none v₀ T₀ s π (UcEntry.of_none huc) (hm.of_modeEq hm₀) (fun _ => htn₀) (by omega) (.inl htd₀)
     (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ (hintBelow_none _)
     ⟨hec₀.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun e => by cases e) hD₁ none (optTyClean_none _) bh₁ hru
   rw [htn₀] at hOu
@@ -378,7 +400,7 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
     (hFT K.D K.Γ m x u st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀).inv hD₁ (hm.of_modeEq hm₀) htn₀ htd₀ hru
       (by rw [← ColumnC.topReadings_kern hk₀, hdu]; exact hRA))
   -- the push, on both sides
-  obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hT₀s (by rw [hn]; decide)) hlu
+  obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (UcBelow.of_none huc) hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hT₀s (by rw [hn]; decide)) hlu
     hgu hlabu hlouu hfit (hEK K ρ m true u none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inl rfl) hru) hcT₀ hkB
   -- the pushed state is clean (the push lemma, PROVED)
   have hclB : StClean stB := (hcl₁.pushBindE hcv₀ hcT₀).of_kern hkB
@@ -407,7 +429,7 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
   have hrtB : RecTie { K with Δ := Δ₁ } ρ₁ stB :=
     (hrt.of_kern hk₀).move (by rw [← hkB.recStack]; exact hK₁.stack) (by rw [← hkB.absTy]; exact he₁.abs)
       fun σ hσ => (he₁.agree σ hσ).1
-  have hOw := (ih m (by omega) Δ₁ ρ₁).1 w stB st₂ true none r T? _ π₁ (hm₁.of_modeEq hmeB)
+  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ true none r T? _ π₁ (UcEntry.of_none huc) (hm₁.of_modeEq hmeB)
     (fun _ => htnB.trans (hctl rfl)) (by omega) htdB'
     hpB hrtB hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB) (hintBelow_none _)
     ⟨hclB, hec.vals.2, optTyClean_none _⟩ hnhw (fun e => by cases e) hD₂ given (hgc.mono habB) bh₂ hrw
@@ -472,14 +494,14 @@ theorem stepLetIn_typed (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKind
           (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = true) := by
   intro n ih Δ ρ x u w
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = true) :=
-    fun st st' typed hint v T? s π hP => letIn_core (K := { K with Δ := Δ }) hLT hPu hEK hDr hVC hFT hcl ⟨hc.globals, hc.sorts⟩ ih
-      st st' typed hint v T? s π hP.1.1
+    fun st st' typed hint v T? s π hue hP => letIn_core (K := { K with Δ := Δ }) hLT hPu hEK hDr hVC hFT hcl ⟨hc.globals, hc.sorts⟩ ih
+      st st' typed hint v T? s π hue hP.1.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)

@@ -61,10 +61,15 @@ canonical code of level `0`, `prop_of_level_zero`; a deferred type is a paramete
 read at the arguments). Clause (ii) excludes the error type, which `Strict.GoodVal` allows at a value with no data (a
 type of no universe), and a lifted code; it is the level clause D320's E4 named. A binding holding `⋆` with neither a
 stored nor a deferred type does not occur (`Binding.ty`: `none` only for an unknown slot, `⊥`). Guarded at the attack
-terms (`Steps/ProofVarAttack`: every read binding holds `⋆`, unmarked). -/
+terms (`Steps/ProofVarAttack`: every read binding holds `⋆`, unmarked).
+RESTATED (lead65, the general statement's sixth change, docs/31 D358): WITHOUT ITS UNCHECKED HALF. Only at a position
+the relation does not erase (`tokAt K.uc st.env f j = false`: a binding of a CHECKED frame, below the boundary). A proof
+binding of the unchecked suffix is a parameter of a body run in place (its type deferred, `lazyTy`, read at arguments
+no run checked against their domains, so the code may be `err`) or a `let` of the suffix; the relation erases its type
+there and its only consumer (`ProofVarTrueG`) reads it only at a checked frame. -/
 def ProofBindG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (st : MState) (f j : Nat) (b : Binding),
-    Pre K ρ st → st.env[f]?.bind (·.binds[j]?) = some b → b.val = .proof →
+    Pre K ρ st → st.env[f]?.bind (·.binds[j]?) = some b → b.val = .proof → tokAt K.uc st.env f j = false →
     b.recUid = none ∧ ∃ P : Prop, (Env.hintAt K.dm K.M K.Γ ρ st.env (.bind f j)).m = TyM.prop P
 
 /-- **E4 at a read of a proof binding: the binding's type means the TRUE proposition** (docs/31 D320, RESTATED by lead58,
@@ -73,11 +78,15 @@ D322): at the binding's REFERENCE type (`Env.hintAt`: its stored type's code, or
 unused flag hypothesis dropped. As D320 wrote it (the stored type `b.ty = some T`) it did not cover a proof parameter of
 a data function whose body runs IN PLACE: the call binds the parameters untyped, deferred (`Machine.runBody`'s
 `lazyTy := some (piTy, ws, i)`), and a read of the parameter whose type is wanted (`let q = h`) computes it there
-(`bindTy?`); pinned in `Steps/ProofVarAttack` (`C1`). The stored form is the corollary `proofVarTrue_stored`. -/
+(`bindTy?`); pinned in `Steps/ProofVarAttack` (`C1`). The stored form is the corollary `proofVarTrue_stored`.
+RESTATED (lead65, the general statement's sixth change, docs/31 D358): at a position the relation does not erase
+(`tokAt K.uc st.env f j = false`: no boundary, or the binding's frame below it). A proof binding of the unchecked suffix is
+erased in the skeleton, so the relation says nothing of its type, and nothing is owed there: an unchecked run certifies
+nothing (D357). Every consumer reads it under the agreement's guard (`AgreeOwed` at `⋆` is `K.uc = none`). -/
 def ProofVarTrueG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) (s : SState) (f j : Nat) (b : Binding),
     Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    st.env[f]?.bind (·.binds[j]?) = some b → b.val = .proof →
+    st.env[f]?.bind (·.binds[j]?) = some b → b.val = .proof → tokAt K.uc st.env f j = false →
     (Env.hintAt K.dm K.M K.Γ ρ st.env (.bind f j)).m = TyM.prop True
 
 /-- The reference binding at a position of the checker's: the skeleton gives one, whose type's code is the checker's
@@ -115,9 +124,9 @@ goodness (`SGood.bind`) makes `•` a good value at `prop P`, so `P` holds and `
 binding was made is used: a parameter (its domain's meaning at the argument), a `let` of a proof (the erased run's
 `prop True`), a closure's capture, a proof local of a match's rewritten arm all reach it through the relation. -/
 theorem proofVarTrueG_of (hPB : ProofBindG) : ProofVarTrueG := by
-  intro K ρ φ π st s f j b hp hr hS hb hv
-  obtain ⟨hu, P, hP⟩ := hPB K ρ st f j b hp hb hv
-  obtain ⟨sb, hsb, hty⟩ := skel_bind hr.skel hb
+  intro K ρ φ π st s f j b hp hr hS hb hv ht
+  obtain ⟨hu, P, hP⟩ := hPB K ρ st f j b hp hb hv ht
+  obtain ⟨hpos, hty⟩ := rel_bind_refTy hr hb ht
   -- the reference binding's type is `prop P`
   rw [Binding.refTy_unmarked K.dm K.M K.Γ ρ st.env f j b hu, hP] at hty
   -- its value is `•` at the typed future
@@ -127,11 +136,8 @@ theorem proofVarTrueG_of (hPB : ProofBindG) : ProofVarTrueG := by
     rw [← this]
     show Env.mean K.dm K.M K.Γ ρ _ st.env (.bind f j) = _
     simp only [Env.mean, hb, hv, Value.mean]
-  have hpos : Pos.bind f j ∈ s.positions := by
-    rw [SState.mem_positions]; simp [SState.lookup, hsb]
   have hg := hS.bind (s.typedFuture φ) hTF f j hpos
-  have htyAt : s.tyAt (.bind f j) = sb.ty := by simp only [SState.tyAt, hsb]
-  rw [hval, htyAt, hty] at hg
+  rw [hval, hty] at hg
   rw [hP]
   exact goodVal_proof_prop hg
 
@@ -139,9 +145,10 @@ theorem proofVarTrueG_of (hPB : ProofBindG) : ProofVarTrueG := by
 theorem proofVarTrue_stored (h : ProofVarTrueG) {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat}
     {st : MState} {s : SState} {f j : Nat} {b : Binding} {T : Value}
     (hp : Pre K ρ st) (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
-    (hb : st.env[f]?.bind (·.binds[j]?) = some b) (hT : b.ty = some T) (hv : b.val = .proof) :
+    (hb : st.env[f]?.bind (·.binds[j]?) = some b) (hT : b.ty = some T) (hv : b.val = .proof)
+    (ht : tokAt K.uc st.env f j = false) :
     (Value.tyS K.dm K.M K.Γ ρ T).m = TyM.prop True := by
-  have := h K ρ φ π st s f j b hp hr hS hb hv
+  have := h K ρ φ π st s f j b hp hr hS hb hv ht
   simp only [Env.hintAt, hb, hT] at this
   exact this
 
@@ -258,7 +265,12 @@ with its type wanted. The copy computed the type (`bindTy?`) and `restoreKeep` k
 under an extension typing them, the restored state with `⋆` in flight meets `Pre` and is related to the same reference
 state (D320's E3: `Pre` across the restore; `Rel.private_copy` for the relation), and the computed type means the
 binding's reference type, `CodeMeaning.paramTy` at the record (the content of `LaterOk`, D183, at a read instead of a
-call). Reached: `Steps/ProofVarAttack`'s `C1`. -/
+call). Reached: `Steps/ProofVarAttack`'s `C1`.
+RESTATED (lead65, the general statement's sixth change, docs/31 D358): WITHOUT ITS UNCHECKED HALF. The agreement of the
+computed type with the binding's reference type is concluded only at no boundary (`K.uc = none`), the only place the
+step reads it (under the agreement's guard at `⋆`); at an unchecked run (where a deferred binding is made: a body run in
+place, a `let` of a call) the computed type is the generic type at the instance, read at arguments no run checked, and
+nothing is owed of it. `Ext`, `Pre`, `Rel` across the restore are concluded at every run, as before. -/
 def ErasedVarLazyG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (typed : Bool) (x : Nat) (hint : Option Value)
     {given : Option Value}
@@ -270,7 +282,8 @@ def ErasedVarLazyG : Prop :=
     ∃ (ρ' : Assignment) (Δ' : Nat → TyS), Ext K ρ π st st' ρ' Δ' π ∧
       Pre { K with Δ := Δ' } ρ' (st'.withTempT .proof (some T)) ∧
       Rel { K with Δ := Δ' } ρ' φ π (st'.withTempT .proof (some T)) s ∧
-      StrAgree { K with Δ := Δ' } ρ' T (Env.hintAt K.dm K.M K.Γ ρ st.env (.bind (st.env.size - 1) (fr.binds.size - 1 - x)))
+      (K.uc = none →
+        StrAgree { K with Δ := Δ' } ρ' T (Env.hintAt K.dm K.M K.Γ ρ st.env (.bind (st.env.size - 1) (fr.binds.size - 1 - x))))
 
 /-! ## Its instance at a read of a proof VARIABLE: the step -/
 
@@ -288,7 +301,7 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindValG) (hPB : Pr
     (hIP : InvPushProofG) (hLz : ErasedVarLazyG) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Nat),
       ErasedProofAt { K with Δ := Δ } ρ φ n (.place (.var x)) := by
-  intro n _ Δ ρ x st st' typed hint v T? s π hQ hm _ hne htd hp _ hr hS _ _ _ _ _ _ hD _ _ bh h
+  intro n _ Δ ρ x st st' typed hint v T? s π hue hQ hm _ hne htd hp _ hr hS _ _ _ _ _ _ hD _ _ bh h
   have hQ' : (K.D.flags (DecideScope.topReadings st) (.place (.var x))).2 = true := by
     rw [← scopeOf_rel hr]; exact hQ
   obtain ⟨fr, b, hfr, hx, hb, rfl, hdp, hkept, hgoal, hcase⟩ :=
@@ -296,7 +309,8 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindValG) (hPB : Pr
   have hb' : st.env[st.env.size - 1]?.bind (·.binds[fr.binds.size - 1 - x]?) = some b := by
     rw [hfr]; exact hb
   have hbv : b.val = .proof := hE2 _ ρ st _ _ b hp hb' hdp
-  have htrue := proofVarTrueG_of hPB _ ρ φ π st s _ _ b hp hr hS hb' hbv
+  -- the truth is owed only at no boundary (`AgreeOwed` at `⋆`), where the binding is not erased
+  have htrue (hu : K.uc = none) := proofVarTrueG_of hPB _ ρ φ π st s _ _ b hp hr hS hb' hbv (by simp [hu])
   obtain ⟨R, s'', hrd⟩ :=
     hRR _ ρ φ π st s x fr b (K.D.copy (K.D.placeDecl (scopeOf s) (.var x))) hp hr hS hfr hx hb hbv
   have hrun : runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.place (.var x)) s =
@@ -313,21 +327,23 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindValG) (hPB : Pr
       ⟨hk.absTy ▸ Nat.le_refl _, hk.nextLoan ▸ Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
       hrun, rfl, ?_, rfl, Pre.withTempT_proof hIP (hp.of_kern hk) T?, rel_withTempT_inertO (hr.of_kern hk) inertO_proof T?,
       laterOk_of_not_call (fun _ _ _ e => by cases e), by rw [hgoal]⟩, hkept⟩
-    · intro T e
+    · intro T e hg
+      have ht1 := htrue (hg.resolve_right (by simp [tokVal]))
       rcases hT with hT | hT
       · rw [hT] at e; cases e
       · rw [e] at hT
         show (Value.tyS _ _ _ ρ T).m = TyM.prop True
-        simp only [Env.hintAt, hb', ← hT] at htrue
-        exact htrue
+        simp only [Env.hintAt, hb', ← hT] at ht1
+        exact ht1
   · obtain ⟨T, rfl⟩ : ∃ T, T? = some T := Option.isSome_iff_exists.mp hTs
     obtain ⟨ρ', Δ', he, hp', hr', hag⟩ :=
       hLz _ ρ φ π n typed x hint st st' bh T s fr b hm hne hp hr hS hD hfr hx hb hbv hty h'
     refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, he, hrun, rfl, ?_, rfl, hp', hr',
       laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp he hgoal⟩, hkept⟩
-    intro T' e
+    intro T' e hg
     cases e
-    exact hag.trans htrue
+    have hu : K.uc = none := hg.resolve_right (by simp [tokVal])
+    exact (hag hu).trans (htrue hu)
 
 end
 

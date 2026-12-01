@@ -371,6 +371,30 @@ theorem skel_eq (st : MState) :
         fr.binds.toList.zipIdx.map (fun (b, i) => ((Binding.refTy K.dm K.M K.Γ ρ st.env f i b).m, b.decl))) := by
   simp only [SM', MState.sstate, List.map_map, Function.comp_def, bindSkel]
 
+/-- A binding pushed at the top frame keeps every other position's binding, so its token reading. -/
+theorem tokAt_pushBindE_old (u : Option Nat) (env : Env) (h : Hint) (T : Option Value) (v : Value) (pf : Bool)
+    (d : DeclInfo) (fr : Frame) (hfr : env[env.size - 1]? = some fr) (f q : Nat)
+    (hne : (f, q) ≠ (env.size - 1, fr.binds.size)) :
+    tokAt u (Env.pushBindE env h T v pf d) f q = tokAt u env f q := by
+  have hl : (Env.pushBindE env h T v pf d)[f]?.bind (fun fr : Frame => fr.binds[q]?) =
+      env[f]?.bind (fun fr : Frame => fr.binds[q]?) := by
+    unfold Env.pushBindE; rw [Array.getElem?_modify]
+    by_cases he : env.size - 1 = f
+    · subst he; rw [hfr]
+      simp only [if_true, Option.map_some, Option.bind_some, Array.getElem?_push]
+      split
+      · next hq => exact absurd (by rw [hq]) hne
+      · rfl
+    · simp [he]
+  unfold tokAt; rw [hl]
+
+/-- The checker's skeleton has, at the top frame, as many entries as the frame has bindings. -/
+theorem skel_topLen (st : MState) (fr : Frame) (hfr : st.env[st.env.size - 1]? = some fr) :
+    ((((SM' K ρ st).env.map fun fr => fr.binds.map bindSkel)[st.env.size - 1]?).map List.length).getD 0 =
+      fr.binds.size := by
+  rw [skel_eq]
+  simp [List.getElem?_map, List.getElem?_zipIdx, Array.getElem?_toList, hfr]
+
 theorem skel_pushBindE (st : MState) (h : Hint) (T v : Value) (pf : Bool) (d : DeclInfo) (fr : Frame)
     (hfr : st.env[st.env.size - 1]? = some fr) :
     (SM' K ρ { st with env := Env.pushBindE st.env h (some T) v pf d }).env.map (fun fr => fr.binds.map bindSkel) =
@@ -418,11 +442,12 @@ theorem skel_pushBindE (st : MState) (h : Hint) (T v : Value) (pf : Bool) (d : D
         intro e; injection e with e1; exact hf (by omega))]
 
 /-- Related skeletons have the same top frame index and the same number of bindings there. -/
-theorem skel_align (st : MState) (s : SState)
-    (hsk : (SM' K ρ st).env.map (fun fr => fr.binds.map bindSkel) = s.env.map (fun fr => fr.binds.map bindSkel))
+theorem skel_align (st : MState) (s : SState) {u : Option Nat} {env : Env}
+    (hsk : skelAt u env (SM' K ρ st).env = skelAt u env s.env)
     (fr : Frame) (hfr : st.env[st.env.size - 1]? = some fr) :
     ∃ frs : SFrame, s.env[s.topIdx]? = some frs ∧ s.topIdx = st.env.size - 1 ∧ frs.binds.length = fr.binds.size := by
-  rw [skel_eq] at hsk
+  have hsk := skelAt_decls hsk
+  simp only [SM', MState.sstate, List.map_map, Function.comp_def] at hsk
   have hlen : s.env.length = st.env.size := by
     have := congrArg List.length hsk
     simp only [List.length_map, List.length_zipIdx, Array.length_toList] at this
@@ -730,6 +755,25 @@ theorem sskel_dropLast (s : SState) :
     cases s.env[f]? <;> simp
   · simp only [hf, if_false]
     cases s.env[f]? <;> rfl
+
+/-- The top frame's last binding popped keeps every other position's binding. -/
+theorem tokAt_popTop_old (u : Option Nat) (env : Env) (fr : Frame) (hfr : env[env.size - 1]? = some fr) (f q : Nat)
+    (hne : (f, q) ≠ (env.size - 1, fr.binds.size - 1)) :
+    tokAt u (env.modify (env.size - 1) popTop) f q = tokAt u env f q := by
+  have hl : (env.modify (env.size - 1) popTop)[f]?.bind (fun fr : Frame => fr.binds[q]?) =
+      env[f]?.bind (fun fr : Frame => fr.binds[q]?) := by
+    rw [Array.getElem?_modify]
+    by_cases he : env.size - 1 = f
+    · subst he; rw [hfr]
+      simp only [if_true, Option.map_some, Option.bind_some, popTop, Array.getElem?_pop]
+      split
+      · rfl
+      · next hq =>
+        have hq2 : q ≠ fr.binds.size - 1 := fun e => hne (by rw [e])
+        have : fr.binds[q]? = none := Array.getElem?_eq_none (by omega)
+        rw [this]
+    · simp [he]
+  unfold tokAt; rw [hl]
 
 theorem skel_popTop (K : RunCtx) (ρ : Assignment) (st : MState) (fr : Frame) (hfr : st.env[st.env.size - 1]? = some fr) :
     (SM' K ρ { st with env := st.env.modify (st.env.size - 1) popTop }).env.map (fun fr => fr.binds.map bindSkel) =

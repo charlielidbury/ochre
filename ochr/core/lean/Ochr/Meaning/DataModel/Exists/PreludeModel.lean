@@ -236,7 +236,7 @@ theorem univ0_ne_t0 {A : Type} (c : Code0 A) : TyM.univ 0 ≠ .t0 A c := fun h =
 declarations). -/
 theorem recordsFaithful (K : RunCtx) (hdm : K.dm = dmPre) (hΓ : K.Γ = preludeDecls) : RecordsFaithful K := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ
   subst hdm hΓ
   refine ⟨?types, ?values, ?smallOnly, ?leafOk⟩
@@ -337,7 +337,7 @@ whatever the decisions, a field's type, where its run is defined, is the model's
 theorem fieldsFaithful (K : RunCtx) (hdm : K.dm = dmPre) (hΓ : K.Γ = preludeDecls) (ρ : Assignment) :
     FieldsFaithful K ρ := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ
   subst hdm hΓ
   intro d hd ps c i e FT hlen hpt _ he hFT r s' hr
@@ -360,7 +360,7 @@ theorem fieldsFaithful (K : RunCtx) (hdm : K.dm = dmPre) (hΓ : K.Γ = preludeDe
 theorem paramsFaithful (K : RunCtx) (hdm : K.dm = dmPre) (hΓ : K.Γ = preludeDecls) (ρ : Assignment) :
     ParamsFaithful K ρ := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ
   subst hdm hΓ
   intro d hd ps j hn PT _ _ hPT r s' hr

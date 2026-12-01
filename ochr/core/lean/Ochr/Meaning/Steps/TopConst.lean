@@ -151,14 +151,14 @@ theorem const_member
     hc P d st' hin hd hrun hP hfaith hcov hΓP
   have hfc : Strict.FundCtx (P.ctx dm D Γ w.st₂) := fundCtx_progCtx dm D Γ P w.st₂ hP.mem hP.lab hsorts
   obtain ⟨hpre, hrel, hsg, hvals, hab, hhb, hec, hhole, hdt⟩ := hst' (fun _ => .err) noFuture
-  have hall := hsteps (P.ctx dm D Γ w.st₂) noFuture (fun _ => ⟨hfc.globals, hfc.sorts⟩)
+  have hall := fun u => hsteps (KU (P.ctx dm D Γ w.st₂) u) noFuture (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   obtain ⟨⟨ρ', Δ', π', r, s', -, hx, hmv, hstr, -, hpre', -, -, -⟩, -⟩ :=
-    eval_all hall (fun _ => .err) w.n d.body w.st₁ w.st₂ true (some w.goal) w.v (some w.T) _ id hm (fun _ => htn) hsz
+    eval_all hall (fun _ => .err) w.n d.body w.st₁ w.st₂ true (some w.goal) w.v (some w.T) _ id (UcEntry.of_none rfl) hm (fun _ => htn) hsz
       (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab hhb hec hhole (fun h => by cases h) hdt (some w.goal)
       hec.hintC w.bh hev
   rw [htn] at hx
   have hgood := (Strict.fund_all hfc d.body hvals false _ _ s' r hsg hx).1
-  have hmem := hleaf ρ' Δ' π' r hpre' hmv (hstr w.T rfl) hgood
+  have hmem := hleaf ρ' Δ' π' r hpre' hmv (hstr w.T rfl (.inl rfl)) hgood
   rw [hfind]
   exact hmean (fun _ => .err) noFuture r s' hx hmem
 

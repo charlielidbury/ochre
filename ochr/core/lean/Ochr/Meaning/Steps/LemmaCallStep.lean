@@ -161,7 +161,12 @@ and `Rel` across the restore). From the step's entry conditions, a successful ru
   (`declCallType`, untyped with the type wanted, D158), from the head's stored type `fT`;
 * after the restore (`restoreKeep`, `env := before`) the state with `⋆` in flight meets `Pre` and is related to the SAME
   reference state `s` under an extension `ρ'` that reads the call's type as `ρc` does (the copy's unknowns and their η
-  records kept: point (ii)'s link), and `LaterOk` holds at the token's type. -/
+  records kept: point (ii)'s link), and the run leaves NO deferred call type (`callTyLater` clear: `evalAt` clears the
+  record at the start, Machine.lean:2544, and the erased path runs on a private copy, `inStatement`, whose `restoreKeep`
+  puts back the saved state's record; a `let` never defers an erased call, 2716-2728).
+RESTATED (lead65, docs/31 D358): the last clause was `LaterOk … (prop True)`, "a deferred lemma call's codomain means the
+TRUE proposition", truth asserted at an unchecked run (the only runs that defer). It holds vacuously by the clause now
+stated, which is about the checker's record alone (`laterOk_of_clear`). -/
 def LemmaCallRunG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (g : String) (as : List Term) (hd : Bool)
     (st st' : MState) (typed : Bool) (hint given : Option Value) (v : Value) (T? : Option Value) (s : SState)
@@ -189,7 +194,7 @@ def LemmaCallRunG (K : RunCtx) (φ : Future) : Prop :=
       (∀ T, T? = some T → ∀ R, StrAgree { K with Δ := Δc } ρc T R → StrAgree { K with Δ := Δ' } ρ' T R) ∧
       Pre { K with Δ := Δ' } ρ' (st'.withTempT .proof T?) ∧
       Rel { K with Δ := Δ' } ρ' φ π (st'.withTempT .proof T?) s ∧
-      LaterOk { K with Δ := Δ' } ρ' (.call (.const g) as hd) st st' (.plain (TyM.prop True)) ∧
+      st'.callTyLater = none ∧
       hintM { K with Δ := Δ' } ρ' st'.goal = hintM { K with Δ := Δ } ρ st.goal
 
 /-- **(F2) The head of a call read as a proof is an accepted lemma** (MIXED: the checker's global table, the table's
@@ -217,19 +222,11 @@ def LemmaCallTypeG (K : RunCtx) (φ : Future) : Prop :=
     Runs (Ochr.callType m fT ws tys) stc bh T st₂ →
     DomMembers K.dm.read ds (asR.map (·.1)) ∧ StrAgree { K with Δ := Δ } ρc T (.plain (out.cod (asR.map (·.1))))
 
-/-- **(F3u) The same at an UNTYPED run with the type wanted** (MIXED; DOUBTED): `declCallType` checks no argument, and
-the reference's call of a lemma checks none either (`callOf`'s proposition case ignores its arguments), so the
-membership of the arguments in their domains comes from neither run: it must come from the enclosing body's typed check
-at its generic values (reached: `G` runs `F`'s body in place, `let q = Sy(x, x, refl)` wants a type, guarded above). -/
-def LemmaDeclTypeG (K : RunCtx) (φ : Future) : Prop :=
-  ∀ (Δ : Nat → TyS) (ρc : Assignment) (πc : Nat → Nat) (stc st₂ : MState) (sc : SState) (g : String)
-    (ws : Array Value) (tys : Array (Option Value)) (asR : List Res) (fT T : Value) (m bh : Nat) (ds : List PiDom)
-    (out : PiCod),
-    CallPt { K with Δ := Δ } ρc φ πc stc sc g ws tys (K.C.global g) asR →
-    (stc.globals.find? (·.name == g)).map (·.ty) = some fT →
-    (K.C.global g).2.m = piTyAt K.dm.read 0 ds out →
-    Runs (Ochr.declCallType m fT ws) stc bh T st₂ →
-    DomMembers K.dm.read ds (asR.map (·.1)) ∧ StrAgree { K with Δ := Δ } ρc T (.plain (out.cod (asR.map (·.1))))
+/- (F3u) `LemmaDeclTypeG`, "[Call-type] at a lemma at an UNTYPED run with the type wanted" (DOUBTED: `declCallType` checks
+no argument and the reference's call of a lemma checks none either, so the arguments' membership in their domains came
+from neither run), is DELETED (lead65, the general statement's sixth change, docs/31 D358): an unchecked run has a
+boundary (RULING-65-UCENTRY), so the agreement at `⋆` is not owed there (`UcEntry.not_owed_tok`) and nothing asks the
+untyped lemma call's type to be true. An unchecked run certifies nothing (D357). -/
 
 /-- A type whose truth holds is the true proposition. -/
 theorem eq_propTrue_of_true {X : TyM} (h : X.true) : X = TyM.prop True := by
@@ -241,12 +238,14 @@ theorem eq_propTrue_of_true {X : TyM} (h : X.true) : X = TyM.prop True := by
   | t1 _ _ => exact h.elim
   | t2 _ _ => exact h.elim
 
-/-- **The step for the call of a lemma, DERIVED** (task 4): from (F1) `LemmaCallRunG`, (F2) `LemmaHeadG`, (F3)
-`LemmaCallTypeG`, (F3u) `LemmaDeclTypeG`, with the reference's run (`runT_lemmaCall`, PROVED), the elimination
-(`piTyAt0_elim_mem`, PROVED) and the head's membership (`GlobalsOk.mem`, which `Pre` carries). -/
+/-- **The step for the call of a lemma, DERIVED** (task 4 of lead62; re-derived by lead65, docs/31 D358): from 3 named
+facts, (F1) `LemmaCallRunG`, (F2) `LemmaHeadG`, (F3) `LemmaCallTypeG`, with the reference's run (`runT_lemmaCall`,
+PROVED), the elimination (`piTyAt0_elim_mem`, PROVED) and the head's membership (`GlobalsOk.mem`, which `Pre` carries).
+At an UNTYPED run the type's truth is not owed (the run has a boundary, the value is `⋆`: `UcEntry.not_owed_tok`), so
+(F3u) is gone. -/
 theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (hH : LemmaHeadG K φ)
-    (hT : LemmaCallTypeG K φ) (hTu : LemmaDeclTypeG K φ) : LemmaCallStepG K φ := by
-  intro n ih Δ ρ g as hd hcur st st' typed hint v T? s π hQ hm htn hne _ hp hrt hr hS hv hab hhb hec hnh _ hD given
+    (hT : LemmaCallTypeG K φ) : LemmaCallStepG K φ := by
+  intro n ih Δ ρ g as hd hcur st st' typed hint v T? s π hue hQ hm htn hne _ hp hrt hr hS hv hab hhb hec hnh _ hD given
     hgc bh h
   obtain ⟨rfl, hkept, -, ρc, Δc, πc, stc, ws, tys, asR, sc, fT, ρ', Δ', -, hargs, hpt, hfT, hTsrc, hext', hTag, hp',
     hr', hlater, hgm⟩ :=
@@ -261,9 +260,9 @@ theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (h
   -- the head's membership
   have hmem : (K.C.global g).1 ∈ₛ[K.dm.read] piTyAt K.dm.read 0 ds out := by
     rw [← hty]; exact hp.ctx.globals.mem g gd hfind hcur
-  refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, hext', hrun, rfl, ?_, rfl, hp', hr', hlater, hgm⟩, hkept⟩
+  refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, hext', hrun, rfl, ?_, rfl, hp', hr', laterOk_of_clear hlater, hgm⟩, hkept⟩
   -- (R3): the checker's type means the TRUE proposition
-  intro T e
+  intro T e hg
   obtain ⟨m, bh', st₂, hsrc⟩ := hTsrc T e
   have key : DomMembers K.dm.read ds (asR.map (·.1)) →
       StrAgree { K with Δ := Δc } ρc T (.plain (out.cod (asR.map (·.1)))) →
@@ -273,11 +272,11 @@ theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (h
     have := hTag T e _ hag
     rw [eq_propTrue_of_true htrue] at this
     exact this
-  rcases hsrc with ⟨-, hc⟩ | ⟨-, hc⟩
+  rcases hsrc with ⟨-, hc⟩ | hc
   · obtain ⟨hdm, hag⟩ := hT Δc ρc πc stc st₂ sc g ws tys asR fT T m bh' ds out hpt hfT hty hc
     exact key hdm hag
-  · obtain ⟨hdm, hag⟩ := hTu Δc ρc πc stc st₂ sc g ws tys asR fT T m bh' ds out hpt hfT hty hc
-    exact key hdm hag
+  · -- untyped: nothing is owed at `⋆`
+    rw [hc.1] at hue; exact absurd hg hue.not_owed_tok
 
 end Ochr.Meaning.Steps.Form.LemmaCall
 

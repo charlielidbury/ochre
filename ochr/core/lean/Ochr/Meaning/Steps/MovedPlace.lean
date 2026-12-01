@@ -1077,8 +1077,8 @@ theorem joinDropOne_noop (st : MState) (s s₁ : SState) (π : Nat → Nat) (q q
         obtain ⟨f, i, hposfi, hpb, hsp, hroot, hplain, hnat⟩ :=
           botWrite_hyps K ρ φ st s₁ π q' pos' _ hg hctx.shapes hs hck' hgr' hnb' hself
         subst hposfi
-        have hrel := botWrite_rel K ρ φ st s₁ π f i q'.steps.2 _ hs hg.2.2.1 hpb hsp hself hroot
-          (fun l hl x hx hxp => hclr l hl x hx hxp) hplain hnat
+        have hrel := botWrite_rel K ρ φ st s₁ π f i q'.steps.2 _ hs hg.2.2.1 hpb hsp hself
+          (tokVal_of_follow_bot _ _ hf') hroot (fun l hl x hx hxp => hclr l hl x hx hxp) hplain hnat
         rw [setAtE_self_bind st.env f i hpb] at hrel
         exact hrel
       · exact hs

@@ -818,6 +818,255 @@ of `evalCore_step_stmt` (`StrAgree`). -/
 def bindSkel (b : SBinding) : TyM × DeclInfo :=
   (b.ty.m, b.decl)
 
+/-- The proof token `⋆` (RULING-63-VALUE: the unchecked suffix is read by VALUE). -/
+def tokVal : Value → Bool
+  | .proof => true
+  | _ => false
+
+/-- **A position of the unchecked suffix holding the token** (lead63, RULING-63-VALUE, docs/31 D358): a binding of a
+frame at or above the boundary `u = some k` whose checker value is `⋆`. Read off the CHECKER's environment and used on
+both sides of the relation's skeleton, so the two sides are erased at the same positions. -/
+def tokAt (u : Option Nat) (env : Env) (f q : Nat) : Bool :=
+  u.any (· ≤ f) && match env[f]?.bind (·.binds[q]?) with
+    | some b => tokVal b.val
+    | none => false
+
+/-- An entry erased (its type not compared) or kept. -/
+def eraseIf (c : Bool) (x : TyM × DeclInfo) : TyM × DeclInfo := if c then (TyM.err, x.2) else x
+
+/-- **The skeleton list with the suffix's token positions erased** (at the checker's environment `env`): a run that
+checks nothing certifies nothing (D357), so at a binding of the unchecked suffix that holds the token the type is not
+compared, whatever is stored with it; every other binding is compared as today. -/
+def eraseTok (u : Option Nat) (env : Env) (L : List (List (TyM × DeclInfo))) : List (List (TyM × DeclInfo)) :=
+  L.zipIdx.map fun p => p.1.zipIdx.map fun q => eraseIf (tokAt u env p.2 q.2) q.1
+
+/-- **The skeleton of a reference environment** compared by the relation, erased at the checker's token positions of
+the unchecked suffix. At a checked run (`u = none`) it is today's (`skelAt_none`). -/
+def skelAt (u : Option Nat) (env : Env) (e : List SFrame) : List (List (TyM × DeclInfo)) :=
+  eraseTok u env (e.map fun fr => fr.binds.map bindSkel)
+
+@[simp] theorem tokAt_none (env : Env) (f q : Nat) : tokAt none env f q = false := by simp [tokAt]
+
+@[simp] theorem eraseIf_false (x : TyM × DeclInfo) : eraseIf false x = x := rfl
+
+@[simp] theorem eraseIf_snd (c : Bool) (x : TyM × DeclInfo) : (eraseIf c x).2 = x.2 := by
+  unfold eraseIf; split <;> rfl
+
+@[simp] theorem eraseTok_none (env : Env) (L : List (List (TyM × DeclInfo))) : eraseTok none env L = L := by
+  unfold eraseTok
+  have e : (fun p : List (TyM × DeclInfo) × Nat => p.1.zipIdx.map fun q => eraseIf (tokAt none env p.2 q.2) q.1) =
+      Prod.fst := by
+    funext p; simp only [tokAt_none, eraseIf_false]; exact List.zipIdx_map_fst 0 p.1
+  rw [e, List.zipIdx_map_fst]
+
+/-- **The bridge: at no boundary the skeleton is today's.** -/
+theorem skelAt_none (env : Env) (e : List SFrame) : skelAt none env e = e.map fun fr => fr.binds.map bindSkel := by
+  simp [skelAt]
+
+/-- Equal skeletons give equal skeletons at every boundary. -/
+theorem skelAt_of_eq {e₁ e₂ : List SFrame} (h : e₁.map (fun fr => fr.binds.map bindSkel) = e₂.map fun fr => fr.binds.map bindSkel)
+    (u : Option Nat) (env : Env) : skelAt u env e₁ = skelAt u env e₂ := by
+  unfold skelAt; rw [h]
+
+/-- The same token positions (the checker's environment changed nowhere a binding's tokenness is read). -/
+def TokSame (u : Option Nat) (env env' : Env) : Prop := ∀ f q, tokAt u env f q = tokAt u env' f q
+
+theorem TokSame.rfl' (u : Option Nat) (env : Env) : TokSame u env env := fun _ _ => rfl
+
+theorem TokSame.symm {u : Option Nat} {env env' : Env} (h : TokSame u env env') : TokSame u env' env :=
+  fun f q => (h f q).symm
+
+theorem TokSame.trans {u : Option Nat} {e₁ e₂ e₃ : Env} (h : TokSame u e₁ e₂) (h' : TokSame u e₂ e₃) : TokSame u e₁ e₃ :=
+  fun f q => (h f q).trans (h' f q)
+
+/-- Every binding keeps its value's tokenness (e.g. the bindings are unchanged: a temporary pushed, the kernel kept). -/
+theorem TokSame.of_binds {u : Option Nat} {env env' : Env}
+    (h : ∀ f q : Nat, (env[f]?.bind (fun fr : Frame => fr.binds[q]?)).map (fun b : Binding => tokVal b.val) =
+      (env'[f]?.bind (fun fr : Frame => fr.binds[q]?)).map (fun b : Binding => tokVal b.val)) :
+    TokSame u env env' := fun f q => by
+  have := h f q
+  unfold tokAt
+  congr 1
+  cases h1 : env[f]?.bind (fun fr : Frame => fr.binds[q]?) <;>
+    cases h2 : env'[f]?.bind (fun fr : Frame => fr.binds[q]?) <;> simp_all
+
+/-- A binding not holding the token is not erased. -/
+theorem tokAt_of_val {u : Option Nat} {env : Env} {f j : Nat} {b : Binding}
+    (hb : env[f]?.bind (fun fr : Frame => fr.binds[j]?) = some b) (hv : tokVal b.val = false) : tokAt u env f j = false := by
+  unfold tokAt; split <;> simp_all
+
+theorem eraseTok_congr {u : Option Nat} {env env' : Env} (h : TokSame u env env') (L : List (List (TyM × DeclInfo))) :
+    eraseTok u env L = eraseTok u env' L := by
+  unfold eraseTok
+  apply List.map_congr_left; intro p _
+  apply List.map_congr_left; intro q _
+  rw [h]
+
+/-- Equal skeletons, then a relation's skeleton, the token positions kept (the one-edit repair of a step that moved
+the skeleton by an equation of today's form). -/
+theorem skelAt_trans_of_eq {u : Option Nat} {env env' : Env} {e₁ e₂ e₃ : List SFrame}
+    (h : e₁.map (fun fr => fr.binds.map bindSkel) = e₂.map fun fr => fr.binds.map bindSkel)
+    (ht : TokSame u env env') (h' : skelAt u env e₂ = skelAt u env e₃) : skelAt u env' e₁ = skelAt u env' e₃ := by
+  unfold skelAt at h' ⊢
+  rw [← eraseTok_congr ht, ← eraseTok_congr ht, h, h']
+
+/-- A relation's skeleton moved on both sides by equations of today's form, the token positions kept (a write of a
+value that is not the token over one that is not). -/
+theorem skelAt_sandwich {u : Option Nat} {env env' : Env} {e₁ e₂ e₃ e₄ : List SFrame}
+    (h₁ : e₁.map (fun fr => fr.binds.map bindSkel) = e₂.map fun fr => fr.binds.map bindSkel)
+    (ht : TokSame u env env') (h : skelAt u env e₂ = skelAt u env e₃)
+    (h₂ : e₃.map (fun fr => fr.binds.map bindSkel) = e₄.map fun fr => fr.binds.map bindSkel) :
+    skelAt u env' e₁ = skelAt u env' e₄ :=
+  (skelAt_trans_of_eq h₁ ht h).trans (skelAt_of_eq h₂ u env')
+
+theorem eraseTok_getElem? (u : Option Nat) (env : Env) (L : List (List (TyM × DeclInfo))) (f : Nat) :
+    (eraseTok u env L)[f]? = L[f]?.map fun l => l.zipIdx.map fun q => eraseIf (tokAt u env f q.2) q.1 := by
+  unfold eraseTok
+  rw [List.getElem?_map, List.getElem?_zipIdx]
+  cases L[f]? <;> simp
+
+theorem eraseTok_length (u : Option Nat) (env : Env) (L : List (List (TyM × DeclInfo))) :
+    (eraseTok u env L).length = L.length := by
+  simp [eraseTok]
+
+theorem eraseTok_frameLen (u : Option Nat) (env : Env) (L : List (List (TyM × DeclInfo))) (j : Nat) :
+    (eraseTok u env L)[j]?.map List.length = L[j]?.map List.length := by
+  rw [eraseTok_getElem?]; cases L[j]? <;> simp
+
+/-- **Erasing across a binding pushed at frame `j`** (its index `n`, the frame's old length): the old positions keep
+their token reading (`ht`), the new entry is erased by the new environment's. -/
+theorem eraseTok_push {u : Option Nat} {env env' : Env} (L : List (List (TyM × DeclInfo))) (j : Nat)
+    (x : TyM × DeclInfo) (ht : ∀ f q, (f, q) ≠ (j, (L[j]?.map List.length).getD 0) → tokAt u env' f q = tokAt u env f q) :
+    eraseTok u env' (L.modify j (· ++ [x])) =
+      (eraseTok u env L).modify j (· ++ [eraseIf (tokAt u env' j ((L[j]?.map List.length).getD 0)) x]) := by
+  apply List.ext_getElem?
+  intro f
+  simp only [eraseTok_getElem?, List.getElem?_modify]
+  by_cases hf : j = f
+  · subst hf
+    cases hl : L[j]? with
+    | none => simp
+    | some l =>
+      simp only [if_true, Option.map_eq_map, Option.map_some, Option.getD_some, Option.some.injEq]
+      rw [List.zipIdx_append, List.map_append, List.zipIdx_singleton, List.map_singleton]
+      congr 1
+      · apply List.map_congr_left; intro q hq
+        rw [ht j q.2 (by
+          intro e; simp only [hl, Option.map_some, Option.getD_some, Prod.mk.injEq] at e
+          have := List.snd_lt_of_mem_zipIdx hq; simp at this; omega)]
+      · simp
+  · simp only [hf, if_false]
+    cases L[f]? with
+    | none => rfl
+    | some l =>
+      simp only [Option.map_eq_map, Option.map_some, Option.some.injEq]
+      apply List.map_congr_left; intro q _
+      rw [ht f q.2 (by intro e; injection e with e1 _; exact hf e1.symm)]
+
+/-- **Erasing across the last binding of frame `j` popped** (index `n - 1`). -/
+theorem eraseTok_pop {u : Option Nat} {env env' : Env} (L : List (List (TyM × DeclInfo))) (j : Nat)
+    (ht : ∀ f q, (f, q) ≠ (j, (L[j]?.map List.length).getD 0 - 1) → tokAt u env' f q = tokAt u env f q) :
+    eraseTok u env' (L.modify j List.dropLast) = (eraseTok u env L).modify j List.dropLast := by
+  apply List.ext_getElem?
+  intro f
+  simp only [eraseTok_getElem?, List.getElem?_modify]
+  by_cases hf : j = f
+  · subst hf
+    cases hl : L[j]? with
+    | none => simp
+    | some l =>
+      simp only [if_true, Option.map_eq_map, Option.map_some, Option.getD_some, Option.some.injEq]
+      rw [← List.map_dropLast]
+      have hz : (l.dropLast).zipIdx = (l.zipIdx).dropLast := by
+        apply List.ext_getElem?; intro i
+        simp only [List.getElem?_zipIdx, List.getElem?_dropLast, List.length_zipIdx, List.length_dropLast]
+        split <;> simp_all
+      rw [hz]
+      apply List.map_congr_left; intro q hq
+      have hlt : q.2 < l.length - 1 := by
+        rw [← hz] at hq
+        have := List.snd_lt_of_mem_zipIdx hq
+        simp at this; omega
+      rw [ht j q.2 (by intro e; simp only [hl, Option.map_some, Option.getD_some, Prod.mk.injEq] at e; omega)]
+  · simp only [hf, if_false]
+    cases L[f]? with
+    | none => rfl
+    | some l =>
+      simp only [Option.map_eq_map, Option.map_some, Option.some.injEq]
+      apply List.map_congr_left; intro q _
+      rw [ht f q.2 (by intro e; injection e with e1 _; exact hf e1.symm)]
+
+/-- **A relation's skeleton across a binding pushed at the top frame on both sides**: the checker's environment keeps
+its old positions' token reading, and the two new entries agree once erased by the new environment. -/
+theorem skelAt_push_of {u : Option Nat} {env env' : Env} {e₁ e₂ e₁' e₂' : List SFrame} {j : Nat} {x y : TyM × DeclInfo}
+    (h₁ : e₁'.map (fun fr => fr.binds.map bindSkel) = (e₁.map fun fr => fr.binds.map bindSkel).modify j (· ++ [x]))
+    (h₂ : e₂'.map (fun fr => fr.binds.map bindSkel) = (e₂.map fun fr => fr.binds.map bindSkel).modify j (· ++ [y]))
+    (ht : ∀ f q, (f, q) ≠ (j, ((e₁.map fun fr => fr.binds.map bindSkel)[j]?.map List.length).getD 0) →
+      tokAt u env' f q = tokAt u env f q)
+    (hxy : eraseIf (tokAt u env' j (((e₁.map fun fr => fr.binds.map bindSkel)[j]?.map List.length).getD 0)) x =
+      eraseIf (tokAt u env' j (((e₁.map fun fr => fr.binds.map bindSkel)[j]?.map List.length).getD 0)) y)
+    (h : skelAt u env e₁ = skelAt u env e₂) : skelAt u env' e₁' = skelAt u env' e₂' := by
+  have hn : ((e₂.map fun fr => fr.binds.map bindSkel)[j]?.map List.length) =
+      ((e₁.map fun fr => fr.binds.map bindSkel)[j]?.map List.length) := by
+    have := congrArg (fun L => L[j]?.map List.length) h
+    simp only [skelAt, eraseTok_frameLen] at this
+    exact this.symm
+  unfold skelAt at h ⊢
+  rw [h₁, h₂, eraseTok_push _ j x ht, eraseTok_push _ j y (by rw [hn]; exact ht), h, hn, hxy]
+
+/-- **A relation's skeleton across the top frame's last binding popped on both sides.** -/
+theorem skelAt_pop_of {u : Option Nat} {env env' : Env} {e₁ e₂ e₁' e₂' : List SFrame} {j : Nat}
+    (h₁ : e₁'.map (fun fr => fr.binds.map bindSkel) = (e₁.map fun fr => fr.binds.map bindSkel).modify j List.dropLast)
+    (h₂ : e₂'.map (fun fr => fr.binds.map bindSkel) = (e₂.map fun fr => fr.binds.map bindSkel).modify j List.dropLast)
+    (ht : ∀ f q, (f, q) ≠ (j, ((e₁.map fun fr => fr.binds.map bindSkel)[j]?.map List.length).getD 0 - 1) →
+      tokAt u env' f q = tokAt u env f q)
+    (h : skelAt u env e₁ = skelAt u env e₂) : skelAt u env' e₁' = skelAt u env' e₂' := by
+  have hn : ((e₂.map fun fr => fr.binds.map bindSkel)[j]?.map List.length) =
+      ((e₁.map fun fr => fr.binds.map bindSkel)[j]?.map List.length) := by
+    have := congrArg (fun L => L[j]?.map List.length) h
+    simp only [skelAt, eraseTok_frameLen] at this
+    exact this.symm
+  unfold skelAt at h ⊢
+  rw [h₁, h₂, eraseTok_pop _ j ht, eraseTok_pop _ j (by rw [hn]; exact ht), h]
+
+/-- **A relation's skeleton at a position that does not hold the token** is today's there: the entries agree. -/
+theorem skelAt_entry {u : Option Nat} {env : Env} {e₁ e₂ : List SFrame} (h : skelAt u env e₁ = skelAt u env e₂)
+    {f j : Nat} (ht : tokAt u env f j = false) :
+    (e₁[f]?.bind (fun fr : SFrame => fr.binds[j]?)).map bindSkel = (e₂[f]?.bind (fun fr : SFrame => fr.binds[j]?)).map bindSkel := by
+  have := congrArg (fun L => L[f]?.bind (·[j]?)) h
+  simp only [skelAt, eraseTok_getElem?, List.getElem?_map] at this
+  cases h1 : e₁[f]? <;> cases h2 : e₂[f]? <;> simp only [h1, h2, Option.map_none, Option.map_some, Option.bind_none,
+    Option.bind_some, List.getElem?_map, List.getElem?_zipIdx] at this ⊢
+  all_goals (simp only [Option.map_map, Function.comp_def, Nat.zero_add, ht, eraseIf_false] at this; exact this)
+
+/-- The declared readings are not erased. -/
+theorem eraseTok_decls (u : Option Nat) (env : Env) (L : List (List (TyM × DeclInfo))) :
+    (eraseTok u env L).map (fun l => l.map Prod.snd) = L.map fun l => l.map Prod.snd := by
+  apply List.ext_getElem?
+  intro f
+  rw [List.getElem?_map, List.getElem?_map, eraseTok_getElem?]
+  cases L[f]? with
+  | none => rfl
+  | some l =>
+    simp only [Option.map_some, List.map_map]
+    congr 1
+    conv => rhs; rw [← List.zipIdx_map_fst 0 l, List.map_map]
+    apply List.map_congr_left; intro q _
+    simp
+
+/-- The relation's skeleton gives the declared readings, frame by frame, at every boundary. -/
+theorem skelAt_decls {u : Option Nat} {env : Env} {e₁ e₂ : List SFrame} (h : skelAt u env e₁ = skelAt u env e₂) :
+    e₁.map (fun fr => fr.binds.map (·.decl)) = e₂.map fun fr => fr.binds.map (·.decl) := by
+  have := congrArg (List.map fun l => l.map Prod.snd) h
+  simp only [skelAt, eraseTok_decls, List.map_map] at this
+  simpa [Function.comp_def, bindSkel] using this
+
+/-- The relation's skeleton gives the number of frames. -/
+theorem skelAt_length {u : Option Nat} {env : Env} {e₁ e₂ : List SFrame} (h : skelAt u env e₁ = skelAt u env e₂) :
+    e₁.length = e₂.length := by
+  have := congrArg List.length (skelAt_decls h)
+  simpa using this
+
 /-- The futures a relation compares at: those that agree with the run's `φ` off the reference's
 live labels (a binding holding an inert loan means the constant `φ ℓ` in the reference and `ψ ℓ`
 in the checker's state, D20 item 2). Every read the reference run makes of its state is at such a
@@ -881,8 +1130,9 @@ def TypedLive (s : SState) (ψ : Future) : Prop :=
 /-- **The reference state `s` simulates the checker's state `st`** (docs/31 D29, point 4), for a
 reference run at the future `φ`, with the checker's labels renamed by `π`. -/
 structure Rel (π : Nat → Nat) (st : MState) (s : SState) : Prop where
-  /-- the same frames, each with the same bindings at the same types and readings -/
-  skel : (SM' K ρ st).env.map (fun fr => fr.binds.map bindSkel) = s.env.map (fun fr => fr.binds.map bindSkel)
+  /-- the same frames, each with the same bindings at the same types and readings; at a binding of the unchecked
+  suffix (`K.uc`) holding the token, the reading only (lead63, RULING-63-VALUE, docs/31 D358) -/
+  skel : skelAt K.uc st.env (SM' K ρ st).env = skelAt K.uc st.env s.env
   /-- every label that occurs in the checker's state is renamed to one the reference has issued,
   so the next labels the two issue are new on both sides. Only a label that OCCURS: the checker
   issues labels inside private copies and keeps its counter (D37), the reference restores its
@@ -913,6 +1163,18 @@ structure Rel (π : Nat → Nat) (st : MState) (s : SState) : Prop where
   at (`SState.typedFuture`) is typed. (It replaces D66's inhabitation clause, which asked only that
   some member exist.) -/
   records : ∀ l, s.Live l → (s.heldMem l).whole ∧ s.heldMem l ∈ₛ[K.dm.read] holderTy s l
+
+/-- **The relation's declared readings**, frame by frame (the skeleton at every boundary keeps them). -/
+theorem Rel.decls {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
+    (hs : Rel K ρ φ π st s) :
+    (SM' K ρ st).env.map (fun fr => fr.binds.map (·.decl)) = s.env.map fun fr => fr.binds.map (·.decl) :=
+  skelAt_decls hs.skel
+
+/-- **The relation's skeleton at a checked run** (no boundary) is today's (the bridge, `skelAt_none`). -/
+theorem Rel.skel_none {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
+    (hs : Rel K ρ φ π st s) (h : K.uc = none) :
+    (SM' K ρ st).env.map (fun fr => fr.binds.map bindSkel) = s.env.map fun fr => fr.binds.map bindSkel := by
+  have := hs.skel; rw [h, skelAt_none, skelAt_none] at this; exact this
 
 /-- The future a place is read at agrees with the run's off the live labels. -/
 theorem relF_typedFuture (φ : Future) (s : SState) : RelF φ s (s.typedFuture φ) := fun l hl => by

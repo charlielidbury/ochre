@@ -45,7 +45,7 @@ theorem zero_core (hZ : ZeroInv) (hI : InvSteps) {n : Nat} {typed : Bool} {hint 
   have hinv : Inv K.D K.Γ (st'.withTempT .zero (some .tNat)).norm :=
     hI.pushInert K.D K.Γ st' .zero _ (.inl .zero) (by rw [← hk.norm]; exact hp.inv)
   refine ⟨ρ, K.Δ, π, (.el0 Nat 0, .plain TyM.nat), s, ⟨?_, ?_, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
-    runT_zero _ _ _, rfl, fun T hT => ?_, rfl, ?_, ?_⟩
+    runT_zero _ _ _, rfl, fun T hT _ => ?_, rfl, ?_, ?_⟩
   · rw [hk.absTy]; exact Nat.le_refl _
   · rw [hk.nextLoan]; exact Nat.le_refl _
   · cases hT; exact strAgree_tNat
@@ -76,7 +76,11 @@ theorem scopeOf_sstate' (st : MState) : scopeOf (SM' K ρ st) = DecideScope.topR
 /-- **The reference's scope is the checker's**, at related states. -/
 theorem scopeOf_rel {π : Nat → Nat} {st : MState} {s : SState} (hr : Rel K ρ φ π st s) :
     scopeOf s = DecideScope.topReadings st := by
-  rw [← scopeOf_sstate', scopeOf_eq_skel, scopeOf_eq_skel (SM' K ρ st), hr.skel]
+  have hk := congrArg (fun l => l.getLast?) hr.decls
+  simp only [List.getLast?_map] at hk
+  have e : ∀ s : SState, scopeOf s = ((s.env.getLast?.map fun fr => fr.binds.map (·.decl)).getD []).reverse :=
+    fun s => by unfold scopeOf; cases s.env.getLast? <;> rfl
+  rw [← scopeOf_sstate', e, e, hk]
 
 end
 
@@ -162,7 +166,7 @@ theorem _root_.Ochr.Meaning.Steps.Rel.of_env_le {K : RunCtx} {ρ : Assignment} {
   have e2 : MState.mean K.dm K.M K.Γ ρ st' = MState.mean K.dm K.M K.Γ ρ st := by simp only [MState.mean, he]
   have e3 : ∀ l, st'.Occurs l ↔ st.Occurs l := fun l => by unfold MState.Occurs; rw [he]
   refine ⟨?_, ?_, ?_, ?_, ?_, hr.holders, hr.records⟩
-  · rw [e1]; exact hr.skel
+  · rw [e1, he]; exact hr.skel
   · intro l _ ho
     have ho' := (e3 l).mp ho
     exact hr.fresh l (hlab l ho') ho'
@@ -400,7 +404,7 @@ theorem succ_core (hS : SuccInv) (hI : InvSteps) {n : Nat} {u : Term} {P Pu : MS
     rw [if_pos (show Sem.el0 Nat (m + 1) ∈ₛ[K.dm.read] (TyS.plain TyM.nat).m from ⟨m + 1, rfl⟩)]
   have hq' := hq.withTempT v₀ T₀
   have hsucc : (Value.succ v₀).Num := .succ hv₀
-  refine ⟨ρ₁, Δ₁, π₁, (.el0 Nat (m + 1), .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, ?_, fun T hT => ?_, rfl, ?_, ?_⟩
+  refine ⟨ρ₁, Δ₁, π₁, (.el0 Nat (m + 1), .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, ?_, fun T hT _ => ?_, rfl, ?_, ?_⟩
   · rw [hk₀.absTy]; exact Nat.le_trans he.abs hq.absSize
   · rw [hk₀.nextLoan]; exact Nat.le_trans he.lab hq.nextLoan
   · intro σ hσ; rw [hk₀.absTy] at hσ; exact he.agree σ hσ

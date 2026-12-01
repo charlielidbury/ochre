@@ -144,7 +144,8 @@ theorem bodyLazy_out (hB : BodyLazyInv) (hN : InvNumA) {R : List DeclInfo} (hd :
     rw [← hr.sim.1 (s.typedFuture φ) ⟨relF_typedFuture φ s, hr.typedFuture_typed φ⟩ (.bind f j) (by simp [IsTemp])]
     show Env.mean K.dm K.M K.Γ ρ _ st.env (.bind f j) = _
     simp only [Env.mean, hb]; exact (meanV_eq_mean K ρ _ _ _).trans (hmv _ _ _ _)
-  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr hb (by simp [Binding.piTyped, hty])
+  have htokb : tokVal b.val = false := by have h' := hbv; generalize b.val = w at h'; cases h' <;> rfl
+  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr hb (tokAt_of_val hb htokb) (by simp [Binding.piTyped, hty])
   have htyN : (s.tyAt (.bind f j)).m = TyM.nat := by rw [htyS]; exact htyK
   have hshS : s.shape (.bind f j) = none := by
     rcases e : s.shape (.bind f j) with _ | l'
@@ -210,7 +211,7 @@ theorem bodyLazy_out (hB : BodyLazyInv) (hN : InvNumA) {R : List DeclInfo} (hd :
       rw [← wf1_erase, ← hq.env, wf1_erase]; exact (wf1_erase st.env).mp hp.inv.1
     have hpos₁ : Pos.bind f j ∈ allPos st₁.env := (lookup_pos hb₁).1
     have hRb := botWrite_rel K ρ φ st₁ s π f j [] .bot hr₁ hwf1 hpos₁ hposS
-      (by rw [Value.updAt])
+      (by rw [Value.updAt]) (by rw [hvb₁]; exact htokb)
       (fun _ => by
         simp only [Env.shape, hvb₁]
         split
@@ -243,7 +244,7 @@ theorem bodyLazy_out (hB : BodyLazyInv) (hN : InvNumA) {R : List DeclInfo} (hd :
       exact hN.setBot K.D K.Γ st₁ f j (by rw [hvb₁]; exact hbv.numA) h₁
     refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
       fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hbody _ (by rw [hc]; exact hst), hmean _,
-      fun T hT => by cases hT; exact strAgree_tNat, rfl, ?_, ?_⟩
+      fun T hT _ => by cases hT; exact strAgree_tNat, rfl, ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]
       · show st'.globals = st.globals; rw [← hk.globals, ← hq.globals]
@@ -261,7 +262,7 @@ theorem bodyLazy_out (hB : BodyLazyInv) (hN : InvNumA) {R : List DeclInfo} (hd :
       rw [← hk.norm]; exact hki K.D K.Γ hp.inv
     refine ⟨ρ, K.Δ, π, _, s, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
       fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hbody _ (by rw [hc]; exact hst), hmean _,
-      fun T hT => by cases hT; exact strAgree_tNat, rfl, ?_, ?_⟩
+      fun T hT _ => by cases hT; exact strAgree_tNat, rfl, ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]
       · show st'.globals = st.globals; rw [← hk.globals, ← hq.globals]

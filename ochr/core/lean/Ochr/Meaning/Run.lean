@@ -251,6 +251,13 @@ structure RunCtx : Type 3 where
   is checked, `CtxOk` asks of its global only membership at arguments whose decreasing component
   has rank below the bound (`Steps.MemBelow`), which the induction on the bound supplies -/
   cur : Option (String × Nat) := none
+  /-- **The first frame of the UNCHECKED SUFFIX** (lead63, RULING-63-SHAPE/RULING-63-PORT, docs/31 D358): `none` at a
+  checked run; `some k` in a run that checks nothing (a body run in place, `Machine.runBody`), `k` the frame count at the
+  outermost such body's entry. No checked run starts inside an unchecked one (`evalCore`'s `.fix`: `if typed then
+  checkFix`), and every binding is pushed into the top frame, so the frames are a checked prefix and an unchecked
+  suffix; the simulation's relation compares a proof binding's type with the reference's only in the prefix
+  (`Steps.skelAt`). The reference run never reads it. -/
+  uc : Option Nat := none
 
 /-- A result: the meaning at the run's future, with its type. -/
 abbrev Res : Type 3 := Sem × TyS

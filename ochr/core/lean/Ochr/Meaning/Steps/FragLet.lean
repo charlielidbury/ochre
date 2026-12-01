@@ -708,7 +708,11 @@ theorem letF_core (hL : LetInv) (hR : FragRun K.D) (hdec : FragDec K.D) (hDN : D
   -- the push, on both sides
   have hkB' : Kern { st₁ with env := Env.pushBindE st₁.env x (some A.ty) v₀ p A.rd } stB := by rw [← hduA]; exact hkB
   obtain ⟨hpB, hrB, hSB⟩ := push_frag (K := { K with Δ := Δ₁ }) (ρ := ρ₁) (π := π₁) hI hIBU hPL hv₀ hne₁ hF₁ hp₁
-    hr₁ hS₁ hmu (hau _ rfl) hlu hgu hlabu hlouu hkB'
+    hr₁ hS₁ hmu (hau _ rfl (.inr (by
+      cases A with
+      | nat => exact Value.Num.tokVal_false hv₀
+      | unit => rw [show v₀ = .unit from hv₀]; rfl
+      | ref => obtain ⟨l, c, e, -⟩ := hv₀; rw [e]; rfl))) hlu hgu hlabu hlouu hkB'
   have hpb : pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := K.D.declOf (scopeOf s) u } =
       pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := A.rd } := by
     rw [scopeOf_rel hr, hdu, hduA]

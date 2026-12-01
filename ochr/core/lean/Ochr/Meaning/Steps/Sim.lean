@@ -140,7 +140,7 @@ theorem Rel.private_copy {π : Nat → Nat} {saved st' : MState} {s : SState} (h
   skel := by
     have e : (SM' K ρ st').env = (SM' K ρ saved).env := by
       simp only [SM', MState.sstate, henv]
-    rw [e]; exact hr.skel
+    rw [e, henv]; exact hr.skel
   fresh := fun l _ ho => hr.fresh l (h6 l ((occurs_of_env henv l).mp ho)) ((occurs_of_env henv l).mp ho)
   sim := by
     have e : MState.mean K.dm K.M K.Γ ρ st' = MState.mean K.dm K.M K.Γ ρ saved := by

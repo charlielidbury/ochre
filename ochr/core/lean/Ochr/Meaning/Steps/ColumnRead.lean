@@ -76,11 +76,8 @@ theorem rel_noSites_at {π : Nat → Nat} {st : MState} {s : SState} (hr : Rel K
 /-- **The reference's binding is the checker's**: a binding of the checker's state is a position of the
 reference's, at a type of the same code as the checker's stored type. -/
 theorem rel_bind_refTy {π : Nat → Nat} {st : MState} {s : SState} (hr : Rel K ρ φ π st s) {f j : Nat} {b : Binding}
-    (hb : st.env[f]?.bind (fun fr : Frame => fr.binds[j]?) = some b) :
+    (hb : st.env[f]?.bind (fun fr : Frame => fr.binds[j]?) = some b) (ht : tokAt K.uc st.env f j = false) :
     Pos.bind f j ∈ s.positions ∧ (s.tyAt (.bind f j)).m = (Binding.refTy K.dm K.M K.Γ ρ st.env f j b).m := by
-  have hsk := hr.skel
-  have e := congrArg (fun L => L[f]?.bind fun l => l[j]?) hsk
-  simp only [List.getElem?_map, Option.bind_map, Function.comp_def, List.getElem?_map] at e
   rcases hfr : st.env[f]? with _ | fr
   · rw [hfr] at hb; cases hb
   rw [hfr] at hb
@@ -91,8 +88,7 @@ theorem rel_bind_refTy {π : Nat → Nat} {st : MState} {s : SState} (hr : Rel K
     simp only [SM', MState.sstate, List.getElem?_map, List.getElem?_zipIdx, Array.getElem?_toList, hfr,
       Option.map_some, Option.bind_some, Nat.zero_add, hb]
   have e' : ((SM' K ρ st).env[f]?.bind (fun sf : SFrame => sf.binds[j]?)).map bindSkel =
-      (s.env[f]?.bind (fun sf : SFrame => sf.binds[j]?)).map bindSkel := by
-    cases h1 : (SM' K ρ st).env[f]? <;> cases h2 : s.env[f]? <;> simp_all
+      (s.env[f]?.bind (fun sf : SFrame => sf.binds[j]?)).map bindSkel := skelAt_entry hr.skel ht
   rw [hsl] at e'
   rcases hs : s.env[f]?.bind (fun sf : SFrame => sf.binds[j]?) with _ | sb
   · rw [hs] at e'; cases e'
@@ -104,10 +100,10 @@ theorem rel_bind_refTy {π : Nat → Nat} {st : MState} {s : SState} (hr : Rel K
 
 /-- ... at its stored type's code, where the binding is not stored at a Π-type. -/
 theorem rel_bind_ty {π : Nat → Nat} {st : MState} {s : SState} (hr : Rel K ρ φ π st s) {f j : Nat} {b : Binding}
-    (hb : st.env[f]?.bind (fun fr : Frame => fr.binds[j]?) = some b)
+    (hb : st.env[f]?.bind (fun fr : Frame => fr.binds[j]?) = some b) (ht : tokAt K.uc st.env f j = false)
     (hp : b.piTyped = false := by first | simp [Binding.piTyped, *] | simp_all [Binding.piTyped]) :
     Pos.bind f j ∈ s.positions ∧ (s.tyAt (.bind f j)).m = (Env.hintAt K.dm K.M K.Γ ρ st.env (.bind f j)).m := by
-  obtain ⟨h1, h2⟩ := rel_bind_refTy hr hb
+  obtain ⟨h1, h2⟩ := rel_bind_refTy hr hb ht
   exact ⟨h1, by rw [h2, Binding.refTy_of_ty K.dm K.M K.Γ ρ st.env f j b hp]⟩
 
 end
@@ -220,7 +216,7 @@ theorem var_core (hV : VarNumInv) (hI : InvSteps) {n i : Nat} : CoreSim K ρ φ 
   have hval : s.valAt (.bind f j) (s.typedFuture φ) = .el0 Nat m := by
     rw [← hr.sim.1 (s.typedFuture φ) ⟨relF_typedFuture φ s, hr.typedFuture_typed φ⟩ (.bind f j) (by simp [IsTemp])]
     exact mean_numVar hb hmv _
-  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr hb
+  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr hb (tokAt_of_val hb (by generalize b.val = w at hnum; cases hnum <;> rfl))
   have htyN : (s.tyAt (.bind f j)).m = TyM.nat := by
     rw [htyS]; simp only [Env.hintAt, hb, hty]; rfl
   have hshS : s.shape (.bind f j) = none := by
@@ -283,7 +279,7 @@ theorem var_core (hV : VarNumInv) (hI : InvSteps) {n i : Nat} : CoreSim K ρ φ 
       · rw [hfr] at hb₁; cases hb₁
       · rw [hfr] at hb₁; exact bind_mem_allPos st₁.env f j fr b hfr hb₁
     have hR := botWrite_rel K ρ φ st₁ s π f j [] .bot hr₁ hwf1 hpos₁ hposS
-      (by rw [Value.updAt])
+      (by rw [Value.updAt]) (by rw [hvb₁]; generalize b.val = w at hnum; cases hnum <;> rfl)
       (fun _ => by simp only [Env.shape, hvb₁]; generalize b.val = w at hnum; cases hnum <;> rfl)
       (fun l _ x hx hxp => by
         have := mem_sitesOf_at hx hxp
@@ -305,7 +301,7 @@ theorem var_core (hV : VarNumInv) (hI : InvSteps) {n i : Nat} : CoreSim K ρ φ 
         exact .lazyTy f' i' b'' P ws j' (by rw [show st₁.norm.env = st₁.env.erase from rfl, lookup_erase]; exact hb'')
           (by rw [hlz'']; exact hl) hσ
     refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, hagree,
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, (fun T e _ => hagree T e),
       by simp [num_heldLabel hnum], ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]
@@ -320,7 +316,7 @@ theorem var_core (hV : VarNumInv) (hI : InvSteps) {n i : Nat} : CoreSim K ρ φ 
       rw [hco]
       simp only [hwhole, hrg, not_true_eq_false, if_false, if_true, bind, Option.bind]
     refine ⟨ρ, K.Δ, π, _, s, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, hagree,
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, (fun T e _ => hagree T e),
       by simp [num_heldLabel hnum], ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]

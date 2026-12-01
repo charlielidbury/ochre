@@ -123,7 +123,7 @@ theorem body_simK (hB : BodyKInv) (hI : InvMoveBorrow) {n : Nat} {hint : Option 
     rw [← hr.sim.1 (s.typedFuture φ) ⟨relF_typedFuture φ s, hr.typedFuture_typed φ⟩ (.bind 1 1) (by simp [IsTemp])]
     show Env.mean K.dm K.M K.Γ ρ _ st.env (.bind 1 1) = _
     simp only [Env.mean, hb, rB, Value.mean]; exact hmρ
-  obtain ⟨-, htyS⟩ := rel_bind_ty hr hb (by rfl)
+  obtain ⟨-, htyS⟩ := rel_bind_ty hr hb (tokAt_of_val hb rfl) (by rfl)
   have htyN : (s.tyAt (.bind 1 1)).m = TyM.nat := by
     rw [htyS]; simp only [Env.hintAt, hb, rB]; rfl
   have hsc : scopeOf s = DecideScope.topReadings st := scopeOf_rel hr
@@ -178,7 +178,7 @@ theorem body_simK (hB : BodyKInv) (hI : InvMoveBorrow) {n : Nat} {hint : Option 
     · rw [abs_hasAbs_eq (σ := 0) (σ' := σ') (by simpa [Value.hasAbs, Value.anyAtom] using h')]; exact hRσ
   refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk'.absTy, ← hk.absTy]; exact Nat.le_refl _,
       by rw [← hk'.nextLoan, ← hk.nextLoan]; exact Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
-    hrun, hmρ, fun T e => ?_, rfl, ⟨hp.ctx.of_eq ?_ ?_, hinv, hasg⟩, hrel⟩
+    hrun, hmρ, fun T e _ => ?_, rfl, ⟨hp.ctx.of_eq ?_ ?_, hinv, hasg⟩, hrel⟩
   · cases e; show (Value.tyS K.dm K.M K.Γ ρ (.tRef .tNat)).m = (s.tyAt (.bind 1 1)).m; rw [htyN]; rfl
   · show st'.inds = st.inds; rw [← hk'.inds, ← hk.inds]; rfl
   · show st'.globals = st.globals; rw [← hk'.globals, ← hk.globals]; rfl
