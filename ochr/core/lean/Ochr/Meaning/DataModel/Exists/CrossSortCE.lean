@@ -183,7 +183,7 @@ theorem fields_E (K : RunCtx) (hdm : K.dm = dmX) (hΓ : K.Γ = [ppD, eD]) (ρ : 
       some (r, s')) :
     r.1.asTy = dmX.fieldTy eD ps 0 0 [] := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ hr
   subst hdm hΓ
   unfold run at hr

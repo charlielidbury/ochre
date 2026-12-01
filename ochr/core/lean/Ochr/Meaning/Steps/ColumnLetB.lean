@@ -89,8 +89,8 @@ theorem rel_pushBind_borrow {π : Nat → Nat} {st : MState} {s : SState} {T? : 
   have hr' : Rel K ρ φ π (st.withTemp (.borrow l w)) s := Rel.of_kern (kern_withTemp st _ T?).symm hr
   obtain ⟨fr, hfr⟩ : ∃ fr, st.env[st.env.size - 1]? = some fr :=
     ⟨_, Array.getElem?_eq_getElem (by omega : st.env.size - 1 < st.env.size)⟩
-  have hsk : (SM' K ρ st).env.map (fun fr => fr.binds.map bindSkel) = s.env.map (fun fr => fr.binds.map bindSkel) :=
-    (skel_pushTempE K ρ st (.borrow l w)).symm.trans hr'.skel
+  have hsk : skelAt K.uc st.env (SM' K ρ st).env = skelAt K.uc st.env s.env :=
+    skelAt_trans_of_eq (skel_pushTempE K ρ st (.borrow l w)).symm (tokSame_pushTempE K.uc st.env _).symm hr'.skel
   obtain ⟨frs, hfrs, htop, hlen⟩ := skel_align K ρ st s hsk fr hfr
   have hlast : s.env.getLast? = some frs := by
     rw [List.getLast?_eq_getElem?]; simpa [SState.topIdx] using hfrs
@@ -265,8 +265,10 @@ theorem rel_pushBind_borrow {π : Nat → Nat} {st : MState} {s : SState} {T? : 
     have ht3sk : t₃.env.map (fun fr => fr.binds.map bindSkel) = s.env.map (fun fr => fr.binds.map bindSkel) := by
       rw [ht₃]; exact skel_setAt _ _ _
     have hbs : bindSkel b = (R.m, d) := by rw [← hb]; rfl
-    show _ = (t₃.pushBind b).env.map (fun fr => fr.binds.map bindSkel)
-    rw [skel_pushBindE K ρ st h T _ p d fr hfr, sskel_pushBind, ht3sk, ← hsk, ht3top, htop, hbs, hR]
+    show _ = skelAt K.uc _ (t₃.pushBind b).env
+    exact skelAt_push_of (skel_pushBindE K ρ st h T _ p d fr hfr) (by rw [sskel_pushBind, ht3top, htop])
+      (fun f q hne => tokAt_pushBindE_old _ _ h (some T) _ p d fr hfr f q (by rwa [skel_topLen K ρ st fr hfr] at hne))
+      (by rw [hbs, hR]) (hsk.trans (skelAt_of_eq ht3sk.symm _ _))
   · -- fresh
     intro l' hl' ho
     show π l' < t₃.nextLoan
@@ -565,8 +567,8 @@ theorem rel_setBorrowNum {π : Nat → Nat} {st : MState} {s : SState} {f i : Na
         rwa [holderTy_setAt] at this⟩
   have hp' : Pos.bind f i ∈ allPos (Env.setAtE st.env (Pos.bind f i) (.borrow lb v')) := by rw [allPos_setAtE]; exact hp
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
-  · rw [skel_setAtE K ρ st f i (.borrow lb v'), hs.skel]
-    exact (skel_setAt s _ _).symm
+  · exact skelAt_sandwich (skel_setAtE K ρ st f i (.borrow lb v'))
+      (tokSame_setAtE K.uc st.env f i _ (by rw [hw0]; rfl)) hs.skel (skel_setAt s _ _).symm
   · intro l' hl ho
     rw [SState.nextLoan_setAt']
     refine hs.fresh l' hl ?_
@@ -710,7 +712,7 @@ theorem assignDeref_core (hA : AssignDerefInv) (hI : InvSteps) (hPL : PlaceLocal
     rcases hfr : st₂.env[f]? with _ | fr
     · rw [hfr] at hlk₂; cases hlk₂
     · rw [hfr] at hlk₂; exact bind_mem_allPos st₂.env f j fr b hfr hlk₂
-  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr₂ hlk₂
+  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr₂ hlk₂ (tokAt_of_val hlk₂ (by rw [hbw]; rfl))
   have htyN : (s₁.tyAt (.bind f j)).m = TyM.nat := by
     rw [htyS]; simp only [Env.hintAt, hlk₂, htb']; rfl
   have hns : ∀ l, (valAt st₂.env (.bind f j)).sitesOf l (.bind f j) [] = [] := fun l => by

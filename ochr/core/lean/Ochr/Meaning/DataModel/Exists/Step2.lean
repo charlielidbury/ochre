@@ -523,7 +523,7 @@ theorem tf_leafOk (hfv : EvTGood fv) (ps : List Sem) : (dmS fv).RecLeafOk tfD ((
 theorem recordsFaithful (K : RunCtx) (hdm : K.dm = (dmS fv)) (hΓ : K.Γ = step2Decls) (hfv : EvTGood fv) :
     RecordsFaithful K := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ
   subst hdm hΓ
   refine ⟨?types, ?values, ?smallOnly, ?leafOk⟩
@@ -666,7 +666,7 @@ theorem fields_list (K : RunCtx) (hdm : K.dm = (dmS fv)) (hΓ : K.Γ = step2Decl
     {r : Res} {s' : SState} (hr : run K ρ noFuture (.plain (TyM.univ 1)) FT (teleFrame K.dm K.D listD ps c e) = some (r, s')) :
     r.1.asTy = (dmS fv).fieldTy listD ps c i e := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ hr
   subst hdm hΓ
   unfold run at hr
@@ -697,7 +697,7 @@ theorem fields_rose (K : RunCtx) (hdm : K.dm = (dmS fv)) (hΓ : K.Γ = step2Decl
     {r : Res} {s' : SState} (hr : run K ρ noFuture (.plain (TyM.univ 1)) FT (teleFrame K.dm K.D roseD ps c e) = some (r, s')) :
     r.1.asTy = (dmS fv).fieldTy roseD ps c i e := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ hr
   subst hdm hΓ
   unfold run at hr
@@ -732,7 +732,7 @@ theorem fields_ev (K : RunCtx) (hdm : K.dm = (dmS fv)) (hΓ : K.Γ = step2Decls)
     {r : Res} {s' : SState} (hr : run K ρ noFuture (.plain (TyM.univ 1)) FT (teleFrame K.dm K.D evD ps c e) = some (r, s')) :
     r.1.asTy = (dmS fv).fieldTy evD ps c i e := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ hr
   subst hdm hΓ
   unfold run at hr
@@ -815,7 +815,7 @@ theorem fields_q (K : RunCtx) (hdm : K.dm = (dmS fv)) (hΓ : K.Γ = step2Decls) 
     {r : Res} {s' : SState} (hr : run K ρ noFuture (.plain (TyM.univ 1)) FT (teleFrame K.dm K.D qD ps c e) = some (r, s')) :
     r.1.asTy = (dmS fv).fieldTy qD ps c i e := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ hr
   subst hdm hΓ
   unfold run at hr
@@ -846,7 +846,7 @@ theorem fields_two (K : RunCtx) (hdm : K.dm = (dmS fv)) (hΓ : K.Γ = step2Decls
     {r : Res} {s' : SState} (hr : run K ρ noFuture (.plain (TyM.univ 1)) FT (teleFrame K.dm K.D d ps c e) = some (r, s')) :
     r.1.asTy = (dmS fv).fieldTy d ps c i e := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ hr
   subst hdm hΓ
   unfold run at hr
@@ -899,7 +899,7 @@ theorem fields_tf (K : RunCtx) (hdm : K.dm = (dmS fv)) (hΓ : K.Γ = step2Decls)
     {r : Res} {s' : SState} (hr : run K ρ noFuture (.plain (TyM.univ 1)) FT (teleFrame K.dm K.D tfD ps c e) = some (r, s')) :
     r.1.asTy = (dmS fv).fieldTy tfD ps c i e := by
   cases K with
-  | mk dm Γ C D Δ Λ cur =>
+  | mk dm Γ C D Δ Λ cur uc =>
   dsimp only at hdm hΓ hC hr
   subst hdm hΓ hC
   unfold run at hr

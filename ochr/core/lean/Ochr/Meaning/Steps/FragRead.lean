@@ -129,7 +129,11 @@ theorem readLent_core (hV : VarLentInv) (hIE : InvEnd) (hI : InvSteps) (hPL : Pl
     rw [mean_eq_valAt K.dm K.M K.Γ ρ _ _ _ hxpos₂, hvx₂]; exact hmv _ _ _ _ _ _
   have hb₁ : st₁.env[f]?.bind (fun fr : Frame => fr.binds[j]?) = some b := by
     rw [← lookup_erase, ← hq.env, lookup_erase]; exact hb
-  obtain ⟨hposS, htyS₀⟩ := rel_bind_ty hr₁ hb₁
+  have hvb₁ : valAt st₁.env (.bind f j) = b.val := by
+    rw [valAt_bind_eq]; rcases e : st₁.env[f]? with _ | fr
+    · rw [e] at hb₁; cases hb₁
+    · rw [e] at hb₁; simp only [Option.bind_some] at hb₁; simp [hb₁]
+  obtain ⟨hposS, htyS₀⟩ := rel_bind_ty hr₁ hb₁ (tokAt_of_val hb₁ (by rw [← hvb₁, he₁.x]; rfl))
   have htyN : (s.tyAt (.bind f j)).m = TyM.nat := by rw [htyS₀]; simp only [Env.hintAt, hb₁, hty]; rfl
   have hsc : scopeOf s = DecideScope.topReadings st := scopeOf_rel hr
   have hco : contentOf K φ (.var i) s =
@@ -183,7 +187,7 @@ theorem readLent_core (hV : VarLentInv) (hIE : InvEnd) (hI : InvSteps) (hPL : Pl
     have hwf1 : WF1 (endE st₁.env (.bind f j) (.bind f' j') v) := (wf1_erase _).mp hinv₂.1
     have hR := botWrite_rel K ρ φ ({ st₁ with env := endE st₁.env (.bind f j) (.bind f' j') v } : MState)
       (s.endAt (π l) r) π f j [] .bot hrE hwf1 hxpos₂ (by rw [SState.endAt_positions]; exact hposS)
-      (by rw [Value.updAt])
+      (by rw [Value.updAt]) (by rw [hvx₂]; generalize v = w at he; cases he.c <;> rfl)
       (fun _ => by simp only [Env.shape, hvx₂]; generalize v = w at he; cases he.c <;> rfl)
       (fun l' _ x hx hxp => by
         have := mem_sitesOf_at hx hxp

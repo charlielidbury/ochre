@@ -333,7 +333,8 @@ theorem rel_lend (hK : ∀ n, (K.C.global n).2.label = none) {π : Nat → Nat} 
   have hx : Pos.bind f j ∈ allPos st.env := bind_mem_allPos _ f j fr₀ b e₀ hb₀
   have hxv : valAt st.env (.bind f j) = b.val := by
     rw [valAt_bind_eq, e₀, Option.getD_some, hb₀, Option.getD_some]
-  have hxs : Pos.bind f j ∈ s.positions := (rel_bind_refTy hr hlk).1
+  have hntok : tokVal b.val = false := by generalize b.val = w at hnum; cases hnum <;> rfl
+  have hxs : Pos.bind f j ∈ s.positions := (rel_bind_refTy hr hlk (tokAt_of_val hlk hntok)).1
   have hntx : ntC st.env fr ≠ .bind f j := by simp [ntC]
   have hntE : ntC st.env fr ∉ allPos st.env := fun h => by
     obtain ⟨fr', hf', hi⟩ := mem_allPos_temp st.env _ _ h
@@ -448,7 +449,9 @@ theorem rel_lend (hK : ∀ n, (K.C.global n).2.label = none) {π : Nat → Nat} 
     have h2 := skel_setAtE K ρ ({ st with nextLoan := st.nextLoan + 1 } : MState) f j (.loan st.nextLoan)
     have h3 : (SM' K ρ ({ st with nextLoan := st.nextLoan + 1 } : MState)).env.map (fun fr => fr.binds.map bindSkel) =
         (SM' K ρ st).env.map (fun fr => fr.binds.map bindSkel) := rfl
-    exact h1.trans (h2.trans (h3.trans (hr.skel.trans (skel_lend s _ _).symm)))
+    have htk : TokSame K.uc st.env (lendE st.env (.bind f j) st.nextLoan b.val) :=
+      (tokSame_setAtE K.uc st.env f j _ (by rw [hxv, hntok]; rfl)).trans (tokSame_pushTempE K.uc _ _)
+    exact skelAt_sandwich (h1.trans (h2.trans h3)) htk hr.skel (skel_lend s _ _).symm
   · -- fresh
     intro l _ ho
     rw [lend_nextLoan]
@@ -631,7 +634,8 @@ theorem borrow_core (hB : BorrowNumInv) (hI : InvSteps) {n i : Nat} {P : MState 
   -- `x` on the reference's side: the same position, at `Nat`, meaning the number, nothing lent there
   obtain ⟨m, hmv⟩ := hnum.vmean
   have hTy : (s.tyAt (.bind f j)).m = TyM.nat := by
-    rw [(rel_bind_ty hr hlk).2]; simp only [Env.hintAt, hlk, htyb]; rfl
+    rw [(rel_bind_ty hr hlk (tokAt_of_val hlk (by generalize b.val = w at hnum; cases hnum <;> rfl))).2]
+    simp only [Env.hintAt, hlk, htyb]; rfl
   have hres : resolve s (.var i) = some (.bind f j, []) := rel_resolve_ck K ρ φ st s π (.var i) _ hr hpos
   have hns : ∀ l, (valAt st.env (.bind f j)).sitesOf l (.bind f j) [] = [] := fun l => by
     have : valAt st.env (.bind f j) = b.val := by

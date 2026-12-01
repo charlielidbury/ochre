@@ -102,7 +102,7 @@ theorem varAbs_core (hV : VarNumAInv) (hN : InvNumA) {n i : Nat} :
     rw [← hr.sim.1 (s.typedFuture φ) ⟨relF_typedFuture φ s, hr.typedFuture_typed φ⟩ (.bind f j) (by simp [IsTemp])]
     show Env.mean K.dm K.M K.Γ ρ _ st.env (.bind f j) = _
     simp only [Env.mean, hb]; rw [hbv]; exact hmρ
-  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr hb
+  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr hb (tokAt_of_val hb (by rw [hbv]; rfl))
   have htyN : (s.tyAt (.bind f j)).m = TyM.nat := by
     rw [htyS]; simp only [Env.hintAt, hb, hty]; rfl
   have hshS : s.shape (.bind f j) = none := by
@@ -166,7 +166,7 @@ theorem varAbs_core (hV : VarNumAInv) (hN : InvNumA) {n i : Nat} :
       rw [← wf1_erase, ← hq.env, wf1_erase]; exact (wf1_erase st.env).mp hp.inv.1
     have hpos₁ : Pos.bind f j ∈ allPos st₁.env := (lookup_pos hb₁).1
     have hR := botWrite_rel K ρ φ st₁ s π f j [] .bot hr₁ hwf1 hpos₁ hposS
-      (by rw [Value.updAt])
+      (by rw [Value.updAt]) (by rw [hvb₁, hbv]; rfl)
       (fun _ => by simp only [Env.shape, hvb₁, hbv])
       (fun l _ x hx hxp => by
         have := mem_sitesOf_at hx hxp

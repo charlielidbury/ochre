@@ -289,7 +289,9 @@ theorem rel_moveOut {π : Nat → Nat} {st : MState} {s : SState} {l : Nat} {w :
         (SM' K ρ st).env.map (fun fr => fr.binds.map bindSkel) := by
       rw [← hE₁]; exact skel_setAtE K ρ st f i .bot
     have h3 := skel_pushTempShaped t (fun _ => c) (π l)
-    exact h1.trans (h2.trans (hr.skel.trans (h3.trans hskT).symm))
+    have htk : TokSame K.uc st.env (Env.pushTempE E₁ (.borrow l w)) := by
+      rw [← hE₁]; exact (tokSame_setAtE K.uc st.env f i .bot (by rw [hv]; rfl)).trans (tokSame_pushTempE K.uc _ _)
+    exact skelAt_sandwich (h1.trans h2) htk hr.skel (h3.trans hskT).symm
   · -- fresh
     intro L hL ho
     show π L < (t.pushTempShaped (fun _ => c) (π l)).nextLoan
