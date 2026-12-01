@@ -250,7 +250,7 @@ theorem laterOk_of_not_call {K : RunCtx} {ρ : Assignment} {t : Term} {st st' : 
   fun ⟨f, as, hd, e⟩ => absurd e (ht f as hd)
 
 /-- `LaterOk` where the run leaves no record (an erased call runs on a private copy, which puts back the record its
-`evalAt` cleared at the start: lead65, docs/31 D359). -/
+`evalAt` cleared at the start: lead65, docs/31 D358). -/
 theorem laterOk_of_clear {K : RunCtx} {ρ : Assignment} {t : Term} {st st' : MState} {R : TyS}
     (h : st'.callTyLater = none) : LaterOk K ρ t st st' R :=
   fun _ _ _ _ _ _ _ _ e => by rw [h] at e; cases e

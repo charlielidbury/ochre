@@ -164,7 +164,7 @@ and `Rel` across the restore). From the step's entry conditions, a successful ru
   records kept: point (ii)'s link), and the run leaves NO deferred call type (`callTyLater` clear: `evalAt` clears the
   record at the start, Machine.lean:2544, and the erased path runs on a private copy, `inStatement`, whose `restoreKeep`
   puts back the saved state's record; a `let` never defers an erased call, 2716-2728).
-RESTATED (lead65, docs/31 D359): the last clause was `LaterOk … (prop True)`, "a deferred lemma call's codomain means the
+RESTATED (lead65, docs/31 D358): the last clause was `LaterOk … (prop True)`, "a deferred lemma call's codomain means the
 TRUE proposition", truth asserted at an unchecked run (the only runs that defer). It holds vacuously by the clause now
 stated, which is about the checker's record alone (`laterOk_of_clear`). -/
 def LemmaCallRunG (K : RunCtx) (φ : Future) : Prop :=
@@ -224,7 +224,7 @@ def LemmaCallTypeG (K : RunCtx) (φ : Future) : Prop :=
 
 /- (F3u) `LemmaDeclTypeG`, "[Call-type] at a lemma at an UNTYPED run with the type wanted" (DOUBTED: `declCallType` checks
 no argument and the reference's call of a lemma checks none either, so the arguments' membership in their domains came
-from neither run), is DELETED (lead65, the general statement's sixth change, docs/31 D359): an unchecked run has a
+from neither run), is DELETED (lead65, the general statement's sixth change, docs/31 D358): an unchecked run has a
 boundary (RULING-65-UCENTRY), so the agreement at `⋆` is not owed there (`UcEntry.not_owed_tok`) and nothing asks the
 untyped lemma call's type to be true. An unchecked run certifies nothing (D357). -/
 
@@ -238,7 +238,7 @@ theorem eq_propTrue_of_true {X : TyM} (h : X.true) : X = TyM.prop True := by
   | t1 _ _ => exact h.elim
   | t2 _ _ => exact h.elim
 
-/-- **The step for the call of a lemma, DERIVED** (task 4 of lead62; re-derived by lead65, docs/31 D359): from 3 named
+/-- **The step for the call of a lemma, DERIVED** (task 4 of lead62; re-derived by lead65, docs/31 D358): from 3 named
 facts, (F1) `LemmaCallRunG`, (F2) `LemmaHeadG`, (F3) `LemmaCallTypeG`, with the reference's run (`runT_lemmaCall`,
 PROVED), the elimination (`piTyAt0_elim_mem`, PROVED) and the head's membership (`GlobalsOk.mem`, which `Pre` carries).
 At an UNTYPED run the type's truth is not owed (the run has a boundary, the value is `⋆`: `UcEntry.not_owed_tok`), so

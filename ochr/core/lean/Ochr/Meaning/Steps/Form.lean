@@ -187,7 +187,7 @@ abbrev AgreeOwed (K : RunCtx) (v : Value) : Prop := K.uc = none ∨ tokVal v = f
 boundary; an UNCHECKED run always has one, below the frame count (the body run in place sits at the boundary's frame, the
 sealed re-run, the comparison's generic call and the stuck scrutinee at frame 0 of their one-frame environment; every
 sub-run has at least its frames). Before lead65 the no-boundary case admitted unchecked runs too (`none => True`), which
-still owed the full agreement at a token; ruled out (docs/31 D359): every start of an unchecked run sets its boundary. -/
+still owed the full agreement at a token; ruled out (docs/31 D358): every start of an unchecked run sets its boundary. -/
 def UcEntry (K : RunCtx) (typed : Bool) (st : MState) : Prop :=
   match K.uc with
   | none => typed = true

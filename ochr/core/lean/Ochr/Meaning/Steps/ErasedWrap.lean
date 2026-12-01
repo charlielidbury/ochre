@@ -62,7 +62,7 @@ read at the arguments). Clause (ii) excludes the error type, which `Strict.GoodV
 type of no universe), and a lifted code; it is the level clause D320's E4 named. A binding holding `⋆` with neither a
 stored nor a deferred type does not occur (`Binding.ty`: `none` only for an unknown slot, `⊥`). Guarded at the attack
 terms (`Steps/ProofVarAttack`: every read binding holds `⋆`, unmarked).
-RESTATED (lead65, the general statement's sixth change, docs/31 D359): WITHOUT ITS UNCHECKED HALF. Only at a position
+RESTATED (lead65, the general statement's sixth change, docs/31 D358): WITHOUT ITS UNCHECKED HALF. Only at a position
 the relation does not erase (`tokAt K.uc st.env f j = false`: a binding of a CHECKED frame, below the boundary). A proof
 binding of the unchecked suffix is a parameter of a body run in place (its type deferred, `lazyTy`, read at arguments
 no run checked against their domains, so the code may be `err`) or a `let` of the suffix; the relation erases its type
@@ -79,7 +79,7 @@ unused flag hypothesis dropped. As D320 wrote it (the stored type `b.ty = some T
 a data function whose body runs IN PLACE: the call binds the parameters untyped, deferred (`Machine.runBody`'s
 `lazyTy := some (piTy, ws, i)`), and a read of the parameter whose type is wanted (`let q = h`) computes it there
 (`bindTy?`); pinned in `Steps/ProofVarAttack` (`C1`). The stored form is the corollary `proofVarTrue_stored`.
-RESTATED (lead65, the general statement's sixth change, docs/31 D359): at a position the relation does not erase
+RESTATED (lead65, the general statement's sixth change, docs/31 D358): at a position the relation does not erase
 (`tokAt K.uc st.env f j = false`: no boundary, or the binding's frame below it). A proof binding of the unchecked suffix is
 erased in the skeleton, so the relation says nothing of its type, and nothing is owed there: an unchecked run certifies
 nothing (D357). Every consumer reads it under the agreement's guard (`AgreeOwed` at `⋆` is `K.uc = none`). -/
@@ -266,7 +266,7 @@ under an extension typing them, the restored state with `⋆` in flight meets `P
 state (D320's E3: `Pre` across the restore; `Rel.private_copy` for the relation), and the computed type means the
 binding's reference type, `CodeMeaning.paramTy` at the record (the content of `LaterOk`, D183, at a read instead of a
 call). Reached: `Steps/ProofVarAttack`'s `C1`.
-RESTATED (lead65, the general statement's sixth change, docs/31 D359): WITHOUT ITS UNCHECKED HALF. The agreement of the
+RESTATED (lead65, the general statement's sixth change, docs/31 D358): WITHOUT ITS UNCHECKED HALF. The agreement of the
 computed type with the binding's reference type is concluded only at no boundary (`K.uc = none`), the only place the
 step reads it (under the agreement's guard at `⋆`); at an unchecked run (where a deferred binding is made: a body run in
 place, a `let` of a call) the computed type is the generic type at the instance, read at arguments no run checked, and

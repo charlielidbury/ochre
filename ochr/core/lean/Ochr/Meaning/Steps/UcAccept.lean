@@ -2,7 +2,7 @@ import Ochr.Test
 import Ochr.Meaning.Steps.UcTransport
 
 /-!
-# The boundary of the unchecked suffix, at the real checker's recorded states (lead65, 2026-12-01; docs/31 D359)
+# The boundary of the unchecked suffix, at the real checker's recorded states (lead65, 2026-12-01; docs/31 D358)
 
 The general statement's sixth change (an unchecked run certifies nothing, D357) erases, in the relation's skeleton, the
 positions of the unchecked suffix whose checker value is `⋆` (`tokAt`), and owes the agreement of a result's type only at
