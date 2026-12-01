@@ -365,9 +365,27 @@ ochr ReadRunAttacks uses Nats {
   def Wb : Unit := W(B2, Z, MkA2(t1))
 }
 
+/-! ## `FieldReadAttacks` (lead71, L4): a sub-place's reading against its field's own type
+
+Accepted programs in which the reading the checker gives a place (from syntax: `typeDecl`,
+`fieldAt`) and the type of the value there could differ: generic code instantiated, a type
+parameter at `Type₁` instantiated at `Prop` under a constructor, dependent constructors, a field
+typed by a type function's call, alternatives after a strong update, and type functions that
+recurse. Swept by `lake exe sweep --fields`, `--door`, `--readings-places`. -/
+ochr FieldReadAttacks uses Nats {
+  inductive Tr := t1 | t2
+  inductive Tr2 := u1 | u2
+  -- a recursive type function whose recursive call changes its type argument
+  def F (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => F(Tr2, j) }
+  def UseF (x : F(Tr, 1)) : Nat := match x { u1 => 0, u2 => 1 }
+  def UseFR : Eq(Nat, UseF(u2), 1) := refl
+  def KeepF (x : F(Tr, 1)) (k : Nat) : Nat := (let y = match k { Z => x, S _ => x }; match y { u1 => 0, u2 => 1 })
+  def KeepFR : Eq(Nat, KeepF(u2, 1), 1) := refl
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks)]
 
 end Sweep

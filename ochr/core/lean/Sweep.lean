@@ -1960,6 +1960,141 @@ def door (blocks : List (String × Block)) (priv : Bool) : IO UInt32 := do
   IO.println s!"sweep --door: {order.size} distinct violations"
   return 0
 
+/-! ## `--fields`: a sub-place's reading against its field's own type (lead71, L4; dev tooling)
+
+At every place under a binding of the top frame of every recorded state at call depth above 0
+outside private copies (a body run in place, a sealed program's re-run: the unchecked frames), for
+each place that is a FIELD of a constructor value `C(ps; fs)`: the class of the reading the checker
+gives the place from the BINDING's reading alone (`placeDecl` in the scope `[b.decl]`: `fieldIsProof`,
+`fieldAt`), against the class of the field's own type at the value's recorded parameters and its
+earlier fields (`fieldTypesOf d ps c fs`, classed by the checker's `isPropV` and the head). That type
+is the checker-side stand-in for the reference's field type there (`dm.fieldTyR d r c i earlier`, at
+the record `r` the meanings of `ps`): the same declared field term, evaluated at values that mean
+the reference's record and earlier fields. L4 asks: a reading `ind n` at a field whose type is `n`'s;
+a reading of a proof at a field whose type is a proposition. -/
+
+def rdClass (r : DeclInfo) : String :=
+  if r.isProof then "proof" else match r with
+  | .ind n _ => s!"ind {n}"
+  | .alt ds => s!"alt[{",".intercalate (ds.map fun | .ind n _ => n | d => declStr d)}]"
+  | .sort _ => "sort" | .ref _ => "ref" | .unit => "unit" | .pi _ => "pi(data)" | .other => "other"
+  | .any => "any" | .conflict => "conflict" | .prop => "proof"
+
+/-- The class of a field's type value: a proposition by the checker's own `isPropV`, else its head. -/
+def tyClass (T : Value) : M String := do
+  if ← isPropV 1000 T then return "proof"
+  pure <| match T with
+  | .tInd n _ => s!"ind {n}"
+  | .tRef _ => "ref" | .tNat => "nat" | .tUnit => "unit" | .tPi .. => "pi"
+  | .sort _ => "sort" | .abs _ => "unknown" | .sealed _ => "sealed" | .tEq .. => "eq"
+  | v => s!"not-a-type {valHead v}"
+
+/-- Every field place under a value (through marks and borrowed contents; `.proj` views at a first
+constructor too), with the parent constructor value's declaration name, constructor, record,
+fields and the field's index. -/
+def fieldPlaces (q : Place) : Value → Nat → List (Place × Value × String × Nat × List Value × List Value × Nat)
+  | _, 0 => []
+  | .gloan _ w, n + 1 => fieldPlaces q w n
+  | .borrow _ w, n + 1 => fieldPlaces (.deref q) w n
+  | .ind t c _ ps fs, n + 1 => (fs.zipIdx).flatMap fun (w, i) =>
+      let qf : Place := .field ⟨t, c, i, ""⟩ q
+      let qp : Place := .proj i q
+      [(qf, w, t, c, ps, fs, i)] ++ fieldPlaces qf w n ++
+        (if c == 0 then [(qp, w, t, c, ps, fs, i)] ++ fieldPlaces qp w n else [])
+  | _, _ => []
+
+def fields (blocks : List (String × Block)) (priv : Bool) : IO UInt32 := do
+  let cfg : Config := { recordStates := true, recordDeep := true, recordDeepPrivate := priv }
+  let mut seen : Std.HashMap String Nat := {}
+  let mut order : Array String := #[]
+  let mut mat : Std.HashMap String Nat := {}
+  let mut states := 0
+  let mut rowsAll := 0
+  for (bn, b) in blocks do
+    let r := runWith (some Prelude) bn b cfg 2000000 (located := true)
+    let mut rcache : Std.HashMap String DeclInfo := {}
+    let mut tcache : Std.HashMap String (Except String (List String)) := {}
+    for row in r.rows do
+      rowsAll := rowsAll + 1
+      let acc := match row.verdict with | .accepted => "ACCEPTED" | .rejected .. => "rejected" | _ => "undecided"
+      for e in row.trace do
+        let st? : Option MState := match e with
+          | .state _ _ _ st => some st
+          | .deep _ _ st => some st
+          | _ => none
+        let some st := st? | continue
+        unless st.depth > 0 && (priv || st.privateDepth == 0) do continue
+        states := states + 1
+        let some fr := st.env.back? | continue
+        for bd in fr.binds.toList do
+          for (q, w, t, c, ps, fs, i) in fieldPlaces (.var 0) bd.val 8 do
+            let viaProj := (placeKey q).any (· == '.') && !((placeKey q).splitOn "." |>.drop 1 |>.all (·.contains ':'))
+            let rkey := s!"{declFull bd.decl}|{placeKey q}"
+            let rd? : Option DeclInfo ← match rcache.get? rkey with
+              | some d => pure (some d)
+              | none => match (runMachine (withLive false (Ochr.placeDecl 1000 [bd.decl] q)) st 100000).1 with
+                | .ok d _ => rcache := rcache.insert rkey d; pure (some d)
+                | _ => pure none
+            if rd?.isNone then
+              mat := mat.insert "placeDecl failed" (mat.getD "placeDecl failed" 0 + 1)
+              continue
+            let rd := rd?.getD .any
+            let some d := st.inds.find? (·.name == t) | continue
+            if ps.length != d.params.length then
+              let k := s!"{rdClass rd |>.takeWhile (· != ' ')} / no record"
+              mat := mat.insert k (mat.getD k 0 + 1)
+              continue
+            let tkey := s!"{t}|{c}|{", ".intercalate (ps.map Value.pp)}" ++ (if d.dependent c then s!"|{", ".intercalate (fs.map Value.pp)}" else "")
+            let tys ← match tcache.get? tkey with
+              | some x => pure x
+              | none =>
+                let x := match (runMachine (do
+                    let Ts ← Ochr.fieldTypesOf 1000 d ps c fs
+                    Ts.mapM fun (_, T) => do pure s!"{← tyClass T}\t{clip T.pp 100}")
+                    { st with tailDecl := none, headEval := false, tailNext := false, deferCallTy := false, wantTy := false } 1000000).1 with
+                  | .ok cs _ => .ok cs
+                  | .fail (.error m _) => .error s!"fail {clip m 120}"
+                  | .fail (.stuck _) => .error "stuck"
+                  | .exhausted m => .error s!"exhausted {m}"
+                -- a failure is not cached: a loan whose borrow is in flight at one state is in Ω at the next
+                if x matches .ok _ then tcache := tcache.insert tkey x
+                pure x
+            match tys with
+            | .error m =>
+              let k := s!"{rdClass rd |>.takeWhile (· != ' ')} / field type failed"
+              mat := mat.insert k (mat.getD k 0 + 1)
+              let key := s!"F? the field type failed | {acc} {bn}.{row.name} | {t}.{c}.{i}: {m}"
+              seen := seen.insert key (seen.getD key 0 + 1)
+              if seen.getD key 0 == 1 then order := order.push key
+            | .ok cls =>
+              let ent := cls.getD i "?\t?"
+              let tc := (ent.splitOn "\t").headD "?"
+              let Tpp := (ent.splitOn "\t").getD 1 "?"
+              let rc := rdClass rd
+              let same := if rc == tc then "same" else "differ"
+              let mk := s!"{if viaProj then "proj" else "field"} {rc.takeWhile (· != ' ')}/{tc.takeWhile (· != ' ')} {same} (value {valHead (unmark w)})"
+              mat := mat.insert mk (mat.getD mk 0 + 1)
+              let viol : List String :=
+                (if rc.startsWith "ind " && rc != tc then [s!"L4i a reading {rc} at a field of type class {tc}"] else []) ++
+                (if rc == "proof" && tc != "proof" then [s!"L4p a reading of a proof at a field of type class {tc}"] else []) ++
+                (if tc == "proof" && rc != "proof" && !(rd matches .any | .conflict) then [s!"L4c a field of a proposition read {rc}"] else []) ++
+                (match rd, tc.startsWith "ind " with
+                  | .alt ds, true => if ds.any (fun | .ind n _ => s!"ind {n}" == tc | _ => false) then [] else [s!"L4a alternatives {rc} at a field of type {tc}"]
+                  | _, _ => [])
+              for k in viol do
+                let key := s!"{if viaProj then "P" else ""}{k} | {acc} {bn}.{row.name} | {bd.hint.name} : {declFull bd.decl} at {placeKey q}"
+                match seen.get? key with
+                | some n => seen := seen.insert key (n + 1)
+                | none =>
+                  seen := seen.insert key 1
+                  order := order.push (key ++ s!"\n      first at depth {st.depth}, typing {st.typing}, private {st.privateDepth}; field {i} of {t}.{c} at record ({clip (", ".intercalate (ps.map Value.pp)) 120}); field type {Tpp}; reading {declFull rd}; holds {clip w.pp 120}; binding holds {clip bd.val.pp 160}")
+  IO.println s!"lake exe sweep --fields{if priv then "-private" else ""}: {blocks.length} blocks, {rowsAll} rows, {states} states"
+  for key in order.qsort (· < ·) do
+    IO.println s!"  [{seen.getD ((key.splitOn "\n").head!) 0}] {key}"
+  for (k, n) in mat.toArray.qsort (fun a b => a.1 < b.1) do IO.println s!"    view reading/type agreement (value): {k}: {n}"
+  IO.println s!"sweep --fields: {order.size} distinct entries"
+  return 0
+
 def readings (blocks : List (String × Block)) (priv : Bool) (places : Bool := false) (dump : Bool := false) : IO UInt32 := do
   let cfg : Config := { recordStates := true, recordDeep := true, recordDeepPrivate := priv }
   let mut seen : Std.HashMap String Nat := {}
@@ -2039,6 +2174,9 @@ def main (args : List String) : IO UInt32 :=
   if args.head? == some "--readings-places" then
     Sweep.readings ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
       args.tail.isEmpty || args.tail.contains n) false (places := true) else
+  if args.head? == some "--fields" || args.head? == some "--fields-private" then
+    Sweep.fields ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
+      args.tail.isEmpty || args.tail.contains n) (args.head? == some "--fields-private") else
   if args.head? == some "--pushes" then
     Sweep.pushes ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
       args.tail.isEmpty || args.tail.contains n) else
