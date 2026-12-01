@@ -2078,6 +2078,7 @@ def fields (blocks : List (String × Block)) (priv : Bool) : IO UInt32 := do
                 (if rc.startsWith "ind " && rc != tc then [s!"L4i a reading {rc} at a field of type class {tc}"] else []) ++
                 (if rc == "proof" && tc != "proof" then [s!"L4p a reading of a proof at a field of type class {tc}"] else []) ++
                 (if tc == "proof" && rc != "proof" && !(rd matches .any | .conflict) then [s!"L4c a field of a proposition read {rc}"] else []) ++
+                (if rc == "unit" && tc != "unit" then [s!"L4u a reading unit (η) at a field of type class {tc}"] else []) ++
                 (match rd, tc.startsWith "ind " with
                   | .alt ds, true => if ds.any (fun | .ind n _ => s!"ind {n}" == tc | _ => false) then [] else [s!"L4a alternatives {rc} at a field of type {tc}"]
                   | _, _ => [])

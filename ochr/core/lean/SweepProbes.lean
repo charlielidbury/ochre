@@ -365,23 +365,105 @@ ochr ReadRunAttacks uses Nats {
   def Wb : Unit := W(B2, Z, MkA2(t1))
 }
 
-/-! ## `FieldReadAttacks` (lead71, L4): a sub-place's reading against its field's own type
+/-! ## `FieldReadAttacks` (lead71, L4; RULING-71-FAULT): a reading against the type it describes
 
-Accepted programs in which the reading the checker gives a place (from syntax: `typeDecl`,
-`fieldAt`) and the type of the value there could differ: generic code instantiated, a type
-parameter at `Type₁` instantiated at `Prop` under a constructor, dependent constructors, a field
-typed by a type function's call, alternatives after a strong update, and type functions that
-recurse. Swept by `lake exe sweep --fields`, `--door`, `--readings-places`. -/
-ochr FieldReadAttacks uses Nats {
+Accepted programs in which the reading the checker gives a binding or a place (from syntax:
+`typeDecl`, `fieldAt`) and the type of the value there could differ. Swept by `lake exe sweep
+--fields`, `--door`, `--readings-places`. The fault (docs/31 D379): `Decide.typeFnDecl` reads a
+recursive call of the type function being unfolded as agreeing with every arm, but the call may
+be at other type arguments, so `F(Tr, 1)` reads `alt[ind Tr]` and is `Tr2`, and `G(Unit, 1)`
+reads `unit` and is `Tr2` (every argument at it is then replaced by `()`, D80 R2). Verdicts are
+the proof line's checker's (spine, before main's D159). On main since D159 (685be1955) the runs
+in place that bind a misread value at a parameter are rejected with `INTERNAL [D159]`: `UseFR`,
+`KeepFR`, `KR`, `DupFR`, `P1dR0`, `P1dR1`, `P1eR`, `P3R`, `P4R`. -/
+ochr FieldReadAttacks uses Nats, Logic {
   inductive Tr := t1 | t2
   inductive Tr2 := u1 | u2
-  -- a recursive type function whose recursive call changes its type argument
+  -- 1. the fault: a recursive call that changes the type argument
   def F (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => F(Tr2, j) }
   def UseF (x : F(Tr, 1)) : Nat := match x { u1 => 0, u2 => 1 }
   def UseFR : Eq(Nat, UseF(u2), 1) := refl
   def KeepF (x : F(Tr, 1)) (k : Nat) : Nat := (let y = match k { Z => x, S _ => x }; match y { u1 => 0, u2 => 1 })
   def KeepFR : Eq(Nat, KeepF(u2, 1), 1) := refl
+  def K (x : F(Tr, 1)) : Nat := 0
+  def KR : Nat := K(u2)
+  -- 2. η at a wrong `Unit`: a parameter is replaced by `()`, a field is not
+  def G (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => G(Tr2, j) }
+  def UseG (x : G(Unit, 1)) : G(Unit, 1) := x
+  def Same : Eq(Tr2, UseG(u1), UseG(u2)) := refl
+  def NoConf (t : Tr2) : Prop := match t { u1 => True, u2 => False }
+  inductive Wrap := MkW(v : G(Unit, 1))
+  def GetW (w : Wrap) : Tr2 := w.0
+  def GetWR : Eq(Tr2, GetW(MkW(u2)), u2) := refl
+  def LG (x : G(Unit, 1)) : Eq(G(Unit, 1), x, UseG(u1)) := refl
+  def LW (w : Wrap) : Eq(Tr2, UseG(w.0), UseG(u1)) := refl
+  def E9 : Eq(Wrap, MkW(UseG(u1)), MkW(UseG(u2))) := refl
+  def E10 (w : Wrap) : Nat := match w { MkW(v) => match v { u1 => 0, u2 => 1 } }
+  def E11 (t : Tr2) : Eq(Tr2, GetW(MkW(t)), t) := refl
+  def E13 (x : G(Unit, 1)) : Eq(Tr2, GetW(MkW(x)), x) := E11(x)
+  def E14 : Eq(Tr2, GetW(MkW(u2)), u2) := E13(u2)
+  reject def E1 : Eq(Tr2, UseG(u1), GetW(MkW(u1))) := refl
+  reject def E2 : Eq(G(Unit, 1), MkW(u2).0, UseG(u1)) := LG(MkW(u2).0)
+  reject def E2b : Eq(G(Unit, 1), GetW(MkW(u2)), UseG(u1)) := LG(GetW(MkW(u2)))
+  reject def E4 (x : G(Unit, 1)) : Nat := match x { u1 => 0, u2 => 1 }
+  reject def E5 (x : G(Unit, 1)) : Prop := NoConf(x)
+  reject def E7 : False := J(Tr2, UseG(u1), UseG(u2), λ(t : Tr2) : Prop => NoConf(t), Same, I)
+  reject def E10R : Eq(Nat, E10(MkW(UseG(u2))), 1) := refl
+  reject def E12 : Eq(Tr2, GetW(MkW(UseG(u2))), u2) := E11(UseG(u2))
+  -- 3. copy against move: a borrow type is never a type argument nor a type function's value
+  -- (surface: `&A` only where a type is written; D48); a function and a non-copy datum are copied
+  reject def TB (k : Nat) : Type := match k { Z => &Tr2, S _ => &Tr2 }
+  reject def Dup (x : F(&Tr, 1)) : Unit := (let a = x; let b = x; ())
+  def FP (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => FP(Π(n : Nat). Nat, j) }
+  def DupF (x : FP(Tr, 1)) : Nat := (let a = x; let b = x; a(1))
+  def DupFR : Eq(Nat, DupF(λ(n : Nat) : Nat => n), 1) := refl
+  inductive B3 := MkB3(m : Nat)
+  inductive C1 := c1 | c2
+  def FC (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => FC(B3, j) }
+  def P3 (x : FC(C1, 1)) : Nat := (let a = x; let b = x; match b { MkB3(m) => m })
+  def P3R : Eq(Nat, P3(MkB3(7)), 7) := refl
+  def P4 (x : FC(C1, 1)) (k : Nat) : Nat := (let r = match k { Z => x, S _ => x }; match r { MkB3(m) => m })
+  def P4R : Eq(Nat, P4(MkB3(7), 1), 7) := refl
+  -- 4. a misnamed one-constructor inductive whose field is a proof where the real one's is data,
+  -- and the reverse
+  inductive A1 := MkA1(h : True)
+  inductive B1 := MkB1(n : Nat)
+  def FA (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => FA(B1, j) }
+  reject def P1 (x : FA(A1, 1)) : Nat := x.0
+  reject def P1b (x : FA(A1, 1)) : Nat := (let y = x.0; y)
+  def P1d (x : FA(A1, 1)) : Nat := match x.0 { Z => 0, S _ => 1 }
+  def P1dR0 : Eq(Nat, P1d(MkB1(0)), 0) := refl
+  def P1dR1 : Eq(Nat, P1d(MkB1(5)), 1) := refl
+  reject def P1dW0 : Eq(Nat, P1d(MkB1(5)), 0) := refl
+  def P1e (x : FA(A1, 1)) : Nat := match x { MkB1(n) => n }
+  def P1eR : Eq(Nat, P1e(MkB1(5)), 5) := refl
+  reject def P1g (x : FA(A1, 1)) : Nat := (let r = match x.0 { Z => 0, S m => m }; r)
+  inductive A2 := MkA2(n : Nat)
+  inductive B2 := MkB2(h : True)
+  def FB (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => FB(B2, j) }
+  reject def P2 (x : FB(A2, 1)) : True := x.0
+  def P2d (x : FB(A2, 1)) : True := match x { MkB2(h) => h }
+  reject def P2e (x : FB(A2, 1)) : Unit := (let a = x; let b = x; ())
 }
+
+-- which check rejects each (the repair of `typeFnDecl` removes the misreading and these with it)
+#guard (Ochr.Test.run "FieldReadAttacks" FieldReadAttacks).rejectedWith [
+  ("E1", "the body of E1 has type ⊤, but the goal is Eq(Tr2, (), u1)"),
+  ("E2", "the body of E2 has type ⊤, but the goal is Eq(Tr2, u2, ())"),
+  ("E2b", "the body of E2b has type ⊤, but the goal is Eq(Tr2, u2, ())"),
+  ("E4", "[Match] on (), which is not a value of Tr2"),
+  ("E5", "[Match] on (), which is not a value of Tr2"),
+  ("E7", "[Match] on (), which is not a value of Tr2"),
+  ("E10R", "[Match] on (), which is not a value of Tr2"),
+  ("E12", "the body of E12 has type ⊤, but the goal is Eq(Tr2, (), u2)"),
+  ("TB", "(surface) Tr2 is not a place"),
+  ("Dup", "(surface) Tr is not a place"),
+  ("P1", "INTERNAL [pre-pass] #0.0: erased/proof = (true, true) by its declared type, (false, false) after running"),
+  ("P1b", "INTERNAL [pre-pass] #0.0: erased/proof = (true, true) by its declared type, (false, false) after running"),
+  ("P1dW0", "the body of P1dW0 has type ⊤, but the goal is False"),
+  ("P1g", "[D63] the arms of a match in match x.0"),
+  ("P2", "[D81] x.0: field h of B2 is a proof and x is data"),
+  ("P2e", "[Read] x was moved out")]
 
 namespace Sweep
 
