@@ -31,7 +31,7 @@ def encLeaf : {B : Type} → Code0 B → B → Sem
   | _, .prop _, _ => .proof
   | _, .nat, n => .el0 Nat n
   | _, .unit, u => .el0 Unit u
-  | _, .pi C _, f => .el0 C f
+  | _, .pi C t, f => .fn0 C t f
   | _, .data _ _ A, a => .el0 A a
   | _, .err, x => nomatch x
 
@@ -39,7 +39,7 @@ theorem encLeaf_inj : ∀ {B : Type} (c : Code0 B) {a b : B}, encLeaf c a = encL
   | _, .prop _, a, b, _ => by cases a; cases b; rfl
   | _, .nat, _, _, h => by simp only [encLeaf, Sem.el0.injEq, heq_eq_eq, true_and] at h; exact h
   | _, .unit, a, b, _ => by cases a; cases b; rfl
-  | _, .pi _ _, _, _, h => by simp only [encLeaf, Sem.el0.injEq, heq_eq_eq, true_and] at h; exact h
+  | _, .pi _ _, _, _, h => by simp only [encLeaf, Sem.fn0.injEq, heq_eq_eq, true_and] at h; exact h
   | _, .data _ _ _, _, _, h => by simp only [encLeaf, Sem.el0.injEq, heq_eq_eq, true_and] at h; exact h
   | _, .err, a, _, _ => nomatch a
 

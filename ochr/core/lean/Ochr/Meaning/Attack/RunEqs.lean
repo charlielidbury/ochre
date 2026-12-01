@@ -204,10 +204,11 @@ theorem dec_nat_el0 (R : DataRead) (n : Nat) : Code0.nat.dec R (.el0 Nat n) = so
 the borrow-returning result at `Nat`, forward value `(F n).val.1`, and the backward function
 reads the one lent place from the final content. -/
 theorem applyFnL_G (R : DataRead) (F : GCar) (n : Nat) :
-    applyFnL (lvl0 R) telG (.el0 GCar F) [.el0 Nat n]
+    applyFnL (lvl0 R) telG (.fn0 GCar telG F) [.el0 Nat n]
       = some (.ref Nat .nat (F n).val.1 fun v => [.el0 Nat ((F n).val.2 v).2]) := by
-  have hu : Sem.as GCar (.el0 GCar F) = some F := by simp [Sem.as]
-  simp only [applyFnL, lvl0, hu, Option.bind_some, telG, applyTelL, dec_nat_el0 R]
+  have hu : Sem.asFn0 GCar telG (.fn0 GCar telG F) = some F := by simp [Sem.asFn0]
+  simp only [applyFnL, lvl0, hu, Option.bind_some]
+  simp only [telG, applyTelL, dec_nat_el0 R]
   rfl
 
 end Ochr.Meaning.Attack
@@ -259,7 +260,7 @@ theorem not_mem_nat_of_as {R : DataRead} {v : Sem} (h : v.as Nat = none) : ¬ v 
 `Nat`, the parameter's content type. -/
 theorem borrowArgs_S₂ (R : DataRead) (F : GCar) (n : Nat) (b : SBinding) (k : Nat) (c : Sem)
     (hb : b.ty.m = TyM.nat) :
-    BorrowArgsTyped R (Sem.el0 GCar F, TyS.plain (.t0 GCar (.pi GCar telG)))
+    BorrowArgsTyped R (Sem.fn0 GCar telG F, TyS.plain (.t0 GCar (.pi GCar telG)))
       [(Sem.el0 Nat n, { b.ty with label := some k })] (S₂ b k c) := by
   have hr : telRefsL (lvl0 R) telG [Sem.el0 Nat n] = [true] := by
     simp [telRefsL, telG, dec_nat_el0 R]
@@ -310,7 +311,7 @@ noncomputable def S₃ (F : GCar) (n : Nat) (b : SBinding) (k : Nat) (c : Sem) :
 
 set_option maxHeartbeats 1000000 in
 theorem callOf_S₂ (R : DataRead) (F : GCar) (n : Nat) (b : SBinding) (k : Nat) (c : Sem) :
-    callOf R (Sem.el0 GCar F, TyS.plain (.t0 GCar (.pi GCar telG)))
+    callOf R (Sem.fn0 GCar telG F, TyS.plain (.t0 GCar (.pi GCar telG)))
         [(Sem.el0 Nat n, { b.ty with label := some k })] (S₂ b k c)
       = some ((Sem.el0 Nat (F n).val.1, (⟨TyM.nat, some (k+1)⟩ : TyS)), S₃ F n b k c) := by
   have hr : telRefsL (lvl0 R) telG [Sem.el0 Nat n] = [true] := by

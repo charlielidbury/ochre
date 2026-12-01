@@ -79,11 +79,11 @@ theorem cw_ne_ct (rk : List Sem → Nat) : CW R rk ≠ CT R := by
 /-- The stage-`0` closure (of ANY function) is not the encoding of an element of the declared type. -/
 theorem stage0_ne_enc (rk : List Sem → Nat) (φ : Future) (g : List Sem → Option BodyOut) (t : Tel Code0 PUnit (CT R))
     (a : CT R) : (Code0.pi (CT R) t).enc R a ≠ closureAt R 1 φ psMB (weakCod 1 rk 0 natOut) g := by
-  show Sem.el0 (CT R) a ≠ closureL (lvl0 R) φ (telL (lvl0 R) psMB [] PUnit (weakCod 1 rk 0 natOut)).2 g
+  show Sem.fn0 (CT R) t a ≠ closureL (lvl0 R) φ (telL (lvl0 R) psMB [] PUnit (weakCod 1 rk 0 natOut)).2 g
   unfold closureL
   split
   · intro h
-    exact cw_ne_ct R rk (Sem.el0.inj h).1.symm
+    exact cw_ne_ct R rk (Sem.fn0.inj h).1.symm
   · intro h; cases h
 
 /-- **The stage-`0` closure is not a member of the function's declared type.** -/
@@ -122,7 +122,7 @@ theorem callOf_stage0 (rk : List Sem → Nat) (φ : Future) (g : List Sem → Op
   show callOfL (lvl0 R) (telL (lvl0 R) (mbDom R isRef :: ps') [] PUnit out').2 F _ s = none
   unfold callOfL applyFnL
   dsimp only
-  generalize Sem.as _ F = o
+  generalize Sem.asFn0 _ _ F = o
   cases o with
   | none => rfl
   | some F' => simp only [Option.bind_some, List.map_cons, hap F']

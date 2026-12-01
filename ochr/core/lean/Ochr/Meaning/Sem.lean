@@ -164,6 +164,13 @@ inductive Sem : Type 3 where
   | moved
   | dat (name : String) (r : Rec) (c : Nat) (fs : List Sem)
   | err
+  /-- A function at `Type₀`, `Type₁`, `Type₂` (RULING-69-FN, docs/31 D376): an element of a function type's carrier
+  TAGGED WITH ITS OWN TELESCOPE CODE, so that a function describes itself as a constructor value does (D59–D61):
+  membership in a function type pins the type's code to the function's own (`Steps/CloOwnType.lean`). Tagged by the
+  carrier alone (as `el0`), membership pinned only an equation of Lean types and nothing of the telescope (D375). -/
+  | fn0 (C : Type) (t : Tel Code0 PUnit C) (f : C)
+  | fn1 (C : Type 1) (t : Tel Code1 PUnit C) (f : C)
+  | fn2 (C : Type 2) (t : Tel Code2 PUnit C) (f : C)
 
 /-- **How a data element is read** (docs/31 D61, docs/34 §14): an element of a carrier, at its
 declaration and record, read as its whole meaning (the data model's bijection between a carrier
@@ -261,7 +268,7 @@ def Code0.enc : {A : Type} → Code0 A → A → Sem
   | _, .nat, n => .el0 Nat n
   | _, .unit, x => .el0 Unit x
   | _, .data d r A, a => R.read d r A a
-  | _, .pi C _, f => .el0 C f
+  | _, .pi C t, f => .fn0 C t f
   | _, .err, x => nomatch x
 
 /-- A level-1 element as a meaning: a lifted element as itself, a proposition or a `Type₀` code as
@@ -270,13 +277,13 @@ def Code1.enc : {A : Type 1} → Code1 A → A → Sem
   | _, .lift _ c, a => c.enc R a.down
   | _, .univ0, P => .ty (.prop P.down)
   | _, .univ1, p => .ty (.t0 p.1 p.2.1)
-  | _, .pi C _, f => .el1 C f
+  | _, .pi C t, f => .fn1 C t f
 
 /-- A level-2 element as a meaning. -/
 def Code2.enc : {A : Type 2} → Code2 A → A → Sem
   | _, .lift _ c, a => c.enc R a.down
   | _, .univ2, p => .ty (.t1 p.1 p.2.1)
-  | _, .pi C _, f => .el2 C f
+  | _, .pi C t, f => .fn2 C t f
 
 open Classical in
 /-- Decoding a meaning at a code: its preimage under the encoding, if it has one (the encoding is
@@ -336,6 +343,9 @@ mutual
 /-- A meaning read small (docs/34 §8): its constructor tree and its leaves, no records. -/
 def Sem.small : Sem → Small
   | .el0 A a => .el A a
+  -- RULING-69-FN: a function is read by its carrier element (its code is its field's), marked so that no small
+  -- reading of a function is a leaf element's (`Step2.small_el`)
+  | .fn0 C _ f => .node 0 [.el C f]
   | .proof => .proof
   | .dat _ _ c fs => .node c (Sem.smallList fs)
   | _ => .other
@@ -448,7 +458,7 @@ theorem Code0.enc_inj : ∀ {A : Type} (c : Code0 A) {a b : A}, c.enc R a = c.en
   | _, .nat, _, _, h => by simp only [Code0.enc, Sem.el0.injEq, heq_eq_eq, true_and] at h; exact h
   | _, .unit, _, _, _ => Subsingleton.elim _ _
   | _, .data d r A, _, _, h => R.inj d r A h
-  | _, .pi .., _, _, h => by simp only [Code0.enc, Sem.el0.injEq, heq_eq_eq, true_and] at h; exact h
+  | _, .pi .., _, _, h => by simp only [Code0.enc, Sem.fn0.injEq, heq_eq_eq, true_and] at h; exact h
   | _, .err, a, _, _ => nomatch a
 
 theorem TyM.t0_inj {A A' : Type} {c : Code0 A} {c' : Code0 A'} (h : TyM.t0 A c = TyM.t0 A' c') :
@@ -468,7 +478,7 @@ theorem Code1.enc_inj : ∀ {A : Type 1} (c : Code1 A) {a b : A}, c.enc R a = c.
     simp only [Code1.enc, Sem.ty.injEq] at h
     obtain ⟨e, hh⟩ := TyM.t0_inj h
     subst e; cases hh; rfl
-  | _, .pi .., _, _, h => by simp only [Code1.enc, Sem.el1.injEq, heq_eq_eq, true_and] at h; exact h
+  | _, .pi .., _, _, h => by simp only [Code1.enc, Sem.fn1.injEq, heq_eq_eq, true_and] at h; exact h
 
 theorem TyM.t1_inj {A A' : Type 1} {c : Code1 A} {c' : Code1 A'} (h : TyM.t1 A c = TyM.t1 A' c') :
     A = A' ∧ HEq c c' := by
@@ -482,7 +492,7 @@ theorem Code2.enc_inj : ∀ {A : Type 2} (c : Code2 A) {a b : A}, c.enc R a = c.
     simp only [Code2.enc, Sem.ty.injEq] at h
     obtain ⟨e, hh⟩ := TyM.t1_inj h
     subst e; cases hh; rfl
-  | _, .pi .., _, _, h => by simp only [Code2.enc, Sem.el2.injEq, heq_eq_eq, true_and] at h; exact h
+  | _, .pi .., _, _, h => by simp only [Code2.enc, Sem.fn2.injEq, heq_eq_eq, true_and] at h; exact h
 
 theorem Code0.dec_enc {A : Type} (c : Code0 A) (a : A) : c.dec R (c.enc R a) = some a := by
   have h : ∃ a', c.enc R a' = c.enc R a := ⟨a, rfl⟩

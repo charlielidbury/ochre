@@ -143,7 +143,7 @@ theorem bw1_mem : dmP.Mem bwD bwR (.dat "BW" bwR 0 [trueV, .el0 Unit ()]) := by
 theorem bw0_mem : dmP.Mem bwD bwR (.dat "BW" bwR 0 [falseV, .el0 Nat 5]) := by
   refine mem_intro bwD bwR ⟨0, by decide⟩ _ ?_
   exact ⟨_, _, rfl, false_mem, _, [], rfl, ⟨5, rfl⟩, rfl⟩
-theorem bh1_mem (g : NatFn) : dmP.Mem bhD bhR (.dat "BH" bhR 0 [trueV, .el0 NatFn g]) := by
+theorem bh1_mem (g : NatFn) : dmP.Mem bhD bhR (.dat "BH" bhR 0 [trueV, .fn0 NatFn tNatFn g]) := by
   refine mem_intro bhD bhR ⟨0, by decide⟩ _ ?_
   exact ⟨_, _, rfl, true_mem, _, [], rfl, ⟨g, rfl⟩, rfl⟩
 

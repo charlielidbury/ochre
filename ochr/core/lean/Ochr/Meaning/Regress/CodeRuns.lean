@@ -226,12 +226,12 @@ theorem fn_apply (φ : Future) :
     congr 1
     funext p
     simp only [hleaf p, Option.get_some]
-  have hc : closureL (lvl1 dm.read) φ tFn (fnBody dm.read) = .el1 FnCar fun p => ((arrowP dm.read) p, PUnit.unit) := by
+  have hc : closureL (lvl1 dm.read) φ tFn (fnBody dm.read) = .fn1 FnCar tFn fun p => ((arrowP dm.read) p, PUnit.unit) := by
     unfold closureL; rw [hmk]
   rw [hc]
-  show (Sem.as1 _ (.el1 _ _)).bind (fun F => applyTelL (lvl1 dm.read) tFn (fun _ => []) F [.ty TyM.nat]) = _
-  rw [show Sem.as1 FnCar (.el1 _ fun p => ((arrowP dm.read) p, PUnit.unit))
-    = some fun p => ((arrowP dm.read) p, PUnit.unit) from (lvl1_lawful dm.read).unpack_pack _ _, Option.bind_some]
+  show (Sem.asFn1 _ _ (.fn1 _ _ _)).bind (fun F => applyTelL (lvl1 dm.read) tFn (fun _ => []) F [.ty TyM.nat]) = _
+  rw [show Sem.asFn1 FnCar tFn (.fn1 _ tFn fun p => ((arrowP dm.read) p, PUnit.unit))
+    = some fun p => ((arrowP dm.read) p, PUnit.unit) from (lvl1_lawful dm.read).unpack_pack _ _ _, Option.bind_some]
   have hA : Code1.univ1.dec dm.read (.ty TyM.nat) = some ⟨Nat, ⟨Code0.nat, rfl⟩⟩ :=
     Code1.dec_enc dm.read Code1.univ1 ⟨Nat, ⟨Code0.nat, rfl⟩⟩
   simp only [tFn, applyTelL, lvl1]
@@ -282,7 +282,7 @@ theorem fn_param_code (s : SState) (dcs : List DeclInfo) (pre : List PBind) (rs 
   simp only [mkBind, run_fnNat, Sem.asTy]
 
 /-- A function value at the code `Π(n : Nat). Nat` is a member of its type. -/
-theorem fn_good (G : NN) : ReadGood dm.read (piTyL (lvl0 dm.read) tNN) (.el0 NN G) :=
+theorem fn_good (G : NN) : ReadGood dm.read (piTyL (lvl0 dm.read) tNN) (.fn0 NN tNN G) :=
   Or.inl ⟨G, by simp [Code0.enc]⟩
 
 /-- **`UseFn` in the model**: in a frame binding `f` at `Fn(Nat)`'s code to a function `G`,
@@ -290,9 +290,9 @@ theorem fn_good (G : NN) : ReadGood dm.read (piTyL (lvl0 dm.read) tNN) (.el0 NN 
 beside its meaning the reference bound `f` with no Π-shape and `f(n)` failed (the audit's A18). -/
 theorem useFn (G : NN) (hint : TyS) :
     run (Kp dm Γ (gFn dm.read)) ρ φ hint (.call (.place (.var 0)) [num 3] false)
-        (AdequacyFlip.one { ty := .plain (piTyL (lvl0 dm.read) tNN), val := fun _ => .el0 NN G, decl := .other } 0)
+        (AdequacyFlip.one { ty := .plain (piTyL (lvl0 dm.read) tNN), val := fun _ => .fn0 NN tNN G, decl := .other } 0)
       = some ((.el0 Nat (G 3).1, .plain TyM.nat),
-          AdequacyFlip.one { ty := .plain (piTyL (lvl0 dm.read) tNN), val := fun _ => .el0 NN G, decl := .other } 0) := by
+          AdequacyFlip.one { ty := .plain (piTyL (lvl0 dm.read) tNN), val := fun _ => .fn0 NN tNN G, decl := .other } 0) := by
   rw [run_call]
   simp only [bind, Option.bind]
   rw [AdequacyFlip.head_in_place _ φ _ 0 _ (by simp [Sem.whole]) (fn_good dm G)]
@@ -395,7 +395,7 @@ theorem run_place (p : Place) (hint : TyS) (s : SState) :
 
 /-- A call through a variable of the frame bound at `Π(n : Nat). Nat`'s code, applied to `n`. -/
 theorem run_callVar (bs : List SBinding) (i : Nat) (hi : i < bs.length) (Gf : NN) (T : TyS) (hT : T.m = piTyL (lvl0 dm.read) tNN)
-    (d : DeclInfo) (hb : bs[bs.length - 1 - i]? = some { ty := T, val := fun _ => .el0 NN Gf, decl := d }) (n : Nat)
+    (d : DeclInfo) (hb : bs[bs.length - 1 - i]? = some { ty := T, val := fun _ => .fn0 NN tNN Gf, decl := d }) (n : Nat)
     (hint : TyS) :
     run (Kp dm Γ G) ρ φ hint (.call (.place (.var i)) [num n] false) (frame bs)
       = some ((.el0 Nat (Gf n).1, .plain TyM.nat), frame bs) := by
@@ -417,7 +417,7 @@ theorem run_piNN (hs : List Hint) (hint : TyS) (s : SState) :
   · exact ⟨rfl, fun _ _ => rfl⟩
 
 /-- The frame `Alias` starts in: `f : Π(n : Nat). Nat` bound to a function `Gf`. -/
-def fB (Gf : NN) : SBinding := { ty := .plain (.t0 NN (.pi NN tNN)), val := fun _ => .el0 NN Gf, decl := .other }
+def fB (Gf : NN) : SBinding := { ty := .plain (.t0 NN (.pi NN tNN)), val := fun _ => .fn0 NN tNN Gf, decl := .other }
 
 /-- **`Alias` in the model: `let T = Π(n : Nat). Nat; let g : T = f; g(3)` is `f(3)`.** `T` holds
 the type value, whose code the ascription reads, so `g` is bound at it and called along it. The
@@ -429,7 +429,7 @@ theorem alias (Gf : NN) (hint : TyS) : ∃ T s', run (Kp dm Γ G) ρ φ hint
     (frame [fB Gf]) = some ((.el0 Nat (Gf 3).1, T), s') := by
   have h2 : run (Kp dm Γ G) ρ φ (.plain .err) (.ascribe (.place (.var 1)) (.place (.var 0)))
       (frame [fB Gf, { ty := .plain (TyM.univ 1), val := fun _ => .ty (piTyL (lvl0 dm.read) tNN), decl := .other }])
-      = some ((.el0 NN Gf, .plain (piTyL (lvl0 dm.read) tNN)),
+      = some ((.fn0 NN tNN Gf, .plain (piTyL (lvl0 dm.read) tNN)),
           frame [fB Gf, { ty := .plain (TyM.univ 1), val := fun _ => .ty (piTyL (lvl0 dm.read) tNN), decl := .other }]) := by
     rw [run, Attack.run_ascribe (hfl := fun _ _ => rfl)]
     simp only [SM.strictS, bind, SM.onCopy]
@@ -439,7 +439,7 @@ theorem alias (Gf : NN) (hint : TyS) : ∃ T s', run (Kp dm Γ G) ρ φ hint
     rw [show runT (Kp dm Γ G) ρ φ false (.plain (piTyL (lvl0 dm.read) tNN)) (.place (.var 1)) = SM.guarded (ContentOk (Kp dm Γ G) φ (.var 1)) (readPlace (Kp dm Γ G) φ (.var 1) true) from rfl,
       readPlace_frame φ _ _ 1 _ (by simp) rfl (by simp [Sem.whole, fB]) (fn_good dm Gf)]
     -- the strict ascription: the read carries no label, and `Gf` is a member of its function type
-    have hm : Sem.el0 NN Gf ∈ₛ[dm.read] piTyL (lvl0 dm.read) tNN := ⟨Gf, rfl⟩
+    have hm : Sem.fn0 NN tNN Gf ∈ₛ[dm.read] piTyL (lvl0 dm.read) tNN := ⟨Gf, rfl⟩
     simp only [fB, TyS.plain, labTyOk, reduceCtorEq, false_implies, implies_true, if_true]
     rw [if_pos (by exact hm)]
   rw [run_letIn, run_piNN]
@@ -481,10 +481,10 @@ theorem idLet (Gf : NN) (hint : TyS) : ∃ T s', run (Kp dm Γ (gId dm.read)) ρ
   obtain ⟨-, happ, -⟩ := id_call noFuture Gf
   have hA : Code1.univ1.dec dm.read (.ty (piTyL (lvl0 dm.read) tNN)) = some ⟨NN, ⟨Code0.pi NN tNN, rfl⟩⟩ :=
     Code1.dec_enc dm.read Code1.univ1 ⟨NN, ⟨Code0.pi NN tNN, rfl⟩⟩
-  have hx : (Code1.lift NN (Code0.pi NN tNN)).dec dm.read (.el0 NN Gf) = some ⟨Gf⟩ :=
+  have hx : (Code1.lift NN (Code0.pi NN tNN)).dec dm.read (.fn0 NN tNN Gf) = some ⟨Gf⟩ :=
     Code1.dec_enc dm.read (Code1.lift NN (Code0.pi NN tNN)) ⟨Gf⟩
   have hcall : run (Kp dm Γ (gId dm.read)) ρ φ (.plain .err) (.call (.const "id") [.pi [⟨"n"⟩] [.nat] .nat, .place (.var 0)] false)
-      (frame [fB Gf]) = some ((.el0 NN Gf, .plain (piTyL (lvl0 dm.read) tNN)), frame [fB Gf]) := by
+      (frame [fB Gf]) = some ((.fn0 NN tNN Gf, .plain (piTyL (lvl0 dm.read) tNN)), frame [fB Gf]) := by
     rw [run_call]
     simp only [SM.headOf, bind, run_const, Option.bind, runArgs, Bool.false_and, SM.stmtIf, Bool.false_eq_true,
       if_false, Term.argHinted]
@@ -555,12 +555,12 @@ theorem pred_apply (φ : Future) :
     congr 1
     funext p
     simp only [hleaf p, Option.get_some]
-  have hc : closureL (lvl2 dm.read) φ tPred (predBody dm.read) = .el2 PredCar fun p => ((predP dm.read) p, PUnit.unit) := by
+  have hc : closureL (lvl2 dm.read) φ tPred (predBody dm.read) = .fn2 PredCar tPred fun p => ((predP dm.read) p, PUnit.unit) := by
     unfold closureL; rw [hmk]
   rw [hc]
-  show (Sem.as2 _ (.el2 _ _)).bind (fun F => applyTelL (lvl2 dm.read) tPred (fun _ => []) F [.ty TyM.nat]) = _
-  rw [show Sem.as2 PredCar (.el2 _ fun p => ((predP dm.read) p, PUnit.unit))
-    = some fun p => ((predP dm.read) p, PUnit.unit) from (lvl2_lawful dm.read).unpack_pack _ _, Option.bind_some]
+  show (Sem.asFn2 _ _ (.fn2 _ _ _)).bind (fun F => applyTelL (lvl2 dm.read) tPred (fun _ => []) F [.ty TyM.nat]) = _
+  rw [show Sem.asFn2 PredCar tPred (.fn2 _ tPred fun p => ((predP dm.read) p, PUnit.unit))
+    = some fun p => ((predP dm.read) p, PUnit.unit) from (lvl2_lawful dm.read).unpack_pack _ _ _, Option.bind_some]
   have hA : (Code2.lift Ty0 Code1.univ1).dec dm.read (.ty TyM.nat) = some ⟨⟨Nat, ⟨Code0.nat, rfl⟩⟩⟩ :=
     Code2.dec_enc dm.read (Code2.lift Ty0 Code1.univ1) ⟨⟨Nat, ⟨Code0.nat, rfl⟩⟩⟩
   simp only [tPred, applyTelL, lvl2]
@@ -607,14 +607,14 @@ theorem pred_param_code (s : SState) (dcs : List DeclInfo) (pre : List PBind) (r
 `UsePredBad` (`ShapeProbes`). -/
 theorem usePred (Pf : PNCar) (hint : TyS) :
     run (Kp dm Γ G) ρ φ hint (.call (.place (.var 0)) [num 3] false)
-        (frame [{ ty := .plain (piTyL (lvl1 dm.read) tPN), val := fun _ => .el1 PNCar Pf, decl := .other }])
+        (frame [{ ty := .plain (piTyL (lvl1 dm.read) tPN), val := fun _ => .fn1 PNCar tPN Pf, decl := .other }])
       = some ((.ty (TyM.prop (Pf ⟨3⟩).1.down), .plain (TyM.univ 0)),
-          frame [{ ty := .plain (piTyL (lvl1 dm.read) tPN), val := fun _ => .el1 PNCar Pf, decl := .other }]) := by
+          frame [{ ty := .plain (piTyL (lvl1 dm.read) tPN), val := fun _ => .fn1 PNCar tPN Pf, decl := .other }]) := by
   have hx : (Code1.lift Nat Code0.nat).dec dm.read (.el0 Nat 3) = some ⟨3⟩ := Code1.dec_enc dm.read (Code1.lift Nat Code0.nat) ⟨3⟩
-  have happ : applyFnL (lvl1 dm.read) tPN (.el1 PNCar Pf) [.el0 Nat 3]
+  have happ : applyFnL (lvl1 dm.read) tPN (.fn1 PNCar tPN Pf) [.el0 Nat 3]
       = some (.data (.ty (TyM.prop (Pf ⟨3⟩).1.down)) (TyM.univ 0) []) := by
-    show (Sem.as1 PNCar (.el1 PNCar Pf)).bind (fun F => applyTelL (lvl1 dm.read) tPN (fun _ => []) F [.el0 Nat 3]) = _
-    rw [show Sem.as1 PNCar (.el1 PNCar Pf) = some Pf from (lvl1_lawful dm.read).unpack_pack _ _, Option.bind_some]
+    show (Sem.asFn1 PNCar tPN (.fn1 PNCar tPN Pf)).bind (fun F => applyTelL (lvl1 dm.read) tPN (fun _ => []) F [.el0 Nat 3]) = _
+    rw [show Sem.asFn1 PNCar tPN (.fn1 PNCar tPN Pf) = some Pf from (lvl1_lawful dm.read).unpack_pack _ _ _, Option.bind_some]
     simp only [tPN, applyTelL, lvl1, hx]
     rfl
   rw [run_call]

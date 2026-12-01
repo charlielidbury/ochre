@@ -92,8 +92,8 @@ theorem apply_strict (φ : Future) (g : List Sem → Option BodyOut) (hg : ∀ x
   obtain ⟨F, hF, hFx⟩ := mk_some φ g hg
   unfold closureL
   rw [hF]
-  show (Sem.as NN (.el0 NN F)).bind (fun F => applyTelL (lvl0 R) tNN (fun _ => []) F [.el0 Nat n]) = _
-  rw [show Sem.as NN (.el0 NN F) = some F from (lvl0_lawful R).unpack_pack NN F, Option.bind_some]
+  show (Sem.asFn0 NN tNN (.fn0 NN tNN F)).bind (fun F => applyTelL (lvl0 R) tNN (fun _ => []) F [.el0 Nat n]) = _
+  rw [show Sem.asFn0 NN tNN (.fn0 NN tNN F) = some F from (lvl0_lawful R).unpack_pack NN tNN F, Option.bind_some]
   simp only [tNN, applyTelL, lvl0, dec_nat, hFx n k hn]
   rfl
 
@@ -246,7 +246,7 @@ theorem double_member (φ : Future) :
     show stage R φ (rankOf R [.el0 Nat x] + 1) [.el0 Nat x] = _
     rw [rankOf_nat]; exact stage_val φ (x + 1) x (Nat.lt_succ_self x)
   obtain ⟨F, hF, -⟩ := mk_some φ _ fun x => ⟨_, hg x⟩
-  have hc : closureL (lvl0 R) φ tNN (gOf R φ) = .el0 NN F := by
+  have hc : closureL (lvl0 R) φ tNN (gOf R φ) = .fn0 NN tNN F := by
     unfold closureL; rw [hF]
   refine ⟨?_, ?_, apply_strict φ _ (fun x => ⟨_, hg x⟩) 3 6 (hg 3)⟩
   · rw [hc]; exact ⟨F, rfl⟩
@@ -273,14 +273,14 @@ noncomputable def adderBody (R : DataRead) (φ : Future) : List Sem → Option B
 theorem addBody_nat (n m : Nat) : addBody R n [.el0 Nat m] = some ⟨.el0 Nat (n + m), [], none⟩ := by
   simp [addBody, dec_nat]
 
-theorem inner_eq (φ : Future) (n : Nat) : ∃ F : NN, closureL (lvl0 R) φ tNN (addBody R n) = .el0 NN F := by
+theorem inner_eq (φ : Future) (n : Nat) : ∃ F : NN, closureL (lvl0 R) φ tNN (addBody R n) = .fn0 NN tNN F := by
   obtain ⟨F, hF, -⟩ := mk_some φ (addBody R n) fun x => ⟨_, addBody_nat n x⟩
   exact ⟨F, by unfold closureL; rw [hF]⟩
 
 /-- **`Adder` is a member of its type's code, and `Adder(2)` is a function typed at the code of
 `Π(m : Nat). Nat`, which applied to `3` gives `5`.** -/
 theorem adder_call (φ : Future) :
-    ∃ F : (n : Nat) → NN × PUnit, closureL (lvl0 R) φ tAdd (adderBody R φ) = .el0 _ F ∧
+    ∃ F : (n : Nat) → NN × PUnit, closureL (lvl0 R) φ tAdd (adderBody R φ) = .fn0 _ tAdd F ∧
       closureL (lvl0 R) φ tAdd (adderBody R φ) ∈ₛ[R] piTyL (lvl0 R) tAdd ∧
       applyFnL (lvl0 R) tAdd (closureL (lvl0 R) φ tAdd (adderBody R φ)) [.el0 Nat 2]
         = some (.data (closureL (lvl0 R) φ tNN (addBody R 2)) (piTyL (lvl0 R) tNN) []) ∧
@@ -313,13 +313,13 @@ theorem adder_call (φ : Future) :
     congr 1
     funext n
     simp only [hleaf n, Option.get_some]
-  have hc : closureL (lvl0 R) φ tAdd (adderBody R φ) = .el0 _ fun n => (Classical.choose (inner_eq (R := R) φ n), PUnit.unit) := by
+  have hc : closureL (lvl0 R) φ tAdd (adderBody R φ) = .fn0 _ tAdd fun n => (Classical.choose (inner_eq (R := R) φ n), PUnit.unit) := by
     unfold closureL; rw [hmk]; rfl
   refine ⟨_, hc, by rw [hc]; exact ⟨_, rfl⟩, ?_, ?_⟩
   · rw [hc]
-    show (Sem.as _ (.el0 _ _)).bind (fun F => applyTelL (lvl0 R) tAdd (fun _ => []) F [.el0 Nat 2]) = _
-    rw [show Sem.as ((n : Nat) → NN × PUnit) (.el0 _ fun n => (Classical.choose (inner_eq (R := R) φ n), PUnit.unit))
-      = some fun n => (Classical.choose (inner_eq (R := R) φ n), PUnit.unit) from (lvl0_lawful R).unpack_pack _ _, Option.bind_some]
+    show (Sem.asFn0 _ _ (.fn0 _ _ _)).bind (fun F => applyTelL (lvl0 R) tAdd (fun _ => []) F [.el0 Nat 2]) = _
+    rw [show Sem.asFn0 ((n : Nat) → NN × PUnit) tAdd (.fn0 _ tAdd fun n => (Classical.choose (inner_eq (R := R) φ n), PUnit.unit))
+      = some fun n => (Classical.choose (inner_eq (R := R) φ n), PUnit.unit) from (lvl0_lawful R).unpack_pack _ _ _, Option.bind_some]
     simp only [tAdd, applyTelL, lvl0, dec_nat]
     simp only [Option.some.injEq, AppResultL.data.injEq]
     exact ⟨(Classical.choose_spec (inner_eq φ 2)).symm, rfl, rfl⟩
@@ -342,9 +342,9 @@ noncomputable def appBody (R : DataRead) : List Sem → Option BodyOut
   | _ => none
 
 theorem apply_any (f : NN) (n : Nat) :
-    applyFnL (lvl0 R) tNN (.el0 NN f) [.el0 Nat n] = some (.data (.el0 Nat (f n).1) TyM.nat []) := by
-  show (Sem.as NN (.el0 NN f)).bind (fun F => applyTelL (lvl0 R) tNN (fun _ => []) F [.el0 Nat n]) = _
-  rw [show Sem.as NN (.el0 NN f) = some f from (lvl0_lawful R).unpack_pack NN f, Option.bind_some]
+    applyFnL (lvl0 R) tNN (.fn0 NN tNN f) [.el0 Nat n] = some (.data (.el0 Nat (f n).1) TyM.nat []) := by
+  show (Sem.asFn0 NN tNN (.fn0 NN tNN f)).bind (fun F => applyTelL (lvl0 R) tNN (fun _ => []) F [.el0 Nat n]) = _
+  rw [show Sem.asFn0 NN tNN (.fn0 NN tNN f) = some f from (lvl0_lawful R).unpack_pack NN tNN f, Option.bind_some]
   simp only [tNN, applyTelL, lvl0, dec_nat]
   rfl
 
@@ -353,7 +353,7 @@ theorem app_call (φ : Future) :
     closureL (lvl0 R) φ tApp (appBody R) ∈ₛ[R] piTyL (lvl0 R) tApp ∧ closureL (lvl0 R) φ tApp (appBody R) ≠ .err ∧
       applyFnL (lvl0 R) tApp (closureL (lvl0 R) φ tApp (appBody R)) [closureL (lvl0 R) φ tNN (addBody R 1), .el0 Nat 3]
         = some (.data (.el0 Nat 4) TyM.nat []) := by
-  have hb : ∀ (f : NN) (n : Nat), (appBody R) [.el0 NN f, .el0 Nat n] = some ⟨.el0 Nat (f n).1, [], none⟩ := by
+  have hb : ∀ (f : NN) (n : Nat), (appBody R) [.fn0 NN tNN f, .el0 Nat n] = some ⟨.el0 Nat (f n).1, [], none⟩ := by
     intro f n; simp only [appBody, apply_any]
   have hleaf : ∀ (f : NN) (n : Nat), mkTelL (lvl0 R) φ (Tel.dat PUnit Nat .nat)
       ([] ++ [(lvl0 R).enc (Code0.pi NN tNN) f] ++ [(lvl0 R).enc Code0.nat n])
@@ -361,7 +361,7 @@ theorem app_call (φ : Future) :
         ((lvl0 R).dec Code0.nat)) (appBody R) = some (f n) := by
     intro f n
     rw [mkTelL.eq_1]
-    show ((appBody R) [.el0 NN f, .el0 Nat n]).bind _ = _
+    show ((appBody R) [.fn0 NN tNN f, .el0 Nat n]).bind _ = _
     rw [hb, Option.bind_some]
     simp [mkLeafDataL, extMkL, dec_nat]
   have hin : ∀ f : NN, (mkTelL (lvl0 R) φ (Tel.param PUnit false Nat .nat (fun _ => Nat × PUnit) fun _ => .dat PUnit Nat .nat)
@@ -378,17 +378,17 @@ theorem app_call (φ : Future) :
     congr 1
     funext f
     simp only [hin f, Option.get_some]
-  have hc : closureL (lvl0 R) φ tApp (appBody R) = .el0 ((f : NN) → (n : Nat) → Nat × PUnit) fun f => f := by
+  have hc : closureL (lvl0 R) φ tApp (appBody R) = .fn0 ((f : NN) → (n : Nat) → Nat × PUnit) tApp fun f => f := by
     unfold closureL; rw [hmk]
   obtain ⟨G, hG⟩ := inner_eq φ 1
   rw [hc]
   refine ⟨⟨_, rfl⟩, fun h => (by cases h), ?_⟩
   rw [hG]
-  show (Sem.as ((f : NN) → (n : Nat) → Nat × PUnit) (.el0 _ fun f => f)).bind
-    (fun F => applyTelL (lvl0 R) tApp (fun _ => []) F [.el0 NN G, .el0 Nat 3]) = _
-  rw [show Sem.as ((f : NN) → (n : Nat) → Nat × PUnit) (.el0 _ fun f => f) = some fun f => f
-    from (lvl0_lawful R).unpack_pack _ _, Option.bind_some]
-  have hdG : (Code0.pi NN tNN).dec R (.el0 NN G) = some G := Code0.dec_enc R (Code0.pi NN tNN) G
+  show (Sem.asFn0 ((f : NN) → (n : Nat) → Nat × PUnit) tApp (.fn0 _ tApp fun f => f)).bind
+    (fun F => applyTelL (lvl0 R) tApp (fun _ => []) F [.fn0 NN tNN G, .el0 Nat 3]) = _
+  rw [show Sem.asFn0 ((f : NN) → (n : Nat) → Nat × PUnit) tApp (.fn0 _ tApp fun f => f) = some fun f => f
+    from (lvl0_lawful R).unpack_pack _ _ _, Option.bind_some]
+  have hdG : (Code0.pi NN tNN).dec R (.fn0 NN tNN G) = some G := Code0.dec_enc R (Code0.pi NN tNN) G
   simp only [tApp, applyTelL, lvl0, dec_nat]
   rw [hdG]
   -- `G` is the closure of `addBody R 1`: at `3` it gives `4`
@@ -422,9 +422,9 @@ def idBody : List Sem → Option BodyOut
 `Nat → Nat`**: the call's result is typed at the argument's own code, so it can be called. -/
 theorem id_call (φ : Future) (G : NN) :
     closureL (lvl1 R) φ tId idBody ∈ₛ[R] piTyL (lvl1 R) tId ∧
-      applyFnL (lvl1 R) tId (closureL (lvl1 R) φ tId idBody) [.ty (piTyL (lvl0 R) tNN), .el0 NN G]
-        = some (.data (.el0 NN G) (piTyL (lvl0 R) tNN) []) ∧
-      applyFnL (lvl0 R) tNN (.el0 NN G) [.el0 Nat 0] = some (.data (.el0 Nat (G 0).1) TyM.nat []) := by
+      applyFnL (lvl1 R) tId (closureL (lvl1 R) φ tId idBody) [.ty (piTyL (lvl0 R) tNN), .fn0 NN tNN G]
+        = some (.data (.fn0 NN tNN G) (piTyL (lvl0 R) tNN) []) ∧
+      applyFnL (lvl0 R) tNN (.fn0 NN tNN G) [.el0 Nat 0] = some (.data (.el0 Nat (G 0).1) TyM.nat []) := by
   have hleaf : ∀ (p : Ty0) (x : ULift.{1} p.1), mkTelL (lvl1 R) φ (Tel.dat PUnit.{2} (ULift.{1} p.1) (.lift p.1 p.2.1))
       ([] ++ [(lvl1 R).enc Code1.univ1 p] ++ [(lvl1 R).enc (Code1.lift p.1 p.2.1) x])
       (extMkL false PUnit.{2} (ULift.{1} p.1)
@@ -454,16 +454,16 @@ theorem id_call (φ : Future) (G : NN) :
     congr 1
     funext p
     simp only [hin p, Option.get_some]
-  have hc : closureL (lvl1 R) φ tId idBody = .el1 IdCar fun _ x => (x, PUnit.unit) := by
+  have hc : closureL (lvl1 R) φ tId idBody = .fn1 IdCar tId fun _ x => (x, PUnit.unit) := by
     unfold closureL; rw [hmk]
   refine ⟨by rw [hc]; exact ⟨_, rfl⟩, ?_, apply_any G 0⟩
   rw [hc]
-  show (Sem.as1 _ (.el1 _ _)).bind (fun F => applyTelL (lvl1 R) tId (fun _ => []) F [.ty (piTyL (lvl0 R) tNN), .el0 NN G]) = _
-  rw [show Sem.as1 IdCar (.el1 _ fun _ x => (x, PUnit.unit))
-    = some fun _ x => (x, PUnit.unit) from (lvl1_lawful R).unpack_pack _ _, Option.bind_some]
+  show (Sem.asFn1 _ _ (.fn1 _ _ _)).bind (fun F => applyTelL (lvl1 R) tId (fun _ => []) F [.ty (piTyL (lvl0 R) tNN), .fn0 NN tNN G]) = _
+  rw [show Sem.asFn1 IdCar tId (.fn1 _ tId fun _ x => (x, PUnit.unit))
+    = some fun _ x => (x, PUnit.unit) from (lvl1_lawful R).unpack_pack _ _ _, Option.bind_some]
   have hA : Code1.univ1.dec R (.ty (piTyL (lvl0 R) tNN)) = some ⟨NN, ⟨Code0.pi NN tNN, rfl⟩⟩ :=
     Code1.dec_enc R Code1.univ1 ⟨NN, ⟨Code0.pi NN tNN, rfl⟩⟩
-  have hx : (Code1.lift NN (Code0.pi NN tNN)).dec R (.el0 NN G) = some ⟨G⟩ :=
+  have hx : (Code1.lift NN (Code0.pi NN tNN)).dec R (.fn0 NN tNN G) = some ⟨G⟩ :=
     Code1.dec_enc R (Code1.lift NN (Code0.pi NN tNN)) ⟨G⟩
   simp only [tId, applyTelL, lvl1]
   rw [hA]

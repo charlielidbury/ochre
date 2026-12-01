@@ -221,9 +221,9 @@ theorem callOfLS_ref_inv {L : Nat → Prop} (Lv : Lvl.{u}) {C : Type u} (t : Tel
   obtain ⟨_, rfl⟩ := h
   rw [SState.inv1_setHeldMem, SState.inv2_setHeldMem, SState.inv1_setHeldTy, SState.inv2_setHeldTy, SState.inv1_setLent, SState.inv2_setLent]
   unfold applyFnL at happ
-  obtain ⟨F, hu, happ'⟩ : ∃ F, Lv.unpack C fv = some F ∧
+  obtain ⟨F, hu, happ'⟩ : ∃ F, Lv.unpack C t fv = some F ∧
       applyTelL Lv t (fun _ => []) F (args.map (·.1)) = some (.ref U c fwd back) := by
-    cases hu : Lv.unpack C fv with
+    cases hu : Lv.unpack C t fv with
     | none => rw [hu] at happ; cases happ
     | some F => rw [hu] at happ; exact ⟨F, rfl, happ⟩
   obtain ⟨hlen, hfin⟩ := applyTelL_len Lv t (fun _ => []) F _ 0 (fun _ => rfl) _ happ'
@@ -792,10 +792,10 @@ theorem callOfLS_sgood_data {dm : DataModel} {Γ : List IndDecl} {φ : Future} (
   have hfresh := callOfLS_readsBelow Lv t fv args s hs.fresh h
   have huniq := callOfLS_uniq Lv t fv args s hs.uniq hs.acyc.2.2 h
   -- the finals: members of the parameters' content types, one per borrow parameter
-  obtain ⟨F, -, happ'⟩ : ∃ F, Lv.unpack C fv = some F ∧
+  obtain ⟨F, -, happ'⟩ : ∃ F, Lv.unpack C t fv = some F ∧
       applyTelL Lv t (fun _ => []) F (args.map (·.1)) = some (.data r' T' finals) := by
     unfold applyFnL at happ
-    cases hu : Lv.unpack C fv with
+    cases hu : Lv.unpack C t fv with
     | none => rw [hu] at happ; cases happ
     | some F => rw [hu] at happ; exact ⟨F, rfl, happ⟩
   have hfm : MemList Lv.read finals (telRefTysL Lv t (args.map (·.1))) := by
@@ -871,10 +871,10 @@ theorem callOfLS_sgood_ref {dm : DataModel} {Γ : List IndDecl} {φ : Future} (L
   have hacyc := callOfLS_rinv Lv t fv args hs.acyc h
   have hfresh := callOfLS_readsBelow Lv t fv args s hs.fresh h
   have huniq := callOfLS_uniq Lv t fv args s hs.uniq hs.acyc.2.2 h
-  obtain ⟨F, -, happ'⟩ : ∃ F, Lv.unpack C fv = some F ∧
+  obtain ⟨F, -, happ'⟩ : ∃ F, Lv.unpack C t fv = some F ∧
       applyTelL Lv t (fun _ => []) F (args.map (·.1)) = some (.ref U c fwd back) := by
     unfold applyFnL at happ
-    cases hu : Lv.unpack C fv with
+    cases hu : Lv.unpack C t fv with
     | none => rw [hu] at happ; cases happ
     | some F => rw [hu] at happ; exact ⟨F, rfl, happ⟩
   have hfm : ∀ x, MemList Lv.read (back x) (telRefTysL Lv t (args.map (·.1))) := by

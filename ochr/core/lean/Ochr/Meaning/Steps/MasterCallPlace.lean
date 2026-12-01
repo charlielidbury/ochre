@@ -160,14 +160,10 @@ structure CallPtV (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat
   head : meanV K ρ (fun l => φ (π l)) fvR.2 fv = fvR.1
   headTy : ∀ T, fT = some T → AgreeOwed K fv → StrAgree K ρ T fvR.2
   headMem : fvR.1 ∈ₛ[K.dm.read] fvR.2.m
-  /-- (RULING-68-T1, docs/31 D374) at a closure head, the reference's head type IS the closure's own Π-type read at its
-  `capFrame`: what C1 needs (`CallInPlaceCloG`'s `hty`). NOT `headTy`: the binding's stored type `fT` is the
-  annotation's value at an annotated `let`, a global's declared codomain at a returned closure, a parameter's domain at
-  a passed one (pinned: `N3`, `N10`, `UseMk`), while the body runs at the closure's own code. Its source: conversion's
-  soundness (`Alike`: equal meanings) at the comparison the checker makes where the closure was stored at that type,
-  carried to the call by a clause of the relation at every binding holding a closure (not yet stated). -/
-  headOwn : ∀ cs self hs ds c dec body rd, fv = .clo cs (.fix self hs ds c dec body) rd →
-    fvR.2.m = piTC K ρ φ cs rd hs ds c
+  -- (RULING-69-FN, docs/31 D376) NO `headOwn` clause: at a closure head the head type IS the closure's own Π-type,
+  -- by `headOwn_of_mem` (`Steps/CloOwnType.lean`) from `headMem` at a canonical head type (a function's meaning now
+  -- carries its own code, so membership pins it); RULING-68-T1's clause, and the relation clause that would have
+  -- carried it, are gone.
   pre : Pre K ρ stc
   rel : Rel K ρ φ π stc sc
   good : Strict.SGood K.dm K.Γ φ sc
@@ -184,7 +180,7 @@ theorem CallPtV.of_callPt {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat
     (hty : ∀ T, fT = some T → StrAgree K ρ T (K.C.global g).2)
     (hmem : (K.C.global g).1 ∈ₛ[K.dm.read] (K.C.global g).2.m) :
     CallPtV K ρ φ π stc sc (.gfn g) fT ws tys (K.C.global g) as :=
-  ⟨h.temps, by simp only [meanV], fun T e _ => hty T e, hmem, (fun _ _ _ _ _ _ _ _ e => nomatch e), h.pre, h.rel, h.good,
+  ⟨h.temps, by simp only [meanV], fun T e _ => hty T e, hmem, h.pre, h.rel, h.good,
     h.len, h.mean, h.label, h.ty⟩
 
 /-! ## (a) The head read in place and the arguments, to the call point -/
@@ -311,8 +307,9 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
 at a closure without `by`, every local one since D136, the fixpoint equation is `fixG_none`, a definition): the call in
 place of the closure value `.clo cs (fix …) rd` (`runCallRef`) and `callOf` of the reference's head agree, where the
 head means the closure (`CallPtV.head`), is a member of its type (`.headMem`), and its type is the closure's own Π-type
-(`hty`: at an unannotated `let` the checker stores the λ's own `tPi cs … rd`, pinned at `A`, `B2`, whose meaning is
-`piTC` by the `.tPi` clause; at an annotated one, two codes of one type: OPEN). Its body holds no embedded value it may
+(`hty`, at the future the head's meaning is read at: `headOwn_of_mem` (`Steps/CloOwnType.lean`, PROVED) gives it from the
+head's membership at a canonical head type, at every binding alike (RULING-69-FN: a function's meaning carries its own
+code); at a token head the call is the token). Its body holds no embedded value it may
 not hold (`valsOk`): this EXCLUDES a closure whose code reads a captured proof (docs/31 D370, D372) until the checker's
 inlining is deleted. -/
 def CallInPlaceCloG (K : RunCtx) (φ : Future) : Prop :=
@@ -320,7 +317,7 @@ def CallInPlaceCloG (K : RunCtx) (φ : Future) : Prop :=
     (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term) (args : List Res) (s : SState),
     dec = none → body.valsOk (Strict.ValsP K ρ φ) → body.frameFree = true →
     meanV K ρ (fun l => φ (π l)) fvR.2 (.clo cs (.fix self hs ds c dec body) rd) = fvR.1 →
-    fvR.1 ∈ₛ[K.dm.read] fvR.2.m → fvR.2.m = piTC K ρ φ cs rd hs ds c →
+    fvR.1 ∈ₛ[K.dm.read] fvR.2.m → fvR.2.m = piTC K ρ (fun l => φ (π l)) cs rd hs ds c →
     Strict.SGood K.dm K.Γ φ (callPre c args s) → SState.RInv (fun _ => False) (callPre c args s) →
     LendWF (callPre c args s) →
     (∀ l (y : Site), y ∈ (callPre c args s).lent l → y.pos ∈ (callPre c args s).positions) →

@@ -70,7 +70,7 @@ def K₀ (dm : DataModel) (C : CodeMeaning) : RunCtx := { dm, Γ := [], C, D := 
 /-- The assignment: `σ0 ↦ n`, `σ1 ↦ F`, an arbitrary good function. -/
 noncomputable def ρ₀ (n : Nat) (F : GCar) : Assignment
   | 0 => .el0 Nat n
-  | 1 => .el0 GCar F
+  | 1 => .fn0 GCar telG F
   | _ => .err
 
 /-- The checker's fill for the lent place (`closeCall`'s row for `&T`, hole `loan_1`). -/

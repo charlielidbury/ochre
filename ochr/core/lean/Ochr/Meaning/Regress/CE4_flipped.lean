@@ -39,7 +39,7 @@ def Fid : FCar := fun a => (a, ⟨⟩)
 noncomputable def KF : RunCtx :=
   { JoinDropCounterexample.K with
     C := { JoinDropCounterexample.K.C with
-      global := fun _ => (.el0 FCar Fid, .plain (.t0 FCar (.pi FCar telF))) } }
+      global := fun _ => (.fn0 FCar telF Fid, .plain (.t0 FCar (.pi FCar telF))) } }
 
 /-- `let y = Z; (f(&y); y)`: the borrow goes to a non-borrow parameter. -/
 def tF : Term := .letIn ⟨"y"⟩ .zero (.seq (.call (.const "f") [.borrow (.var 0)] false) (.place (.var 0)))
@@ -47,11 +47,12 @@ def tF : Term := .letIn ⟨"y"⟩ .zero (.seq (.call (.const "f") [.borrow (.var
 section
 variable (ρ : Assignment) (φ : Future)
 
-theorem applyFn_F (R : DataRead) : applyFnL (lvl0 R) telF (.el0 FCar Fid) [.el0 Nat 0]
+theorem applyFn_F (R : DataRead) : applyFnL (lvl0 R) telF (.fn0 FCar telF Fid) [.el0 Nat 0]
     = some (.data (.el0 Nat 0) ((lvl0 R).toTy Code0.nat) []) := by
-  have hu : Sem.as FCar (.el0 FCar Fid) = some Fid := by simp [Sem.as]
+  have hu : Sem.asFn0 FCar telF (.fn0 FCar telF Fid) = some Fid := by simp [Sem.asFn0]
   have h2 : Code0.nat.dec R (.el0 Nat 0) = some (0 : Nat) := Code0.dec_enc R .nat 0
-  simp only [applyFnL, lvl0, hu, Option.bind_some, telF, applyTelL, h2]
+  simp only [applyFnL, lvl0, hu, Option.bind_some]
+  simp only [telF, applyTelL, h2]
   rfl
 
 variable (K : RunCtx)
@@ -220,14 +221,14 @@ theorem call_a1 (n : Nat) :
   have hr0 : telRefsL (lvl0 KF.dm.read) telF [Sem.el0 Nat 0] = [false] := by
     simp [telRefsL, telF, show Code0.nat.dec KF.dm.read (.el0 Nat 0) = some (0 : Nat) from Code0.dec_enc _ .nat 0]
   -- the borrow is at a non-borrow parameter: no label to test
-  have hb : BorrowArgsTyped KF.dm.read (.el0 FCar Fid, .plain (.t0 FCar (.pi FCar telF)))
+  have hb : BorrowArgsTyped KF.dm.read (.fn0 FCar telF Fid, .plain (.t0 FCar (.pi FCar telF)))
       [(.el0 Nat 0, { TyS.plain TyM.nat with label := some n })] (a2 KF n) := by
     intro i l h
     simp [refLabelsOf, refsOf, TyS.plain, hr0] at h
-  rw [show KF.C.global "f" = (.el0 FCar Fid, .plain (.t0 FCar (.pi FCar telF))) from rfl]
+  rw [show KF.C.global "f" = (.fn0 FCar telF Fid, .plain (.t0 FCar (.pi FCar telF))) from rfl]
   dsimp only
   rw [if_pos hb]
-  show callOfL (lvl0 KF.dm.read) telF (.el0 FCar Fid)
+  show callOfL (lvl0 KF.dm.read) telF (.fn0 FCar telF Fid)
     [(.el0 Nat 0, { TyS.plain TyM.nat with label := some n })] (a2 KF n) = _
   have hr : telRefsL (lvl0 KF.dm.read) telF [Sem.el0 Nat 0] = [false] := by
     simp [telRefsL, telF, show Code0.nat.dec KF.dm.read (.el0 Nat 0) = some (0 : Nat) from Code0.dec_enc _ .nat 0]

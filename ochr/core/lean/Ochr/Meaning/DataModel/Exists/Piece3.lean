@@ -22,7 +22,9 @@ theorem memTy_small_inj (dm : DataModel) {A : Type} (c : Code0 A) {v w : Sem}
   | prop P => rfl
   | nat => simp only [Code0.enc, Sem.small, Small.el.injEq, heq_eq_eq, true_and] at hs; rw [hs]
   | unit => cases a; cases b; rfl
-  | pi C t => simp only [Code0.enc, Sem.small, Small.el.injEq, heq_eq_eq, true_and] at hs; rw [hs]
+  | pi C t =>
+    simp only [Code0.enc, Sem.small, Small.node.injEq, List.cons.injEq, Small.el.injEq, heq_eq_eq, true_and, and_true] at hs
+    rw [hs]
   | err => exact a.elim
   | data d r =>
     show dm.readFn d r A a = dm.readFn d r A b

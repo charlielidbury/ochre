@@ -629,9 +629,9 @@ theorem callOfL_ordKeep.{v} (Lv : Lvl.{v}) {C : Type v} (t : Tel Lv.Code PUnit C
   | none => unfold callOfL at h; dsimp only at h; rw [happ] at h; cases h
   | some res =>
     unfold applyFnL at happ
-    obtain ⟨F, hu, happ'⟩ : ∃ F, Lv.unpack C fv = some F ∧
+    obtain ⟨F, hu, happ'⟩ : ∃ F, Lv.unpack C t fv = some F ∧
         applyTelL Lv t (fun _ => []) F (args.map (·.1)) = some res := by
-      cases hu : Lv.unpack C fv with
+      cases hu : Lv.unpack C t fv with
       | none => rw [hu] at happ; cases happ
       | some F => rw [hu] at happ; exact ⟨F, rfl, happ⟩
     obtain ⟨hlen, hfin⟩ := applyTelL_len Lv t (fun _ => []) F _ 0 (fun _ => rfl) _ happ'

@@ -162,8 +162,8 @@ theorem apply_strict (φ : Future) (g : List Sem → Option BodyOut)
   obtain ⟨F, hF, hFa⟩ := mk_some R c φ g hg
   unfold closureL
   rw [hF]
-  show (Sem.as _ (.el0 _ F)).bind (fun F => applyTelL (lvl0 R) (tOne R c) (fun _ => []) F [c.enc R a]) = _
-  rw [show Sem.as ((a : A) → Nat × PUnit) (.el0 _ F) = some F from (lvl0_lawful R).unpack_pack _ F, Option.bind_some]
+  show (Sem.asFn0 _ _ (.fn0 _ _ F)).bind (fun F => applyTelL (lvl0 R) (tOne R c) (fun _ => []) F [c.enc R a]) = _
+  rw [show Sem.asFn0 ((a : A) → Nat × PUnit) (tOne R c) (.fn0 _ (tOne R c) F) = some F from (lvl0_lawful R).unpack_pack _ _ F, Option.bind_some]
   simp only [tOne, applyTelL, lvl0, Code0.dec_enc, hFa a k ha]
   rfl
 
@@ -295,7 +295,7 @@ theorem len_member (φ : Future) :
     exact stage_len φ _ _ ((DataModel.mem_iff_meanC dmP listD rN _).2 ⟨a, rfl⟩) (Nat.lt_succ_self _)
   obtain ⟨F, hF, -⟩ := mk_some dmP.read cL φ _ fun a => ⟨_, hg a⟩
   have hc : closureL (lvl0 dmP.read) φ (tOne dmP.read cL) (gOf lenBody (selfOne dmP.read cL φ rankOf))
-      = .el0 _ F := by
+      = .fn0 _ (tOne dmP.read cL) F := by
     unfold closureL; rw [hF]
   refine ⟨by rw [hc]; exact ⟨F, rfl⟩, ?_⟩
   obtain ⟨a, ha⟩ := (DataModel.mem_iff_meanC dmP listD rN _).1 (semL_mem [3, 4])
@@ -429,7 +429,7 @@ theorem countF_three (φ : Future) :
     exact stage_count φ _ _ ((DataModel.mem_iff_meanC dmP listD rF _).2 ⟨a, rfl⟩) (Nat.lt_succ_self _)
   obtain ⟨F, hF, -⟩ := mk_some dmP.read cF φ _ fun a => ⟨_, hg a⟩
   have hc : closureL (lvl0 dmP.read) φ (tOne dmP.read cF) (gOf countBody (selfOne dmP.read cF φ rankOf))
-      = .el0 _ F := by
+      = .fn0 _ (tOne dmP.read cF) F := by
     unfold closureL; rw [hF]
   refine ⟨by rw [hc]; exact ⟨F, rfl⟩, ?_⟩
   obtain ⟨a, ha⟩ := (DataModel.mem_iff_meanC dmP listD rF _).1 f3_mem
