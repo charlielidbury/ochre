@@ -160,6 +160,14 @@ structure CallPtV (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat
   head : meanV K ρ (fun l => φ (π l)) fvR.2 fv = fvR.1
   headTy : ∀ T, fT = some T → AgreeOwed K fv → StrAgree K ρ T fvR.2
   headMem : fvR.1 ∈ₛ[K.dm.read] fvR.2.m
+  /-- (RULING-68-T1, docs/31 D374) at a closure head, the reference's head type IS the closure's own Π-type read at its
+  `capFrame`: what C1 needs (`CallInPlaceCloG`'s `hty`). NOT `headTy`: the binding's stored type `fT` is the
+  annotation's value at an annotated `let`, a global's declared codomain at a returned closure, a parameter's domain at
+  a passed one (pinned: `N3`, `N10`, `UseMk`), while the body runs at the closure's own code. Its source: conversion's
+  soundness (`Alike`: equal meanings) at the comparison the checker makes where the closure was stored at that type,
+  carried to the call by a clause of the relation at every binding holding a closure (not yet stated). -/
+  headOwn : ∀ cs self hs ds c dec body rd, fv = .clo cs (.fix self hs ds c dec body) rd →
+    fvR.2.m = piTC K ρ φ cs rd hs ds c
   pre : Pre K ρ stc
   rel : Rel K ρ φ π stc sc
   good : Strict.SGood K.dm K.Γ φ sc
@@ -176,7 +184,8 @@ theorem CallPtV.of_callPt {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat
     (hty : ∀ T, fT = some T → StrAgree K ρ T (K.C.global g).2)
     (hmem : (K.C.global g).1 ∈ₛ[K.dm.read] (K.C.global g).2.m) :
     CallPtV K ρ φ π stc sc (.gfn g) fT ws tys (K.C.global g) as :=
-  ⟨h.temps, by simp only [meanV], fun T e _ => hty T e, hmem, h.pre, h.rel, h.good, h.len, h.mean, h.label, h.ty⟩
+  ⟨h.temps, by simp only [meanV], fun T e _ => hty T e, hmem, (fun _ _ _ _ _ _ _ _ e => nomatch e), h.pre, h.rel, h.good,
+    h.len, h.mean, h.label, h.ty⟩
 
 /-! ## (a) The head read in place and the arguments, to the call point -/
 

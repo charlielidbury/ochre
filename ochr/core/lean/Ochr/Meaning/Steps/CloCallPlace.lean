@@ -413,4 +413,50 @@ def entryShape (st : MState) : Option (Option Value × Value) × List (Value × 
     [("At", "the ascribed term has type Π(x : Nat). Nat, expected Nat"),
      ("Bt", "the ascribed term has type Π(x : Nat). Nat where κ1 = S(σ0), expected Nat")]
 
+/-! ### The head's stored type at a binding NOT made by an unannotated `let` (RULING-68-T1, item 1; docs/31 D374)
+
+At an ANNOTATED `let f : T = λ…` the binding stores the annotation's VALUE (a defined type unfolded: `N2`), not the
+λ's own Π-type: another codomain (`N3`: `TF(m)` stored, the code's `TG(m)`), other binder names (`N4`), a defined
+proposition for a proof parameter (`N10`), another codomain reading (`N11`). The same at a closure RETURNED by a global
+(`UseMk`: `g` stores `MkC2`'s declared codomain `tPi [] … []`, the closure's own type keeps its capture `σ0`). The body
+runs at the λ's own code (`N10`: `h ↦ ⋆` read `prop`). Attacks through the difference (a codomain or a parameter the
+call reads from the annotation, the body at the λ's own: `M5`–`M7`), REJECTED by conversion. -/
+#guard_msgs (drop warning) in
+ochr CloAnn68 {
+  def FnT : Type := (Π(x : Nat). Nat)
+  def TF (n : Nat) : Type := Nat
+  def TG (n : Nat) : Type := Nat
+  def U1 (n : Nat) : Type := Unit
+  def PT : Prop := Eq(Nat, Z, Z)
+  def F0 (n : Nat) : Prop := match n { Z => False, S(k) => True, }
+  def N1 (n : Nat) : Nat := (let f : (Π(x : Nat). Nat) = (λ(x : Nat) : Nat => x); f(n))
+  def N2 (n : Nat) : Nat := (let f : FnT = (λ(x : Nat) : Nat => x); f(n))
+  def N3 (n : Nat) : TF(n) := (let f : (Π(m : Nat). TF(m)) = (λ(m : Nat) : TG(m) => m); f(n))
+  def N4 (n : Nat) : Nat := (let f : (Π(y : Nat). Nat) = (λ(x : Nat) : Nat => x); f(n))
+  def N5 (n : Nat) : Nat := (let m = n; let w : (Π(x : &Nat). Unit) = (λ(x : &Nat) : Unit => *x := S(Z)); w(&m); m)
+  def N7 (n : Nat) : Nat := (let f : (Π(x : Unit). Nat) = (λ(x : U1(Z)) : Nat => Z); f(()))
+  def N10 (n : Nat) : Nat := (let f : (Π(h : PT). Nat) = (λ(h : Eq(Nat, Z, Z)) : Nat => Z); f(refl))
+  def N11 (n : Nat) : Nat := (let f : (Π(x : Nat). U1(x)) = (λ(x : Nat) : Unit => ()); let u = f(n); Z)
+  def M3 (n : Nat) : Nat := (let m = (); let w : (Π(x : &U1(Z)). Unit) = (λ(x : &Unit) : Unit => *x := ()); w(&m); Z)
+  reject def M5 : False := (let f : (Π(h : PT). False) = (λ(h : Eq(Nat, Z, Z)) : False => match h {}); f(refl))
+  reject def M6 : False := (let f : (Π(x : Nat). F0(x)) = (λ(x : Nat) : True => I); f(Z))
+  reject def M7 : False := (let f : (Π(x : Unit). F0(Z)) = (λ(x : U1(Z)) : F0(S(Z)) => I); f(()))
+  def MkC2 (k : Nat) : (Π(x : Nat). Nat) := (λ(x : Nat) : Nat => clone(k))
+  def UseMk (n : Nat) : Nat := (let g = MkC2(n); g(Z))
+}
+
+/-- At the first in-place body's entry where the caller binds `x`: its stored type and value, printed. -/
+def storedAt (name x : String) : Option (String × String) :=
+  match (Ochr.Test.run "CloAnn68" CloAnn68 { recordDeep := true }).rows.find? (·.name == name) with
+  | some row => ((row.trace.toList.filterMap fun | .deep false _ st => some st | _ => none).filterMap fun st =>
+      (st.env[1]?.bind fun fr => fr.binds.toList.find? (·.hint.name == x)).map fun b =>
+        ((b.ty.map toString).getD "-", toString b.val)).head?
+  | none => none
+
+#guard storedAt "N3" "f" == some ("Π(m : Nat). TF(m)", "fix _ (m : Nat) : TG(m) := m")
+#guard storedAt "N4" "f" == some ("Π(y : Nat). Nat", "fix _ (x : Nat) : Nat := x")
+#guard storedAt "N10" "f" == some ("Π(h : PT). Nat", "fix _ (h : Eq(Nat, 0, 0)) : Nat := 0")
+#guard storedAt "N2" "f" == some ("Π(x : Nat). Nat", "fix _ (x : Nat) : Nat := x")
+#guard storedAt "UseMk" "g" == some ("Π(x : Nat). Nat", "fix _ (x : Nat) : Nat := clone(κ1) where κ1 = σ0")
+
 end Ochr.Meaning.Steps.Form.CloCallGuard
