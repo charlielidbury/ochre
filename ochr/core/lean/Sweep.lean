@@ -1816,6 +1816,28 @@ included), compared with its declared reading as `readingAgrees` (D131) compares
 the class the reading gives it (a proof, a type, data) against the class of the value it holds.
 Reported, never a verdict. -/
 
+/-- `placesIn` with the `.proj` view of a first-constructor value's fields too (`stepV`'s `.proj i`). -/
+def placesInP (q : Place) : Value → Nat → List (Place × Value)
+  | v, 0 => [(q, v)]
+  | v, n + 1 => (q, v) :: match v with
+    | .gloan _ w => (placesInP q w n).drop 1
+    | .borrow _ w => placesInP (.deref q) w n
+    | .ind t c _ _ fs => (fs.zipIdx).flatMap fun (w, i) =>
+        placesInP (.field ⟨t, c, i, ""⟩ q) w n ++ (if c == 0 then placesInP (.proj i q) w n else [])
+    | _ => []
+
+def topPlacesP (st : MState) : List (Place × Value) :=
+  match st.env.back? with
+  | some fr => (List.range fr.binds.size).flatMap fun o => placesInP (.var o) (fr.binds[fr.binds.size - 1 - o]!).val 8
+  | none => []
+
+partial def declFull : DeclInfo → String
+  | .ind n args => s!"{n}({", ".intercalate (args.map declFull)})"
+  | .alt ds => s!"alt[{", ".intercalate (ds.map declFull)}]"
+  | .ref a => s!"&{declFull a}"
+  | .pi c => s!"pi({declFull c})"
+  | d => declStr d
+
 def readClass : DeclInfo → Option Nat
   | .any | .conflict => none
   | d => some (if d.isProof then 0 else if d matches .sort _ then 2 else 1)
@@ -1846,6 +1868,98 @@ def readingViols (st : MState) (b : Binding) : List String :=
     (if rd == 2 && isDataVal v then [s!"K5 a reading of a type holds {valHead v}"] else []) ++
     (if rd == 1 && isTypeVal v then ["K6 a reading of data holds a type"] else [])
 
+/-- A place's key: every step spelled out (a field by its inductive, constructor and index). -/
+def placeKey : Place → String
+  | .var i => s!"#{i}"
+  | .deref q => s!"*({placeKey q})"
+  | .proj i q => s!"{placeKey q}.{i}"
+  | .field g q => s!"{placeKey q}.{g.ty}:{g.ctor}:{g.idx}"
+
+/-- The door's test at one place: the reading `r` of a place and the value `w` there. -/
+def doorAt (st : MState) (r : DeclInfo) (w : Value) : List String :=
+  let u := unmark w
+  if r matches .any | .conflict then [] else
+  (if u == .proof && !r.isProof then [s!"D1 the token at a reading that is not a proof ({declStr r})"] else []) ++
+  (if r.isProof && !(u matches .proof | .abs _ | .sealed _ | .bot) then [s!"D2 a reading of a proof holds {valHead u}"] else []) ++
+  (match r with
+    | .ind n _ => if (st.inds.find? (·.name == n)).isSome && !fitsInd n w then [s!"D3 a reading of inductive {n} holds {valHead u}"] else []
+    | .alt ds =>
+      let ok := match u with
+        | .bot | .abs _ | .sealed _ | .loan _ => true
+        | .unit => ds.any (· matches .unit)
+        | .ind m _ _ _ _ => ds.any fun | .ind n _ => n == m | _ => false
+        | _ => false
+      if ok then [] else [s!"D4 a reading of alternatives {declStr r} holds {valHead u}"]
+    | _ => [])
+
+/-- The door at every place under a binding (`placesInP` from `var 0`), each place read by the checker's
+own `placeDecl` from the binding's reading alone (the scope `[b.decl]`); readings cached by (reading, place). -/
+def doorViols (st : MState) (b : Binding) (cache : Std.HashMap String DeclInfo) :
+    List (String × String) × Std.HashMap String DeclInfo := Id.run do
+  let mut cache := cache
+  let mut out : List (String × String) := []
+  for (q, w) in placesInP (.var 0) b.val 8 do
+    let viaProj := (placeKey q).any (· == '.') && !((placeKey q).splitOn "." |>.drop 1 |>.all (·.contains ':'))
+    let r? : Option DeclInfo ← if q matches .var _ then pure (some b.decl) else do
+      let key := s!"{declFull b.decl}|{placeKey q}"
+      match cache.get? key with
+      | some d => pure (some d)
+      | none =>
+        match (runMachine (withLive false (Ochr.placeDecl 1000 [b.decl] q)) st 100000).1 with
+        | .ok d _ => cache := cache.insert key d; pure (some d)
+        | _ => pure none
+    match r? with
+    | some r => out := out ++ ((doorAt st r w).filter (fun k => !viaProj || k.startsWith "D3")).map fun k => (if viaProj then "P" ++ k else k, placeKey q)
+    | none => out := out ++ [("D? placeDecl failed", placeKey q)]
+  return (out, cache)
+
+def door (blocks : List (String × Block)) (priv : Bool) : IO UInt32 := do
+  let cfg : Config := { recordStates := true, recordDeep := true, recordDeepPrivate := priv }
+  let mut mat : Std.HashMap String Nat := {}
+  let mut seen : Std.HashMap String Nat := {}
+  let mut order : Array String := #[]
+  let mut states := 0
+  let mut rowsAll := 0
+  for (bn, b) in blocks do
+    let r := runWith (some Prelude) bn b cfg 2000000 (located := true)
+    let mut cache : Std.HashMap String DeclInfo := {}
+    for row in r.rows do
+      rowsAll := rowsAll + 1
+      let acc := match row.verdict with | .accepted => "ACCEPTED" | .rejected .. => "rejected" | _ => "undecided"
+      for e in row.trace do
+        let st? : Option MState := match e with
+          | .state _ _ _ st => some st
+          | .deep _ _ st => some st
+          | _ => none
+        let some st := st? | continue
+        states := states + 1
+        for (f, i, bd) in bindings st.env do
+          let (vs, c') := doorViols st bd cache
+          cache := c'
+          if st.depth > 0 && st.privateDepth == 0 then
+            for (q, w) in placesIn (.var 0) bd.val 8 do
+              let r? := if q matches .var _ then some bd.decl else cache.get? s!"{declFull bd.decl}|{placeKey q}"
+              if let some r := r? then
+                let rk := if r.isProof then "proof" else match r with | .ind .. => "ind" | .alt _ => "alt" | _ => ""
+                if rk != "" then
+                  let mk := s!"{rk} / {valHead (unmark w)}{if w matches .gloan .. then " (under a mark)" else ""} / {if q matches .var _ then "root" else "below"}"
+                  mat := mat.insert mk (mat.getD mk 0 + 1)
+          for (k, q) in vs do
+            let key := s!"{k} | {acc} {bn}.{row.name} | {bd.hint.name} : {declStr bd.decl} at {q}"
+            match seen.get? key with
+            | some n => seen := seen.insert key (n + 1)
+            | none =>
+              seen := seen.insert key 1
+              let frames := ", ".intercalate (st.env.toList.map fun fr => "[" ++ " ".intercalate (fr.binds.toList.map (·.hint.name)) ++ "]")
+              let lazy := match bd.lazyTy with | some (P, ws, j) => s!" lazy component {j} of {clip P.pp 200} at {clip (", ".intercalate (ws.map Value.pp)) 200}" | none => ""
+              order := order.push (key ++ s!"\n      first at depth {st.depth}, typing {st.typing}, private {st.privateDepth}, binding {f}.{i} of {st.env.size} frames {frames}, reading {declFull bd.decl}, ty {clip ((bd.ty.map Value.pp).getD (if bd.lazyTy.isSome then "(deferred)" else "none")) 100}{lazy}, holds {clip bd.val.pp 160}")
+  IO.println s!"lake exe sweep --door{if priv then "-private" else ""}: {blocks.length} blocks, {rowsAll} rows, {states} states"
+  for key in order.qsort (· < ·) do
+    IO.println s!"  [{seen.getD ((key.splitOn "\n").head!) 0}] {key}"
+  for (k, n) in mat.toArray.qsort (fun a b => a.1 < b.1) do IO.println s!"    at call depth > 0, outside private copies: reading / value / where {k}: {n}"
+  IO.println s!"sweep --door: {order.size} distinct violations"
+  return 0
+
 def readings (blocks : List (String × Block)) (priv : Bool) (places : Bool := false) (dump : Bool := false) : IO UInt32 := do
   let cfg : Config := { recordStates := true, recordDeep := true, recordDeepPrivate := priv }
   let mut seen : Std.HashMap String Nat := {}
@@ -1866,7 +1980,7 @@ def readings (blocks : List (String × Block)) (priv : Bool) (places : Bool := f
         let some st := st? | continue
         states := states + 1
         if places && st.depth > 0 && st.privateDepth == 0 then
-          for (q, v) in topPlaces st do
+          for (q, v) in topPlacesP st do
             if q matches .var _ then continue
             let d? := declAt st q
             if let some d := d? then
@@ -1916,6 +2030,9 @@ def main (args : List String) : IO UInt32 :=
   if args.head? == some "--readings" || args.head? == some "--readings-private" then
     Sweep.readings ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
       args.tail.isEmpty || args.tail.contains n) (args.head? == some "--readings-private") else
+  if args.head? == some "--door" || args.head? == some "--door-private" then
+    Sweep.door ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
+      args.tail.isEmpty || args.tail.contains n) (args.head? == some "--door-private") else
   if args.head? == some "--readings-dump" then
     Sweep.readings ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
       args.tail.isEmpty || args.tail.contains n) false (dump := true) else

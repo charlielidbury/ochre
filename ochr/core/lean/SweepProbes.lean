@@ -355,6 +355,14 @@ ochr ReadRunAttacks uses Nats {
   def JCa : Unit := JC(Z, refl)
   -- a codomain hiding the sort, the call bound by a typed `let`: D131
   reject def H10 (f : Π(m : Nat). PropF(m)) (k : Nat) : Unit := (let y = f(k); ())
+  -- a type function choosing between an inductive and a type parameter: its reading names one inductive
+  inductive Tr := t1 | t2
+  inductive A2 := MkA2(t : Tr)
+  inductive B2 := MkB2(n : Nat)
+  def SelX (X : Type) (k : Nat) : Type := match k { Z => A2, S _ => X }
+  def W (X : Type) (k : Nat) (x : SelX(X, k)) : Unit := (let y = x; ())
+  def Wa : Unit := W(B2, S(Z), MkB2(5))
+  def Wb : Unit := W(B2, Z, MkA2(t1))
 }
 
 namespace Sweep
