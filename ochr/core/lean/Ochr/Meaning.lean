@@ -350,6 +350,8 @@ import Ochr.Meaning.Steps.ProofMatchAccept
 import Ochr.Meaning.Steps.LemmaCallRef
 import Ochr.Meaning.Steps.LemmaCallElim
 import Ochr.Meaning.Steps.LemmaCallStep
+import Ochr.Meaning.Steps.CloAttack
+import Ochr.Meaning.Steps.CloSmallRef
 import Ochr.Meaning.Steps.UncheckedAttack
 import Ochr.Meaning.Steps.UcAccept
 import Ochr.Meaning.Steps.GivenFree
