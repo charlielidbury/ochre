@@ -405,6 +405,7 @@ theorem callOf_val (R : DataRead) (fv : Res) (args args' : List Res) (s s₂ : S
   · exact callOfL_val _ _ _ _ _ _ _ h hv
   · exact callOfL_val _ _ _ _ _ _ _ h hv
   · exact callOfL_val _ _ _ _ _ _ _ h hv
+  · cases h; exact ⟨_, _, rfl, rfl⟩  -- RULING-61-MODEL: the token, whatever the arguments
   · cases h
 
 /-- `runArgs` at one argument: the argument's run (in place or on a copy), at the callee's first domain. -/

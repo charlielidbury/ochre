@@ -695,6 +695,7 @@ theorem callOf_qset {s : SState} (h : Pre Q β s) (R : DataRead) (fv : Res) (arg
   · exact callOfL_qset h _ _ _ _
   · exact callOfL_qset h _ _ _ _
   · exact callOfL_qset h _ _ _ _
+  · rfl  -- RULING-61-MODEL: a proposition-typed head's call, the state unchanged
   · rfl
 
 end

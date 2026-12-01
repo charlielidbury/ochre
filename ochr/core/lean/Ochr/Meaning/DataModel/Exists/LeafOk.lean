@@ -156,6 +156,7 @@ theorem callOf_notRaw (dm : DataModel) (fv : Res) (args : List Res) (s : SState)
     rw [e] at hX; exact enc1_notRaw dm c x X hX
   · obtain ⟨B, c, x, e⟩ := callOfL_enc _ _ _ _ _ h
     rw [e] at hX; exact enc2_notRaw dm c x X hX
+  · cases h; cases hX  -- RULING-61-MODEL: the token is not a type value
   · cases h
 
 /-! ## The run's value at a steady node of the grammar -/

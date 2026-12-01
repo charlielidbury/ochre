@@ -174,6 +174,7 @@ theorem callOf_readsBelow (R : DataRead) (fv : Res) (args : List Res) (s : SStat
   · exact callOfL_readsBelow _ _ _ _ _ hs h
   · exact callOfL_readsBelow _ _ _ _ _ hs h
   · exact callOfL_readsBelow _ _ _ _ _ hs h
+  · cases h; exact hs     -- RULING-61-MODEL: a proposition-typed head's call, the state unchanged
   · cases h
 
 end Ochr.Meaning

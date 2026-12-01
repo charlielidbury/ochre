@@ -487,6 +487,7 @@ theorem callOf_vagree {s s' : SState} (hI : FrameInv K φ σ s₀ ks s s') {fv f
   · exact key _ _ (callOfL_val _ _ _ ha s s')
   · exact key _ _ (callOfL_val _ _ _ ha s s')
   · exact key _ _ (callOfL_val _ _ _ ha s s')
+  · exact key _ _ rfl  -- RULING-61-MODEL: the token at `prop True` on both sides
   · trivial
 
 /-- **The frame property's clause for `J`** (the paper's row "A match", with one arm: `J` computes): its endpoints,

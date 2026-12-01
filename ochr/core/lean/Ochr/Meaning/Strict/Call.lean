@@ -101,6 +101,8 @@ theorem callOf_res_mem {R : DataRead} {fv : Res} {args : List Res} {s s' : SStat
       dsimp only at h
       obtain ⟨⟨F, hu⟩, hc⟩ := callOfL_some (lvl0 R) h
       exact fin (key (el0_of_as hu) (fun h => by injection h with h1 h2; subst h1; cases h2)) hc
+    -- RULING-61-MODEL: a proposition-typed head's call is the token at the true proposition, a member
+    | prop P => cases h; exact ⟨⟨trivial⟩, rfl⟩
     | _ => simp at h
   | t1 A c =>
     cases c with
@@ -146,6 +148,7 @@ theorem callOfS_res {R : DataRead} {fv : Res} {args : List Res} {s s' : SState} 
   cases T with
   | t0 A c => cases c with
     | pi C t => exact callOfLS_res _ h
+    | prop P => exact ⟨_, h⟩
     | _ => cases h
   | t1 A c => cases c with
     | pi C t => exact callOfLS_res _ h

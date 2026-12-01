@@ -739,7 +739,9 @@ theorem callOf_agree (h : FrameInv K φ σ s₀ ks s s') (hs₀ : FrameStart s�
   unfold callOf
   simp only [renRes]
   cases T with
-  | t0 A c => cases c <;> dsimp only <;> first | trivial | exact callOfL_agree' (lvl0 K.dm.read) (lvl0_encMem _) (lvl0_lawful _) (Strict.lvl0_memEnc _) rfl _ fv args h hs₀ ht
+  -- RULING-61-MODEL: at a proposition-typed head both sides give the token at `prop True`, no label, the states kept
+  | t0 A c => cases c <;> dsimp only <;>
+      first | trivial | exact ⟨rfl, rfl, h, fun k hk => (by simp [TyS.plain] at hk), fun k hk => (by simp [TyS.plain] at hk)⟩ | exact callOfL_agree' (lvl0 K.dm.read) (lvl0_encMem _) (lvl0_lawful _) (Strict.lvl0_memEnc _) rfl _ fv args h hs₀ ht
   | t1 A c => cases c <;> dsimp only <;> first | trivial | exact callOfL_agree' (lvl1 K.dm.read) (lvl1_encMem _) (lvl1_lawful _) (Strict.lvl1_memEnc _) rfl _ fv args h hs₀ ht
   | t2 A c => cases c <;> dsimp only <;> first | trivial | exact callOfL_agree' (lvl2 K.dm.read) (lvl2_encMem _) (lvl2_lawful _) (Strict.lvl2_memEnc _) rfl _ fv args h hs₀ ht
 

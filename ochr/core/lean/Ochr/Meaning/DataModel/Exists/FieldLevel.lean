@@ -59,6 +59,7 @@ theorem callsLevel0_of_not_t2 (dm : DataModel) (fv : Res)
     rw [e]; exact enc1_lvl0 dm c x
   · rename_i hm
     exact absurd hm (h _ _)
+  · cases hc; exact lvl0V_of_not_ty fun X e => by cases e  -- RULING-61-MODEL: the token
   · cases hc
 
 /-- The grammar's top shapes of a field type (`Knot.Spine`, `Knot.PSpine`). -/

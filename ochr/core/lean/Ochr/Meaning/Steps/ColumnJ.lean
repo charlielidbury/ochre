@@ -101,6 +101,7 @@ theorem callOf_unlabelled_state (R : DataRead) (fv : Res) (args : List Res) (s s
   · exact callOfL_unlabelled_state _ _ _ _ _ _ _ h hl hr
   · exact callOfL_unlabelled_state _ _ _ _ _ _ _ h hl hr
   · exact callOfL_unlabelled_state _ _ _ _ _ _ _ h hl hr
+  · cases h; rfl  -- RULING-61-MODEL: a proposition-typed head's call, the state unchanged
   · cases h
 
 /-! ## The reference's run of `J`'s body -/

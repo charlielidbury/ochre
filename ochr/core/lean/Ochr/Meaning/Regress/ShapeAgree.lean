@@ -81,14 +81,18 @@ theorem callOfL_cod.{u} (L : Lvl.{u}) {C : Type u} (t : Tel L.Code PUnit C) (fv 
       obtain ⟨⟨-, rfl⟩, -⟩ := h
       exact ⟨true, hc⟩
 
-/-- **A call is typed at the codomain code its callee's type reaches at the arguments.** -/
+/-- **A call is typed at the codomain code its callee's type reaches at the arguments**, or (RULING-61-MODEL, docs/31
+D353) its callee's type is a proposition and the call is the token at the true proposition. (Stated before the repair
+without the second case, which made it false once a lemma's call ran.) -/
 theorem callOf_cod (R : DataRead) (fv : Res) (args : List Res) {s s' : SState} {r : Res}
-    (h : callOf R fv args s = some (r, s')) : ∃ b, fv.2.m.codAt? R (args.map (·.1)) = some (b, r.2.m) := by
+    (h : callOf R fv args s = some (r, s')) : (∃ b, fv.2.m.codAt? R (args.map (·.1)) = some (b, r.2.m)) ∨
+      ∃ P, fv.2.m = TyM.prop P ∧ r = (.proof, .plain (TyM.prop True)) := by
   unfold callOf at h
   split at h
-  · rename_i A C t e; rw [e]; exact callOfL_cod (lvl0 R) t _ _ h
-  · rename_i A C t e; rw [e]; exact callOfL_cod (lvl1 R) t _ _ h
-  · rename_i A C t e; rw [e]; exact callOfL_cod (lvl2 R) t _ _ h
+  · rename_i A C t e; rw [e]; exact .inl (callOfL_cod (lvl0 R) t _ _ h)
+  · rename_i A C t e; rw [e]; exact .inl (callOfL_cod (lvl1 R) t _ _ h)
+  · rename_i A C t e; rw [e]; exact .inl (callOfL_cod (lvl2 R) t _ _ h)
+  · rename_i A P e; cases h; exact .inr ⟨P, by rw [e]; rfl, rfl⟩
   · cases h
 
 open Classical in
@@ -99,7 +103,8 @@ called along its own code, and a type computed by a call keeps its structure. -/
 theorem call_cod (hint : TyS) (f : Term) (args : List Term) (hd : Bool) (s s' : SState) (r : Res)
     (hfl : (K.D.flags (scopeOf s) (.call f args hd)).2 = false)
     (h : run K ρ φ hint (.call f args hd) s = some (r, s')) :
-    ∃ (fv : Res) (as : List Res) (b : Bool), fv.2.m.codAt? K.dm.read (as.map (·.1)) = some (b, r.2.m) := by
+    (∃ (fv : Res) (as : List Res) (b : Bool), fv.2.m.codAt? K.dm.read (as.map (·.1)) = some (b, r.2.m)) ∨
+      ∃ (fv : Res) (P : Prop), fv.2.m = TyM.prop P ∧ r.2.m = TyM.prop True := by
   rw [run, runT] at h
   dsimp only at h
   unfold SM.erasedIf at h
@@ -108,13 +113,15 @@ theorem call_cod (hint : TyS) (f : Term) (args : List Term) (hd : Bool) (s s' : 
       let fv ← SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain TyM.err) f)
       let as ← runArgs K ρ φ (K.D.flags (scopeOf s) (.call f args hd)).1 fv.2.m [] args
       fun s => if BorrowArgsTyped K.dm.read fv as s then callOf K.dm.read fv as s else none) s = some (r₀, s₀) →
-      ∃ (fv : Res) (as : List Res) (b : Bool), fv.2.m.codAt? K.dm.read (as.map (·.1)) = some (b, r₀.2.m) := by
+      (∃ (fv : Res) (as : List Res) (b : Bool), fv.2.m.codAt? K.dm.read (as.map (·.1)) = some (b, r₀.2.m)) ∨
+        ∃ (fv : Res) (P : Prop), fv.2.m = TyM.prop P ∧ r₀.2.m = TyM.prop True := by
     intro r₀ s₀ h₀
     obtain ⟨fv, s₁, -, h₁⟩ := SM.bind_some h₀
     obtain ⟨as, s₂, -, h₂⟩ := SM.bind_some h₁
     split at h₂
-    · obtain ⟨b, hb⟩ := callOf_cod K.dm.read fv as h₂
-      exact ⟨fv, as, b, hb⟩
+    · rcases callOf_cod K.dm.read fv as h₂ with ⟨b, hb⟩ | ⟨P, hP, rfl⟩
+      · exact .inl ⟨fv, as, b, hb⟩
+      · exact .inr ⟨fv, P, hP, rfl⟩
     · cases h₂
   rcases SM.stmtIf_some h with ⟨-, h⟩ | ⟨-, -, -, r₀, s₀, h₀, rfl⟩
   · exact key r s' h

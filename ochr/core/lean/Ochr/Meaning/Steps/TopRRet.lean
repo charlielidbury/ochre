@@ -45,15 +45,15 @@ theorem callOfL_telL_data_label.{u} {L : Lvl.{u}} (hL : L.Lawful) (out : PiCod) 
       cases he
   · cases h
 
-/-- **A call at a Π-type of data codomain returns no label** (at every level: `Prop` and above the bounded levels the
-call does not apply). -/
+/-- **A call at a Π-type of data codomain returns no label** (at every level: at `Prop` the call is the token with no
+label, RULING-61-MODEL; above the bounded levels the call does not apply). -/
 theorem callOf_piTyAt_data (R : DataRead) (l : Nat) (ps : List PiDom) (out : PiCod) (hd : out.isRef = false)
     {fv : Res} (hfv : fv.2.m = piTyAt R l ps out) {as : List Res} {s s' : SState} {r : Res}
     (h : callOf R fv as s = some (r, s')) : r.2.label = none := by
   unfold callOf at h
   rw [hfv] at h
   match l, h with
-  | 0, h => simp [piTyAt, TyM.prop] at h
+  | 0, h => simp only [piTyAt, TyM.prop, Option.some.injEq] at h; obtain ⟨rfl, -⟩ := h; rfl
   | 1, h => exact callOfL_telL_data_label (lvl0_lawful R) out hd ps fv.1 as h
   | 2, h => exact callOfL_telL_data_label (lvl1_lawful R) out hd ps fv.1 as h
   | 3, h => exact callOfL_telL_data_label (lvl2_lawful R) out hd ps fv.1 as h

@@ -1288,6 +1288,9 @@ theorem callOf_fresh (R : DataRead) (fv : Res) (args : List Res) (s : SState)
   · exact callOfL_fresh _ _ _ _ _ hs h
   · exact callOfL_fresh _ _ _ _ _ hs h
   · exact callOfL_fresh _ _ _ _ _ hs h
+  · -- RULING-61-MODEL: a proposition-typed head's call is the token, the state unchanged, no label
+    cases h
+    exact ⟨hs, fun l hl => by cases hl⟩
   · cases h
 
 /-- [Read] keeps the shape invariant and the counter: its access and its move only forget, and a

@@ -770,6 +770,11 @@ noncomputable def callOf (R : DataRead) (fv : Res) (args : List Res) : SM Res :=
   | .t0 _ (.pi _ t) => callOfL (lvl0 R) t fv.1 args s
   | .t1 _ (.pi _ t) => callOfL (lvl1 R) t fv.1 args s
   | .t2 _ (.pi _ t) => callOfL (lvl2 R) t fv.1 args s
+  -- RULING-61-MODEL (docs/31 D349, D353): a head whose type means a proposition is a proof, the token: there is
+  -- nothing to apply; its call is the token at the true proposition, the state unchanged (as `cong`, `symm`, `trans`;
+  -- the arguments have run, on copies at a statement call). The truth of the checker's type is the step's business
+  -- (the elimination of the head's meaning, `piProp`, at the arguments' meanings).
+  | .t0 _ (.prop _) => some ((.proof, .plain (TyM.prop True)), s)
   | _ => none
 
 /-- [Drop] of the top frame's last binding when it holds no borrow (`Machine.endLoansOfTopBind`,

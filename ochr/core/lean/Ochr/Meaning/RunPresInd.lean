@@ -991,6 +991,8 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
       | exact ⟨(callOfL_rinv L _ _ _ _ hi₂ h4).1, (callOfL_rinv L _ _ _ _ hi₂ h4).2,
           e₁.trans (e₂.trans (callOfL_envLe _ _ _ _ h4)),
           o₁.trans e₁ (o₂.trans e₂ (callOfL_ordKeep _ _ _ _ hi₂ h4))⟩
+      | (cases h4; exact (fun h => ⟨h.1, h.2.1, e₁.trans e₂, o₁.trans e₁ o₂⟩)
+          (rinv_pure (r := ((Sem.proof, TyS.plain (TyM.prop True)) : Res)) L hi₂ rfl))
       | cases h4
   | tl, .pi hs ds c, hint, s, s', r, hi, h => by
     rw [runT] at h

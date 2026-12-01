@@ -961,6 +961,8 @@ theorem callOfS_sgood {K : RunCtx} {φ : Future} {fv : Res} {as : List Res}
   | t0 A c =>
     cases c with
     | pi C t => exact callOfLS_sgood (lvl0 K.dm.read) (lvl0_encMem _) (lvl0_lawful _) (lvl0_memEnc _) rfl t fv as hs ht' hlive h
+    -- RULING-61-MODEL: a proposition-typed head's call, the token, no label, the state unchanged
+    | prop P => cases h; exact ⟨fun l hl => (by simp [TyS.plain] at hl), hs⟩
     | _ => cases h
   | t1 A c =>
     cases c with

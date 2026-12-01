@@ -330,6 +330,7 @@ theorem callOfS_lou {R : DataRead} {fv : Res} {as : List Res} {s s' : SState} {r
   cases T with
   | t0 A c => cases c with
     | pi C t => dsimp only at h; exact callOfLS_lou (lvl0 R) t fv as hsa h
+    | prop P => cases h; exact fun l hl => by simp [TyS.plain] at hl  -- RULING-61-MODEL: no label
     | _ => cases h
   | t1 A c => cases c with
     | pi C t => dsimp only at h; exact callOfLS_lou (lvl1 R) t fv as hsa h
