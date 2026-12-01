@@ -879,16 +879,20 @@ ochr ProofCopies uses Nats {
   inductive Ex : Prop := MkEx(k : Nat)
   reject def DupThrough (n : Nat) : Nat := (let c = (λ(u : Unit) : Ex => MkEx(n)); match c(()) { MkEx(k) => Add(k, n) })
   -- a proof function's own binding captured by a stuck block (the internal fault), and its controls
+  -- D159 (RULING-22-GFN): the block takes the own-name slot, which holds the global function `C1` at
+  -- the reading of a proof function; its re-run binds that parameter in place, and the global fits
   def C1 (x : Nat) : Id(Nat, x, x) by x := (
     match x { Z => (), S q => (C1(q); ()) };
     refl
   )
+  -- D159's twins: the recursive call in tail position (no block) and a non-recursive call in the block
   def C3 (x : Nat) : Id(Nat, x, x) by x := match x { Z => refl, S q => (C3(q); refl) }
   def L0 (x : Nat) : Id(Nat, x, x) := refl
   def C2 (x : Nat) : Id(Nat, x, x) := (
     match x { Z => (), S q => (L0(q); ()) };
     refl
   )
+  -- D159 (RULING-22-GFN): as `C1`, the block of the non-tail `let` takes the own-name slot
   def SelfArm (x : Nat) : Eq(Nat, x, x) by x := (
     let u : Unit = match x { Z => (), S q => (let h = SelfArm(q); ()) };
     match x { Z => refl, S q => SelfArm(q) })

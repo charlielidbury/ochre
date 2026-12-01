@@ -1064,3 +1064,79 @@ def letRun (t : Term) : String :=
 #guard letRun (letBody true) == "ok 0"
 
 end Ochr.Units
+
+
+/-! ## A value enters a binding only where its declared reading fits it (D159)
+
+D131 tests, in a typed run, that a binding's value agrees with its declared reading; a run without
+checking (a body run in place at a call, a comparison's generic call, a sealed program's re-run)
+tested nothing and relied on the typed check of the same code. D159 tests the value's ROOT where it
+enters a binding, in every run (`fitsWhy`, through `readingAgrees`: the unchecked `let` and the
+parameters of a body run in place, beside the typed sites). No checked program reaches the failure;
+these runs are of a core term the typed check rejects. The closed `J` through a type function
+returning `Prop` (D131's `V1`'s right-hand side) reads as data while its value is the token: run
+unchecked, its `let` bound `⋆` at a reading of data before D159 (`ok ⋆`) and is an internal error
+now; its typed twin is rejected by D131 before and after, with the same message. The exemption of
+RULING-22-GFN admits exactly a global function at a reading of a proof FUNCTION (a recursive lemma's
+own-name slot and a stuck block's copy of it, `Recursion.C1`): not a closure there, and not a global
+function at a plain proposition's reading. -/
+
+namespace Ochr.Units
+
+#guard_msgs (drop warning) in
+ochr FitDoor uses Nats {
+  def PropF (n : Nat) : Type₁ := Prop
+  def Refl0 (x : Nat) : Eq(Nat, x, x) := refl
+}
+
+/-- The state after the library and `FitDoor`, with one empty frame. -/
+def stFit (_ : Unit) : MState :=
+  let p := Ochr.Test.libOf {} 2000000 FitDoor ++ FitDoor.decls
+  let (g, i) := globalsAfter {} (p.filterMap fun d => (resolveProgram p d).toOption)
+  { globals := g, inds := i, env := #[{}] }
+
+/-- `λ(x : Nat) : PropF(x) => ⊤`. -/
+def fitLamP : Term := .fix ⟨"P"⟩ [⟨"x"⟩] [.nat] (.call (.const "PropF") [.place (.var 0)] false) none (.tind "True" [])
+/-- `let y = J(Nat, Z, Z, λ(x : Nat) : PropF(x) => ⊤, refl, refl); y`: the `J` reads as data (its
+motive's codomain hides the sort `Prop` behind a call), its value is `⋆`. -/
+def fitLet : Term :=
+  .letIn ⟨"y"⟩ (.prim "J" [.nat, .zero, .zero, fitLamP, .ctor "True" 0 ⟨"I"⟩ [] [], .ctor "True" 0 ⟨"I"⟩ [] []]) (.place (.var 0))
+
+/-- The run of `t` from `stFit`, checked (`typed`) or not: its value, or its error. -/
+def fitRun (typed : Bool) (t : Term) : String :=
+  match (runMachine (Ochr.eval 1000 typed t) (stFit ()) 1000000).1 with
+  | .ok (v, _) _ => s!"ok {v}"
+  | .fail (.error m _) => m
+  | .fail (.stuck _) => "stuck"
+  | .exhausted m => s!"exhausted {m}"
+
+-- unchecked: before D159 `ok ⋆` (the token bound at a reading of data)
+#guard fitRun false fitLet ==
+  "INTERNAL [D159] y is bound to ⋆, which does not fit its declared reading other (the token ⋆ at a reading that is not a proof) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
+-- checked: D131, unchanged
+#guard fitRun true fitLet ==
+  "[D131] y is a proof (its type ⊤ is a proposition), but its declared type reads as data: a sort is hidden from the reading, behind a call of a function whose body is a sort, a constant, an ascription or a match whose arms disagree; write the sort itself there"
+
+/-- The binding test of an unchecked run (`readingAgrees`, `typed = false`) of `v` at the reading `d`. -/
+def fitAt (d : DeclInfo) (v : Value) : String :=
+  match (runMachine (readingAgrees 1000 false ⟨"f"⟩ none d v) (stFit ()) 1000000).1 with
+  | .ok _ _ => "ok"
+  | .fail (.error m _) => m
+  | .fail (.stuck _) => "stuck"
+  | .exhausted m => s!"exhausted {m}"
+
+/-- A closure into proofs, `λ(x : Nat) : ⊤ => refl`. -/
+def fitClo : Value := .clo [] (.fix ⟨"g"⟩ [⟨"x"⟩] [.nat] (.tind "True" []) none (.ctor "True" 0 ⟨"I"⟩ [] [])) []
+
+-- RULING-22-GFN: a global function at a reading of a proof function fits
+#guard fitAt (.pi .prop) (.gfn "Refl0") == "ok"
+-- its edges: a closure there does not, nor a global function at a plain proposition's reading
+#guard fitAt (.pi .prop) fitClo ==
+  "INTERNAL [D159] f is bound to fix g (x : Nat) : ⊤ := refl, which does not fit its declared reading pi prop (a reading of a proof holding fix g (x : Nat) : ⊤ := refl) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
+#guard fitAt .prop (.gfn "Refl0") ==
+  "INTERNAL [D159] f is bound to Refl0, which does not fit its declared reading prop (a reading of a proof holding Refl0) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
+-- the token at a reading of a proof fits; at a reading of data it does not (F1)
+#guard fitAt .prop .proof == "ok"
+#guard (fitAt .other .proof).startsWith "INTERNAL [D159] f is bound to ⋆, which does not fit its declared reading other (the token ⋆"
+
+end Ochr.Units

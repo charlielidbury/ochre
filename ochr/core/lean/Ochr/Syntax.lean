@@ -82,6 +82,29 @@ end
 
 instance : BEq DeclInfo := ⟨DeclInfo.beq⟩
 
+-- a declared reading as the checker's internal messages print it (D159)
+mutual
+def DeclInfo.pp : DeclInfo → String
+  | .sort l => s!"sort {l}"
+  | .prop => "prop"
+  | .pi c => s!"pi {c.pp}"
+  | .ref a => s!"ref {a.pp}"
+  | .unit => "unit"
+  | .ind n [] => s!"ind {n}"
+  | .ind n as => s!"ind {n}({DeclInfo.ppList as})"
+  | .alt ds => s!"alt[{DeclInfo.ppList ds}]"
+  | .other => "other"
+  | .any => "any"
+  | .conflict => "conflict"
+termination_by structural d => d
+
+def DeclInfo.ppList : List DeclInfo → String
+  | [] => ""
+  | [d] => d.pp
+  | d :: ds => d.pp ++ ", " ++ DeclInfo.ppList ds
+termination_by structural ds => ds
+end
+
 /-- D80: a data reading the reader saw through (`Unit`, an inductive, alternatives), as opposed
 to the readings the erasure decisions read. -/
 def DeclInfo.isData : DeclInfo → Bool
