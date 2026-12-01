@@ -169,6 +169,6 @@ theorem body_runI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv
     rw [h0]
     show Sem.succ (.el0 Nat a) = _
     rw [Sem.succ, Sem.asNat_el0]
-  · rw [← hagree _ rfl]; rfl
+  · rw [← hagree _ rfl (.inr rfl)]; rfl
 
 end Ochr.Meaning.Steps.Form.ColumnI

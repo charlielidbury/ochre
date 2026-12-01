@@ -383,7 +383,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     · rw [← ColumnC.size_of_erase hq.env, hK₁.size, hsz₀]
     · rw [← ColumnC.topReadings_of_erase hq.env, hK₁.top, ColumnC.topReadings_kern hk₀.symm]
     · rw [← hq.recStack, hK₁.stack, ← hk₀.recStack]
-  refine ⟨⟨ρ₁, Δ₁, π₁, (r.1.succ, .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, hmv, fun T hT => ?_,
+  refine ⟨⟨ρ₁, Δ₁, π₁, (r.1.succ, .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, hmv, fun T hT _ => ?_,
     by rw [heldLabel_succ]; rfl, hpF, hrF, by rw [← hq.goal, hglu, ← hk₀.goal]⟩, hkept⟩
   · rw [hk₀.absTy]; exact Nat.le_trans he₁.abs hq.absSize
   · rw [hk₀.nextLoan]; exact Nat.le_trans he₁.lab hq.nextLoan

@@ -194,7 +194,7 @@ theorem varAbs_core (hV : VarNumAInv) (hN : InvNumA) {n i : Nat} :
       rw [← hk.norm]
       exact hN.setBot K.D K.Γ st₁ f j (by rw [hvb₁, hbv]; exact .abs σ) h₁
     refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, hagree,
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, (fun T e _ => hagree T e),
       by simp [hheld], ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]
@@ -212,7 +212,7 @@ theorem varAbs_core (hV : VarNumAInv) (hN : InvNumA) {n i : Nat} :
       refine hN.push K.D K.Γ st' _ _ (hNA st' hk.absTy.symm) ?_
       rw [← hk.norm]; exact hki K.D K.Γ hp.inv
     refine ⟨ρ, K.Δ, π, _, s, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, hagree,
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, (fun T e _ => hagree T e),
       by simp [hheld], ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]

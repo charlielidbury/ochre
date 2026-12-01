@@ -462,7 +462,7 @@ theorem readEnd_core (hVE : VarEndInv) (hI : InvSteps) (hPL : PlaceLocal K.D) {n
       (by rw [valAt_setAt_self _ _ _ hxE]; rfl)
       (fun f i h0 h1 => by rw [SState.valAt_setAt_ne _ _ _ _ (Ne.symm h0)]; exact ho_s f i h0 h1)
     refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, hagree,
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, (fun T e _ => hagree T e),
       by simp [num_heldLabel hpre.num], ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]
@@ -480,7 +480,7 @@ theorem readEnd_core (hVE : VarEndInv) (hI : InvSteps) (hPL : PlaceLocal K.D) {n
     have hR := rel_afterEnd (cx := .el0 Nat mw) hr₁ hpre₁ (.inl rfl) hmw (t := s.endAt (π l) (.bind 0 1))
       hskel hshE hnl hy' hx' ho_s
     refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, hagree,
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, (fun T e _ => hagree T e),
       by simp [num_heldLabel hpre.num], ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]

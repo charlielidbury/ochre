@@ -323,7 +323,7 @@ def OutG (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st'
   ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
     Ext K ρ π st st' ρ' Δ' π' ∧ x s = some (r, s') ∧
     meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧
-    (∀ T, T? = some T → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
+    (∀ T, T? = some T → AgreeOwed K v → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
     r.2.label = (Value.heldLabel v).map π' ∧
     Pre { K with Δ := Δ' } ρ' (st'.withTempT v T?) ∧
     Rel { K with Δ := Δ' } ρ' φ π' (st'.withTempT v T?) s' ∧
@@ -364,46 +364,43 @@ def OutL (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st'
   ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
     Ext K ρ π st st' ρ' Δ' π' ∧ x s = some (r, s') ∧
     meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧
-    (∀ T, T? = some T → (K.uc = none ∨ tokVal v = false) → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
+    (∀ T, T? = some T → AgreeOwed K v → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
     r.2.label = (Value.heldLabel v).map π' ∧
     Pre { K with Δ := Δ' } ρ' (st'.withTempT v T?) ∧
     Rel { K with Δ := Δ' } ρ' φ π' (st'.withTempT v T?) s' ∧
     LaterOk { K with Δ := Δ' } ρ' t st st' r.2 ∧
     hintM { K with Δ := Δ' } ρ' st'.goal = hintM K ρ st.goal
 
-/-- The guard on `OutL`'s agreement clause (lead63, RULING-63-VALUE): no boundary, or the value is not the token. -/
-abbrev AgreeOwed (K : RunCtx) (v : Value) : Prop := K.uc = none ∨ tokVal v = false
-
 theorem OutL.out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t)
-    (hg : AgreeOwed K v) : Out K ρ φ π st st' s x v T? :=
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t) :
+    Out K ρ φ π st st' s x v T? :=
   let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, _⟩ := h
-  ⟨ρ', Δ', π', r, s', he, hx, hm, fun T e => ha T e hg, hl, hp, hr⟩
+  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr⟩
 
 theorem OutL.outG {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t)
-    (hg : AgreeOwed K v) : OutG K ρ φ π st st' s x v T? :=
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t) :
+    OutG K ρ φ π st st' s x v T? :=
   let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, _, hg'⟩ := h
-  ⟨ρ', Δ', π', r, s', he, hx, hm, fun T e => ha T e hg, hl, hp, hr, hg'⟩
+  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg'⟩
 
 /-- `OutL` of a step for a term that is not a call (`LaterOk` is vacuous there). -/
 theorem OutL.of_out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
     {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (ht : ∀ f as hd, t ≠ .call f as hd)
     (h : OutG K ρ φ π st st' s x v T?) : OutL K ρ φ π st st' s x v T? t :=
   let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg⟩ := h
-  ⟨ρ', Δ', π', r, s', he, hx, hm, fun T e _ => ha T e, hl, hp, hr, laterOk_of_not_call ht, hg⟩
+  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, laterOk_of_not_call ht, hg⟩
 
-/-- `EvalAt`'s conclusion read as `Out`'s (every consumer but the `let` of a call), where the agreement is owed. -/
+/-- `EvalAt`'s conclusion read as `Out`'s (every consumer but the `let` of a call). -/
 theorem outK_of_outLK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st')
-    (hg : AgreeOwed K v) : Out K ρ φ π st st' s x v T? ∧ Kept st st' :=
-  ⟨h.1.out hg, h.2⟩
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st') :
+    Out K ρ φ π st st' s x v T? ∧ Kept st st' :=
+  ⟨h.1.out, h.2⟩
 
-/-- `EvalAt`'s conclusion read as `OutG`'s, where the agreement is owed. -/
+/-- `EvalAt`'s conclusion read as `OutG`'s. -/
 theorem outGK_of_outLK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st')
-    (hg : AgreeOwed K v) : OutG K ρ φ π st st' s x v T? ∧ Kept st st' :=
-  ⟨h.1.outG hg, h.2⟩
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st') :
+    OutG K ρ φ π st st' s x v T? ∧ Kept st st' :=
+  ⟨h.1.outG, h.2⟩
 
 /-- A step for a term that is not a call concludes `EvalAt`'s form from `OutG`'s. -/
 theorem outLK_of_outK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
@@ -424,7 +421,7 @@ type a call records: `OutL`, D183), and the run keeps the mode, the frames, the 
 def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
   ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat),
-    ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
+    UcEntry K typed st → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
@@ -471,9 +468,10 @@ def TailOutE (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st
 
 /-- The full tail form gives the erased one (it drops the relation at the leaf). -/
 theorem TailOutK.toE {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    {x : SM Res} {k : Value → Value → M Unit} (h : TailOutK K ρ φ π st s x k) : TailOutE K ρ φ π st s x k :=
+    {x : SM Res} {k : Value → Value → M Unit} (hu : K.uc = none) (h : TailOutK K ρ φ π st s x k) :
+    TailOutE K ρ φ π st s x k :=
   let ⟨stl, v, T, hk, ⟨ρ', Δ', π', r, s', he, hx, hm, ha, _, hp, _, hg⟩, hK⟩ := h
-  ⟨stl, v, T, hk, ⟨ρ', Δ', π', r, s', he, hx, hm, ha T rfl, hp, hg⟩, hK⟩
+  ⟨stl, v, T, hk, ⟨ρ', Δ', π', r, s', he, hx, hm, ha T rfl (.inl hu), hp, hg⟩, hK⟩
 
 /-- **The tail step's conclusion** (docs/31 D248, ruling (P1)): the erased form always, and the full form (`TailOutK`,
 the relation at the leaf) where the table does not read the term as a proof. As first stated (`TailOutK` everywhere)
@@ -485,9 +483,9 @@ def TailConcl (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (s
 
 /-- The full form everywhere gives the conclusion. -/
 theorem TailConcl.of_K {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    {t : Term} {x : SM Res} {k : Value → Value → M Unit} (h : TailOutK K ρ φ π st s x k) :
+    {t : Term} {x : SM Res} {k : Value → Value → M Unit} (hu : K.uc = none) (h : TailOutK K ρ φ π st s x k) :
     TailConcl K ρ φ π st s t x k :=
-  ⟨fun _ => h, h.toE⟩
+  ⟨fun _ => h, h.toE hu⟩
 
 /-- **The tables' invariant, their SHAPE** (docs/31 D250; restated D306 on the orchestrator's ruling): the counter of
 unknowns is the number of their types and of their frozen readings, and an unknown whose frozen reading is a sort has that
@@ -545,7 +543,7 @@ embedded values of, holding the state's unknowns and no hole; the leaf keeps wha
 as a proof the leaf is asked the erased form only (`TailConcl`, docs/31 D248). -/
 def TailAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
   ∀ (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState),
-    ModeR st → st.tailNext = false → 0 < st.env.size → st.tailDecl = none → (∀ v T, GrowsM (k v T)) →
+    K.uc = none → ModeR st → st.tailNext = false → 0 < st.env.size → st.tailDecl = none → (∀ v T, GrowsM (k v T)) →
     (∀ v T, KeepsTab (k v T)) → KeepsCleanFrom st k → StClean st → t.valsOk RefOk →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.hasHolePrim = false →
@@ -571,7 +569,7 @@ def CoreSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     (TY : Bool → Prop := fun _ => True) : Prop :=
   ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat),
-    P st → TY typed → ModeR st → (typed = true → st.curTail = false) → st.tailNext = false → st.tailDecl = none →
+    UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.curTail = false) → st.tailNext = false → st.tailDecl = none →
     st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) → Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
@@ -588,7 +586,7 @@ def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     (TY : Bool → Prop := fun _ => True) : Prop :=
   ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat),
-    P st → TY typed → ModeR st → (typed = true → st.tailNext = false) →
+    UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.tailNext = false) →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
@@ -626,10 +624,10 @@ theorem eval_of_coreK {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInv
     (hany : ∀ st, P st → K.D.declOf (DecideScope.topReadings st) t ≠ .any ∧
       (K.D.declOf (DecideScope.topReadings st) t).isProof = false) (hc : CoreSimK K ρ φ n t P TY) :
     EvalSimK K ρ φ (n + 2) t P TY := by
-  intro st st' typed hint v T? s π hPs hty hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, h₀, hk₁, hm₁, hdf₀⟩ :=
     hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 htd h
-  obtain ⟨hc', hkp⟩ := hc st₀ st₁ typed hint v T? s π (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀)
+  obtain ⟨hc', hkp⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀)
     (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
     (by rw [← hk₀.absTy]; exact hab) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
     (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀

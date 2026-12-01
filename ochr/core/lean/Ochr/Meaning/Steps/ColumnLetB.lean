@@ -429,7 +429,7 @@ theorem letB_core (hL : LetInv) (hDN : DropNoopInv) (hI : InvSteps) (hPL : Place
   obtain ⟨m, hmv⟩ := hwb.vmean
   have hru1 : ru.1 = .el0 Nat m := by rw [← hmu, ← meanV_eq_mean]; exact hmv _ _ _ _ _ _
   have hru2 : (Value.tyS ({ K with Δ := Δ₁ } : RunCtx).dm ({ K with Δ := Δ₁ } : RunCtx).M ({ K with Δ := Δ₁ } : RunCtx).Γ
-      ρ₁ (.tRef .tNat)).m = ru.2.m := hau _ rfl
+      ρ₁ (.tRef .tNat)).m = ru.2.m := hau _ rfl (.inr rfl)
   have hrul : ru.2.label = some (π₁ lb) := by rw [hlu]; rfl
   obtain ⟨fr₁, hfr₁⟩ : ∃ fr₁, st₁.env[st₁.env.size - 1]? = some fr₁ :=
     ⟨_, Array.getElem?_eq_getElem (by omega)⟩
@@ -783,7 +783,7 @@ theorem assignDeref_core (hA : AssignDerefInv) (hI : InvSteps) (hPL : PlaceLocal
       exact .lazyTy f' i' b'' P ws j' (by rw [show st₂.norm.env = st₂.env.erase from rfl, lookup_erase]; exact hb'')
         (by rw [hlz'']; exact hl) hσ'
   refine ⟨ρ₁, Δ₁, π₁, (.el0 Unit (), .plain TyM.unit), s₁.setAt (.bind f j) g, ⟨?_, ?_, ?_, ?_⟩, hxa, rfl,
-    fun T hT => by cases hT; rfl, rfl, ?_, ?_⟩
+    fun T hT _ => by cases hT; rfl, rfl, ?_, ?_⟩
   · rw [hk₀.absTy, ← hk'.absTy]; exact Nat.le_trans he₁.abs hq.absSize
   · rw [hk₀.nextLoan, ← hk'.nextLoan]; exact Nat.le_trans he₁.lab hq.nextLoan
   · intro σ hσ; rw [hk₀.absTy] at hσ; exact he₁.agree σ hσ

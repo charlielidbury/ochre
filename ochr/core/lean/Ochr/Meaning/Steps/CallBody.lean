@@ -244,7 +244,7 @@ theorem bodyLazy_out (hB : BodyLazyInv) (hN : InvNumA) {R : List DeclInfo} (hd :
       exact hN.setBot K.D K.Γ st₁ f j (by rw [hvb₁]; exact hbv.numA) h₁
     refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
       fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hbody _ (by rw [hc]; exact hst), hmean _,
-      fun T hT => by cases hT; exact strAgree_tNat, rfl, ?_, ?_⟩
+      fun T hT _ => by cases hT; exact strAgree_tNat, rfl, ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]
       · show st'.globals = st.globals; rw [← hk.globals, ← hq.globals]
@@ -262,7 +262,7 @@ theorem bodyLazy_out (hB : BodyLazyInv) (hN : InvNumA) {R : List DeclInfo} (hd :
       rw [← hk.norm]; exact hki K.D K.Γ hp.inv
     refine ⟨ρ, K.Δ, π, _, s, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
       fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hbody _ (by rw [hc]; exact hst), hmean _,
-      fun T hT => by cases hT; exact strAgree_tNat, rfl, ?_, ?_⟩
+      fun T hT _ => by cases hT; exact strAgree_tNat, rfl, ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]
       · show st'.globals = st.globals; rw [← hk.globals, ← hq.globals]

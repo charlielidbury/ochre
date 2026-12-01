@@ -211,6 +211,6 @@ theorem column_B (hE : EvalInv) (hZ : ZeroInv) (hS : SuccInv) (hB : BorrowNumInv
       (by rw [hsc]; exact flags_bodyB hd) (fun e => by cases e) hD bh h
   have h0 : r.1 = .el0 Nat 0 := by rw [← hmean]; rfl
   refine ⟨r, s', hx, h0, by rw [h0]; exact ⟨0, rfl⟩, ?_⟩
-  rw [← hagree _ rfl]; rfl
+  rw [← hagree _ rfl (.inr rfl)]; rfl
 
 end Ochr.Meaning.Steps.Form.ColumnB

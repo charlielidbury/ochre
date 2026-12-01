@@ -301,7 +301,7 @@ theorem var_core (hV : VarNumInv) (hI : InvSteps) {n i : Nat} : CoreSim K ρ φ 
         exact .lazyTy f' i' b'' P ws j' (by rw [show st₁.norm.env = st₁.env.erase from rfl, lookup_erase]; exact hb'')
           (by rw [hlz'']; exact hl) hσ
     refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, hagree,
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, (fun T e _ => hagree T e),
       by simp [num_heldLabel hnum], ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]
@@ -316,7 +316,7 @@ theorem var_core (hV : VarNumInv) (hI : InvSteps) {n i : Nat} : CoreSim K ρ φ 
       rw [hco]
       simp only [hwhole, hrg, not_true_eq_false, if_false, if_true, bind, Option.bind]
     refine ⟨ρ, K.Δ, π, _, s, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, hagree,
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, (fun T e _ => hagree T e),
       by simp [num_heldLabel hnum], ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]

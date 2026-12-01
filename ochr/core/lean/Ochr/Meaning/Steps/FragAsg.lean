@@ -83,7 +83,7 @@ theorem write_out (hI : InvSteps) (hInv : ∀ sc p, K.D.invalidated sc p = []) {
     unfold SM.guarded; rw [if_pos hAok, hasg]
     simp only [hinvs, if_pos (And.intro hinvok (lentOk_var i _))]
   refine ⟨ρ₁, Δ₁, π₁, (.el0 Unit (), .plain TyM.unit), s₁'.setAt (.bind f j) (fun _ => ru.1), ⟨?_, ?_, ?_, ?_⟩, hxa,
-    rfl, fun T hT => by cases hT; rfl, rfl, ?_, ?_⟩
+    rfl, fun T hT _ => by cases hT; rfl, rfl, ?_, ?_⟩
   · rw [hk₀.absTy, ← hk.absTy]; exact Nat.le_trans he₁.abs hq.absSize
   · rw [hk₀.nextLoan, ← hk.nextLoan]; exact Nat.le_trans he₁.lab hq.nextLoan
   · intro σ hσ; rw [hk₀.absTy] at hσ; exact he₁.agree σ hσ
@@ -351,7 +351,7 @@ theorem asgDF_core (hAD : AssignDerefInvF) (hR : FragRun K.D) (hdec : FragDec K.
       exact .lazyTy f' i' b'' P ws j' (by rw [show st₂.norm.env = st₂.env.erase from rfl, lookup_erase]; exact hb'')
         (by rw [hlz'']; exact hl) hσ'
   refine ⟨ρ₁, Δ₁, π₁, (.el0 Unit (), .plain TyM.unit), s₁.setAt (.bind f j) g, ⟨?_, ?_, ?_, ?_⟩, hxa, rfl,
-    fun T hT => by cases hT; rfl, rfl, ?_, ?_⟩
+    fun T hT _ => by cases hT; rfl, rfl, ?_, ?_⟩
   · rw [hk₀.absTy, ← hk'.absTy]; exact Nat.le_trans he₁.abs hq.absSize
   · rw [hk₀.nextLoan, ← hk'.nextLoan]; exact Nat.le_trans he₁.lab hq.nextLoan
   · intro σ hσ; rw [hk₀.absTy] at hσ; exact he₁.agree σ hσ

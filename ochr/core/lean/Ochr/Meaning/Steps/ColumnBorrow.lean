@@ -671,7 +671,7 @@ theorem borrow_core (hB : BorrowNumInv) (hI : InvSteps) {n i : Nat} {P : MState 
     rw [show (Value.borrow st₁.nextLoan b.val == Value.abs σ) = false from rfl]
     exact hnum.hasAbs σ
   refine ⟨ρ, K.Δ, renameAt π st₁.nextLoan s.nextLoan, _, _, ⟨?_, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_⟩, hxr, ?_,
-    fun T hT => ?_, ?_, ?_, ?_⟩
+    fun T hT _ => ?_, ?_, ?_, ?_⟩
   · rw [← hk.absTy]; exact hq.absSize
   · rw [← hk.nextLoan]; exact Nat.le_succ_of_le hq.nextLoan
   · intro l hl

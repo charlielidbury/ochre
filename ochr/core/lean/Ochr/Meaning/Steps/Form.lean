@@ -178,6 +178,50 @@ def _root_.Ochr.Value.heldLabel : Value → Option Nat
   | .borrow l _ => some l
   | _ => none
 
+/-- **The guard on the agreement of types** (lead63, RULING-63-VALUE; lead64, RULING-64-GUARD: one guard for `Out`,
+`OutG` and `OutL`): the checker's type agrees with the reference's where it is certified, at no boundary of the unchecked
+suffix or at a value that is not the token. A run that checks nothing certifies nothing (docs/31 D357). -/
+abbrev AgreeOwed (K : RunCtx) (v : Value) : Prop := K.uc = none ∨ tokVal v = false
+
+/-- **The entry condition on the boundary** (lead64, RULING-64-GUARD): no boundary, or an unchecked run whose boundary is
+below the frame count (the body run in place sits at the boundary's frame; every sub-run has at least its frames). -/
+def UcEntry (K : RunCtx) (typed : Bool) (st : MState) : Prop :=
+  match K.uc with
+  | none => True
+  | some k => typed = false ∧ k < st.env.size
+
+theorem UcEntry.none_of_typed {K : RunCtx} {st : MState} (h : UcEntry K true st) : K.uc = none := by
+  unfold UcEntry at h
+  cases hk : K.uc with
+  | none => rfl
+  | some k => rw [hk] at h; exact absurd h.1 (by simp)
+
+theorem UcEntry.agree {K : RunCtx} {st : MState} {v : Value} (h : UcEntry K true st) : AgreeOwed K v :=
+  .inl h.none_of_typed
+
+theorem UcEntry.of_none {K : RunCtx} {typed : Bool} {st : MState} (h : K.uc = none) : UcEntry K typed st := by
+  unfold UcEntry; rw [h]; trivial
+
+/-- The entry condition at a later state with at least as many frames. -/
+theorem UcEntry.mono {K : RunCtx} {typed : Bool} {st st' : MState} (h : UcEntry K typed st)
+    (hs : st.env.size ≤ st'.env.size) : UcEntry K typed st' := by
+  unfold UcEntry at h ⊢
+  cases hk : K.uc with
+  | none => trivial
+  | some k => rw [hk] at h; exact ⟨h.1, Nat.lt_of_lt_of_le h.2 hs⟩
+
+/-- The entry condition at another run flag, where the new one is unchecked or there is no boundary. -/
+theorem UcEntry.retype {K : RunCtx} {typed typed' : Bool} {st : MState} (h : UcEntry K typed st)
+    (ht : typed' = true → typed = true) : UcEntry K typed' st := by
+  unfold UcEntry at h ⊢
+  cases hk : K.uc with
+  | none => trivial
+  | some k =>
+    rw [hk] at h; refine ⟨?_, h.2⟩
+    cases typed' with
+    | false => rfl
+    | true => exact absurd (ht rfl) (by rw [h.1]; simp)
+
 /-- **(II)'s conclusion** for a step of the checker from `st` to `st'` returning `v` at `T?`, against
 the reference computation `x` from `s` (at the step's starting context): `x` SUCCEEDS; the checker's
 value, read at the run's future pulled back along the renaming, is its result; the checker's type is
@@ -189,7 +233,7 @@ def Out (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' 
   ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
     Ext K ρ π st st' ρ' Δ' π' ∧ x s = some (r, s') ∧
     meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧
-    (∀ T, T? = some T → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
+    (∀ T, T? = some T → AgreeOwed K v → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
     r.2.label = (Value.heldLabel v).map π' ∧
     Pre { K with Δ := Δ' } ρ' (st'.withTempT v T?) ∧
     Rel { K with Δ := Δ' } ρ' φ π' (st'.withTempT v T?) s'
@@ -213,7 +257,7 @@ theorem sim_seqS {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat}
     (h₁ : Out K ρ φ π st st₁ s x₁ v₁ T₁)
     (h₂ : ∀ ρ₁ Δ₁ π₁ r s₁, Ext K ρ π st st₁ ρ₁ Δ₁ π₁ → x₁ s = some (r, s₁) →
       meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) r.2 v₁ = r.1 →
-      (∀ T, T₁ = some T → StrAgree { K with Δ := Δ₁ } ρ₁ T r.2) →
+      (∀ T, T₁ = some T → AgreeOwed K v₁ → StrAgree { K with Δ := Δ₁ } ρ₁ T r.2) →
       r.2.label = (Value.heldLabel v₁).map π₁ →
       Pre { K with Δ := Δ₁ } ρ₁ (st₁.withTempT v₁ T₁) → Rel { K with Δ := Δ₁ } ρ₁ φ π₁ (st₁.withTempT v₁ T₁) s₁ →
       Strict.SGood K.dm K.Γ φ s₁ →

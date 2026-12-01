@@ -434,7 +434,7 @@ theorem lend_out (hILG : InvLendG) (hPL : PlaceLocal K.D) (hInv : ∀ sc p, K.D.
     rw [show (Value.borrow st₁.nextLoan c == Value.abs σ) = false from rfl]
     exact hc.hasAbs σ
   refine ⟨ρ, K.Δ, renameAt π st₁.nextLoan s₂.nextLoan, _, _, ⟨?_, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_⟩, hxr, ?_,
-    fun T hT => ?_, ?_, ?_, ?_⟩
+    fun T hT _ => ?_, ?_, ?_, ?_⟩
   · rw [← hk.absTy]; exact hq.absSize
   · rw [← hk.nextLoan]; exact Nat.le_succ_of_le hq.nextLoan
   · intro l hl

@@ -98,20 +98,20 @@ theorem runT_tt (tl : Bool) (hint : TyS) (s : SState) :
 /-- **`()`, at `evalCore`, at any erased depth**, from every state meeting `Pre` and every related reference
 state. -/
 theorem tt_coreSimK {n : Nat} {P : MState → Prop} {TY : Bool → Prop} : CoreSimK K ρ φ (n + 1) .tt P TY := by
-  intro st st' typed hint v T? s π _ _ _ _ _ _ _ hp _ hr _ _ _ _ _ _ _ _ _ _ _ bh h
+  intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ hp _ hr _ _ _ _ _ _ _ _ _ _ _ bh h
   rw [GivenFree.tt] at h
   obtain ⟨rfl, rfl, hst⟩ := ttInvE n typed hint st st' bh v T? h
   subst st'
   have hinv : Inv K.D K.Γ (st.withTempT .unit (some .tUnit)).norm :=
     invSteps.pushInert K.D K.Γ st .unit _ (.inr rfl) hp.inv
   refine ⟨⟨ρ, K.Δ, π, (.el0 Unit (), .plain TyM.unit), s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩,
-    fun _ _ => rfl⟩, runT_tt _ _ _, rfl, fun T hT => ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, hinv,
+    fun _ _ => rfl⟩, runT_tt _ _ _, rfl, fun T hT _ => ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, hinv,
     asg_withTempT_inert hp.asg Value.inert_unit _⟩, rel_withTempT_inert hr Value.inert_unit _, rfl⟩, Kept.rfl' _⟩
   cases hT; rfl
 
 /-- **`Z`, at `evalCore`, at any erased depth.** -/
 theorem zero_coreSimK {n : Nat} {P : MState → Prop} {TY : Bool → Prop} : CoreSimK K ρ φ (n + 1) .zero P TY := by
-  intro st st' typed hint v T? s π _ _ _ _ _ _ _ hp _ hr _ _ _ _ _ _ _ _ hD _ _ bh h
+  intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ hp _ hr _ _ _ _ _ _ _ _ hD _ _ bh h
   rw [GivenFree.zero] at h
   obtain ⟨-, -, hst⟩ := zeroInvE n typed hint st st' bh v T? h
   refine ⟨OutG.of_out hp (by rw [hst]) (zero_core zeroInv invSteps s π hp hr hD h), ?_⟩
@@ -125,7 +125,7 @@ end
 /-- **The step for `Z`, in general**: `StepZero` for every context and future. ASSUMES NOTHING (the facts
 about the checker it uses are the machine lane's proved `evalLow`, `zeroInv`, `invSteps`, and `evalInvD`, `zeroInvE` proved here at any erased depth). -/
 theorem stepZero (K : RunCtx) (φ : Future) : StepZero K φ := by
-  intro n _ Δ ρ st st' typed hint v T? s π hm htl _ htd hp hrt hr hS hv hab hhb hec hnh hok hD given hgc bh h
+  intro n _ Δ ρ st st' typed hint v T? s π hue hm htl _ htd hp hrt hr hS hv hab hhb hec hnh hok hD given hgc bh h
   by_cases hn : n < 3
   · exact absurd h (evalLow n typed .zero hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
@@ -136,11 +136,11 @@ theorem stepZero (K : RunCtx) (φ : Future) : StepZero K φ := by
   exact outLK_of_outK (fun f as h e => by cases e) <| eval_of_coreK (K := { K with Δ := Δ }) evalInvD (P := fun _ => True) (TY := fun _ => True)
     (fun _ _ _ _ _ => trivial) (fun w e => by cases e) (fun f as h e => by cases e)
     hany zero_coreSimK
-    st st' typed hint v T? s π trivial trivial hm htl htd hp hrt hr hS hv hab hhb hec hnh (hfz _) hok hD given hgc bh h
+    st st' typed hint v T? s π hue trivial trivial hm htl htd hp hrt hr hS hv hab hhb hec hnh (hfz _) hok hD given hgc bh h
 
 /-- **The step for `()`, in general**: `StepTt` for every context and future. ASSUMES NOTHING. -/
 theorem stepTt (K : RunCtx) (φ : Future) : StepTt K φ := by
-  intro n _ Δ ρ st st' typed hint v T? s π hm htl _ htd hp hrt hr hS hv hab hhb hec hnh hok hD given hgc bh h
+  intro n _ Δ ρ st st' typed hint v T? s π hue hm htl _ htd hp hrt hr hS hv hab hhb hec hnh hok hD given hgc bh h
   by_cases hn : n < 3
   · exact absurd h (evalLow n typed .tt hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
@@ -151,6 +151,6 @@ theorem stepTt (K : RunCtx) (φ : Future) : StepTt K φ := by
   exact outLK_of_outK (fun f as h e => by cases e) <| eval_of_coreK (K := { K with Δ := Δ }) evalInvD (P := fun _ => True) (TY := fun _ => True)
     (fun _ _ _ _ _ => trivial) (fun w e => by cases e) (fun f as h e => by cases e)
     hany tt_coreSimK
-    st st' typed hint v T? s π trivial trivial hm htl htd hp hrt hr hS hv hab hhb hec hnh (hft _) hok hD given hgc bh h
+    st st' typed hint v T? s π hue trivial trivial hm htl htd hp hrt hr hS hv hab hhb hec hnh (hft _) hok hD given hgc bh h
 
 end Ochr.Meaning.Steps.Form.Master

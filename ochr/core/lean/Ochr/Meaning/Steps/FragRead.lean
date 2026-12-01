@@ -195,7 +195,7 @@ theorem readLent_core (hV : VarLentInv) (hIE : InvEnd) (hI : InvSteps) (hPL : Pl
       ⟨by rw [hvx₂]; exact he.c.anyAtom rfl fun _ => rfl, by rw [hvx₂]; exact he.c.anyAtom rfl fun _ => rfl⟩
       (fun _ => by rw [NatAlong]; trivial)
     refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, hagree,
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, (fun T e _ => hagree T e),
       by simp [num_heldLabel he.c], ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]
@@ -211,7 +211,7 @@ theorem readLent_core (hV : VarLentInv) (hIE : InvEnd) (hI : InvSteps) (hPL : Pl
       rw [hco]
       simp only [hwhole, hrg, not_true_eq_false, if_false, if_true, bind, Option.bind]
     refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk.absTy]; exact hq.absSize, by rw [← hk.nextLoan]; exact hq.nextLoan,
-      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, hagree,
+      fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, by rw [hrun, hc]; exact hst, hmeanV _ _, (fun T e _ => hagree T e),
       by simp [num_heldLabel he.c], ?_, ?_⟩
     · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
       · show st'.inds = st.inds; rw [← hk.inds, ← hq.inds]

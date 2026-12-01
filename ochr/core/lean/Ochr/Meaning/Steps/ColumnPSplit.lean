@@ -659,7 +659,7 @@ theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fu
   cases m with
   | zero =>
     refine ⟨stlZ, .zero, .tNat, ⟨bkZ, stkZ, hrZ⟩, ρ, Δ, π, (.el0 Nat 0, .plain TyM.nat), dropN (KP dm D φ Δ) s,
-      ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hZ hm0, rfl, fun T e => by cases e; rfl, rfl, ?_, ?_⟩
+      ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hZ hm0, rfl, fun T e _ => by cases e; rfl, rfl, ?_, ?_⟩
     · rw [hsz, ← hkZ.absTy]; decide
     · rw [← hkZ.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
     · exact (pre_lzT Δ ρ hm0).of_kern (kern_lzT.trans (hkZ.withTempT _ _))
@@ -667,7 +667,7 @@ theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fu
   | succ a =>
     refine ⟨stlS, .abs 1, .tNat, ⟨bkS, stkS, hrS⟩, ρS ρ a, ΔPS, π, (.el0 Nat a, .plain TyM.nat),
       dropN (KP dm D φ ΔPS) (setN0 (KP dm D φ Δ) s),
-      ⟨?_, ?_, fun σ hσ => ?_, fun _ _ => rfl⟩, hS a hm0, ?_, fun T e => by cases e; rfl, rfl, ?_, ?_⟩
+      ⟨?_, ?_, fun σ hσ => ?_, fun _ _ => rfl⟩, hS a hm0, ?_, fun T e _ => by cases e; rfl, rfl, ?_, ?_⟩
     · rw [hsz, ← hkS.absTy]; decide
     · rw [← hkS.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
     · rw [hsz] at hσ

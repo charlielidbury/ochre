@@ -45,7 +45,7 @@ theorem zero_core (hZ : ZeroInv) (hI : InvSteps) {n : Nat} {typed : Bool} {hint 
   have hinv : Inv K.D K.Γ (st'.withTempT .zero (some .tNat)).norm :=
     hI.pushInert K.D K.Γ st' .zero _ (.inl .zero) (by rw [← hk.norm]; exact hp.inv)
   refine ⟨ρ, K.Δ, π, (.el0 Nat 0, .plain TyM.nat), s, ⟨?_, ?_, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
-    runT_zero _ _ _, rfl, fun T hT => ?_, rfl, ?_, ?_⟩
+    runT_zero _ _ _, rfl, fun T hT _ => ?_, rfl, ?_, ?_⟩
   · rw [hk.absTy]; exact Nat.le_refl _
   · rw [hk.nextLoan]; exact Nat.le_refl _
   · cases hT; exact strAgree_tNat
@@ -404,7 +404,7 @@ theorem succ_core (hS : SuccInv) (hI : InvSteps) {n : Nat} {u : Term} {P Pu : MS
     rw [if_pos (show Sem.el0 Nat (m + 1) ∈ₛ[K.dm.read] (TyS.plain TyM.nat).m from ⟨m + 1, rfl⟩)]
   have hq' := hq.withTempT v₀ T₀
   have hsucc : (Value.succ v₀).Num := .succ hv₀
-  refine ⟨ρ₁, Δ₁, π₁, (.el0 Nat (m + 1), .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, ?_, fun T hT => ?_, rfl, ?_, ?_⟩
+  refine ⟨ρ₁, Δ₁, π₁, (.el0 Nat (m + 1), .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, ?_, fun T hT _ => ?_, rfl, ?_, ?_⟩
   · rw [hk₀.absTy]; exact Nat.le_trans he.abs hq.absSize
   · rw [hk₀.nextLoan]; exact Nat.le_trans he.lab hq.nextLoan
   · intro σ hσ; rw [hk₀.absTy] at hσ; exact he.agree σ hσ

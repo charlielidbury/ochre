@@ -381,7 +381,7 @@ theorem column_C (hE : EvalInv) (hZ : ZeroInv) (hS : SuccInv) (hV : VarNumInv) (
     have hz : ∀ (K : RunCtx) ρ ψ hint, meanV K ρ ψ hint Value.zero = .el0 Nat 0 := fun _ _ _ _ => rfl
     rw [← hmean]; show (meanV _ _ _ (.plain TyM.nat) Value.zero).succ = _; rw [hz, Sem.succ, Sem.asNat_el0]
   refine ⟨r, s', hx, h1, by rw [h1]; exact ⟨1, rfl⟩, ?_⟩
-  rw [← hagree _ rfl]; rfl
+  rw [← hagree _ rfl (.inr rfl)]; rfl
 
 /-! ## The checker's side, run (not kernel-evaluable: `#guard`)
 

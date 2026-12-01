@@ -329,7 +329,7 @@ theorem callJ_sim (hC : CallJInv) (hI : InvSteps) (K : RunCtx) (ρ : Assignment)
   have hinv : Inv K.D K.Γ (st'.withTempT (.succ .zero) (some .tNat)).norm :=
     hI.pushInert K.D K.Γ st' _ _ (.inl (.succ .zero)) (by rw [← hkk.norm]; exact hp.inv)
   refine ⟨ρ, K.Δ, π, (.el0 Nat 1, .plain TyM.nat), s, ⟨?_, ?_, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
-    runT_bodyJ K ρ φ _ _ s _ s hfl (hcall s), ?_, fun T hT => ?_, rfl, ?_, ?_⟩
+    runT_bodyJ K ρ φ _ _ s _ s hfl (hcall s), ?_, fun T hT _ => ?_, rfl, ?_, ?_⟩
   · rw [hkk.absTy]; exact Nat.le_refl _
   · rw [hkk.nextLoan]; exact Nat.le_refl _
   · show Sem.succ (.el0 Nat 0) = _

@@ -67,7 +67,7 @@ theorem body_simW (hB : BodyWInv) (hN : InvNumA) {n : Nat} {hint : Option Value}
     rw [← hr.sim.1 (s.typedFuture φ) ⟨relF_typedFuture φ s, hr.typedFuture_typed φ⟩ (.bind 1 1) (by simp [IsTemp])]
     show Env.mean K.dm K.M K.Γ ρ _ st.env (.bind 1 1) = _
     simp only [Env.mean, hb, rB, Value.mean]; exact hmρ
-  obtain ⟨-, htyS⟩ := rel_bind_ty hr hb (by rfl)
+  obtain ⟨-, htyS⟩ := rel_bind_ty hr hb (tokAt_of_val hb rfl) (by rfl)
   have htyN : (s.tyAt (.bind 1 1)).m = TyM.nat := by
     rw [htyS]; simp only [Env.hintAt, hb, rB]; rfl
   have hsc : scopeOf s = DecideScope.topReadings st := scopeOf_rel hr
@@ -95,7 +95,7 @@ theorem body_simW (hB : BodyWInv) (hN : InvNumA) {n : Nat} {hint : Option Value}
     refine hN.push K.D K.Γ st' _ _ hNA ?_
     rw [← hkk.norm]; exact hp.inv
   refine ⟨ρ, K.Δ, π, _, s, ⟨by rw [← hkk.absTy]; exact Nat.le_refl _, by rw [← hkk.nextLoan]; exact Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
-    hrun, hmρ.symm ▸ rfl, fun T e => ?_, rfl, ?_, ?_⟩
+    hrun, hmρ.symm ▸ rfl, fun T e _ => ?_, rfl, ?_, ?_⟩
   · cases e; show _ = (s.tyAt (.bind 1 1)).m; rw [htyN]; rfl
   · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
     · show st'.inds = st.inds; rw [← hkk.inds]

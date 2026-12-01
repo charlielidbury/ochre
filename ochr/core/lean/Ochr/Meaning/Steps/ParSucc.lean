@@ -113,7 +113,7 @@ theorem succA_core (hS : SuccInv) (hI : InvSteps) (hN : InvNumA) {n : Nat} {u : 
   have hsucc : (Value.succ v₀).NumA := .succ hv₀
   have hne' : 0 < st'.env.size := by
     have := congrArg Array.size hq.env; simp only [Env.erase, Array.size_map] at this; omega
-  refine ⟨ρ₁, Δ₁, π₁, (.el0 Nat (m + 1), .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, ?_, fun T hT => ?_, rfl, ?_, ?_⟩
+  refine ⟨ρ₁, Δ₁, π₁, (.el0 Nat (m + 1), .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, ?_, fun T hT _ => ?_, rfl, ?_, ?_⟩
   · rw [hk₀.absTy]; exact Nat.le_trans he.abs hq.absSize
   · rw [hk₀.nextLoan]; exact Nat.le_trans he.lab hq.nextLoan
   · intro σ hσ; rw [hk₀.absTy] at hσ; exact he.agree σ hσ

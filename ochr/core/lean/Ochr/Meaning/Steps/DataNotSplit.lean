@@ -237,7 +237,7 @@ theorem refNot_of_rel {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s
         rw [List.mem_mergeSort]
         exact List.mem_filterMap.mpr ⟨p, hp, e⟩
       rw [hlive] at this; cases this
-  have hsk := congrArg (fun L => L.map List.length) hr.skel
+  have hsk := congrArg (fun L => L.map List.length) (hr.skel_none rfl)
   have hlen : s.env.map (fun fr => fr.binds.length) = [0, 2] := by
     have : (SM' (KNot dm D φ Δ rest) ρ stNot).env.map (fun fr => (fr.binds.map bindSkel).length) = [0, 2] := by
       simp [SM', MState.sstate, stNot, envB]
@@ -266,7 +266,7 @@ theorem rel_refineB {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {st'
     (mean_envB_eq Δ Δ ρ ρ stNot_env he' hv hv' hn) hl
     (fun l => ⟨fun h => absurd h (occurs_envB hv' st' he' l), fun h => absurd h (occurs_envB hv stNot stNot_env l)⟩)
     (fun l => by rw [he', stNot_env, liveLoan_envB hv', liveLoan_envB hv])
-    (fun l => by rw [he', stNot_env, sitesOf_envB hv', sitesOf_envB hv])
+    (fun l => by rw [he', stNot_env, sitesOf_envB hv', sitesOf_envB hv]) (fun _ _ => by simp [KNot])
 
 /-- `b` holding a constructor of `B` means it. -/
 theorem mean_envB_ctor (Δ : Nat → TyS) (ρ : Assignment) (ψ : Future) (c : Nat) (x : Hint) :
@@ -623,7 +623,7 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
       ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hrun', meanV_ctorB _ rfl _ _ _ 1 _, ?_, rfl, ?_, ?_⟩
     · rw [hsz, ← hkT.absTy]; decide
     · rw [← hkT.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
-    · intro T e; cases e
+    · intro T e _; cases e
       show (meanV (KNot dm D φ Δ rest) ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
       rw [meanV_tyB _ rfl]; rfl
     · exact (pre_ltT hdm hdec Δ ρ h0).of_kern (kern_ltT.trans (hkT.withTempT _ _))
@@ -632,7 +632,7 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
       ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hrun', meanV_ctorB _ rfl _ _ _ 0 _, ?_, rfl, ?_, ?_⟩
     · rw [hsz, ← hkF.absTy]; decide
     · rw [← hkF.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
-    · intro T e; cases e
+    · intro T e _; cases e
       show (meanV (KNot dm D φ Δ rest) ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
       rw [meanV_tyB _ rfl]; rfl
     · exact (pre_lfT hdm hdec Δ ρ h0).of_kern (kern_lfT.trans (hkF.withTempT _ _))
