@@ -364,7 +364,7 @@ def OutL (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st'
   ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
     Ext K ρ π st st' ρ' Δ' π' ∧ x s = some (r, s') ∧
     meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧
-    (∀ T, T? = some T → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
+    (∀ T, T? = some T → (K.uc = none ∨ (K.D.flags (scopeOf s) t).2 = false) → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
     r.2.label = (Value.heldLabel v).map π' ∧
     Pre { K with Δ := Δ' } ρ' (st'.withTempT v T?) ∧
     Rel { K with Δ := Δ' } ρ' φ π' (st'.withTempT v T?) s' ∧
@@ -550,11 +550,12 @@ def TailAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     Runs (Ochr.checkTail n t k) st bh () st' →
     TailConcl K ρ φ π st s t (runT K ρ φ true (hintM K ρ st.goal) t) k
 
-/-- **The induction hypothesis at fuel `n`**: at every smaller fuel, every `Δ` and every assignment, the
-evaluation step and the tail step for every term. -/
+/-- **The induction hypothesis at fuel `n`**: at every smaller fuel, every `Δ`, every assignment and every boundary of
+the unchecked suffix (`RunCtx.uc`, lead63, RULING-63-PORT: a call run in place applies it at the body with the boundary
+set, as it applies it at a new context of unknowns), the evaluation step and the tail step for every term. -/
 def IH (K : RunCtx) (φ : Future) (n : Nat) : Prop :=
   ∀ m, m < n → ∀ (Δ : Nat → TyS) (ρ : Assignment),
-    (∀ t, EvalAt { K with Δ := Δ } ρ φ m t) ∧ (∀ t, TailAt { K with Δ := Δ } ρ φ m t)
+    (∀ u t, EvalAt { K with Δ := Δ, uc := u } ρ φ m t) ∧ (∀ u t, TailAt { K with Δ := Δ, uc := u } ρ φ m t)
 
 /-! ## The column's forms with what a run keeps
 
@@ -826,24 +827,27 @@ theorem master_step {K : RunCtx} {φ : Future} (hs : AllSteps K φ) {n : Nat} (i
       · exact hs.tOther n ih Δ ρ _ (by simpa using hsh)
     | _ => exact hs.tOther n ih Δ ρ _ rfl
 
-/-- **The master induction**: from the 32 step statements, the evaluation step and the tail step at
-every fuel, `Δ` and assignment, for every term. ASSUMES the 32 step statements (`AllSteps`) and nothing
+/-- **The master induction**: from the 32 step statements at every boundary of the unchecked suffix (lead63,
+RULING-63-PORT), the evaluation step and the tail step at every fuel, `Δ`, assignment and boundary, for every term. ASSUMES the 32 step statements (`AllSteps`) and nothing
 else; what each step assumes in turn is its own (docs/31 D152's table). -/
-theorem master {K : RunCtx} {φ : Future} (hs : AllSteps K φ) :
+theorem master {K : RunCtx} {φ : Future} (hs : ∀ u, AllSteps { K with uc := u } φ) :
     ∀ n (Δ : Nat → TyS) (ρ : Assignment),
-      (∀ t, EvalAt { K with Δ := Δ } ρ φ n t) ∧ (∀ t, TailAt { K with Δ := Δ } ρ φ n t) := by
+      (∀ u t, EvalAt { K with Δ := Δ, uc := u } ρ φ n t) ∧ (∀ u t, TailAt { K with Δ := Δ, uc := u } ρ φ n t) := by
   intro n
   induction n using Nat.strongRecOn with
-  | ind n ih => exact master_step hs (fun m hm Δ ρ => ih m hm Δ ρ)
+  | ind n ih =>
+    intro Δ ρ
+    exact ⟨fun u => (master_step (K := { K with uc := u }) (hs u) (fun m hm Δ ρ => ih m hm Δ ρ) Δ ρ).1,
+      fun u => (master_step (K := { K with uc := u }) (hs u) (fun m hm Δ ρ => ih m hm Δ ρ) Δ ρ).2⟩
 
-/-- **(II) for `eval`, at the run's own context**: every fuel, every term (the `Δ` of `K` itself). -/
-theorem eval_all {K : RunCtx} {φ : Future} (hs : AllSteps K φ) (ρ : Assignment) (n : Nat) (t : Term) :
-    EvalAt K ρ φ n t :=
-  (master hs n K.Δ ρ).1 t
+/-- **(II) for `eval`, at the run's own context**: every fuel, every term (the `Δ` and the boundary of `K` itself). -/
+theorem eval_all {K : RunCtx} {φ : Future} (hs : ∀ u, AllSteps { K with uc := u } φ) (ρ : Assignment) (n : Nat)
+    (t : Term) : EvalAt K ρ φ n t :=
+  (master hs n K.Δ ρ).1 K.uc t
 
 /-- **(II) for `checkTail`, at the run's own context.** -/
-theorem tail_all {K : RunCtx} {φ : Future} (hs : AllSteps K φ) (ρ : Assignment) (n : Nat) (t : Term) :
-    TailAt K ρ φ n t :=
-  (master hs n K.Δ ρ).2 t
+theorem tail_all {K : RunCtx} {φ : Future} (hs : ∀ u, AllSteps { K with uc := u } φ) (ρ : Assignment) (n : Nat)
+    (t : Term) : TailAt K ρ φ n t :=
+  (master hs n K.Δ ρ).2 K.uc t
 
 end Ochr.Meaning.Steps.Form.Master

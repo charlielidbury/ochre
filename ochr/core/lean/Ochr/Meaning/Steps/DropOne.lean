@@ -208,7 +208,7 @@ variable (K : RunCtx) (ρ : Assignment) (φ : Future)
 theorem rel_frames {st : MState} {s : SState} {π : Nat → Nat} (hs : Rel K ρ φ π st s) :
     s.env.length = st.env.size ∧
       ∀ f : Nat, (s.env[f]?.map fun fr : SFrame => fr.binds.length) = (st.env[f]?.map fun fr : Frame => fr.binds.size) := by
-  have hk := hs.skel
+  have hk := hs.decls
   have hl := congrArg List.length hk
   simp only [List.length_map] at hl
   have hlen : (SM' K ρ st).env.length = st.env.size := by simp [SM', MState.sstate]

@@ -238,8 +238,7 @@ theorem rel_withTemp_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
     simp only [henv, Env.shape, valAt_pushTempE_new st.env v fr hfr]
     exact hv.shape
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records⟩
-  · show (SM' K ρ { st with env := Env.pushTempE st.env v }).env.map _ = _
-    rw [skel_pushTempE]; exact hr.skel
+  · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v) hr.skel
   · intro l hl ho
     apply hr.fresh l hl
     obtain ⟨w, hw, ha⟩ := ho
@@ -442,8 +441,7 @@ theorem rel_of_withTemp_inertA {K : RunCtx} {ρ : Assignment} {φ : Future} {π 
   have hsk := hr.skel
   have hsim := hr.sim
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records⟩
-  · have : (SM' K ρ { st with env := Env.pushTempE st.env v }).env.map (fun fr => fr.binds.map bindSkel) = _ := hsk
-    rw [skel_pushTempE] at this; exact this
+  · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v).symm hsk
   · intro l hl ho
     apply hr.fresh l hl
     obtain ⟨w, hw, ha⟩ := ho

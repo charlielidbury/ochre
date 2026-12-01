@@ -53,7 +53,8 @@ theorem rel_pushBind_inert {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Na
     simp only [Env.shape, valAt_pushBindE_new st.env h (some T) v p d fr hfr]; exact hv.shape
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · -- skel
-    rw [skel_pushBindE K ρ st h T v p d fr hfr, sskel_pushBind, hr.skel, htop, hbs, hR]
+    exact skelAt_push_of (skel_pushBindE K ρ st h T v p d fr hfr) (by rw [sskel_pushBind, htop])
+      (by rw [hbs, hR]) hr.skel
   · -- fresh
     intro l hl ho
     obtain ⟨w, hw, ha⟩ := ho
@@ -278,8 +279,7 @@ theorem rel_popBind_noSites {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
     rw [he]; exact sitesOf_popTop st.env fr hfr hn hne l (by rw [hbv]; exact hns l)
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · -- skel
-    show (SM' K ρ { st with env := st.env.modify (st.env.size - 1) popTop }).env.map _ = _
-    rw [skel_popTop K ρ st fr hfr, sskel_dropLast, hr.skel, htop]
+    exact skelAt_pop_of (skel_popTop K ρ st fr hfr) (by rw [sskel_dropLast, htop]) hr.skel
   · -- fresh
     intro l hl ho
     obtain ⟨w, hw, ha⟩ := ho

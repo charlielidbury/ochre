@@ -418,11 +418,12 @@ theorem skel_pushBindE (st : MState) (h : Hint) (T v : Value) (pf : Bool) (d : D
         intro e; injection e with e1; exact hf (by omega))]
 
 /-- Related skeletons have the same top frame index and the same number of bindings there. -/
-theorem skel_align (st : MState) (s : SState)
-    (hsk : (SM' K ρ st).env.map (fun fr => fr.binds.map bindSkel) = s.env.map (fun fr => fr.binds.map bindSkel))
+theorem skel_align (st : MState) (s : SState) {u : Option Nat}
+    (hsk : skelAt u (SM' K ρ st).env = skelAt u s.env)
     (fr : Frame) (hfr : st.env[st.env.size - 1]? = some fr) :
     ∃ frs : SFrame, s.env[s.topIdx]? = some frs ∧ s.topIdx = st.env.size - 1 ∧ frs.binds.length = fr.binds.size := by
-  rw [skel_eq] at hsk
+  have hsk := skelAt_decls hsk
+  simp only [SM', MState.sstate, List.map_map, Function.comp_def] at hsk
   have hlen : s.env.length = st.env.size := by
     have := congrArg List.length hsk
     simp only [List.length_map, List.length_zipIdx, Array.length_toList] at this

@@ -257,8 +257,7 @@ theorem botWrite_rel (st : MState) (s : SState) (π : Nat → Nat) (f i : Nat) (
   have hp' : Pos.bind f i ∈ allPos (Env.setAtE st.env (Pos.bind f i) v') := by rw [allPos_setAtE]; exact hp
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · -- skel
-    rw [skel_setAtE K ρ st f i v', hs.skel]
-    exact (skel_setAt s _ _).symm
+    exact skelAt_sandwich (skel_setAtE K ρ st f i v') hs.skel (skel_setAt s _ _).symm
   · -- fresh
     intro l hl ho
     rw [SState.nextLoan_setAt']

@@ -76,7 +76,11 @@ theorem scopeOf_sstate' (st : MState) : scopeOf (SM' K ρ st) = DecideScope.topR
 /-- **The reference's scope is the checker's**, at related states. -/
 theorem scopeOf_rel {π : Nat → Nat} {st : MState} {s : SState} (hr : Rel K ρ φ π st s) :
     scopeOf s = DecideScope.topReadings st := by
-  rw [← scopeOf_sstate', scopeOf_eq_skel, scopeOf_eq_skel (SM' K ρ st), hr.skel]
+  have hk := congrArg (fun l => l.getLast?) hr.decls
+  simp only [List.getLast?_map] at hk
+  have e : ∀ s : SState, scopeOf s = ((s.env.getLast?.map fun fr => fr.binds.map (·.decl)).getD []).reverse :=
+    fun s => by unfold scopeOf; cases s.env.getLast? <;> rfl
+  rw [← scopeOf_sstate', e, e, hk]
 
 end
 

@@ -76,8 +76,8 @@ theorem scope_decls (s : SState) : scopeOf s = ((s.env.getLast?.map fun fr => fr
 scope `GrainOk` and the aligned decisions are read at is the one `ShapeFacts` is stated at. -/
 theorem rel_scopeOf (K : RunCtx) (ρ : Assignment) (φ : Future) {st : MState} {s : SState} {π : Nat → Nat}
     (hs : Rel K ρ φ π st s) : scopeOf s = DecideScope.topReadings st := by
-  have hk := congrArg (fun l => (l.getLast?).map fun bs => bs.map fun x : TyM × DeclInfo => x.2) hs.skel
-  simp only [List.getLast?_map, Option.map_map, Function.comp_def, List.map_map] at hk
+  have hk := congrArg (fun l => l.getLast?) hs.decls
+  simp only [List.getLast?_map] at hk
   rw [scope_decls]
   unfold DecideScope.topReadings
   have e2 : ((SM' K ρ st).env.getLast?.map fun fr => fr.binds.map (·.decl)) = st.env.back?.map (·.binds.toList.map (·.decl)) := by
@@ -94,7 +94,6 @@ theorem rel_scopeOf (K : RunCtx) (ρ : Assignment) (φ : Future) {st : MState} {
       rw [show (fun y : Binding × Nat => y.1.decl) = (fun b : Binding => b.decl) ∘ Prod.fst from rfl, ← List.map_map]
       simp
     exact hz _
-  simp only [bindSkel] at hk
   rw [← e2, hk]
 
 /-- The content of a place one step below another. -/
