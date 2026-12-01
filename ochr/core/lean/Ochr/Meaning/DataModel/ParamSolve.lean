@@ -196,7 +196,8 @@ theorem ctor1_fails (K : RunCtx) (d : IndDecl) (ty : String) (c : Nat) (x : Hint
   cases hfh : a.argHinted <;> simp only [hfh, ↓reduceIte, Bool.false_eq_true] <;>
     (try rw [if_neg (by simp [hp])]) <;>
     simp only [ite_self, SM.stmtIf, Bool.false_eq_true, if_false, Regress.CE4flip.SM.bind_apply, ha, pure, hp, hu]
-  all_goals simp [ctorOut, SM.fail, SM.strictS]
+  all_goals (by_cases hc : R.label.isSome = true ∧ fieldTermRef d c 0 = false <;>
+    simp [hc, ctorOut, SM.fail, SM.strictS, Regress.CE4flip.SM.bind_apply, hu, pure])
 
 /-- A one-field constructor whose field fails to run fails. -/
 theorem ctor1_fails_none (K : RunCtx) (d : IndDecl) (ty : String) (c : Nat) (x : Hint) (a FT : Term) (s : SState)
@@ -227,7 +228,7 @@ theorem ctor1_runs (K : RunCtx) (d : IndDecl) (ty : String) (c : Nat) (x : Hint)
     (hFT : fieldTerm d c 0 = some FT) (hfv : FT.freeVars = [0])
     (hint : TyS) (hh : hint.data = none)
     (v : Sem) (R : TyS) (s' : SState) (ha : runT K ρ φ false (.plain TyM.err) a s = some ((v, R), s'))
-    (p : Sem) (hu : unifyTyS K.dm 1 FT R [none] = [some p])
+    (p : Sem) (hu : unifyTyS K.dm 1 FT R [none] = [some p]) (hR : R.label = none)
     -- STRICT: the value built is a member of its type
     (hm : DataModel.ctorR d (K.dm.recOf d [p]) c [v] ∈ₛ[K.dm.read] K.dm.tyR d (K.dm.recOf d [p])) :
     run K ρ φ hint (.ctor ty c x [] [a]) s =
@@ -243,7 +244,7 @@ theorem ctor1_runs (K : RunCtx) (d : IndDecl) (ty : String) (c : Nat) (x : Hint)
   cases hfh : a.argHinted <;> simp only [hfh, ↓reduceIte, Bool.false_eq_true] <;>
     (try rw [if_neg (by simp [hp])]) <;>
     simp only [ite_self, SM.stmtIf, Bool.false_eq_true, if_false, Regress.CE4flip.SM.bind_apply, ha, pure, hp, hu]
-  all_goals (simp [ctorOut, hs, solved, pure, SM.strictS]; exact hm)
+  all_goals (simp [ctorOut, hs, solved, pure, SM.strictS, hR, Regress.CE4flip.SM.bind_apply, hu]; exact hm)
 
 /-- A frame holding `t` at type `T`. -/
 def bindT (T : TyM) (v : Sem) : SBinding := { ty := .plain T, val := fun _ => v, decl := .other }
@@ -266,7 +267,7 @@ theorem sw_ctor (G : String → Sem × TyS) (tv : Sem) (hw : tv.whole) (hg : Rea
       some ((dmS.ctorM wrapD [.el0 Nat 3] 0 [tv], .plain (dmS.tyM wrapD [.el0 Nat 3])),
         frame [bindT (dmS.tyM tagD [.el0 Nat 3]) tv]) := by
   rw [ctor1_runs ρ φ _ wrapD "Wrap" 0 _ _ _ _ rfl rfl rfl rfl rfl rfl _ rfl tv _ _ (read_t ρ φ G _ tv hw hg)
-    (ofSmall (Sem.el0 Nat 3).small) (wrap_solves _)
+    (ofSmall (Sem.el0 Nat 3).small) (wrap_solves _) rfl
     (by rw [show (Kp dmS ΓS G).dm = dmS from rfl, recOf_ofSmall _ wrapD (by simp)]; exact hm)]
   rw [show (Kp dmS ΓS G).dm = dmS from rfl, recOf_ofSmall _ wrapD (by simp)]
   rfl
@@ -305,7 +306,7 @@ theorem so_ctor (G : String → Sem × TyS) (tv : Sem) (hw : tv.whole) (hg : Rea
       some ((dmS.ctorM opt2D [.el0 Nat 3] 0 [tv], .plain (dmS.tyM opt2D [.el0 Nat 3])),
         frame [bindT (dmS.tyM tagD [.el0 Nat 3]) tv]) := by
   rw [ctor1_runs ρ φ _ opt2D "Opt2" 0 _ _ _ _ rfl rfl rfl rfl rfl rfl _ rfl tv _ _ (read_t ρ φ G _ tv hw hg)
-    (ofSmall (Sem.el0 Nat 3).small) (wrap_solves _)
+    (ofSmall (Sem.el0 Nat 3).small) (wrap_solves _) rfl
     (by rw [show (Kp dmS ΓS G).dm = dmS from rfl, recOf_ofSmall _ opt2D (by simp)]; exact hm)]
   rw [show (Kp dmS ΓS G).dm = dmS from rfl, recOf_ofSmall _ opt2D (by simp)]
   rfl

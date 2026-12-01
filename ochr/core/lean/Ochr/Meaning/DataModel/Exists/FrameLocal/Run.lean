@@ -1017,6 +1017,8 @@ theorem runFields_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLoca
     obtain ⟨hA₁, hR₁, e₁⟩ := Adm.afterStmt K ρ φ hK hA hR h1 (comm_stmtIf (runT_qset hK hD false a _ s Q β β hA.self ha hR))
     obtain ⟨v, R⟩ := x
     dsimp only
+    split
+    · exact comm_fail _
     exact comm_bind (runFields_qset hK hD stmt d c as (i + 1) rh _ (earlier ++ [v]) s₁ Q β β' hA₁
       (fun b hb => (hV b (by simp [hb])).of_envLe e₁) hR₁) fun _ _ _ => comm_pure _ _
 

@@ -1135,6 +1135,7 @@ theorem runFields_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool)
   | a :: as, i, rh, sol, earlier, s, s', fs, hi, h => by
     simp only [runFields] at h
     obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some h
+    obtain ⟨h2, -⟩ := SM.ite_fail_some h2
     obtain ⟨y, s₂, h3, h4⟩ := SM.bind_some h2
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h4)
     have hx : RInv L s₁ ∧ EnvLe s s₁ ∧ OrdKeep L s s₁ := by

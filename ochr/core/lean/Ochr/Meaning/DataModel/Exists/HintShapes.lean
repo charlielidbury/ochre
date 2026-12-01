@@ -107,6 +107,7 @@ theorem runFields_rh_free (K : RunCtx) (ρ : Assignment) (φ : Future) (stmt : B
       fun H => runT_hintFree K ρ φ H _ a (ha a (List.mem_cons_self ..))
     apply SM.bind_congr (SM.stmtIf_congr ((congrFun (e _) _).trans (congrFun (e _) _).symm))
     intro r s₁ _
+    refine SM.ite_fail_congr (fun _ => ?_)
     apply SM.bind_congr (runFields_rh_free K ρ φ stmt d c as _ _ _ _ _ s₁ (fun b h => ha b (List.mem_cons_of_mem _ h)))
     intro _ _ _; rfl
 
@@ -136,16 +137,21 @@ theorem runFields_cons_sol (K : RunCtx) (ρ : Assignment) (φ : Future) (L : Ind
     (h : runFields K ρ φ false L 1 0 rh [none] [] [.zero, .ctor "List" 0 x' [.nat] []] s = some ((fs, sol), s₂)) :
     sol = [some (.ty TyM.nat)] := by
   simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind,
-    RunLemmas.runT_zero, hf0, hf1, hLp] at h
+    RunLemmas.runT_zero, hf0, hf1, hLp, TyS.plain_label, Option.isSome_none] at h
   have hu0 : unifyTyS K.dm 1 (.place (.var 0)) (TyS.plain TyM.nat) [none] = [some (.ty TyM.nat)] := by
     simp [unifyTyS, fillParam, TyS.plain, TyM.isErr, TyM.nat]
   simp only [hu0, unify_list_solved] at h
+  obtain ⟨h, -⟩ := SM.ite_fail_some h
   revert h
   generalize runT K ρ φ false _ _ s = r
   intro h
-  cases r with
-  | none => cases h
-  | some r => simp only [pure, Option.some.injEq, Prod.mk.injEq] at h; exact h.1.2.symm
+  rcases r with _ | ⟨⟨v, R⟩, s₁⟩
+  · simp at h
+  · cases hl : R.label
+    · simp only [hl, Option.isSome_none, Bool.false_and, Bool.false_eq_true, if_false, pure, Option.some.injEq,
+        Prod.mk.injEq] at h
+      exact h.1.2.symm
+    · simp [hl, fieldTermRef, hf1, SM.fail] at h
 
 /-- **At no hint, the reference runs `DK`'s bare `Cons(0, Nil[Nat])` exactly as it ran it at the hint
 `List(Nat)`**, in every model and context that declares `List` as the prelude does: the record the

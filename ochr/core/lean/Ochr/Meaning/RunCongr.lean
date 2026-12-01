@@ -1650,6 +1650,7 @@ theorem runFields_congrE (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Boo
       rcases SM.stmtIf_some h1 with ⟨-, h1⟩ | ⟨-, rfl, -, -⟩
       · exact (runT_rinv K ρ φ L hK false a _ s s₁ r hi h1).1
       · exact hi
+    refine SM.ite_fail_congr (fun _ => ?_)
     apply SM.bind_congr (runFields_congrE hK stmt d c as _ _ _ _ s₁ L hφ (fun l h => ht l (by simp [Term.anyAtomList, h])) hi₁)
     intro _ _ _; rfl
 

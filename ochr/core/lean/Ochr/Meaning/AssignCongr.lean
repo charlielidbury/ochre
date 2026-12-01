@@ -458,6 +458,7 @@ theorem runFields_congrA (stmt : Bool) (d : IndDecl) (c : Nat) :
     simp only [runFields]
     apply SM.bind_congr (SM.stmtIf_congr (runT_congrA false a _ s (fun σ h => ha σ (by simp [Term.anyAtomList, h]))))
     intro r s₁ _
+    refine SM.ite_fail_congr (fun _ => ?_)
     apply SM.bind_congr (runFields_congrA stmt d c as _ _ _ _ s₁ (fun σ h => ha σ (by simp [Term.anyAtomList, h])))
     intro _ _ _; rfl
 

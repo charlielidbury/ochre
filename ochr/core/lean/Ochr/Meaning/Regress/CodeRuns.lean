@@ -759,7 +759,7 @@ theorem run_cons (h : Nat) (t : Term) (l : List Nat) (s : SState)
     have hn : ∀ hint, runT (Kp dmP [listD] G) ρ φ false hint (num h) s = some ((.el0 Nat h, .plain TyM.nat), s) :=
       fun hint => run_num dmP [listD] G ρ φ h hint s
     have ht' : ∀ hint, runT (Kp dmP [listD] G) ρ φ false hint t s = some ((semL l, .plain (dmP.tyM listD psN)), s) := ht
-    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, bind, Option.bind, hn, ht', pure]
+    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, bind, Option.bind, TyS.plain_label, Option.isSome_none, hn, ht', pure]
     rfl
   exact run_ctor dmP [listD] G ρ φ listD rfl rfl 1 _ [.nat] [num h, t] (by simp) hint s psN (runParams_nat G ρ φ listD s)
     _ _ hf (paramsOk_psN listD) (semL_memTy (h :: l))
@@ -831,7 +831,7 @@ theorem run_node (a : Nat) (ks : Term) (l : Sem) (s : SState)
     have hn : ∀ hint, runT (Kp dmP ΓR G) ρ φ false hint (num a) s = some ((.el0 Nat a, .plain TyM.nat), s) :=
       fun hint => run_num dmP ΓR G ρ φ a hint s
     have hk' : ∀ hint, runT (Kp dmP ΓR G) ρ φ false hint ks s = some ((l, .plain (dmP.tyM listD psR)), s) := hk
-    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, bind, Option.bind, hn, hk', pure]
+    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, bind, Option.bind, TyS.plain_label, Option.isSome_none, hn, hk', pure]
     rfl
   exact run_ctor dmP ΓR G ρ φ roseD rfl rfl 0 _ [.nat] [num a, ks] (by simp) hint s psN (runParams_roseNat G ρ φ s)
     _ _ hf (paramsOk_psN roseD) ((DataModel.mem_tyR dmP roseD rRN rfl _).2 (node_mem a l hl))
@@ -846,7 +846,7 @@ theorem run_lrCons (r rs : Term) (t ts : Sem) (s : SState)
       = some (([t, ts], psR.map some), s) := by
     have hr' : ∀ hint, runT (Kp dmP ΓR G) ρ φ false hint r s = some ((t, .plain (dmP.tyM roseD psN)), s) := hr
     have hrs' : ∀ hint, runT (Kp dmP ΓR G) ρ φ false hint rs s = some ((ts, .plain (dmP.tyM listD psR)), s) := hrs
-    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, bind, Option.bind, hr', hrs', pure]
+    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, bind, Option.bind, TyS.plain_label, Option.isSome_none, hr', hrs', pure]
     rfl
   exact run_ctor dmP ΓR G ρ φ listD rfl rfl 1 _ _ [r, rs] (by simp) hint s psR (runParams_listRose G ρ φ s)
     _ _ hf (paramsOk_psR listD) ((DataModel.mem_tyR dmP listD rF rfl _).2 (cons_mem t ts ht hts))

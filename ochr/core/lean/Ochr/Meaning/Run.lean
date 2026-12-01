@@ -43,6 +43,20 @@ instance : Monad SM where
     | none => none
 
 def SM.fail {α : Type 3} : SM α := fun _ => none
+
+/-- A run guarded by a failing test, taken apart: the guarded run, and the test false. -/
+theorem SM.ite_fail_some {α : Type 3} {c : Prop} [Decidable c] {x : SM α} {s : SState} {r : α × SState}
+    (h : (if c then SM.fail else x) s = some r) : x s = some r ∧ ¬c := by
+  by_cases hc : c
+  · simp [hc, SM.fail] at h
+  · simp only [hc, if_false] at h; exact ⟨h, hc⟩
+
+/-- Two runs guarded by the same failing test are equal where the guarded runs are, under the test false. -/
+theorem SM.ite_fail_congr {α : Type 3} {c : Prop} [Decidable c] {x y : SM α} {s : SState}
+    (h : ¬c → x s = y s) : (if c then SM.fail else x) s = (if c then SM.fail else y) s := by
+  by_cases hc : c
+  · simp only [hc, if_true]
+  · simp only [hc, if_false]; exact h hc
 def SM.get : SM SState := fun s => some (s, s)
 def SM.set (s : SState) : SM PUnit := fun _ => some (⟨⟩, s)
 def SM.modify (f : SState → SState) : SM PUnit := fun s => some (⟨⟩, f s)
@@ -358,6 +372,14 @@ def solved (sol : List (Option Sem)) : List Sem := sol.map fun o => o.getD .err
 /-- Field `i` of constructor `c`: its declared type term. -/
 def fieldTerm (d : IndDecl) (c i : Nat) : Option Term :=
   ((d.ctors[c]?).bind (·.2[i]?)).map (·.2)
+
+theorem TyS.plain_label (T : TyM) : (TyS.plain T).label = none := rfl
+
+/-- Whether field `i` of constructor `c` is declared a borrow type (`&A`). -/
+def fieldTermRef (d : IndDecl) (c i : Nat) : Bool :=
+  match fieldTerm d c i with
+  | some (.ref _) => true
+  | _ => false
 
 /-- Resolve a place to its root position and path. -/
 def resolve (s : SState) (p : Place) : Option (Pos × List Step) :=
@@ -1769,6 +1791,9 @@ noncomputable def runFields (stmt : Bool) (d : IndDecl) (c i : Nat) (rh : Option
           else .plain TyM.err
         | none => .plain TyM.err) else .plain TyM.err
     let (v, R) ← SM.stmtIf (stmt && !(K.D.declOf (scopeOf s) a matches .ref _)) (runT false T a)
+    -- STRICT (lead71, the checker's D48 mirrored: no borrow inside data): a field not declared a borrow
+    -- type takes no value carrying a borrow's label
+    if R.label.isSome && !fieldTermRef d c i then SM.fail else do
     let sol₁ := match fieldTerm d c i with
       | some FT => unifyTyS K.dm d.params.length FT R sol
       | none => sol

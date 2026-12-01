@@ -327,6 +327,25 @@ theorem vagree_stmtIf (b : Bool) {x x' : SM Res} {s s' : SState} (hI : FrameInv 
     | some (r, t), some (r', t'), ⟨e, _⟩ => exact ⟨e, hI⟩
     | none, none, _ => trivial
 
+/-- The same value and type, and a label exactly where the other has one (the strict constructor reads it). -/
+def ResVL (r r' : Res) : Prop := ResV r r' ∧ r.2.label.isSome = r'.2.label.isSome
+
+theorem vagreeL_of_agreeI {o o' : Option (Res × SState)} (h : FrameAgreeI K φ σ s₀ ks o o') :
+    VAgree K φ σ s₀ ks ResVL o o' := by
+  match o, o', h with
+  | some (r, t), some (r', t'), ⟨h1, h2, h3, _⟩ => exact ⟨⟨⟨h1, by rw [h2]⟩, by simp [h2]⟩, h3⟩
+  | none, none, _ => trivial
+
+theorem vagree_stmtIfL (b : Bool) {x x' : SM Res} {s s' : SState} (hI : FrameInv K φ σ s₀ ks s s')
+    (h : VAgree K φ σ s₀ ks ResVL (x s) (x' s')) : VAgree K φ σ s₀ ks ResVL (SM.stmtIf b x s) (SM.stmtIf b x' s') := by
+  cases b with
+  | false => exact h
+  | true =>
+    simp only [SM.stmtIf, if_true]
+    match x s, x' s', h with
+    | some (r, t), some (r', t'), ⟨e, _⟩ => exact ⟨⟨e.1, rfl⟩, hI⟩
+    | none, none, _ => trivial
+
 /-- Unifying a field's declared type with the type its run returned reads the type, not its label. -/
 theorem unifyTyS_m (dm : DataModel) (np : Nat) (FT : Term) {R R' : TyS} (hm : R.m = R'.m) (sol : List (Option Sem)) :
     unifyTyS dm np FT R sol = unifyTyS dm np FT R' sol := by
@@ -345,11 +364,14 @@ theorem runFields_vagree (stmt : Bool) (d : IndDecl) (c : Nat) (rh : Option Rec)
   | a :: as, ih, i, sol, earlier, s, s', hI => by
     simp only [runFields]
     rw [scopeOf_corr hI.acc.rel]
-    refine vagree_bind (vagree_stmtIf _ hI (vagree_run (ih a (List.mem_cons_self ..)) false _ hI))
+    refine vagree_bind (vagree_stmtIfL _ hI (vagreeL_of_agreeI ((ih a (List.mem_cons_self ..)) false _ s s' hI)))
       fun x x' t t' e ht => ?_
     obtain ⟨v, R⟩ := x; obtain ⟨v', R'⟩ := x'
-    obtain ⟨e1, e2⟩ := e; simp only at e1 e2; subst e1
+    obtain ⟨⟨e1, e2⟩, e3⟩ := e; simp only at e1 e2 e3; subst e1
     dsimp only
+    rw [e3]
+    split
+    · exact trivial
     have hsol : ∀ FT, unifyTyS K.dm d.params.length FT R sol = unifyTyS K.dm d.params.length FT R' sol :=
       fun FT => unifyTyS_m _ _ FT e2 _
     simp only [hsol]

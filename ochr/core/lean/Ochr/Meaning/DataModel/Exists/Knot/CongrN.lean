@@ -621,6 +621,7 @@ theorem runFields_congrN (stmt : Bool) (M : IndDecl) (hr : (KN K dm' C' cur').dm
     apply SM.bind_congr (SM.stmtIf_congr (runT_congrN false a _ s (ha a (List.mem_cons_self ..))))
     intro r s₁ _
     simp only [unifyTyS_indep (KN K dm' C' cur').dm K.dm]
+    refine SM.ite_fail_congr (fun _ => ?_)
     apply SM.bind_congr (runFields_congrN stmt M hr c as _ _ _ _ s₁ (fun b h => ha b (List.mem_cons_of_mem _ h)))
     intro _ _ _; rfl
 
