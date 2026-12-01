@@ -190,9 +190,9 @@ theorem Pre.withTempT_proof (hIP : InvPushProofG) {K : RunCtx} {ρ : Assignment}
 `EvalAt` at the reference states where the table reads `t` as a proof. Unfolded at such a state `s`, its conclusion
 `OutL` is D320's (R1)–(R5), with nothing else: (R1) `runT … t s = some ((•, prop True), s)` is `OutL`'s `x s = some
 (r, s')` because `SM.erasedIf` returns that pair or fails; (R2) `meanV … r.2 v = •`, i.e. `v = ⋆` (`meanV` is `•` only
-at `⋆`); (R3) `StrAgree T (prop True)`: **the checker's type means the TRUE proposition**; (R4) `TyWanted → T?.isSome`
-(`OutL`'s `w → T? = none → r.2.m = err` fails at `prop True`); (R5) `Ext`, `Pre`, `Rel` at `s` itself, `Kept`, the goal's
-meaning. Every proof former's step is this at its own term; `ErasedCallG` (`MasterCall`) is it at a call of a global.
+at `⋆`); (R3) `StrAgree T (prop True)`: **the checker's type means the TRUE proposition**; (R4) deleted with `OutL`'s
+type-wanted clause (lead60, D342; its call-level copies in `CallFnG`, `CallConcl`, `CallUnderCheckG` by lead62, D355);
+(R5) `Ext`, `Pre`, `Rel` at `s` itself, `Kept`, the goal's meaning. Every proof former's step is this at its own term; `ErasedCallG` (`MasterCall`) is it at a call of a global.
 The decomposition D320 proposed (the inner `evalCore` one depth down, E1 the inversion, E2 the token, E3 `Pre` across the
 restore, E4 the truth) is the PROOF of an instance, not part of the statement: `stepPlace_proofVar` below. -/
 def ErasedProofAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
