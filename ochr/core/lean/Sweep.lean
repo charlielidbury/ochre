@@ -1808,6 +1808,102 @@ def pushes (blocks : List (String × Block)) : IO UInt32 := do
   IO.println (if ok then "sweep --pushes: no temporary but ⋆ pushed with no stored type in a typed run" else s!"sweep --pushes: FAILED ({bad} pushes with no stored type in a typed run)")
   return if ok then 0 else 1
 
+/-! ## `--readings`: the reading and the run at every binding (lead66, dev tooling)
+
+Every binding of every frame, at every recorded state (the located states at call depth 0 and,
+with `recordDeep`/`recordDeepPrivate`, every evaluation at call depth above 0, private copies
+included), compared with its declared reading as `readingAgrees` (D131) compares a typed binding:
+the class the reading gives it (a proof, a type, data) against the class of the value it holds.
+Reported, never a verdict. -/
+
+def readClass : DeclInfo → Option Nat
+  | .any | .conflict => none
+  | d => some (if d.isProof then 0 else if d matches .sort _ then 2 else 1)
+
+def unmark : Value → Value
+  | .gloan _ w => unmark w
+  | v => v
+
+def isTypeVal : Value → Bool
+  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. => true
+  | _ => false
+
+def isDataVal : Value → Bool
+  | .zero | .succ _ | .unit | .ind .. | .gfn _ | .clo .. | .borrow .. => true
+  | _ => false
+
+def readingViols (st : MState) (b : Binding) : List String :=
+  let v := unmark b.val
+  match readClass b.decl with
+  | none => []
+  | some rd =>
+    (if v == .proof && rd == 1 then ["K1 ⋆ at a reading of data"] else []) ++
+    (if v == .proof && rd == 2 then ["K2 ⋆ at a reading of a type"] else []) ++
+    (if rd == 0 && !(v matches .proof | .abs _ | .sealed _) then [s!"K3 a reading of a proof holds {valHead v}"] else []) ++
+    (match b.decl with
+      | .ind n _ => if (st.inds.find? (·.name == n)).isSome && !fitsInd n b.val then [s!"K4 a reading of inductive {n} holds {valHead v}"] else []
+      | _ => []) ++
+    (if rd == 2 && isDataVal v then [s!"K5 a reading of a type holds {valHead v}"] else []) ++
+    (if rd == 1 && isTypeVal v then ["K6 a reading of data holds a type"] else [])
+
+def readings (blocks : List (String × Block)) (priv : Bool) (places : Bool := false) (dump : Bool := false) : IO UInt32 := do
+  let cfg : Config := { recordStates := true, recordDeep := true, recordDeepPrivate := priv }
+  let mut seen : Std.HashMap String Nat := {}
+  let mut order : Array String := #[]
+  let mut mat : Std.HashMap String Nat := {}
+  let mut states := 0
+  let mut rowsAll := 0
+  for (bn, b) in blocks do
+    let r := runWith (some Prelude) bn b cfg 2000000 (located := true)
+    for row in r.rows do
+      rowsAll := rowsAll + 1
+      let acc := match row.verdict with | .accepted => "ACCEPTED" | .rejected .. => "rejected" | _ => "undecided"
+      for e in row.trace do
+        let st? : Option MState := match e with
+          | .state _ _ _ st => some st
+          | .deep _ _ st => some st
+          | _ => none
+        let some st := st? | continue
+        states := states + 1
+        if places && st.depth > 0 && st.privateDepth == 0 then
+          for (q, v) in topPlaces st do
+            if q matches .var _ then continue
+            let d? := declAt st q
+            if let some d := d? then
+              let fake : Binding := { hint := ⟨"place"⟩, ty := none, val := v, decl := d }
+              for k in readingViols st fake do
+                let key := s!"P{k} | {acc} {bn}.{row.name} | place under {q.root} : {declStr d}"
+                match seen.get? key with
+                | some n => seen := seen.insert key (n + 1)
+                | none =>
+                  seen := seen.insert key 1
+                  let rootB := match st.env.back? with
+                    | some fr => (fr.binds[fr.binds.size - 1 - q.root]?.map fun (b : Binding) => s!"{b.hint.name} : {declStr b.decl}, ty {clip ((b.ty.map Value.pp).getD "none") 100} = {clip (Value.pp b.val) 200}").getD "?"
+                    | none => "?"
+                  order := order.push (key ++ s!"\n      first at depth {st.depth}, typing {st.typing}, place {q.pp []}, holds {clip v.pp 120}; root {rootB}")
+        if dump then
+          for (f, i, bd) in bindings st.env do
+            let dk := s!"DUMP {acc} {bn}.{row.name} d{st.depth} t{st.typing} p{st.privateDepth} | {bd.hint.name} : {declStr bd.decl} = {valHead (unmark bd.val)} ({clip (Value.pp bd.val) 60}) ty {clip ((bd.ty.map Value.pp).getD (if bd.lazyTy.isSome then "(deferred)" else "none")) 60}"
+            if !(seen.contains dk) then
+              seen := seen.insert dk 1
+              order := order.push dk
+        for (f, i, bd) in bindings st.env do
+          let ck := s!"{(readClass bd.decl).map toString |>.getD "-"}/{valHead (unmark bd.val)}/{if st.depth > 0 then "deep" else "d0"}"
+          mat := mat.insert ck (mat.getD ck 0 + 1)
+          for k in readingViols st bd do
+            let key := s!"{k} | {acc} {bn}.{row.name} | {bd.hint.name} : {declStr bd.decl} (proof flag {bd.proof})"
+            match seen.get? key with
+            | some n => seen := seen.insert key (n + 1)
+            | none =>
+              seen := seen.insert key 1
+              order := order.push (key ++ s!"\n      first at depth {st.depth}, typing {st.typing}, private {st.privateDepth}, binding {f}.{i} of {st.env.size} frames, ty {clip ((bd.ty.map (·.pp)).getD (if bd.lazyTy.isSome then "(deferred)" else "none")) 120}, holds {clip bd.val.pp 120}")
+  IO.println s!"lake exe sweep --readings{if priv then " (private copies too)" else ""}: {blocks.length} blocks, {rowsAll} rows, {states} states"
+  for key in order.qsort (· < ·) do
+    IO.println s!"  [{seen.getD ((key.splitOn "\n").head!) 0}] {key}"
+  for (k, n) in mat.toArray.qsort (fun a b => a.1 < b.1) do IO.println s!"    class/value/depth {k}: {n}"
+  IO.println s!"sweep --readings: {order.size} distinct disagreements"
+  return 0
+
 end Sweep
 
 def main (args : List String) : IO UInt32 :=
@@ -1817,6 +1913,15 @@ def main (args : List String) : IO UInt32 :=
   if args.head? == some "--deep" || args.head? == some "--deep-private" then
     Sweep.sweep ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
       args.tail.isEmpty || args.tail.contains n) (deep := true) (deepPrivate := args.head? == some "--deep-private") else
+  if args.head? == some "--readings" || args.head? == some "--readings-private" then
+    Sweep.readings ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
+      args.tail.isEmpty || args.tail.contains n) (args.head? == some "--readings-private") else
+  if args.head? == some "--readings-dump" then
+    Sweep.readings ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
+      args.tail.isEmpty || args.tail.contains n) false (dump := true) else
+  if args.head? == some "--readings-places" then
+    Sweep.readings ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
+      args.tail.isEmpty || args.tail.contains n) false (places := true) else
   if args.head? == some "--pushes" then
     Sweep.pushes ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
       args.tail.isEmpty || args.tail.contains n) else

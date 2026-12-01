@@ -295,9 +295,71 @@ ochr ProofReadAttacks uses Nats {
   reject def V16 (k : Nat) : Unit := (let y = J(Nat, k, k, λ(x : Nat) : PropF(x) => match x { Z => ⊤, S _ => ⊤ }, refl, match k { Z => refl, S _ => refl }); match k { Z => (let z = y; ()), S _ => () }; let w = y; ())
 }
 
+/-! ## The reading and the run at an unchecked binding (lead66, docs/31): a type whose sort or inductive is
+settled only at an instance, bound by a body run in place (a parameter, an untyped `let`). Every program accepted. -/
+
+ochr ReadRunAttacks uses Nats {
+  inductive A1 := a1 | a2
+  inductive B1 := b1 | b2
+  def PropF (n : Nat) : Type₁ := Prop
+  def GMix (n : Nat) : match n { Z => Type, S(m) => Prop } := match n { Z => Nat, S(m) => True }
+  def Sel (k : Nat) : Type := match k { Z => A1, S _ => B1 }
+  def U (k : Nat) (x : Sel(k)) : Unit := (let y = x; ())
+  def Ua : Unit := U(Z, a1)
+  def Ub : Unit := U(S(Z), b1)
+  def Sel2 (k : Nat) : Type := match k { Z => A1, S _ => Nat }
+  def U2 (k : Nat) (x : Sel2(k)) : Unit := (let y = x; ())
+  def U2a : Unit := U2(Z, a1)
+  def U2b : Unit := U2(S(Z), 3)
+  def U3 (k : Nat) (x : Sel(k)) (j : Nat) : Unit := (match j { Z => (let y = x; ()), S _ => () }; ())
+  def U3a : Unit := U3(S(Z), b1, Z)
+  def MkS (k : Nat) : Sel(k) := match k { Z => a1, S _ => b2 }
+  def U4 (k : Nat) : Unit := (let y = MkS(k); ())
+  def U4a : Unit := U4(Z)
+  def U4b : Unit := U4(S(Z))
+  def U5 (A : Type) (x : A) : Unit := (let y = x; ())
+  def U5a : Unit := U5(B1, b1)
+  def H4 (T : ((); Prop)) (x : T) : Unit := (let y = x; ())
+  def H4a : Unit := H4(True, I)
+  def H5 (T : (let z = 0; Prop)) (x : T) : Unit := (let y = x; ())
+  def H5a : Unit := H5(True, I)
+  def H5b (T : (let z = 0; Type)) (x : T) : Unit := (let y = x; ())
+  def H5c : Unit := H5b(B1, b1)
+  def H8 (n : Nat) : Unit := (let T = GMix(n); ())
+  def H8a : Unit := H8(S(Z))
+  def H8b : Unit := H8(Z)
+  def H9 (n : Nat) : Unit := (let T = PropF(n); ())
+  def H9a : Unit := H9(Z)
+  def H11 (P : Prop) (h : P) : Unit := (let y = h; ())
+  def H11a (n : Nat) : Unit := H11(GMix(S(n)), I)
+  def H11b : Unit := H11a(Z)
+  def T1 (A : Type₁) (x : A) : Unit := (let y = x; ())
+  def T1a : Unit := T1(Prop, True)
+  -- a sort hidden from the reading in a parameter's type: D55 (a type position's declared type is a written sort)
+  def SortOf (s : Nat) : Type₁ := match s { Z => Prop, S(k) => Type }
+  def PC : Type₁ := Prop
+  reject def R1 (n : Nat) (T : SortOf(n)) (x : T) : Unit := (let y = x; ())
+  reject def R2 (T : (Prop : Type₁)) (x : T) : Unit := (let y = x; ())
+  reject def R3 (T : PC) (x : T) : Unit := (let y = x; ())
+  reject def R4 (n : Nat) (T : PropF(n)) (x : T) : Unit := (let y = x; ())
+  reject def R5 (n : Nat) (x : GMix(n)) : Unit := (let y = x; ())
+  -- no cumulativity: a proposition is not a member of `Type` or `Type₁`
+  def IdT (A : Type₁) (x : A) : A := x
+  reject def R6 : True := IdT(True, I)
+  reject def R7 (n : Nat) : Type₁ := match n { Z => True, S _ => Nat }
+  -- a value at a type of stuck sort, made by a transport: its value at the generic check is the endpoint's
+  def M (k : Nat) : SortOf(k) := match k { Z => True, S _ => Nat }
+  reject def JA (k : Nat) (e : Eq(Nat, Z, k)) (j : Nat) : Unit := (let y = J(Nat, Z, k, λ(x : Nat) : SortOf(x) => M(x), e, I); match j { Z => (let z = y; ()), S _ => () }; let w = y; ())
+  reject def JD (k : Nat) (e : Eq(Nat, Z, k)) (t : M(Z)) : Unit := (let y = J(Nat, Z, k, λ(x : Nat) : SortOf(x) => M(x), e, t); ())
+  def JC (k : Nat) (e : Eq(Nat, Z, k)) : Unit := (let y = J(Nat, Z, k, λ(x : Nat) : Type₁ => SortOf(x), e, True); ())
+  def JCa : Unit := JC(Z, refl)
+  -- a codomain hiding the sort, the call bound by a typed `let`: D131
+  reject def H10 (f : Π(m : Nat). PropF(m)) (k : Nat) : Unit := (let y = f(k); ())
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks)]
 
 end Sweep
