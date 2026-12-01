@@ -56,6 +56,14 @@ ochr ElimP {
   reject inductive Wrap (A : Type₁) := mkW(x : A)
   reject inductive By := mkY(A : Type₁)
   def LT (n : Nat) : Nat := let T = (Type₁); n
+  inductive BxT (A : Type) := MkBxT(n : Nat)
+  reject def I1 (h : Eq(Type, Bx1(Prop), Bx1(Type))) : False := h
+  reject def I1b (h : Eq(Type, Bx1(Prop), Bx1(Type))) : Eq(Type₁, Prop, Type) := h
+  reject def I2 (h : Eq(Type, BxT(Nat), BxT(Unit))) : False := h
+  reject def I3 (h : Eq(Type, BxT(Nat), BxT(Unit))) : Eq(Type, Nat, Unit) := h
+  reject def I4 (h : Eq(Type, BxT(Nat), Nat)) : False := h
+  reject def I5 (h : Eq(Type, Nat, Unit)) : False := h
+  reject def I6 (h : Eq(Type₁, Prop, Type)) : False := h
 }
 
 namespace Ochr.Meaning.Steps.LemmaCallElim
@@ -81,9 +89,20 @@ def verdicts : List (String × String) :=
   ("nT", "the body of nT has type Type, but the goal is Type₁"),
   ("pT", "the body of pT has type Prop, but the goal is Type"),
   ("Wrap", "[D140] field x of mkW: its type is the parameter A, declared at Type₁: a parameter heading a field's type is written Prop or Type"),
-  ("By", "field A of mkY: its type must be in Prop or Type")]
+  ("By", "field A of mkY: its type must be in Prop or Type"),
+  ("I1", "the body of I1 has type Eq(Type, Bx1(Prop), Bx1(Type)), but the goal is False"),
+  ("I1b", "the body of I1b has type Eq(Type, Bx1(Prop), Bx1(Type)), but the goal is Eq(Type₁, Prop, Type)"),
+  ("I2", "the body of I2 has type Eq(Type, BxT(Nat), BxT(Unit)), but the goal is False"),
+  ("I3", "the body of I3 has type Eq(Type, BxT(Nat), BxT(Unit)), but the goal is Eq(Type, Nat, Unit)"),
+  ("I4", "the body of I4 has type Eq(Type, BxT(Nat), Nat), but the goal is False"),
+  ("I5", "the body of I5 has type Eq(Type, Nat, Unit), but the goal is False"),
+  ("I6", "the body of I6 has type Eq(Type₁, Prop, Type), but the goal is False")]
 
-#guard verdicts.length == 24
+-- `I1`–`I6` (the orchestrator's probe): the checker neither refutes nor decomposes an equation between types (no
+-- injectivity, no disjointness of type formers in `Eq`). The model's identification of types that differ only in a
+-- parameter above `Type` (`Bx1(Prop)` and `Bx1(Type)`: the record keeps no such parameter) is sound exactly while these
+-- stay rejected.
+#guard verdicts.length == 32
 
 /-! ## The sorts the model's coding assumes, pinned at the decision the reference reads (`K.D.piSort`)
 
