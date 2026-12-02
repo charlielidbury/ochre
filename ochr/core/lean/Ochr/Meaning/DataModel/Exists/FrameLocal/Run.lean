@@ -170,21 +170,25 @@ theorem assign_tail (hD : DecLocal K.D) {Q : Pos → Prop} {β β' : Pos → SBi
     (hx : ∀ a X, x s = some (a, X) → EnvLe s X ∧ RInv (fun _ => True) X ∧ LoU X a.2.label) :
     (do
       let ((v, R), s) ← x (qset Q β' s)
+      if R.label = none ∨ p.steps.2 = [] then
       if v ∈ₛ[K.dm.read] (placeTy K φ p s).m ∧ labTyOk s R.label (placeTy K φ p s).m then
         match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
         | some (r, s₁) =>
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
         | none => none
+      else none
       else none) =
     qmap Q β' (do
       let ((v, R), s) ← x s
+      if R.label = none ∨ p.steps.2 = [] then
       if v ∈ₛ[K.dm.read] (placeTy K φ p s).m ∧ labTyOk s R.label (placeTy K φ p s).m then
         match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
         | some (r, s₁) =>
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
         | none => none
+      else none
       else none) := by
   unfold Comm at cx'
   rw [cx']
@@ -197,6 +201,10 @@ theorem assign_tail (hD : DecLocal K.D) {Q : Pos → Prop} {β β' : Pos → SBi
     have hpX := hp.of_envLe e₁
     simp only [qmap, Option.map_some, Option.bind_eq_bind, Option.bind_some]
     rw [placeTy_qset K φ hA₁.twin.pre' hpX, propext (labTyOk_qset X R.label _)]
+    -- a labelled result only at a root (lead72): the test reads neither state
+    by_cases hg : R.label = none ∨ p.steps.2 = []
+    case neg => simp only [hg, if_false]; rfl
+    simp only [hg, if_true]
     split
     · have cg := comm_guarded (assignOk_qset K φ hA₁.twin.pre' hpX) fun _ => assignAt_qset K φ hA₁.twin.pre' hpX v R.label
       have cg0 := comm_guarded (Q := Q) (β := β) (assignOk_qset K φ hA₁.twin.pre hpX) fun _ =>

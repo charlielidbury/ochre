@@ -139,6 +139,8 @@ theorem run_assign (hfl : NoStmt K) (p : Place) (u : Term) (hint : TyS) (s : SSt
       let ((v, R), s) ← run K ρ φ (if u.assignHinted then (match contentOf K φ p s with
         | some ((_, T, _, _), _) => T
         | none => .plain .err) else .plain .err) u s
+      -- STRICT (lead72): a labelled result only at a root place
+      if R.label = none ∨ p.steps.2 = [] then
       -- STRICT: the value written is a member of the place's type, its label holds that type
       if v ∈ₛ[K.dm.read] (placeTy K φ p s).m ∧ labTyOk s R.label (placeTy K φ p s).m then
       match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
@@ -146,6 +148,7 @@ theorem run_assign (hfl : NoStmt K) (p : Place) (u : Term) (hint : TyS) (s : SSt
         let s₂ := invalidate K φ p s₁
         if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
       | none => none
+      else none
       else none) := by
   rw [run, runT]; exact stmtIf_noStmt K hfl _ _ s
 
@@ -276,6 +279,7 @@ theorem assign_b1 (hfl : NoStmt K) (hinv : NoInv K) (n : Nat) (hint : TyS) :
   -- the strict write: `Z` is a `Nat`, and the borrow's label holds `Nat`
   have hpT : placeTy K φ (.var 0) (b2 K n) = .plain TyM.nat := by
     unfold placeTy; rw [content_b2_x]; rfl
+  rw [if_pos (show (some n = none ∨ (Place.var 0).steps.snd = []) from Or.inr rfl)]   -- a root place (lead72)
   rw [hpT, if_pos ⟨⟨(0 : Nat), rfl⟩, fun l hl => by cases hl; simp [b2, TyS.plain]⟩]
   have hr : resolve (b2 K n) (.var 0) = some (.bind 0 1, []) := rfl
   have ha : ∀ hit, (b2 K n).access (.bind 0 1) hit = b2 K n := fun hit =>

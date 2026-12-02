@@ -203,6 +203,7 @@ theorem fund_assign (_hc : FundCtx K) {p : Place} {u : Term} (hu : Fund K ρ φ 
   simp only [Bind.bind, Option.bind_eq_some_iff] at h₀
   obtain ⟨⟨⟨v, R'⟩, s₁⟩, h2, h₀⟩ := h₀
   dsimp only at h₀
+  obtain ⟨-, h₀⟩ := open Classical in ite_none_some h₀   -- a labelled result only at a root (lead72)
   obtain ⟨⟨hmem, hl⟩, h₀⟩ := open Classical in ite_none_some h₀
   obtain ⟨-, hlab, hlou, hs₁⟩ := hu false _ _ _ _ hs₀ h2
   exact assign_tail_fund hs₁ hmem hl hlab hlou h₀

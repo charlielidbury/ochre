@@ -125,6 +125,7 @@ theorem run_body_iff (dm : DataModel) (ρ : Assignment) (low : List SFrame) (T :
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   simp only [hconst, Option.bind_eq_bind, Option.bind_some]
   rw [placeTy_sX]
+  rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
   rw [if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
   have hao : AssignOk (Kw dm []) φw (pred 0) (sX low T m (.el0 Nat 1)) := by
     unfold AssignOk

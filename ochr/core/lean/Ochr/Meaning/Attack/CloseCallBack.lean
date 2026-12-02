@@ -48,7 +48,8 @@ theorem fill_means_back (dm : DataModel) (C : CodeMeaning) (n : Nat) (F : GCar) 
   simp only [rBind] at hp
   -- the strict write `*r := loan_1`: the hole's content is written where it is a number (the
   -- place's type is `Nat`), and the run fails where it is not, so the fill means `err` there
-  simp only [hp, placeTy, contentOf_deref_r, labTyOk, reduceCtorEq, false_implies, implies_true, and_true]
+  simp only [hp, placeTy, contentOf_deref_r, labTyOk, reduceCtorEq, false_implies, implies_true, and_true,
+    true_or, ite_true]
   cases hφ : (φ 1).as Nat with
   | none =>
     rw [if_neg (by exact not_mem_nat_of_as hφ)]

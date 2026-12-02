@@ -192,12 +192,14 @@ theorem runT_assign (tl : Bool) (hint : TyS) (p : Place) (u : Term) (s : SState)
         | some ((_, T, _, _), _) => T
         | none => .plain .err) else .plain .err
       let ((v, R), s) ← runT K ρ φ false T u s
+      if R.label = none ∨ p.steps.2 = [] then
       if v ∈ₛ[K.dm.read] (placeTy K φ p s).m ∧ labTyOk s R.label (placeTy K φ p s).m then
         match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
         | some (r, s₁) =>
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
         | none => none
+      else none
       else none) := by
   rw [runT]; show SM.erasedIf (K.D.flags (scopeOf s) _) _ s = _; rw [hfl]; rfl
 
@@ -337,6 +339,7 @@ theorem assign_core (hA : AssignNumInv) (hI : InvSteps) (hPL : PlaceLocal K.D) (
       some ((.el0 Unit (), .plain TyM.unit), s₁.setAt (.bind f j) g) := by
     rw [runT_assign _ _ _ _ s hfl]
     simp only [hhint, hxu', bind, Option.bind]
+    rw [if_pos (Or.inl hrul)]   -- a result with no label (lead72)
     rw [hpt, if_pos ⟨by rw [hru1]; exact ⟨m, rfl⟩, fun l hl => by rw [hrul] at hl; cases hl⟩]
     unfold SM.guarded; rw [if_pos hAok, hasg]
     simp only [hinvs, if_pos (And.intro hinvok hlent)]

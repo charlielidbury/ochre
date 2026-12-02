@@ -114,6 +114,7 @@ theorem run_body (dm : DataModel) (ρ : Assignment) (tl : Bool) (hint : TyS) (s 
   show SM.erasedIf (false, false) _ s = _
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   simp only [hconst, Option.bind_eq_bind, Option.bind_some]
+  rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
   rw [hpt, if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
   rw [show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, has]
   dsimp only

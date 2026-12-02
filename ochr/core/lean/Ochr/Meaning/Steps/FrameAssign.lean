@@ -662,6 +662,12 @@ theorem runFrameI_assign (hs₀ : FrameStart s₀ ks) {p : Place} {u : Term} (hf
   obtain ⟨-, hlab, hlou, -⟩ := hfu false _ s t (v, R) hI.good hrun
   obtain ⟨-, hlab', hlou', -⟩ := hfu false _ s' t' (v, R') hI.good' hrun'
   rw [placeTy_corr hs₀ ht.acc p]
+  -- a labelled result only at a root (lead72): the two results are labelled together
+  have hgI : (R.label = none ∨ p.steps.2 = []) ↔ (R'.label = none ∨ p.steps.2 = []) := by
+    rw [hR]; simp
+  by_cases hg : R'.label = none ∨ p.steps.2 = []
+  case neg => rw [if_neg (fun h' => hg (hgI.1 h')), if_neg hg]; trivial
+  rw [if_pos (hgI.2 hg), if_pos hg]
   by_cases htest : v ∈ₛ[K.dm.read] (placeTy K φ p t').m ∧ labTyOk t' R'.label (placeTy K φ p t').m
   · have htestI : v ∈ₛ[K.dm.read] (placeTy K φ p t').m ∧ labTyOk t R.label (placeTy K φ p t').m :=
       ⟨htest.1, (labTyOk_corr ht hR hres.2 _).2 htest.2⟩

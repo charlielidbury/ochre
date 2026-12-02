@@ -1132,16 +1132,18 @@ theorem runAssign_SR (hint : TyS) (hrT : rT.m = TyM.nat) :
   simp only [SM.erasedIf, flags_Kc, Bool.false_eq_true, if_false, SM.stmtIf]
   show (do
     let ((v, R), s) ← runT (Kc dm) ρ φ false _ (num 5) (SR rT yv rv t0 t1)
+    if R.label = none ∨ (Place.deref (.var 0)).steps.2 = [] then
     (if v ∈ₛ[(Kc dm).dm.read] (placeTy (Kc dm) φ (.deref (.var 0)) s).m ∧
         labTyOk s R.label (placeTy (Kc dm) φ (.deref (.var 0)) s).m then
       match SM.guarded (AssignOk (Kc dm) φ (.deref (.var 0))) (assignAt (Kc dm) φ (.deref (.var 0)) v R.label) s with
       | some (r, s₁) =>
         let s₂ := invalidate (Kc dm) φ (.deref (.var 0)) s₁
         if InvalidateOk (Kc dm) φ (.deref (.var 0)) s₁ ∧ lentOk (Kc dm) φ (.deref (.var 0)) s₂ then some (r, s₂) else none
-      | none => none else none)) = _
+      | none => none else none) else none) = _
   simp only [bind, Option.bind]
   rw [show runT (Kc dm) ρ φ false _ (num 5) (SR rT yv rv t0 t1) = _ from run_num dm [] _ ρ φ 5 _ _]
   dsimp only
+  rw [if_pos (show (TyS.plain TyM.nat).label = none ∨ _ from Or.inl rfl)]   -- a result with no label (lead72)
   -- the strict write: `5` is a `Nat`, `*r`'s type
   rw [if_pos ⟨by rw [placeTy_SR_r, hrT]; exact ⟨5, rfl⟩, fun l h => by cases h⟩]
   simp only [SM.guarded_of (assignOk_SR dm φ rT yv rv t0 t1), assignAt, resolve_SR_r, List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, if_false, access_SR_r,

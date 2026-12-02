@@ -79,6 +79,7 @@ theorem write_out (hI : InvSteps) (hInv : ∀ sc p, K.D.invalidated sc p = []) {
       some ((.el0 Unit (), .plain TyM.unit), s₁'.setAt (.bind f j) (fun _ => ru.1)) := by
     rw [runT_assign _ _ _ _ s hfl]
     simp only [hhint, hxu', bind, Option.bind]
+    rw [if_pos (Or.inl hrul)]   -- a result with no label (lead72)
     rw [hpt, if_pos ⟨by rw [hru1, htyN]; exact ⟨k, rfl⟩, fun l hl => by rw [hrul] at hl; cases hl⟩]
     unfold SM.guarded; rw [if_pos hAok, hasg]
     simp only [hinvs, if_pos (And.intro hinvok (lentOk_var i _))]
@@ -327,6 +328,7 @@ theorem asgDF_core (hAD : AssignDerefInvF) (hR : FragRun K.D) (hdec : FragDec K.
       some ((.el0 Unit (), .plain TyM.unit), s₁.setAt (.bind f j) g) := by
     rw [runT_assign _ _ _ _ s hfl]
     simp only [hhint, hxu', bind, Option.bind]
+    rw [if_pos (Or.inl hrul)]   -- a result with no label (lead72)
     rw [hpt, if_pos ⟨by rw [hru1]; exact ⟨m, rfl⟩, fun l hl => by rw [hrul] at hl; cases hl⟩]
     unfold SM.guarded; rw [if_pos hAok, hasg]
     simp only [hinvs, if_pos (And.intro hinvok hlent)]

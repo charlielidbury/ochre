@@ -553,6 +553,9 @@ theorem lf_run {a : Bool} (hNI : a = true → ∀ sc p, K.D.invalidated sc p = [
     rintro ⟨v, R⟩ t t' hl ht
     dsimp only at hl ⊢
     rw [lf_placeTy K φ ht hj]
+    -- a labelled result only at a root (lead72): `.var j` is one
+    have hg : R.label = none ∨ (Place.var j).steps.2 = [] := Or.inr rfl
+    rw [if_pos hg, if_pos hg]
     have hc : ∀ X : TyS, (v ∈ₛ[K.dm.read] X.m ∧ labTyOk t R.label X.m) ↔ (v ∈ₛ[K.dm.read] X.m ∧ labTyOk t' R.label X.m) :=
       fun X => by simp [labTyOk, hl]
     by_cases hcond : v ∈ₛ[K.dm.read] (placeTy K φ (.var j) t').m ∧ labTyOk t R.label (placeTy K φ (.var j) t').m

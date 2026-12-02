@@ -1330,6 +1330,11 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
       | some ((_, T, _, _), _) => T
       | none => .plain .err) else .plain .err
     let ((v, R), s) ← runT false T u s
+    -- STRICT (lead72, docs/31 D383; the checker's D48 and WF1 mirrored at the write, as D380 at a
+    -- constructor's field): a result carrying a borrow's label is assigned only at a root place (a
+    -- variable), never into a field nor through `*`; below a root `assignAt` would drop the label and
+    -- the checker would hold a borrow below a position's root
+    if R.label = none ∨ p.steps.2 = [] then
     -- STRICT: the value written is a member of the place's type at the write (read on a
     -- discarded copy, `placeTy`; the hint `T` was read before the right-hand side ran)
     if v ∈ₛ[K.dm.read] (placeTy K φ p s).m ∧ labTyOk s R.label (placeTy K φ p s).m then
@@ -1339,6 +1344,7 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
         let s₂ := invalidate K φ p s₁
         if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
       | none => none
+    else none
     else none) s
   | .letIn x u w => fun s => SM.erasedIf (K.D.flags (scopeOf s) (.letIn x u w)) (fun s => do
     -- the binding's reading is read BEFORE `u` runs, as the checker reads it (`evalCore`'s

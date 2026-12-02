@@ -1066,6 +1066,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     simp only [Bind.bind, Option.bind_eq_some_iff] at h
     obtain ⟨⟨⟨v, R⟩, s₁⟩, h2, h⟩ := h
     dsimp only at h
+    obtain ⟨-, h⟩ := open Classical in ite_none_some h   -- a labelled result only at a root (lead72)
     obtain ⟨-, h⟩ := open Classical in ite_none_some h
     obtain ⟨hi₁, hy₁, e₁, o₁⟩ := runT_rinv hK false u _ s s₁ (v, R) hi h2
     cases ha : SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s₁ with

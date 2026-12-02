@@ -139,6 +139,7 @@ theorem setNone_inPlace (hok : dm.RecLeafOk optD r) (ρ : Assignment) (tl : Bool
   dsimp only
   rw [run_noneT_hint dm r hok ρ x _ rfl]
   simp only [Bind.bind, Option.bind_some]
+  rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
   rw [placeTy_sN, if_pos ⟨hmem, fun _ h => by cases h⟩, SM.guarded_of (assignOk_sN dm r c)]
   unfold assignAt
   rw [resolve_sN]

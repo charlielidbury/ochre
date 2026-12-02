@@ -275,6 +275,7 @@ theorem run_refill (dm : DataModel) (ρ : Assignment) (hint : TyS) :
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   simp only [hconst, Option.bind_eq_bind, Option.bind_some]
   rw [placeTy_sB]
+  rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
   rw [if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
   have hao : AssignOk (Kw dm []) φw (pred 0) sB := by
     unfold AssignOk
@@ -854,6 +855,7 @@ theorem run_assignY (dm : DataModel) (ρ : Assignment) (hint : TyS) :
   show SM.erasedIf (false, false) _ (sF Sem.moved.succ) = _
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   simp only [hconst, Option.bind_eq_bind, Option.bind_some]
+  rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
   rw [hpt, if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩,
     show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, hassign]
   dsimp only

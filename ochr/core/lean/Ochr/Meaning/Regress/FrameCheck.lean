@@ -285,7 +285,7 @@ theorem run_inc_cl (a : Nat) (hint : TyS) (tl : Bool) :
   have hm : Sem.el0 Nat (a + 1) ∈ₛ[(Kc dm).dm.read] TyM.nat := ⟨a + 1, rfl⟩
   have hT₀ : T₀.m = TyM.nat := rfl
   simp only [hm, if_true, placeTy, contentOf_SBs_eq, hT₀, labTyOk, TyS.plain, reduceCtorEq, false_implies,
-    implies_true, and_true]
+    implies_true, and_true, true_or, ite_true]
   simp only [SM.guarded_of (assignOk_SBs (r := r) dm φ selfB d (.el0 Nat a)), assignAt, resolve_SBs, List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, if_false, access_SBs,
     setContent_SBs]
   simp only [Attack.invalidate_noInv (Kc dm) φ (fun _ _ => rfl)]
