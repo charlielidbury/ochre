@@ -2916,6 +2916,54 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
       | none => []
     tab := noteC tab s!"V06 (report) a top-frame binding failing the root test | {typedS} | {privS}" (!badB.isEmpty) cls w
       (exs s!"{badB.take 1 |>.map fun (b : Binding) => s!"{b.hint.name} : {declStr b.decl} = {clip b.val.pp 80}"}")
+  -- lead78 (task 3): the checker's inversion at `.val w` (V07: what the end state adds to the start; V08: the value
+  -- returned is `w`; V09: the type returned, against the hint), by kind of value, at every successful plain-mode run
+  if let (.val w0, some (some (v, T?), b)) := (t, ex?) then
+    if modeR a then
+      let k := valKind w0 (some T?)
+      let gS := if gate then " | gated" else ""
+      let na := normE a
+      let nb := normE b
+      let pfx {α} [BEq α] (x y : List α) : Bool := x.isPrefixOf y
+      let sub {α} [BEq α] (x y : List α) : Bool := x.all (y.contains ·)
+      let mut diffs : List String := []
+      let envSig (e : Env) : List (Pos × Value × String) :=
+        (posVals e).map fun (q, x) => (q, x, match q with
+          | .bind f i => match e[f]? with
+            | some fr => match fr.binds[i]? with
+              | some bd => s!"{bd.hint.name}:{declStr bd.decl}:{bd.ty.map (·.pp)}:{bd.proof}"
+              | none => ""
+            | none => ""
+          | _ => "")
+      if envSig na.env != envSig nb.env then diffs := diffs ++ ["env"]
+      if na.globals.length != nb.globals.length then diffs := diffs ++ ["globals"]
+      if na.inds.length != nb.inds.length then diffs := diffs ++ ["inds"]
+      if na.nextLoan != nb.nextLoan then diffs := diffs ++ ["nextLoan"]
+      if !pfx na.absTy.toList nb.absTy.toList then diffs := diffs ++ ["absTy (old entry changed)"]
+      if !pfx na.absDecl.toList nb.absDecl.toList then diffs := diffs ++ ["absDecl (old entry changed)"]
+      if !sub na.refs nb.refs then diffs := diffs ++ ["refs (old record lost)"]
+      if !sub na.etaRefs nb.etaRefs then diffs := diffs ++ ["etaRefs (old record lost)"]
+      if !sub na.neutrals nb.neutrals then diffs := diffs ++ ["neutrals (old record lost)"]
+      if na.goal != nb.goal then diffs := diffs ++ ["goal"]
+      if na.liveScope != nb.liveScope then diffs := diffs ++ ["liveScope"]
+      let newAbs := nb.absTy.size - na.absTy.size
+      let newRefs := nb.refs.length - na.refs.length
+      let newEta := nb.etaRefs.length - na.etaRefs.length
+      let newNeu := nb.neutrals.length - na.neutrals.length
+      let leftover := (if newAbs > 0 then ["new unknowns"] else []) ++ (if newRefs > 0 then ["new refs"] else []) ++
+        (if newEta > 0 then ["new etaRefs"] else []) ++ (if newNeu > 0 then ["new neutrals"] else [])
+      tab := noteC tab s!"V07 (report) .val: the end state changes more than new entries and records | {k} | {typedS}{gS}"
+        (!diffs.isEmpty) cls w (exs s!"{diffs}")
+      tab := noteC tab s!"V07b (report) .val leftovers: {if leftover.isEmpty then "none" else ", ".intercalate leftover} | {k} | {typedS}{gS}"
+        true cls w (exs s!"+{newAbs} unknowns, +{newRefs} refs, +{newEta} etaRefs, +{newNeu} neutrals: {clip w0.pp 80}")
+      tab := noteC tab s!"V08 (report) .val: the value returned is not w | {k} | {typedS}{gS}" (v != w0) cls w
+        (exs s!"{clip w0.pp 80} returned {clip v.pp 80}")
+      let tyK := match T?, o.hg.1 with
+        | none, _ => "no type"
+        | some T, some h => if T == h then "the hint" else "another type"
+        | some _, none => "a type, no hint"
+      tab := noteC tab s!"V09 (report) .val's type: {tyK} | {k} | {typedS}{gS}" true cls w
+        (exs s!"{clip w0.pp 60} : {T?.map (clip ·.pp 60)} (hint {o.hg.1.map (clip ·.pp 60)})")
   -- the census of embedded values (`.val w`) at evaluations
   if let (.val v, some _) := (t, o.own) then
     let T? := ex?.bind fun (fl, _) => fl.map (·.2)
