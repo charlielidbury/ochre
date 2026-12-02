@@ -473,9 +473,77 @@ ochr FieldReadAttacks uses Nats, Logic {
   ("P2", "[D81] x.0: field h of B2 is a proof and x is data"),
   ("P2e", "[Read] x was moved out")]
 
+/-! ## `BorrowUnderAttacks` (lead72, task 1): a borrow put under a constructor, by each route other than the constructor's own run
+
+The four routes handoff 71 left open (docs/31 D381): an assignment into a field (`A*`), a write through a borrow of a
+field (`W*`, with a generic write `Wr` at a type variable), a constructor value captured by a closure after one of its
+fields was lent (`C*`), and a sealed program under a constructor (a borrow-returning call stuck at an unknown fills the
+lenders' fields, then the lender is matched, moved into another constructor or captured: `S*`). Every typed attempt is
+rejected by typing; every accepted program keeps (WF1) at every recorded state (`lake exe sweep --deep-private
+BorrowUnderAttacks`, docs/31 D383). Verdicts are the merged checker's (spine-lead72). -/
+ochr BorrowUnderAttacks uses Nats, Logic, Boxes {
+  inductive B := MkB(n : Nat)
+  inductive BB := MkBB(b : B)
+  -- 1. an assignment into a field
+  reject def A1 (x : Nat) : Unit := (let p = MkB(0); p.0 := &x; ())
+  reject def A2 (x : Nat) : Unit := (let p = MkB(0); match p { MkB(n) => n := &x })
+  reject def A3 (x : Nat) : Unit := (let b = MkBox(0); b.0 := &x; ())
+  def A0 (x : Nat) : Nat := (let p = MkB(0); p.0 := clone(x); match p { MkB(n) => n })
+  def A0R : Eq(Nat, A0(3), 3) := refl
+  -- 2. a write through a borrow of a field
+  reject def W1 (x : Nat) : Unit := (let p = MkB(0); let r = &p.0; *r := &x)
+  reject def W2 (x : Nat) : Unit := (let q = MkBB(MkB(0)); let r = &q.0; *r := MkB(&x))
+  def W0 (x : Nat) : Nat := (let p = MkB(0); let r = &p.0; *r := clone(x); match p { MkB(n) => n })
+  def W0R : Eq(Nat, W0(4), 4) := refl
+  def Wr (V : Type) (r : &V) (v : V) : Unit := *r := v
+  def W3 (x : Nat) : Nat := (let p = MkB(0); Wr(Nat, &p.0, clone(x)); match p { MkB(n) => n })
+  def W3R : Eq(Nat, W3(5), 5) := refl
+  reject def W4 (y : Nat) : Unit := (let p = MkB(0); Wr(Nat, &p.0, &y))
+  reject def W5 (y : Nat) : Unit := (let p = MkBox(0); Wr(Box(Nat), &p, MkBox(&y)))
+  -- 3. a constructor captured by a closure after one of its fields was lent
+  def C1 (n : Nat) : Nat := (let p = MkB(clone(n)); let r = &p.0; let f = (λ(u : Unit) : Nat => match p { MkB(m) => clone(m) }); f(()))
+  def C1R : Eq(Nat, C1(6), 6) := refl
+  reject def C2 (n : Nat) : Nat := (let p = MkB(clone(n)); let r = &p.0; let f = (λ(u : Unit) : Nat => match p { MkB(m) => clone(m) }); *r := 7; f(()))
+  reject def C3 (n : Nat) : Nat := (let p = MkB(clone(n)); let r = &p.0; let f = (λ(u : Unit) : Nat => (*r := 7; 0)); f(()))
+  def C4 (n : Nat) : Nat := (let p = MkB(clone(n)); let r = &p.0; *r := 7; let f = (λ(u : Unit) : Nat => match p { MkB(m) => clone(m) }); f(()))
+  def C4R : Eq(Nat, C4(6), 7) := refl
+  -- 4. a sealed program under a constructor: a borrow-returning call stuck at an unknown, its fills in the lenders' fields
+  def Pick (n : Nat) (a : &Nat) (b : &Nat) : &Nat := match n { Z => a, S _ => b }
+  def S1 (n : Nat) : Nat := (let p = MkB(1); let q = MkB(2); let r = Pick(clone(n), &p.0, &q.0); *r := 5; match p { MkB(m) => m })
+  def S1R0 : Eq(Nat, S1(0), 5) := refl
+  def S1R1 : Eq(Nat, S1(1), 1) := refl
+  def S1C (n : Nat) : Nat := (let p = MkB(1); let q = MkB(2); let r = Pick(clone(n), &p.0, &q.0); *r := 5; let f = (λ(u : Unit) : Nat => match p { MkB(m) => clone(m) }); f(()))
+  def S1CR0 : Eq(Nat, S1C(0), 5) := refl
+  def S1CR1 : Eq(Nat, S1C(1), 1) := refl
+  def S1D (n : Nat) : Nat := (let p = MkB(1); let q = MkB(2); let r = Pick(clone(n), &p.0, &q.0); let f = (λ(u : Unit) : Nat => match p { MkB(m) => clone(m) }); f(()))
+  reject def S1E (n : Nat) : Nat := (let p = MkB(1); let q = MkB(2); let r = Pick(clone(n), &p.0, &q.0); let f = (λ(u : Unit) : Nat => match p { MkB(m) => clone(m) }); *r := 5; f(()))
+  def S1M (n : Nat) : B := (let p = MkB(1); let q = MkB(2); let r = Pick(clone(n), &p.0, &q.0); *r := 5; p)
+  def S1MR : Eq(B, S1M(0), MkB(5)) := refl
+  def S1B (n : Nat) : BB := (let p = MkB(1); let q = MkB(2); let r = Pick(clone(n), &p.0, &q.0); *r := 5; MkBB(p))
+  def S1BR : Eq(BB, S1B(1), MkBB(MkB(1))) := refl
+  -- a stuck block that reads a lent field, not in tail position, then a capture of the lender
+  def S2 (n : Nat) : Nat := (let p = MkB(1); let r = &p.0; let k = match n { Z => clone(*r), S _ => 0 }; let f = (λ(u : Unit) : Nat => match p { MkB(m) => clone(m) }); Add(k, f(())))
+  def S2R : Eq(Nat, S2(0), 2) := refl
+  -- a borrow of a whole constructor, a field written through it, the constructor then captured
+  def S3 (n : Nat) : Nat := (let p = MkB(1); let r = &p; match *r { MkB(m) => m := clone(n) }; let f = (λ(u : Unit) : Nat => match p { MkB(m) => clone(m) }); f(()))
+  def S3R : Eq(Nat, S3(9), 9) := refl
+}
+
+#guard (Ochr.Test.run "BorrowUnderAttacks" BorrowUnderAttacks).rejectedWith [
+  ("A1", "the assigned value has type &Nat, expected Nat"),
+  ("A2", "the assigned value has type &Nat, expected Nat"),
+  ("A3", "the assigned value has type &Nat, expected Nat"),
+  ("W1", "the assigned value has type &Nat, expected Nat"),
+  ("W2", "field n of MkB has type &Nat, expected Nat"),
+  ("W4", "argument 3 (v) has type &Nat, expected Nat"),
+  ("W5", "field x of MkBox has type &Nat, expected Nat"),
+  ("C2", "no such place *r"),
+  ("C3", "a closure or Π-type captures the borrow r"),
+  ("S1E", "no such place *r")]
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks)]
 
 end Sweep
