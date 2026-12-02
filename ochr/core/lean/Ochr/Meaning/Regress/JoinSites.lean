@@ -1,0 +1,466 @@
+import Ochr.Test
+import Ochr.Meaning.Steps.Master
+import Ochr.Meaning.Steps.MasterPlace
+import Ochr.Meaning.Strict.Witness
+import Ochr.Meaning.Regress.GenNeutralContent
+import Ochr.Meaning.Attack.RunEqs
+
+/-!
+# The relation's sites clause after a borrow-typed match's join (lead74, RULING-74-SITES; docs/31 D386)
+
+`W1 : Nat := (let y = 1; let ry = &y; let k = Z; let r = match k { Z => ry, S _ => ry }; clone(*r))`, accepted (the
+Nat-only twin of `Regress/DanglingMark.lean`'s `V1`, whose match has the same shape). The match's declared type is a
+borrow, and both arms move `ry`, so the checker's static ends (`joinEnds`, rule 2) reserve a label (`1`) and mark `ry`'s
+lent place `y` for it before the arm (`y = lent_1 loan_0`), and after the join hand the marks to the result's label, the
+arm's own `0` (`y = lent_0 loan_0`). The checker counts one site of `0` there, the FILL (`Value.sitesOf`: a loan of `l`
+inside a fill over `l` is not a site). The reference keeps `0`'s loan site at `y` (made by `borrowPlace`) and its join
+APPENDS the snapshot's fill (`entryLend`): two sites. So the relation's `sites` clause fails after the join, at every
+reference state the reference's run reaches from a related, good start.
+
+The checker's side here is evaluated by the kernel from hand-written states, each tied by a `#guard` to the state the
+real checker recorded on the real program.
+-/
+
+namespace Ochr.Meaning.Regress.JoinSites
+
+open Ochr Ochr.Test Ochr.Surface Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Regress.GenNeutralContent
+
+ochr JS {
+  def W1 : Nat := (let y = 1; let ry = &y; let k = Z; let r = match k { Z => ry, S m => ry }; clone(*r))
+}
+
+#guard (Ochr.Test.runWith (some Prelude) "JS" JS {} (located := false)).allAsExpected
+
+/-- The resolved body of a definition of the block. -/
+def bodyOf (name : String) : Term :=
+  match JS.decls.find? (·.name == name) with
+  | some d => match Ochr.Surface.runResolve JS.decls d 100000 with
+    | (.ok (.ok (.defn df)), _) => df.body
+    | _ => .zero
+  | none => .zero
+
+/-- `W1`'s match: on `k` (`#0`), both arms `ry` (`#1`; the `S` arm's variable is `k.1`, no binder). -/
+def tM : Term := .matchNat (.var 0) (.place (.var 1)) (.place (.var 1))
+
+#guard match bodyOf "W1" with
+  | .letIn _ _ (.letIn _ _ (.letIn _ _ (.letIn _ m _))) => m.pp [] == tM.pp []
+  | _ => false
+
+/-! ## The checker's states -/
+
+def bY (v : Value) : Binding := { hint := ⟨"y"⟩, ty := some .tNat, val := v, decl := .other }
+def bRY (v : Value) : Binding := { hint := ⟨"ry"⟩, ty := some (.tRef .tNat), val := v, decl := .ref .other }
+def bK : Binding := { hint := ⟨"k"⟩, ty := some .tNat, val := .zero, decl := .other }
+
+/-- The borrow `ry` holds, `borrow₀ 1`. -/
+def vR : Value := .borrow 0 (.succ .zero)
+
+/-- **The match's start**: `y = loan₀`, `ry = borrow₀ 1`, `k = 0`; label `0` issued. -/
+def sJM : MState := { env := #[{ binds := #[bY (.loan 0), bRY vR, bK] }], nextLoan := 1, curDecl := some .other }
+/-- **The arm's entry**: `y` marked for the reserved label `1` (`y = lent₁ loan₀`). -/
+def sJA : MState := { sJM with env := #[{ binds := #[bY (.gloan 1 (.loan 0)), bRY vR, bK] }], nextLoan := 2 }
+/-- **The arm's exit**: `ry` moved out (the borrow is in flight). -/
+def sJX : MState := { sJM with env := #[{ binds := #[bY (.gloan 1 (.loan 0)), bRY .bot, bK] }], nextLoan := 2 }
+/-- **After the join**: the marks handed to the result's label `0` (`y = lent₀ loan₀`). -/
+def sJE : MState := { sJM with env := #[{ binds := #[bY (.gloan 0 (.loan 0)), bRY .bot, bK] }], nextLoan := 2 }
+
+/-- The states the real checker recorded at `W1`. -/
+def recorded : List (MState × Option (Value × Option Value)) := Id.run do
+  let r := Ochr.Test.runWith (some Prelude) "JS" JS { recordStates := true } (located := true)
+  let mut out := []
+  for row in r.rows do
+    if row.name == "W1" then
+      for e in row.trace do
+        if let .state _ _ v st := e then out := out ++ [(st, v)]
+  return out
+
+/-- Two environments of one frame agree on the bindings' names, values, types and readings. -/
+def sameEnv (a b : Env) : Bool :=
+  a.size == 1 && b.size == 1 && a[0]!.binds.size == b[0]!.binds.size && a[0]!.temps.size == b[0]!.temps.size &&
+    (a[0]!.binds.toList.zip b[0]!.binds.toList).all fun (x, y) =>
+      x.hint.name == y.hint.name && x.val == y.val && x.ty == y.ty && x.decl == y.decl && x.recUid == y.recUid
+
+-- the recorded states: the match's start (8), the arm's entry (9) and exit (10), after the join (11)
+#guard (recorded[8]?.map fun (st, _) => sameEnv st.env sJM.env && st.nextLoan == 1 && st.absTy.size == 0) == some true
+#guard (recorded[9]?.map fun (st, _) => sameEnv st.env sJA.env && st.nextLoan == 2) == some true
+#guard (recorded[10]?.map fun (st, v) => sameEnv st.env sJX.env && st.nextLoan == 2 &&
+  v == some (vR, some (.tRef .tNat))) == some true
+#guard (recorded[11]?.map fun (st, v) => sameEnv st.env sJE.env && st.nextLoan == 2 &&
+  v == some (vR, some (.tRef .tNat))) == some true
+
+/-- The checker's run of the match from its start. -/
+abbrev evM : M (Value × Option Value) := Ochr.eval 100 true tM none none
+
+/-- What the run returns: `borrow₀ 1` at `&Nat`. -/
+def isOut : Value × Option Value → Bool
+  | (.borrow 0 (.succ .zero), some (.tRef .tNat)) => true
+  | _ => false
+
+theorem isOut_eq {p : Value × Option Value} (h : isOut p = true) : p = (vR, some (.tRef .tNat)) := by
+  unfold isOut at h; split at h
+  · rfl
+  · cases h
+
+theorem okM : isOk evM sJM 100000 = true := by decide +kernel
+theorem outM : outVal evM sJM 100000 = (vR, some (.tRef .tNat)) := isOut_eq (by decide +kernel)
+theorem endM : sameEnv (outSt evM sJM 100000).env sJE.env = true := by decide +kernel
+
+/-- **The checker's run of the match** (kernel-evaluated). -/
+theorem runsM : Runs evM sJM 100000 (vR, some (.tRef .tNat)) (outSt evM sJM 100000) := by
+  rw [← outM]; exact runs_out evM sJM 100000 okM
+
+/-! ## The checker's state after the join: label `0` lent at `y` as a fill only -/
+
+/-- A list of sites holds only fills. -/
+def allFills (L : List Site) : Bool := L.all (·.fill)
+
+/-- **After the join, with the result in flight**: label `0` is live, and every site of it is a fill (the loan at `y`
+is inside the fill over `0`, not a site). Kernel-evaluated. -/
+theorem live0_E : liveLoan ((outSt evM sJM 100000).withTempT vR (some (.tRef .tNat))).env 0 = true := by decide +kernel
+theorem fills0_E : allFills (Env.sitesOf ((outSt evM sJM 100000).withTempT vR (some (.tRef .tNat))).env 0) = true := by
+  decide +kernel
+theorem nextLoan_E : (outSt evM sJM 100000).nextLoan = 2 := by decide +kernel
+
+theorem not_loanSite_E : (⟨.bind 0 0, [], false⟩ : Site) ∉
+    Env.sitesOf ((outSt evM sJM 100000).withTempT vR (some (.tRef .tNat))).env 0 := fun h => by
+  have := List.all_eq_true.mp fills0_E _ h
+  cases this
+
+/-! ## The reference's state at the match's start -/
+
+/-- `y`: label `0`'s final content (its loan). -/
+def yS : SBinding := { ty := .plain TyM.nat, val := fun ψ => ψ 0, decl := .other }
+/-- `ry`: the number `1`, holder of label `0`. -/
+def ryS : SBinding := { ty := { (TyS.plain TyM.nat) with label := some 0 }, val := fun _ => .el0 Nat 1, decl := .ref .other }
+/-- `k`: the number `0`. -/
+def kS : SBinding := { ty := .plain TyM.nat, val := fun _ => .el0 Nat 0, decl := .other }
+
+/-- The lent table: label `0` lent at `y`, a loan (`borrowPlace`'s one site). -/
+def lent0 : Nat → List Site := fun m => if m = 0 then [⟨.bind 0 0, [], false⟩] else []
+
+/-- **The reference's state at the match's start**: what `borrowPlace` and the `let`s leave (label `0` held by `ry`,
+lent at `y`, recorded `1` at `Nat`). -/
+noncomputable def sR0 : SState :=
+  { env := [{ binds := [yS, ryS, kS] }], shape := fun p => if p = .bind 0 1 then some 0 else none, nextLoan := 1,
+    lent := lent0, heldTy := fun m => if m = 0 then TyM.nat else TyM.err,
+    heldMem := fun m => if m = 0 then .el0 Nat 1 else .err }
+
+/-- The scope (innermost first: `k`, `ry`, `y`). -/
+def RJ : List DeclInfo := [.other, .ref .other, .other]
+
+theorem scope_sR0 : scopeOf sR0 = RJ := rfl
+theorem positions_sR0 : sR0.positions = [.bind 0 0, .bind 0 1, .bind 0 2] := by
+  simp [sR0, SState.positions, List.range']
+theorem liveLabels_sR0 : sR0.liveLabels = [0] := by
+  unfold SState.liveLabels; rw [positions_sR0]; simp [sR0]
+
+/-- No access away from `y` reaches a label, at any state with `sR0`'s lent table. -/
+theorem reached_off {s : SState} (hs : s.lent = lent0) {p : Pos} (hp : p ≠ .bind 0 0) (hit : List Step → Bool) (l : Nat) :
+    s.reached p hit l = false := by
+  unfold SState.reached; rw [hs]; unfold lent0
+  split
+  · simp only [List.any_cons, List.any_nil, Bool.or_false, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+    exact .inl (Ne.symm hp)
+  · rfl
+
+/-- The decisions the match reads at its scope (each the checker's, by `DecAligned`: `decJ_of_aligned`). -/
+structure DecJ (D : Decisions) : Prop where
+  flM : D.flags RJ tM = (false, false)
+  caps : D.blockCaps RJ [] tM = ([.var 1], [(.var 1, 2), (.var 0, 0)])
+  flR : D.flags RJ (.place (.var 1)) = (false, false)
+  pdR : D.placeDecl RJ (.var 1) = .ref .other
+  cpR : D.copy (.ref .other) = false
+  jm : D.joinMoves RJ [] tM = [.var 1]
+  dc : D.declOf RJ tM = .ref .other
+
+section
+variable {K : RunCtx} {φ : Future}
+
+theorem movedPlaces_sR0 : movedPlaces φ sR0 = [] := by
+  have hl : (0 : Nat) ∈ sR0.liveLabels := by rw [liveLabels_sR0]; simp
+  have h0 : sR0.valAt (.bind 0 0) (sR0.lentFuture φ) = .err := by
+    show sR0.lentFuture φ 0 = .err
+    unfold SState.lentFuture; rw [if_pos hl]
+  unfold movedPlaces
+  rw [show sR0.env.getLast? = some { binds := [yS, ryS, kS] } from rfl]
+  simp only
+  rw [show (List.range [yS, ryS, kS].length) = [0, 1, 2] from rfl]
+  simp only [List.flatMap_cons, List.flatMap_nil]
+  rw [show sR0.varPos 0 = some (.bind 0 2) from rfl, show sR0.varPos 1 = some (.bind 0 1) from rfl,
+    show sR0.varPos 2 = some (.bind 0 0) from rfl]
+  simp only [h0]
+  rfl
+
+/-- [Entry] reaches nothing: the state is unchanged (its re-rooting of `ry` has no lent prefix; the captures `ry`, `k`
+are accessed away from `y`). -/
+theorem entryAccess_sR0 : entryAccess K φ ([.var 1], [(.var 1, 2), (.var 0, 0)]) sR0 = sR0 := by
+  unfold entryAccess
+  simp only [List.foldl_cons, List.foldl_nil]
+  have h1 : entryReroot sR0 (.var 1) = sR0 := by
+    unfold entryReroot; rw [show resolve sR0 (.var 1) = some (.bind 0 1, []) from rfl]; rfl
+  have h2 : entryCap K φ sR0 (.var 1, 2) = sR0 := by
+    unfold entryCap; rw [show resolve sR0 (.var 1) = some (.bind 0 1, []) from rfl]
+    simp only
+    rw [Strict.Witness.access_unreached (reached_off rfl (by simp) _)]; rfl
+  have h3 : entryCap K φ sR0 (.var 0, 0) = sR0 := by
+    unfold entryCap; rw [show resolve sR0 (.var 0) = some (.bind 0 2, []) from rfl]
+    simp only
+    rw [Strict.Witness.access_unreached (reached_off rfl (by simp) _)]; rfl
+  rw [h1, h2, h3]
+
+end
+
+/-! ## The reference's run of the match -/
+
+/-- `ry` moved out. -/
+def ryM : SBinding := { ryS with val := fun _ => .moved }
+
+/-- **The reference's state at the arm's exit**: `ry` moved, the borrow parked in a temporary that holds label `0`. -/
+noncomputable def sR2 : SState :=
+  { env := [{ binds := [yS, ryM, kS], temps := [fun _ => .el0 Nat 1] }],
+    shape := fun p => if p = .temp 0 0 then some 0 else none, nextLoan := 1,
+    lent := lent0, heldTy := sR0.heldTy, heldMem := sR0.heldMem }
+
+/-- The result the arm returns: the number `1`, its label `0`. -/
+def rJ : Res := (.el0 Nat 1, ryS.ty)
+
+section
+variable {K : RunCtx} {φ : Future}
+
+theorem tagOf_sR0 : tagOf K φ (.var 0) natTag sR0 = some (.el0 Nat 0, sR0) := by
+  unfold tagOf
+  rw [show resolve sR0 (.var 0) = some (.bind 0 2, []) from rfl]
+  dsimp only
+  rw [Strict.Witness.access_unreached (reached_off rfl (by simp) _)]
+  have hv : sR0.valAt (.bind 0 2) (sR0.typedFuture φ) = .el0 Nat 0 := rfl
+  simp [obsAt, Sem.follow, natTag, hv, Sem.asNat_el0]
+
+theorem tagOk_sR0 : TagOk K φ (.var 0) sR0 := by
+  unfold TagOk; rw [show resolve sR0 (.var 0) = some (.bind 0 2, []) from rfl]
+  exact Attack.accessOk_unreached K φ (reached_off rfl (by simp) _)
+
+theorem entryOk_sR0 (hd : DecJ K.D) : MatchEntryOk K φ true tM sR0 := by
+  intro _
+  rw [scope_sR0, movedPlaces_sR0, hd.caps]
+  refine ⟨⟨?_, trivial⟩, ?_⟩
+  · unfold EntryRerootOk; rw [show resolve sR0 (.var 1) = some (.bind 0 1, []) from rfl]
+    unfold LentPrefixOk lentPrefix; trivial
+  · simp only [List.foldl_cons, List.foldl_nil]
+    have h1 : entryReroot sR0 (.var 1) = sR0 := by
+      unfold entryReroot; rw [show resolve sR0 (.var 1) = some (.bind 0 1, []) from rfl]; rfl
+    rw [h1]
+    have h2 : entryCap K φ sR0 (.var 1, 2) = sR0 := by
+      unfold entryCap; rw [show resolve sR0 (.var 1) = some (.bind 0 1, []) from rfl]
+      simp only
+      rw [Strict.Witness.access_unreached (reached_off rfl (by simp) _)]; rfl
+    refine ⟨⟨?_, fun h => by cases h⟩, ?_, trivial⟩
+    · rw [show resolve sR0 (.var 1) = some (.bind 0 1, []) from rfl]
+      exact Attack.accessOk_unreached K φ (reached_off rfl (by simp) _)
+    · rw [h2]
+      refine ⟨?_, fun h => by cases h⟩
+      rw [show resolve sR0 (.var 0) = some (.bind 0 2, []) from rfl]
+      exact Attack.accessOk_unreached K φ (reached_off rfl (by simp) _)
+
+/-- **The arm**: the read of `ry` (a move) parks the borrow in a temporary. -/
+theorem runArm_sR0 (hd : DecJ K.D) (ρ : Assignment) (hint : TyS) :
+    runT K ρ φ false hint (.place (.var 1)) sR0 = some (rJ, sR2) := by
+  rw [Form.Master.runT_place K ρ φ false hint (.var 1) sR0 (by rw [scope_sR0]; exact hd.flR), scope_sR0, hd.pdR, hd.cpR]
+  rw [SM.guarded_of (by
+    unfold ContentOk; rw [show resolve sR0 (.var 1) = some (.bind 0 1, []) from rfl]
+    exact Attack.accessOk_unreached K φ (reached_off rfl (by simp) _))]
+  have hco : contentOf K φ (.var 1) sR0 = some ((.el0 Nat 1, ryS.ty, .bind 0 1, []), sR0) := by
+    unfold contentOf; rw [show resolve sR0 (.var 1) = some (.bind 0 1, []) from rfl]; dsimp only
+    rw [Strict.Witness.access_unreached (reached_off rfl (by simp) _)]; rfl
+  have hset : setContent K φ (.bind 0 1) [] .moved sR0 = some (⟨⟩, sR0.setAt (.bind 0 1) fun _ => .moved) :=
+    Strict.Witness.setContent_const (c := .el0 Nat 1) rfl rfl
+  have hg : ReadGood K.dm.read ryS.ty.m (.el0 Nat 1) := Or.inl ⟨1, rfl⟩
+  have hw : (Sem.el0 Nat 1).whole := by simp [Sem.whole]
+  have hh : (sR0.setAt (.bind 0 1) fun _ => .moved).holderOf 0 = some (.bind 0 1) := by
+    unfold SState.holderOf; rw [SState.positions_setAt, positions_sR0]; simp [sR0, SState.setAt]
+  simp only [readPlace, hco, hset, Option.bind_eq_bind, Option.bind_some, hw, hg, not_true_eq_false, if_false,
+    Bool.false_eq_true, List.isEmpty_nil, if_true]
+  rw [show sR0.shape (.bind 0 1) = some 0 from rfl]
+  dsimp only
+  unfold SState.takeLabel; rw [hh]
+  simp only [Option.some.injEq, Prod.mk.injEq]
+  refine ⟨rfl, ?_⟩
+  simp only [SState.pushTempShaped, SState.pushTemp, SState.setAt, SState.topIdx, sR0, sR2, ryM, ryS, yS, kS]
+  simp
+  funext p
+  by_cases h1 : p = .temp 0 0
+  · subst h1; simp
+  · simp [h1]
+
+end
+
+/-- **The reference's state after the join**: label `0` lent at `y` TWICE, its own loan (from `borrowPlace`) and the
+snapshot's fill (`entryLend`). -/
+noncomputable def sR4 : SState := sR2.setLent 0 [⟨.bind 0 0, [], false⟩, ⟨.bind 0 0, [], true⟩]
+
+theorem scope_sR2 : scopeOf sR2 = RJ := rfl
+theorem positions_sR2 : sR2.positions = [.bind 0 0, .bind 0 1, .bind 0 2, .temp 0 0] := by
+  simp [sR2, SState.positions, List.range']
+theorem liveLabels_sR2 : sR2.liveLabels = [0] := by
+  unfold SState.liveLabels; rw [positions_sR2]; simp [sR2]
+
+section
+variable {K : RunCtx} {φ : Future}
+
+theorem joinDrop_sR2 (hd : DecJ K.D) : joinDrop K φ [] tM sR2 = sR2 := by
+  unfold joinDrop
+  rw [scope_sR2, hd.jm]
+  show (match resolve sR2 (.var 1) with
+    | some (pos, steps) => dropAt K φ (.var 1) pos steps (accessLentPrefix pos steps sR2)
+    | none => sR2) = sR2
+  rw [show resolve sR2 (.var 1) = some (.bind 0 1, []) from rfl]
+  dsimp only
+  rw [show accessLentPrefix (.bind 0 1) [] sR2 = sR2 from rfl]
+  unfold dropAt
+  rw [show sR2.shape (.bind 0 1) = none from rfl]
+  dsimp only
+  rw [Strict.Witness.access_unreached (reached_off rfl (by simp) _), scope_sR2, hd.pdR, hd.cpR]
+  rw [if_neg (by simp), if_pos (fun ψ _ => by rw [Attack.updAt_nil]; rfl)]
+  simp only [Attack.updAt_nil, Option.getD_some]
+  simp only [SState.setAt, sR2, ryM]
+  simp
+
+theorem joinDropOk_sR2 (hd : DecJ K.D) : JoinDropOk K φ [] tM sR2 := by
+  unfold JoinDropOk
+  rw [scope_sR2, hd.jm]
+  refine ⟨?_, trivial⟩
+  unfold JoinStepOk
+  rw [show resolve sR2 (.var 1) = some (.bind 0 1, []) from rfl]
+  refine ⟨by unfold LentPrefixOk lentPrefix; trivial, ?_⟩
+  rw [show accessLentPrefix (.bind 0 1) [] sR2 = sR2 from rfl]
+  unfold DropOk
+  rw [show sR2.shape (.bind 0 1) = none from rfl]
+  exact fun _ _ => Attack.accessOk_unreached K φ (reached_off rfl (by simp) _)
+
+theorem entrySnapshot_sR0 :
+    entrySnapshot ([.var 1], [(.var 1, 2), (.var 0, 0)]) sR0 = [⟨.bind 0 0, [], true⟩] := rfl
+
+theorem entryLend_sR2 :
+    entryLend ([.var 1], [(.var 1, 2), (.var 0, 0)]) [⟨.bind 0 0, [], true⟩] (some 0) sR2 = sR4 := by
+  unfold entryLend
+  dsimp only
+  rw [if_pos (by rw [liveLabels_sR2]; simp)]
+  rfl
+
+/-- **The reference's run of `W1`'s match** from its start state: the tag `0`, [Entry] (nothing ended), the arm `ry`
+(a move), the join's drop of `ry` (already moved), and the lending of the result's label `0` (`entryLend`): the
+result `1` at label `0`, the state `sR4`. PROVED at every context whose table reads the match as the checker does
+(`DecJ`). -/
+theorem run_sR0 (hd : DecJ K.D) (ρ : Assignment) (hint : TyS) :
+    runT K ρ φ false hint tM sR0 = some (rJ, sR4) := by
+  unfold tM
+  rw [runT]
+  show SM.erasedIf (K.D.flags (scopeOf sR0) tM) _ sR0 = _
+  rw [scope_sR0, hd.flM]
+  simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
+  rw [SM.guarded_of tagOk_sR0]
+  simp only [tagOf_sR0, Option.bind_eq_bind, Option.bind_some]
+  rw [optCheck_of (show MatchEntryOk K φ (!false) (.matchNat (.var 0) (.place (.var 1)) (.place (.var 1))) sR0 from
+    entryOk_sR0 hd)]
+  simp only [Option.bind_some]
+  have hme : matchEntry K φ (!false) tM sR0 = (sR0, fun lab s₂ =>
+      if isRefDecl (K.D.declOf (scopeOf sR0) tM) then
+        entryLend ([.var 1], [(.var 1, 2), (.var 0, 0)]) [⟨.bind 0 0, [], true⟩] lab s₂ else s₂) := by
+    unfold matchEntry
+    rw [if_pos (by rfl)]
+    simp only [scope_sR0, movedPlaces_sR0, hd.caps, entryAccess_sR0, entrySnapshot_sR0]
+    rfl
+  rw [show tM = .matchNat (.var 0) (.place (.var 1)) (.place (.var 1)) from rfl] at hme
+  rw [hme]
+  dsimp only
+  rw [Sem.asNat_el0]
+  dsimp only
+  rw [runArm_sR0 hd]
+  simp only [Option.bind_some]
+  rw [movedPlaces_sR0]
+  rw [optCheck_of (show JoinDropOk K φ [] (.matchNat (.var 0) (.place (.var 1)) (.place (.var 1))) sR2 from
+    joinDropOk_sR2 hd)]
+  simp only [Option.bind_some]
+  rw [show joinDrop K φ [] (.matchNat (.var 0) (.place (.var 1)) (.place (.var 1))) sR2 = sR2 from joinDrop_sR2 hd,
+    scope_sR0, show K.D.declOf RJ (.matchNat (.var 0) (.place (.var 1)) (.place (.var 1))) = .ref .other from hd.dc]
+  simp only [isRefDecl, if_true]
+  rw [show rJ.2.label = some 0 from rfl, entryLend_sR2]
+
+end
+
+/-! ## The mismatch: no reference state the run reaches is related after the join -/
+
+/-- **The relation's sites clause FAILS after the join**: at the checker's state after the match with the result in
+flight, label `0` (live) is lent at `y` as a fill only; the reference's state after its run (`sR4`) lends `0` at `y` as
+a loan too. Under any renaming fixing `0` (every renaming the step may hand on: `Ext.ren`, `0` below the start's
+counter). PROVED. -/
+theorem not_rel_E {K : RunCtx} {ρ : Assignment} {φ : Future} (π' : Nat → Nat) (h0 : π' 0 = 0) :
+    ¬ Rel K ρ φ π' ((outSt evM sJM 100000).withTempT vR (some (.tRef .tNat))) sR4 := fun hr => by
+  have h := (hr.sites 0 live0_E ⟨.bind 0 0, [], false⟩).mp (by rw [h0]; simp [sR4, SState.setLent])
+  exact not_loanSite_E h
+
+/-! ## The relation at the match's start and inside the arm -/
+
+/-- The checker's one-frame environments here: `y`, `ry`, `k`, and the temporaries `ts` (typed `tts`). -/
+def envJ (wy wr : Value) (ts : Array Value) (tts : Array (Option Value)) : Env :=
+  #[{ binds := #[bY wy, bRY wr, bK], temps := ts, tempTys := tts }]
+
+theorem sJM_env : sJM.env = envJ (.loan 0) vR #[] #[] := rfl
+theorem sJA_env : sJA.env = envJ (.gloan 1 (.loan 0)) vR #[] #[] := rfl
+theorem sJX_env (T? : Option Value) : (sJX.withTempT vR T?).env = envJ (.gloan 1 (.loan 0)) .bot #[vR] #[T?] := rfl
+
+theorem allPos_envJ0 (wy wr : Value) : allPos (envJ wy wr #[] #[]) = [.bind 0 0, .bind 0 1, .bind 0 2] := by
+  rw [allPos_eq]; simp [envJ, frameAllPos, List.range_succ]
+theorem allPos_envJ1 (wy wr t : Value) (T? : Option Value) :
+    allPos (envJ wy wr #[t] #[T?]) = [.bind 0 0, .bind 0 1, .bind 0 2, .temp 0 0] := by
+  rw [allPos_eq]; simp [envJ, frameAllPos, List.range_succ]
+
+/-- `y`'s value at the match: its loan, possibly under the reserved label's mark. -/
+def YOk (wy : Value) : Prop := wy = .loan 0 ∨ wy = .gloan 1 (.loan 0)
+
+theorem shape_envJ0 {wy : Value} (hy : YOk wy) (p : Pos) :
+    Env.shape (envJ wy vR #[] #[]) p = if p = .bind 0 1 then some 0 else none := by
+  unfold Env.shape
+  rcases p with ⟨f, i⟩ | ⟨f, i⟩
+  · rcases f with _ | f
+    · rcases i with _ | _ | _ | i
+      · rcases hy with rfl | rfl <;> rfl
+      · rfl
+      · rfl
+      · rfl
+    · rfl
+  · rcases f with _ | f <;> rfl
+
+theorem liveLoan_envJ0 {wy : Value} (hy : YOk wy) {l : Nat} (h : liveLoan (envJ wy vR #[] #[]) l = true) : l = 0 := by
+  rw [liveLoan, findBorrow, allPos_envJ0] at h
+  by_cases hl : l = 0
+  · exact hl
+  · have hb : (0 == l) = false := by simp; omega
+    rcases hy with rfl | rfl <;> simp [List.find?, valAt, envJ, bY, bRY, bK, vR, Value.holdsBorrow, hb] at h
+
+theorem live0_envJ0 {wy : Value} (hy : YOk wy) : liveLoan (envJ wy vR #[] #[]) 0 = true := by
+  rw [liveLoan, findBorrow, allPos_envJ0]; rcases hy with rfl | rfl <;> rfl
+
+theorem sitesOf_envJ0 {wy : Value} (hy : YOk wy) :
+    Env.sitesOf (envJ wy vR #[] #[]) 0 = [⟨.bind 0 0, [], false⟩] := by
+  unfold Env.sitesOf; rw [allPos_envJ0]
+  rcases hy with rfl | rfl <;> rfl
+
+theorem occurs_envJ0 {st : MState} {wy : Value} (hy : YOk wy) (hst : st.env = envJ wy vR #[] #[]) {l : Nat}
+    (h : st.Occurs l) : l = 0 := by
+  obtain ⟨v, hv, h⟩ := h
+  rw [Env.values, hst, allPos_envJ0] at hv
+  rcases l with _ | l
+  · rfl
+  exfalso
+  have e1 : (Value.loan 0 == Value.loan (l + 1)) = false := by show Value.beq _ _ = false; simp [Value.beq]
+  have e2 : (Value.gloan 1 (.loan 0) == Value.loan (l + 1)) = false := rfl
+  have e3 : (Value.borrow 0 (.succ .zero) == Value.loan (l + 1)) = false := rfl
+  have e4 : (Value.succ .zero == Value.loan (l + 1)) = false := rfl
+  have e5 : (Value.zero == Value.loan (l + 1)) = false := rfl
+  simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hv
+  rcases hv with rfl | rfl | rfl
+  · rcases hy with rfl | rfl <;> simp [Value.anyAtom, e1, e2] at h
+  · simp [valAt, envJ, bRY, vR, Value.anyAtom, e3, e4, e5] at h
+  · simp [valAt, envJ, bK, Value.anyAtom, e5] at h
+
+end Ochr.Meaning.Regress.JoinSites
