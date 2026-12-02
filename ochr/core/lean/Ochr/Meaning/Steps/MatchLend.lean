@@ -67,9 +67,12 @@ def JoinMarkG : Prop :=
 /-- **The reserved label is untouched by the arm and the drops** (a fact about the checker alone, NEW, lead75; READ
 TRUE: only `joinEnds` and a call's static ends hand on marks, each its own label, issued later): `joinDrop` running an
 arm keeps the label reserved and its marks where they were. -/
+-- lead79 (RULING-79-B1 item 3; docs/31 D406): gains the hypothesis its consumer holds at the arm (`EvalClean.vals`:
+-- the arm's text embeds no label), without which a hand-built arm embedding a loan of `g` makes `g` occur.
 def ReservedKeptG : Prop :=
-  ∀ (m b g : Nat) (t a : Term) (typed tl w : Bool) (e : Option Value) (stM st₂ : MState) (r : Value × Option Value),
-    Reserved g stM →
+  ∀ (Γ : List IndDecl) (m b g : Nat) (t a : Term) (typed tl w : Bool) (e : Option Value) (stM st₂ : MState)
+    (r : Value × Option Value),
+    a.valsOk (EmbOk Γ) → Reserved g stM →
     Runs (Ochr.joinDrop m t (do Ochr.demand w; modify fun s => { s with tailNext := tl }; Ochr.eval m typed a e))
       stM b r st₂ →
     Reserved g st₂ ∧ ∀ x, x ∈ Env.sitesOf st₂.env g ↔ x ∈ Env.sitesOf stM.env g

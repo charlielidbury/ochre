@@ -3129,24 +3129,38 @@ def dummyK : Value → Value → M Unit := fun _ _ => pure ()
 
 /-- `JoinContInv` from `stX` (the continuation is not run, only `joinCont` itself), and the recomputed join state
 against the recorded arm entries (`arms`: the entries of the tail checks one level below). -/
-def joinTest (t : Term) (stX : MState) (arms : List MState) (where_ : String) : List (String × Bool × String) :=
+def joinTest (t : Term) (stX : MState) (arms : List MState) (where_ : String) (entered : Bool := true) : List (String × Bool × String) :=
   match runT' (joinCont 1000 t dummyK) stX with
   | none => []
   | some (_, stJ) =>
     let ok := kernEq stX stJ && stX.headEval == stJ.headEval && stX.copying == stJ.copying && stX.inPlace == stJ.inPlace &&
       stX.erasedDepth == stJ.erasedDepth && stX.tailNext == stJ.tailNext && stX.tailDecl == stJ.tailDecl && stX.typing == stJ.typing
+    let diff (a : MState) : List String :=
+      (if envSigE a.env != envSigE stJ.env then ["env"] else []) ++ (if a.absTy != stJ.absTy then [s!"absTy {a.absTy.size}/{stJ.absTy.size}"] else []) ++
+      (if a.absDecl != stJ.absDecl then ["absDecl"] else []) ++ (if a.nextLoan != stJ.nextLoan then ["nextLoan"] else []) ++
+      (if a.nextAbs != stJ.nextAbs then ["nextAbs"] else []) ++ (if a.refs != stJ.refs then ["refs"] else []) ++
+      (if a.etaRefs != stJ.etaRefs then ["etaRefs"] else []) ++ (if a.goal != stJ.goal then ["goal"] else []) ++
+      (if a.neutrals != stJ.neutrals then ["neutrals"] else []) ++ (if a.liveScope != stJ.liveScope then ["liveScope"] else [])
     [("M03 JoinContInv: the join keeps the kernel, the mode, the tail flags, the typing flag", !ok, where_),
-     ("M03b (report) the recomputed join state's kernel is no recorded arm entry's", !arms.any (kernEq stJ ·), where_)]
+     (if entered then "M03b (report) the recomputed join state's kernel is no recorded arm entry's (a world the checker entered)"
+      else "M03c (report) a world whose arm the checker never checked (no recorded run of its arm)", !arms.any (kernEq stJ ·),
+       s!"{where_}; vs the arm entries: {arms.map diff}")]
 
 /-- The facts of the two matches at a body's end, at one recorded tail check of a match (`own = none`), and the table's
 facts at every match. -/
-def matchMirror (inv : Bool) (o : OpenE) (armsX : List (MState × Option MState)) : List (String × Bool × String) := Id.run do
+def matchMirror (inv : Bool) (o : OpenE) (armsX : List (Term × MState × Option MState)) : List (String × Bool × String) := Id.run do
   let st := o.st
-  let arms := armsX.map (·.1)
+  let arms := armsX.map (·.2.1)
+  -- world `c`'s arm as written (to find its recorded run by its term, not its position: a world whose arm was never
+  -- checked leaves no record, and positions would then name the next world's)
+  let armTerm (c : Nat) : Option Term := match o.t with
+    | .matchNat _ z s => if c == 0 then some z else if c == 1 then some s else none
+    | .matchInd _ _ as => as[c]?.map (·.2)
+    | _ => none
   -- world `c`'s base (`WorldBase`): the base itself at `c = 0`, else `exitWorld` from world `c - 1`'s recorded end
   let baseOf (b0 : MState) (c : Nat) : MState := if c == 0 then b0 else
-    match armsX[c - 1]? with
-    | some (_, some ex) => ((runT' (exitWorld ⟨b0⟩) ex).map (·.2)).getD b0
+    match (armTerm (c - 1)).bind fun a => armsX.find? (·.1 == a) with
+    | some (_, _, some ex) => ((runT' (exitWorld ⟨b0⟩) ex).map (·.2)).getD b0
     | _ => b0
   let mut out : List (String × Bool × String) := []
   -- the table's facts, at every match (tail or not)
@@ -3184,7 +3198,7 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (MState × Option MState)
           let (_, _, un) := oldEntries (baseOf stA c) stW
           out := out ++ [("M02 WorldRefineG (checker side): a number world's refinement", !fw.isEmpty, s!"world {c}: {fw}"),
             ("M02b WorldRefineG's EmbTyped conjunct's shadow: a new unknown an old entry names, unreferenced", !un.isEmpty, s!"{un}")]
-          out := out ++ joinTest o.t stW arms s!"world {c}"
+          out := out ++ joinTest o.t stW arms s!"world {c}" ((armTerm c).any fun a => armsX.any (·.1 == a))
     | some v@(.sealed _) | some v@(.loan _) =>
       if let some (_, stG) := runT' (generalizeNeutral 1000 p v) stA then
         let fg := fragViols inv stA stG
@@ -3220,7 +3234,7 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (MState × Option MState)
               let (_, _, un) := oldEntries (baseOf stS c) stW
               out := out ++ [("M14 WorldRefineIndG (checker side): a data world's refinement", !fw.isEmpty, s!"world {c}: {fw}"),
                 ("M14b WorldRefineIndG's EmbTyped conjunct's shadow: a new unknown an old entry names, unreferenced", !un.isEmpty, s!"{un}")]
-              out := out ++ joinTest o.t stW arms s!"world {c}"
+              out := out ++ joinTest o.t stW arms s!"world {c}" ((armTerm c).any fun a => armsX.any (·.1 == a))
       | _ => pure ()
     | some v@(.sealed _) | some v@(.loan _) =>
       if let some (_, stG) := runT' (generalizeNeutral 1000 p v) stA then
@@ -3401,7 +3415,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     if (p.t matches .matchNat ..) || (p.t matches .matchInd ..) then
       if modeR p.st && !(inv && pEB) then
         let armSts := ks.toList.filterMap fun k => match byId.get? k with
-          | some (c, cex?) => if c.own.isNone && c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth then some (c.st, cex?.map (·.2)) else none
+          | some (c, cex?) => if c.own.isNone && c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth then some (c.t, c.st, cex?.map (·.2)) else none
           | none => none
         for (key, bad, d) in matchMirror inv p armSts do
           tab := noteC tab key bad (clsOf pg "own") w (exs d)

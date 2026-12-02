@@ -246,10 +246,11 @@ of a match's rewritten arm (`(⋆ : T)`, D153/D154), a capture of a proof, `clon
 the checker's own root test admits (`Machine.fitsWhy`'s (F2): D159's exemption of a global at a function-type proof
 reading), less the unknowns and sealed programs that test lets through, which no binding read as a proof holds (F15r: 0).
 Not a lemma of `Form.Inv`: no clause of `ShapeFacts` speaks of a proof reading's content (only (C⋆), the converse). -/
+-- RESTATED (lead79, docs/31 D403/D406): `⊥` added (a proof field local holds `⊥` at `Propositions.S1c`, a gated state).
 def ProofBindShapeG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (st : MState) (f j : Nat) (b : Binding),
     Pre K ρ st → st.env[f]?.bind (·.binds[j]?) = some b → b.decl.isProof = true →
-    b.val = .proof ∨ ∃ g r, b.val = .gfn g ∧ b.decl = .pi r
+    b.val = .proof ∨ b.val = .bot ∨ ∃ g r, b.val = .gfn g ∧ b.decl = .pi r
 
 /-- **E2, the read: a plain-mode read of a variable read as a proof never reads a global function** (CHECKER, a fact
 about the runs of accepted programs; SWEPT: row F15c, gating; lead79, RULING-79-PBV, docs/31 D401). The one binding read
@@ -262,12 +263,13 @@ the own-name slot in plain mode (nothing in `EvalAt`'s entry conditions excludes
 accepted program's check reaches. To make it a theorem: an entry condition on the term (the function under check's slot
 read only as a call's head), or the model's change in which the slot holds `⋆` (then `ProofBindShapeG` is "holds `⋆`"
 and this fact goes). -/
+-- RESTATED (lead79, D406): nor a binding holding `⊥` (with `ProofBindShapeG`'s `⊥`); row F15c: every such read returns `⋆`.
 def ProofReadSelfFreeG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (n : Nat) (typed : Bool) (x : Nat) (hint : Option Value) {given : Option Value}
     (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value) (b : Binding),
     Pre K ρ st → ModeR st → st.env[st.env.size - 1]?.bind (fun fr => fr.binds[fr.binds.size - 1 - x]?) = some b →
     b.decl.isProof = true → Runs (Ochr.eval n typed (.place (.var x)) hint given) st bh (v, T?) st' →
-    ∀ g, b.val ≠ .gfn g
+    b.val ≠ .bot ∧ ∀ g, b.val ≠ .gfn g
 
 /-- **The reference's read of a variable holding `•` succeeds** (MODEL with the relation; READ TRUE, unproved; (R1)'s
 content at a variable): at a related good state, the reference's guarded read of `x` (the `.place` clause under
@@ -347,9 +349,11 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindShapeG) (hE2r :
   have hb' : st.env[st.env.size - 1]?.bind (·.binds[fr.binds.size - 1 - x]?) = some b := by
     rw [hfr]; exact hb
   have hbv : b.val = .proof := by
-    rcases hE2 _ ρ st _ _ b hp hb' hdp with h' | ⟨g, _, hg, _⟩
+    have hR := hE2r _ ρ n typed x hint st st' bh b.val T? b hp hm (by rw [hfr]; exact hb) hdp h
+    rcases hE2 _ ρ st _ _ b hp hb' hdp with h' | h' | ⟨g, _, hg, _⟩
     · exact h'
-    · exact absurd hg (hE2r _ ρ n typed x hint st st' bh b.val T? b hp hm (by rw [hfr]; exact hb) hdp h g)
+    · exact absurd h' hR.1
+    · exact absurd hg (hR.2 g)
   -- the truth is owed only at no boundary (`AgreeOwed` at `⋆`), where the binding is not erased
   have htrue (hu : K.uc = none) := proofVarTrueG_of hPB _ ρ φ π st s _ _ b hp hr hS hb' hbv (by simp [hu])
   have hrun : runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.place (.var x)) s =
