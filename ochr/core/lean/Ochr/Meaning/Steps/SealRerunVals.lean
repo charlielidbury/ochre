@@ -45,6 +45,35 @@ theorem valsP_gfn (hc : FundCtx K) (n : String) : ValsP K ρ φ (.gfn n) := by
   obtain ⟨rfl, rfl⟩ := strictVal_some h
   exact ⟨(hc.globals n).1, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
 
+/-- **`ValsP` at `0`** (PROVED, by the clause): `0` is a member of `Nat`. -/
+theorem valsP_zero : ValsP K ρ φ .zero := by
+  intro tl hint s s' r hs h
+  rw [runT_val_def] at h
+  obtain ⟨rfl, rfl⟩ := strictVal_some h
+  exact ⟨.inl ⟨0, rfl⟩, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
+
+/-- **`ValsP` at `()`** (PROVED, by the clause). -/
+theorem valsP_unit : ValsP K ρ φ .unit := by
+  intro tl hint s s' r hs h
+  rw [runT_val_def] at h
+  obtain ⟨rfl, rfl⟩ := strictVal_some h
+  exact ⟨.inl ⟨(), rfl⟩, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
+
+/-- **`ValsP` at `⊥`** (PROVED, by the clause): `moved` is good at every type. -/
+theorem valsP_bot : ValsP K ρ φ .bot := by
+  intro tl hint s s' r hs h
+  rw [runT_val_def] at h
+  obtain ⟨rfl, rfl⟩ := strictVal_some h
+  exact ⟨.inr (.inl rfl), (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
+
+/-- **`ValsP` at an unknown** (PROVED from its membership in its type in the context, which `EmbTyped`'s `TypedAt`
+gives at the state's reading of the stored type). -/
+theorem valsP_abs {σ : Nat} (hm : ρ σ ∈ₛ[K.dm.read] (K.Δ σ).m) : ValsP K ρ φ (.abs σ) := by
+  intro tl hint s s' r hs h
+  rw [runT_val_def] at h
+  obtain ⟨rfl, rfl⟩ := strictVal_some h
+  exact ⟨.inl hm, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
+
 end
 
 end Ochr.Meaning.Strict
@@ -61,5 +90,20 @@ theorem valsOk_countJoin_rerun {K : RunCtx} {ρ : Assignment} {φ : Future} (hc 
     (Term.call (.val (.gfn "WAdd")) [.val (.ind ty c hd ps fs), .val (.sealed cnt)] true).valsOk
       (Strict.ValsP K ρ φ) :=
   ⟨Strict.valsP_gfn hc "WAdd", Strict.valsP_ind ty c hd ps fs, Strict.valsP_of_hintTested rfl, trivial⟩
+
+end Ochr.Meaning.Steps.Form.Master
+
+namespace Ochr.Meaning.Steps.Form.Master
+
+open Ochr Ochr.Meaning
+
+/-- **`SealRerunG`'s hypothesis `t.valsOk ValsP` at `Nats.AddMZero`'s re-run** (RULING-78-VAL 4(ii); PROVED given the
+context; FALSE under the old `.val` clause, at `(0 : Nat)`'s type): the closed-off text `let c1 = (0 : Nat); AddM(&c1,
+0); c1` (`closeCall`'s cell at the borrowed content's type, re-run once the content is refined to `0`). -/
+theorem valsOk_addMZero_rerun {K : RunCtx} {ρ : Assignment} {φ : Future} (hc : Strict.FundCtx K) (x : Hint) (p : Place) :
+    (Term.letIn x (.ascribe (.val .zero) (.val .tNat))
+      (.seq (.call (.val (.gfn "AddM")) [.borrow p, .val .zero] true) (.place p))).valsOk (Strict.ValsP K ρ φ) :=
+  ⟨⟨Strict.valsP_zero, Strict.valsP_of_hintTested rfl⟩,
+    ⟨⟨Strict.valsP_gfn hc "AddM", trivial, Strict.valsP_zero, trivial⟩, trivial⟩⟩
 
 end Ochr.Meaning.Steps.Form.Master

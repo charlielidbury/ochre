@@ -5755,7 +5755,21 @@ Swept (row V04, every recorded term, each position given the hint Run.lean hands
 - NEW: `| .sealed _, r => if r.1 = .err then none else if ValGood R r then some (r, s) else none`; `| .proof, r | .tNat, r | .tUnit, r | .tEq .., r | .tRef _, r | .tPi .., r | .sort _, r | .tInd .., r => if ValGood R r then some (r, s) else none`; `| _, r => pure r`.
 - `ValGood` is `Strict.GoodRes`'s body (a member, or `⊥`, or a value with no data at the error type), copied into Run.lean (Good.lean imports it).
 - A sealed program is tested UNIFORMLY, at whichever type it gets (its own if a Π, else the hint), so the lemma at every embedded sealed program is a theorem.
+  - THE ONE SEALED PROGRAM OF FUNCTION TYPE the census found (D394) is `Equality.Om`'s `⌈C2(⋆, fix _ (x : Π(_ : Nat). Nat) : Nat := (C1(κ1, clone(x)))(x) where κ1 = ⋆)⌉`, passed checked to `C1(⋆, …)` inside a private copy (found by a one-off V04 run that flagged it).
+  - The checker's run is unchanged: `Om` is accepted, and every verdict is as expected.
+  - In the reference the test changes nothing there, by reading. The program applies `C2` to `⋆` at the FALSE proposition `Eq(Type, (Nat → Nat) → Nat, Nat → Nat)`. `⋆` is no member of it, so the call fails, the program means `err`, and the OLD clause already failed at it (`r.1 = .err`). It sits under `Om`'s hypotheses, which no typed assignment meets.
 - NOT tested: a loan, a borrow and a mark. A fill hole `⌈…; *r := loan_l; …⌉` or `⌈loan_l⌉` sits INSIDE sealed texts, and testing it would change sealed programs' meanings at fills (`mean_sealed_at_future` turned false). `EmbOk` refuses labels at a running term's own values, so `ValsP` is never asked of them. `⊥` is good at every type, so `ValsP ⊥` holds untested.
+
+**What `ValsP` still asks, and which OTHER entry condition or context fact gives it** (RULING-78-VAL 4(iii); `Steps/SealRerunVals.lean`; `ValsP` stays in `EvalAt`).
+| kind | given by |
+|---|---|
+| `0`, `()`, `⊥`, a constructor value | the clause alone: `valsP_zero`, `valsP_unit`, `valsP_bot`, `valsP_ind` (PROVED) |
+| `⋆`, a type value, a sealed program | the clause alone: `valsP_of_hintTested` (PROVED; the eleventh change) |
+| a global | the context's goodness (`FundCtx.globals`): `valsP_gfn` (PROVED) |
+| an unknown | `EmbTyped`'s `TypedAt` (the assignment's value a member of the stored type's meaning, `K.Δ σ` the state's reading): `valsP_abs` from the membership (PROVED; the bridge from `absTyM` to `(K.Δ σ).m` is `TypedAt`'s own equation, read, not proved) |
+| `S(w)` | `w` a numeral: the clause; `w` an unknown of type `Nat`: `EmbTyped`; `w` a sealed program: NOT given by another condition (occurrences not separated in the census) |
+| a closure | NOT given by any other entry condition: its meaning a member of its type is the fundamental lemma at its body, the `fix` step's (A). THE ONE KIND LEFT (with `S` of a sealed program) |
+| a label (borrow, loan, mark) | not asked: refused by `EmbOk` at the positions `valsOk` walks |
 
 **What `ValsP` now asks, and of which kinds.**
 - A THEOREM (`Strict.valsP_of_hintTested`): `⋆`, every type value, every sealed program.
@@ -5774,7 +5788,7 @@ Swept (row V04, every recorded term, each position given the hint Run.lean hands
 - Attacked (probe block `HintTailAttacks`, 11 programs, all verdicts as expected): stuck matches whose arms end in a type or proof variable; refined, re-run and stuck again; `J`'s block; a stuck type-valued call refined; a lemma's stuck block ending in a proof. None leaves such a program.
 - Why it holds by construction: [Block] closes a block off as a CALL of an anonymous function of its captures (`⌈(fix _ (n : Nat) (T : Type) : Type := match …)(S(σ3), Nat)⌉`), so a captured value is an argument, never the tail. [Close]'s texts end in a call, a `peek` of a place, or a cell. A re-run keeps its text's tail.
 - The sweep's (H) mirror is updated to the new definition, exactly.
-- `MasterSucc`: `S(.val v)` at a tested `v` moves from the proved branch to the named fact `SuccHintUG`; no such argument occurs (V04).
+- **A CASE THAT LEFT A PROVED BRANCH:** in `MasterSucc` (`succ_coreG`), an untyped `S(.val v)` at a tested `v` (`⋆`, a type value, a sealed program) was covered by the proved branch, because the argument read no hint. Now it falls into the named fact `SuccHintUG`. V04 finds no tested value under `S` anywhere in the suite (zero runs), so no recorded run moved.
 
 **THE COUNT: NO REAL RE-PROOF; 11 mechanical repairs.**
 - Repairs:
@@ -5791,6 +5805,13 @@ Swept (row V04, every recorded term, each position given the hint Run.lean hands
 - **V01, now GATING:** violated at 0 of 124,397 gated runs. It counts a value `ValsP` refuses whatever the state: a label, or `S` of a value that cannot mean a number.
 - **The strengthened (WF16), (H) mirror:** 0 violations at entries (1,377,139), exits (1,319,678), leaves and tail checks, excluded modes included.
 - **V04 (a report):** it flags only `.val` runs at the root whose CHECKER hint is none. Their caller is a call or an assignment, where the reference hands the domain or the stored type (`argHinted`, `assignHinted`).
+- **`SealRerunG`'s hypotheses INSTANTIATED at `Nats.AddMZero`'s re-run** (RULING-78-VAL 4(ii)). The text is the closed-off `let c1 = (0 : Nat); AddM(&c1, 0); c1`, the cell re-run once the borrowed content is refined to `0`; its shape is read from the sweep's print, not guarded. Each hypothesis is satisfiable; none is a finding:
+  - `t.valsOk ValsP`: PROVED given the context (`valsOk_addMZero_rerun`, via `valsP_zero`, `valsP_gfn`, `valsP_of_hintTested`). It was FALSE at this text under the old clause, at the cell's type `Nat`.
+  - `meanV h (.sealed t) ≠ err`: the reference's run of the text. The change touches it only at `.val Nat` under the ascription, met at `err`, where it is good (`valGood_ty_err`). Otherwise it is the run of a good global on a number, read true.
+  - `Pre K ρ st`: the caller's state mid-substitution; swept at every recorded entry (E05: 0), not at this exact state.
+  - `DecTab K.D st'`: the decision procedure's.
+  - `Runs (nfSealed …)`: the checker's own successful run at the program.
+  - `IH`: the induction's.
 - **`SealRerunG`'s hypothesis `t.valsOk ValsP` at a real re-run** (`Steps/SealRerunVals.lean`, PROVED given the context): `ArrayLemmas.CountJoin`'s closed-off `WAdd(Zero, ⌈Count(σ0, σ1, σ4)⌉)`. It follows from `valsP_gfn` (the context's globals), `valsP_ind` (constructor values, strict already) and `valsP_of_hintTested`.
 - **`SealRerunG`'s other hypotheses there:**
   - `Pre`: swept, E05 0;
