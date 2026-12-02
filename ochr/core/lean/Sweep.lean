@@ -2632,6 +2632,11 @@ def invClauses : List Clause :=
   [wf1, wf2, wf3, wf4, wf6, wf8, wf10, wf11, wf12, noopClause, readingsLoanFree, hintFreeSealed, shapeFacts,
    loansLiveL', ctorsData, proofCopy, etaHintFree, etaNoSelf, readingsSorted, kindTyped]
 
+/-- A mirror's violation that is one of `Inv`'s: not the mirrors' report-only kinds (`(not the clause…)`), and of
+`shapeFacts` only (V) (`ShapeFacts.fits`; (U), (R), (P) went with main's D94). -/
+def invKind (c : Clause) (v : Viol) : Bool :=
+  !v.kind.startsWith "(not the clause" && (c.name != shapeFacts.name || v.kind.startsWith "(V)")
+
 /-- `MState.norm` (`Steps/Form.lean`): the kernel `Pre` reads; every other field at its default. -/
 def normE (st : MState) : MState :=
   { env := st.env.map (fun fr => { fr with tempTys := #[] }), globals := st.globals, inds := st.inds,
@@ -2682,7 +2687,7 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (o : Ope
   if inv then
     let an := normE a
     for c in invClauses do
-      let vs := c.check an
+      let vs := (c.check an).filter (invKind c)
       tab := noteC tab s!"{ex0}{P}05 Inv (Pre.inv at the kernel): {c.name}" (!vs.isEmpty) cls w
         (exs (", ".intercalate (vs.take 2 |>.map fun v => s!"{v.kind}: {v.detail}")))
   tab := noteC tab s!"{ex0}{P}06 RecTie.glob (every [Rec] entry is a global's)" (!a.recStack.all (·.fn matches .gfn _)) cls w (exs "")
@@ -2720,8 +2725,8 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (o : Ope
       let bn := normE (withFlight b (some (v, T?)))
       let b0 := normE b
       for c in invClauses do
-        let vs := c.check bn
-        let only := !vs.isEmpty && (c.check b0).isEmpty
+        let vs := (c.check bn).filter (invKind c)
+        let only := !vs.isEmpty && ((c.check b0).filter (invKind c)).isEmpty
         tab := noteC tab s!"{ex0}X08 Inv at st'.withTempT v T? (kernel): {c.name}" (!vs.isEmpty) cls w
           (exs s!"{if only then "[ONLY WITH THE VALUE IN FLIGHT] " else ""}v = {clip v.pp 100} : {T?.map (clip ·.pp 80)}; {", ".intercalate (vs.take 2 |>.map fun v => s!"{v.kind}: {v.detail}")}")
     tab := noteC tab s!"{ex0}X09 DecTab's shadow (the reading of t the same at the end)" (declOfAt a t != declOfAt b t) cls w
