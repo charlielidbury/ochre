@@ -5935,7 +5935,7 @@ BELOW the root:
 **The named facts** (`ValKindsG`, one `ValKindG` per kind; gated runs from V07):
 | kind | gated runs | status / plan |
 |---|---|---|
-| an unknown | 13,170 | to derive: `EmbTyped`'s `TypedAt` gives the agreement (its delta: `K.Δ σ = deltaOf …`, defeq to `StrAgree`'s reading, `K.M` being `codeMeaning K`) and `Pre`'s membership. What is missing is one lemma: the `Refd` of `st.withTempT (.abs σ) T?` is `st`'s plus `(.val (.abs σ)).AbsReach st` (a dual of `refd_withTempT_to`). `valType?` at an unknown is `absTy[σ]` (`runs_absType_inv`, proved in `Scratch/ValAbs78.lean`'s pattern) |
+| an unknown | 13,170 | to derive: `EmbTyped`'s `TypedAt` gives the agreement (its delta: `K.Δ σ = deltaOf …`, defeq to `StrAgree`'s reading, `K.M` being `codeMeaning K`) and `Pre`'s membership. What is missing is one lemma: the `Refd` of `st.withTempT (.abs σ) T?` is `st`'s plus `(.val (.abs σ)).AbsReach st` (a dual of `refd_withTempT_to`). `valType?` at an unknown is `absTy[σ]` (`valType?_abs`, PROVED) |
 | a constructor value | 7,286 (unchecked) + 195 checked, none gated | the reference's `.val` is strict there (membership), so a CHECKED run owes the value's membership; the agreement is `indValType?` against `tyR` |
 | a type value | 3,795 | `SortLevelG` (stated) |
 | a sealed program | 2,655 | `sealedType?` against the reference's own run type (the checker's fallback to the hint where `sealedType?` gives none: V09b) |

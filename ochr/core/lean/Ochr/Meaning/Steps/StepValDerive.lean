@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.StepValFacts
 import Ochr.Meaning.Steps.MasterLeaf
+import Ochr.Meaning.Steps.MovedPlace
 
 /-!
 # `StepVal`: the checker's inversion at `.val`, and the kinds that come out PROVED (lead78, docs/31 D399)
@@ -63,6 +64,19 @@ theorem valInv_type_of {w U : Value} {hint : Option Value} {st : MState} {T? : O
     · exact hp e
     · exact hl l e
     · cases hU k b st'' _ hr
+
+/-- The checker types an unknown by its entry in the table (the first piece of the unknown's step). -/
+theorem valType?_abs {σ : Nat} {k b : Nat} {st st'' : MState} {r : Option Value}
+    (h : Runs (Ochr.valType? k (.abs σ)) st b r st'') : ∃ T, r = some T ∧ st.absTy[σ]? = some T := by
+  cases k with
+  | zero => unfold Ochr.valType? at h; exact (runs_exhausted_iff.mp h).elim
+  | succ k =>
+    unfold Ochr.valType? at h
+    have h' : Runs (Ochr.absType σ >>= fun T => pure (some T)) st b r st'' := h
+    obtain ⟨T, st₁, b₁, h1, h2⟩ := Runs.bind_inv h'
+    obtain ⟨rfl, hT⟩ := runs_absType_inv h1
+    obtain ⟨rfl, -⟩ := runs_pure_inv h2
+    exact ⟨T, rfl, hT⟩
 
 /-- `Kept` from the inversion's kernel, mode and frames. -/
 theorem kept_of_valInv {st st' : MState} (hk : Kern st st') (hme : ModeEq st st') (hsz : st'.env.size = st.env.size) :
