@@ -12,7 +12,29 @@
 - **`StepVal`'s own premise MEASURED:** it changes `EvalAt`; the proposal is to replace `absBelow` (awaiting a ruling).
 - **`DecTab` at a sub-run's end** is not a gap (`DecTab.back`).
 
-**FOR THE SUCCESSOR, IN THIS ORDER.**
+**AMENDED AT THE FINAL STOP (RULING-75-PREMISE, RULING-75-TYPED).** `StepVal`'s premise is now `EmbTyped` (beside `absBelow`; NOT a replacement of it: "referenced" is not monotone along a run). The measurement is on the side branch `spine-lead75-typed` (e6aaa4d25, RED; based on this branch's ecc2c38f1).
+- **The definitions** (`Steps/Master.lean`):
+  - `Term.AbsReach` (a term's embedded unknowns, closed under the unknowns their checker types name);
+  - `TypedAt` (below the counter, `K.Δ σ = deltaOf K ρ st σ`, a level);
+  - `Term.EmbTyped`, with `of_absTy` and `sub` (both PROVED);
+  - `MState.withTemp?` and `KeepsTyped x`.
+- **The ONE named fact `TypedKeptG`:** `KeepsTyped` of `eval`, `dropValue`, the number scrutinee's access, the data scrutinee's access, `generalizeNeutral`, `scrutType` and `etaInPlace`. Mixed, read true, unproved; to be proved once on the machine lane, like `machineGrows`.
+- **`WorldRefineG` gains one conjunct** ((A) by ruling: a world's base is reached through earlier worlds, not by one function's run). `EvalAt`, `TailAt`, `CoreSimK`, `EvalSimK` and `MasterCall.EvalAtIf` ask `t.EmbTyped K ρ st` right after `absBelow`.
+- **Measured green:** Master, MasterLeaf, MasterTail, MasterType, MasterSucc, MasterLet, MasterSeq, MasterMatch, MatchModel, MasterUntyped, MasterCall, MasterPlace. Every repair is mechanical, or a composite step consuming the one fact. REAL RE-PROOFS: 0. The three proved steps: mechanical.
+- **Mechanical patterns** (scratchpad `fix75.py`):
+  - one more `_` in a low-fuel `intro` (18 after `hue` for `EvalSimK`);
+  - `hS hv hab hhb hec` → `hS hv hab het hhb hec`;
+  - a sub-term's typedness by `het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])` (`rw [Term.anyAtom, hσ, Bool.true_or]` where the sub-term is a call), then `.of_absTy hk₀.absTy.symm`;
+  - at a later sub-run, `hTK.1 _ _ _ _ _ {K with Δ := K.Δ} ρ π st₀ st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀)) hp hru he₁ hp₁ het₀`, then `.of_absTy (show stB.absTy = st₁.absTy from hkB.absTy.symm)`.
+
+**FOR THE SUCCESSOR, IN THIS ORDER (amended).**
+0. **FINISH THE MEASUREMENT** on `spine-lead75-typed`:
+   - `MasterMatchInd` (24 errors) takes the same edits as `MasterMatch`. `indArm_leafJ`/`leaf1`/`leafE` take typedness at the world's start. `tStepMatchInd_data`/`proofRead` take it from the access clause (`hTK.2.2.2.1`), `scrutType` (`hTK.2.2.2.2.2.1`), `etaInPlace` (`hTK.2.2.2.2.2.2`), `generalizeNeutral` (`hTK.2.2.2.2.1`) and `WorldRefineIndG` with the same (A) conjunct. `hPM` at line ~847 is a `TailAt`-shaped fact: add `het`.
+   - Then the rest of the default target. Files with a local copy of `EvalAt`'s form: `MasterCallPlace`, `Column`, `LemmaCallStep`, and `MatchLend.EvalAtWhen` (add the hypothesis there too).
+   - COUNT, and stop at more than five real re-proofs.
+   - Squash onto `spine-lead75`.
+   - docs/31 entry: the general statement's EIGHTH change. The instance: `.val w` with `w` naming an unknown the state does not reference. Old form, new form, why not "referenced", the count. The alternatives weighed, in three lines: a conjunct of `Out`; a field of `Ext` (105 mentions in 28 files); conjuncts on the match's facts. Why one fact about machine functions instead. The discharge route: a whole-machine fact; immediate from `of_absTy` where a function leaves old entries unchanged.
+   - Then instantiate `TypedKeptG` at one accepted program whose run refines an unknown between the two sub-runs of a `let`.
 1. **The anchor** (`Steps/EmbAnchor.lean`, plan in D389):
    - (a) `inv_stepE`: copy `Machine/InvEnv.inv_step` (lines 303-389) and widen `hv` to `v ∈ values a ∨ v.Simple ∨ (EmbOk Γ v ∧ ∀ σ, v.hasAbs σ = true → σ < b.absTy.size)`. In each `rcases hv … with ha | hs` add `| ⟨he, hab⟩` and a bullet:
      - (WF1) by a `wf1At_of_noBorrow` (prove by `split`: in the borrow case, `rw [Value.hasBorrow, Value.anyAtom] at hb`; `simp` closes it);
@@ -24,10 +46,10 @@
      - The values: `allPos_pushTempE`, `valAt_pushTempE_mem`/`_new`.
      - The position clauses at the new temporary: shape none (`shape_eq_shapeOf`, no borrow); `liveLoan` unchanged (no borrow held: `hasBorrow_of_holdsBorrow`); sites unchanged (`sitesOf_nil_of_hasLoan` with `he.hasLoan`); (WF2) needs `v.outerLoans = []` (a short mutual induction: `outerLoans ⊆ loans`); (WF14) at the new position has no site there.
      - (L′) at `v`: the first disjunct by `anyAtom_false_of` with `labelAtom`; the sealed disjunct by `anyAtom_join`, since `(.sealed t).hasLoan l` is an `anyAtom`.
-2. **`StepVal`'s three needs** (D385, handoff seventy-three item 2):
+2. **`StepVal`'s three needs** (D385, handoff seventy-three item 2; the premise is now `EmbTyped`: it gives `Asg` at the value's unknowns and the type's agreement):
    - the type's agreement (`valType?` against `Run.lean`'s `.val` typing);
    - the relation with the value in flight (generalise `ColumnTemp.rel_withTempT_inert`);
-   - its premise. RULING NEEDED FIRST: replace `absBelow` by "every unknown of an embedded value is referenced" (measured: `absBelow` is threaded through 32 files, 104 occurrences).
+   - its premise: RULED (RULING-75-PREMISE): `EmbTyped` beside `absBelow`, NOT "referenced", and NOT a replacement (item 0).
 3. **`MatchKnownDerivation` proved** (D388): unfold the checker's `evalMatch`/`joinEnds` and the reference's `runT` at the seams. `DecTab` at the arm's end comes by `DecTab.back` once the drops and `lendResult` grow the tables. Then compose `Ext`/`Kept` into `OutL`. The facts' instances at `W1` are in `Regress/JoinFacts.lean`.
 4. The deep fit derived (handoff seventy-two item 2; untouched).
 
