@@ -7,7 +7,9 @@ Every decomposed call statement before this file is for a GLOBAL head, `g(ā)` (
 `CallPt` with `gfn g` among the temporaries and `fv = K.C.global g`, `CallFnG`, `CallStartG` at `formG`). This file states
 the twins for a head that is a PLACE, `f(ā)` with `f` a local holding a closure (`.call (.place p) as hd`), in the form
 the global's have, at closures that capture no proof (docs/31 D370, D372: a closure whose code reads a captured proof is
-outside the general statement until the checker stops inlining it).
+outside the general statement until the checker stops inlining it; it has since main's D161, merged by lead72, docs/31
+D382: a captured proof's read is a read of its capture slot, and at `C5` the stored body embeds no value,
+`CloProofCap.valsOk_capBodyC5D161`).
 
 * `CallPtV`: the call point at a head VALUE (`CallPt` with `gfn g` generalised to the value `fv` the checker holds and
   `K.C.global g` to the reference's head read `fvR`): the head's meaning is the reference's head, the head's type code
@@ -310,8 +312,9 @@ head means the closure (`CallPtV.head`), is a member of its type (`.headMem`), a
 (`hty`, at the future the head's meaning is read at: `headOwn_of_mem` (`Steps/CloOwnType.lean`, PROVED) gives it from the
 head's membership at a canonical head type, at every binding alike (RULING-69-FN: a function's meaning carries its own
 code); at a token head the call is the token). Its body holds no embedded value it may
-not hold (`valsOk`): this EXCLUDES a closure whose code reads a captured proof (docs/31 D370, D372) until the checker's
-inlining is deleted. -/
+not hold (`valsOk`): this EXCLUDED a closure whose code reads a captured proof (docs/31 D370, D372) until the checker's
+inlining was deleted (main's D161, merged by lead72, docs/31 D382: the read is now a read of the capture slot, so the
+condition no longer excludes such a closure by itself). -/
 def CallInPlaceCloG (K : RunCtx) (φ : Future) : Prop :=
   ∀ (ρ : Assignment) (π : Nat → Nat) (fvR : Res) (cs : List Value) (rd : List (DeclInfo × Value)) (self : Hint)
     (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term) (args : List Res) (s : SState),

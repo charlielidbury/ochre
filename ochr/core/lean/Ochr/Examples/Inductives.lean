@@ -1830,12 +1830,15 @@ ochr FrozenReadings uses Nats, Logic {
   def TQ (n : Nat) : Type₁ := match n { Z => Π(m : Nat). Prop, S _ => Π(m : Nat). Prop }
   reject def CallTQ (n : Nat) (q : TQ(n)) (k : Nat) : Prop := (let r = match k { Z => q(0), S _ => q(1) }; match n { Z => r, S _ => r })
   reject def CallTQRun : Prop := CallTQ(0, λ(m : Nat) : Prop => True, 1)
-  -- 4. a stuck sort: a value whose type is `TS(n)`, a proposition at 0 and a type at 1
+  -- 4. a stuck sort: a value whose type is `TS(n)`, a proposition at 0 and a type at 1. D159 must not
+  -- test a value's class against a reading of data: `KeepTS(Z, True, 1)`'s `let` binds the type `True`
+  -- at a reading of data (its stored type `TS(σ)` at the generic check, `Prop` at the instance)
   def KeepTS (n : Nat) (x : TS(n)) (k : Nat) : TS(n) := (let r = match k { Z => x, S _ => x }; r)
   def KeepTSSplit (n : Nat) (x : TS(n)) : TS(n) := match n { Z => KeepTS(Z, x, 1), S m => KeepTS(S(m), x, 0) }
   def KeepTSRun0 : Prop := KeepTSSplit(0, True)
   def KeepTSRun1 : Type := KeepTSSplit(1, Nat)
-  -- 5. a type parameter at a type of types
+  -- 5. a type parameter at a type of types. D159, as 4: `IdT(Prop, True, 1)` binds `x` and `r` to the
+  -- type `True` at a reading of data
   def IdT (A : Type₁) (x : A) (k : Nat) : A := (let r = match k { Z => x, S _ => x }; r)
   def IdTProp : Prop := IdT(Prop, True, 1)
   def IdTType : Type := IdT(Type, Nat, 0)

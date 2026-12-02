@@ -70,7 +70,7 @@ def LetInvD : Prop :=
       Runs (Ochr.dropTopBind n) (st₂.withTempT r T?) bh₃ () st₃ ∧
       Kern st₃ (st'.withTempT v T?) ∧ Form.ModeEq st₃ st' ∧
       DecTab D st₁ ∧ DecTab D st₂ ∧
-      (∀ T', T₀ = some T' → ∃ (s : MState) (b : Nat), Kern st₁ s ∧ Runs (Ochr.readingAgrees n h T' du v₀) s b () s) ∧
+      (∀ T', T₀ = some T' → ∃ (s : MState) (b : Nat), Kern st₁ s ∧ Runs (Ochr.readingAgrees n true h (some T') du v₀) s b () s) ∧
       T₀.isSome = true
 
 set_option maxHeartbeats 4000000 in
@@ -117,7 +117,7 @@ theorem letInvD : LetInvD := by
   | some T' =>
     simp only at h₄
     obtain ⟨_, s₆', b₆', hra, h₄⟩ := Runs.bind_inv h₄
-    have := runs_keep (keep_readingAgrees _ _ _ _ _) hra
+    have := runs_keep (keep_readingAgrees _ _ _ _ _ _) hra
     subst this
     obtain ⟨_, s₆, b₇, hpb, h₅⟩ := Runs.bind_inv h₄
     clear h₄

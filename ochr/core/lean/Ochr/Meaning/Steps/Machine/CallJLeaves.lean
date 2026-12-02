@@ -22,7 +22,7 @@ theorem runs_declOf_nat {k : Nat} {chk : Bool} {sc : List DeclInfo} {ns : List S
   | zero => unfold Ochr.declOf at h; simp only [runs_exhausted_iff] at h
   | succ k => unfold Ochr.declOf at h; exact runs_pure_inv h
 
-theorem runs_typeDecl_nat {k : Nat} {chk : Bool} {sc : List DeclInfo} {ns : List String} {vis : List String}
+theorem runs_typeDecl_nat {k : Nat} {chk : Bool} {sc : List DeclInfo} {ns : List String} {vis : List (String × List Term)}
     {tsc : List (Option DeclInfo)} {st st' : MState} {b : Nat} {d : DeclInfo}
     (h : Runs (Ochr.typeDecl k chk sc ns .nat vis tsc) st b d st') : d = .other ∧ st' = st := by
   cases k with

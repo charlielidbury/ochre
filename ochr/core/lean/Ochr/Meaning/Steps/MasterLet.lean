@@ -77,7 +77,7 @@ def EvalFitsT : Prop :=
     Inv D Γ st₀.norm → DecTab D st₁ → ModeR st₀ → st₀.tailNext = false → st₀.tailDecl = none →
     Runs (Ochr.eval n true u none) st₀ bh (v₀, T₀) st₁ →
     (∀ T, T₀ = some T → ∃ (s : MState) (b : Nat), Kern st₁ s ∧
-      Runs (Ochr.readingAgrees n h T (D.declOf (DecideScope.topReadings st₀) u) v₀) s b () s) →
+      Runs (Ochr.readingAgrees n true h (some T) (D.declOf (DecideScope.topReadings st₀) u) v₀) s b () s) →
     FitsAt D Γ (DecideScope.topReadings st₀) (D.declOf (DecideScope.topReadings st₀) u) v₀
 
 /-- (READ FALSE by machine11, FALSE until main's D131, as `EvalFitsT`; its two links are `TableSoundL1` and

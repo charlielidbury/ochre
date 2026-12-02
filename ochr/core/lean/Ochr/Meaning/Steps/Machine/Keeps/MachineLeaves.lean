@@ -158,8 +158,9 @@ theorem keepsIn_hasDependent_both :
 
 set_option maxHeartbeats 4000000 in
 /-- Main's D131: the reading's agreement with the stored type and the value, a test (it reads, never writes). -/
-@[keeps] theorem keepsIn_readingAgrees (fuel : Nat) (h : Hint) (T : Value) (d : DeclInfo) (v : Value) :
-    KeepsIn A (readingAgrees fuel h T d v) := keepsIn_of_keep (keep_readingAgrees fuel h T d v)
+@[keeps] theorem keepsIn_readingAgrees (fuel : Nat) (typed : Bool) (h : Hint) (T? : Option Value) (d : DeclInfo)
+    (v : Value) : KeepsIn A (readingAgrees fuel typed h T? d v) :=
+  keepsIn_of_keep (keep_readingAgrees fuel typed h T? d v)
 
 /-- Main's D134: a call's head type taken apart, or an error. -/
 @[keeps] theorem keepsIn_callPi (piTy : Value) (n : Nat) : KeepsIn A (callPi piTy n) := by

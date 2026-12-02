@@ -204,6 +204,9 @@ theorem owners_sound_false (K : RunCtx) (ρ : Assignment) (φ : Future) (fuel : 
 
 /-! ## 2. `proof_step`: an inlined captured proof is trusted at its type
 
+(A record since main's D161, merged by lead72, docs/31 D382: `capture` no longer inlines a captured proof; the term
+`(⋆ : T)` is still built by a match on a proof binding a proof field and by [T-J-stuck], so the probe below stands.)
+
 `capture` inlines a captured proof as `(⋆ : T)`, and `evalCore`'s `.ascribe (.val .proof) A` returns
 `⋆` at `A` with no check. So `(⋆ : Eq(Nat, 0, 1))` runs, typed, to `⋆` at `False` (the equation
 computes to `False`); `proof_step_stmt` then concludes `⋆` a member of `False`. True of the states

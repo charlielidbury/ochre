@@ -22,7 +22,7 @@ def isCode : Value → Bool
 instances: no code at all (`FO`, `Sound.lean`); the values the checker holds (the [Close]-shape
 invariant of the rules trial's sweep, `Rules/ShapeSweep.lean`: every sealed program has [Close]'s
 shape, closure code holds values only as inlined proofs, a stuck block's binder types or a `J`
-block's statements). -/
+block's statements; since main's D161, merged by lead72, no closure's code inlines a proof). -/
 structure Closed (Q : Value → Prop) : Prop where
   succ : ∀ {a}, Q (.succ a) → Q a
   tRef : ∀ {a}, Q (.tRef a) → Q a

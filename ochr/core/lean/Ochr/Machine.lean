@@ -967,6 +967,64 @@ def resolveLoans (fuel : Nat) (v : Value) : M Value := do
   | _ => pure v
 termination_by structural fuel
 
+/-- D159: a value enters a binding only where the binding's declared reading fits it, tested where
+it enters, in every run, at the ROOT of the value, from the reading `d` and the value `v` alone (no
+type, no evaluation). `none` when `v` fits; else the reason, and for (F3) the inductive whose
+declaration conditions it (looked up only then, `fitsReport`). The four clauses:
+- (F1) the token `⋆` only at a reading of a proof;
+- (F2) at a reading of a proof: the token, an unknown, a sealed program, or a global function at a
+  reading of a proof FUNCTION (a Π-type into proofs). RULING-22-GFN: a recursive lemma's own-name
+  slot holds itself, the global function, at its reading (the head of its recursive call, found by
+  syntax, D78, D148), and a stuck block that takes the slot as a place copies it into a parameter
+  (`Recursion.C1`). The slot and its copies are the only source: a lemma passed as an argument is
+  erased to `⋆`, and a local function is not recursive (D136), its slot holding `()`. Not a closure,
+  and not at a plain proposition's reading;
+- (F3) at a reading of a declared inductive `n`: `⊥`, an unknown, a sealed program, a loan, or a
+  constructor value of `n`;
+- (F4) at alternatives: `⊥`, an unknown, a sealed program, a loan, `()` when `Unit` is one of them,
+  or a constructor value of one of the inductives among them.
+A mark is transparent (a path goes through it, `stepV`); an unknown reading (`any`, a hole's) and a
+`conflict` test nothing. NOT tested, because accepted programs do it: the class of a value that is
+not the token against a reading of data or of a type (a type bound at a reading of data:
+`IdT(Prop, True, 1)` with `IdT (A : Type₁) (x : A) (k : Nat) : A`, Inductives.FrozenReadings). NOT
+tested, on cost (RULING-22-ROOT): the places below the root (a constructor's fields, a borrowed
+content); walking them cost +6% on `Quicksort` (DECISIONS D159). -/
+def fitsWhy (d : DeclInfo) : Value → Option (String × Option String)
+  | .gloan _ w => fitsWhy d w
+  | v =>
+    if d matches .any | .conflict then none
+    -- (F1)
+    else if v matches .proof then
+      if d.isProof then none else some ("the token ⋆ at a reading that is not a proof", none)
+    -- (F2)
+    else if d.isProof then
+      if v matches .abs _ | .sealed _ || (d matches .pi _ && v matches .gfn _) then none
+      else some (s!"a reading of a proof holding {v}", none)
+    else match d with
+      -- (F3)
+      | .ind n _ =>
+        let ok := match v with
+          | .bot | .abs _ | .sealed _ | .loan _ => true
+          | .ind m .. => m == n
+          | _ => false
+        if ok then none else some (s!"a reading of {n} holding {v}", some n)
+      -- (F4)
+      | .alt ds =>
+        let ok := match v with
+          | .bot | .abs _ | .sealed _ | .loan _ => true
+          | .unit => ds.any (· matches .unit)
+          | .ind m .. => ds.any fun | .ind n _ => n == m | _ => false
+          | _ => false
+        if ok then none else some (s!"alternatives {d.pp} holding {v}", none)
+      | _ => none
+
+/-- D159's internal error, for `fitsWhy`'s reason `r` at the binding `h` of `v` at the reading `d`,
+unless it is (F3)'s at an inductive that is not declared. -/
+def fitsReport (h : Hint) (v : Value) (d : DeclInfo) (r : String × Option String) : M Unit := do
+  if let some n := r.2 then
+    unless (← get).inds.any (·.name == n) do return
+  err s!"INTERNAL [D159] {h.name} is bound to {v}, which does not fit its declared reading {d.pp} ({r.1}) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
+
 /-- D131 (a safety net of the typed check): a binding a typed run makes (a `let`, a parameter of
 the function being checked, a λ's parameter) agrees with its stored type and with the value bound.
 The class its declared reading `d` gives it (a proof; a type; data) is the class of its stored type
@@ -980,24 +1038,38 @@ type because a stored type can be stuck on a hidden sort (an unknown's or a seal
 data) while the value is already `⋆`. The other way, a binding read as a proof holds `⋆` or a
 stand-in whose content is not known yet (an unknown `σ`, at a proposition the run cannot evaluate;
 a sealed program); any other value read as a proof is rejected too. An unknown reading (a hole's)
-is not tested. -/
-def readingAgrees (fuel : Nat) (h : Hint) (T : Value) (d : DeclInfo) (v : Value) : M Unit := do
+is not tested.
+
+D159: one function for both runs. The value half (`fitsWhy`, at the value's root) runs at every
+binding a `let` or a body's parameter makes, in EVERY run: the typed check's three sites, the
+unchecked `let` and the parameters of a body run in place (a call in place, a comparison's generic
+call, a sealed program's re-run). The type half runs only in a typed run (`typed`: the run flag, not
+the presence of a stored type; an untyped `let` of a non-call has its type, and a type bound at a
+reading of data has a stored type classed data at the generic check and a sort at an instance:
+`JC(Z, refl)`'s `let` binds the type `True` at `SortOf(σ)`, at the instance `Prop`). In a typed run
+the root keeps D131's messages (they reject a program: a hidden sort), and `fitsWhy` adds D159's
+internal one. Inlined: a call per binding cost more than the test (+0.25% on `Quicksort`). -/
+@[inline] def readingAgrees (fuel : Nat) (typed : Bool) (h : Hint) (T? : Option Value) (d : DeclInfo) (v : Value) :
+    M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   if d matches .any | .conflict then return
-  let cls (k : Nat) : String := match k with | 0 => "a proof" | 2 => "a type" | _ => "data"
-  let hidden := "a sort is hidden from the reading, behind a call of a function whose body is a sort, a constant, an ascription or a match whose arms disagree; write the sort itself there"
-  let rd : Nat := if d.isProof then 0 else if d matches .sort _ then 2 else 1
-  let ty : Nat ← if T matches .sort _ then pure 2 else if ← isPropV fuel' T then pure 0 else pure 1
-  unless rd == ty do
-    let what := match ty with
-      | 0 => s!"its type {T} is a proposition"
-      | 2 => s!"its type {T} is a sort"
-      | _ => s!"its type {T} is neither a sort nor a proposition"
-    err s!"[D131] {h.name} is {cls ty} ({what}), but its declared type reads as {cls rd}: {hidden}"
-  if v == .proof && rd != 0 then
-    err s!"[D131] {h.name} holds a proof (⋆, its type {T}), but its declared type reads as {cls rd}: {hidden}"
-  if rd == 0 && !(v matches .proof | .abs _ | .sealed _) then
-    err s!"[D131] {h.name} is read as a proof, but holds {v}, which is not a proof (its type {T})"
+  if typed then
+    if let some T := T? then
+      let cls (k : Nat) : String := match k with | 0 => "a proof" | 2 => "a type" | _ => "data"
+      let hidden := "a sort is hidden from the reading, behind a call of a function whose body is a sort, a constant, an ascription or a match whose arms disagree; write the sort itself there"
+      let rd : Nat := if d.isProof then 0 else if d matches .sort _ then 2 else 1
+      let ty : Nat ← if T matches .sort _ then pure 2 else if ← isPropV fuel' T then pure 0 else pure 1
+      unless rd == ty do
+        let what := match ty with
+          | 0 => s!"its type {T} is a proposition"
+          | 2 => s!"its type {T} is a sort"
+          | _ => s!"its type {T} is neither a sort nor a proposition"
+        err s!"[D131] {h.name} is {cls ty} ({what}), but its declared type reads as {cls rd}: {hidden}"
+      if v == .proof && rd != 0 then
+        err s!"[D131] {h.name} holds a proof (⋆, its type {T}), but its declared type reads as {cls rd}: {hidden}"
+      if rd == 0 && !(v matches .proof | .abs _ | .sealed _) then
+        err s!"[D131] {h.name} is read as a proof, but holds {v}, which is not a proof (its type {T})"
+  if let some r := fitsWhy d v then fitsReport h v d r
 
 /-- D134: a call's head type, as the untyped run has it (`funType`: the caller's stored type for the
 head, else the value's own), is a function type written as one, of the call's arity. `declCallType`
@@ -2118,8 +2190,9 @@ termination_by structural fuel
 closures capture no borrows (RULES §1). Each capture is recorded with what its binding's
 declared type says (D51, D80: the closure's body reads it so, as copy or not, on every path),
 and with that declared type itself, its binding's stored type (D82: the closure's body runs with
-every binding typed by declaration). Also returned: the variables kept as captures, oldest first
-(`capMarks` reads their [Rec] marks).
+every binding typed by declaration). A captured proof is no exception (D161): the code reads it
+through its slot, as it reads any captured value. Also returned: the variables kept as captures,
+oldest first (`capMarks` reads their [Rec] marks).
 
 D139: a function whose check is under way (`underCheck`: since D136 the top-level definition being
 checked, whose value is its global) is never kept as a capture. The closure's code names it by its
@@ -2183,16 +2256,10 @@ def capture (fuel : Nat) (t : Term) : M (List Value × Term × List (DeclInfo ×
     err s!"INTERNAL [D139] {fv} occurs in a closure's code other than as a read (fix L1 allows only the head of a call; variable {o}; please report)"
   let m := kept.size
   let idx (o : Nat) : Nat := (kept.findIdx? (· == o)).getD 0
-  let mut t' := t1.mapFree (fun c o => .var (c + m - 1 - idx o)) 0
-  -- a captured proof keeps its type: its reads are inlined as `(⋆ : T)` (a proof's value
-  -- is ⋆, so the type is all there is to record). "A proof" is the binding's declared
-  -- flag, never its value (finding P3: `g(0)` may be ⋆ at an instance only)
-  let top := (← get).env.back!
-  for (o, k) in kept.toList.zipIdx do
-    let b := top.binds[top.binds.size - 1 - o]!
-    if b.proof then
-      if let some (_, T) := rd[k]? then
-        t' := t'.inlineReads (m - 1 - k) (.ascribe (.val .proof) (.val T)) 0
+  -- D161: a captured proof is a capture like any other: its reads stay reads of its slot, which
+  -- `pushCaps` binds to `⋆` at the recorded type and reading (D82). Before, they were inlined as
+  -- `(⋆ : T)` (D51, when a proof had no type in isolation), an embedded proof token in the code
+  let t' := t1.mapFree (fun c o => .var (c + m - 1 - idx o)) 0
   relocate t t'     -- the editor: the rebuilt body keeps its source ranges
   pure (vals.toList, t', rd.toList, kept.toList)
 termination_by structural fuel
@@ -2735,8 +2802,6 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     -- `h` is a proof iff `u` is, or its declared type is a proposition (P1; `u` may be an
     -- embedded value, `⋆` in a sealed program's bindings, which the pre-pass does not read)
     let p := (← getFlags).2 || du'.isProof
-    -- D131: in a typed run the binding's reading agrees with its type
-    if typed then if let some T' := T then readingAgrees fuel' h T' du' v
     -- D158: D82 enforced where a binding enters, in every run: a `let` binds its value at a type,
     -- stored or deferred (D130's declared codomain at the arguments)
     let deferred := match later with
@@ -2744,6 +2809,9 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
       | _ => false
     if T.isNone && !deferred then
       err s!"INTERNAL [Let] a let binds {h.name} with no type (D82: every binding has its declared type; this is a fault of the checker, please report)"
+    -- D131: in a typed run the binding's reading agrees with its type; D159: in every run its value
+    -- fits its reading
+    readingAgrees fuel' typed h T du' v
     pushBind h T v p du'
     -- D82: a call's type, the declared codomain at its arguments, evaluated when it is read
     if let some (P, ws) := later then
@@ -3017,8 +3085,8 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     pure (← if p then pure Value.proof else absOf fuel' G, some G)
   -- D53: `clone(p)` copies `p` (an erased read); `peek` is an observation's final read
   -- D122: both take a place, in the core as in the surface ("clone takes a place"): only a read of
-  -- a place is run in copying mode. The checker builds neither of anything else (`capture`
-  -- inlines `clone` of a captured proof as the proof itself, `Term.inlineReads`)
+  -- a place is run in copying mode. The checker builds neither of anything else (D161: a
+  -- `clone` of a captured proof in a closure's code is a `clone` of its capture slot)
   | .prim "clone" [u] =>
     let .place p := u | err s!"[D122] clone takes a place: clone({u.pp []})"
     -- K2: cloning a view at runtime copies it
@@ -3036,7 +3104,10 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     modify fun s => { s with inPlace := false }
     pure r
   | .prim n _ => err s!"unknown primitive {n}"
-  | .ascribe (.val .proof) A =>     -- a captured proof, inlined with its type (`capture`)
+  -- a proof token at its type, built by the checker: a proof field bound in an arm of a match on
+  -- a proof (`bindDataFields`) and `J`'s equation in a stuck `J`'s block ([T-J-stuck]). D161: no
+  -- longer a captured proof's read, which reads its capture slot
+  | .ascribe (.val .proof) A =>
     if !typed && !want then return (.proof, none)
     pure (.proof, some (← evalType fuel' A))
   | .ascribe u A =>
@@ -3532,6 +3603,9 @@ def runBodyCore (fuel : Nat) (fv : Value) (cs : List Value) (t : Term) (rd : Lis
   -- D80 (R2): a parameter whose declared type reads as `Unit` is `()`, at every call as at the
   -- generic one (`checkFix`)
   for ((((((h, w), p), pd), A), i), pd') in (((((hs.zip ws.toList).zip pf).zip pds).zip tys.toList).zipIdx).zip pds' do
+    -- D159: the value fits the reading it is bound at, in every run (an unchecked start relies on
+    -- nothing the typed check of the same code tested)
+    readingAgrees fuel' false h A pd' (etaUnit pd w)
     pushBind h A (etaUnit pd w) p pd'
     if A.isNone then
       modifyFrame (← topIdx) fun fr =>
@@ -4991,11 +5065,11 @@ def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Uni
     let du ← withLive true (declOf fuel' false [] [] u)
     let (v, T) ← eval fuel' true u
     let du' ← refineDecl du
-    -- D131: the binding's reading agrees with its type
-    if let some T' := T then readingAgrees fuel' h T' du' v
     -- D158: as at `evalCore`'s `let`
     if T.isNone then
       err s!"INTERNAL [Let] a let binds {h.name} with no type (D82: every binding has its declared type; this is a fault of the checker, please report)"
+    -- D131: the binding's reading agrees with its type; D159: its value fits its reading
+    readingAgrees fuel' true h T du' v
     pushBind h T v (← getFlags).2 du'
     checkTail fuel' w fun r R => do
       let fl ← getFlags      -- the path's tail flags (dropping may normalise)
@@ -5154,19 +5228,19 @@ def checkFix (fuel : Nat) (fv : Value) (cs : List Value) (t : Term)
       let l ← freshLoan
       modifyFrame 0 fun fr => { fr with binds := fr.binds.push { hint := ⟨s!"{h.name}°"⟩, ty := some T, val := .loan l } }
       -- D131: the parameter's reading agrees with its type and its value
-      readingAgrees fuel' h A pd (.borrow l c)
+      readingAgrees fuel' true h (some A) pd (.borrow l c)
       pushBind h (some A) (.borrow l c) p pd
       entries := entries.push (match c with
         | .abs σ => if T == .tNat || (T matches .tInd ..) then some σ else none
         | _ => none)
     | _ =>
       if ← isPropV fuel' A then
-        readingAgrees fuel' h A pd .proof
+        readingAgrees fuel' true h (some A) pd .proof
         pushBind h (some A) .proof p (← refineDecl pd)
         entries := entries.push none
       else
         let c ← absAt fuel' pd A
-        readingAgrees fuel' h A pd c
+        readingAgrees fuel' true h (some A) pd c
         pushBind h (some A) c p (← refineDecl pd)
         entries := entries.push (match c with
           | .abs σ => if A == .tNat || (A matches .tInd ..) then some σ else none

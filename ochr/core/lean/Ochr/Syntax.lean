@@ -41,7 +41,7 @@ instance : BEq FieldRef := ⟨fun a b => a.ty == b.ty && a.ctor == b.ctor && a.i
 syntactic erasure pre-pass): the sort `l` itself (whatever has it is a type), a
 proposition (whatever has it is a proof), a Π-type with what its codomain says, a borrow
 type, or anything else (data). `any` is the type of a zero-arm match, which agrees with
-every other.
+every other, and of a type function's recursive call at its own type arguments (D160).
 
 D80: data is read further, for copy-or-move and η at `Unit` (`Decide.declCopy`): `Unit`
 itself, a data inductive with what its type arguments say as types, or the alternatives a
@@ -81,6 +81,29 @@ termination_by structural as => as
 end
 
 instance : BEq DeclInfo := ⟨DeclInfo.beq⟩
+
+-- a declared reading as the checker's internal messages print it (D159)
+mutual
+def DeclInfo.pp : DeclInfo → String
+  | .sort l => s!"sort {l}"
+  | .prop => "prop"
+  | .pi c => s!"pi {c.pp}"
+  | .ref a => s!"ref {a.pp}"
+  | .unit => "unit"
+  | .ind n [] => s!"ind {n}"
+  | .ind n as => s!"ind {n}({DeclInfo.ppList as})"
+  | .alt ds => s!"alt[{DeclInfo.ppList ds}]"
+  | .other => "other"
+  | .any => "any"
+  | .conflict => "conflict"
+termination_by structural d => d
+
+def DeclInfo.ppList : List DeclInfo → String
+  | [] => ""
+  | [d] => d.pp
+  | d :: ds => d.pp ++ ", " ++ DeclInfo.ppList ds
+termination_by structural ds => ds
+end
 
 /-- D80: a data reading the reader saw through (`Unit`, an inductive, alternatives), as opposed
 to the readings the erasure decisions read. -/

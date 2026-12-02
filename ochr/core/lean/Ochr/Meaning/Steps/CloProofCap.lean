@@ -16,19 +16,27 @@ type is `⊤` (`C3`: `PE(x, (⋆ : ⊤))`).
 `not_valsP_proof`). The checker runs that body twice: at the closure's formation, typed (`checkFix` → `checkTail`, the
 tail step's same condition), and at every call, in place (`runBodyCore` → `eval`). So `EvalAt`/`TailAt` (the induction
 hypothesis) say NOTHING at either run: neither the `fix` step's (A) (the closure's membership from its body's typed
-check) nor the call in place can be derived for a closure whose code reads a captured proof, as the checker stands.
+check) nor the call in place can be derived for a closure whose code reads a captured proof, as the checker stood.
+
+**CLOSED by main's D161 (merged into the proof line by lead72, docs/31 D382).** `capture` no longer rewrites a read
+of a captured proof: the read stays a read of its capture slot (`pushCaps` binds the slot to `⋆` at the recorded type
+and reading, with the proof flag). `not_valsOk_capBody` and `not_valsOk_ascribeProof` are KEPT AS A RECORD: they are
+about a term the checker no longer builds. The body the checker stores at `C5` now is `PE2(x, clone(κ1), κ2)`
+(`capBodyC5D161`, the guard below), which embeds no value at all, so the entry condition on embedded values HOLDS
+there at every predicate (`valsOk_capBodyC5D161`, PROVED): D370's finding is closed at `C5`.
 -/
 
 namespace Ochr.Meaning.Steps.Form.Erased
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
-/-- The body `capture` stores for `C5`'s λ (`PE2(x, clone(κ1), (⋆ : T))`, `T` the captured hypothesis's type). -/
+/-- The body `capture` STORED, before main's D161, for `C5`'s λ (`PE2(x, clone(κ1), (⋆ : T))`, `T` the captured
+hypothesis's type). A record: the checker no longer builds it. -/
 def capBodyC5 (T : Value) : Term :=
   .call (.const "PE2") [.place (.var 0), .prim "clone" [.place (.var 2)], .ascribe (.val .proof) (.val T)] false
 
-/-- **The entry condition on embedded values fails at the stored body** (PROVED, standard axioms): at every good
-reference state and every recorded type `T`. -/
+/-- **The entry condition on embedded values failed at the stored body** (PROVED, standard axioms; a RECORD since
+main's D161, about a term the checker no longer builds): at every good reference state and every recorded type `T`. -/
 theorem not_valsOk_capBody {K : RunCtx} {ρ : Assignment} {φ : Future} {s : SState}
     (hs : Strict.SGood K.dm K.Γ φ s) (T : Value) : ¬ (capBodyC5 T).valsOk (Strict.ValsP K ρ φ) := by
   intro h
@@ -39,9 +47,21 @@ theorem not_valsOk_ascribeProof {K : RunCtx} {ρ : Assignment} {φ : Future} {s 
     (hs : Strict.SGood K.dm K.Γ φ s) (T : Term) : ¬ (Term.ascribe (.val .proof) T).valsOk (Strict.ValsP K ρ φ) :=
   fun h => not_valsP_proof hs h.1
 
+/-- The body `capture` stores for `C5`'s λ since main's D161: `PE2(x, clone(κ1), κ2)`, each captured value read
+through its slot (the indices as the printer reads a closure's code, `Pretty.lean`: `x` at 0, the own-name slot at 1,
+then the captures, the last nearest: `κ2` at 2, `κ1` at 3). -/
+def capBodyC5D161 : Term :=
+  .call (.const "PE2") [.place (.var 0), .prim "clone" [.place (.var 3)], .place (.var 2)] false
+
+/-- **D370's finding CLOSED at `C5`** (PROVED, no hypothesis): the body the checker stores since main's D161 embeds no
+value, so the general statement's entry condition on embedded values holds there, at every predicate (in particular
+at `Strict.ValsP K ρ φ`, at every reference state). -/
+theorem valsOk_capBodyC5D161 (P : Value → Prop) : capBodyC5D161.valsOk P := by
+  simp [capBodyC5D161, Term.valsOk, Term.valsOkList]
+
 end Ochr.Meaning.Steps.Form.Erased
 
-/-! ## The checker stores the inlined proof (guarded) -/
+/-! ## The checker stores the capture slot's read, not an inlined proof (guarded; main's D161) -/
 
 open Ochr.Test in
 #guard_msgs (drop warning) in
@@ -54,8 +74,9 @@ ochr CloCP {
   reject def C5r (n : Nat) (h : Eq(Nat, n, Z)) : Nat := (let f = (λ(x : Nat) : Nat => PE2(x, clone(n), h)); let g = (λ(x : Nat) : Nat => Z); let e : Eq(Π(x : Nat). Nat, f, g) = refl; Z)
 }
 
--- The closure the checker stores at `C5`, as printed in `C5r`'s rejection: the captured hypothesis's reads are
--- `(⋆ : Eq(Nat, σ0, 0))`.
+-- The closure the checker stores at `C5`, as printed in `C5r`'s rejection. Until main's D161 the captured
+-- hypothesis's reads were `(⋆ : Eq(Nat, σ0, 0))` (`PE2(x, clone(κ1), (⋆ : Eq(Nat, σ0, 0)))`, `PE(x, (⋆ : ⊤))`); since
+-- D161 they are reads of the capture slot `κ2` (`capBodyC5D161`).
 #guard (Ochr.Test.run "CloCP" CloCP).rejectedWith
-    [("C5r", "the ascribed term has type ⊤, expected Eq(Π(x : Nat). Nat, fix _ (x : Nat) : Nat := PE2(x, clone(κ1), (⋆ : Eq(Nat, σ0, 0))) where κ1 = σ0, κ2 = ⋆"),
-     ("C3r", "the ascribed term has type ⊤, expected Eq(Π(x : Nat). Nat, fix _ (x : Nat) : Nat := PE(x, (⋆ : ⊤)) where κ1 = ⋆")]
+    [("C5r", "the ascribed term has type ⊤, expected Eq(Π(x : Nat). Nat, fix _ (x : Nat) : Nat := PE2(x, clone(κ1), κ2) where κ1 = σ0, κ2 = ⋆"),
+     ("C3r", "the ascribed term has type ⊤, expected Eq(Π(x : Nat). Nat, fix _ (x : Nat) : Nat := PE(x, κ1) where κ1 = ⋆")]

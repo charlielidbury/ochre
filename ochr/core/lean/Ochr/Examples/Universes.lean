@@ -386,3 +386,28 @@ ochr HiddenSorts {
   ("GSJMatch", "[D131] y holds a proof"),
   ("GSCapMatch", "[D131] y holds a proof"),
   ("GSMoveMatch", "[D131] y holds a proof")]
+
+/-! ## A type bound at a reading of data (D159)
+
+D159 tests, in every run, that a value fits the declared reading of the binding it enters, but it
+must not test a value's class against a reading of data: a TYPE is bound at a reading of data by
+accepted programs, where a type variable of `Type₁`, or a type whose sort is computed, is
+instantiated at a sort (lead66's scan). Nor may D131's type half run unchecked: at `JCa` the stored
+type is `SortOf(σ)` at the generic check, classed data, and `Prop`, a sort, at the instance. Each of
+these is accepted, with its instance (the others: `Inductives.FrozenReadings`, `IdT(Prop, True, 1)`
+and `KeepTS(Z, True, 1)`). -/
+
+ochr TypesReadAsData {
+  def GMix (n : Nat) : match n { Z => Type, S(m) => Prop } := match n { Z => Nat, S(m) => True }
+  -- the `let` binds a type at a reading of data: `True` at the instance
+  def H8 (n : Nat) : Unit := (let T = GMix(n); ())
+  def H8a : Unit := H8(S(Z))
+  def H8b : Unit := H8(Z)
+  def SortOf (s : Nat) : Type₁ := match s { Z => Prop, S(k) => Type }
+  -- a transport whose motive computes the sort: `y` is the type `True`, stored at `SortOf(k)`
+  def JC (k : Nat) (e : Eq(Nat, Z, k)) : Unit := (let y = J(Nat, Z, k, λ(x : Nat) : Type₁ => SortOf(x), e, True); ())
+  def JCa : Unit := JC(Z, refl)
+  -- a type parameter of `Type₁` instantiated at a sort
+  def T1 (A : Type₁) (x : A) : Unit := (let y = x; ())
+  def T1a : Unit := T1(Prop, True)
+}

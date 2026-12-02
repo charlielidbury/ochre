@@ -2314,7 +2314,8 @@ in the forming state (the capture lemma: a term's run reads the state only at it
 each after [Access], which the checker's capture also performs); a type holds no live loan, so the
 future does not matter (`run_congrE`, proved, gives this once the captures are loan-free); and the
 decisions read the same readings through the renaming (`rd` records each capture's).
-Where it is KNOWN false: a captured PROOF variable is inlined as `(⋆ : T)`, which the run types
+Where it WAS known false (until main's D161, merged by lead72, docs/31 D382: a captured proof's read is now a read of
+its capture slot): a captured PROOF variable was inlined as `(⋆ : T)`, which the run types
 `T` where a read of the variable is typed `err` (`SM.erasedIf`), and a constructor's parameter
 solved by such a field's type differs (the audit's A17, `Regress/ShapeProbes.lean`). -/
 def piShape_step_stmt (K : RunCtx) (ρ : Assignment) (φ : Future) (fuel : Nat) : Prop :=

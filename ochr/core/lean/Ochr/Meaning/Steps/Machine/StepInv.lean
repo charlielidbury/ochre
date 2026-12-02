@@ -314,7 +314,7 @@ theorem letInvR : LetInvR := by
   | some T' =>
     simp only at h₄
     obtain ⟨_, s₆', b₆', hra, h₄⟩ := Runs.bind_inv h₄
-    have := runs_keep (keep_readingAgrees _ _ _ _ _) hra
+    have := runs_keep (keep_readingAgrees _ _ _ _ _ _) hra
     subst this
     obtain ⟨_, s₆, b₇, hpb, h₅⟩ := Runs.bind_inv h₄
     clear h₄

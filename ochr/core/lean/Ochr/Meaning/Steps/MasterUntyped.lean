@@ -25,6 +25,10 @@ extension of the assignment, and is moved back by `runT_congrA` with `hintM_cong
   `LetLazyPushG` as lead25 stated it was FALSE (D180), restated with the link `paramTy … = ru.2`, which the call's own
   `EvalAt` now concludes (`OutL`'s `LaterOk`, the lead's ruling, D183); `letCall_coreU` / `stepLetIn_untypedCall`
   PROVED from them (5 facts); `stepLetIn_unerasedAll`: every `let`, typed or untyped (5 facts).
+* main's D159 (merged by lead72, docs/31 D382): the unchecked `let` tests its value's ROOT against the binding's reading
+  (`readingAgrees` at `typed = false`, `Machine.fitsWhy`); `LetInvDUn` and `LetCallInvU` expose the test's run, and
+  `runs_readingAgrees_root` / `rootFit_of_root` (PROVED) turn it into `RootFit` (handoff 71's `BindFitsRootG`, now a
+  theorem about the checker). Nothing consumes it yet (the deep fit's derivation will).
 -/
 
 namespace Ochr.Meaning.Steps.Machine
@@ -76,6 +80,69 @@ theorem seqInvDU : SeqInvDU := by
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, h₂⟩
   exact DecTab.back hD₄ (Runs.grows (grows_dropValue _ _ _) hdv)
 
+/-- **Main's D159 root test, as a proposition about a value at a reading** (`BindFitsRootG` of handoff 71, its clauses
+word for word: `Machine.fitsWhy`): the value's root fits the binding's declared reading (`fitsWhy d v = none`: through a
+mark; nothing at `any` or `conflict`; (F1) the token only at a reading of a proof; (F2) at a reading of a proof the
+token, an unknown, a sealed program, or a global function at a reading of a proof function; (F3) at `ind n` `⊥`, an
+unknown, a sealed program, a loan or a constructor value of `n`; (F4) at `alt ds` the same with `()` where `Unit` is
+among `ds` and a constructor value of an inductive among `ds`), or the one failure the checker does not report: (F3)'s,
+at an inductive not declared in the state (`fitsReport`). -/
+def RootFit (s : MState) (d : DeclInfo) (v : Value) : Prop :=
+  Ochr.fitsWhy d v = none ∨
+    ∃ (r nm : String), Ochr.fitsWhy d v = some (r, some nm) ∧ s.inds.any (·.name == nm) = false
+
+/-- `fitsWhy` tests nothing at an unknown reading or a conflict, through any marks (by the value's size, `k` a bound). -/
+theorem fitsWhy_any_conflict {d : DeclInfo} (hd : d = .any ∨ d = .conflict) :
+    ∀ (k : Nat) (v : Value), sizeOf v < k → Ochr.fitsWhy d v = none
+  | 0, _, h => absurd h (Nat.not_lt_zero _)
+  | k + 1, v, h => by
+    unfold Ochr.fitsWhy
+    split
+    · exact fitsWhy_any_conflict hd k _ (by simp at h; omega)
+    · rcases hd with rfl | rfl <;> simp
+
+/-- **`BindFitsRootG` PROVED, a fact about the checker** (main's D159, merged by lead72): where an untyped run's
+binding test (`readingAgrees` at `typed = false`: the unchecked `let`'s and the parameters of a body run in place)
+succeeds, the value's root fits the reading (`RootFit`), in the state the test ran in (the test keeps the state). -/
+theorem runs_readingAgrees_root {n : Nat} {h : Hint} {T? : Option Value} {d : DeclInfo} {v : Value}
+    {s s' : MState} {b : Nat} (hr : Runs (Ochr.readingAgrees n false h T? d v) s b () s') : RootFit s d v := by
+  have hk := runs_keep (keep_readingAgrees _ _ _ _ _ _) hr
+  subst hk
+  cases n with
+  | zero => unfold Ochr.readingAgrees at hr; dsimp only at hr; exact (runs_exhausted_iff.mp hr).elim
+  | succ n =>
+    unfold Ochr.readingAgrees at hr
+    simp only [Bool.false_eq_true, if_false] at hr
+    by_cases hdc : d = .any ∨ d = .conflict
+    · exact .inl (fitsWhy_any_conflict hdc _ v (Nat.lt_succ_self _))
+    · rw [if_neg (by rcases d <;> simp_all)] at hr
+      cases hf : Ochr.fitsWhy d v with
+      | none => exact .inl hf
+      | some r =>
+        rw [hf] at hr
+        obtain ⟨r1, r2⟩ := r
+        unfold Ochr.fitsReport at hr
+        cases r2 with
+        | none => simp only at hr; exact (runs_err_false hr).elim
+        | some nm =>
+          simp only at hr
+          rw [runs_get_bind] at hr
+          split at hr
+          · exact (runs_err_false hr).elim
+          · rename_i hc
+            exact .inr ⟨r1, nm, hf, by simpa using hc⟩
+
+/-- The root test as the unchecked `let`'s inversions expose it (`LetInvDUn`, `LetCallInvU`: a run of the test at a state
+with the right-hand side's end state's kernel) gives `RootFit` at that end state. -/
+theorem rootFit_of_root {st₁ : MState} {n : Nat} {h : Hint} {T₀ : Option Value} {du : DeclInfo} {v₀ : Value}
+    (hr : ∃ (s : MState) (b : Nat), Kern st₁ s ∧ Runs (Ochr.readingAgrees n false h T₀ du v₀) s b () s) :
+    RootFit st₁ du v₀ := by
+  obtain ⟨s, b, hk, hr⟩ := hr
+  have := runs_readingAgrees_root hr
+  unfold RootFit at *
+  rw [hk.inds]
+  exact this
+
 /-- **`evalCore` of an UNTYPED `let` whose right-hand side is not a call**: as `LetInvD`, `u` run untyped with no
 hint, the tail at the hint. (A call's right-hand side may have its type deferred, `lazyTy`: `LetCallInvU`.) -/
 def LetInvDUn : Prop :=
@@ -94,7 +161,9 @@ def LetInvDUn : Prop :=
       Runs (Ochr.eval n false w (if st.curTail then hint else none)) stB bh₂ (r, T?) st₂ ∧
       Runs (Ochr.dropTopBind n) (st₂.withTempT r T?) bh₃ () st₃ ∧
       Kern st₃ (st'.withTempT v T?) ∧ Form.ModeEq st₃ st' ∧
-      DecTab D st₁ ∧ DecTab D st₂ ∧ st₀.wantTy = true ∧ st₀.deferCallTy = st.deferCallTy ∧ T₀.isSome = true
+      DecTab D st₁ ∧ DecTab D st₂ ∧ st₀.wantTy = true ∧ st₀.deferCallTy = st.deferCallTy ∧ T₀.isSome = true ∧
+      -- main's D159: the root test at the binding passed (`readingAgrees` at an untyped run: `fitsWhy`)
+      (∃ (s : MState) (b : Nat), Kern st₁ s ∧ Runs (Ochr.readingAgrees n false h T₀ du v₀) s b () s)
 
 /-- A term that is not a call does not match `.call`. -/
 theorem isCall_false {u : Term} (hnc : ∀ f as hd, u ≠ .call f as hd) :
@@ -143,6 +212,12 @@ theorem letInvDUn : LetInvDUn := by
     cases T₀ with
     | none => exact (hdoor (by simp)).elim
     | some _ => rfl
+  -- main's D159: the root test (`readingAgrees` at an untyped run), a test that keeps the state
+  obtain ⟨_, s₆', b₆', hra, h₄⟩ := Runs.bind_inv h₄
+  have hra_eq := runs_keep (keep_readingAgrees _ _ _ _ _ _) hra
+  subst hra_eq
+  have hraK : ∃ (s : MState) (b : Nat), Kern s₃ s ∧ Runs (Ochr.readingAgrees n false x T₀ du' v₀) s b () s := by
+    refine ⟨_, _, ?_, hra⟩; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨_, s₆, b₇, hpb, h₅⟩ := Runs.bind_inv h₄
   clear h₄
   have hs6 := runs_pushBind_inv hpb
@@ -177,7 +252,7 @@ theorem letInvDUn : LetInvDUn := by
   refine ⟨du', { s₂ with wantTy := true }, s₃,
     { s₃ with env := Env.pushBindE s₃.env x T₀ v₀ (s₃.lastProof || du'.isProof) du', callTyLater := none, tailDecl := s₂.curDecl, wantTy := s₂.wantHere, tailNext := s₂.curTail },
     s₈, s₁₀, v₀, r, T₀, s₃.lastProof || du'.isProof, b₃, b₇, b₁₀, ?_, ?_, htn, htd, rfl, hu, ?_, ?_, ?_, rfl, hw',
-    hdr, ?_, ?_, ?_, ?_, rfl, rfl, hT₀s⟩
+    hdr, ?_, ?_, ?_, ?_, rfl, rfl, hT₀s, hraK⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · exact ⟨rfl, rfl, rfl, rfl⟩
   · exact decTab_declOf_at hDst hdu
@@ -243,7 +318,9 @@ def LetCallInvU : Prop :=
       Runs (Ochr.eval n false w (if st.curTail then hint else none)) stB bh₂ (r, T?) st₂ ∧
       Runs (Ochr.dropTopBind n) (st₂.withTempT r T?) bh₃ () st₃ ∧
       Kern st₃ (st'.withTempT v T?) ∧ Form.ModeEq st₃ st' ∧
-      DecTab D st₁ ∧ DecTab D st₂ ∧ st₀.wantTy = true
+      DecTab D st₁ ∧ DecTab D st₂ ∧ st₀.wantTy = true ∧
+      -- main's D159: the root test at the binding passed (`readingAgrees` at an untyped run: `fitsWhy`)
+      (∃ (s : MState) (b : Nat), Kern st₁ s ∧ Runs (Ochr.readingAgrees n false h T₀ du v₀) s b () s)
 
 /-- The record the `let` reads is the call's. -/
 theorem later_eq {α : Type} {T : Option Value} {a : Option α} {y : α}
@@ -317,6 +394,12 @@ theorem letCallInvU : LetCallInvU := by
         cases T₀ with
         | none => exact (hdoor (by simp)).elim
         | some _ => rfl
+      -- main's D159: the root test (`readingAgrees` at an untyped run), a test that keeps the state
+      obtain ⟨_, s₆', b₆', hra, h₄⟩ := Runs.bind_inv h₄
+      have hra_eq := runs_keep (keep_readingAgrees _ _ _ _ _ _) hra
+      subst hra_eq
+      have hraK : ∃ (s : MState) (b : Nat), Kern s₃ s ∧ Runs (Ochr.readingAgrees n false x T₀ du' v₀) s b () s := by
+        refine ⟨_, _, ?_, hra⟩; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       obtain ⟨_, s₆, b₇, hpb, h₅⟩ := Runs.bind_inv h₄
       clear h₄
       have hs6 := runs_pushBind_inv hpb
@@ -351,7 +434,7 @@ theorem letCallInvU : LetCallInvU := by
       refine ⟨du', { s₂ with wantTy := true }, s₃,
         { s₃ with env := (Env.pushBindE s₃.env x T₀ v₀ (s₃.lastProof || du'.isProof) du').setLazyTop none, callTyLater := none, tailDecl := s₂.curDecl, wantTy := s₂.wantHere, tailNext := s₂.curTail },
         s₈, s₁₀, v₀, r, T₀, s₃.lastProof || du'.isProof, none, _, b₇, b₁₀, ?_, ?_, htn, htd, rfl, hu, ?_, (.inr ⟨rfl, rfl, hT₀s⟩), ?_, ?_,
-        rfl, hw', hdr, ?_, ?_, ?_, ?_, rfl⟩
+        rfl, hw', hdr, ?_, ?_, ?_, ?_, rfl, hraK⟩
       · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · exact ⟨rfl, rfl, rfl, rfl⟩
       · exact decTab_declOf_at hDst hdu
@@ -377,6 +460,12 @@ theorem letCallInvU : LetCallInvU := by
     clear h₃
     obtain ⟨rfl, rfl⟩ := runs_getFlags_inv hgf
     obtain ⟨-, h₄⟩ := runs_door_inv h₄     -- D158
+    -- main's D159: the root test (`readingAgrees` at an untyped run), a test that keeps the state
+    obtain ⟨_, s₆', b₆', hra, h₄⟩ := Runs.bind_inv h₄
+    have hra_eq := runs_keep (keep_readingAgrees _ _ _ _ _ _) hra
+    subst hra_eq
+    have hraK : ∃ (s : MState) (b : Nat), Kern s₃ s ∧ Runs (Ochr.readingAgrees n false x T₀ du' v₀) s b () s := by
+      refine ⟨_, _, ?_, hra⟩; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨_, s₆, b₇, hpb, h₅⟩ := Runs.bind_inv h₄
     clear h₄
     have hs6 := runs_pushBind_inv hpb
@@ -413,7 +502,7 @@ theorem letCallInvU : LetCallInvU := by
       refine ⟨du', { s₂ with wantTy := true, deferCallTy := true }, s₃,
         { s₃ with env := (Env.pushBindE s₃.env x T₀ v₀ (s₃.lastProof || du'.isProof) du').setLazyTop none, callTyLater := none, tailDecl := s₂.curDecl, wantTy := s₂.wantHere, tailNext := s₂.curTail },
         s₈, s₁₀, v₀, r, T₀, s₃.lastProof || du'.isProof, none, _, b₇, b₁₀, ?_, ?_, htn, htd, rfl, hu, ?_, (.inl ⟨rfl, .inl ⟨rfl, fun caps hs ds cod rd ws hT e => by subst hT; simp at hL; rw [hL] at e; cases e⟩⟩), ?_, ?_,
-        rfl, hw', hdr, ?_, ?_, ?_, ?_, rfl⟩
+        rfl, hw', hdr, ?_, ?_, ?_, ?_, rfl, hraK⟩
       · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · exact ⟨rfl, rfl, rfl, rfl⟩
       · exact decTab_declOf_at hDst hdu
@@ -459,7 +548,7 @@ theorem letCallInvU : LetCallInvU := by
         refine ⟨du', { s₂ with wantTy := true, deferCallTy := true }, s₃,
           { s₃ with env := (Env.pushBindE s₃.env x T₀ v₀ (s₃.lastProof || du'.isProof) du').setLazyTop (some (Value.tPi caps (.pi hs ds cod) rd, ws, ds.length)), callTyLater := none, tailDecl := s₂.curDecl, wantTy := s₂.wantHere, tailNext := s₂.curTail },
           s₈, s₁₀, v₀, r, T₀, s₃.lastProof || du'.isProof, some (Value.tPi caps (.pi hs ds cod) rd, ws, ds.length), _, b₇, b₁₀, ?_, ?_, htn, htd, rfl, hu, ?_, (.inl ⟨rfl, .inr ⟨caps, hs, ds, cod, rd, ws, hT, later_eq hL, rfl⟩⟩), ?_, ?_,
-          rfl, hw', hdr, ?_, ?_, ?_, ?_, rfl⟩
+          rfl, hw', hdr, ?_, ?_, ?_, ?_, rfl, hraK⟩
         · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         · exact ⟨rfl, rfl, rfl, rfl⟩
         · exact decTab_declOf_at hDst hdu
@@ -502,7 +591,7 @@ theorem letCallInvU : LetCallInvU := by
           s₈, s₁₀, v₀, r, T₀, s₃.lastProof || du'.isProof, none, _, b₇, b₁₀, ?_, ?_, htn, htd, rfl, hu, ?_, (.inl ⟨rfl, .inl ⟨rfl, fun caps hs ds cod rd ws hT e => by
             subst hT; simp at hL; rw [hL] at e; cases e
             first | exact hnotPi _ _ _ _ _ rfl | exact (hnotPi _ _ _ _ _ rfl).elim | simp_all⟩⟩), ?_, ?_,
-          rfl, hw', hdr, ?_, ?_, ?_, ?_, rfl⟩
+          rfl, hw', hdr, ?_, ?_, ?_, ?_, rfl, hraK⟩
         · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         · exact ⟨rfl, rfl, rfl, rfl⟩
         · exact decTab_declOf_at hDst hdu
@@ -710,7 +799,7 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (
   intro st st' typed hint v T? s π hue ⟨hne, hflag⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
-    hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hwt₀⟩ := Machine.letInvDUn m x u w hint st st' bh v T? K.D hnc htn htd hD h
+    hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hwtA, hdcA, hTs, hroot⟩ := Machine.letInvDUn m x u w hint st st' bh v T? K.D hnc htn htd hD h
   -- the tail's hint, on both sides: the `let`'s in tail position, none out of it
   have hth := tailHint_hintM K ρ st.curTail hint
   have hHb := hintBelow_ite st.curTail hhb
@@ -744,8 +833,8 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (
   have hfit := fitsAt_of_eval hk₀ htop₁ hdu
     (hFU K ρ φ π m u st₀ st₁ bh₁ v₀ T₀ s (hp.of_kern hk₀) (hr.of_kern hk₀) hS hD₁ (hm.of_modeEq hm₀) htn₀ htd₀ hoku hru)
   -- the push, on both sides
-  obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (hue.below.mono (by omega)) hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hwt₀.2.2 (by rw [hn]; decide)) hlu
-    hgu hlabu hlouu hfit (hEK K ρ m false u none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inr hwt₀.1) hru) hcT₀ hkB
+  obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (hue.below.mono (by omega)) hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hTs (by rw [hn]; decide)) hlu
+    hgu hlabu hlouu hfit (hEK K ρ m false u none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inr hwtA) hru) hcT₀ hkB
   -- the pushed state is clean (the push lemma, PROVED)
   have hclB : StClean stB := (hcl₁.pushBindE hcv₀ hcT₀).of_kern hkB
   have hSB : Strict.SGood K.dm K.Γ φ (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du }) := by
@@ -869,7 +958,7 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
   intro st st' typed hint v T? s π hue ⟨hne, hdfz⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, lz, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
-    hlz, hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hwt₀⟩ :=
+    hlz, hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hwt₀, hroot⟩ :=
     Machine.letCallInvU m x f as hd w hint st st' bh v T? K.D htn htd hD h
   -- the tail's hint, on both sides: the `let`'s in tail position, none out of it
   have hth := tailHint_hintM K ρ st.curTail hint

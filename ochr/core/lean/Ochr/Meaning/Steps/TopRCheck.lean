@@ -50,12 +50,10 @@ theorem runs_absAt_nat {k : Nat} {st st' : MState} {b : Nat} {v : Value}
     | exact runs_inv_eval h fun _ => rfl
 
 theorem runs_readingAgrees_nat {k : Nat} {hn : Hint} {v : Value} (hv : v ≠ .proof) {st st' : MState} {b : Nat} {u : PUnit}
-    (h : Runs (readingAgrees k hn .tNat .other v) st b u st') : st' = st := by
-  rcases k with _ | _ | k
-  · exact (runs_false_eval h fun _ => ⟨_, rfl⟩).elim
-  · exact (runs_false_eval h fun _ => ⟨_, rfl⟩).elim
-  · have e : (v == Value.proof) = false := by cases v <;> first | rfl | exact absurd rfl hv
-    exact (runs_inv_eval h fun _ => by simp [readingAgrees, e, isPropV]; rfl).2
+    (h : Runs (readingAgrees k true hn (some .tNat) .other v) st b u st') : st' = st := by
+  -- since main's D159 `readingAgrees` also runs the root test; it is a test either way (it reads, never writes)
+  let _ := hv
+  exact runs_keep (keep_readingAgrees _ _ _ _ _ _) h
 
 
 theorem runs_refineDecl_other {st st' : MState} {b : Nat} {r : DeclInfo}
