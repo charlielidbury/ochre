@@ -3362,6 +3362,25 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       let ev := embeddedVals.check (normE p.st)
       tab := noteC tab "F17 KernelEmbOkG's shadow: (EV)'s per-value tests at every value a term the state holds embeds, at a clean state meeting Inv"
         (!ev.isEmpty) (clsOf pg "own") w (exs s!"{ev.take 1 |>.map fun v => s!"{v.kind}: {v.detail}"}")
+    -- batch 8: the erased match on a proof (`ProofMatchRunG`) and the erased call of a lemma (`LemmaCallRunG`,
+    -- `LemmaHeadG`), at every evaluation the table reads as a proof
+    if p.own.isSome && modeR p.st && !(inv && pEB) then
+      match p.t, pex? with
+      | .matchInd _ ty _, some (some (v, T?), b) =>
+        if (flagsAt p.st p.t).map (·.2) == some true &&
+            (runT' (do Ochr.largeElim (← lookupInd ty)) p.st).map (·.1) == some false then
+          let bad := !(v matches .proof) || !(keptE p.st b).isEmpty || p.st.goal != b.goal || !growsE p.st b ||
+            (p.own == some false && T?.isSome) || (p.own == some true && T? != p.hg.2)
+          tab := noteC tab "K01 ProofMatchRunG (checker side): an erased match on a proof returns ⋆, Kept, the goal, counters grown, its type the given one (typed) or none"
+            bad (clsOf pg "own") w (exs s!"{clip v.pp 60} : {T?.map (clip ·.pp 60)} (given {p.hg.2.map (clip ·.pp 60)}), kept {keptE p.st b}")
+      | .call (.const g) _ _, some (some (v, _), b) =>
+        if (flagsAt p.st p.t).map (·.2) == some true then
+          let bad := !(v matches .proof) || !(keptE p.st b).isEmpty || p.st.goal != b.goal || b.callTyLater.isSome
+          tab := noteC tab "K02 LemmaCallRunG (checker side): an erased call of a lemma returns ⋆, Kept, the goal, no deferred call type"
+            bad (clsOf pg "own") w (exs s!"{clip v.pp 60}, kept {keptE p.st b}, later {b.callTyLater.isSome}")
+          tab := noteC tab "K03 LemmaHeadG (checker side): the erased call's head is a global of the state"
+            (!p.st.globals.any (·.name == g)) (clsOf pg "own") w (exs g)
+      | _, _ => pure ()
     -- batch 7: the leaf's goal facts (`BodyReturnsKeepsGoal`, `PopFrameKeepsGoal`), at every leaf (a tail check's own
     -- evaluation's exit), and `RewriteGoalCleanG` at every `rewrite` at a body's end
     if p.tailEntry.isSome then
