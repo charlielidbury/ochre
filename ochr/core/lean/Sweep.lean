@@ -2928,7 +2928,7 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         | some (_, some nm) => a.inds.any (·.name == nm)
         | some (_, none) => true
       | none => []
-    tab := noteC tab s!"V06 (report) a top-frame binding failing the root test | {typedS} | {privS}" (!badB.isEmpty) cls w
+    tab := noteC tab s!"V06 ParamRootFitG's consequence: a top-frame binding failing the root test | {typedS} | {privS}" (!badB.isEmpty) cls w
       (exs s!"{badB.take 1 |>.map fun (b : Binding) => s!"{b.hint.name} : {declStr b.decl} = {clip b.val.pp 80}"}")
   -- lead78 (task 3): the checker's inversion at `.val w` (V07: what the end state adds to the start; V08: the value
   -- returned is `w`; V09: the type returned, against the hint), by kind of value, at every successful plain-mode run
@@ -3317,6 +3317,34 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           if bd.decl.isProof then
             tab := noteC tab s!"F15c ProofReadSelfFreeG: a plain read of a variable read as a proof returns ⋆ (never the own-name slot's global) | {declStr bd.decl}" (!(v matches .proof))
               (clsOf pg "own") w (exs s!"{bd.hint.name} = {clip v.pp 60}")
+    -- batch 6: ErasedVarInvG (E1: an erased read of a variable returns its binding's value, keeps the state), ReadInvD
+    -- (a read's value is the place's content after its access, and is not ⊥), KernelEmbOkG's shadow ((EV) at the entry)
+    if let (.place q, some (some (v, T?), b)) := (p.t, pex?) then
+      if modeR p.st && p.own.isSome && !(inv && pEB) then
+        if let .var x := q then
+          if (flagsAt p.st p.t).map (·.2) == some true then
+            let bd? := match p.st.env[p.st.env.size - 1]? with
+              | some fr => if x < fr.binds.size then fr.binds[fr.binds.size - 1 - x]? else none
+              | none => none
+            let ok := match bd? with
+              | some bd => v == bd.val && bd.decl.isProof && (keptE p.st b).isEmpty && p.st.goal == b.goal &&
+                (((T?.isNone || T? == bd.ty) && kernEq p.st b) || (bd.ty.isNone && bd.lazyTy.isSome && T?.isSome))
+              | none => false
+            tab := noteC tab "F16 ErasedVarInvG (E1): an erased read of a variable returns its binding's value, Kept, the goal, the kernel or a deferred type"
+              (!ok) (clsOf pg "own") w (exs s!"{clip v.pp 60}, kept {keptE p.st b}")
+        if !b.lastErased && !(v matches .proof) then
+          match runT' (do accessPath 1000 q; accessInside 1000 q) p.st with
+          | some (_, stA) =>
+            let c := ((runT' (content? q) stA).bind (·.1) : Option Value)
+            -- (not the typing flag: a recorded exit's `typing` is overridden to the run's own flag, `located`'s `ownTyping`)
+            let bad := c != some v || (v matches .bot) || !((keptE stA b).isEmpty)
+            tab := noteC tab "F18 ReadInvD (checker side): a read returns the place's content after its access, no ⊥, Kept from the access"
+              bad (clsOf pg "own") w (exs s!"content {c.map (clip ·.pp 60)}, value {clip v.pp 60}, kept {keptE stA b}")
+          | none => pure ()
+    if inv && !pEB && modeR p.st && (stCleanViols p.st).isEmpty then
+      let ev := embeddedVals.check (normE p.st)
+      tab := noteC tab "F17 KernelEmbOkG's shadow: (EV)'s per-value tests at every value a term the state holds embeds, at a clean state meeting Inv"
+        (!ev.isEmpty) (clsOf pg "own") w (exs s!"{ev.take 1 |>.map fun v => s!"{v.kind}: {v.detail}"}")
     -- batch 3: OccursLiveG (every label occurring in Ω is live), at the entry of a run meeting Inv
     if inv && !pEB && modeR p.st then
       let env := p.st.env
@@ -3391,8 +3419,16 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   (!badG.isEmpty) (clsOf g r) w (exs s!"reserved {G}, changed {badG}")
                 let d0 := (runT' (staticJoin 1000 p.t) c.st).map (·.1.1)
                 let d1 := (runT' (staticJoin 1000 p.t) stX).map (·.1.1)
-                tab := noteC tab "B02 StaticJoinStableG: the static join's moved places the same before and after the arm"
-                  (d0 != d1) (clsOf g r) w (exs s!"{d0.map (·.length)} vs {d1.map (·.length)}")
+                let k0 := d0.map (·.map placeKey)
+                let k1 := d1.map (·.map placeKey)
+                let sameSet := match k0, k1 with
+                  | some a, some b => a.all b.contains && b.all a.contains
+                  | none, none => true
+                  | _, _ => false
+                tab := noteC tab "B02 (report) StaticJoinStableG as stated (FALSE, D402): the static join's moved places the same LIST before and after the arm"
+                  (d0 != d1) (clsOf g r) w (exs s!"{k0} vs {k1}")
+                tab := noteC tab "B02r StaticJoinStableG restated: the static join's moved places the same SET before and after the arm"
+                  (!sameSet) (clsOf g r) w (exs s!"{d0.map (·.map placeKey)} vs {d1.map (·.map placeKey)}")
         -- CallEnterG's checker side (the frame's start): one frame pushed over the call point, the counters grown, Inv
         if (p.t matches .call ..) && p.own.isSome && r.startsWith "a run one call below" then
           let bad := c.st.env.size != ps.env.size + 1 || !growsE ps c.st || (inv && cEB)

@@ -652,9 +652,18 @@ ochr ProofBindAttacks uses Nats {
   def U4 (k : Nat) : Eq(Nat, k, k) := U(L, k)
 }
 
+/-! ## `JoinOrder` (lead79): a borrow-returning match whose arm moves a place: the static join's list before and
+after the arm (`StaticJoinStableG`) -/
+ochr JoinOrder {
+  def Pick (n : Nat) (a : &Nat) (b : &Nat) : &Nat := match n { Z => a, S _ => b }
+  def C1 (x : Nat) : Nat := (let p = 1; let q = 2; let r = Pick(1, &p, &q); clone(*r))
+  def F (n : Nat) (a : &Nat) (b : &Nat) : Nat := (let r = match n { Z => a, S _ => b }; clone(*r))
+  def C2 : Nat := (let p = 1; let q = 2; F(1, &p, &q))
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder)]
 
 end Sweep
