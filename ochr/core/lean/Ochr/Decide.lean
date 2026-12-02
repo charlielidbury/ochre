@@ -242,6 +242,17 @@ and two Π-types whose second domains differ were convertible. -/
 def bindersDiffer {α : Type} (hs : List Hint) (ds : List Term) : M α :=
   err s!"[D151] a function's binder lists differ in length: {hs.length} parameter names, {ds.length} parameter types"
 
+/-- D160: the arguments `as` of a recursive call of a type function, met in its own body, pass each
+of its type parameters (declared `: Prop` or `: Type_i`, `ds`) in its own position, as the
+parameter itself; `top` is the first parameter's de Bruijn index at the call. -/
+def ownTypeArgs : List Term → List Term → Nat → Bool
+  | [], [], _ => true
+  | d :: ds, a :: as, top =>
+    (!(d matches .sort _) || match a with
+      | .place (.var i) => i == top
+      | _ => false) && ownTypeArgs ds as (top - 1)
+  | _, _, _ => false
+
 -- the declared-type readers are mutually recursive, on fuel (all checker code is total)
 mutual
 
@@ -580,8 +591,9 @@ read from the body's syntax in the scope of the function's declared parameters: 
 term, through `let`s and the arms of a match, which must agree (`agreeTypeDecl`). It used to
 read `other`, and the binding's class was then recovered from the evaluated type or the
 value (`refineDecl`), which a sealed argument at an instance does not have (stability:
-`notes/stability.md`, site 7). The body is read, never run; `vis` stops the unfolding of a
-function inside its own body (a recursive type function reads `other` there).
+`notes/stability.md`, site 7). The body is read, never run; `vis` lists the type functions being
+unfolded, innermost first, each with its declared parameter types, and stops the unfolding of a
+function inside its own body (`typeFnDecl`, D160).
 
 `tsc` says, for each variable in scope (de Bruijn, aligned with `sc`), what it stands for as a
 type, when that is known from syntax: a type function's type parameter stands for its call's
@@ -589,7 +601,8 @@ argument read as a type, and a `let` naming a type for that type. So `F(Π(x : &
 with `F (A : Type₁) : Type₁ := A` reads as the Π-type it is written with: the call's argument
 is substituted into the body's reading, never evaluated. -/
 def typeDecl (fuel : Nat) (chk : Bool) (sc : List DeclInfo) (ns : List String) (T : Term)
-    (vis : List String := []) (tsc : List (Option DeclInfo) := []) : M DeclInfo := do
+    (vis : List (String × List Term) := []) (tsc : List (Option DeclInfo) := []) :
+    M DeclInfo := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   -- the reading from the term's own declared type: a proposition if its declared sort is `Prop`
   let fallback : M DeclInfo := do
@@ -627,6 +640,13 @@ def typeDecl (fuel : Nat) (chk : Bool) (sc : List DeclInfo) (ns : List String) (
     let ds ← arms.mapM fun (_, a) => typeDecl fuel' false sc ns a vis tsc
     pure (DeclInfo.joinAlt ds (agreeTypeDecl ds)).throughMatch
   | .call (.const F) as _ => typeFnDecl fuel' F vis sc ns tsc as fallback
+  -- D160: a call through the own-name slot of the type function being unfolded, the innermost
+  -- (`vis`'s head). Its scope is closed (its parameters, then the slot) and every binder read
+  -- inside it is pushed in front, so the slot is the last binding of `sc`
+  | .call (.place (.var i)) as _ => match vis with
+    | (F, _) :: _ =>
+      if i + 1 == sc.length then typeFnDecl fuel' F vis sc ns tsc as fallback else fallback
+    | [] => fallback
   | .const F => do
     -- a constant that is a type (`T0 : Type₁ := Π(x : &Nat). Prop`): its closed value's head,
     -- the same on every path; only a Π-type or data (D80) is read through it, as for type
@@ -645,16 +665,32 @@ termination_by structural fuel
 /-- D77: what a call of the global `F` says as a type, when `F` is a type function: its body's
 reading as a type (`typeDecl`), in the scope of its declared parameters (and itself), each type
 parameter standing for the call's argument at it read as a type in the caller's scope
-(`sc`, `ns`, `tsc`). `dflt` when `F` is not a type function or is being unfolded already. -/
-def typeFnDecl (fuel : Nat) (F : String) (vis : List String) (sc : List DeclInfo) (ns : List String)
-    (tsc : List (Option DeclInfo)) (as : List Term) (dflt : M DeclInfo) : M DeclInfo := do
+(`sc`, `ns`, `tsc`). `dflt` when `F` is not a type function.
+
+D160, a call of `F` met while `F` is being unfolded (`vis` holds it: a recursive call, through
+`F`'s own-name slot or by name) is not unfolded again. Where it passes each type parameter of `F`
+in its own position (`ownTypeArgs`: in `F`'s own body, the unfolding being the innermost), its
+value is, by induction on the unfolding, a value of the reading being computed, so it reads
+`.any`, which agrees with every arm: the reading is the agreement of the other arms, the fixpoint,
+exact (value parameters may change: they enter no reading). Any other recursive call reads as
+`dflt`, what its declared type says (`F`'s codomain is a sort: `other`, data the reader does not
+see through, or a proposition at `Prop`): at other type arguments its value is a value of `F`'s
+reading at those, which may be another type, and reading it there would mean unfolding again, at
+arguments that can grow without end (`F(Box(X), j)`). Before, every recursive call read `.any`:
+with `G (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => G(Tr2, j), }`, `G(Unit, 1)`
+read `Unit` and is `Tr2`, and η at `Unit` turned every `x : G(Unit, 1)` into `()`. -/
+def typeFnDecl (fuel : Nat) (F : String) (vis : List (String × List Term)) (sc : List DeclInfo)
+    (ns : List String) (tsc : List (Option DeclInfo)) (as : List Term) (dflt : M DeclInfo) :
+    M DeclInfo := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  -- inside its own body a recursive type function says nothing new: its reading is the
-  -- agreement of its other arms (`.any` agrees with every arm)
-  if vis.contains F then return .any
+  -- D160: a recursive call
+  if vis.any (·.1 == F) then
+    return ← match vis with
+      | (G, ds) :: _ => if G == F && ownTypeArgs ds as (sc.length - 2) then pure .any else dflt
+      | [] => dflt
   let some g := (← get).globals.find? (·.name == F) | return ← dflt
   let some (.fix _ hs ds c _ body) := g.fn? | return ← dflt
-  unless c matches .sort _ do return ← dflt
+  let .sort l := c | return ← dflt
   let (sc', ns', _) ← telescope fuel' false [] [] hs ds
   let k := ds.length
   -- a type parameter (declared `: Prop` or `: Type_i`) stands for its argument read as a type
@@ -663,10 +699,10 @@ def typeFnDecl (fuel : Nat) (F : String) (vis : List String) (sc : List DeclInfo
     match d, a? with
     | .sort _, some a => args := args ++ [some (← typeDecl fuel' false sc ns a vis tsc)]
     | _, _ => args := args ++ [none]
-  -- the function itself (`by`): a call of it in its body says nothing new (`.any`), like a
-  -- call of `F` by name (`vis`)
-  let d ← typeDecl fuel' false (sc'.take k ++ [DeclInfo.any]) (ns'.take k ++ [F]) body (F :: vis)
-    (args.reverse ++ [none])
+  -- the function's own-name slot (`by`) holds it at its declared type, as a value function's
+  -- does (`declOf`'s `fix`); `typeDecl` reads a call through it as a recursive call (D160)
+  let d ← typeDecl fuel' false (sc'.take k ++ [DeclInfo.pi (.sort l)]) (ns'.take k ++ [F]) body
+    ((F, ds) :: vis) (args.reverse ++ [none])
   -- only a Π-type is read through the body: a body that computes to a sort or a proposition
   -- keeps the call's declared reading (D35, D55: `U(n)` computing to `Prop` is not a sort, so a
   -- function into `U(n)` returns data, `ErasureBySyntax.W`; `Fording.Sneak`), and a conflict

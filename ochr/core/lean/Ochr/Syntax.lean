@@ -41,7 +41,7 @@ instance : BEq FieldRef := ⟨fun a b => a.ty == b.ty && a.ctor == b.ctor && a.i
 syntactic erasure pre-pass): the sort `l` itself (whatever has it is a type), a
 proposition (whatever has it is a proof), a Π-type with what its codomain says, a borrow
 type, or anything else (data). `any` is the type of a zero-arm match, which agrees with
-every other.
+every other, and of a type function's recursive call at its own type arguments (D160).
 
 D80: data is read further, for copy-or-move and η at `Unit` (`Decide.declCopy`): `Unit`
 itself, a data inductive with what its type arguments say as types, or the alternatives a

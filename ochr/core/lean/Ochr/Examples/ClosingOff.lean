@@ -763,6 +763,131 @@ ochr DeclaredReadings uses Nats, Words, Fixtures {
   ("ComputedMix", "the body of ComputedMix has type ⊤, but the goal is Eq(Unit, ⌈let c1 = σ0; GM(&c1, 0)⌉, ())"),
   ("ExAAt", "the body of ExAAt has type ⊤, but the goal is Eq(Unit, ⌈let c1 = (); TouchA(Unit, &c1, σ0); c1⌉, ())")]
 
+/-! ## A recursive type function's call says nothing new only at its own type arguments (D160)
+
+The reader of declared types reads a call of a type function through its body, a recursive call
+of the function being unfolded agreeing with every arm. That is exact only when the recursive call
+passes each type parameter in its own position: a call at other type arguments is a value of
+another type. `G(Unit, 1)` is `Tr2`; it read `Unit`, so every parameter declared `G(Unit, 1)` was
+replaced by `()` (η, D80) and `Same`, a false equation, was accepted; `F(Tr, 1)` is `Tr2` and read
+`Tr`, and D159's internal check rejected the accepted `KR`. Since D160 a recursive call at other
+type arguments reads what its declared type says (`other`: data the reader does not see through,
+no η, not a copy). `DupB` copied a `BN` (not a copy type) read as `Unit`; no borrow can be copied
+so, since a borrow type is neither a call's argument nor a type function's value (`BorrowArg`,
+`TB`) and a closure captures no borrow (`CapBorrow`). From lead71's attack (`FieldReadAttacks`):
+the nine rows D159's internal check rejected are accepted again (`DupFR` and `P3R` over their
+`clone` twins: `DupF` and `P3` copied a value read as a copy type, as `DupB`), and `P1`, which
+tripped the pre-pass's own assertion (`x.0` of a `B1` read as an `A1`, whose field is a proof),
+is accepted and computes. Each rejected row has its twin. -/
+
+ochr RecReadings uses Logic, Nats {
+  inductive Tr := t1 | t2
+  inductive Tr2 := u1 | u2
+  -- the fault: the recursive call changes the type argument
+  def G (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => G(Tr2, j), }
+  def UseG (x : G(Unit, 1)) : G(Unit, 1) := x
+  reject def Same : Eq(Tr2, UseG(u1), UseG(u2)) := refl
+  def Refl1 : Eq(Tr2, UseG(u1), UseG(u1)) := refl
+  def Is1 : Eq(Tr2, UseG(u1), u1) := refl
+  reject def Is2 : Eq(Tr2, UseG(u1), u2) := refl
+  reject def EtaG (x : G(Unit, 2)) (y : G(Unit, 2)) : Eq(G(Unit, 2), x, y) := refl
+  def MatchG (x : G(Unit, 1)) : Nat := match x { u1 => 0, u2 => 1, }
+  def MatchGR : Eq(Nat, MatchG(u2), 1) := refl
+  -- twins: the type parameter passed in its own position (`Cells`' shape) reads as the other
+  -- arms, η included; a value parameter may change
+  def UT (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => UT(X, j), }
+  def EtaU (x : UT(Unit, 2)) (y : UT(Unit, 2)) : Eq(UT(Unit, 2), x, y) := refl
+  def VT (X : Type) (k : Nat) (m : Nat) : Type by k := match k { Z => X, S j => VT(X, j, S(m)), }
+  def EtaV (x : VT(Unit, 2, 0)) (y : VT(Unit, 2, 0)) : Eq(VT(Unit, 2, 0), x, y) := refl
+  -- other type arguments: swapped, the call named by a `let`, read through a value function's
+  -- result, a recursive value function's, a call through a parameter
+  def Sw (X : Type) (Y : Type) (k : Nat) : Type by k := match k { Z => X, S j => Sw(Y, X, j), }
+  reject def EtaSw (x : Sw(Unit, Tr2, 1)) (y : Sw(Unit, Tr2, 1)) : Eq(Sw(Unit, Tr2, 1), x, y) := refl
+  def GL (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => (let A = GL(Tr2, j); A), }
+  reject def EtaGL (x : GL(Unit, 1)) (y : GL(Unit, 1)) : Eq(GL(Unit, 1), x, y) := refl
+  def IdT2 (b : Tr2) : G(Unit, 1) := b
+  reject def SameId : Eq(Tr2, IdT2(u1), IdT2(u2)) := refl
+  def RG (k : Nat) (x : G(Unit, k)) : G(Unit, k) by k := match k { Z => x, S j => x, }
+  reject def SameRG : Eq(Tr2, RG(1, u1), RG(1, u2)) := refl
+  def CallP (f : Π(b : Tr2). G(Unit, 1)) (b : Tr2) : G(Unit, 1) := f(b)
+  reject def SameCP : Eq(Tr2, CallP(IdT2, u1), CallP(IdT2, u2)) := refl
+  -- `Unit` at a one-constructor type with a field
+  inductive BN := mkBN(n : Nat)
+  def GO (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => GO(BN, j), }
+  def UseGO (x : GO(Unit, 1)) : GO(Unit, 1) := x
+  reject def SameGO : Eq(BN, UseGO(mkBN(0)), UseGO(mkBN(1))) := refl
+  def GetGO (x : GO(Unit, 1)) : Nat := match x { mkBN(n) => n, }
+  def GetGO1 : Eq(Nat, GetGO(mkBN(1)), 1) := refl
+  -- a function returning types at a function returning data: the arms' classes conflict (D77)
+  def GQ (X : Type₁) (k : Nat) : Type₁ by k := match k { Z => X, S j => GQ((Π(x : Type). Nat), j), }
+  reject def RunQ (f : GQ((Π(x : Type). Prop), 1)) : Nat := f(Nat)
+  -- copy against move: `GN(Unit, 1)` is `BN`
+  def GN (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => GN(BN, j), }
+  reject def DupB (k : Nat) : Pair(BN, BN) := (let y : GN(Unit, 1) = mkBN(k); Mk(y, y))
+  def DupBc (k : Nat) : Pair(BN, BN) := (let y : GN(Unit, 1) = mkBN(k); Mk(clone(y), y))
+  -- why no borrow is copied so: a borrow type is no call's argument and no type function's value
+  -- (`&A` is a type only where a type is written), and a closure captures no borrow
+  def GR (X : Type) (Y : Type) (k : Nat) : Type by k := match k { Z => X, S j => GR(Y, Y, j), }
+  reject def BorrowArg (c : Nat) : Unit := (let r : GR(Unit, &Nat, 1) = &c; ())
+  reject def TB (k : Nat) : Type := match k { Z => &Tr2, S _ => &Tr2, }
+  reject def CapBorrow (c : Nat) : Unit := (
+    let r = &c;
+    let f : GR(Unit, (Π(u : Unit). Nat), 1) = (λ(u : Unit) : Nat => (*r := 5; Z));
+    let g = f;
+    ())
+  -- lead71's rows: `F(Tr, 1)` is `Tr2`
+  def F (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => F(Tr2, j), }
+  def K (x : F(Tr, 1)) : Nat := 0
+  def KR : Nat := K(u2)
+  def UseF (x : F(Tr, 1)) : Nat := match x { u1 => 0, u2 => 1, }
+  def UseFR : Eq(Nat, UseF(u2), 1) := refl
+  def KeepF (x : F(Tr, 1)) (k : Nat) : Nat := (let y = match k { Z => x, S _ => x, }; match y { u1 => 0, u2 => 1, })
+  def KeepFR : Eq(Nat, KeepF(u2, 1), 1) := refl
+  def FP (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => FP((Π(n : Nat). Nat), j), }
+  reject def DupF (x : FP(Tr, 1)) : Nat := (let a = x; let b = x; a(1))
+  def DupFc (x : FP(Tr, 1)) : Nat := (let a = clone(x); let b = x; a(1))
+  def DupFR : Eq(Nat, DupFc(λ(n : Nat) : Nat => n), 1) := refl
+  inductive B3 := MkB3(m : Nat)
+  inductive C1 := c1 | c2
+  def FC (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => FC(B3, j), }
+  reject def P3 (x : FC(C1, 1)) : Nat := (let a = x; let b = x; match b { MkB3(m) => m, })
+  def P3c (x : FC(C1, 1)) : Nat := (let a = clone(x); let b = x; match b { MkB3(m) => m, })
+  def P3R : Eq(Nat, P3c(MkB3(7)), 7) := refl
+  def P4 (x : FC(C1, 1)) (k : Nat) : Nat := (let r = match k { Z => x, S _ => x, }; match r { MkB3(m) => m, })
+  def P4R : Eq(Nat, P4(MkB3(7), 1), 7) := refl
+  -- `FA(A1, 1)` is `B1`: its field is data where `A1`'s is a proof
+  inductive A1 := MkA1(h : True)
+  inductive B1 := MkB1(n : Nat)
+  def FA (X : Type) (k : Nat) : Type by k := match k { Z => X, S j => FA(B1, j), }
+  def P1 (x : FA(A1, 1)) : Nat := x.0
+  def P1R : Eq(Nat, P1(MkB1(5)), 5) := refl
+  def P1d (x : FA(A1, 1)) : Nat := match x.0 { Z => 0, S _ => 1, }
+  def P1dR0 : Eq(Nat, P1d(MkB1(0)), 0) := refl
+  def P1dR1 : Eq(Nat, P1d(MkB1(5)), 1) := refl
+  reject def P1dW0 : Eq(Nat, P1d(MkB1(5)), 0) := refl
+  def P1e (x : FA(A1, 1)) : Nat := match x { MkB1(n) => n, }
+  def P1eR : Eq(Nat, P1e(MkB1(5)), 5) := refl
+}
+
+#guard (run "RecReadings" RecReadings).rejectedWith [
+  ("Same", "the body of Same has type ⊤, but the goal is False"),
+  ("Is2", "the body of Is2 has type ⊤, but the goal is False"),
+  ("EtaG", "the body of EtaG has type ⊤, but the goal is Eq(Tr2, σ0, σ1)"),
+  ("EtaSw", "the body of EtaSw has type ⊤, but the goal is Eq(Tr2, σ0, σ1)"),
+  ("EtaGL", "the body of EtaGL has type ⊤, but the goal is Eq(Tr2, σ0, σ1)"),
+  ("SameId", "the body of SameId has type ⊤, but the goal is False"),
+  ("SameRG", "the body of SameRG has type ⊤, but the goal is False"),
+  ("SameCP", "the body of SameCP has type ⊤, but the goal is False"),
+  ("SameGO", "the body of SameGO has type ⊤, but the goal is False"),
+  ("RunQ", "[D77] this binding's type is computed by a type function whose arms are Π-types whose calls are erased differently"),
+  ("DupB", "[Read] y was moved out"),
+  ("BorrowArg", "(surface) Nat is not a place"),
+  ("TB", "(surface) Tr2 is not a place"),
+  ("CapBorrow", "a closure or Π-type captures the borrow r"),
+  ("DupF", "[Read] x was moved out"),
+  ("P3", "[Read] x was moved out"),
+  ("P1dW0", "the body of P1dW0 has type ⊤, but the goal is False")]
+
 /-! ## [Close]'s fill at a place declared `Unit`: `()` only when the call returns data (D137)
 
 A call that closes off fills each place it borrowed with a sealed program. When the call returns
