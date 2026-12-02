@@ -5460,9 +5460,34 @@ Wording as D368.
 | row | status at lead74's stop |
 |---|---|
 | `StepMatchNat` (a match on a number, known constructor, not at the end of a body, borrow-typed) | was FALSE under the old model (D386: `not_evalAt` at `W1`, every hypothesis proved; `not_allSteps`, at 7fb257374). Repair (a) LANDED (`spine-lead75`): at `W1` the reference's run now reaches a state related after the join (`out_rel_W1`, PROVED); the step's named facts at `W1`: lead75's task 2 |
-| `StepMatchInd` (the same at data) | same `entryLend`: false by the same mechanism at a two-constructor data match (READ, not built); covered by (a) |
-| `JoinLendG` (prose) | false as described under the old lend; after (a), to be stated and instantiated at `W1`/`V1` (handoff seventy-four, item 2) |
+| `StepMatchInd` (the same at data) | same `entryLend`: false by the same mechanism at a two-constructor data match (READ, not built); covered by (a) by reading (`V1`, a data type's field, not instantiated) |
+| `JoinLendG` (prose) | false as described under the old lend; STATED in Lean by lead75 as three facts (`JoinMarkG`, `ReservedKeptG`, `JoinLendG`, `Steps/MatchLend.lean`), its model half PROVED, all three satisfied at `W1` (D388); at `V1` and `W5` COVERED BY READING only |
 | `Pre`/`Rel`/`SGood` inside a reserved-label region | PROVED at `W1`'s arm entry and exit (`pre_A`, `rel_A`, `sgood_sR0`, `pre_X`, `rel_X`, `sgood_sR2`): no clause reads a reserved label |
 | `StepVal`, the anchor lemma | untouched (D385's three needs stand) |
 | the deep fit (`EvalFitsU`, `TableSoundL1`, `MemShapeL2`) | untouched |
 | the deep sweep `--deep-private` (lead73's, `sweep73b`) | still running at this stop, output empty |
+
+### D388. A BORROW-TYPED MATCH'S STEP DECOMPOSED: `JoinLendG` STATED (three facts), ITS MODEL HALF PROVED; `JoinDropG` RESTATED (it could not be met at a borrow-typed match); EVERY FACT SATISFIED AT `W1` (seventy-fifth lead, 2026-12-02; `spine-lead75`; RULING-75-T1)
+
+**What the step is made of.** `StepMatchNat` at a known constructor, not at the end of a body, at a match whose declared type is a borrow (`W1`'s `let r = match k { Z => ry, S m => ry }`): the checker runs `evalMatch`'s tag, then `joinEnds`: `blockEntry`, the marking (a label `g` reserved, the by-move borrow variables' lent places marked for it), the arm and the drops (`joinDrop`), the lending (the `&`-captures to the result's label `k`, `g`'s marks handed to `k`). The reference: `tagOf`, `matchEntry` (its snapshot taken after the entry), the arm, `joinDrop`, `entryLend`. There is NO Lean derivation of this step (the non-tail match step is a bare hypothesis of `AllSteps`); it decomposes into SIX named facts and the induction hypothesis at the arm:
+
+| fact | kind | at `W1` (`Regress/JoinFacts.lean`) | in general |
+|---|---|---|---|
+| `MatchTagG` (the tag) | mixed | every hypothesis and conclusion PROVED (`matchTag_W1`) | stated |
+| `MatchEntryG` ([Entry]) | mixed | PROVED (`matchEntry_W1`) | stated |
+| `JoinMarkG` (the marking before the arm) | mixed, NEW | PROVED (`joinMark_W1`): `Pre`, `Rel` to the SAME reference state, `1` reserved, its marks the snapshot | read true (no clause reads a reserved label, D386) |
+| the induction hypothesis at the arm | | its conclusion holds (`pre_X`, `rel_X`, `runArm_sR0`, lead74) | |
+| `ReservedKeptG` (the arm and the drops keep the reserved label) | the checker alone, NEW | PROVED (`reservedKept_W1`) | read true |
+| `JoinDropG` (the drops, the result in flight) | mixed, RESTATED | PROVED (`joinDrop_W1`) | stated |
+| `JoinLendG` (the lending after the drops) | mixed, NEW in Lean | PROVED (`joinLend_W1`, the relation through `rel_E`, `Pre` through the new `pre_E`); FALSE before D386 (`JoinSites.not_rel_E`) | model half PROVED |
+
+The checker's side at `W1` is cut at those seams: each fragment (`tagRun`, `blockEntry`, `markReserved`, `armRun`, `dropRun`, `lendResult`) is run by the kernel from the hand-written state before it, and its result and end state are checked against the hand-written state after it (`sameEnv`, the counter; `ok_*`, `val_*`, `end_*`). The states are `JoinSites`' (`sJM`, `sJA`, `sJX`, `sJE`), each tied there by `#guard` to the real checker's recorded run. At `V1` (a data type's field) and `W5` (arms returning different borrows): COVERED BY READING (D386), not instantiated. The facts of the split at the end of a body (`JoinContG`, `TailMatchNatInv`, `WorldRefineG`, `GenTailG`, `MatchReaccessM`) do not apply at `W1`: its match is not at a body's end, and its scrutinee is known.
+
+**`JoinLendG` stated (`Steps/MatchLend.lean`).** The prose fact covered two runs with the arm between them, so in Lean it is three facts. `JoinMarkG`: from the state after the entry, related to the reference's `sE`, the marking keeps `Pre` and the relation to the same `sE`, keeps the frames, and leaves `g` RESERVED (below the counter, no borrow or loan of it: `Reserved`) with its sites the snapshot (`MarksAre g (entrySnapshot bc sE)`). `ReservedKeptG`: `joinDrop` running an arm keeps `g` reserved and its sites. `JoinLendG`: from the state after the drops (the result in flight, related to `s₂`), `g` reserved with the snapshot's marks, the lending returns the result, keeps the frames and `Pre`, and the relation holds to `entryLend bc snap r.label s₂` under the same renaming. The checker's two fragments are written in the file as `joinEnds` runs them (`markReserved`, `lendResult`).
+**Its model half, PROVED:** the reference's lending keeps goodness (`sgood_entryLend`); changing only the lent table keeps the relation exactly when the sites clause holds at the new table (`rel_setLent`, `rel_entryLend`: no other clause of `Rel` reads the table, checked by `{ hr with sites := … }`); the new table is the old one's unabsorbed sites, the `&`-captures' fills and the snapshot, every other label's unchanged (`mem_entryLend_lent`). So the checker half is: `Pre` after, and the checker's sites of `k` after `.ended g [k]` being exactly that union.
+
+**`JoinDropG` RESTATED (a hypothesis that could not be met).** It asked `isRefDecl (declOf …) = false` (the match's declared type not a borrow). That excluded every borrow-typed match, so no fact covered those drops. It was a leftover from when the lending was a free parameter after the drops. The hypothesis is removed: the drops are the same code. No consumer.
+**A seam for the derivation (noted, not a finding):** the checker computes `staticJoin` BEFORE the arm (`Machine.joinDrop`), while `JoinDropG`'s run computes it after. They agree when the arm leaves the scope as it found it, which `Kept` gives for the frames; the derivation must bridge them.
+
+**Evidence.** `lake build` green (751 jobs). On the standard axioms: `sgood_entryLend`, `rel_entryLend`, `mem_entryLend_lent`, `matchTag_W1`, `matchEntry_W1`, `joinMark_W1`, `reservedKept_W1`, `joinDrop_W1`, `joinLend_W1`, `master`, `consistency_of_master`.
+

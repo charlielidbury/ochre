@@ -791,18 +791,19 @@ def MatchEntryG : Prop :=
       hintM { K with Δ := ΔE } ρE stE.goal = hintM K ρ stA.goal
 
 /-- **The join's drop after an arm, with the arm's result in flight** (mixed, NEW; [Join], D84; the old
-`joinDrop_step_stmt` in the master's form), at a match whose declared type is not a borrow: from the arm's end (its
+`joinDrop_step_stmt` in the master's form), at every match (RESTATED, lead75, docs/31 D388: it asked the match's declared
+type not to be a borrow, a hypothesis no borrow-typed match meets, so no fact covered those drops; the drops are the
+same code, and at `W1` every hypothesis and conclusion holds: `Regress/JoinFacts.joinDrop_W1`): from the arm's end (its
 result `v : T?` related to the reference's), the checker's drops (`joinDrop`'s loop after `staticJoin`, the result held
 as a temporary) against the reference's `JoinDropOk` and `joinDrop` at the places moved after the entry: the value keeps
 its meaning, type and label; the relation after, under an extension. As first written it took the lending as a FREE
 parameter `lend : M Unit` after the drops (any action plugged in made it false; and `joinEnds` marks the by-move borrow
 variables' lent places BEFORE the arm, so no action after the drops is the lending): the borrow-typed match's lending is
-its own fact, `JoinLendG`, stated in prose below. With the goal's meaning kept (the goal clause, lead48, docs/31 D290;
-READ TRUE as `JoinContG`'s; no consumer yet). -/
+its own facts, `JoinMarkG`, `ReservedKeptG` and `JoinLendG` (`Steps/MatchLend.lean`). With the goal's meaning kept
+(the goal clause, lead48, docs/31 D290; READ TRUE as `JoinContG`'s; no consumer yet). -/
 def JoinDropG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st₂ : MState) (sE s₁ : SState) (t : Term)
     (v : Value) (T? : Option Value) (r : Res) (m b : Nat),
-    isRefDecl (K.D.declOf (scopeOf sE) t) = false →
     Pre K ρ (st₁.withTempT v T?) → Rel K ρ φ π (st₁.withTempT v T?) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
     meanV K ρ (fun l => φ (π l)) r.2 v = r.1 → (∀ T, T? = some T → StrAgree K ρ T r.2) →
     r.2.label = (Value.heldLabel v).map π →
@@ -818,11 +819,12 @@ def JoinDropG : Prop :=
       Rel { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT v T?) (joinDrop K φ (movedPlaces φ sE) t s₁) ∧
       hintM { K with Δ := Δ₂ } ρ₂ st₂.goal = hintM K ρ st₁.goal
 
-/-! `JoinLendG` (mixed, NOT stated in Lean): at a match whose declared type is a borrow, `joinEnds`' lending, in two parts
-around the arm (before: a label `g` reserved and the by-move borrow variables' lent places marked for it; after the
-drops: the result's label `k` given `g`'s marks, the by-`&` captures' places lent to `k`), against the reference's
-`entrySnapshot` (taken after the entry) and `entryLend` at the result's label, which lends only a live label (D222).
-Attacked on `MatchAtk.A7` (accepted). -/
+/-! `JoinLendG` (mixed): at a match whose declared type is a borrow, `joinEnds`' lending, in two parts around the arm
+(before: a label `g` reserved and the by-move borrow variables' lent places marked for it; after the drops: the result's
+label `k` given `g`'s marks, the by-`&` captures' places lent to `k`), against the reference's `entrySnapshot` (taken
+after the entry) and `entryLend` at the result's label, which lends only a live label (D222) and absorbs its own loans
+beneath (D386). STATED in Lean by lead75 (`Steps/MatchLend.lean`: `JoinMarkG`, `ReservedKeptG`, `JoinLendG`; the model
+half PROVED; all three satisfied at `W1`, `Regress/JoinFacts.lean`). Attacked on `MatchAtk.A7` (accepted). -/
 
 /-! ## The facts attacked on the real checker (`MatchAtk`'s programs) -/
 

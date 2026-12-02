@@ -173,6 +173,8 @@ import Ochr.Meaning.Steps.Master
 import Ochr.Meaning.Steps.EmbVal
 import Ochr.Meaning.Regress.DanglingMark
 import Ochr.Meaning.Regress.JoinSites
+import Ochr.Meaning.Steps.MatchLend
+import Ochr.Meaning.Regress.JoinFacts
 import Ochr.Meaning.Steps.MasterDepth
 import Ochr.Meaning.Steps.Machine.EvalInvF
 import Ochr.Meaning.Steps.MasterGuards
