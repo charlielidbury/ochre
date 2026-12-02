@@ -16,48 +16,48 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
-| 1 | `InvPushType` | MasterType.lean | CHECKER | stepNat, stepUnit (DERIVED) | none | | X08 at `.nat`/`.unit` is its checker content |
+| 1 | `InvPushType` | MasterType.lean | CHECKER | stepNat, stepUnit (DERIVED) | none | F01: 33,650 runs, 0 at gated runs | X08 at `.nat`/`.unit` is its checker content |
 
 ### 2. The `let` and `;` cores (stepLetIn_typed/_unerasedAll/_untypedCall, stepSeq_typed/_unerased)
 
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
-| 2 | `LetTailDecl` → `LetTailDeclG` (at the procedure's tables, D404) | MasterLet.lean | CHECKER (table) | let cores | FALSE where the rhs's reading fails (found by attempting the proof, D405); restated `LetTailDeclStartG` (stated; needs `DeclOfScopeG`, unproved) | | the table's `.letIn` reading |
-| 3 | `SeqTailDecl` → `SeqTailDeclG` (at the procedure's tables, D404) | MasterSeq.lean | CHECKER (table) | `;` cores | PROVED (`seqTailDecl_tables`, D405) | | the table's `.seq` reading |
-| 4 | `EvalKindW` | MasterLet.lean | CHECKER | let cores | read true | | restated after a read falsity (machine12, KindCE) |
-| 5 | `LaterPiG` | MasterUntyped.lean | CHECKER | untyped let of a call | unread | |  |
-| 6 | `EvalFitsT` | MasterLet.lean | CHECKER | typed let | unread | |  |
-| 7 | `LetPushG` | MasterLet.lean | MIXED | let cores | read true | | old form PROVED FALSE (D310), restated |
-| 8 | `LetLazyPushG` | MasterUntyped.lean | MIXED | untyped let of a call | none | | stated |
-| 9 | `LetDropG` | MasterLet.lean | MIXED | let cores | read true | |  |
-| 10 | `DropValueG` | MasterSeq.lean | MIXED | `;` cores | read true | |  |
-| 11 | `MachineClean` | MachineClean.lean | CHECKER | every composite step | being proved (machine lane, `Steps/Machine/Clean/`) | | CleanAttack ~60k states |
+| 2 | `LetTailDecl` → `LetTailDeclG` (at the procedure's tables, D404) | MasterLet.lean | CHECKER (table) | let cores | FALSE where the rhs's reading fails (found by attempting the proof, D405); restated `LetTailDeclStartG` (stated; needs `DeclOfScopeG`, unproved) | F08: 18,349 runs, 0 at gated runs | the table's `.letIn` reading |
+| 3 | `SeqTailDecl` → `SeqTailDeclG` (at the procedure's tables, D404) | MasterSeq.lean | CHECKER (table) | `;` cores | PROVED (`seqTailDecl_tables`, D405) | F09: 4,470 runs, 0 at gated runs | the table's `.seq` reading |
+| 4 | `EvalKindW` | MasterLet.lean | CHECKER | let cores | read true | F02: 779,504 runs, 0 at gated runs | restated after a read falsity (machine12, KindCE) |
+| 5 | `LaterPiG` | MasterUntyped.lean | CHECKER | untyped let of a call | unread | F03: 3,030 runs, 0 at gated runs |  |
+| 6 | `EvalFitsT` | MasterLet.lean | CHECKER | typed let | unread | F07: 6,285 runs, 0 at gated runs |  |
+| 7 | `LetPushG` | MasterLet.lean | MIXED | let cores | read true | F04: 18,349 runs, 0 at gated runs | old form PROVED FALSE (D310), restated |
+| 8 | `LetLazyPushG` | MasterUntyped.lean | MIXED | untyped let of a call | none | F04: 18,349 runs, 0 at gated runs | stated |
+| 9 | `LetDropG` | MasterLet.lean | MIXED | let cores | read true | F05: 10,336 runs, 0 at gated runs |  |
+| 10 | `DropValueG` | MasterSeq.lean | MIXED | `;` cores | read true | F06: 4,470 runs, 0 at gated runs |  |
+| 11 | `MachineClean` | MachineClean.lean | CHECKER | every composite step | being proved (machine lane, `Steps/Machine/Clean/`) | X11: 1,320,028 runs, 0 at gated runs | CleanAttack ~60k states |
 | 12 | `ValsCongrA` | MasterLet.lean | MODEL | lets, `;`, matches | PROVED (`valsCongrA`) | |  |
 | 13 | `TypedKeptG` | Master.lean | MIXED | every composite step | DERIVED (`typedKeptG_of`) from the 4 rows below | |  |
 | 14 | `OldTyKeptM` | Master.lean | CHECKER | TypedKeptG | swept (`--typed-deep`, 568,255 runs, D391) | |  |
-| 15 | `KeepsTyped(eval)` | Master.lean | MIXED | TypedKeptG | read true; (i)-(iii) swept 0 at 129,575 runs | | D391 |
-| 16 | `KeepsTyped(generalizeNeutral)` | Master.lean | MIXED | TypedKeptG | read true; (iii) swept 0 at 17,043 | | D391 |
-| 17 | `KeepsTyped(etaInPlace)` | Master.lean | MIXED | TypedKeptG | read true; (iii) swept 0 at 18,145 | | D391 |
+| 15 | `KeepsTyped(eval)` | Master.lean | MIXED | TypedKeptG | read true; (i)-(iii) swept 0 at 129,575 runs | F10: 1,516,576 runs, 0 at gated runs | D391 |
+| 16 | `KeepsTyped(generalizeNeutral)` | Master.lean | MIXED | TypedKeptG | read true; (iii) swept 0 at 17,043 | M04b: 162 runs, 0 at gated runs | D391 |
+| 17 | `KeepsTyped(etaInPlace)` | Master.lean | MIXED | TypedKeptG | read true; (iii) swept 0 at 18,145 | M13b: 535 runs, 0 at gated runs | D391 |
 | 18 | `DeepFitG` | MasterUntyped.lean | MIXED | untyped let | DERIVED from its 5 fields | | D397 |
-| 19 | `PlaceDeclRootG` → `PlaceDeclRootTablesG` (at the procedure's tables, D404) | MasterUntyped.lean | CHECKER (table) | DeepFitG (T1) | DERIVED from `PlaceDeclRootRunG` (a computation, unproved; D405) | |  |
+| 19 | `PlaceDeclRootG` → `PlaceDeclRootTablesG` (at the procedure's tables, D404) | MasterUntyped.lean | CHECKER (table) | DeepFitG (T1) | DERIVED from `PlaceDeclRootRunG` (a computation, unproved; D405) | F11: 62,086 runs, 0 at gated runs |  |
 | 20 | `CopyProofG` | MasterUntyped.lean | CHECKER (table) | DeepFitG (T2) | PROVED at checkerDecisions | |  |
 | 21 | `MemShapeBelowG` | MasterUntyped.lean | MODEL | DeepFitG (M) | read true (consequence swept: E05) | |  |
 | 22 | `TableSoundBelowG` | MasterUntyped.lean | MIXED | DeepFitG (L4) | swept (`--fields`, 162,354 states) | |  |
-| 23 | `UncheckedRootReadG` (premise `ProgTable K`, D404; still leans on the table's declarations being the run's) | MasterUntyped.lean | CHECKER (table) | DeepFitG (R) | read true; attacked | |  |
-| 24 | `ParamRootFitG` | DeepFitChecker.lean | CHECKER | none yet (in-place call's frame start) | swept (V06, 817,224 unchecked entries) | | 648 in private type computations |
+| 23 | `UncheckedRootReadG` (premise `ProgTable K`, D404; still leans on the table's declarations being the run's) | MasterUntyped.lean | CHECKER (table) | DeepFitG (R) | read true; attacked | F12: 872,830 runs, 0 at gated runs |  |
+| 24 | `ParamRootFitG` | DeepFitChecker.lean | CHECKER | none yet (in-place call's frame start) | swept (V06, 817,224 unchecked entries) | V06p: 39,697 runs, 0 at gated runs | 648 in private type computations |
 
 ### 3. The match on a number at a body's end (tStepMatchNat_of, DERIVED; 12 own + shared)
 
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
 | 25 | `TailMatchNatInv` | MasterMatch.lean | CHECKER | tStepMatchNat_of | satisfied at programs (guarded) | |  |
-| 26 | `JoinContInv` | MasterMatch.lean | CHECKER | both tail matches | read true (its KeepsTab part PROVED) | |  |
-| 27 | `MatchFlagsT` → `MatchFlagsTG` (at the procedure's tables, D404) | MasterMatch.lean | CHECKER (table) | tStepMatchNat_of | read true | |  |
-| 28 | `ProofJoinG` → `ProofJoinTablesG` (at the procedure's tables, D404) | MasterMatch.lean | CHECKER | tStepMatchNat_of | read true | | restated after a falsity |
-| 29 | `MatchTagG` | MasterMatch.lean | MIXED | tStepMatchNat_of | none | |  |
-| 30 | `WorldRefineG` | MasterMatch.lean | MIXED | tStepMatchNat_of | read true; old-entry part swept (D391, 44,535 world starts) | | restated after D306 |
-| 31 | `JoinContG` | MasterMatch.lean | MIXED | both tail matches | read true | | restated |
-| 32 | `GenTailG` | MasterMatch.lean | MIXED | both tail matches | none | |  |
+| 26 | `JoinContInv` | MasterMatch.lean | CHECKER | both tail matches | read true (its KeepsTab part PROVED) | M03: 2,900 runs, 0 at gated runs |  |
+| 27 | `MatchFlagsT` → `MatchFlagsTG` (at the procedure's tables, D404) | MasterMatch.lean | CHECKER (table) | tStepMatchNat_of | read true | M05: 9,746 runs, 0 at gated runs |  |
+| 28 | `ProofJoinG` → `ProofJoinTablesG` (at the procedure's tables, D404) | MasterMatch.lean | CHECKER | tStepMatchNat_of | read true | M06: 116 runs, 0 at gated runs | restated after a falsity |
+| 29 | `MatchTagG` | MasterMatch.lean | MIXED | tStepMatchNat_of | none | M01: 697 runs, 0 at gated runs |  |
+| 30 | `WorldRefineG` | MasterMatch.lean | MIXED | tStepMatchNat_of | read true; old-entry part swept (D391, 44,535 world starts) | M02, M02b: 2,372 runs, 0 at gated runs | restated after D306 |
+| 31 | `JoinContG` | MasterMatch.lean | MIXED | both tail matches | read true | J01: 1,807 runs, 0 at gated runs | restated |
+| 32 | `GenTailG` | MasterMatch.lean | MIXED | both tail matches | none | M04: 162 runs, 0 at gated runs |  |
 | 33 | `MatchReaccessM` | MasterMatch.lean | MODEL | tStepMatchNat_of | PROVED | |  |
 | 34 | `MatchReaccessE` | MasterMatch.lean | MODEL | tStepMatchNat_of | PROVED | |  |
 | 35 | `ProofArmM` | MasterMatch.lean | MODEL | tStepMatchNat_of | none | |  |
@@ -68,12 +68,12 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
 | 37 | `TailMatchIndInv` | MasterMatchInd.lean | CHECKER | tStepMatchInd_of | satisfied at programs (attacked) | |  |
-| 38 | `MatchIndFlagsT` → `MatchIndFlagsTG` (at the procedure's tables, D404) | MasterMatchInd.lean | CHECKER (table) | tStepMatchInd_of | read true | |  |
-| 39 | `ProofJoinIndG` → `ProofJoinIndTablesG` (at the procedure's tables, D404) | MasterMatchInd.lean | CHECKER | tStepMatchInd_of | none | |  |
-| 40 | `MatchIndTagG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none | |  |
-| 41 | `ScrutTypeG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none | |  |
-| 42 | `WorldRefineIndG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | read true; old-entry part swept (D391, 180,906) | |  |
-| 43 | `EtaTailG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none | |  |
+| 38 | `MatchIndFlagsT` → `MatchIndFlagsTG` (at the procedure's tables, D404) | MasterMatchInd.lean | CHECKER (table) | tStepMatchInd_of | read true | M15: 160,306 runs, 0 at gated runs |  |
+| 39 | `ProofJoinIndG` → `ProofJoinIndTablesG` (at the procedure's tables, D404) | MasterMatchInd.lean | CHECKER | tStepMatchInd_of | none | M16: 1,237 runs, 0 at gated runs |  |
+| 40 | `MatchIndTagG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none | M11: 2,218 runs, 0 at gated runs |  |
+| 41 | `ScrutTypeG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none | M12: 2,071 runs, 0 at gated runs |  |
+| 42 | `WorldRefineIndG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | read true; old-entry part swept (D391, 180,906) | M14, M14b: 2,724 runs, 0 at gated runs |  |
+| 43 | `EtaTailG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none | M13: 535 runs, 0 at gated runs |  |
 | 44 | `ProofArmIndM` | MasterMatchInd.lean | MODEL | tStepMatchInd_of | none | |  |
 | 45 | `ProofMatchTailG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none | |  |
 | 46 | `TailProjIndG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | unread | |  |
@@ -86,9 +86,9 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 48 | `CallHeadArgsG` | MasterCall.lean | MIXED | stepCallG_unerased | none | |  |
 | 49 | `CallUnderCheckG` | UnderCheck.lean | MIXED | callFnGW_of_facts | none | |  |
 | 50 | `GlobalFixG` | CallStep.lean | MIXED | callFnGW_of_facts | none | |  |
-| 51 | `OccursLiveG` | CallStep.lean | CHECKER | callFnGW_of_facts | none | |  |
-| 52 | `CallEnterG` | CallRanSim.lean | MIXED | callRanSimG_of (run in place: the frame's start) | read true; satisfied at programs | |  |
-| 53 | `CallExitG` | CallRanSim.lean | MIXED | callRanSimG_of (the frame's end) | read true | |  |
+| 51 | `OccursLiveG` | CallStep.lean | CHECKER | callFnGW_of_facts | none | O01: 1,391,111 runs, 0 at gated runs |  |
+| 52 | `CallEnterG` | CallRanSim.lean | MIXED | callRanSimG_of (run in place: the frame's start) | read true; satisfied at programs | C01: 39,693 runs, 0 at gated runs |  |
+| 53 | `CallExitG` | CallRanSim.lean | MIXED | callRanSimG_of (the frame's end) | read true | Y05: 26,239 runs, 0 at gated runs |  |
 | 54 | `HintNoneG` | CallRanSim.lean | MODEL | callRanSimG_of | read true | |  |
 | 55 | `HintDeferredG` | CallRanSim.lean | MODEL | callRanSimG_of | read true | |  |
 | 56 | `HintComputedG` | CallRanSim.lean | MIXED | callRanSimG_of | none | |  |
@@ -106,10 +106,10 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
 | 65 | `JoinMarkG` | MatchLend.lean | MIXED | MatchKnownDerivation | satisfied at W1 | |  |
-| 66 | `ReservedKeptG` | MatchLend.lean | CHECKER | MatchKnownDerivation | read true; satisfied at W1 | |  |
-| 67 | `JoinLendG` | MatchLend.lean | MIXED | MatchKnownDerivation | model half PROVED; satisfied at W1 | |  |
+| 66 | `ReservedKeptG` | MatchLend.lean | CHECKER | MatchKnownDerivation | read true; satisfied at W1 | B01: 241 runs, 0 at gated runs |  |
+| 67 | `JoinLendG` | MatchLend.lean | MIXED | MatchKnownDerivation | model half PROVED; satisfied at W1 | Y05: 6,663 runs, 0 at gated runs |  |
 | 68 | `StaticJoinStableG` (DELETED, FALSE as a list: D402) | MatchLend.lean | CHECKER | MatchKnownDerivation | FALSE (order differs after an arm) | |  |
-| 69 | `JoinDropG` | MasterMatch.lean | MIXED | MatchKnownDerivation | read true; satisfied at W1; RESTATED at the entry-time list (D402) | |  |
+| 69 | `JoinDropG` | MasterMatch.lean | MIXED | MatchKnownDerivation | read true; satisfied at W1; RESTATED at the entry-time list (D402) | B03: 126,755 runs, 0 at gated runs |  |
 | 70 | `MatchKnownDerivation` | MatchLend.lean | MIXED | StepMatchNat (known, not at the end) | stated | | the derivation itself, not proved |
 
 ### 7. The other derived steps' facts
@@ -120,21 +120,21 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 |---|---|---|---|---|---|---|---|
 | 71 | `SuccStrictG` | MasterSucc.lean | MIXED | stepSucc | none | |  |
 | 72 | `SuccMeanG` | MasterSucc.lean | MODEL | stepSucc | none | |  |
-| 73 | `SuccFlightG` | MasterSucc.lean | MIXED | stepSucc | none | | restated |
+| 73 | `SuccFlightG` | MasterSucc.lean | MIXED | stepSucc | none | G01: 12,770 runs, 0 at gated runs | restated |
 | 74 | `SuccArgNoBorrowT` | MasterSucc.lean | CHECKER | stepSucc | DERIVED (`succArgNoBorrowT_of`) from EvalKindT + ExpectRefNat (PROVED) | |  |
-| 75 | `EvalKindT` | MasterKind.lean | CHECKER | SuccArgNoBorrowT | read true | | restated |
+| 75 | `EvalKindT` | MasterKind.lean | CHECKER | SuccArgNoBorrowT | read true | F13: 621,770 runs, 0 at gated runs | restated |
 | 76 | `SuccHintUG` | MasterSucc.lean | MIXED | stepSucc | read true; V04 0 | |  |
 | 77 | `PlaceTypeG` | MasterPlace.lean | MIXED | stepPlace_direct | read true | | restated |
-| 78 | `ReadInvD` | MasterPlace.lean | CHECKER | stepPlace_direct | none | |  |
+| 78 | `ReadInvD` | MasterPlace.lean | CHECKER | stepPlace_direct | none | F18: 422,110 runs, 0 at gated runs |  |
 | 79 | `AccessG` | MasterPlace.lean | MIXED | stepPlace_direct | read true; attacked | |  |
 | 80 | `ReadOutG` | MasterPlace.lean | MIXED | stepPlace_direct | none | | restated |
-| 81 | `ErasedVarInvG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | satisfied at programs (guarded) | |  |
+| 81 | `ErasedVarInvG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | satisfied at programs (guarded) | F16: 6,889 runs, 0 at gated runs |  |
 | 82 | `ProofBindValG` (DELETED, FALSE as stated: D401) | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE (own-name slot of a recursive lemma) | |  |
-| 82a | `ProofBindShapeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE in general (Pre does not constrain a proof reading's content: a hand-built state with `h : prop` holding `0` meets it); no violation at any recorded state (F15r); a missing clause of `Form.Inv` | NOT counted as swept | leans on the checker making every such binding at ⋆ |
-| 82b | `ProofReadSelfFreeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE in general (a hand-built state reading the own-name slot in plain mode); no violation at any recorded state (F15c); needs an entry condition on the term or a change of the checker: awaiting a ruling (RULING-79-PBV2) | NOT counted as swept | leans on `checkFix`'s `headOnly` pass before the run |
+| 82a | `ProofBindShapeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE in general (Pre does not constrain a proof reading's content: a hand-built state with `h : prop` holding `0` meets it); no violation at any recorded state (F15r); a missing clause of `Form.Inv` | F15r: 1,391,111 runs, 0 at gated runs (NOT counted as swept: false in general) | leans on the checker making every such binding at ⋆ |
+| 82b | `ProofReadSelfFreeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE in general (a hand-built state reading the own-name slot in plain mode); no violation at any recorded state (F15c); needs an entry condition on the term or a change of the checker: awaiting a ruling (RULING-79-PBV2) | F15c: 6,889 runs, 0 at gated runs (NOT counted as swept: false in general) | leans on `checkFix`'s `headOnly` pass before the run |
 | 83 | `ProofBindG` | ErasedWrap.lean | MIXED | stepPlace_proofVar, ProofVarTrueG | read true | |  |
 | 84 | `RefReadProofG` | ErasedWrap.lean | MODEL | stepPlace_proofVar | read true; guarded | |  |
-| 85 | `InvPushProofG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | read true | |  |
+| 85 | `InvPushProofG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | read true | F14: 21,805 runs, 0 at gated runs |  |
 | 86 | `ErasedVarLazyG` | ErasedWrap.lean | MIXED | stepPlace_proofVar | read true | |  |
 | 87 | `ProofMatchRunG` | ProofMatchDerive.lean | MIXED | proofMatchStepG_of | none (checker clauses guarded at the exit) | |  |
 | 88 | `AscribeProofMatchRunG` | ProofMatchDerive.lean | MIXED | ascribeProofMatchStepG_of | none | |  |
@@ -147,7 +147,7 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 95 | `LemmaCallRunG` | LemmaCallStep.lean | MIXED | lemmaCallStep_of | none | |  |
 | 96 | `LemmaHeadG` | LemmaCallStep.lean | MIXED | lemmaCallStep_of | none | |  |
 | 97 | `LemmaCallTypeG` | LemmaCallStep.lean | MIXED | lemmaCallStep_of | none | |  |
-| 98 | `ValInvG` | StepValDerive.lean | CHECKER | stepVal_of | swept (V07/V08, every successful `.val`) | |  |
+| 98 | `ValInvG` | StepValDerive.lean | CHECKER | stepVal_of | swept (V07/V08, every successful `.val`) | V07, V08: 79,260 runs, 0 at gated runs |  |
 | 99 | `ValKind(constructor)` |  | MIXED | stepVal_of | V09/V10 shadow only | | 7,286 gated |
 | 100 | `ValKind(type value)` |  | MIXED | stepVal_of | via SortLevelG | | 3,795 gated |
 | 101 | `SortLevelG` | StepValFacts.lean | MIXED | ValKind(type value) | shadow swept (V11) | |  |
@@ -164,8 +164,8 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 107 | `SealRerunG` | UnderCheck.lean | MIXED | the match's refine case | satisfied at two re-run texts (valsOk PROVED) | |  |
 | 108 | `RewriteRuleG` | RewriteRule.lean | MIXED | rewrite | read true; attacked; doubted at a parameterless constructor | |  |
 | 109 | `RewriteStepG` | RewriteRule.lean | MIXED | rewrite (the step) | stated | |  |
-| 110 | `RewriteGoalCleanG` | MachineClean.lean | CHECKER | rewrite | read true; guarded | |  |
-| 111 | `KernelEmbOkG` | EmbVal.lean | CHECKER | EmbOk at sub-runs | stated | |  |
+| 110 | `RewriteGoalCleanG` | MachineClean.lean | CHECKER | rewrite | read true; guarded | R01: 158 runs, 0 at gated runs |  |
+| 111 | `KernelEmbOkG` | EmbVal.lean | CHECKER | EmbOk at sub-runs | stated | F17: 1,391,111 runs, 0 at gated runs |  |
 | 112 | `ErasedCallG` | MasterCall.lean | MIXED | the erased call | stated | |  |
 
 ### 9. The top (TopAssembly: consistency_of_master)
@@ -196,8 +196,8 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 134 | `LeafReturnG` | TopLeaf.lean | MIXED | FixNLeafAt | read true | | restated |
 | 135 | `LeafConvG` | TopLeaf.lean | MIXED | FixNLeafAt | DERIVED (leafConvG_of) from LeafGoalPopG, LeafSideG, N3 | |  |
 | 136 | `LeafGoalPopG` | TopLeafConv.lean | CHECKER | LeafConvG | DERIVED from BodyReturnsKeepsGoal, PopFrameKeepsGoal | |  |
-| 137 | `BodyReturnsKeepsGoal` | TopLeafPop.lean | CHECKER | LeafGoalPopG | read true; attacked | |  |
-| 138 | `PopFrameKeepsGoal` | TopLeafPop.lean | CHECKER | LeafGoalPopG | read true; attacked | |  |
+| 137 | `BodyReturnsKeepsGoal` | TopLeafPop.lean | CHECKER | LeafGoalPopG | read true; attacked | P01: 4,751 runs, 0 at gated runs |  |
+| 138 | `PopFrameKeepsGoal` | TopLeafPop.lean | CHECKER | LeafGoalPopG | read true; attacked | P02: 4,683 runs, 0 at gated runs |  |
 | 139 | `LeafSideG` | TopLeafConv.lean | MIXED | LeafConvG | read true; unread at the level | |  |
 | 140 | `LeafPopG` | TopLeaf.lean | MIXED | top's leaf | read true; attacked on 9 programs | |  |
 | 141 | `GoalLG` | TopLGoal.lean | CHECKER | hlinks_L | satisfied at L (guarded) | |  |

@@ -6085,3 +6085,21 @@ So `StepVal` is split into kinds: PROVED from `ValInvG` alone at a numeral, `()`
 - The consumers (the `let` cores) are NOT YET re-pointed. They hold the alignment, but the `let`'s own reading succeeding at the start is an inversion of `eval`'s pre-pass (where no reading is handed down) or of the parent's (where one is), not yet stated.
 - `PlaceDeclRootTablesG` is DERIVED (`placeDeclRoot_tables`) from `PlaceDeclRootRunG`, a computation of the monad at a symbolic scope state (UNPROVED); fuel agreement of `placeDecl` is PROVED.
 - `UncheckedRootReadG`'s residue: with the alignment at the run's start, the table's reading of `u` is the procedure's at the run's own declarations. What remains is a property of the procedure alone: an `.ind m` reading names an inductive the state declares. It reads true (every `.ind` reading comes from `lookupInd` or a declared type of the state) and is not stated.
+
+### D406. Items 3 to 5 of RULING-79-B1, and the whole check after them (seventy-ninth lead, 2026-12-02; `spine-lead79`)
+
+- `ReservedKeptG` takes the hypothesis its consumer holds at the arm (`EvalClean.vals`: the arm's text embeds no label).
+- `ProofBindShapeG` and `ProofReadSelfFreeG` now include `⊥`. The consumer `stepPlace_proofVar` is re-pointed, mechanically.
+- M03b, the fidelity of the recomputed match seams: at every world the checker entered, the recomputed join state IS a recorded arm entry (2,242 tested; the 7 listed are worlds whose arm term equals another world's, so the arm was matched by its term to the other world's record). At 658 worlds (571 gated) the checker never checked the arm (M03c), e.g. a split whose arms are proofs. The M rows there test the checker's functions at states adjacent to reached ones, not states the checker went on from: they over-approximate.
+- Whole check (`lake exe sweep --evalat --private`, all rows): 187 blocks, 6,570 verdicts as expected, 1,588,840 runs, EXIT 0 (no violation at a gated run). New gating rows since D403:
+
+| row | fact | runs | gated violations |
+|---|---|---|---|
+| B03 | `JoinDropG` (entry-time drops) | 126,755 | 0 |
+| V06p | `ParamRootFitG` (frame start) | 39,697 | 0 |
+| F15r | `ProofBindShapeG` (with ⊥) | 1,391,111 | 0 |
+| P01 | `BodyReturnsKeepsGoal` | 4,751 | 0 |
+| P02 | `PopFrameKeepsGoal` | 4,683 | 0 |
+| R01 | `RewriteGoalCleanG` | 158 | 0 |
+
+`OPEN.md`'s "swept?" column now holds each fact's row and counts: 48 rows.
