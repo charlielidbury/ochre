@@ -454,6 +454,14 @@ theorem _root_.Ochr.Term.EmbTyped.sub {K : RunCtx} {ρ : Assignment} {st : MStat
   | base σ hσ => exact .base σ (hs σ hσ)
   | dep σ T τ _ hT hτ ih => exact .dep σ T τ ih hT hτ)
 
+/-- A term naming no unknown is typed at every state. -/
+theorem _root_.Ochr.Term.EmbTyped.of_noAbs {K : RunCtx} {ρ : Assignment} {st : MState} {t : Term}
+    (h : ∀ σ, t.anyAtom (· == .abs σ) = false) : t.EmbTyped K ρ st := fun σ hr => by
+  exfalso
+  induction hr with
+  | base σ hσ => rw [h σ] at hσ; cases hσ
+  | dep _ _ _ _ _ _ ih => exact ih
+
 /-- The state with a value in flight, or not. -/
 def _root_.Ochr.MState.withTemp? (st : MState) : Option (Value × Option Value) → MState
   | none => st

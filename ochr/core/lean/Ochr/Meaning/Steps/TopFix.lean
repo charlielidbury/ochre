@@ -155,6 +155,7 @@ def FixStartAt (P : ProgState) (d : Def) (st' : MState) (w : FixWit) : Prop :=
         (startAt (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b a) ∧
       Strict.SGood dm Γ φ (startAt (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b a) ∧
       d.body.valsOk (Strict.ValsP (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa φ) ∧ d.body.absBelow w.st₀.absTy.size ∧
+      d.body.EmbTyped (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa w.st₀ ∧
       d.body.hasHolePrim = false ∧ DecTab (D st') w.st₁ ∧
       hintM (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa w.st₀.goal = (fbG (P.ctx dm D Γ st') ρ φ d.doms d.cod).2.1 a
 
@@ -377,14 +378,14 @@ theorem knot_step
         OutGood' dm.read (psG (P.ctx dm D Γ st') ρ φ d.doms) (outG (P.ctx dm D Γ st') ρ φ d.doms d.cod) a o := by
   intro a ha hlt
   obtain ⟨hm, htn, hsz, htd, -, hrt, hgr, hkt, hkc, hcl0, hrb, -, -⟩ := hck
-  obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, hhole, hdt, hhint⟩ := hstart ρ φ b a hIH ha hlt
+  obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, het, hhole, hdt, hhint⟩ := hstart ρ φ b a hIH ha hlt
   have hGmem := stageClo_mem (P.ctx dm D Γ st') ρ φ d b (hfits ρ φ) hIH
   have hfc0 : Strict.FundCtx (ctxB dm D Γ P d st' ρ φ b) :=
     fundCtx_ctxAt dm Γ P (D st') d.name b _ hP.mem hP.lab (.inl hGmem) rfl hsorts
   have hfc : Strict.FundCtx (ctxBΔ dm D Γ P d st' ρ φ b Δa) := ⟨hfc0.globals, hfc0.sorts⟩
   have hall := fun u => hsteps (KU (ctxBΔ dm D Γ P d st' ρ φ b Δa) u) φ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ rfl hm htn hsz htd hgr hkt hkc hcl0 hrb hpre htie
-    hrel hsg hvals hab hhole hdt hrt
+    hrel hsg hvals hab het hhole hdt hrt
   have heq := (congrArg (fun h => runT (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa φ true h d.body
       (startAt (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b a)) hhint).trans
     (hcongr ρ ρa Δa φ b _ _)

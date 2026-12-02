@@ -107,7 +107,8 @@ def CallHeadArgsG (K : RunCtx) (φ : Future) : Prop :=
     Pre { K with Δ := Δ } ρ st → RecTie { K with Δ := Δ } ρ st → Rel { K with Δ := Δ } ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s →
     (Term.call (.const g) as hd).valsOk (Strict.ValsP { K with Δ := Δ } ρ φ) →
-    (Term.call (.const g) as hd).absBelow st.absTy.size → HintBelow hint st.absTy.size →
+    (Term.call (.const g) as hd).absBelow st.absTy.size → (Term.call (.const g) as hd).EmbTyped { K with Δ := Δ } ρ st →
+    HintBelow hint st.absTy.size →
     EvalClean K.Γ st (.call (.const g) as hd) hint → (Term.call (.const g) as hd).hasHolePrim = false →
     K.D.flags (scopeOf s) (.call (.const g) as hd) = (false, false) → DecTab K.D st' →
     Runs (Ochr.evalCore n typed (.call (.const g) as hd) hint) st bh (v, T?) st' →
@@ -269,7 +270,7 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
       ρc, Δc, πc, asR, sc, hext, hgc, hargs, hpt⟩ :=
     hH (m + 1) (ih.mono (by omega)) Δ ρ g as hd st₀ st₁ typed hint v T? s π bh'
       (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
-      (by rw [← hk₀.absTy]; exact hab) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
+      (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
   have hrunT : ∀ tl h', runT { K with Δ := Δ } ρ φ tl h' (.call (.const g) as hd) s =
       refCall { K with Δ := Δc } (K.C.global g) asR sc := by
     intro tl h'

@@ -498,7 +498,7 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
       ((recTie_uc { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1)) ρ₁ stP).2 (hrt.move hE.stack hE.ext.abs fun σ hσ => (hE.ext.agree σ hσ).1))
       (hE.rel.widen (bodyUc K.uc (stP.env.size - 1)) (bodyUc_widen _ _)) hSG
       (by rw [hK₁, valsP_uc]; exact (acceptedGlobalG_of hG g gd self hs ds c dec body hfind hcur hfn Δ₁ ρ₁ φ).2.2.2)
-      (fun σ hσ => by rw [noAbs_of_noVal hnv σ] at hσ; cases hσ)
+      (fun σ hσ => by rw [noAbs_of_noVal hnv σ] at hσ; cases hσ) (.of_noAbs (noAbs_of_noVal hnv))
       (hE.hintBelow.mono hE.ext.abs) ⟨hE.clean, hbodyR, hE.hintClean⟩ hE.hole
       (fun _ => by rw [hK₁, runT_uc, hintM_uc, hE.tail, hH]; exact hbR)
       (DecTab.of_rest hD (grows_exitM e v₀) hexit) none (optTyClean_none _) b hbody

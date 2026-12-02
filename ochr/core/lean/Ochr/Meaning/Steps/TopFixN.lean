@@ -63,6 +63,7 @@ def FixNStartAt (P : ProgState) (d : Def) (w : FixWit) : Prop :=
       Rel (ctxN dm D Γ P w Δa) ρa φ π w.st₀ (startU (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod a) ∧
       Strict.SGood dm Γ φ (startU (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod a) ∧
       d.body.valsOk (Strict.ValsP (ctxN dm D Γ P w Δa) ρa φ) ∧ d.body.absBelow w.st₀.absTy.size ∧
+      d.body.EmbTyped (ctxN dm D Γ P w Δa) ρa w.st₀ ∧
       d.body.hasHolePrim = false ∧ DecTab (D w.st₁) w.st₁ ∧
       hintM (ctxN dm D Γ P w Δa) ρa w.st₀.goal = (fbG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod).2.1 a
 
@@ -134,12 +135,12 @@ theorem fixN_good
         OutGood' dm.read (psG (P.ctx dm D Γ w.st₁) ρ φ d.doms) (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod) a o := by
   intro a ha
   obtain ⟨hm, htn, hsz, htd, -, -, hrt, hgr, hkt, hkc, hcl0, hrb, -, -⟩ := hck
-  obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, hhole, hdt, hhint⟩ := hstart ρ φ a ha
+  obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, het, hhole, hdt, hhint⟩ := hstart ρ φ a ha
   have hfc0 : Strict.FundCtx (P.ctx dm D Γ w.st₁) := fundCtx_progCtx dm D Γ P w.st₁ hP.mem hP.lab hsorts
   have hfc : Strict.FundCtx (ctxN dm D Γ P w Δa) := ⟨hfc0.globals, hfc0.sorts⟩
   have hall := fun u => hsteps (KU (ctxN dm D Γ P w Δa) u) φ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ rfl hm htn hsz htd hgr hkt hkc hcl0 hrb
-    hpre htie hrel hsg hvals hab hhole hdt hrt
+    hpre htie hrel hsg hvals hab het hhole hdt hrt
   have heq := (congrArg (fun h => runT (ctxN dm D Γ P w Δa) ρa φ true h d.body
       (startU (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod a)) hhint).trans (hcongr ρ ρa Δa φ _ _)
   refine hleaf ρ ρa Δa φ π a ha hpre hrel hhint hT heq (fun r s' hx => ?_)

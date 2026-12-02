@@ -243,7 +243,7 @@ theorem fixNStart_L {dm : DataModel} {Γ : List IndDecl} {P : ProgState} (hPg : 
   have hSM : SM' (ctxN dm (chainDecisions F) Γ P w ΔI) (ρAt ρ m) w.st₀ =
       SM' (ColumnI.KI dm (chainDecisions F w.st₁) φ) (ρAt ρ m) stI := by
     rw [hw0, SM_st0L]; exact SM_stI_K _ _ _
-  refine ⟨ρAt ρ m, ΔI, id, ?_, RecTie.nil rfl (by rw [hw0]; rfl), ?_, ?_, ?_, ?_, rfl, One.decTab_chain F w.st₁, ?_⟩
+  refine ⟨ρAt ρ m, ΔI, id, ?_, RecTie.nil rfl (by rw [hw0]; rfl), ?_, ?_, ?_, ?_, ?_, rfl, One.decTab_chain F w.st₁, ?_⟩
   · rw [hw0]
     exact pre_st0L (IT.pd_slot (One.decTab_chain F w.st₁)) hΓP hcov hf hPm hT u (ρAt ρ m) hρ
   · rw [hst]
@@ -253,6 +253,7 @@ theorem fixNStart_L {dm : DataModel} {Γ : List IndDecl} {P : ProgState} (hPg : 
     exact sgood_stIΓ dm _ φ Γ φ (ρAt ρ m) hρ
   · exact valsOk_of_valFree _ _ (by decide)
   · intro σ h; simp [defL, bodyL, Term.anyAtom, Term.anyAtomList] at h
+  · exact .of_noAbs fun σ => by simp [defL, bodyL, Term.anyAtom, Term.anyAtomList]
   · rw [hw0]
     show Value.tyS dm (ctxN dm (chainDecisions F) Γ P w ΔI).M Γ (ρAt ρ m) (.tInd "True" []) =
       TyS.plain ((outG (P.ctx dm (chainDecisions F) Γ w.st₁) ρ φ [.nat] codL).cod [.el0 Nat m])
