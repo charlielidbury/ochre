@@ -175,13 +175,11 @@ theorem inv_stW (D : Decisions) : Inv D [] stW := by
   · intro p v n args _ _ h; simp at h
   · intro v hv l hl
     rcases mem_values hv with rfl | rfl | rfl
-    · rcases hl with hl | hl
-      · simp only [Value.hasLoanM, Value.anyAtom, Bool.or_false] at hl
-        have h0 : (0 == l) = true := hl
-        rw [beq_iff_eq] at h0; subst h0; exact live0
-      · simp [Value.anyAtom, Value.isSealed] at hl
-    · first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl)
-    · first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl)
+    · simp only [LoanLive, Value.hasLoanM, Value.anyAtom, Bool.or_false] at hl
+      have h0 : (0 == l) = true := hl
+      rw [beq_iff_eq] at h0; subst h0; exact live0
+    · cases hl
+    · cases hl
   · intro v hv; rcases mem_values hv with rfl | rfl | rfl <;> rfl
   · intro p _ h; rcases ckContent_stW h with h | h | h <;> cases h
   · intro σ r h; simp [stW] at h

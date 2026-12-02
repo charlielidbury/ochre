@@ -209,17 +209,10 @@ theorem EmbOk.outerLoans : v.outerLoans = [] :=
     rw [EmbOk.loans h] at this; cases this
 
 theorem EmbOk.not_loanLive (l : Nat) : ¬ LoanLive l v := by
-  have hl := h.hasLoan l
-  rintro (e | e)
-  · have : v.anyAtom (embBad Γ) = true := Value.anyAtom_mono (fun a ha => by
-      simp [embBad, labelAtom_of_beq_loan ha]) v e
-    rw [h] at this; cases this
-  · have h1 : v.anyAtom (fun a => a.anyAtom fun | .loan m | .gloan m _ => m == l | _ => false) = true :=
-      Value.anyAtom_mono (fun a ha => by
-        simp only [Bool.and_eq_true] at ha; exact ha.2) v e
-    have := anyAtom_join _ v h1
-    have hl' : v.anyAtom (fun | .loan m | .gloan m _ => m == l | _ => false) = false := hl
-    rw [hl'] at this; cases this
+  intro e
+  have : v.anyAtom (embBad Γ) = true := Value.anyAtom_mono (fun a ha => by
+    simp [embBad, labelAtom_of_beq_loan ha]) v e
+  rw [h] at this; cases this
 
 theorem EmbOk.occurs (l : Nat) :
     v.anyAtom (fun a => a == .loan l || (match a with | .borrow l' _ => l' == l | _ => false)) = false :=

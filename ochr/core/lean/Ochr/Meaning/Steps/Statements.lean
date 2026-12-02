@@ -533,10 +533,14 @@ def ReadingsSorted (st : MState) : Prop :=
   st.absDecl.size = st.absTy.size ∧
   ∀ (σ l : Nat), st.absDecl[σ]? = some (DeclInfo.sort l) → st.absTy[σ]? = some (Value.sort l)
 
-/-- (L′)'s premise at one value and label (lead73, RULING-73-L): a LOAN of `l` anywhere in `v`, or a loan or mark of `l`
-inside a sealed program in `v`. -/
+/-- (L′)'s premise at one value and label: a LOAN of `l` anywhere in `v`, sealed programs and code included (lead77,
+RULING-77-L, docs/31 D393: the uniform form; a MARK is asked nothing beyond (WF6)'s bound, inside a sealed program as
+outside). As lead73 stated it (RULING-73-L) it also asked "a loan or MARK of `l` inside a sealed program": FALSE at the
+start of a body run in place whose call reserved `l` and marked a lender held inside a sealed program (`Regress/
+ReservedMarkSealed.lean`: `Pick2` stuck, then `IdR(r)`), found by `lake exe sweep --evalat` at depth 1; lead73's sweep of
+it was at depth 0. -/
 def LoanLive (l : Nat) (v : Value) : Prop :=
-  v.hasLoanM l = true ∨ v.anyAtom (fun a => a.isSealed && a.hasLoan l) = true
+  v.hasLoanM l = true
 
 /-- **The checker's typing of places** (docs/31 D34, D40, D47, D49, D51): at every place in scope
 that exists, by its declared reading (`Decisions.placeDecl` at the top frame's readings), a place
@@ -559,9 +563,11 @@ structure ShapeFacts (D : Decisions) (Γ : List IndDecl) (st : MState) : Prop wh
   FALSE at every state inside an arm of a match whose result may borrow, and inside the body of every call that returns a
   borrow, at accepted programs: static ends (rules 1 and 2: `callFn`, `joinEnds`) mark the lenders for a label RESERVED
   before the arm or body runs, inert until `lendEnv (.ended g ks)` hands the marks on (`Regress/DanglingMark.lean`:
-  `MarkProbe.V1`'s arm, the call's twin). A mark outside a sealed program is asked nothing here (its label is bounded by
-  (WF6)); a mark INSIDE a sealed program is asked to be live, as a loan is (what a generalised program's freedom from labels
-  reads, `MovedPlace.sealed_loanFree`; swept: no mark of a reserved label inside a sealed program). -/
+  `MarkProbe.V1`'s arm, the call's twin). A mark is asked nothing here, inside a sealed program as outside (its label is
+  bounded by (WF6); lead77, RULING-77-L, docs/31 D393): lead73 still asked a mark INSIDE a sealed program to be live, and
+  that was FALSE at the start of a body run in place whose call marked a lender held inside a sealed program
+  (`Regress/ReservedMarkSealed.lean`); its one consumer, a generalised program's freedom from labels, now reads
+  `generalizeNeutral`'s own D156 guard (`MovedPlace.runs_generalizeNeutral_noLabel`). -/
   loans : ∀ v ∈ Env.values st.env, ∀ l, LoanLive l v → liveLoan st.env l = true
   /-- (N) every constructor value is of a data declaration of `Γ` (a `Prop`-sorted one's values are
   `⋆`, `Machine.evalCtor`, D42), not named `Nat` (numbers are `zero`/`succ`) -/

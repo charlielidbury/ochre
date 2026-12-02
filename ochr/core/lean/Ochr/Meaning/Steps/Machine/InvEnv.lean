@@ -274,28 +274,24 @@ theorem kindFrom_of_binds {a b : MState} (hg : b.globals = a.globals)
 
 /-- A simple value but a loan holds no label (L′) asks about (lead73). -/
 theorem _root_.Ochr.Value.Bland.not_loanLive {v : Value} (h : v.Bland) (l : Nat) : ¬ LoanLive l v := by
-  rintro (e | e)
-  · rw [Value.hasLoanM, h.anyAtom (by rfl) (fun _ => rfl) (by rfl) (by rfl)] at e; cases e
-  · rw [h.anyAtom (by rfl) (fun _ => rfl) (by rfl) (by rfl)] at e; cases e
+  intro e
+  rw [LoanLive, Value.hasLoanM, h.anyAtom (by rfl) (fun _ => rfl) (by rfl) (by rfl)] at e; cases e
 
 theorem _root_.Ochr.Value.NumBorrow.not_loanLive {v : Value} (h : v.NumBorrow) (l : Nat) : ¬ LoanLive l v := by
   obtain ⟨m, w, rfl, hw⟩ := h
-  rintro (e | e)
-  · simp only [Value.hasLoanM, Value.anyAtom, hw.anyAtom (P := (· == .loan l)) (by rfl) (fun _ => rfl)] at e
-    exact absurd e (by rw [Bool.or_false]; exact fun h => Bool.false_ne_true h)
-  · simp only [Value.anyAtom, hw.anyAtom (P := fun a => a.isSealed && a.hasLoan l) (by rfl) (fun _ => rfl)] at e
-    simp [Value.isSealed] at e
+  intro e
+  simp only [LoanLive, Value.hasLoanM, Value.anyAtom, hw.anyAtom (P := (· == .loan l)) (by rfl) (fun _ => rfl)] at e
+  exact absurd e (by rw [Bool.or_false]; exact fun h => Bool.false_ne_true h)
 
 /-- A simple value holds a label (L′) asks about only as the loan itself. -/
 theorem simple_loanLive {v : Value} (h : v.Simple) {l : Nat} (hl : LoanLive l v) : v = .loan l := by
   rcases h with hb | hn | ⟨m, rfl⟩
   · exact absurd hl (hb.not_loanLive l)
   · exact absurd hl (hn.not_loanLive l)
-  · rcases hl with e | e
-    · simp only [Value.hasLoanM, Value.anyAtom, Bool.or_false] at e
-      have hml : (m == l) = true := e
-      rw [beq_iff_eq.mp hml]
-    · simp [Value.anyAtom, Value.isSealed] at e
+  · have e := hl
+    simp only [LoanLive, Value.hasLoanM, Value.anyAtom, Bool.or_false] at e
+    have hml : (m == l) = true := e
+    rw [beq_iff_eq.mp hml]
 
 /-- **`Inv` across a change that writes only simple values** (the generic half of every `InvSteps`
 lemma): the clauses that read Ω value by value follow from `a`'s; the position-reading ones, (L), and

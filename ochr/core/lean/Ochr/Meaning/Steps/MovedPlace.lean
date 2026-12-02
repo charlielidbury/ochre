@@ -541,32 +541,31 @@ theorem recorded_sim (fuel : Nat) (ih : StepsIHBelow fuel) (st st' : MState) (n 
     (recordedNeutral_ok K ρ st n r b' hg hctx hr) hD b h
   exact ⟨ρ', Δ', Ext.of_extOk K ρ φ hsh.2.2.2.1 e hrel⟩
 
-/-- **A sealed program in Ω with no live hole holds no loan at all**: a loan it holds (outside a
-recorded reading, (WF15)) is in its list of loans, so it is live ((L), [End] substitutes a loan
-everywhere its borrow ends), so it is a live hole, and there is none. PROVED (docs/31 D46). -/
-theorem sealed_loanFree (st : MState) (p : Place) (t : Term) (hg : Good K.dm K.M K.Γ ρ st)
-    (hctx : CtxOk K ρ st)
-    (hp : ckContent st.env p = some (.sealed t)) (hfill : Ochr.fillHoles st.env (.sealed t) = []) :
-    ∀ l, (Value.sealed t).hasLoan l = false := by
+/-- **The program a generalisation records holds no loan and no mark** (PROVED, assumes nothing): `generalizeNeutral`'s
+own D156 guard (an INTERNAL error at a neutral holding a loan or a mark) gives it from the successful run. It replaces
+`sealed_loanFree` (docs/31 D46), which derived it from (L′)'s clause "every loan or MARK inside a sealed program is of a
+live borrow" and the absence of fills: that clause was FALSE at accepted programs (a reserved label's mark inside a
+sealed program at a body run in place, lead77, RULING-77-L, docs/31 D393), and (L′) no longer asks it. -/
+theorem runs_generalizeNeutral_noLabel {n : Nat} {p : Place} {v : Value} {st st' : MState} {b σ : Nat}
+    (h : Runs (Ochr.generalizeNeutral n p v) st b σ st') : ∀ l, v.hasLoan l = false := by
+  have hc' : v.hasLoanOrMark = false := by
+    cases n with
+    | zero =>
+      obtain ⟨L, left, log, h⟩ := h
+      simp [Ochr.generalizeNeutral, runMachineL_exhausted] at h
+    | succ m =>
+      unfold Ochr.generalizeNeutral at h
+      split at h
+      · obtain ⟨_, _, _, -, h2⟩ := Runs.bind_inv h
+        exact (runs_err_false h2).elim
+      · rename_i hc
+        simpa using hc
   intro l
-  cases h : (Value.sealed t).hasLoan l
+  cases e : v.hasLoan l
   · rfl
-  · exfalso
-    obtain ⟨root, hroot, hf⟩ := ckContent_root hp
-    have h15 : WF15 st.env := hg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have hrd : (Value.sealed t).anyAtom (rdHasLoan l) = false := by
-      have hr := h15 root hroot l
-      rw [← rdHasLoan_eq] at hr
-      cases e : (Value.sealed t).anyAtom (rdHasLoan l)
-      · rfl
-      · have := anyAtom_of_follow _ _ _ hf e
-        rw [hr] at this; cases this
-    have hmem := mem_loans_of_hasLoan hrd h
-    have hlive := hctx.shapes.loans root hroot l (.inr (anyAtom_of_follow _ _ _ hf
-      (by simp only [Value.anyAtom, Value.isSealed, h, Bool.and_self, Bool.true_or])))
-    have hin := mem_liveLoansIn hmem hlive
-    simp only [Ochr.fillHoles] at hfill
-    rw [hfill] at hin; cases hin
+  · unfold Value.hasLoan at e
+    have : v.hasLoanOrMark = true := Value.anyAtom_mono (fun a ha => by revert ha; cases a <;> simp) v e
+    rw [hc'] at this; cases this
 
 
 /-- **A recorded η refinement is one `refine_step` accepts** (`RefineOk`): it means its unknown
@@ -890,8 +889,7 @@ theorem mpTail_sim (fuel : Nat) (ih : StepsIHBelow fuel)
             · -- generalised here (D34)
               obtain ⟨u, st₈, b₈, hdisc, h8⟩ := Runs.bind_inv h7
               obtain ⟨σ, hgen⟩ := runs_discard_inv hdisc
-              have hfill₅ : Ochr.fillHoles st₅.env (.sealed t) = [] := by rw [henv₅]; exact hfill
-              have hfree := sealed_loanFree { K with Δ := Δ₂ } ρ₂ st₅ p t E₂.good E₂.ctx hc₅ hfill₅
+              have hfree := runs_generalizeNeutral_noLabel hgen
               obtain ⟨hsh₃, ρ₃, Δ₃, he₃, hrel₃, -⟩ :=
                 (ih.at { K with Δ := Δ₂ } ρ₂ φ).generalizeNeutral_step st₅ st₈ p (.sealed t) σ
                   E₂.good E₂.ctx s₁ π E₂.rel hc₅ ⟨t, rfl⟩ hfree (hD.of_rest (grows_movedPlace _ _) h8) b₇ hgen

@@ -2655,6 +2655,22 @@ def noteC (tab : Std.HashMap String CStat) (k : String) (bad : Bool) (cls w ex :
 /-- The decision procedure's reading of `t` at `st` (`DecTab.declOf` at the top frame's scope). -/
 def declOfAt (st : MState) (t : Term) : Option DeclInfo := (runT' (withLive true (declOf 1000 false [] [] t)) st).map (·.1)
 
+/-- The values at every place of every frame, through constructor fields, borrows' contents and marks (`placesIn`'s
+walk, every root of Ω). -/
+def allPlaceVals (st : MState) : List Value :=
+  (posVals st.env).flatMap fun (_, v) => (placesIn (.var 0) v 12).map (·.2)
+
+/-- `MovedPlace.sealed_loanFree`'s conclusion at a state: every sealed program at a place whose fills are none
+(`fillHoles = []`) holds no loan and no mark (`hasLoan`). The offending programs, with the labels' liveness. -/
+def sealedFreeViols (st : MState) : List String :=
+  (allPlaceVals st).filterMap fun v => match v with
+    | .sealed _ =>
+      if (fillHoles st.env v).isEmpty && v.anyAtom isLoanAtom then
+        let ls := v.loans
+        some s!"{clip v.pp 160} [labels {ls}, live {ls.filter (liveLoan st.env)}, loans {v.anyAtom fun | .loan _ => true | _ => false}, marks {v.anyAtom fun | .gloan .. => true | _ => false}]"
+      else none
+    | _ => none
+
 /-- The tests at one recorded run: its entry `o`, and its successful exit (value in flight, end state), if any. -/
 def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (o : OpenE)
     (ex? : Option (Option (Value × Option Value) × MState)) : Std.HashMap String CStat := Id.run do
@@ -2703,6 +2719,9 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (o : Ope
   let ev := (termCodeVals t).flatMap fun v => (evTests a v).map (· ++ s!" in {clip v.pp 80}")
   tab := noteC tab s!"{ex0}{P}13 valsOk EmbOk" (!ev.isEmpty) cls w (exs s!"{ev.take 2}")
   tab := noteC tab s!"{ex0}{P}15 hasHolePrim = false" (hasHoleE t) cls w (exs "")
+  let sf := sealedFreeViols a
+  let dB := if a.depth == 0 then "0" else if a.depth == 1 then "1" else "2+"
+  tab := noteC tab s!"{ex0}S01 sealed_loanFree's conclusion at entry, depth {dB}" (!sf.isEmpty) cls w (exs s!"{sf.take 2}")
   if o.own.isSome then
     let (hint, given) := o.hg
     tab := noteC tab s!"{ex0}E11 HintBelow" (hint.any (absAbove n)) cls w (exs s!"{hint.map (clip ·.pp 120)}")

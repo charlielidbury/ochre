@@ -818,23 +818,17 @@ theorem inv_nJ (D : Decisions) {wy : Value} (hy : YOk wy) {n : Nat} (hn : 1 ≤ 
   · intro p v n args _ _ h; simp at h
   · intro v hv l hl
     rcases mem_values_stJ hv with rfl | rfl | rfl
-    · rcases hl with hl | hl
-      · have hl0 : (0 == l) = true := by
-          rcases hy with rfl | rfl
-          · simp only [Value.hasLoanM, Value.anyAtom, Bool.or_false] at hl; exact hl
-          · simp only [Value.hasLoanM, Value.anyAtom, Bool.or_false] at hl
-            rcases Bool.or_eq_true_iff.mp hl with h | h
-            · cases h
-            · exact h
-        rw [beq_iff_eq] at hl0; subst hl0; exact h0
-      · rcases hy with rfl | rfl <;> simp [Value.anyAtom, Value.isSealed] at hl
-    · rcases hl with hl | hl
-      · simp only [vR, Value.hasLoanM, Value.anyAtom, Bool.or_false, Bool.or_eq_true] at hl
-        rcases hl with hl | hl | hl <;> cases hl
-      · simp [vR, Value.anyAtom, Value.isSealed] at hl
-    · rcases hl with hl | hl
-      · cases hl
-      · simp [Value.anyAtom, Value.isSealed] at hl
+    · have hl0 : (0 == l) = true := by
+        rcases hy with rfl | rfl
+        · simp only [LoanLive, Value.hasLoanM, Value.anyAtom, Bool.or_false] at hl; exact hl
+        · simp only [LoanLive, Value.hasLoanM, Value.anyAtom, Bool.or_false] at hl
+          rcases Bool.or_eq_true_iff.mp hl with h | h
+          · cases h
+          · exact h
+      rw [beq_iff_eq] at hl0; subst hl0; exact h0
+    · simp only [LoanLive, vR, Value.hasLoanM, Value.anyAtom, Bool.or_false, Bool.or_eq_true] at hl
+      rcases hl with hl | hl | hl <;> cases hl
+    · cases hl
   · intro v hv; rcases mem_values_stJ hv with rfl | rfl | rfl
     · rcases hy with rfl | rfl <;> rfl
     · rfl
@@ -1161,24 +1155,16 @@ theorem inv_nX (D : Decisions) : Form.Inv D [] nX := by
   · intro p v n args _ _ h; simp at h
   · intro v hv l hl
     rcases mem_values_nX hv with rfl | rfl | rfl | rfl
-    · rcases hl with hl | hl
-      · have hl0 : (0 == l) = true := by
-          simp only [Value.hasLoanM, Value.anyAtom, Bool.or_false] at hl
-          rcases Bool.or_eq_true_iff.mp hl with h | h
-          · cases h
-          · exact h
-        rw [beq_iff_eq] at hl0; subst hl0; exact h0
-      · simp [Value.anyAtom, Value.isSealed] at hl
-    · rcases hl with hl | hl
-      · cases hl
-      · simp [Value.anyAtom, Value.isSealed] at hl
-    · rcases hl with hl | hl
-      · cases hl
-      · simp [Value.anyAtom, Value.isSealed] at hl
-    · rcases hl with hl | hl
-      · simp only [vR, Value.hasLoanM, Value.anyAtom, Bool.or_false, Bool.or_eq_true] at hl
-        rcases hl with hl | hl | hl <;> cases hl
-      · simp [vR, Value.anyAtom, Value.isSealed] at hl
+    · have hl0 : (0 == l) = true := by
+        simp only [LoanLive, Value.hasLoanM, Value.anyAtom, Bool.or_false] at hl
+        rcases Bool.or_eq_true_iff.mp hl with h | h
+        · cases h
+        · exact h
+      rw [beq_iff_eq] at hl0; subst hl0; exact h0
+    · cases hl
+    · cases hl
+    · simp only [LoanLive, vR, Value.hasLoanM, Value.anyAtom, Bool.or_false, Bool.or_eq_true] at hl
+      rcases hl with hl | hl | hl <;> cases hl
   · intro v hv; rcases mem_values_nX hv with rfl | rfl | rfl | rfl <;> rfl
   · intro p _ h; exact (ckContent_noProof_X h).elim
   · intro σ r h; simp [nX] at h
