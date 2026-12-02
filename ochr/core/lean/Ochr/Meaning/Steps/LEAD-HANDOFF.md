@@ -10,7 +10,18 @@
 - `SealRerunG`'s `valsOk` is PROVED at two real re-run texts (`Steps/SealRerunVals.lean`).
 
 **FOR THE SUCCESSOR, IN THIS ORDER.**
-1. **`StepVal` DERIVED** (RULING-78-T4; docs/31 D399): `stepVal_of : ValInvG → ValKindsG → StepVal K φ` (`Steps/StepValDerive.lean`). A numeral, `()` and a label are PROVED (the first two from `ValInvG` alone, the label vacuous by `EmbOk`). NEXT, in order:
+1. **`StepVal` SPLIT INTO KINDS** (RULING-78-T4, -T5; docs/31 D399): `stepVal_of : ValInvG → ValKindsG → StepVal K φ` (`Steps/StepValDerive.lean`).
+   - PROVED from `ValInvG` alone: a numeral, `()`, and an UNKNOWN (`evalAt_val_abs`, with the entry condition `EmbTyped`).
+   - PROVED outright: a label (vacuous by `EmbOk`).
+   - ASSUMED, one `ValKindG` each:
+     - the constructor value, which needs (a) the reference's success at a checked run (membership) and (b) the agreement `indValType?`/`tInd` against `tyR` (953 gated UNCHECKED runs want a type);
+     - the type value (`SortLevelG`);
+     - the sealed program;
+     - the token;
+     - the closure;
+     - the global;
+     - `S` of no numeral, and `⊥`.
+   NEXT: the constructor value's two facts. The rest of its step is as the unknown's (`inv_pushEmb`, `asg_withTempT_reach`, `rel_withTempT_emb`, plus the meaning's independence of the hint and the future under `EmbOk`). The notes below are from before the unknown was proved:
    - derive the UNKNOWN's `ValKindG` (13,170 gated runs). The missing lemma is "`Refd` of `st.withTempT (.abs σ) T?` ⊆ `st`'s `Refd` ∪ `(.val (.abs σ)).AbsReach st`", by induction on `Refd` like `refd_withTempT_to`. Then `Asg` at the push from `EmbTyped`'s `TypedAt` (mem, level, delta), `inv_pushEmb`, `rel_withTempT_emb`, and the agreement by `TypedAt`'s delta (defeq: `K.M` is `codeMeaning K`). `valType?` at `.abs σ` is PROVED (`valType?_abs`);
    - then the constructor value, the type value (`SortLevelG`), the sealed program, the token, the closure and the global, as D399's table says.
    The notes below were written before the assembly:

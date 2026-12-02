@@ -5915,7 +5915,7 @@ BELOW the root:
 - So the call step at an unchecked run needs the argument's reference run at the domain. It has it from the call's own assumed success (the unchecked entry condition), not from the hypothesis at `err`. The two runs of `.val ⋆` differ only in success and type, so the transfer is one small fact.
 - STATE it before deriving `StepCall`'s unchecked case; it is not patched here.
 
-### D399. `StepVal` DERIVED: from the checker's inversion at `.val` and one named fact per kind; a number, `()` and a label PROVED (seventy-eighth lead, 2026-12-02; `spine-lead78`; RULING-78-T4)
+### D399. `StepVal` SPLIT INTO KINDS: PROVED at a numeral, `()`, an unknown and a label; ASSUMED at each other kind (seventy-eighth lead, 2026-12-02; `spine-lead78`; RULING-78-T4)
 
 **The theorem.** `stepVal_of : ValInvG → ValKindsG → StepVal K φ` (`Steps/StepValDerive.lean`), by cases on the embedded value. Standard axioms; default target green (757 jobs).
 
@@ -5935,12 +5935,12 @@ BELOW the root:
 **The named facts** (`ValKindsG`, one `ValKindG` per kind; gated runs from V07):
 | kind | gated runs | status / plan |
 |---|---|---|
-| an unknown | 13,170 | to derive: `EmbTyped`'s `TypedAt` gives the agreement (its delta: `K.Δ σ = deltaOf …`, defeq to `StrAgree`'s reading, `K.M` being `codeMeaning K`) and `Pre`'s membership. What is missing is one lemma: the `Refd` of `st.withTempT (.abs σ) T?` is `st`'s plus `(.val (.abs σ)).AbsReach st` (a dual of `refd_withTempT_to`). `valType?` at an unknown is `absTy[σ]` (`valType?_abs`, PROVED) |
-| a constructor value | 7,286 (unchecked) + 195 checked, none gated | the reference's `.val` is strict there (membership), so a CHECKED run owes the value's membership; the agreement is `indValType?` against `tyR` |
+| an unknown | 13,170 | PROVED (`evalAt_val_abs`, from `ValInvG` and the entry condition `EmbTyped`; with `refd_withTempT_from`, `asg_withTempT_reach`). The plan as it stood: `EmbTyped`'s `TypedAt` gives the agreement (its delta: `K.Δ σ = deltaOf …`, defeq to `StrAgree`'s reading, `K.M` being `codeMeaning K`) and `Pre`'s membership. What is missing is one lemma: the `Refd` of `st.withTempT (.abs σ) T?` is `st`'s plus `(.val (.abs σ)).AbsReach st` (a dual of `refd_withTempT_to`). `valType?` at an unknown is `absTy[σ]` (`valType?_abs`, PROVED) |
+| a constructor value | 7,286 (unchecked) + 195 checked, none gated | ASSUMED; it needs two facts. (a) At a CHECKED run the reference's strict test (membership in the record's type) must pass. (b) Where a type is returned the agreement is `indValType?` (or `tInd`) against `tyR` at the record: owed at unchecked runs too, since 953 gated unchecked runs want a type (V09 "the hint"). The rest is `inv_pushEmb`, `asg_withTempT_reach`, `rel_withTempT_emb`, and the meaning's hint and future independence (`EmbOk`: no bare constructor, no label) |
 | a type value | 3,795 | `SortLevelG` (stated) |
 | a sealed program | 2,655 | `sealedType?` against the reference's own run type (the checker's fallback to the hint where `sealedType?` gives none: V09b) |
 | the token | 1,966 | the hint on both sides; at a checked run the hint is a proposition (`isPropV`), and the reference's success there needs it true |
 | a closure, a global | 14, 3 | a named fact each |
 | `S` of no numeral, `⊥` | 0 | named |
 
-Assumes: `ValInvG` and `ValKindsG` (7 kinds named, 1 of them, the unknown, with its derivation planned).
+So `StepVal` is split into kinds: PROVED from `ValInvG` alone at a numeral, `()` and an unknown (13,170 + 799 + 1 gated runs, with `EmbTyped`, an entry condition), and outright at a label; ASSUMED at each other kind (`ValKindsG`: the constructor value, the type value, the sealed program, the token, the closure, the global, and `S` of no numeral or `⊥`).
