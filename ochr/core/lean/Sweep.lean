@@ -2725,8 +2725,7 @@ def valsPRefused (st : MState) (v : Value) : Option String :=
 /-- A value the reference types by the hint (`RunCongr.valT`'s fall-through), syntactically: a type value, `⋆`, a sealed
 program (Π or not: undecidable here), a label. Under the proposal its `.val` TESTS the hint, so its tail reads it. -/
 def hintTypedV : Value → Bool
-  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. | .proof | .sealed _
-  | .borrow .. | .loan _ | .gloan .. => true
+  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. | .proof | .sealed _ => true
   | _ => false
 
 mutual
@@ -2932,6 +2931,10 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         some s!"{posKind p}: {clip v.pp 120}" else none
     tab := noteC tab s!"V03 (report) (WF16) newly false: a sealed program in Ω with a hint-typed .val tail | {typedS} | {privS}"
       (!badP.isEmpty) cls w (exs s!"{badP.take 1}")
+    let sealedP := (posVals a.env).filterMap fun (p, v) =>
+      if v.anyAtom (fun x => match x with | .sealed _ => true | _ => false) then some s!"{posKind p}: {clip v.pp 160}" else none
+    tab := noteC tab s!"V05 (report) premise: a sealed program in Ω | {typedS} | {privS}" (!sealedP.isEmpty) cls w
+      (exs s!"{sealedP.take 1}")
     let root : HintC := match o.hg.1 with | some _ => .outer | none => .err
     for (v, h, p) in valsHinted root (o.own == none) t do
       if hintTypedV v then
