@@ -3345,6 +3345,23 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       let ev := embeddedVals.check (normE p.st)
       tab := noteC tab "F17 KernelEmbOkG's shadow: (EV)'s per-value tests at every value a term the state holds embeds, at a clean state meeting Inv"
         (!ev.isEmpty) (clsOf pg "own") w (exs s!"{ev.take 1 |>.map fun v => s!"{v.kind}: {v.detail}"}")
+    -- batch 7: the leaf's goal facts (`BodyReturnsKeepsGoal`, `PopFrameKeepsGoal`), at every leaf (a tail check's own
+    -- evaluation's exit), and `RewriteGoalCleanG` at every `rewrite` at a body's end
+    if p.tailEntry.isSome then
+      if let some (some (v, some T), stl) := pex? then
+        if let some (_, s1) := runT' (bodyReturns 1000 "sweep" v T [] "") stl then
+          tab := noteC tab "P01 BodyReturnsKeepsGoal: the leaf's return keeps the goal" (s1.goal != stl.goal) (clsOf pg "leaf") w (exs "")
+        if stl.env.size > 1 then
+          if let some (_, s2) := runT' (popFrame 1000) stl then
+            tab := noteC tab "P02 PopFrameKeepsGoal: popping the leaf's frame keeps the goal" (s2.goal != stl.goal) (clsOf pg "leaf") w (exs "")
+    if let (.prim nm [h, _], none) := (p.t, p.own) then
+      if (nm == "rewrite" || nm == "rewriteR") && modeR p.st then
+        if let some G := p.st.goal then
+          let n0 := p.st.absTy.size
+          if (termCodeVals h).all (valCleanE n0) && tyCleanE n0 G then
+            if let some (G', s') := runT' (rewriteGoal 1000 (nm == "rewriteR") h G) p.st then
+              tab := noteC tab "R01 RewriteGoalCleanG: a rewrite of a clean goal by a clean proof term gives a clean goal"
+                (!tyCleanE s'.absTy.size G') (clsOf pg "own") w (exs s!"{clip G'.pp 80}")
     -- batch 3: OccursLiveG (every label occurring in Ω is live), at the entry of a run meeting Inv
     if inv && !pEB && modeR p.st then
       let env := p.st.env

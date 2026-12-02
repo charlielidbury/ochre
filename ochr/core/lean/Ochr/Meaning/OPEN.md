@@ -106,8 +106,8 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 65 | `JoinMarkG` | MatchLend.lean | MIXED | MatchKnownDerivation | satisfied at W1 | |  |
 | 66 | `ReservedKeptG` | MatchLend.lean | CHECKER | MatchKnownDerivation | read true; satisfied at W1 | |  |
 | 67 | `JoinLendG` | MatchLend.lean | MIXED | MatchKnownDerivation | model half PROVED; satisfied at W1 | |  |
-| 68 | `StaticJoinStableG` | MatchLend.lean | CHECKER | MatchKnownDerivation | satisfied at W1 | |  |
-| 69 | `JoinDropG` | MasterMatch.lean | MIXED | MatchKnownDerivation | read true; satisfied at W1 | |  |
+| 68 | `StaticJoinStableG` (DELETED, FALSE as a list: D402) | MatchLend.lean | CHECKER | MatchKnownDerivation | FALSE (order differs after an arm) | |  |
+| 69 | `JoinDropG` | MasterMatch.lean | MIXED | MatchKnownDerivation | read true; satisfied at W1; RESTATED at the entry-time list (D402) | |  |
 | 70 | `MatchKnownDerivation` | MatchLend.lean | MIXED | StepMatchNat (known, not at the end) | stated | | the derivation itself, not proved |
 
 ### 7. The other derived steps' facts
@@ -125,7 +125,9 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 79 | `AccessG` | MasterPlace.lean | MIXED | stepPlace_direct | read true; attacked | |  |
 | 80 | `ReadOutG` | MasterPlace.lean | MIXED | stepPlace_direct | none | | restated |
 | 81 | `ErasedVarInvG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | satisfied at programs (guarded) | |  |
-| 82 | `ProofBindValG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | read true | |  |
+| 82 | `ProofBindValG` (DELETED, FALSE as stated: D401) | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE (own-name slot of a recursive lemma) | |  |
+| 82a | `ProofBindShapeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | none (new, D401) | | replaces E2 at the state |
+| 82b | `ProofReadSelfFreeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | none (new, D401) | | E2 at the read; true at accepted programs' runs |
 | 83 | `ProofBindG` | ErasedWrap.lean | MIXED | stepPlace_proofVar, ProofVarTrueG | read true | |  |
 | 84 | `RefReadProofG` | ErasedWrap.lean | MODEL | stepPlace_proofVar | read true; guarded | |  |
 | 85 | `InvPushProofG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | read true | |  |
