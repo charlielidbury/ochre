@@ -2628,6 +2628,10 @@ structure OpenE where
   /-- an evaluation of a tail check's own term, directly under it (`checkTailAt`'s `eval t; k v T`): the tail check's
   entry state; this evaluation's exit is the LEAF where the continuation runs -/
   tailEntry : Option MState := none
+  /-- lead79: this run's number in its row's trace, and its parent's (the open run around it when it started): the
+  seams between a run and its sub-runs (`seamPass`) -/
+  id : Nat := 0
+  par : Option Nat := none
 deriving Inhabited
 
 def recEq (a b : RecCtx) : Bool :=
@@ -2784,8 +2788,11 @@ def meansKind (st : MState) (v : Value) : String :=
 
 /-- The tests at one recorded run: its entry `o`, and its successful exit (value in flight, end state), if any. -/
 def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String) (w : String) (o : OpenE)
-    (ex? : Option (Option (Value × Option Value) × MState)) : Std.HashMap String CStat := Id.run do
+    (ex? : Option (Option (Value × Option Value) × MState)) : Std.HashMap String CStat × Bool × Bool := Id.run do
   let mut tab := tab0
+  -- lead79: whether `Inv` failed at the entry (E05) and at the exit with the value in flight (X08), for `seamPass`
+  let mut entryBad := false
+  let mut exitBad := false
   let a := o.st
   let n := a.absTy.size
   let t := o.t
@@ -2816,6 +2823,7 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     let an := normE a
     for c in invClauses do
       let vs := (c.check an).filter (invKind c)
+      if !vs.isEmpty then entryBad := true
       tab := noteC tab s!"{ex0}{P}05 Inv (Pre.inv at the kernel): {c.name}" (!vs.isEmpty) cls w
         (exs (", ".intercalate (vs.take 2 |>.map fun v => s!"{v.kind}: {v.detail}")))
   tab := noteC tab s!"{ex0}{P}06 RecTie.glob (every [Rec] entry is a global's)" (!a.recStack.all (·.fn matches .gfn _)) cls w (exs "")
@@ -2858,6 +2866,7 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
       for c in invClauses do
         let vs := (c.check bn).filter (invKind c)
         let only := !vs.isEmpty && ((c.check b0).filter (invKind c)).isEmpty
+        if !vs.isEmpty then exitBad := true
         tab := noteC tab s!"{ex0}X08 Inv at st'.withTempT v T? (kernel): {c.name}" (!vs.isEmpty) cls w
           (exs s!"{if only then "[ONLY WITH THE VALUE IN FLIGHT] " else ""}v = {clip v.pp 100} : {T?.map (clip ·.pp 80)}; {", ".intercalate (vs.take 2 |>.map fun v => s!"{v.kind}: {v.detail}")}")
     tab := noteC tab s!"{ex0}X09 DecTab's shadow (the reading of t the same at the end)" (declOfAt a t != declOfAt b t) cls w
@@ -3024,6 +3033,358 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
   if let (.val v, some _) := (t, o.own) then
     let T? := ex?.bind fun (fl, _) => fl.map (·.2)
     tab := noteC tab s!"VAL {valKind v T?} | {typedS} | {privS}{if modeR a then "" else " excluded-mode"}" true cls w (exs "")
+  (tab, entryBad, exitBad)
+
+/-! ### lead79: the named facts' checker sides, at the seams between a run and its sub-runs (docs/31 D401)
+
+A run's recorded sub-runs (`OpenE.par`) cut it into SEAMS: from the run's entry to its first sub-run's entry, from one
+sub-run's exit to the next one's entry, from the last sub-run's exit to the run's exit. Most mixed named facts have the
+shape "from `Pre`/`Rel`/goodness at a seam's start, the same at its end"; their checker-side shadow is `Inv` at the
+seam's END state with what is in flight (Y01 at an entry, Y05 at an exit), given `Inv` at its start. The rows are keyed
+by the seam (the run's former and the sub-run's role), so one pass covers every fact of that shape; the facts' own
+rows (F…) test what each fact concludes beyond `Inv` about the checker's state. -/
+
+/-- A run the sweep gates on (as `testRun`'s `gate`): plain mode, successful, public or in a private copy whose first
+run is unchecked. -/
+def gateOf (o : OpenE) (ex? : Option (Option (Value × Option Value) × MState)) : Bool :=
+  modeR o.st && ex?.isSome && (o.st.privateDepth == 0 || o.firstPrivOwn == some false)
+
+/-- The role a sub-run plays in the run around it. -/
+def roleIn (p c : OpenE) : String :=
+  if c.st.privateDepth > p.st.privateDepth then s!"a private copy's first run ({former c.t})" else
+  if c.st.depth > p.st.depth then s!"a run one call below ({former c.t}, {ownStr c.own})" else
+  if p.own.isNone && c.own.isSome && p.t == c.t then "the tail check's own evaluation" else
+  let tl := if c.own.isNone then " (tail)" else ""
+  match p.t with
+  | .letIn _ u w => if c.t == u then "rhs" else if c.t == w then s!"body{tl}" else s!"other ({former c.t})"
+  | .seq u w => if c.t == u then "first" else if c.t == w then s!"second{tl}" else s!"other ({former c.t})"
+  | .matchNat _ z s => if c.t == z then s!"arm Z{tl}" else if c.t == s then s!"arm S{tl}" else s!"other ({former c.t})"
+  | .matchInd _ _ arms => if arms.any (·.2 == c.t) then s!"an arm{tl}" else s!"other ({former c.t})"
+  | .call f as _ => if c.t == f then "head" else if as.contains c.t then "an argument" else s!"other ({former c.t})"
+  | .succ u => if c.t == u then "argument" else s!"other ({former c.t})"
+  | .ascribe t A => if c.t == t then "term" else if c.t == A then "type" else s!"other ({former c.t})"
+  | .assign _ u => if c.t == u then "value" else s!"other ({former c.t})"
+  | _ => s!"a sub-run ({former c.t})"
+
+/-- The last binding of the top frame. -/
+def topBind? (st : MState) : Option Binding :=
+  match st.env[st.env.size - 1]? with
+  | some fr => fr.binds[fr.binds.size - 1]?
+  | none => none
+
+def topBinds (st : MState) : Nat := match st.env[st.env.size - 1]? with | some fr => fr.binds.size | none => 0
+def topTempsN (st : MState) : Nat := match st.env[st.env.size - 1]? with | some fr => fr.temps.size | none => 0
+
+/-- `Kept` between two states (mode, frames, the top frame's readings, the [Rec] stack). -/
+def keptE (a b : MState) : List String :=
+  (if a.headEval != b.headEval || a.copying != b.copying || a.inPlace != b.inPlace || a.erasedDepth != b.erasedDepth then ["mode"] else []) ++
+  (if a.env.size != b.env.size then [s!"frames {a.env.size}→{b.env.size}"] else []) ++
+  (if topReadingsE a != topReadingsE b then ["top readings"] else []) ++
+  (if !(a.recStack.length == b.recStack.length && (a.recStack.zip b.recStack).all fun (x, y) => recEq x y) then ["[Rec] stack"] else [])
+
+def growsE (a b : MState) : Bool := a.absTy.size ≤ b.absTy.size && a.nextLoan ≤ b.nextLoan
+
+/-- `Inv`'s mirrors at a state (at the kernel): the clauses violated. -/
+def invViolsE (st : MState) : List String :=
+  let an := normE st
+  invClauses.filterMap fun c => if ((c.check an).filter (invKind c)).isEmpty then none else some c.name
+
+
+/-! ### lead79, batch 2: the two matches at a body's end, cut at their seams by re-running the checker's own functions
+from the recorded entry (the access, the world's refinement, the generalisation, the join): the run is deterministic,
+so each recomputed state is the one the checker reached (row M03b checks the join's against the recorded arm entry). -/
+
+/-- The table's flags of `t` at `st` (`DecisionsFF.flagsD`: the erasure pre-pass at the state's scope). -/
+def flagsAt (st : MState) (t : Term) : Option (Bool × Bool) :=
+  (runT' (do let d ← withLive true (declOf 1000 false [] [] t); pure ((← preFlags t d).getD (false, false))) st).map (·.1)
+
+/-- The table's moves at a join (`DecisionsFF.joinMovesD`), at the entry set `[]`. -/
+def jdMovesAt (st : MState) (t : Term) : Option (List Place) :=
+  (runT' (withLive true (jdMoves 1000 [] [] t [])) st).map (·.1)
+
+/-- Ω's values with each binding's name, reading, stored type and proof flag (as V07's `envSig`). -/
+def envSigE (e : Env) : List (Pos × Value × String) :=
+  (posVals e).map fun (q, x) => (q, x, match q with
+    | .bind f i => match e[f]? with
+      | some fr => match fr.binds[i]? with
+        | some bd => s!"{bd.hint.name}:{declStr bd.decl}:{bd.ty.map (·.pp)}:{bd.proof}"
+        | none => ""
+      | none => ""
+    | _ => "")
+
+/-- `Kern` (`Steps/FormKern.lean`): the kernel equal (Ω up to temporaries' stored types; the [Rec] stack). -/
+def kernEq (a b : MState) : Bool :=
+  envSigE a.env == envSigE b.env && a.globals.length == b.globals.length && a.inds.length == b.inds.length &&
+  a.nextLoan == b.nextLoan && a.nextAbs == b.nextAbs && a.absTy == b.absTy && a.absDecl == b.absDecl &&
+  a.refs == b.refs && a.etaRefs == b.etaRefs && a.goal == b.goal && a.neutrals == b.neutrals &&
+  a.liveScope == b.liveScope && a.recStack.length == b.recStack.length && (a.recStack.zip b.recStack).all fun (x, y) => recEq x y
+
+/-- The checker side of a fragment fact "`Pre` at `a` ⟹ `Ext`, `Kept`, the tail flags, `Pre` at `b`": what fails. -/
+def fragViols (inv : Bool) (a b : MState) : List String :=
+  (if growsE a b then [] else ["counters shrink"]) ++ keptE a b ++
+  (if a.tailNext != b.tailNext then ["tailNext"] else []) ++ (if a.tailDecl != b.tailDecl then ["tailDecl"] else []) ++
+  (if inv then (invViolsE b).map ("Inv: " ++ ·) else [])
+
+def dummyK : Value → Value → M Unit := fun _ _ => pure ()
+
+/-- `JoinContInv` from `stX` (the continuation is not run, only `joinCont` itself), and the recomputed join state
+against the recorded arm entries (`arms`: the entries of the tail checks one level below). -/
+def joinTest (t : Term) (stX : MState) (arms : List MState) (where_ : String) : List (String × Bool × String) :=
+  match runT' (joinCont 1000 t dummyK) stX with
+  | none => []
+  | some (_, stJ) =>
+    let ok := kernEq stX stJ && stX.headEval == stJ.headEval && stX.copying == stJ.copying && stX.inPlace == stJ.inPlace &&
+      stX.erasedDepth == stJ.erasedDepth && stX.tailNext == stJ.tailNext && stX.tailDecl == stJ.tailDecl && stX.typing == stJ.typing
+    [("M03 JoinContInv: the join keeps the kernel, the mode, the tail flags, the typing flag", !ok, where_),
+     ("M03b (report) the recomputed join state's kernel is no recorded arm entry's", !arms.any (kernEq stJ ·), where_)]
+
+/-- The facts of the two matches at a body's end, at one recorded tail check of a match (`own = none`), and the table's
+facts at every match. -/
+def matchMirror (inv : Bool) (o : OpenE) (armsX : List (MState × Option MState)) : List (String × Bool × String) := Id.run do
+  let st := o.st
+  let arms := armsX.map (·.1)
+  -- world `c`'s base (`WorldBase`): the base itself at `c = 0`, else `exitWorld` from world `c - 1`'s recorded end
+  let baseOf (b0 : MState) (c : Nat) : MState := if c == 0 then b0 else
+    match armsX[c - 1]? with
+    | some (_, some ex) => ((runT' (exitWorld ⟨b0⟩) ex).map (·.2)).getD b0
+    | _ => b0
+  let mut out : List (String × Bool × String) := []
+  -- the table's facts, at every match (tail or not)
+  match o.t with
+  | .matchNat _ z s =>
+    if let (some f, some fz, some fs) := (flagsAt st o.t, flagsAt st z, flagsAt st s) then
+      out := out ++ [("M05 MatchFlagsT: the match's flags agree, and an unerased match has unerased arms",
+        f.1 != f.2 || (!f.2 && (fz.2 || fs.2)), s!"{f} {fz} {fs}")]
+      if f.2 then
+        out := out ++ [("M06 ProofJoinG (part 1): an erased match's join moves nothing", (jdMovesAt st o.t).any (!·.isEmpty), "")]
+  | .matchInd _ _ as =>
+    if let some f := flagsAt st o.t then
+      let fa := as.map fun (_, a) => flagsAt st a
+      out := out ++ [("M15 MatchIndFlagsT: the match's flags agree, and an unerased match has unerased arms",
+        f.1 != f.2 || (!f.2 && fa.any fun x => x.any (·.2)), s!"{f} {fa}")]
+      if f.2 then
+        out := out ++ [("M16 ProofJoinIndG (part 1): an erased match's join moves nothing", (jdMovesAt st o.t).any (!·.isEmpty), "")]
+  | _ => pure ()
+  if o.own.isSome then return out
+  match o.t with
+  | .matchNat p _ _ =>
+    if ((runT' (projIn 1000 p) st).bind (·.1)).isSome then return out
+    let some (_, stA) := runT' (do natScrutinee 1000 p; accessPath 1000 p; accessNeutralHead 1000 p) st | return out
+    let fv := fragViols inv st stA
+    out := out ++ [("M01 MatchTagG (checker side): the number scrutinee's access", !fv.isEmpty, s!"{fv}"),
+      ("M01b (report) the access changes the goal syntactically", st.goal != stA.goal, "")]
+    match ((runT' (matchContent p) stA).map (·.1) : Option Value) with
+    | some .zero | some (.succ _) => out := out ++ joinTest o.t stA arms "known"
+    | some (.abs σ) =>
+      for c in [0, 1] do
+        let rf : M Unit := if c == 0 then refine 1000 σ .zero else do
+          let σ' ← freshAbsR 1000 .tNat; refine 1000 σ (.succ (.abs σ'))
+        if let some (_, stW) := runT' rf (baseOf stA c) then
+          let fw := fragViols inv (baseOf stA c) stW
+          let (_, _, un) := oldEntries (baseOf stA c) stW
+          out := out ++ [("M02 WorldRefineG (checker side): a number world's refinement", !fw.isEmpty, s!"world {c}: {fw}"),
+            ("M02b WorldRefineG's EmbTyped conjunct's shadow: a new unknown an old entry names, unreferenced", !un.isEmpty, s!"{un}")]
+          out := out ++ joinTest o.t stW arms s!"world {c}"
+    | some v@(.sealed _) | some v@(.loan _) =>
+      if let some (_, stG) := runT' (generalizeNeutral 1000 p v) stA then
+        let fg := fragViols inv stA stG
+        out := out ++ [("M04 GenTailG (checker side): the generalisation of a neutral scrutinee", !fg.isEmpty, s!"{fg}")]
+    | _ => pure ()
+  | .matchInd p ty as =>
+    if ((runT' (projIn 1000 p) st).bind (·.1)).isSome then return out
+    if (runT' (byTypeMatch ty as) st).map (·.1) != some false then return out
+    let some (_, stA) := runT' (do abstractMatchCheck p ty; accessPath 1000 p; accessNeutralHead 1000 p) st | return out
+    let fv := fragViols inv st stA
+    out := out ++ [("M11 MatchIndTagG (checker side): the data scrutinee's access", !fv.isEmpty, s!"{fv}"),
+      ("M11b (report) the access changes the goal syntactically", st.goal != stA.goal, "")]
+    match ((runT' (matchContent p) stA).map (·.1) : Option Value) with
+    | some (.ind _ _ _ _ _) | some (.abs _) =>
+      let some ((d, ps), stS) := runT' (scrutType 1000 p ty) stA | return out
+      let fs := fragViols inv stA stS ++ (if envSigE stS.env == envSigE stA.env then [] else ["env changed"])
+      out := out ++ [("M12 ScrutTypeG (checker side): the scrutinee's type", !fs.isEmpty, s!"{fs}")]
+      match ((runT' (matchContent p) stS).map (·.1) : Option Value) with
+      | some (.ind ..) => if d.ctors.length > 1 then out := out ++ joinTest o.t stS arms "known"
+      | some (.abs σ) =>
+        if d.ctors.length == 1 then
+          if let some (_, stE) := runT' (etaInPlace 1000 σ d ps) stS then
+            let fe := fragViols inv stS stE
+            out := out ++ [("M13 EtaTailG (checker side): a one-constructor unknown refined in place", !fe.isEmpty, s!"{fe}")]
+        else
+          for c in List.range d.ctors.length do
+            if let some (_, stW) := runT' (do let r ← ctorRefinement 1000 d ps c; refine 1000 σ r) (baseOf stS c) then
+              let fw := fragViols inv (baseOf stS c) stW
+              let (_, _, un) := oldEntries (baseOf stS c) stW
+              out := out ++ [("M14 WorldRefineIndG (checker side): a data world's refinement", !fw.isEmpty, s!"world {c}: {fw}"),
+                ("M14b WorldRefineIndG's EmbTyped conjunct's shadow: a new unknown an old entry names, unreferenced", !un.isEmpty, s!"{un}")]
+              out := out ++ joinTest o.t stW arms s!"world {c}"
+      | _ => pure ()
+    | some v@(.sealed _) | some v@(.loan _) =>
+      if let some (_, stG) := runT' (generalizeNeutral 1000 p v) stA then
+        let fg := fragViols inv stA stG
+        out := out ++ [("M04 GenTailG (checker side): the generalisation of a neutral scrutinee", !fg.isEmpty, s!"{fg}")]
+    | _ => pure ()
+  | _ => pure ()
+  out
+
+/-- The seams of every run of one verdict's trace, and the named facts tested at them (lead79). -/
+def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List String) (w : String)
+    (closed : Array (OpenE × Option (Option (Value × Option Value) × MState)))
+    (bads : Std.HashMap Nat (Bool × Bool)) : Std.HashMap String CStat := Id.run do
+  let mut tab := tab0
+  let mut byId : Std.HashMap Nat (OpenE × Option (Option (Value × Option Value) × MState)) := {}
+  let mut kids : Std.HashMap Nat (Array Nat) := {}
+  for (o, ex?) in closed do
+    byId := byId.insert o.id (o, ex?)
+    if let some q := o.par then kids := kids.insert q ((kids.getD q #[]).push o.id)
+  for (p, pex?) in closed do
+    if !priv && p.st.privateDepth > 0 then continue
+    let pg := gateOf p pex?
+    let ks := (kids.getD p.id #[]).qsort (· < ·)
+    let (pEB, pXB) := bads.getD p.id (false, false)
+    let pvS := if p.st.privateDepth > 0 then "private" else "public"
+    let clsOf (g : Bool) (r : String) := s!"{former p.t} | {ownStr p.own} | {r} | {pvS}{if g then " | GATED" else ""}"
+    let exs (d : String) := s!"{w}: {former p.t} [{ownStr p.own}, {pvS}, depth {p.st.depth}] called from {p.caller}: {clip d 300}; term {clip (p.t.pp []) 160}"
+    -- the run's own facts (not at a seam)
+    if inv && !pEB && (p.t matches .nat || p.t matches .unit) then
+      let vs := invViolsE (withFlight p.st (some (.tNat, none))) ++ invViolsE (withFlight p.st (some (.tUnit, none)))
+      tab := noteC tab "F01 InvPushType: Inv after pushing Nat or Unit at a state meeting Inv" (!vs.isEmpty)
+        (clsOf pg "own") w (exs s!"{vs}")
+    if let some (some (v, T?), b) := pex? then
+      if (p.own == some true || p.st.wantTy) && !(inv && pEB) then
+        let bad := match v, T? with | .borrow .., some T => !(T matches .tRef _) | _, _ => false
+        tab := noteC tab "F02 EvalKindW: a typed or wanted run returns a borrow at a type that is no borrow type" bad
+          (clsOf pg "own") w (exs s!"{clip v.pp 80} : {T?.map (clip ·.pp 80)}")
+      if (p.t matches .call ..) && p.own == some false && p.st.wantTy && p.st.deferCallTy && T?.isNone && !(inv && pEB) then
+        let ok := match b.callTyLater with | some (.tPi _ (.pi ..) _, _) => true | _ => false
+        tab := noteC tab "F03 LaterPiG: an untyped deferred call returning no type records a Π written as one" (!ok)
+          (clsOf pg "own") w (exs s!"callTyLater {b.callTyLater.map fun (P, _) => clip P.pp 100}")
+      -- UncheckedRootReadG (the deep fit's (R)): an unchecked run at no hint reads the table's inductive as one the end
+      -- state declares, and a token only where the table's reading is neither `.any` nor `.conflict`
+      if p.own == some false && p.hg.1.isNone && !(inv && pEB) then
+        let d := declOfAt p.st p.t
+        let bad1 := match d with
+          | some (.ind m _) => gamma.contains m && !b.inds.any (·.name == m)
+          | _ => false
+        let bad2 := v matches .proof && (d == some .any || d == some .conflict || d.isNone)
+        tab := noteC tab "F12 UncheckedRootReadG: an unchecked run's reading names a declared inductive, a token's reading is no any/conflict"
+          (bad1 || bad2) (clsOf pg "own") w (exs s!"reading {d.map declStr}, value {clip v.pp 60}")
+      if p.own.isSome then
+        let (ch, _, un) := oldEntries p.st (withFlight b (some (v, T?)))
+        tab := noteC tab "F10 KeepsTyped (eval)'s shadow: a new unknown an old entry names, unreferenced at the end" (!un.isEmpty)
+          (clsOf pg "own") w (exs s!"changed {ch.take 4}, unreferenced {un.take 4}")
+        tab := noteC tab "F10b (report) KeepsTyped (eval): old entries changed" (!ch.isEmpty)
+          (clsOf pg "own") w (exs s!"changed {ch.take 4}")
+    -- batch 3: OccursLiveG (every label occurring in Ω is live), at the entry of a run meeting Inv
+    if inv && !pEB && modeR p.st then
+      let env := p.st.env
+      let badL := (posVals env).filterMap fun (_, v) =>
+        if v.anyAtom (fun a => match a with | .loan l => !liveLoan env l | .borrow l _ => !liveLoan env l | _ => false) then some v else none
+      tab := noteC tab "O01 OccursLiveG: every label occurring in Ω is live, at a state meeting Inv" (!badL.isEmpty)
+        (clsOf pg "own") w (exs s!"{badL.take 1 |>.map (clip ·.pp 80)}")
+    -- batch 3: JoinContG's checker side, at each arm of a match at a body's end whose own leaf is its direct evaluation:
+    -- the join's continuation run from the recorded leaf with the leaf's value (the outer continuation pushes it)
+    if p.own.isNone && ((p.t matches .matchNat ..) || (p.t matches .matchInd ..)) && modeR p.st then
+      for k in ks do
+        let some (c, _) := byId.get? k | continue
+        if !(c.own.isNone && c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth) then continue
+        if (c.t matches .letIn ..) || (c.t matches .seq ..) || (c.t matches .matchNat ..) || (c.t matches .matchInd ..) ||
+           (c.t matches .prim ..) then continue
+        for k2 in kids.getD c.id #[] do
+          let some (e, eex?) := byId.get? k2 | continue
+          let some (some (v, some T), stl) := eex? | continue
+          if !(e.tailEntry.isSome && e.t == c.t) then continue
+          let (_, eXB) := bads.getD e.id (false, false)
+          if inv && eXB then continue
+          let kcap : Value → Value → M Unit := fun r R => pushTemp r (some R) "sweep"
+          match runT' (joinCont 1000 p.t kcap) c.st with
+          | none => pure ()
+          | some (kc, _) =>
+            match runT' (kc v T) stl with
+            | none => tab := noteC tab "J01b (report) JoinContG: the join's continuation fails from the recorded leaf" true (clsOf pg "arm") w (exs s!"{clip v.pp 80}")
+            | some (_, stk) =>
+              let vs := (if growsE stl stk then [] else ["counters shrink"]) ++ ((keptE stl stk).filter (· != "top readings")) ++
+                (if stl.goal != stk.goal then ["goal (syntactic)"] else []) ++ (if inv then invViolsE stk else [])
+              tab := noteC tab "J01 JoinContG (checker side): the join's drop from a leaf meeting Inv keeps Kept, grows the counters, keeps Inv with the result in flight"
+                (!vs.isEmpty) (clsOf (pg && gateOf e eex?) "arm") w (exs s!"{vs}; v = {clip v.pp 80}")
+    -- batch 2: the matches (the arms' recorded entries: the tail checks one level below, at the same depth)
+    if (p.t matches .matchNat ..) || (p.t matches .matchInd ..) then
+      if modeR p.st && !(inv && pEB) then
+        let armSts := ks.toList.filterMap fun k => match byId.get? k with
+          | some (c, cex?) => if c.own.isNone && c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth then some (c.st, cex?.map (·.2)) else none
+          | none => none
+        for (key, bad, d) in matchMirror inv p armSts do
+          tab := noteC tab key bad (clsOf pg "own") w (exs d)
+    -- the seams
+    let mut prev : Option (MState × Option (Value × Option Value) × String × Bool × Option OpenE) := some (p.st, none, "entry", !pEB, none)
+    for k in ks do
+      let some (c, cex?) := byId.get? k | continue
+      if !priv && c.st.privateDepth > 0 then continue
+      let r := roleIn p c
+      let cg := gateOf c cex?
+      let (cEB, cXB) := bads.getD c.id (false, false)
+      if inv then
+        tab := noteC tab s!"Y01 Inv at a sub-run's entry | {former p.t} → {r}" cEB (clsOf cg r) w (exs s!"at {former c.t}")
+      if c.st.privateDepth > p.st.privateDepth then continue
+      if let some (ps, pfl, prole, pinv, po?) := prev then
+        let g := pg && cg
+        let sk := s!"{former p.t}: {prole} → {r}"
+        tab := noteC tab s!"Y02 counters grow across the seam | {sk}" (!growsE ps c.st) (clsOf g r) w (exs "")
+        let kd := keptE ps c.st
+        tab := noteC tab s!"Y03 (report) Kept across the seam | {sk}" (!kd.isEmpty) (clsOf g s!"{r} | {kd}") w (exs s!"{kd}")
+        -- CallEnterG's checker side (the frame's start): one frame pushed over the call point, the counters grown, Inv
+        if (p.t matches .call ..) && r.startsWith "a run one call below" then
+          let bad := c.st.env.size != ps.env.size + 1 || !growsE ps c.st || (inv && cEB)
+          tab := noteC tab "C01 CallEnterG (checker side): the callee's frame pushed over the call point, counters grown, Inv at the body's entry"
+            bad (clsOf g r) w (exs s!"frames {ps.env.size}→{c.st.env.size}, grows {growsE ps c.st}, inv {!cEB}, from {prole}")
+        -- PlaceDeclRootG (the deep fit's (T1)): the table reads each root variable of the top frame as its binding's
+        -- reading, where a binding is pushed (a let's body, a callee's body)
+        if r.startsWith "body" || r.startsWith "a run one call below" then
+          let bs := match c.st.env[c.st.env.size - 1]? with | some fr => fr.binds | none => #[]
+          let mut badR : List String := []
+          for i in [0:bs.size] do
+            let bd := bs[bs.size - 1 - i]!
+            let d := (runT' (withLive true (placeDecl 1000 [] (.var i))) c.st).map (·.1)
+            if d != some bd.decl then badR := badR ++ [s!"#{i}: {d.map declStr} vs {declStr bd.decl}"]
+          tab := noteC tab "F11 PlaceDeclRootG: the table reads each root of the top frame as its binding's reading"
+            (!badR.isEmpty) (clsOf g r) w (exs s!"{badR.take 2}")
+        -- `let`: the push (LetPushG), the bound value's fit (EvalFitsT), the reading handed to the body (LetTailDecl)
+        if (p.t matches .letIn ..) && prole == "rhs" && r.startsWith "body" && pinv then
+          let bindOk := match topBind? c.st, pfl with
+            | some bd, some (v0, T0) => bd.val == v0 && bd.ty == T0 && topBinds c.st == topBinds ps + 1 && c.st.env.size == ps.env.size
+            | _, _ => false
+          tab := noteC tab "F04 LetPushG (checker side): the pushed binding is the value in flight, and Inv holds after the push"
+            (!bindOk || (inv && cEB)) (clsOf g r) w (exs s!"bind {bindOk}, inv {!cEB}; {(topBind? c.st).map fun bd => clip bd.val.pp 80}")
+          if let some po := po? then
+            if po.own == some true && po.hg.1.isNone && inv then
+              let an := normE c.st
+              let vs := [valueFits, proofCopy].filterMap fun cl => if ((cl.check an).filter (invKind cl)).isEmpty then none else some cl.name
+              tab := noteC tab "F07 EvalFitsT's shadow: Inv's fits (V) and (C⋆) after a typed let's push" (!vs.isEmpty) (clsOf g r) w (exs s!"{vs}")
+          tab := noteC tab "F08 LetTailDecl: the let's reading is its body's at the body's entry"
+            (declOfAt p.st p.t != declOfAt c.st c.t) (clsOf g r) w
+            (exs s!"{(declOfAt p.st p.t).map declStr} vs {(declOfAt c.st c.t).map declStr}")
+        -- `;`: the discard (DropValueG), the reading handed to the second (SeqTailDecl)
+        if (p.t matches .seq ..) && prole == "first" && r.startsWith "second" && pinv then
+          let bad := !growsE ps c.st || !kd.isEmpty || ps.goal != c.st.goal || (inv && cEB)
+          tab := noteC tab "F06 DropValueG (checker side): the discard keeps Kept, the goal, grows the counters, keeps Inv"
+            bad (clsOf g r) w (exs s!"kept {kd}, goal {ps.goal != c.st.goal}, inv {!cEB}")
+          tab := noteC tab "F09 SeqTailDecl: the sequence's reading is its second's at the second's entry"
+            (declOfAt p.st p.t != declOfAt c.st c.t) (clsOf g r) w
+            (exs s!"{(declOfAt p.st p.t).map declStr} vs {(declOfAt c.st c.t).map declStr}")
+      prev := match cex? with
+        | some (fl, b) => some (b, fl, r, !cXB, some c)
+        | none => none
+    -- the last seam: to the run's exit
+    if let (some (_, pb), some (ps, _, prole, pinv, _)) := (pex?, prev) then
+      if prole != "entry" then
+        let sk := s!"{former p.t}: {prole} → exit"
+        if inv then
+          tab := noteC tab s!"Y05 Inv at the run's exit with the value in flight | {former p.t} after {prole}" pXB (clsOf pg prole) w (exs "")
+        tab := noteC tab s!"Y06 counters grow at the run's last seam | {sk}" (!growsE ps pb) (clsOf pg prole) w (exs "")
+        if (p.t matches .letIn ..) && p.own.isSome && prole.startsWith "body" && pinv then
+          let bad := topTempsN pb != topTempsN ps || !growsE ps pb || (inv && pXB) ||
+            !(keptE ps pb).all (· == "top readings") || topReadingsE pb != (topReadingsE ps).tail || ps.goal != pb.goal
+          tab := noteC tab "F05 LetDropG (checker side): the drop keeps temps, mode, frames, stack, goal; pops one reading; keeps Inv"
+            bad (clsOf pg prole) w (exs s!"temps {topTempsN ps}→{topTempsN pb}, kept {keptE ps pb}, inv {!pXB}")
   tab
 
 /-- The sweep (`lake exe sweep --evalat [--private] [--noinv] [Block …]`). Every recorded entry of `eval` and of a
@@ -3049,6 +3410,7 @@ def evalAtSweep (blocks : List (String × Block)) (priv inv : Bool) : IO UInt32 
       if row.asExpected then nExpected := nExpected + 1
       let w := s!"{bn}.{row.name}"
       let mut stack : Array OpenE := #[]
+      let mut nextId := 0
       let mut closed : Array (OpenE × Option (Option (Value × Option Value) × MState)) := #[]
       for e in row.trace do
         match e with
@@ -3065,7 +3427,8 @@ def evalAtSweep (blocks : List (String × Block)) (priv inv : Bool) : IO UInt32 
           let te := match stack.back? with
             | some o => if o.own.isNone && own.isSome && o.st.depth == st.depth && o.t == t then some o.st else none
             | none => none
-          stack := stack.push ⟨t, own, hg, st, caller, chain, fpo, te⟩
+          stack := stack.push ⟨t, own, hg, st, caller, chain, fpo, te, nextId, stack.back?.map (·.id)⟩
+          nextId := nextId + 1
         | .evalRec true t own _ fl st =>
           let idx := (List.range stack.size).reverse.find? fun i =>
             let o := stack[i]!
@@ -3078,11 +3441,15 @@ def evalAtSweep (blocks : List (String × Block)) (priv inv : Bool) : IO UInt32 
           | none => pure ()
         | _ => pure ()
       for o in stack do closed := closed.push (o, none)
+      let mut bads : Std.HashMap Nat (Bool × Bool) := {}
       for (o, ex?) in closed do
         if !priv && o.st.privateDepth > 0 then nSkipped := nSkipped + 1; continue
         nRuns := nRuns + 1
         if ex?.isSome then nPaired := nPaired + 1
-        tab := testRun tab inv gamma w o ex?
+        let (tab', eb, xb) := testRun tab inv gamma w o ex?
+        tab := tab'
+        bads := bads.insert o.id (eb, xb)
+      tab := seamPass tab priv inv gamma w closed bads
   IO.println s!"lake exe sweep --evalat{if priv then " --private" else ""}{if inv then "" else " --noinv"} (dev tooling, lead77): {blocks.length} blocks, {nRows} verdicts, {nExpected} as expected"
   IO.println s!"recorded runs tested: {nRuns} ({nPaired} with a successful exit); inside private copies, not tested: {nSkipped}"
   let keys := (tab.toList.map (·.1)).toArray.qsort (· < ·)
