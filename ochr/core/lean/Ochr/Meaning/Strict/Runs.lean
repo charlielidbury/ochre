@@ -60,6 +60,10 @@ theorem nat_not_unit (n : Nat) (R : DataRead) : ¬ (Sem.el0 Nat n ∈ₛ[R] TyM.
   rintro ⟨a, ha⟩
   exact unit_ne_nat' (Sem.el0.inj ha).1
 
+/-- The type value `Unit` is good at its own universe (the twelfth change, docs/31 D398). -/
+theorem valGood_ty_unit (R : DataRead) : ValGood R (.ty TyM.unit, { tyUniv (.ty TyM.unit) with label := none }) :=
+  .inl (ty_univ1_mem (R := R) Code0.unit rfl)
+
 /-- **`(0 : Unit)` has no successful strict run**, whatever the decisions say of it: the strict
 ascription fails (a statement or a proof runs the same clause, on a copy). -/
 theorem zero_unit_none (tl : Bool) (h : TyS) (s : SState) :
@@ -70,7 +74,7 @@ theorem zero_unit_none (tl : Bool) (h : TyS) (s : SState) :
   generalize K.D.flags (scopeOf s) (.ascribe (.val .zero) (.val .tUnit)) = fl
   obtain ⟨b1, b2⟩ := fl
   cases b2 <;> cases b1 <;>
-    simp [SM.erasedIf, SM.stmtIf, SM.strictS, runT, SM.onCopy, bind, pure, meanV, Sem.asTy, strictVal, valGood_ty_err, TyS.plain, hn]
+    simp [SM.erasedIf, SM.stmtIf, SM.strictS, runT, SM.onCopy, bind, pure, meanV, Sem.asTy, strictVal, valGood_ty_unit, TyS.plain, hn]
 
 /-- **The untyped `let x = (0 : Unit); x` has no successful strict run**: its binding's run fails. -/
 theorem let_zero_unit_none (tl : Bool) (h : TyS) (x : Hint) (s : SState) :

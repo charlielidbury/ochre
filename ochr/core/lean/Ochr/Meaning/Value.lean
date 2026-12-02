@@ -310,9 +310,10 @@ theorem _root_.Ochr.Value.hasLoan_of_hasLoanM {l : Nat} {v : Value} (h : v.hasLo
 /-! ## Hint-free tails (`HintIndep.lean` proves what they give; (WF16) asks them of Ω) -/
 
 /-- The values whose `.val` the reference TESTS at the hint (`Run.lean`'s `strictVal`, the model's eleventh change,
-docs/31 D396): those typed by the hint (`⋆`, a type value) and a sealed program. -/
+docs/31 D396; narrowed by the twelfth, D398, which types a type value by its own universe, read off its meaning
+and no hint): `⋆`, typed by the hint, and a sealed program, typed by its run at the hint. -/
 def _root_.Ochr.Value.hintTested : Value → Bool
-  | .proof | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. | .sealed _ => true
+  | .proof | .sealed _ => true
   | _ => false
 
 mutual

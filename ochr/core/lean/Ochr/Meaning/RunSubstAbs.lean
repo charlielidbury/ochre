@@ -333,6 +333,9 @@ theorem runT_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (tl : Bool) (t : T
         simp only [Value.substAbs, valT, strictVal, runT_substAbsSame hF false t hint]; rfl
       | ind ty c h ps fs =>
         simp only [Value.substAbs, valT, strictVal, meanParams_substAbsSame hF, Value.substAbsList_isEmpty]
+      | tNat | tUnit | tEq | tRef | tPi | sort | tInd =>
+        rw [valT_tyUniv _ (by simp [Value.isTyVal, Value.substAbs]), valT_tyUniv _ (by rfl), meanV_substAbsSame hF]
+        simp only [Value.substAbs, strictVal]
       | _ => rfl
     | assign p u =>
       have hu := fun tl' => runT_substAbsSame hF tl' u

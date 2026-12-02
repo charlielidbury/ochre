@@ -1184,6 +1184,14 @@ def BorrowArgsTyped (R : DataRead) (fv : Res) (args : List Res) (s : SState) : P
   ∀ (i l : Nat), (refLabelsOf R fv args)[i]? = some (some l) →
     l ∈ s.liveLabels ∧ s.heldTy l = (refTysOf R fv.2.m (args.map (·.1))).getD i TyM.err
 
+/-- **The type of a type value** (the model's twelfth named change, docs/31 D398): the universe its level gives
+(`TyM.level`: the `l` of the `sort l` it is an element of), the error type where it has none. -/
+def tyUniv : Sem → TyS
+  | .ty T => match T.level with
+    | some l => .plain (TyM.univ l)
+    | none => .plain TyM.err
+  | _ => .plain TyM.err
+
 /-- A result is good (`Strict.GoodRes` is this, by `Iff.rfl`): a whole member of its type, or `⊥`, or a value with no
 data (a type, `⋆`) at the error type. -/
 def ValGood (R : DataRead) (r : Res) : Prop :=
@@ -1506,6 +1514,7 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- meaning carries: the written parameters', or the hint's for a bare one), a closure at its
     -- own type (its code, from its term in its captures' frame), an unknown at its type in Δ;
     -- anything else at the hint
+    let mv := meanV hint v
     let T : TyS := match v with
       | .zero | .succ _ => .plain TyM.nat
       | .unit => .plain TyM.unit
@@ -1526,12 +1535,15 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
       -- P1 (PROPOSAL, m2-proofs): a loan of a function carries its declared type (`K.Λ`), as its
       -- filler will
       | .loan l => if (K.Λ l).m.isPi then K.Λ l else hint
-      -- a sealed callee (D39: the checker calls a sealed function value) is typed as its
-      -- program's result where that is a function (the spine's finding at the general
-      -- closeCall_step, docs/31 item 3); its labels are its own
+      -- a sealed program is typed as its program's result (D39: the checker calls a sealed function value;
+      -- THE TWELFTH NAMED CHANGE, docs/31 D398: wherever the run gives a type, not only a function type, as the
+      -- checker's `sealedType?` types it); its labels are its own (dropped below)
       | .sealed t => match runT false hint t (emptyState 0) with
-        | some ((_, R), _) => if R.m.isPi then R else hint
+        | some ((_, R), _) => R
         | none => hint
+      -- THE TWELFTH NAMED CHANGE (docs/31 D398): a type value is typed by its own universe, as the term for it is
+      -- (`.nat`, `.sort l`, `.pi`) and as the checker's `valType` types it (`Sort (sortOf v)`)
+      | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. => tyUniv mv
       | _ => hint
     -- PROPOSAL (m2-proofs): an embedded value holds no borrow the run made, so its result carries
     -- no label, whatever label the hint (a place's stored type, at an assignment) records

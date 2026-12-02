@@ -601,7 +601,7 @@ def tailHintFree (Γ : List IndDecl) : Term → Bool
     !ps.isEmpty || (match Γ.find? (·.name == ty) with | some d => d.params.isEmpty | none => true)
   -- docs/31 D396 (the model's eleventh change): a value the reference tests at the hint reads it (`Value.hintTested`)
   | .val v => topHintFree Γ v && !(match v with
-      | .proof | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. | .sealed _ => true
+      | .proof | .sealed _ => true
       | _ => false)
   | .prim n [.place _] => n == "peek" || n == "clone"
   | .prim _ _ => false
@@ -2706,6 +2706,11 @@ partial def valsUnder (parent : String) : Term → List (Value × String)
   | .matchInd _ _ arms => arms.flatMap fun (_, t) => valsUnder "matchInd (arm)" t
   | _ => []
 
+/-- A type value (the model's `Value.isTyVal`). -/
+def _root_.Ochr.Value.isTyValS : Value → Bool
+  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. => true
+  | _ => false
+
 /-- `ValsP`'s shadow at one embedded value (RULING-77-T1; restated by lead78 after the model's eleventh change, docs/31
 D396). The reference now TESTS a value it types by the hint (`⋆`, a type value, a sealed program): `ValsP` there is a
 theorem (`Strict.valsP_of_hintTested`); a constructor value is strict already. What `ValsP` can still refuse whatever
@@ -2958,12 +2963,63 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         true cls w (exs s!"+{newAbs} unknowns, +{newRefs} refs, +{newEta} etaRefs, +{newNeu} neutrals: {clip w0.pp 80}")
       tab := noteC tab s!"V08 (report) .val: the value returned is not w | {k} | {typedS}{gS}" (v != w0) cls w
         (exs s!"{clip w0.pp 80} returned {clip v.pp 80}")
-      let tyK := match T?, o.hg.1 with
-        | none, _ => "no type"
-        | some T, some h => if T == h then "the hint" else "another type"
-        | some _, none => "a type, no hint"
-      tab := noteC tab s!"V09 (report) .val's type: {tyK} | {k} | {typedS}{gS}" true cls w
-        (exs s!"{clip w0.pp 60} : {T?.map (clip ·.pp 60)} (hint {o.hg.1.map (clip ·.pp 60)})")
+      -- V09 (GATING since the twelfth change, docs/31 D398): at a CHECKED run the checker's type is of the kind the
+      -- reference's can agree with: a value the reference types by the hint (`⋆`, `⊥`) typed by the hint; a type value
+      -- by a sort (its own universe); a sealed program by its own typing (`sealedType?`)
+      let tyBad := o.own == some true && match T?, w0 with
+        | some T, .proof => some T != o.hg.1
+        | some T, .bot => some T != o.hg.1
+        | some T, .tNat | some T, .tUnit | some T, .tEq .. | some T, .tRef _ | some T, .tPi .. | some T, .sort _
+        | some T, .tInd .. => !(T matches .sort _)
+        | some T, .sealed tt => (runT' (sealedType? 1000 tt) a).map (·.1) != some (some T)
+        | _, _ => false
+      tab := noteC tab s!"V09 .val's type at a checked run: of a kind the reference's cannot agree with | {k} | {typedS}{gS}"
+        tyBad cls w (exs s!"{clip w0.pp 60} : {T?.map (clip ·.pp 60)} (hint {o.hg.1.map (clip ·.pp 60)})")
+      -- V09b (report): an UNCHECKED run that wants a type and whose sealed program the checker cannot type falls back to
+      -- the hint, where the reference types the program by its own run (agreement: the run's type means the hint)
+      if o.own == some false then
+        if let (some T, .sealed tt) := (T?, w0) then
+          let fb := (runT' (sealedType? 1000 tt) a).map (·.1) != some (some T)
+          tab := noteC tab s!"V09b (report) unchecked .val of a sealed program typed by the hint (the checker's fallback) | {typedS}{gS}"
+            fb cls w (exs s!"{clip w0.pp 60} : {clip T.pp 60}")
+      -- V11 (report; `SortLevelG`'s shadow, docs/31 D398): the checker's sort of a type value agrees with its other
+      -- readings of the same type: `sortOf v = 0` exactly at a proposition (`isPropV`); `&A`'s sort is `A`'s (the model
+      -- reads `&A` as `A`)
+      if w0.isTyValS then
+        let so := (runT' (sortOf 1000 w0) a).map (·.1)
+        let ip := (runT' (isPropV 1000 w0) a).map (·.1)
+        let bad1 := match so, ip with | some l, some p => (l == 0) != p | _, _ => true
+        let bad2 := match w0 with
+          | .tRef A => (runT' (sortOf 1000 A) a).map (·.1) != so
+          | _ => false
+        tab := noteC tab s!"V11 (report) SortLevelG's shadow: sortOf against isPropV / &A against A | {k} | {typedS}{gS}"
+          (bad1 || bad2) cls w (exs s!"{clip w0.pp 60}: sortOf {so}, isPropV {ip}")
+      -- V10 (RULING-78-T3B (a)): an UNCHECKED root `.val w` the reference types by the hint must be good at the hint
+      -- the CHECKER hands (`none`: the error type). Since the twelfth change only `⋆` is hint-typed (`⊥` is good at every
+      -- type): good at `err` (no data), at a hint good iff a true proposition (shadow: the hint is a proposition).
+      -- V10a: the same as landed by the eleventh change (type values and non-Π sealed programs hint-typed too).
+      if o.own == some false then
+        let sk := match w0 with
+          | .sealed tt => match runT' (sealedType? 1000 tt) a with
+            | some (some (.sort _), _) => "a sealed type"
+            | some (some T, _) => match runT' (isPropV 1000 T) a with
+              | some (true, _) => "a sealed proof"
+              | _ => match T with | .tPi .. => "a sealed function" | _ => "a sealed datum"
+            | _ => "a sealed program, no type"
+          | _ => k
+        let propHint := match o.hg.1 with
+          | some h => (runT' (isPropV 1000 h) a).map (·.1) == some true
+          | none => true
+        let bad12 := (w0 matches .proof) && !propHint
+        tab := noteC tab s!"V10 unchecked root .val typed by the hint, not good at the checker's hint | {sk} | hint {if o.hg.1.isSome then "some" else "none"}{gS}"
+          bad12 cls w (exs s!"{clip w0.pp 60} (hint {o.hg.1.map (clip ·.pp 60)})")
+        let hintTyped11 := (w0 matches .proof) || w0.isTyValS || (match w0 with | .sealed _ => sk != "a sealed function" | _ => false)
+        let good11 := match w0 with
+          | .proof => propHint
+          | .sealed _ => o.hg.1.isSome || sk == "a sealed type" || sk == "a sealed proof"
+          | _ => true
+        tab := noteC tab s!"V10a (report) as landed by the eleventh change: not good at the checker's hint | {sk} | hint {if o.hg.1.isSome then "some" else "none"}{gS}"
+          (hintTyped11 && !good11) cls w (exs s!"{clip w0.pp 60} (hint {o.hg.1.map (clip ·.pp 60)})")
   -- the census of embedded values (`.val w`) at evaluations
   if let (.val v, some _) := (t, o.own) then
     let T? := ex?.bind fun (fl, _) => fl.map (·.2)

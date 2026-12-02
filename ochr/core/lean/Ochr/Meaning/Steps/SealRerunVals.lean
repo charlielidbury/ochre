@@ -103,7 +103,7 @@ context; FALSE under the old `.val` clause, at `(0 : Nat)`'s type): the closed-o
 theorem valsOk_addMZero_rerun {K : RunCtx} {ρ : Assignment} {φ : Future} (hc : Strict.FundCtx K) (x : Hint) (p : Place) :
     (Term.letIn x (.ascribe (.val .zero) (.val .tNat))
       (.seq (.call (.val (.gfn "AddM")) [.borrow p, .val .zero] true) (.place p))).valsOk (Strict.ValsP K ρ φ) :=
-  ⟨⟨Strict.valsP_zero, Strict.valsP_of_hintTested rfl⟩,
+  ⟨⟨Strict.valsP_zero, Strict.valsP_of_tyVal rfl⟩,
     ⟨⟨Strict.valsP_gfn hc "AddM", trivial, Strict.valsP_zero, trivial⟩, trivial⟩⟩
 
 end Ochr.Meaning.Steps.Form.Master

@@ -31,7 +31,7 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.S
 /-- The OLD `.val` clause at a value it types by the hint (before the model's eleventh change, docs/31 D396): the
 meaning at the hint, typed by the hint, UNTESTED. Kept to state the records below against it. -/
 noncomputable def oldValRes (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (v : Value) : Res :=
-  (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none })
+  (meanV K ρ φ hint v, { hint with label := none })
 
 theorem nat_ne_err : TyM.nat ≠ TyM.err := fun e => by
   have := congrArg TyM.isErr e
