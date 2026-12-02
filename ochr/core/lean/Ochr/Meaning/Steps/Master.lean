@@ -430,7 +430,7 @@ def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     UcEntry K typed st → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
@@ -550,7 +550,7 @@ as a proof the leaf is asked the erased form only (`TailConcl`, docs/31 D248). -
 def TailAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
   ∀ (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState),
     K.uc = none → ModeR st → st.tailNext = false → 0 < st.env.size → st.tailDecl = none → (∀ v T, GrowsM (k v T)) →
-    (∀ v T, KeepsTab (k v T)) → KeepsCleanFrom st k → StClean st → t.valsOk RefOk →
+    (∀ v T, KeepsTab (k v T)) → KeepsCleanFrom st k → StClean st → t.valsOk (EmbOk K.Γ) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.hasHolePrim = false →
     DecTab K.D st' →
@@ -578,7 +578,7 @@ def CoreSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.curTail = false) → st.tailNext = false → st.tailDecl = none →
     st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) → Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
@@ -595,7 +595,7 @@ def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.tailNext = false) →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean st t hint →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →

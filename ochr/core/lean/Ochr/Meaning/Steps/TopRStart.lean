@@ -283,7 +283,7 @@ theorem inv_stRI (D : Decisions) (Γ : List IndDecl) (I : List IndDecl) (u : Nat
     ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · intro p hp; rcases hpos p hp with rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [hsh] at h; cases h
-  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro l; rw [stRI_env, values_envU]; exact Nat.zero_le _
   · exact ⟨fun a => ⟨a, fun b ⟨p, hp, w, hw, _⟩ => by rcases hpos p hp with rfl | rfl <;> cases hw⟩⟩
   · intro v hv; rcases hvals v hv with rfl | rfl <;> exact Bool.false_ne_true
@@ -291,7 +291,7 @@ theorem inv_stRI (D : Decisions) (Γ : List IndDecl) (I : List IndDecl) (u : Nat
   · intro T hT σ hσ; simp [stRI, stR] at hT; subst hT; exact (Bool.false_ne_true hσ).elim
   · intro σ r h; simp [stRI, stR] at h
   · rfl
-  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro v hv; rcases hvals v hv with rfl | rfl <;> rfl
   · intro f i b hb T hT; rcases hbind hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> simp [selfRu, selfR, nB] at hT <;> subst hT <;> rfl
   · intro T hT; simp [stRI, stR] at hT; subst hT; rfl
@@ -312,7 +312,7 @@ theorem inv_stRI (D : Decisions) (Γ : List IndDecl) (I : List IndDecl) (u : Nat
     rcases ckContent_stRI hc with rfl | rfl
     · rw [ckContent_stRI_gfn hc, topReadings_stRI, hpd1] at hpd; cases hpd
     · rfl
-  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro v hv; rcases hvals v hv with rfl | rfl <;> rfl
   · intro p _ h; rcases ckContent_stRI h with h | h <;> cases h
   · intro σ r h; simp [stRI, stR] at h

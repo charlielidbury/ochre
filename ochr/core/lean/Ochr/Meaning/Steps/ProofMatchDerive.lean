@@ -240,7 +240,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
     (hp : Pre { K₀ with Δ := Δ } ρ st) (hrt : RecTie { K₀ with Δ := Δ } ρ st)
     (hr : Rel { K₀ with Δ := Δ } ρ φ π st s)
     (hv : (Term.matchInd p ty arms).valsOk (Strict.ValsP { K₀ with Δ := Δ } ρ φ))
-    (hab : (Term.matchInd p ty arms).absBelow st.absTy.size) (hvc : (Term.matchInd p ty arms).valsOk RefOk)
+    (hab : (Term.matchInd p ty arms).absBelow st.absTy.size) (hvc : (Term.matchInd p ty arms).valsOk (EmbOk K₀.Γ))
     (hnh : (Term.matchInd p ty arms).hasHolePrim = false) (hgc : OptTyClean st.absTy.size (some E))
     (hA : ProofMatchArmsAt K₀ φ Δ ρ n p arms st s sA π E EndP) :
     ∃ (ρa : Assignment) (Δa : Nat → TyS), (∀ σ, σ < st.absTy.size → ρa σ = ρ σ ∧ Δa σ = Δ σ) ∧
@@ -326,7 +326,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
     rw [pushArmE_size]; exact hnec
   have hrtB : RecTie { K₀ with Δ := Δc } ρc stB :=
     (hrtc.move (Δ' := Δc) (st' := { stc with env := pushArmE stc.env ls }) rfl (Nat.le_refl _) (fun _ _ => rfl)).of_kern hkB
-  have hecB : EvalClean stB arm' none :=
+  have hecB : EvalClean K₀.Γ stB arm' none :=
     ⟨hclB, hvt _ (arms_get_valsOk hget (by simpa [Term.valsOk] using hvc)), fun T h => by cases h⟩
   have hnhB : arm'.hasHolePrim = false := hht (arms_get_hole hget (by simpa [Term.hasHolePrim] using hnh))
   -- THE INDUCTION HYPOTHESIS at the witness's arm, as written, after its prefix
@@ -491,7 +491,7 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
     simp only [Term.valsOk] at hv; exact hv.1
   have habm : (Term.matchInd p ty arms).absBelow st.absTy.size := fun σ h => hab σ (by
     simp only [Term.anyAtom] at h ⊢; simp [h])
-  have hvcm : (Term.matchInd p ty arms).valsOk RefOk := by
+  have hvcm : (Term.matchInd p ty arms).valsOk (EmbOk K₀.Γ) := by
     have h := hec.vals; simp only [Term.valsOk] at h; exact h.1
   have hnhm : (Term.matchInd p ty arms).hasHolePrim = false := by
     simp only [Term.hasHolePrim, Bool.or_eq_false_iff] at hnh; exact hnh.1

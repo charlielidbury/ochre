@@ -791,6 +791,21 @@ def loansLive : Clause where
   check st := (posVals st.env).flatMap fun (p, v) => (allLoans v).eraseDups.filterMap fun l =>
     if liveLoan st.env l then none else some ⟨"a loan or mark of an ended borrow", s!"{posName st.env p}: label {l} in {clip v.pp}"⟩
 
+/-- (L′) (lead73, RULING-73-L: the restatement of (L)): every LOAN anywhere in Ω, and every loan or MARK inside a sealed
+program, is of a live borrow; a mark outside a sealed program is asked nothing here (static ends, rules 1 and 2:
+`callFn`'s and `joinEnds`' marks are for a label RESERVED before the body or the arm runs, inert until
+`lendEnv (.ended g ks)` hands them on: `MarkProbe.V1`). Mirrors `ShapeFacts.loans` exactly. -/
+def loansLiveL' : Clause where
+  name := "(L′) every loan anywhere, and every loan or mark inside a sealed program, is of a live borrow"
+  premises := [("a mark of a label whose borrow is not in Ω", fun st => (posVals st.env).any fun (_, v) =>
+    v.anyAtom fun | .gloan g _ => !liveLoan st.env g | _ => false),
+    ("... inside a sealed program", fun st => (posVals st.env).any fun (_, v) =>
+    v.anyAtom fun | .sealed t => t.anyAtom (fun | .gloan g _ => !liveLoan st.env g | _ => false) | _ => false)]
+  check st := (posVals st.env).flatMap fun (p, v) => (v.loans.eraseDups.filter fun l =>
+      (v.anyAtom (· == .loan l) || v.anyAtom (fun a => match a with | .sealed _ => a.hasLoan l | _ => false)) &&
+        !liveLoan st.env l).map fun l =>
+    ⟨"a loan, or a loan or mark inside a sealed program, of an ended borrow", s!"{posName st.env p}: label {l} in {clip v.pp}"⟩
+
 /-- Planted, FALSE: "no live borrow has a fill". It reads the same sites and live labels as (ii) and
 (iii), so its violations must be exactly the states (ii)'s first premise counts. -/
 def plantedFill : Clause where
@@ -1641,7 +1656,7 @@ def embeddedCensus : Clause where
 
 def clauses : List Clause :=
   [embeddedVals, embeddedCensus, kindTyped, laterPi,wf11, wf12, noopClause, wf1, wf2, wf3, wf4, wf6, wf8, wf9, wf10, tempTyped, tempShape, tempNoLoan,
-   tempLive, marksLive, unknownTyped, valueFits, refHolds, arity, loansLive, shapeFacts, hintFreeSealed, readingsLoanFree, ctorsData, proofCopy, dataNotProof, loanContentFits, typeNotProp, etaHintFree, etaNoSelf, etaOlder, recordNamesEmpty, readingsSorted, plantedFill, plantedAbs, nonCopyProof, untypedBindings, openFields, droppedUnderOpen]
+   tempLive, marksLive, unknownTyped, valueFits, refHolds, arity, loansLive, loansLiveL', shapeFacts, hintFreeSealed, readingsLoanFree, ctorsData, proofCopy, dataNotProof, loanContentFits, typeNotProp, etaHintFree, etaNoSelf, etaOlder, recordNamesEmpty, readingsSorted, plantedFill, plantedAbs, nonCopyProof, untypedBindings, openFields, droppedUnderOpen]
 
 /-! ## The sweep -/
 

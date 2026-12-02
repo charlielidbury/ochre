@@ -533,6 +533,11 @@ def ReadingsSorted (st : MState) : Prop :=
   st.absDecl.size = st.absTy.size ∧
   ∀ (σ l : Nat), st.absDecl[σ]? = some (DeclInfo.sort l) → st.absTy[σ]? = some (Value.sort l)
 
+/-- (L′)'s premise at one value and label (lead73, RULING-73-L): a LOAN of `l` anywhere in `v`, or a loan or mark of `l`
+inside a sealed program in `v`. -/
+def LoanLive (l : Nat) (v : Value) : Prop :=
+  v.hasLoanM l = true ∨ v.anyAtom (fun a => a.isSealed && a.hasLoan l) = true
+
 /-- **The checker's typing of places** (docs/31 D34, D40, D47, D49, D51): at every place in scope
 that exists, by its declared reading (`Decisions.placeDecl` at the top frame's readings), a place
 declared an inductive of the declarations holds a constructor value of it or a stand-in (V); every
@@ -549,8 +554,15 @@ structure ShapeFacts (D : Decisions) (Γ : List IndDecl) (st : MState) : Prop wh
   /-- (V) a place declared an inductive of `Γ` holds a constructor value of it or a stand-in -/
   fits : ∀ p v n args, ckContent st.env p = some v → D.placeDecl (DecideScope.topReadings st) p = .ind n args →
     (Γ.find? (·.name == n)).isSome → v.fitsInd n = true
-  /-- (L) every loan and mark in Ω is of a live borrow -/
-  loans : ∀ v ∈ Env.values st.env, ∀ l ∈ v.loans, liveLoan st.env l = true
+  /-- (L′) every LOAN in Ω, sealed programs and code included, is of a live borrow; a MARK `lent_g` is asked nothing
+  here (lead73, RULING-73-L, docs/31 D385). As first stated, "every loan AND MARK in Ω is of a live borrow" (`∀ l ∈ v.loans`):
+  FALSE at every state inside an arm of a match whose result may borrow, and inside the body of every call that returns a
+  borrow, at accepted programs: static ends (rules 1 and 2: `callFn`, `joinEnds`) mark the lenders for a label RESERVED
+  before the arm or body runs, inert until `lendEnv (.ended g ks)` hands the marks on (`Regress/DanglingMark.lean`:
+  `MarkProbe.V1`'s arm, the call's twin). A mark outside a sealed program is asked nothing here (its label is bounded by
+  (WF6)); a mark INSIDE a sealed program is asked to be live, as a loan is (what a generalised program's freedom from labels
+  reads, `MovedPlace.sealed_loanFree`; swept: no mark of a reserved label inside a sealed program). -/
+  loans : ∀ v ∈ Env.values st.env, ∀ l, LoanLive l v → liveLoan st.env l = true
   /-- (N) every constructor value is of a data declaration of `Γ` (a `Prop`-sorted one's values are
   `⋆`, `Machine.evalCtor`, D42), not named `Nat` (numbers are `zero`/`succ`) -/
   ctors : ∀ v ∈ Env.values st.env, v.anyAtom (dataCtorBad Γ) = false

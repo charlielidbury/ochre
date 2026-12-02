@@ -535,7 +535,7 @@ theorem inv_envT {D : Decisions} {st : MState} {t : Value} (ht : t ∈ TVals) (h
       rcases ht with rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [hshape] at h; cases h
   -- (WF2)
-  · intro v hv l hl; rcases hvals v hv with rfl | rfl | rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases hvals v hv with rfl | rfl | rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro l
     have : (Env.values st.env).flatMap Value.outerLoans = [] := by
       rw [he, values_envT]
@@ -556,7 +556,7 @@ theorem inv_envT {D : Decisions} {st : MState} {t : Value} (ht : t ∈ TVals) (h
   · intro T hT σ hσ; rw [hA T hT] at hσ; exact (Bool.false_ne_true hσ).elim
   · exact hrefs
   · exact hn
-  · intro v hv l hl; rcases hvals v hv with rfl | rfl | rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases hvals v hv with rfl | rfl | rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   -- (WF8)
   · intro v hv; rcases hvals v hv with rfl | rfl | rfl | rfl <;> rfl
   · intro f i b hb T hT; rcases hbind hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> simp [selfR, nBot, nB] at hT <;> subst hT <;> rfl
@@ -580,7 +580,7 @@ theorem inv_envT {D : Decisions} {st : MState} {t : Value} (ht : t ∈ TVals) (h
   · intro v hv; rcases hvals v hv with rfl | rfl | rfl | rfl <;> rfl
   -- `ShapeFacts`
   · intro p v n args _ _ h; simp at h
-  · intro v hv l hl; rcases hvals v hv with rfl | rfl | rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases hvals v hv with rfl | rfl | rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro v hv; rcases hvals v hv with rfl | rfl | rfl | rfl <;> rfl
   · intro p _ h; rw [he] at h; rcases ckContent_envT h with h | h <;> cases h
   · intro σ r h; rw [heta] at h; cases h

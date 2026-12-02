@@ -147,8 +147,9 @@ theorem natAccess_clean (hcl : MachineClean) {m : Nat} {p : Place} {s s' : MStat
     hcl.accessNeutralHead m p s₂).run hs h).1
 
 /-- A match's arms are clean terms where the match is. -/
-theorem natArm_clean {p : Place} {z u : Term} {n : Nat} (hab : (Term.matchNat p z u).absBelow n)
-    (href : (Term.matchNat p z u).valsOk RefOk) : ∀ c a, natArm z u c = some a → TermClean n a := by
+theorem natArm_clean {Γ : List IndDecl} {p : Place} {z u : Term} {n : Nat} (hab : (Term.matchNat p z u).absBelow n)
+    (href' : (Term.matchNat p z u).valsOk (EmbOk Γ)) : ∀ c a, natArm z u c = some a → TermClean n a := by
+  have href : (Term.matchNat p z u).valsOk RefOk := valsOk_mono (fun _ h => EmbOk.refOk h) _ href'
   intro c a h
   unfold natArm at h
   split at h
@@ -360,7 +361,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
     (harmfl : (K.D.flags (scopeOf sA) (if c = 0 then z else u)).2 = false)
     (hTok : TagOk K φ p s) (htag : tagOf K φ p natTag s = some (tg, sA)) (hcn : tg.asNat = some c)
     (huc : K.uc = none) (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k)
-    (hclW : StClean stW) (hrM : (Term.matchNat p z u).valsOk RefOk) (hSA : Strict.SGood K.dm K.Γ φ sA)
+    (hclW : StClean stW) (hrM : (Term.matchNat p z u).valsOk (EmbOk K.Γ)) (hSA : Strict.SGood K.dm K.Γ φ sA)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hnh : (Term.matchNat p z u).hasHolePrim = false)
     (heW : Ext K ρ π st stW ρW ΔW πW) (hKW : Kept st stW) (htnW : stW.tailNext = false) (htdW : stW.tailDecl = none)
@@ -428,7 +429,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
     (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState)
     (huc : K.uc = none) (hm : ModeR st) (htn : st.tailNext = false) (hne : 0 < st.env.size) (htd : st.tailDecl = none)
     (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k) (hcl0 : StClean st)
-    (hrM : (Term.matchNat p z u).valsOk RefOk) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
+    (hrM : (Term.matchNat p z u).valsOk (EmbOk K.Γ)) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
     (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hnh : (Term.matchNat p z u).hasHolePrim = false) (hD : DecTab K.D st')
@@ -593,7 +594,7 @@ theorem matchArm_leafE (hJI : JoinContInv) (hPJ : ProofJoinG K.D) (hPA : ProofAr
     (hTok : TagOk K φ p s) (htag : tagOf K φ p natTag s = some (tg, sA)) (hcn : tg.asNat = some c)
     (hsc : scopeOf sA = scopeOf s)
     (huc : K.uc = none) (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k)
-    (hclW : StClean stW) (hrM : (Term.matchNat p z u).valsOk RefOk) (hSA : Strict.SGood K.dm K.Γ φ sA)
+    (hclW : StClean stW) (hrM : (Term.matchNat p z u).valsOk (EmbOk K.Γ)) (hSA : Strict.SGood K.dm K.Γ φ sA)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hnh : (Term.matchNat p z u).hasHolePrim = false)
     (heW : Ext K ρ π st stW ρW ΔW πW) (hKW : Kept st stW) (htnW : stW.tailNext = false) (htdW : stW.tailDecl = none)
@@ -654,7 +655,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
     (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState)
     (huc : K.uc = none) (hm : ModeR st) (htn : st.tailNext = false) (hne : 0 < st.env.size) (htd : st.tailDecl = none)
     (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k) (hcl0 : StClean st)
-    (hrM : (Term.matchNat p z u).valsOk RefOk) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
+    (hrM : (Term.matchNat p z u).valsOk (EmbOk K.Γ)) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
     (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hnh : (Term.matchNat p z u).hasHolePrim = false) (hD : DecTab K.D st')

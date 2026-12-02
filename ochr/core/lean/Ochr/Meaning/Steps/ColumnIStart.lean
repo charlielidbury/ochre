@@ -170,7 +170,7 @@ theorem inv_stI : Inv D [] stI := by
   · intro p hp; rcases mem_allPos hp with rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [shape_stI] at h; cases h
   -- (WF2)
-  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro l; rw [values_stI]; exact Nat.zero_le _
   -- (WF3)
   · exact ⟨fun a => ⟨a, fun b ⟨p, hp, w, hw, _⟩ => by rcases mem_allPos hp with rfl | rfl <;> cases hw⟩⟩
@@ -181,7 +181,7 @@ theorem inv_stI : Inv D [] stI := by
   · intro T hT σ hσ; simp [stI] at hT; subst hT; exact (Bool.false_ne_true hσ).elim
   · intro σ r h; simp [stI] at h
   · rfl
-  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   -- (WF8)
   · intro v hv; rcases mem_values hv with rfl | rfl <;> rfl
   · intro f i b hb T hT; rcases bind_stI hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> simp [unitB, nB] at hT <;> subst hT <;> rfl
@@ -205,7 +205,7 @@ theorem inv_stI : Inv D [] stI := by
   · intro v hv; rcases mem_values hv with rfl | rfl <;> rfl
   -- `ShapeFacts`
   · intro p v n args _ _ h; simp at h
-  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> rcases hl with hl | hl <;> first | (cases hl) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl
   · intro v hv; rcases mem_values hv with rfl | rfl <;> rfl
   · intro p _ h; rcases ckContent_stI h with h | h <;> cases h
   · intro σ r h; simp [stI] at h

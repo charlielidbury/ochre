@@ -272,6 +272,31 @@ theorem kindFrom_of_binds {a b : MState} (hg : b.globals = a.globals)
     KindFrom a b :=
   ⟨hg, fun f i bb hbb => .inr ⟨f, i, bb, by rw [← hb]; exact hbb, .inl rfl, rfl, rfl⟩⟩
 
+/-- A simple value but a loan holds no label (L′) asks about (lead73). -/
+theorem _root_.Ochr.Value.Bland.not_loanLive {v : Value} (h : v.Bland) (l : Nat) : ¬ LoanLive l v := by
+  rintro (e | e)
+  · rw [Value.hasLoanM, h.anyAtom (by rfl) (fun _ => rfl) (by rfl) (by rfl)] at e; cases e
+  · rw [h.anyAtom (by rfl) (fun _ => rfl) (by rfl) (by rfl)] at e; cases e
+
+theorem _root_.Ochr.Value.NumBorrow.not_loanLive {v : Value} (h : v.NumBorrow) (l : Nat) : ¬ LoanLive l v := by
+  obtain ⟨m, w, rfl, hw⟩ := h
+  rintro (e | e)
+  · simp only [Value.hasLoanM, Value.anyAtom, hw.anyAtom (P := (· == .loan l)) (by rfl) (fun _ => rfl)] at e
+    exact absurd e (by rw [Bool.or_false]; exact fun h => Bool.false_ne_true h)
+  · simp only [Value.anyAtom, hw.anyAtom (P := fun a => a.isSealed && a.hasLoan l) (by rfl) (fun _ => rfl)] at e
+    simp [Value.isSealed] at e
+
+/-- A simple value holds a label (L′) asks about only as the loan itself. -/
+theorem simple_loanLive {v : Value} (h : v.Simple) {l : Nat} (hl : LoanLive l v) : v = .loan l := by
+  rcases h with hb | hn | ⟨m, rfl⟩
+  · exact absurd hl (hb.not_loanLive l)
+  · exact absurd hl (hn.not_loanLive l)
+  · rcases hl with e | e
+    · simp only [Value.hasLoanM, Value.anyAtom, Bool.or_false] at e
+      have hml : (m == l) = true := e
+      rw [beq_iff_eq.mp hml]
+    · simp [Value.anyAtom, Value.isSealed] at e
+
 /-- **`Inv` across a change that writes only simple values** (the generic half of every `InvSteps`
 lemma): the clauses that read Ω value by value follow from `a`'s; the position-reading ones, (L), and
 the readings' two are hypotheses. -/
@@ -280,7 +305,7 @@ theorem inv_step {D : Decisions} {Γ : List IndDecl} {a b : MState} (hi : Inv D 
     (hocc : ∀ l, b.Occurs l → a.Occurs l ∨ l < b.nextLoan) (hb : BindsFrom a b)
     (h1 : ∀ p ∈ allPos b.env, ∀ q ∈ allPos b.env, ∀ l, Env.shape b.env p = some l → Env.shape b.env q = some l → p = q)
     (h2 : WF2 b.env) (h12 : WF12 b.env) (h14 : WF14 b.env)
-    (hL : ∀ v ∈ Env.values b.env, ∀ l ∈ v.loans, liveLoan b.env l = true)
+    (hL : ∀ v ∈ Env.values b.env, ∀ l, LoanLive l v → liveLoan b.env l = true)
     (hfits : ∀ p v n args, ckContent b.env p = some v → D.placeDecl (topReadings b) p = .ind n args →
       (Γ.find? (·.name == n)).isSome → v.fitsInd n = true)
     (hpc : ∀ p, GrainOk D Γ (topReadings b) p → ckContent b.env p = some .proof →

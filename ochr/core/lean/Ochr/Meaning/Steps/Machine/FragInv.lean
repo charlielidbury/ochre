@@ -185,7 +185,7 @@ theorem inv_of_fval {D : Decisions} {Γ : List IndDecl} {a b : MState} (hi : Inv
     | nil => cases hf
     | cons s ss => cases s <;> simp [Value.follow, stepV] at hf
   · obtain ⟨p, hp, rfl⟩ := mem_values_iff.mp hv
-    have := simple_loans_sub (hs p hp).simple hl
+    have := simple_loanLive (hs p hp).simple hl
     exact hheld p hp l this
 
 /-! ## A position written, a binding or a temporary -/
