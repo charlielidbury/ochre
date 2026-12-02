@@ -482,7 +482,7 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
   have hH := hint_run hhn hhd hhc hcp hE (refStart { K with Δ := Δ } ρ φ g dec ds c asR sc)
   obtain ⟨hnv, -⟩ := noVal_parts hE.noVal
   -- the body's embedded values have no misplaced `&`: the global's code holds none (`GlobalsOk.codeValFree`)
-  have hbodyR : body.valsOk RefOk := by
+  have hbodyR : body.valsOk (EmbOk K.Γ) := by
     have hvf := hG.codeValFree g gd _ hfind hfn
     simp only [Term.valFree, Bool.and_eq_true] at hvf
     exact valsOk_of_valFree _ body hvf.2

@@ -86,7 +86,7 @@ def ConstStartAt (P : ProgState) (d : Def) (_st' : MState) (w : ConstWit) : Prop
   ∀ (ρ : Assignment) (φ : Future),
     Pre (P.ctx dm D Γ w.st₂) ρ w.st₁ ∧ Rel (P.ctx dm D Γ w.st₂) ρ φ id w.st₁ (SM' (P.ctx dm D Γ w.st₂) ρ w.st₁) ∧
     Strict.SGood dm Γ φ (SM' (P.ctx dm D Γ w.st₂) ρ w.st₁) ∧ d.body.valsOk (Strict.ValsP (P.ctx dm D Γ w.st₂) ρ φ) ∧
-    d.body.absBelow w.st₁.absTy.size ∧ HintBelow (some w.goal) w.st₁.absTy.size ∧ EvalClean w.st₁ d.body (some w.goal) ∧
+    d.body.absBelow w.st₁.absTy.size ∧ HintBelow (some w.goal) w.st₁.absTy.size ∧ EvalClean Γ w.st₁ d.body (some w.goal) ∧
     d.body.hasHolePrim = false ∧ DecTab (D w.st₂) w.st₂
 
 /-- **The constant's leaf** (MIXED; PROVED at `def one : Nat := 1`, `Top.One.constG_one`; in general read true by parts: conversion's soundness at a type (N3), [Return] giving a

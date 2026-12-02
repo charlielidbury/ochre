@@ -562,7 +562,8 @@ theorem sealed_loanFree (st : MState) (p : Place) (t : Term) (hg : Good K.dm K.M
       · have := anyAtom_of_follow _ _ _ hf e
         rw [hr] at this; cases this
     have hmem := mem_loans_of_hasLoan hrd h
-    have hlive := hctx.shapes.loans root hroot l (loans_of_follow _ _ _ hf hmem)
+    have hlive := hctx.shapes.loans root hroot l (.inr (anyAtom_of_follow _ _ _ hf
+      (by simp only [Value.anyAtom, Value.isSealed, h, Bool.and_self, Bool.true_or])))
     have hin := mem_liveLoansIn hmem hlive
     simp only [Ochr.fillHoles] at hfill
     rw [hfill] at hin; cases hin

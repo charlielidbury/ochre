@@ -417,7 +417,7 @@ theorem inv_envBT {D : Decisions} {rest : List IndDecl} (hdec : DecNot D) {st : 
     · rcases ht' with rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [hshape] at h; cases h
   -- (WF2)
-  · intro w hw l hl; rcases hvals w hw with rfl | rfl | rfl <;> cases hl
+  · intro w hw l hl; rcases hvals w hw with rfl | rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro l
     have : (Env.values st.env).flatMap Value.outerLoans = [] := by
       rw [he, values_envBT]
@@ -438,7 +438,7 @@ theorem inv_envBT {D : Decisions} {rest : List IndDecl} (hdec : DecNot D) {st : 
     refine ⟨by rw [hA]; decide, fun τ hτ => ?_⟩
     rcases hv' with rfl | rfl <;> exact (Bool.false_ne_true hτ).elim
   · rw [hA, hn]; rfl
-  · intro w hw l hl; rcases hvals w hw with rfl | rfl | rfl <;> cases hl
+  · intro w hw l hl; rcases hvals w hw with rfl | rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   -- (WF8)
   · intro w hw; rcases hvals w hw with rfl | rfl | rfl <;> rfl
   · intro f i b hb T hT; rcases hbind hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> simp [selfNot, bB] at hT <;> subst hT <;> rfl
@@ -471,7 +471,7 @@ theorem inv_envBT {D : Decisions} {rest : List IndDecl} (hdec : DecNot D) {st : 
       -- declared reading of `b` (`DecNot`, from the table aligned with the checker; docs/31 D177)
       rw [htop, hdec.2] at hpd; cases hpd
       rcases hv' with rfl | rfl <;> rfl
-  · intro w hw l hl; rcases hvals w hw with rfl | rfl | rfl <;> cases hl
+  · intro w hw l hl; rcases hvals w hw with rfl | rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro w hw; rcases hvals w hw with rfl | rfl | rfl <;> rfl
   · intro p _ h; rw [he] at h
     rcases ckContent_envBT hv h with ⟨-, h'⟩ | ⟨-, h'⟩

@@ -104,7 +104,7 @@ theorem inv_stIIL (Dd : Decisions) (Γ : List IndDecl) (I : List IndDecl) (hpd1 
     ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · intro p hp; rcases mem_allPos hp with rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [show (stIIL I).env = stI.env from rfl, shape_stI] at h; cases h
-  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro l; rw [show (stIIL I).env = stI.env from rfl, values_stI]; exact Nat.zero_le _
   · exact ⟨fun a => ⟨a, fun b ⟨p, hp, w, hw, _⟩ => by rcases mem_allPos hp with rfl | rfl <;> cases hw⟩⟩
   · intro v hv; rcases mem_values hv with rfl | rfl <;> exact Bool.false_ne_true
@@ -112,7 +112,7 @@ theorem inv_stIIL (Dd : Decisions) (Γ : List IndDecl) (I : List IndDecl) (hpd1 
   · intro T hT σ hσ; simp [stIIL, stI] at hT; subst hT; exact (Bool.false_ne_true hσ).elim
   · intro σ r h; simp [stIIL, stI] at h
   · rfl
-  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro v hv; rcases mem_values hv with rfl | rfl <;> rfl
   · intro f i b hb T hT; rcases bind_stI hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> simp [unitB, nB] at hT <;> subst hT <;> rfl
   · intro T hT; simp [stIIL, stI] at hT; subst hT; rfl
@@ -133,7 +133,7 @@ theorem inv_stIIL (Dd : Decisions) (Γ : List IndDecl) (I : List IndDecl) (hpd1 
     rcases ckContent_stI hc with rfl | rfl
     · rw [IT.ckContent_stI_unit hc, show DecideScope.topReadings (stIIL I) = RIu from rfl, hpd1] at hpd; cases hpd
     · rfl
-  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro v hv; rcases mem_values hv with rfl | rfl <;> rfl
   · intro p _ h; rcases ckContent_stI h with h | h <;> cases h
   · intro σ r h; simp [stIIL, stI] at h

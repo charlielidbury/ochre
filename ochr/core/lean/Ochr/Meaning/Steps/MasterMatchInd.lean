@@ -259,7 +259,7 @@ def ProofMatchTailG (K₀ : RunCtx) (φ : Future) : Prop :=
     ∀ (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState) (b : Nat),
       K.uc = none → Runs (Ochr.byTypeMatch ty arms) st b true st →
       ModeR st → st.tailNext = false → 0 < st.env.size → st.tailDecl = none → (∀ v T, GrowsM (k v T)) →
-      (∀ v T, KeepsTab (k v T)) → KeepsCleanFrom st k → StClean st → (Term.matchInd p ty arms).valsOk RefOk →
+      (∀ v T, KeepsTab (k v T)) → KeepsCleanFrom st k → StClean st → (Term.matchInd p ty arms).valsOk (EmbOk K.Γ) →
       Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
       (Term.matchInd p ty arms).valsOk (Strict.ValsP K ρ φ) → (Term.matchInd p ty arms).absBelow st.absTy.size →
       (Term.matchInd p ty arms).hasHolePrim = false → DecTab K.D st' →
@@ -378,7 +378,7 @@ theorem indArm_leafJ (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (hc
     (harmfl : (K.D.flags (scopeOf sA) a).2 = false) (hget : arms[c]? = some (x, a)) (hone : oneCtor K.Γ ty = false)
     (hTok : TagOk K φ p s) (htag : tagOf K φ p indTag s = some (tg, sA)) (hcn : tg.asNat = some c) (hnp : tg ≠ .proof)
     (huc : K.uc = none) (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k)
-    (hclW : StClean stW) (hrA : a.valsOk RefOk) (hSA : Strict.SGood K.dm K.Γ φ sA)
+    (hclW : StClean stW) (hrA : a.valsOk (EmbOk K.Γ)) (hSA : Strict.SGood K.dm K.Γ φ sA)
     (hva : a.valsOk (Strict.ValsP K ρ φ)) (haba : a.absBelow st.absTy.size) (hnha : a.hasHolePrim = false)
     (heW : Ext K ρ π st stW ρW ΔW πW) (hKW : Kept st stW) (htnW : stW.tailNext = false) (htdW : stW.tailDecl = none)
     (hgW : hintM { K with Δ := ΔW } ρW stW.goal = hintM K ρ st.goal) (hrt : RecTie K ρ st)
@@ -426,7 +426,7 @@ theorem indArm_leaf1 (hVC : ValsCongrA)
     (harmfl : (K.D.flags (scopeOf sA) a).2 = false) (hget : arms[c]? = some (x, a)) (hone : oneCtor K.Γ ty = true)
     (hTok : TagOk K φ p s) (htag : tagOf K φ p indTag s = some (tg, sA)) (hcn : tg.asNat = some c) (hnp : tg ≠ .proof)
     (huc : K.uc = none) (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k)
-    (hclW : StClean stW) (hrA : a.valsOk RefOk) (hSA : Strict.SGood K.dm K.Γ φ sA)
+    (hclW : StClean stW) (hrA : a.valsOk (EmbOk K.Γ)) (hSA : Strict.SGood K.dm K.Γ φ sA)
     (hva : a.valsOk (Strict.ValsP K ρ φ)) (haba : a.absBelow st.absTy.size) (hnha : a.hasHolePrim = false)
     (heW : Ext K ρ π st stW ρW ΔW πW) (hKW : Kept st stW) (htnW : stW.tailNext = false) (htdW : stW.tailDecl = none)
     (hgW : hintM { K with Δ := ΔW } ρW stW.goal = hintM K ρ st.goal) (hrt : RecTie K ρ st)
@@ -474,9 +474,10 @@ theorem indAccess_clean (hcl : MachineClean) {m : Nat} {p : Place} {ty : String}
     hcl.accessNeutralHead m p s₂).run hs h).1
 
 /-- A match's arms are clean terms where the match is. -/
-theorem indArm_clean {p : Place} {ty : String} {arms : List (Hint × Term)} {n : Nat}
-    (hab : (Term.matchInd p ty arms).absBelow n) (hrM : (Term.matchInd p ty arms).valsOk RefOk) :
+theorem indArm_clean {Γ : List IndDecl} {p : Place} {ty : String} {arms : List (Hint × Term)} {n : Nat}
+    (hab : (Term.matchInd p ty arms).absBelow n) (hrM' : (Term.matchInd p ty arms).valsOk (EmbOk Γ)) :
     ∀ c a, indArm arms c = some a → TermClean n a := by
+  have hrM : (Term.matchInd p ty arms).valsOk RefOk := valsOk_mono (fun _ h => EmbOk.refOk h) _ hrM'
   intro c a h
   simp only [indArm, Option.map_eq_some_iff] at h
   obtain ⟨⟨x, a'⟩, hget, rfl⟩ := h
@@ -495,7 +496,7 @@ theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : M
     (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState)
     (huc : K.uc = none) (hm : ModeR st) (htn : st.tailNext = false) (hne : 0 < st.env.size) (htd : st.tailDecl = none)
     (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k) (hcl0 : StClean st)
-    (hrM : (Term.matchInd p ty arms).valsOk RefOk) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
+    (hrM : (Term.matchInd p ty arms).valsOk (EmbOk K.Γ)) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
     (hr : Rel K ρ φ π st s)
     (hS : Strict.SGood K.dm K.Γ φ s)
     (hv : (Term.matchInd p ty arms).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchInd p ty arms).absBelow st.absTy.size)
@@ -514,7 +515,7 @@ theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : M
   have hclA : StClean stA := hacA.clean
   have habA : (Term.matchInd p ty arms).absBelow stA.absTy.size := fun σ hσ =>
     Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.le)
-  have harmR : ∀ {c : Nat} {x : Hint} {a : Term}, arms[c]? = some (x, a) → a.valsOk RefOk := fun hget =>
+  have harmR : ∀ {c : Nat} {x : Hint} {a : Term}, arms[c]? = some (x, a) → a.valsOk (EmbOk K.Γ) := fun hget =>
     arms_get_valsOk hget (by simpa [Term.valsOk] using hrM)
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
@@ -645,7 +646,7 @@ theorem indArm_leafE (hPJ : ProofJoinIndG K.D) (hPA : ProofArmIndM K) (hVC : Val
     (hTok : TagOk K φ p s) (htag : tagOf K φ p indTag s = some (tg, sA)) (hcn : tg.asNat = some c) (hnp : tg ≠ .proof)
     (hsc : scopeOf sA = scopeOf s)
     (huc : K.uc = none) (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k)
-    (hclW : StClean stW) (hrA : a.valsOk RefOk) (hSA : Strict.SGood K.dm K.Γ φ sA)
+    (hclW : StClean stW) (hrA : a.valsOk (EmbOk K.Γ)) (hSA : Strict.SGood K.dm K.Γ φ sA)
     (hva : a.valsOk (Strict.ValsP K ρ φ)) (haba : a.absBelow st.absTy.size) (hnha : a.hasHolePrim = false)
     (heW : Ext K ρ π st stW ρW ΔW πW) (hKW : Kept st stW) (htnW : stW.tailNext = false) (htdW : stW.tailDecl = none)
     (hgW : hintM { K with Δ := ΔW } ρW stW.goal = hintM K ρ st.goal) (hrt : RecTie K ρ st)
@@ -687,7 +688,7 @@ theorem tStepMatchInd_proofRead (hInv : TailMatchIndInv) (hJI : JoinContInv) (hP
     (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState)
     (huc : K.uc = none) (hm : ModeR st) (htn : st.tailNext = false) (hne : 0 < st.env.size) (htd : st.tailDecl = none)
     (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k) (hcl0 : StClean st)
-    (hrM : (Term.matchInd p ty arms).valsOk RefOk) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
+    (hrM : (Term.matchInd p ty arms).valsOk (EmbOk K.Γ)) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
     (hr : Rel K ρ φ π st s)
     (hS : Strict.SGood K.dm K.Γ φ s)
     (hv : (Term.matchInd p ty arms).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchInd p ty arms).absBelow st.absTy.size)
@@ -702,7 +703,7 @@ theorem tStepMatchInd_proofRead (hInv : TailMatchIndInv) (hJI : JoinContInv) (hP
   have hclA : StClean stA := hacA.clean
   have habA : (Term.matchInd p ty arms).absBelow stA.absTy.size := fun σ hσ =>
     Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.le)
-  have harmR : ∀ {c : Nat} {x : Hint} {a : Term}, arms[c]? = some (x, a) → a.valsOk RefOk := fun hget =>
+  have harmR : ∀ {c : Nat} {x : Hint} {a : Term}, arms[c]? = some (x, a) → a.valsOk (EmbOk K.Γ) := fun hget =>
     arms_get_valsOk hget (by simpa [Term.valsOk] using hrM)
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)

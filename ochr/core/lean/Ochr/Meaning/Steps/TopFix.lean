@@ -100,7 +100,7 @@ def FixCheckAt (P : ProgState) (d : Def) (st' : MState) (w : FixWit) : Prop :=
   w.st₀.globals = P.globals ++ [fnEntry d w.model] ∧
   Runs (Ochr.checkTail w.n d.body (fixCont w.n d.name w.start)) w.st₀ w.bh () w.st₁ ∧
   (∀ v T, GrowsM (fixCont w.n d.name w.start v T)) ∧ (∀ v T, KeepsTab (fixCont w.n d.name w.start v T)) ∧
-  KeepsCleanFrom w.st₀ (fixCont w.n d.name w.start) ∧ StClean w.st₀ ∧ d.body.valsOk RefOk ∧
+  KeepsCleanFrom w.st₀ (fixCont w.n d.name w.start) ∧ StClean w.st₀ ∧ d.body.valsOk (EmbOk Γ) ∧
   st'.globals = P.globals ++ [fnEntry d w.model] ∧
   ((st'.globals.find? (·.name == d.name)).map (·.ty)).getD .bot = .tPi [] (.pi d.hs d.doms d.cod) []
 
@@ -274,7 +274,7 @@ def FixG (items : List Item) : Prop :=
     (runMachine (checkItem (.defn d)) { globals := P.globals, inds := P.inds } fuel).1 = .ok () st' →
     StageOk dm D Γ P → DataFaithful dm D Γ P → (∀ d' ∈ Γ, dm.covers d') → P.inds <+: Γ →
     d.dec.isSome = true →
-    ∃ w : FixWit, FixCheckAt P d st' w ∧ FixFitsAt dm D Γ P d st' ∧ FixStartAt dm D Γ P d st' w ∧
+    ∃ w : FixWit, FixCheckAt Γ P d st' w ∧ FixFitsAt dm D Γ P d st' ∧ FixStartAt dm D Γ P d st' w ∧
       BodyCongrAt dm D Γ P d st' ∧ FixLeafAt dm D Γ P d st' w ∧ FixPartsAt dm D Γ P d st' ∧ FixClosedAt d ∧
       FixFlagAt dm D Γ P d st'
 
@@ -369,7 +369,7 @@ being the stage's (`BodyCongrAt` with the start's hint), and the leaf (`FixLeafA
 theorem knot_step
     (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (P : ProgState) (d : Def) (st' : MState) (hP : StageOk dm D Γ P) (w : FixWit)
-    (hck : FixCheckAt P d st' w) (hfits : FixFitsAt dm D Γ P d st') (hstart : FixStartAt dm D Γ P d st' w)
+    (hck : FixCheckAt Γ P d st' w) (hfits : FixFitsAt dm D Γ P d st') (hstart : FixStartAt dm D Γ P d st' w)
     (hcongr : BodyCongrAt dm D Γ P d st') (hleaf : FixLeafAt dm D Γ P d st' w)
     (ρ : Assignment) (φ : Future) (b : Nat) (hIH : GoodBelowB (P.ctx dm D Γ st') ρ φ d b) :
     ∀ a, DomMembers dm.read (psG (P.ctx dm D Γ st') ρ φ d.doms) a → fixRank d.dec a < b + 1 →
@@ -411,7 +411,7 @@ future, and the function type fits its sort (`stages_below` over `knot_step`). -
 theorem fnGoodAt_of_knot
     (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (P : ProgState) (d : Def) (st' : MState) (hP : StageOk dm D Γ P) (w : FixWit)
-    (hck : FixCheckAt P d st' w) (hfits : FixFitsAt dm D Γ P d st') (hstart : FixStartAt dm D Γ P d st' w)
+    (hck : FixCheckAt Γ P d st' w) (hfits : FixFitsAt dm D Γ P d st') (hstart : FixStartAt dm D Γ P d st' w)
     (hcongr : BodyCongrAt dm D Γ P d st') (hleaf : FixLeafAt dm D Γ P d st' w) (hdec : d.dec.isSome = true)
     (ρ : Assignment) (φ : Future) :
     FnGoodAt (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body :=
@@ -427,7 +427,7 @@ program meaning forms a global's closure (`defMeaning`). -/
 theorem fix_member
     (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (P : ProgState) (d : Def) (st' : MState) (hP : StageOk dm D Γ P) (w : FixWit)
-    (hck : FixCheckAt P d st' w) (hfits : FixFitsAt dm D Γ P d st') (hstart : FixStartAt dm D Γ P d st' w)
+    (hck : FixCheckAt Γ P d st' w) (hfits : FixFitsAt dm D Γ P d st') (hstart : FixStartAt dm D Γ P d st' w)
     (hcongr : BodyCongrAt dm D Γ P d st') (hleaf : FixLeafAt dm D Γ P d st' w) (hmean : FixMeanAt dm D Γ P d st')
     (hdec : d.dec.isSome = true) :
     ∃ m, defMeaning (fun _ => .err) (P.ctx dm D Γ st') d

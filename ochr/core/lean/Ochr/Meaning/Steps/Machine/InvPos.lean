@@ -178,14 +178,18 @@ theorem PosRel.wf2 (h2 : WF2 a) : WF2 b := by
     · simp [hb.outerLoans] at h0
     · exact ⟨hq, by simp [Function.comp, he.outerLoans]⟩
 
-theorem PosRel.loansLive (hL : ∀ v ∈ Env.values a, ∀ l ∈ v.loans, liveLoan a l = true) :
-    ∀ v ∈ Env.values b, ∀ l ∈ v.loans, liveLoan b l = true := by
+theorem PosRel.loansLive (hL : ∀ v ∈ Env.values a, ∀ l, LoanLive l v → liveLoan a l = true) :
+    ∀ v ∈ Env.values b, ∀ l, LoanLive l v → liveLoan b l = true := by
   intro v hv l hl
   obtain ⟨p, hp, rfl⟩ := mem_values_iff.mp hv
   rcases hr.fwd p hp with hb | ⟨hq, he, -⟩
-  · rw [hb.loans] at hl; cases hl
-  · rw [← he.loans] at hl
-    rw [hr.live]; exact hL _ (mem_values_iff.mpr ⟨τ p, hq, rfl⟩) l hl
+  · exact absurd hl (hb.not_loanLive l)
+  · have hl' : LoanLive l (valAt a (τ p)) := by
+      rcases he with e | ⟨hb1, hb2⟩ | ⟨m, w, w', e1, e2, hw, hw'⟩
+      · rw [e]; exact hl
+      · exact absurd hl (hb2.not_loanLive l)
+      · exact absurd hl ((show (valAt b p).NumBorrow from ⟨m, w', e2, hw'⟩).not_loanLive l)
+    rw [hr.live]; exact hL _ (mem_values_iff.mpr ⟨τ p, hq, rfl⟩) l hl'
 
 theorem PosRel.wf12 (h : WF12 a) : WF12 b := by
   intro k l hk hl x hx hf y hy hpos hpre

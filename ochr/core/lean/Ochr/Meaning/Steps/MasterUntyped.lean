@@ -708,7 +708,7 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG)
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st st₁ false none v₀ T₀ s π hue hm (fun e => by cases e) hne (.inl htd) hp hrt hr hS
     hv.1 habu (hintBelow_none _) ⟨hec.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun _ => by rw [htn]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
   -- `u` returns a clean value and type, and the discard keeps the state clean (`MachineClean`, lead55, docs/31 D312)
-  obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec.clean ⟨habu, hec.vals.1⟩ (optTyClean_none _) hru
+  obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec.clean ⟨habu, hec.refOk.1⟩ (optTyClean_none _) hru
   have hcl₄ : StClean s₄ := ((hcl.dropValue m v₀ T₀ st₁ hcv₀ hcT₀).run hcl₁ hdv).1.clean
   replace hOu := outGK_of_outLK hOu
   rw [htn] at hOu
@@ -815,7 +815,7 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (
   -- the right-hand side starts clean, and returns a clean value and type (`MachineClean.eval` at its run)
   have hec₀ := hec.of_kern hk₀
   have habu₀ : u.absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
-  obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.vals.1⟩ (optTyClean_none _) hru
+  obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1⟩ (optTyClean_none _) hru
   -- the step for `u`
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ (hintBelow_none _)
@@ -977,7 +977,7 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
   -- run)
   have hec₀ := hec.of_kern hk₀
   have habu₀ : (Term.call f as hd).absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
-  obtain ⟨hcl₁, hcv₀, hcT₀, hcz⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.vals.1⟩ (optTyClean_none _) hru
+  obtain ⟨hcl₁, hcv₀, hcT₀, hcz⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1⟩ (optTyClean_none _) hru
   -- the step for `u`
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc (.call f as hd) st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ (hintBelow_none _)

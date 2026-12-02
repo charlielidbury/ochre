@@ -689,7 +689,7 @@ theorem inv_lend {D : Decisions} {Γ : List IndDecl} {s : MState} {f j : Nat} {b
       env := Env.pushTempE (Env.setAtE s.env (.bind f j) (.loan s.nextLoan)) (.borrow s.nextLoan bv)
       nextLoan := s.nextLoan + 1 } := by
   have hi' := hi
-  obtain ⟨⟨-, -⟩, ⟨w2a, -⟩, -, -, -, -, -, -, -, -, w15, -, sf, -⟩ := hi'
+  obtain ⟨⟨-, -⟩, ⟨w2a, -⟩, -, -, w6, -, -, -, -, -, w15, -, sf, -⟩ := hi'
   obtain ⟨fr, b0, hfE, -⟩ := mem_allPos_bind s.env f j hfj
   have hne : 0 < (Env.setAtE s.env (.bind f j) (.loan s.nextLoan)).size := by
     rw [size_setAtE]; rcases Nat.eq_zero_or_pos s.env.size with e | e
@@ -724,22 +724,21 @@ theorem inv_lend {D : Decisions} {Γ : List IndDecl} {s : MState} {f j : Nat} {b
       · subst e; exact .inr (.inl ⟨rfl, by rw [h1, hvs]⟩)
       · exact .inr (.inr ⟨hp, by rw [h1, hvo p e]⟩)
     · exact .inl ⟨rfl, hnew⟩
-  -- the old values hold no label
-  have hoL : ∀ q ∈ allPos s.env, (valAt s.env q).loans = [] := fun q hq => by
-    cases e : (valAt s.env q).loans with
-    | nil => rfl
-    | cons l ls =>
-      have := sf.loans _ (mem_values_iff.mpr ⟨q, hq, rfl⟩) l (by rw [e]; exact List.mem_cons_self ..)
-      rw [hnl l] at this; cases this
   have hoO : ∀ q ∈ allPos s.env, (valAt s.env q).outerLoans = [] := fun q hq => by
     cases e : (valAt s.env q).outerLoans with
     | nil => rfl
     | cons l ls =>
       have := w2a _ (mem_values_iff.mpr ⟨q, hq, rfl⟩) l (by rw [e]; exact List.mem_cons_self ..)
       rw [hnl l] at this; cases this
-  have hoS : ∀ q ∈ allPos s.env, ∀ l pos path, (valAt s.env q).sitesOf l pos path = [] := fun q hq l pos path =>
-    sitesOf_nil_of_hasLoan l pos path _
-      (hasLoan_false_of_loans_nil (hoL q hq) l (w15 _ (mem_values_iff.mpr ⟨q, hq, rfl⟩) l))
+  -- the old values hold no label at or above the counter ((WF6), (WF15)): no site of the new borrow (lead73: (L′) no
+  -- longer says they hold no mark, a mark of a reserved label being asked nothing)
+  have hoS : ∀ q ∈ allPos s.env, ∀ pos path, (valAt s.env q).sitesOf s.nextLoan pos path = [] := fun q hq pos path =>
+    sitesOf_nil_of_hasLoan s.nextLoan pos path _ (by
+      cases e : (valAt s.env q).hasLoan s.nextLoan
+      · rfl
+      · have hm := mem_loans_of_hasLoan
+          (by rw [rdHasLoan_eq]; exact w15 _ (mem_values_iff.mpr ⟨q, hq, rfl⟩) s.nextLoan) e
+        exact absurd (w6.2.2.2.2 _ (mem_values_iff.mpr ⟨q, hq, rfl⟩) _ hm) (Nat.lt_irrefl _))
   have hlive : ∀ k, liveLoan (Env.pushTempE E1 (.borrow s.nextLoan bv)) k = true ↔ k = s.nextLoan := by
     intro k
     rw [liveLoan_iff]
@@ -829,9 +828,13 @@ theorem inv_lend {D : Decisions} {Γ : List IndDecl} {s : MState} {f j : Nat} {b
     · rw [e, hoS pos hp'] at hxv; cases hxv
   · obtain ⟨p, hp, rfl⟩ := mem_values_iff.mp hv
     rcases hcls p hp with ⟨-, e⟩ | ⟨-, e⟩ | ⟨hp', e⟩
-    · rw [e] at hl; simp [Value.loans, hbv.loans] at hl
-    · rw [e] at hl; simp [Value.loans] at hl; rw [hl]; exact (hlive _).mpr rfl
-    · rw [e, hoL p hp'] at hl; cases hl
+    · rw [e] at hl; exact absurd hl (Value.NumBorrow.not_loanLive ⟨_, bv, rfl, hbv⟩ l)
+    · rw [e] at hl
+      have h' := simple_loanLive (.inr (.inr ⟨_, rfl⟩)) hl
+      cases h'; exact (hlive _).mpr rfl
+    · rw [e] at hl
+      have := sf.loans _ (mem_values_iff.mpr ⟨p, hp', rfl⟩) l hl
+      rw [hnl l] at this; cases this
   · -- (K): the lender now holds a loan; every other binding is old
     rw [hbinds2] at h
     rcases hb1c h with h' | e
@@ -872,7 +875,7 @@ theorem inv_of_allBland {D : Decisions} {Γ : List IndDecl} {a b : MState} (hi :
   refine inv_step hi ht (fun v hv => .inr (hall v hv).simple) (fun l ⟨v, hv, h⟩ => ?_) hb
     (fun p hp _ _ l h _ => ?_) ⟨fun v hv l hl => ?_, fun l => by rw [hfl]; simp⟩
     (fun k _ hk => by rw [hnl k] at hk; cases hk) (fun _ _ _ l hl => by rw [hnl l] at hl; cases hl)
-    (fun v hv l hl => by rw [(hall v hv).loans] at hl; cases hl) hfits hpc
+    (fun v hv l hl => absurd hl ((hall v hv).not_loanLive l)) hfits hpc
     ⟨ht.globals.symm, fun f i bb h => .inl (kindAt_of_bland (hall _ (mem_values_iff.mpr
       ⟨.bind f i, mem_allPos_of_binding h, by rw [valAt_bind_lookup, h]; rfl⟩)))⟩
   · rw [(hall v hv).anyAtom rfl (fun _ => rfl) rfl rfl] at h; cases h

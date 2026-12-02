@@ -176,7 +176,7 @@ theorem inv_stP (D : Decisions) : Inv D [] stP := by
     ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · intro p hp; rcases hpos p hp with rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [shape_stP] at h; cases h
-  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro l; rw [stP_env, values_envN]; exact Nat.zero_le _
   · exact ⟨fun a => ⟨a, fun b ⟨p, hp, w, hw, _⟩ => by rcases hpos p hp with rfl | rfl <;> cases hw⟩⟩
   · intro v hv; rcases hvals v hv with rfl | rfl <;> exact Bool.false_ne_true
@@ -184,7 +184,7 @@ theorem inv_stP (D : Decisions) : Inv D [] stP := by
   · intro T hT σ hσ; simp [stP] at hT; subst hT; exact (Bool.false_ne_true hσ).elim
   · intro σ r h; simp [stP] at h
   · rfl
-  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro v hv; rcases hvals v hv with rfl | rfl <;> rfl
   · intro f i b hb T hT; rcases hbind hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> simp [selfP, nB] at hT <;> subst hT <;> rfl
   · intro T hT; simp [stP] at hT; subst hT; rfl
@@ -202,7 +202,7 @@ theorem inv_stP (D : Decisions) : Inv D [] stP := by
   · intro v hv l; rcases hvals v hv with rfl | rfl <;> rfl
   · intro v hv; rcases hvals v hv with rfl | rfl <;> rfl
   · intro p v n args _ _ h; simp at h
-  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> cases hl
+  · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))
   · intro v hv; rcases hvals v hv with rfl | rfl <;> rfl
   · intro p _ h; rcases ckContent_stP h with h | h <;> cases h
   · intro σ r h; simp [stP] at h

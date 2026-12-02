@@ -597,9 +597,20 @@ ochr EmbeddedAttacks uses Nats, Logic, Boxes {
   def Q2 (n : Nat) (w : ExW(n)) : Nat := (let f = (λ(u : Unit) : Eq(Nat, n, n) => Q1(clone(n), w)); 0)
 }
 
+/-! ## `MarkProbe` (lead73, RULING-73-D item 2): where a mark of an ended borrow arises (JoinPrefix.NK1's state) -/
+ochr MarkProbe uses Nats {
+  inductive L := LNil | LCons(h : Nat, t : L)
+  inductive P := MkP(a : L, b : L)
+  def V1 (x : P) (y : P) : L := (let r0 = &x; let ry = &y; let k = Z; let r = match k { Z => ry, S m => (let a = x.1; ry) }; clone((*r).1))
+  reject def V2 (x : P) (y : P) : L := (let r0 = &x; let ry = &y; let k = Z; let r = match k { Z => ry, S m => (let a = y.1; r0) }; clone((*r).1))
+  def V3 (x : P) (y : P) : L := (let r0 = &x; let ry = &y; let k = S(Z); let r = match k { Z => r0, S m => (let a = x.1; ry) }; clone((*r).1))
+  def V4 (n : Nat) (x : P) (y : P) : L := (let ry = &y; let r = match n { Z => ry, S m => (let a = x.1; ry) }; clone((*r).1))
+  def V5 (x : P) (y : P) : L := (let r0 = &x; let ry = &y; let k = Z; let r = match k { Z => (let z = LNil; ry), S m => (let a = x.1; ry) }; clone((*r).1))
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe)]
 
 end Sweep
