@@ -641,9 +641,20 @@ ochr AnyProofAttacks uses Nats {
   def Q4 : Nat := Q2(0, refl)
 }
 
+/-! ## `ProofBindAttacks` (lead79): bindings the table reads as a proof (`DeclInfo.isProof`) that hold no `⋆`: the
+own-name slot of a recursive lemma, a lemma-typed parameter, and plain reads of each -/
+ochr ProofBindAttacks uses Nats {
+  def L (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => L(m) }
+  reject def L2 (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let f = L2; f(m)) }
+  def U (f : Π(n : Nat). Eq(Nat, n, n)) (k : Nat) : Eq(Nat, k, k) := f(k)
+  def U2 (f : Π(n : Nat). Eq(Nat, n, n)) (k : Nat) : Eq(Nat, k, k) := (let g = f; g(k))
+  def U3 : Eq(Nat, 0, 0) := U2(L, 0)
+  def U4 (k : Nat) : Eq(Nat, k, k) := U(L, k)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks)]
 
 end Sweep

@@ -1,0 +1,55 @@
+import Ochr.Test
+import Ochr.Meaning.Steps.ErasedWrap
+
+/-!
+# A binding read as a proof that holds no `⋆`: the own-name slot of a recursive lemma (lead79, RULING-79-PBV; docs/31 D401)
+
+The named fact `ProofBindValG` (E2 of the step at a read of a proof variable) said every binding the table reads as a
+proof holds `⋆`. Found FALSE by `lake exe sweep --evalat` (row F15) at every recursive lemma with `by`: its own-name slot
+is read `pi(prop)` (`DeclInfo.isProof (.pi r) = r.isProof`) and holds the global itself. Replaced by its true form at the
+state (`ProofBindShapeG`: `⋆`, or a global at a Π reading) and the fact about the read (`ProofReadSelfFreeG`: the checker
+reads the own-name slot only as a call's head, `checkFix`'s `headOnly` pass). Here: the program, the recorded states of
+`L`'s check, the old conclusion's failure there (kernel-checked at the binding), and the new shape at every state.
+-/
+
+namespace Ochr.Meaning.Regress.ProofBindSelf
+
+open Ochr Ochr.Test Ochr.Surface Ochr.Meaning
+
+ochr PBSelf uses Nats {
+  def L (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => L(m) }
+  reject def L2 (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let f = L2; f(m)) }
+}
+
+#guard (Ochr.Test.runWith (some Prelude) "PBSelf" PBSelf {} (located := false)).allAsExpected
+
+/-- **Kernel-checked**: at a binding read as a proof that holds a global function, `ProofBindValG`'s conclusion fails. -/
+theorem not_oldConcl_of_selfSlot (b : Binding) (g : String) (hv : b.val = .gfn g) : ¬ b.val = .proof := by
+  rw [hv]; intro h; cases h
+
+/-- The bindings of every frame of a state. -/
+def bindsOf (st : MState) : List Binding := st.env.toList.flatMap fun fr => fr.binds.toList
+
+/-- `L`'s recorded states at call depth 0. -/
+def lStates : List MState := Id.run do
+  let r := Ochr.Test.runWith (some Prelude) "PBSelf" PBSelf { recordStates := true } (located := true)
+  let mut out := []
+  for row in r.rows do
+    if row.name == "L" then
+      for e in row.trace do
+        if let .state _ _ none st := e then out := out ++ [st]
+  return out
+
+/-- The old conclusion fails at a binding of `st`: read as a proof, holding no `⋆`. -/
+def oldFailsB (st : MState) : Bool := (bindsOf st).any fun b => b.decl.isProof && !(b.val matches .proof)
+
+/-- `ProofBindShapeG`'s conclusion at every binding of `st`. -/
+def newShapeB (st : MState) : Bool := (bindsOf st).all fun b =>
+  !b.decl.isProof || (b.val matches .proof) || ((b.val matches .gfn _) && (b.decl matches .pi _))
+
+-- the old conclusion fails at a recorded state of `L`'s check (the own-name slot `L : pi(prop)` holds `L`)
+#guard lStates.any fun st => oldFailsB st && (bindsOf st).any fun b => b.decl.isProof && b.val matches .gfn "L"
+-- the true form holds at every recorded state
+#guard !lStates.isEmpty && lStates.all newShapeB
+
+end Ochr.Meaning.Regress.ProofBindSelf

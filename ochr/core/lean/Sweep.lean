@@ -3188,7 +3188,9 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (MState × Option MState)
     | some v@(.sealed _) | some v@(.loan _) =>
       if let some (_, stG) := runT' (generalizeNeutral 1000 p v) stA then
         let fg := fragViols inv stA stG
-        out := out ++ [("M04 GenTailG (checker side): the generalisation of a neutral scrutinee", !fg.isEmpty, s!"{fg}")]
+        let (_, _, un) := oldEntries stA stG
+        out := out ++ [("M04 GenTailG (checker side): the generalisation of a neutral scrutinee", !fg.isEmpty, s!"{fg}"),
+          ("M04b KeepsTyped (generalizeNeutral)'s shadow: a new unknown an old entry names, unreferenced", !un.isEmpty, s!"{un}")]
     | _ => pure ()
   | .matchInd p ty as =>
     if ((runT' (projIn 1000 p) st).bind (·.1)).isSome then return out
@@ -3208,7 +3210,9 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (MState × Option MState)
         if d.ctors.length == 1 then
           if let some (_, stE) := runT' (etaInPlace 1000 σ d ps) stS then
             let fe := fragViols inv stS stE
-            out := out ++ [("M13 EtaTailG (checker side): a one-constructor unknown refined in place", !fe.isEmpty, s!"{fe}")]
+            let (_, _, un) := oldEntries stS stE
+            out := out ++ [("M13 EtaTailG (checker side): a one-constructor unknown refined in place", !fe.isEmpty, s!"{fe}"),
+              ("M13b KeepsTyped (etaInPlace)'s shadow: a new unknown an old entry names, unreferenced", !un.isEmpty, s!"{un}")]
         else
           for c in List.range d.ctors.length do
             if let some (_, stW) := runT' (do let r ← ctorRefinement 1000 d ps c; refine 1000 σ r) (baseOf stS c) then
@@ -3221,7 +3225,9 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (MState × Option MState)
     | some v@(.sealed _) | some v@(.loan _) =>
       if let some (_, stG) := runT' (generalizeNeutral 1000 p v) stA then
         let fg := fragViols inv stA stG
-        out := out ++ [("M04 GenTailG (checker side): the generalisation of a neutral scrutinee", !fg.isEmpty, s!"{fg}")]
+        let (_, _, un) := oldEntries stA stG
+        out := out ++ [("M04 GenTailG (checker side): the generalisation of a neutral scrutinee", !fg.isEmpty, s!"{fg}"),
+          ("M04b KeepsTyped (generalizeNeutral)'s shadow: a new unknown an old entry names, unreferenced", !un.isEmpty, s!"{un}")]
     | _ => pure ()
   | _ => pure ()
   out
@@ -3274,6 +3280,43 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           (clsOf pg "own") w (exs s!"changed {ch.take 4}, unreferenced {un.take 4}")
         tab := noteC tab "F10b (report) KeepsTyped (eval): old entries changed" (!ch.isEmpty)
           (clsOf pg "own") w (exs s!"changed {ch.take 4}")
+    -- batch 5: EvalKindT (a typed run returns a type), InvPushProofG (Inv with ⋆ in flight at a run returning ⋆),
+    -- ProofBindValG (a binding read as a proof holds ⋆), SuccFlightG (S's value is S of its argument's)
+    if let some (some (v, T?), b) := pex? then
+      if p.own == some true && !(inv && pEB) then
+        tab := noteC tab "F13 EvalKindT: a typed run returns a type" T?.isNone (clsOf pg "own") w (exs s!"{clip v.pp 80}")
+      if inv && v matches .proof then
+        tab := noteC tab "F14 InvPushProofG (at the runs returning ⋆): Inv with ⋆ in flight" (pXB && (invViolsE b).isEmpty)
+          (clsOf pg "own") w (exs "")
+      if let .succ u := p.t then
+        if p.own.isSome then
+          let argEx := ks.toList.filterMap fun k => match byId.get? k with
+            | some (c, some (some (v0, _), _)) => if c.t == u && c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth then some v0 else none
+            | _ => none
+          if let some v0 := argEx.getLast? then
+            tab := noteC tab "G01 SuccFlightG (checker side): S(u)'s value is S of its argument's" (v != .succ v0)
+              (clsOf pg "own") w (exs s!"{clip v0.pp 60} ↦ {clip v.pp 60}")
+      let _ := b
+    if inv && !pEB && modeR p.st then
+      let badB := (bindings p.st.env).filter fun (_, _, bd) => bd.decl.isProof && !(bd.val matches .proof)
+      tab := noteC tab "F15 (report) ProofBindValG as it was stated (FALSE, D401): every binding read as a proof holds ⋆, at a state meeting Inv" (!badB.isEmpty)
+        (clsOf pg "own") w (exs s!"{badB.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl} = {clip bd.val.pp 60}"}")
+      -- the restatement proposed (lead79): ⋆ at a binding read as a proposition's proof (`.prop`); at a Π read as a proof
+      -- (a lemma), a function value (the own-name slot of a recursive lemma holds the global)
+      let badB2 := (bindings p.st.env).filter fun (_, _, bd) => bd.decl.isProof &&
+        !(bd.val matches .proof) && !(bd.val matches .gfn _ && bd.decl matches .pi _)
+      tab := noteC tab "F15r ProofBindShapeG: a binding read as a proof holds ⋆, or a global function at a Π reading (a recursive lemma's own-name slot)"
+        (!badB2.isEmpty) (clsOf pg "own") w (exs s!"{badB2.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl} = {clip bd.val.pp 60}"}")
+    -- does the step meet it: a plain-mode read of a variable whose binding is read as a proof but holds no ⋆
+    if let (.place (.var x), some (some (v, _), _)) := (p.t, pex?) then
+      if modeR p.st then
+        let bd? := match p.st.env[p.st.env.size - 1]? with
+          | some fr => if x < fr.binds.size then fr.binds[fr.binds.size - 1 - x]? else none
+          | none => none
+        if let some bd := bd? then
+          if bd.decl.isProof then
+            tab := noteC tab s!"F15c ProofReadSelfFreeG: a plain read of a variable read as a proof returns ⋆ (never the own-name slot's global) | {declStr bd.decl}" (!(v matches .proof))
+              (clsOf pg "own") w (exs s!"{bd.hint.name} = {clip v.pp 60}")
     -- batch 3: OccursLiveG (every label occurring in Ω is live), at the entry of a run meeting Inv
     if inv && !pEB && modeR p.st then
       let env := p.st.env
@@ -3331,8 +3374,27 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         tab := noteC tab s!"Y02 counters grow across the seam | {sk}" (!growsE ps c.st) (clsOf g r) w (exs "")
         let kd := keptE ps c.st
         tab := noteC tab s!"Y03 (report) Kept across the seam | {sk}" (!kd.isEmpty) (clsOf g s!"{r} | {kd}") w (exs s!"{kd}")
+        -- a borrow-typed match's join (`MatchLend.lean`), at the arm of a match evaluated (not at a body's end):
+        -- the labels reserved by the match's prefix (allocated since its entry, occurring nowhere) and marked
+        if p.own.isSome && ((p.t matches .matchNat ..) || (p.t matches .matchInd ..)) && c.st.depth == p.st.depth then
+          if c.own.isSome then
+            let occ (st : MState) (l : Nat) : Bool := (posVals st.env).any fun (_, v) =>
+              v.anyAtom fun a => a == .loan l || (match a with | .borrow l' _ => l' == l | _ => false)
+            let G := (List.range c.st.nextLoan).filter fun l => l ≥ p.st.nextLoan && !occ c.st l
+            tab := noteC tab s!"B00 (report) an evaluated match's sub-run starts with a label reserved since the match's entry | {r}" (!G.isEmpty) (clsOf g r) w (exs s!"{G}")
+            if !G.isEmpty then
+              if let some (_, stX) := cex? then
+                let key (x : Site) := (x.pos, pathKey x.path, x.fill)
+                let badG := G.filter fun l => occ stX l || (envSitesOf stX.env l).length != (envSitesOf c.st.env l).length ||
+                  !((envSitesOf stX.env l).map key).all (((envSitesOf c.st.env l).map key).contains ·)
+                tab := noteC tab "B01 ReservedKeptG (the arm's run): a reserved label stays reserved with the same marks"
+                  (!badG.isEmpty) (clsOf g r) w (exs s!"reserved {G}, changed {badG}")
+                let d0 := (runT' (staticJoin 1000 p.t) c.st).map (·.1.1)
+                let d1 := (runT' (staticJoin 1000 p.t) stX).map (·.1.1)
+                tab := noteC tab "B02 StaticJoinStableG: the static join's moved places the same before and after the arm"
+                  (d0 != d1) (clsOf g r) w (exs s!"{d0.map (·.length)} vs {d1.map (·.length)}")
         -- CallEnterG's checker side (the frame's start): one frame pushed over the call point, the counters grown, Inv
-        if (p.t matches .call ..) && r.startsWith "a run one call below" then
+        if (p.t matches .call ..) && p.own.isSome && r.startsWith "a run one call below" then
           let bad := c.st.env.size != ps.env.size + 1 || !growsE ps c.st || (inv && cEB)
           tab := noteC tab "C01 CallEnterG (checker side): the callee's frame pushed over the call point, counters grown, Inv at the body's entry"
             bad (clsOf g r) w (exs s!"frames {ps.env.size}→{c.st.env.size}, grows {growsE ps c.st}, inv {!cEB}, from {prole}")
