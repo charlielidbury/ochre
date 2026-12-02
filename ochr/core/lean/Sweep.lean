@@ -2720,6 +2720,91 @@ def valsPRefused (st : MState) (v : Value) : Option String :=
   | .borrow .. | .loan _ | .gloan .. => some "a label"
   | _ => none
 
+/-! ### lead78, task 1 (a): the viability of a strict `.val` at a hint-typed value (reports) -/
+
+/-- A value the reference types by the hint (`RunCongr.valT`'s fall-through), syntactically: a type value, `⋆`, a sealed
+program (Π or not: undecidable here), a label. Under the proposal its `.val` TESTS the hint, so its tail reads it. -/
+def hintTypedV : Value → Bool
+  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. | .proof | .sealed _
+  | .borrow .. | .loan _ | .gloan .. => true
+  | _ => false
+
+mutual
+/-- `tailHintFree` as the proposal would need it: a hint-typed `.val` at a tail reads the hint. -/
+def tailHintFreeP (Γ : List IndDecl) : Term → Bool
+  | .letIn _ _ w => tailHintFreeP Γ w
+  | .seq _ w => tailHintFreeP Γ w
+  | .matchNat _ z u => tailHintFreeP Γ z && tailHintFreeP Γ u
+  | .matchInd _ _ arms => armsHintFreeP Γ arms
+  | .ctor ty _ _ ps _ =>
+    !ps.isEmpty || (match Γ.find? (·.name == ty) with | some d => d.params.isEmpty | none => true)
+  | .val v => topHintFreeP Γ v && !hintTypedV v
+  | .prim n [.place _] => n == "peek" || n == "clone"
+  | .prim _ _ => false
+  | _ => true
+
+def armsHintFreeP (Γ : List IndDecl) : List (Hint × Term) → Bool
+  | [] => true
+  | (_, t) :: rest => tailHintFreeP Γ t && armsHintFreeP Γ rest
+
+def topHintFreeP (Γ : List IndDecl) : Value → Bool
+  | .borrow _ w => topHintFreeP Γ w
+  | .gloan _ w => topHintFreeP Γ w
+  | .sealed t => tailHintFreeP Γ t
+  | .ind ty _ _ [] _ => (match Γ.find? (·.name == ty) with | some d => d.params.isEmpty | none => true)
+  | _ => true
+end
+
+/-- The reference's hint at a position (`Run.lean`'s clauses): none (`err`), or a type the term names. -/
+inductive HintC | err | ty (T : Term) | outer
+deriving Inhabited
+
+def HintC.str : HintC → String
+  | .err => "err" | .ty _ => "a type" | .outer => "the run's hint"
+
+/-- Every embedded value of `t` with the reference's hint at it (tails out of tail position at `err`, as `runT false`). -/
+partial def valsHinted (h : HintC) (tl : Bool) : Term → List (Value × HintC × String)
+  | .val v => [(v, h, "")]
+  | .assign _ t => (valsHinted (.ty .unit) false t).map fun (v, _, p) => (v, .ty .unit, s!"assign{p}")
+  | .succ t => (valsHinted (.ty .nat) false t).map fun (v, h, p) => (v, h, s!"S{p}")
+  | .letIn _ t u => (valsHinted .err false t).map (fun (v, h, p) => (v, h, s!"let (bound){p}")) ++
+      valsHinted (if tl then h else .err) tl u
+  | .seq t u => (valsHinted .err false t).map (fun (v, h, p) => (v, h, s!"; (first){p}")) ++
+      valsHinted (if tl then h else .err) tl u
+  | .ascribe t A => (valsHinted (.ty A) false t).map (fun (v, h, p) => (v, h, s!"ascribe (term){p}")) ++
+      (valsHinted .err false A).map (fun (v, h, p) => (v, h, s!"ascribe (type){p}"))
+  | .matchNat _ z s => valsHinted (if tl then h else .err) tl z ++ valsHinted (if tl then h else .err) tl s
+  | .matchInd _ _ arms => arms.flatMap fun (_, t) => valsHinted (if tl then h else .err) tl t
+  | .call f as _ => (valsHinted .err false f).map (fun (v, h, p) => (v, h, s!"call (head){p}")) ++
+      as.flatMap fun a => match a with
+        | .val v => [(v, .ty .unit, "call (argument, at the domain)")]
+        | _ => (valsHinted .err false a).map fun (v, h, p) => (v, h, s!"call (argument){p}")
+  | .eq A a b => [A, a, b].flatMap fun x => (valsHinted .err false x).map fun (v, h, p) => (v, h, s!"Eq{p}")
+  | .id A a b => (valsHinted .err false A).map (fun (v, h, p) => (v, h, s!"Id (type){p}")) ++
+      [a, b].flatMap fun x => (valsHinted (.ty A) false x).map fun (v, h, p) => (v, h, s!"Id (side){p}")
+  | .prim "J" [A, a, b, P, hh, t] => [A, a, b, P, hh].flatMap (fun x => (valsHinted .err false x).map
+      fun (v, h, p) => (v, h, s!"J (A..h){p}")) ++ (valsHinted (.ty .unit) false t).map fun (v, h, p) => (v, h, s!"J (term){p}")
+  | .prim n as => as.flatMap fun x => (valsHinted .err false x).map fun (v, h, p) => (v, h, s!"prim {n}{p}")
+  | .ctor _ _ _ ps as => (ps ++ as).flatMap fun x => (valsHinted (.ty .unit) false x).map fun (v, h, p) => (v, h, s!"ctor{p}")
+  | .tind _ as => as.flatMap fun x => (valsHinted .err false x).map fun (v, h, p) => (v, h, s!"tind{p}")
+  | .ref t => (valsHinted .err false t).map fun (v, h, p) => (v, h, s!"&A{p}")
+  | .cong t u => [t, u].flatMap fun x => (valsHinted .err false x).map fun (v, h, p) => (v, h, s!"cong{p}")
+  | _ => []
+
+/-- What a hint-typed value means, by the checker's shadow: a type (`NoData`), a proof (`NoData`), data, or unknown. -/
+def meansKind (st : MState) (v : Value) : String :=
+  match v with
+  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. => "a type"
+  | .proof => "⋆"
+  | .sealed t => match runT' (sealedType? 1000 t) st with
+    | some (some (.sort _), _) => "a sealed type"
+    | some (some T, _) => match runT' (isPropV 1000 T) st with
+      | some (true, _) => "a sealed proof"
+      | some (false, _) => match T with | .tPi .. => "a sealed function" | _ => "a sealed DATUM"
+      | none => "a sealed program, sort unknown"
+    | _ => "a sealed program, no type"
+  | _ => "a label"
+
 /-- The tests at one recorded run: its entry `o`, and its successful exit (value in flight, end state), if any. -/
 def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String) (w : String) (o : OpenE)
     (ex? : Option (Option (Value × Option Value) × MState)) : Std.HashMap String CStat := Id.run do
@@ -2837,6 +2922,24 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     for (k, par) in (refused.map fun (k, par, _) => (k, par)).eraseDups do
       tab := noteC tab s!"V02 (report) {k} under {par} | {typedS}" true cls w
         (exs s!"{((refused.filter fun (k', p', _) => k' == k && p' == par).head?.map fun (_, _, v) => clip v.pp 80).getD ""}")
+  -- lead78 (a): the proposal's viability. V03: (WF16) with a hint-typed `.val` tail hint-reading, at every entry in the
+  -- plain mode; V04: each hint-typed embedded value with the reference's hint at it and what it means (at err, only a
+  -- type, a proof or `⊥` is good)
+  if modeR a then
+    let badP := (posVals a.env).filterMap fun (p, v) =>
+      if v.anyAtom (fun x => match x with | .sealed _ => !topHintFreeP a.inds x | _ => false) &&
+         !v.anyAtom (fun x => match x with | .sealed _ => !topHintFree a.inds x | _ => false) then
+        some s!"{posKind p}: {clip v.pp 120}" else none
+    tab := noteC tab s!"V03 (report) (WF16) newly false: a sealed program in Ω with a hint-typed .val tail | {typedS} | {privS}"
+      (!badP.isEmpty) cls w (exs s!"{badP.take 1}")
+    let root : HintC := match o.hg.1 with | some _ => .outer | none => .err
+    for (v, h, p) in valsHinted root (o.own == none) t do
+      if hintTypedV v then
+        let mk := meansKind a v
+        let atErr := match h with | .err => true | _ => false
+        let bad := atErr && (mk == "a sealed DATUM" || mk == "a sealed program, no type" || mk == "a sealed program, sort unknown" || mk == "a label")
+        tab := noteC tab s!"V04 (report) {mk} at hint {h.str} under {if p.isEmpty then s!"the root (called from {o.caller})" else p} | {typedS}{if gate then " | gated" else ""}"
+          bad cls w (exs s!"{clip v.pp 100}")
   -- the census of embedded values (`.val w`) at evaluations
   if let (.val v, some _) := (t, o.own) then
     let T? := ex?.bind fun (fl, _) => fl.map (·.2)
