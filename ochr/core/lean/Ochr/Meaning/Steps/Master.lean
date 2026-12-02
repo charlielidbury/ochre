@@ -421,10 +421,13 @@ inductive _root_.Ochr.Term.AbsReach (st : MState) (t : Term) : Nat → Prop
   | dep (σ : Nat) (T : Value) (τ : Nat) : Term.AbsReach st t σ → st.absTy[σ]? = some T → T.hasAbs τ = true →
       Term.AbsReach st t τ
 
-/-- **An unknown TYPED at `st`** (RULING-75-PREMISE, docs/31 D390): below the counter, the context's type of it the
-checker's CURRENT type (`deltaOf`), with a level (`Asg.absLv`'s clause). What `Asg` gives at a REFERENCED unknown. -/
+/-- **An unknown TYPED at `st`** (RULING-75-PREMISE, docs/31 D390; membership added by RULING-76-T3, D392): below the
+counter, the context's type of it the checker's CURRENT type (`deltaOf`), with a level (`Asg.absLv`'s clause), and the
+assignment's value a MEMBER of it (`TypedAssignment.mem`'s clause): exactly what `Asg` asks of a REFERENCED unknown.
+Without membership `StepVal` could not be met (`ValsP` gives membership OR `moved`; `stepVal_pre_fails`). -/
 def TypedAt (K : RunCtx) (ρ : Assignment) (st : MState) (σ : Nat) : Prop :=
-  σ < st.absTy.size ∧ K.Δ σ = deltaOf K ρ st σ ∧ (MState.absTyM K.dm K.M K.Γ ρ st σ).level.isSome
+  σ < st.absTy.size ∧ K.Δ σ = deltaOf K ρ st σ ∧ (MState.absTyM K.dm K.M K.Γ ρ st σ).level.isSome ∧
+    ρ σ ∈ₛ[K.dm.read] MState.absTyM K.dm K.M K.Γ ρ st σ
 
 /-- **Every unknown a term's embedded values name, and every one their types name, is typed at `st`** (the general
 statement's EIGHTH change, docs/31 D390: the entry condition `StepVal`'s `Asg` and type's agreement need at an unknown
@@ -441,10 +444,11 @@ theorem _root_.Ochr.Term.AbsReach.of_absTy {st st₀ : MState} {t : Term} (h : s
 /-- Typedness reads the table of unknowns' types only. -/
 theorem _root_.Ochr.Term.EmbTyped.of_absTy {K : RunCtx} {ρ : Assignment} {st st₀ : MState} {t : Term}
     (h : st₀.absTy = st.absTy) (he : t.EmbTyped K ρ st) : t.EmbTyped K ρ st₀ := fun σ hr => by
-  obtain ⟨h1, h2, h3⟩ := he σ (hr.of_absTy h.symm)
-  refine ⟨h ▸ h1, ?_, ?_⟩
+  obtain ⟨h1, h2, h3, h4⟩ := he σ (hr.of_absTy h.symm)
+  refine ⟨h ▸ h1, ?_, ?_, ?_⟩
   · rw [h2]; unfold deltaOf; rw [h]
   · unfold MState.absTyM at h3 ⊢; rw [h]; exact h3
+  · unfold MState.absTyM at h4 ⊢; rw [h]; exact h4
 
 /-- A sub-term's embedded unknowns are among its parent's. -/
 theorem _root_.Ochr.Term.EmbTyped.sub {K : RunCtx} {ρ : Assignment} {st : MState} {t u : Term}
@@ -479,7 +483,7 @@ theorem _root_.Ochr.Term.EmbTyped.of_oldSame {K : RunCtx} {ρ ρ' : Assignment} 
       exact .dep σ T τ ih hT hτ
   intro σ hr
   have hr0 := hreach σ hr
-  obtain ⟨h1, h2, h3⟩ := he σ hr0
+  obtain ⟨h1, h2, h3, h4⟩ := he σ hr0
   have hT : st.absTy[σ]? = some st.absTy[σ] := Array.getElem?_eq_getElem h1
   have hT' : st'.absTy[σ]? = some st.absTy[σ] := (hold σ h1).trans hT
   have hagT : ∀ τ, (st.absTy[σ]).anyAtom (· == .abs τ) = true → AgreeA K Δ' ρ ρ' τ := fun τ hτ => by
@@ -488,7 +492,7 @@ theorem _root_.Ochr.Term.EmbTyped.of_oldSame {K : RunCtx} {ρ ρ' : Assignment} 
   have hmean : Value.mean K.dm (codeMeaning { K with Δ := Δ' }) K.Γ ρ' (fun _ => .err) (.plain TyM.err) st.absTy[σ] =
       Value.mean K.dm (codeMeaning K) K.Γ ρ (fun _ => .err) (.plain TyM.err) st.absTy[σ] := by
     rw [meanV_eq_mean { K with Δ := Δ' } ρ', meanV_eq_mean K ρ, meanV_congrA K Δ' ρ ρ' _ _ _ hagT]
-  refine ⟨(Array.getElem?_eq_some_iff.mp hT').1, ?_, ?_⟩
+  refine ⟨(Array.getElem?_eq_some_iff.mp hT').1, ?_, ?_, ?_⟩
   · show Δ' σ = deltaOf { K with Δ := Δ' } ρ' st' σ
     rw [(hag σ h1).2, h2]
     unfold deltaOf
@@ -502,6 +506,14 @@ theorem _root_.Ochr.Term.EmbTyped.of_oldSame {K : RunCtx} {ρ ρ' : Assignment} 
     show (Value.mean K.dm (codeMeaning { K with Δ := Δ' }) K.Γ ρ' (fun _ => .err) (.plain TyM.err) st.absTy[σ]).asTy.level.isSome
     rw [hmean]
     exact h3
+  · unfold MState.absTyM at h4 ⊢
+    rw [hT] at h4
+    rw [hT', (hag σ h1).1]
+    unfold Value.tyM at h4 ⊢
+    show ρ σ ∈ₛ[K.dm.read]
+      (Value.mean K.dm (codeMeaning { K with Δ := Δ' }) K.Γ ρ' (fun _ => .err) (.plain TyM.err) st.absTy[σ]).asTy
+    rw [hmean]
+    exact h4
 
 /-- The state with a value in flight, or not. -/
 def _root_.Ochr.MState.withTemp? (st : MState) : Option (Value × Option Value) → MState

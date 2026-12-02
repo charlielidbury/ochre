@@ -5570,7 +5570,7 @@ Records leave the state only by a restore, which also puts the old entries back 
 - CHECKER: `OldTyKeptM` (swept, 0 violations in 568,255 runs) and the proof match's arm-start clause (read).
 - MIXED, READ TRUE: the clauses for `eval`, `generalizeNeutral` and `etaInPlace`, and the world conjunct. Each needs, beyond the syntax, that the changed entry's meaning is the old one at the extended assignment: the record's value is the generalised program's meaning (`Asg`'s neutral clause), or the refined unknown is its refinement's meaning (the world's assignment), together with a substitution lemma for meanings.
 
-### D392. `StepVal`'s ANCHOR PROVED; `StepVal` CANNOT BE MET as the general statement stands after the eighth change: `EmbTyped` omits MEMBERSHIP (seventy-sixth lead, 2026-12-02; `spine-lead76`; awaiting a ruling)
+### D392. `StepVal`'s ANCHOR PROVED; `StepVal` COULD NOT BE MET after the eighth change as ruled: `EmbTyped` omitted MEMBERSHIP; CORRECTED (seventy-sixth lead, 2026-12-02; `spine-lead76`; RULING-76-T3)
 
 **The anchor, PROVED** (`Steps/EmbAnchor.lean`, standard axioms). `inv_pushEmb : Inv D Γ st.norm → EmbOk Γ v → (∀ σ, v.hasAbs σ → σ < st.absTy.size) → Inv D Γ (st.withTempT v T?).norm`. As planned in D389:
 - `inv_stepE` (`inv_step` with a third case per new value, `EmbOk` below the counter);
@@ -5597,3 +5597,10 @@ Records leave the state only by a restore, which also puts the old entries back 
 - `sub`, `of_noAbs`: unchanged.
 - Every consumer passes `EmbTyped` opaquely.
 - `KeepsTyped`, `TypedKeptG` and the world conjuncts are unchanged in text and stronger in content, read true by the same argument.
+
+**The ruling's premise was false (RULING-76-T3, the orchestrator's own correction).** The ruling of the eighth change (RULING-75-PREMISE) said `ValsP` gives membership at an embedded unknown, so `TypedAt` need not ask it. `ValsP` gives `GoodRes`: membership OR `moved` (OR `err` with no data). So `TypedAt` as ruled was too weak; the instance above refutes `StepVal` under it.
+
+**The corrected form, LANDED** (lead76, on `spine-lead76`). `TypedAt K ρ st σ := σ < st.absTy.size ∧ K.Δ σ = deltaOf K ρ st σ ∧ (absTyM … σ).level.isSome ∧ ρ σ ∈ₛ[K.dm.read] absTyM … σ`. This is exactly what `Asg` asks of a referenced unknown: `delta`, `absLv`, `mem`.
+- The cost, as predicted: `of_absTy` and `of_oldSame` each gain one clause. `sub`, `of_noAbs` and every consumer are unchanged.
+- The default target is green (752 jobs). The headline theorems are on the standard axioms.
+- `KeepsTyped`, `TypedKeptG` and the world conjuncts keep their text and are stronger in content (D391's reading covers membership the same way: an unchanged old entry keeps the meaning, and `ρ' σ = ρ σ`). `stepVal_pre_fails` stands as the record of the instance.
