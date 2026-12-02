@@ -12,6 +12,10 @@ namespace Ochr.Meaning.Attack
 
 open Ochr.Meaning
 
+/-- The type value `Nat` is good at its own universe (the twelfth change, docs/31 D398). -/
+theorem valGood_ty_nat (R : DataRead) : ValGood R (.ty TyM.nat, { tyUniv (.ty TyM.nat) with label := none }) :=
+  .inl ⟨⟨Nat, Code0.nat, rfl⟩, rfl⟩
+
 theorem updAt_nil (dm : DataModel) (Γ : List IndDecl) (T : TyS) (f : Sem → Sem) (s : Sem) :
     Sem.updAt dm Γ T f [] s = some (f s) := rfl
 

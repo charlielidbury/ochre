@@ -1090,9 +1090,25 @@ noncomputable def valT (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS)
   | .abs σ => K.Δ σ
   | .loan l => if (K.Λ l).m.isPi then K.Λ l else hint
   | .sealed t => match runT K ρ φ false hint t (emptyState 0) with
-    | some ((_, R), _) => if R.m.isPi then R else hint
+    | some ((_, R), _) => R
     | none => hint
+  | .tNat => tyUniv (meanV K ρ φ hint .tNat)
+  | .tUnit => tyUniv (meanV K ρ φ hint .tUnit)
+  | .tEq A a b => tyUniv (meanV K ρ φ hint (.tEq A a b))
+  | .tRef A => tyUniv (meanV K ρ φ hint (.tRef A))
+  | .tPi cs t rd => tyUniv (meanV K ρ φ hint (.tPi cs t rd))
+  | .sort l => tyUniv (meanV K ρ φ hint (.sort l))
+  | .tInd n ps => tyUniv (meanV K ρ φ hint (.tInd n ps))
   | _ => hint
+
+/-- A type value (typed by its own universe since the twelfth change, docs/31 D398). -/
+def _root_.Ochr.Value.isTyVal : Value → Bool
+  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. => true
+  | _ => false
+
+theorem valT_tyUniv {K : RunCtx} {ρ : Assignment} {φ : Future} {hint : TyS} (v : Value) (hv : v.isTyVal = true) :
+    valT K ρ φ hint v = tyUniv (meanV K ρ φ hint v) := by
+  cases v <;> first | rfl | (simp [Value.isTyVal] at hv)
 
 theorem runT_val_def (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (v : Value) (s : SState) {tl : Bool} :
     runT K ρ φ tl hint (.val v) s = strictVal K.dm.read v (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none }) s := by
@@ -1227,6 +1243,9 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
       have hP : ∀ d, meanParams K ρ φ d 0 [] ps = meanParams K ρ φ' d 0 [] ps := fun d =>
         meanParams_congrE hK d ps 0 [] (fun l h => hv l (by simp [Value.hasLoanM, Value.anyAtom, h]))
       simp only [hP]
+    | tNat | tUnit | tEq | tRef | tPi | sort | tInd =>
+      simp only [valT]
+      rw [meanV_congrE hK _ hint hv]
     | _ => rfl
   | tl, .ascribe u A, hint, s, L, hφ, ht, hi => by
     rw [runT, runT]

@@ -335,6 +335,10 @@ theorem runT_congrN : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Term
         have hP := meanParams_congrN M hp ps 0 [] (by simp only [Value.nok, Bool.and_eq_true] at hv; exact hv.1.2)
         simp only [hP, hr]
         rfl
+    | tNat | tUnit | tEq | tRef | tPi | sort | tInd =>
+      simp only [valT]
+      rw [meanV_congrN _ hint hv]
+      try rfl
     | _ => rfl
   | tl, .ascribe u A, hint, s, ha => by
     rw [runT, runT]

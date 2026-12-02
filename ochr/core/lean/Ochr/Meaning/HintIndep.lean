@@ -252,7 +252,10 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
             | cons p ps => simp only [valT, hfd, List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, if_false]
         rw [hT]
     | clo => simp only [strictVal]; split <;> simp only [Option.map_none, Option.map_some, resVS]
-    | sealed | proof | tNat | tUnit | tEq | tRef | tPi | sort | tInd => simp [Value.hintTested] at hnt
+    | sealed | proof => simp [Value.hintTested] at hnt
+    -- a type value is typed by its own universe, read off its meaning (the twelfth change, D398): no hint
+    | tNat | tUnit | tEq | tRef | tPi | sort | tInd =>
+      rw [valT_tyUniv _ (by rfl), valT_tyUniv _ (by rfl), e]
     | _ => simp only [strictVal, pure, Option.map_some, resVS]
   | tl, .prim n args, ht, h, h', s => by
     -- only `peek`/`clone` of a place are tail-hint-free primitives, and those read no hint

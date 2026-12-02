@@ -128,6 +128,9 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
       have hP : ∀ d, meanParams K ρ φ d 0 [] ps = meanParams (KA K Δ') ρ' φ d 0 [] ps := fun d =>
         meanParams_congrA d ps 0 [] (fun σ h => hv σ (by simp [Value.anyAtom, h]))
       simp only [valT, hP]
+    | tNat | tUnit | tEq | tRef | tPi | sort | tInd =>
+      simp only [valT]
+      rw [meanV_congrA _ hint hv]
     | _ => rfl
   | tl, .ascribe u A, hint, s, ha => by
     rw [runT, runT]

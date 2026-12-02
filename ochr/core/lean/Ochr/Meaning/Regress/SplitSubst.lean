@@ -115,7 +115,7 @@ variable (dm : DataModel) (Γ : List IndDecl) (ρ : Assignment) (φ : Future)
 
 /-- `Pred2(v)`, `v` a value meaning `k + 1` at every hint, runs to `k`, the state untouched. -/
 theorem run_pred2 (v : Value) (k : Nat) (hv : ∀ T, meanV (Kp dm Γ (gPred2 dm.read)) ρ φ T v = .el0 Nat (k + 1))
-    (hint : TyS) (s : SState) (hvt : v.hintTested = false := by decide) :
+    (hint : TyS) (s : SState) (hvt : v.hintTested = false := by decide) (hvt2 : v.isTyVal = false := by decide) :
     run (Kp dm Γ (gPred2 dm.read)) ρ φ hint (.call (.const "Pred2") [.val v] true) s
       = some ((.el0 Nat k, .plain TyM.nat), s) := by
   rw [run_call]
@@ -137,7 +137,8 @@ theorem run_pred2 (v : Value) (k : Nat) (hv : ∀ T, meanV (Kp dm Γ (gPred2 dm.
         repeat' split at this
         all_goals first | cases this | simp [DataModel.ctorR] at this
       | clo => simp [strictVal]
-      | sealed | proof | tNat | tUnit | tEq | tRef | tPi | sort | tInd => simp [Value.hintTested] at hvt
+      | sealed | proof => simp [Value.hintTested] at hvt
+      | tNat | tUnit | tEq | tRef | tPi | sort | tInd => simp [Value.isTyVal] at hvt2
       | _ => rfl
     simp only [bind, run_val_def, hv]
     erw [hsv]

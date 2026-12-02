@@ -403,6 +403,9 @@ theorem runT_substSame (hF : FillOK K ρ ψ l w) : ∀ (tl : Bool) (t : Term) (h
         simp only [Value.substLoan, valT, strictVal, runT_substSame hF false t hint]; rfl
       | ind ty c h ps fs =>
         simp only [Value.substLoan, valT, strictVal, meanParams_substSame hF, Value.substLoanList_isEmpty]
+      | tNat | tUnit | tEq | tRef | tPi | sort | tInd =>
+        rw [valT_tyUniv _ (by simp [Value.isTyVal, Value.substLoan]), valT_tyUniv _ (by rfl), meanV_substSame hF]
+        simp only [Value.substLoan, strictVal]
       | _ => rfl
     | assign p u =>
       have hu := fun tl' => runT_substSame hF tl' u

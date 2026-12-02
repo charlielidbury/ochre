@@ -171,9 +171,7 @@ theorem valT_hintM : ∀ (v : Value) (h h' : TyS), h.m = h'.m →
     ({ valT K ρ φ h v with label := none } : TyS) = { valT K ρ φ h' v with label := none }
   | .sealed t, h, h', hm => by
     simp only [valT, runT_hintM false t h h' hm]
-    split
-    · split <;> simp [hm]
-    · simp [hm]
+    split <;> simp [hm]
   | .ind ty c hd ps fs, h, h', hm => by
     simp only [valT, data_of_m hm]
     split
@@ -192,13 +190,13 @@ theorem valT_hintM : ∀ (v : Value) (h h' : TyS), h.m = h'.m →
   | .gloan _ _, _, _, hm => by simp [valT, hm]
   | .bot, _, _, hm => by simp [valT, hm]
   | .proof, _, _, hm => by simp [valT, hm]
-  | .tNat, _, _, hm => by simp [valT, hm]
-  | .tUnit, _, _, hm => by simp [valT, hm]
-  | .tEq _ _ _, _, _, hm => by simp [valT, hm]
-  | .tRef _, _, _, hm => by simp [valT, hm]
-  | .tPi _ _ _, _, _, hm => by simp [valT, hm]
-  | .sort _, _, _, hm => by simp [valT, hm]
-  | .tInd _ _, _, _, hm => by simp [valT, hm]
+  | .tNat, _, _, _ => rfl
+  | .tUnit, _, _, _ => rfl
+  | .tEq _ _ _, _, _, _ => rfl
+  | .tRef _, _, _, _ => rfl
+  | .tPi _ _ _, _, _, _ => rfl
+  | .sort _, _, _, _ => rfl
+  | .tInd _ _, _, _, _ => rfl
 end
 
 end

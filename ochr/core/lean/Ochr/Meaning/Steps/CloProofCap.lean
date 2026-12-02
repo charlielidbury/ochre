@@ -39,9 +39,9 @@ def capBodyC5 (T : Value) : Term :=
 /-- **The entry condition on embedded values at the stored body** (PROVED): under the OLD `.val` clause it FAILED at every
 good reference state (D370, through `not_valsP_proof`); under the model's eleventh change (docs/31 D396) `⋆` and a
 type value are tested at the hint, so it HOLDS (a RECORD since main's D161, about a term the checker no longer builds). -/
-theorem valsOk_capBody {K : RunCtx} {ρ : Assignment} {φ : Future} (T : Value) (hT : T.hintTested = true) :
+theorem valsOk_capBody {K : RunCtx} {ρ : Assignment} {φ : Future} (T : Value) (hT : (T.hintTested || T.isTyVal) = true) :
     (capBodyC5 T).valsOk (Strict.ValsP K ρ φ) :=
-  ⟨trivial, ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨⟨Strict.valsP_of_hintTested rfl, Strict.valsP_of_hintTested hT⟩, trivial⟩⟩⟩⟩
+  ⟨trivial, ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨⟨Strict.valsP_of_hintTested rfl, Strict.valsP_of_tested hT⟩, trivial⟩⟩⟩⟩
 
 /-- The same at ANY term reading a captured proof through `capture`'s old inlining, `(⋆ : T)`. -/
 theorem valsOk_ascribeProof {K : RunCtx} {ρ : Assignment} {φ : Future} (T : Term)

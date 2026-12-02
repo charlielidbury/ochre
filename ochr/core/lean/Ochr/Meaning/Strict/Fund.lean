@@ -74,10 +74,11 @@ variable (K ρ φ) in
 abbrev ValsP : Value → Prop := fun v => Fund K ρ φ (.val v)
 
 /-- A tested value's strict `.val` succeeds only at a good result (docs/31 D396). -/
-theorem strictVal_good {R : DataRead} {v : Value} (hv : v.hintTested = true) {x r : Res} {s s' : SState}
-    (h : strictVal R v x s = some (r, s')) : GoodRes R r := by
+theorem strictVal_good {R : DataRead} {v : Value} (hv : (v.hintTested || v.isTyVal) = true) {x r : Res}
+    {s s' : SState} (h : strictVal R v x s = some (r, s')) : GoodRes R r := by
   obtain ⟨rfl, rfl⟩ := strictVal_some h
-  cases v <;> simp only [Value.hintTested, Bool.false_eq_true] at hv <;> simp only [strictVal] at h
+  cases v <;> simp only [Value.hintTested, Value.isTyVal, Bool.false_eq_true, Bool.or_false] at hv <;>
+    simp only [strictVal] at h
   all_goals
     repeat' split at h
     all_goals first | (rename_i hg; exact hg) | cases h
@@ -87,7 +88,7 @@ theorem strictVal_good {R : DataRead} {v : Value} (hv : v.hintTested = true) {x 
 `not_valsP_tNat`, which stand as records against the old clause). `ValsP` now asks something only of a number, `()`,
 a global, an unknown, a closure, `⊥` (good at every type) and a label (refused by `EmbOk`); a constructor value is
 strict already (`valsP_ind`). -/
-theorem valsP_of_hintTested {v : Value} (hv : v.hintTested = true) : ValsP K ρ φ v := by
+theorem valsP_of_tested {v : Value} (hv : (v.hintTested || v.isTyVal) = true) : ValsP K ρ φ v := by
   intro tl hint s s' r hs h
   rw [runT_val_def] at h
   have hg := strictVal_good hv h
@@ -143,4 +144,16 @@ end
 
 end
 
+end Ochr.Meaning.Strict
+
+namespace Ochr.Meaning.Strict
+section
+variable {K : RunCtx} {ρ : Assignment} {φ : Future}
+/-- `ValsP` at a value the reference tests at the hint (`⋆`, a sealed program). -/
+theorem valsP_of_hintTested {v : Value} (hv : v.hintTested = true) : ValsP K ρ φ v :=
+  valsP_of_tested (by simp [hv])
+/-- `ValsP` at a type value (tested at its own universe since the twelfth change, docs/31 D398). -/
+theorem valsP_of_tyVal {v : Value} (hv : v.isTyVal = true) : ValsP K ρ φ v :=
+  valsP_of_tested (by simp [hv])
+end
 end Ochr.Meaning.Strict
