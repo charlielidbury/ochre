@@ -262,8 +262,8 @@ latter also the checker's `joinCont`); `MatchTagG`, `WorldRefineG`, `JoinContG`,
 (model, at the instance's table); `MachineClean` (the whole-checker cleanliness fact, docs/31 D311); and `Strict.FundCtx K`. -/
 theorem tStepMatchNat_from {K : RunCtx} {φ : Future} (hInv : TailMatchNatInv) (hJI : JoinContInv)
     (hMF : MatchFlagsT K.D) (hPJ : ProofJoinG K.D) (hTag : MatchTagG) (hW : WorldRefineG) (hJ : JoinContG)
-    (hG : GenTailG) (hPA : ProofArmM K) (hPj : TailProjNatG K φ) (hc : Strict.FundCtx K) (hcl : MachineClean) :
+    (hG : GenTailG) (hPA : ProofArmM K) (hPj : TailProjNatG K φ) (hc : Strict.FundCtx K) (hcl : MachineClean) (hTK : TypedKeptG) :
     TStepMatchNat K φ :=
-  tStepMatchNat_of hInv hJI hMF hPJ hTag hW hJ hG matchReaccessM matchReaccessE hPA valsCongrA hPj hc hcl
+  tStepMatchNat_of hInv hJI hMF hPJ hTag hW hJ hG matchReaccessM matchReaccessE hPA valsCongrA hPj hc hcl hTK
 
 end Ochr.Meaning.Steps.Form.Master

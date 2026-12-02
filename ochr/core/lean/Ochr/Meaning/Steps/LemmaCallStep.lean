@@ -187,7 +187,8 @@ def LemmaCallRunG (K : RunCtx) (φ : Future) : Prop :=
     0 < st.env.size → Pre { K with Δ := Δ } ρ st → RecTie { K with Δ := Δ } ρ st →
     Rel { K with Δ := Δ } ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     (Term.call (.const g) as hd).valsOk (Strict.ValsP { K with Δ := Δ } ρ φ) →
-    (Term.call (.const g) as hd).absBelow st.absTy.size → HintBelow hint st.absTy.size →
+    (Term.call (.const g) as hd).absBelow st.absTy.size → (Term.call (.const g) as hd).EmbTyped { K with Δ := Δ } ρ st →
+    HintBelow hint st.absTy.size →
     EvalClean K.Γ st (.call (.const g) as hd) hint → (Term.call (.const g) as hd).hasHolePrim = false →
     DecTab K.D st' → OptTyClean st.absTy.size given →
     Runs (Ochr.eval n typed (.call (.const g) as hd) hint given) st bh (v, T?) st' →
@@ -257,11 +258,11 @@ At an UNTYPED run the type's truth is not owed (the run has a boundary, the valu
 (F3u) is gone. -/
 theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (hH : LemmaHeadG K φ)
     (hT : LemmaCallTypeG K φ) : LemmaCallStepG K φ := by
-  intro n ih Δ ρ g as hd hcur st st' typed hint v T? s π hue hQ hm htn hne _ hp hrt hr hS hv hab hhb hec hnh _ hD given
+  intro n ih Δ ρ g as hd hcur st st' typed hint v T? s π hue hQ hm htn hne _ hp hrt hr hS hv hab het hhb hec hnh _ hD given
     hgc bh h
   obtain ⟨rfl, hkept, -, ρc, Δc, πc, stc, ws, tys, asR, sc, fT, ρ', Δ', -, hargs, hpt, hfT, hTsrc, hext', hTag, hp',
     hr', hlater, hgm⟩ :=
-    hR n ih Δ ρ g as hd st st' typed hint given v T? s π bh hQ hm htn hne hp hrt hr hS hv hab hhb hec hnh hD hgc h
+    hR n ih Δ ρ g as hd st st' typed hint given v T? s π bh hQ hm htn hne hp hrt hr hS hv hab het hhb hec hnh hD hgc h
   obtain ⟨gd, ds, out, hfind, hty, hdata⟩ := hH Δ ρ π st s g as hd hp hr hQ
   -- (R1): the reference's run, the token at `prop True` at the entry state
   have hP : (K.C.global g).2.m = TyM.prop (piProp K.dm.read ds [] fun acc =>

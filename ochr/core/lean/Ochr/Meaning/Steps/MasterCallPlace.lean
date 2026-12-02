@@ -202,7 +202,8 @@ def CallHeadArgsPlaceG (K : RunCtx) (φ : Future) : Prop :=
     Pre { K with Δ := Δ } ρ st → RecTie { K with Δ := Δ } ρ st → Rel { K with Δ := Δ } ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s →
     (Term.call (.place p) as hd).valsOk (Strict.ValsP { K with Δ := Δ } ρ φ) →
-    (Term.call (.place p) as hd).absBelow st.absTy.size → HintBelow hint st.absTy.size →
+    (Term.call (.place p) as hd).absBelow st.absTy.size → (Term.call (.place p) as hd).EmbTyped { K with Δ := Δ } ρ st →
+    HintBelow hint st.absTy.size →
     EvalClean K.Γ st (.call (.place p) as hd) hint → (Term.call (.place p) as hd).hasHolePrim = false →
     K.D.flags (scopeOf s) (.call (.place p) as hd) = (false, false) → DecTab K.D st' →
     Runs (Ochr.evalCore n typed (.call (.place p) as hd) hint) st bh (v, T?) st' →
@@ -267,7 +268,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
       EvalSimK { K with Δ := Δ } ρ φ n (.call (.place p) as hd)
         (fun st => 0 < st.env.size ∧
           (K.D.declOf (DecideScope.topReadings st) (.call (.place p) as hd)).isProof = false) := by
-  intro n ih Δ ρ p as hd st st' typed hint v T? s π hue hP _ hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro n ih Δ ρ p as hd st st' typed hint v T? s π hue hP _ hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   by_cases hn : n < 3
   · exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
@@ -279,7 +280,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
       ρc, Δc, πc, fvR, asR, sh, sc, hext, hgc, hhead, hargs, hpt⟩ :=
     hH (m + 1) (ih.mono (by omega)) Δ ρ p as hd st₀ st₁ typed hint v T? s π bh'
       (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
-      (by rw [← hk₀.absTy]; exact hab) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
+      (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
   have hrunT : ∀ tl h', runT { K with Δ := Δ } ρ φ tl h' (.call (.place p) as hd) s =
       refCall { K with Δ := Δc } fvR asR sc := by
     intro tl h'

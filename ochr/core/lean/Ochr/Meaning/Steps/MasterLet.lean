@@ -366,9 +366,9 @@ variable {K : RunCtx} {φ : Future}
 /-- **A typed, unerased `let`, at `evalCore`, in general.** From the induction hypothesis at the fuel of the
 `let`'s `eval` and the facts above. -/
 theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG)
-    (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term} (ih : IH K φ (m + 3)) :
+    (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size) (· = true) := by
-  intro st st' typed hint v T? s π hue hne hty hm hctl htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl _ hD given hgc bh h
+  intro st st' typed hint v T? s π hue hne hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl _ hD given hgc bh h
   subst hty
   have huc : K.uc = none := hue.none_of_typed
   -- D158: the right-hand side returned a type (a typed run defers none), so the promised type's clause of its step is
@@ -382,10 +382,12 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
   -- the right-hand side starts clean, and returns a clean value and type (`MachineClean.eval` at its run)
   have hec₀ := hec.of_kern hk₀
   have habu₀ : u.absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
+  have hetu₀ : u.EmbTyped K ρ st₀ := (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm
+  have hetw₀ : w.EmbTyped K ρ st₀ := (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm
   obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1⟩ (optTyClean_none _) hru
   -- the step for `u`
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ true none v₀ T₀ s π (UcEntry.of_none huc) (hm.of_modeEq hm₀) (fun _ => htn₀) (by omega) (.inl htd₀)
-    (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ (hintBelow_none _)
+    (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ hetu₀ (hintBelow_none _)
     ⟨hec₀.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun e => by cases e) hD₁ none (optTyClean_none _) bh₁ hru
   rw [htn₀] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, -, hglu⟩, hK₁⟩ := hOu
@@ -431,7 +433,10 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
       fun σ hσ => (he₁.agree σ hσ).1
   have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ true none r T? _ π₁ (UcEntry.of_none huc) (hm₁.of_modeEq hmeB)
     (fun _ => htnB.trans (hctl rfl)) (by omega) htdB'
-    hpB hrtB hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB) (hintBelow_none _)
+    hpB hrtB hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB)
+    ((hTK.1 m true u none none { K with Δ := K.Δ } ρ π st₀ st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀))
+      (hp.of_kern hk₀) hru he₁ hp₁ hetw₀).of_absTy
+      (show stB.absTy = st₁.absTy from hkB.absTy.symm)) (hintBelow_none _)
     ⟨hclB, hec.vals.2, optTyClean_none _⟩ hnhw (fun e => by cases e) hD₂ given (hgc.mono habB) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
   rw [htnB] at hOw
@@ -487,20 +492,20 @@ unerased), with what the run keeps (`EvalSimK`). ASSUMES 4 facts: `LetTailDecl` 
 (docs/31 D312), `MachineClean` (applied to the right-hand side's run: its returned type, stored by the push, is clean, and
 so is the state the body starts from). -/
 theorem stepLetIn_typed (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG)
-    (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+    (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = true) := by
   intro n ih Δ ρ x u w
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = true) :=
-    fun st st' typed hint v T? s π hue hP => letIn_core (K := { K with Δ := Δ }) hLT hPu hEK hDr hVC hFT hcl ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hue hP => letIn_core (K := { K with Δ := Δ }) hLT hPu hEK hDr hTK hVC hFT hcl ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hue hP.1.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,

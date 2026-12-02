@@ -662,7 +662,7 @@ theorem fixStart_R {dm : DataModel} {Γ : List IndDecl} {items : List Item} (hr 
   obtain ⟨m, rfl⟩ := domMembers_one ha
   have hgb := goodBelow_of_B P st' hd ρ φ b hIH
   have hρ : ∃ k, ρAt ρ m 0 = .el0 Nat k := ⟨m, by simp [ρAt]⟩
-  refine ⟨ρAt ρ m, ColumnP.ΔP, id, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, ?_⟩
+  refine ⟨ρAt ρ m, ColumnP.ΔP, id, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, ?_⟩
   · rw [hw0]
     exact pre_B P st' hd hpd1 ρ φ b hgb hPm hΓP hcov (hfaith st' hi' (by rw [hPg]; exact List.nil_prefix))
       (stage_declNok hr hin) u (ρAt ρ m) hρ
@@ -678,6 +678,7 @@ theorem fixStart_R {dm : DataModel} {Γ : List IndDecl} {items : List Item} (hr 
     exact sgood_B P st' hd ρ φ b ColumnP.ΔP P.inds u hgb (ρAt ρ m) hρ φ
   · simp [defR, bodyR, Term.valsOk, Term.valsOkList]
   · intro σ h; simp [defR, bodyR, Term.anyAtom, Term.anyAtomList] at h
+  · exact .of_noAbs fun σ => by simp [defR, bodyR, Term.anyAtom, Term.anyAtomList]
   · exact (One.decTab_chain F st').back hw1
   · rw [hw0]
     show hintM (KB (dm := dm) (Γ := Γ) P st' ρ φ b ColumnP.ΔP) (ρAt ρ m) (some .tNat) =
