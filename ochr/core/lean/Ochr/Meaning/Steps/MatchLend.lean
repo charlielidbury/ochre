@@ -144,4 +144,59 @@ theorem mem_entryLend_lent (bc : List Place × List (Place × Nat)) (snap : List
   · subst e; simp [List.mem_append, List.mem_filter, or_assoc]
   · simp [e]
 
+/-! ## The step at a known constructor, not at a body's end: the derivation's STATEMENT (not yet a theorem)
+
+`MatchKnownDerivation` is the decomposition as a statement: the six named facts, a seventh (`StaticJoinStableG`, the
+seam), and the induction hypothesis give `EvalAt` at every run of a match on a number whose scrutinee is a known
+constructor after its access, not at a body's end, that the table does not read as a proof. It is NOT PROVED. What its
+proof needs beyond the facts is derivation work, not further facts:
+(i) the checker's run unfolded at its seams (`eval` → `evalMatch`, no [Proj] step, the typed type test, the content
+`Z`/`S _`, `joinEnds` with `tail = false`: `blockEntry`, the declared type's reading, `markReserved`, `joinDrop` (the
+arm, the drops), `lendResult`; at a non-borrow type `joinDrop` alone): a fact about the checker alone, by unfolding;
+(ii) the reference's `runT` at `.matchNat` unfolded the same way (the model alone; `Regress/JoinSites.run_sR0` is it at one
+state); (iii) the induction hypothesis's entry conditions at the arm (`UcEntry`, `RecTie`, `tailDecl`, the clean
+conditions at the arm, `DecTab` at the arm's end, which the run gives only at the match's end); (iv) composing the
+stages' extensions and `Kept` into `OutL`. NOT COVERED by the statement (other parts of `StepMatchNat`): an unknown
+scrutinee (closes off as a stuck block; decision (b)), a match at a body's end (`TStepMatchNat`), a match the table
+reads as a proof (erased), a scrutinee with a field step ([Proj], D81: rewritten to a data match). -/
+
+/-- **The seam, as a fact about the checker alone** (NEW, lead75; READ: `staticJoin` reads the top frame's moved places
+(`botPlaces`), which the arm grows by its own moves, and `jdMoves` joins every arm's moves over them, so the result is
+the same): the checker computes the join's drops BEFORE the arm (`Machine.joinDrop`), `JoinDropG`'s run computes them
+AFTER; they agree. -/
+def StaticJoinStableG : Prop :=
+  ∀ (m b b' bA : Nat) (t a : Term) (typed tl w : Bool) (e : Option Value) (stA stX stA' stX' : MState)
+    (r : Value × Option Value) (d d' : List Place × List Place),
+    Runs (do Ochr.demand w; modify fun s => { s with tailNext := tl }; Ochr.eval m typed a e) stA bA r stX →
+    Runs (Ochr.staticJoin m t) stA b d stA' → Runs (Ochr.staticJoin m t) stX b' d' stX' → d.1 = d'.1
+
+/-- `EvalAt` at the runs a condition on the start state admits (the same hypotheses and conclusion). -/
+def EvalAtWhen (Q : MState → Prop) (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
+  ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
+    (π : Nat → Nat), Q st →
+    UcEntry K typed st → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
+    (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
+    Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.hasHolePrim = false →
+    (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
+    DecTab K.D st' →
+    ∀ (given : Option Value), OptTyClean st.absTy.size given →
+    ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st'
+
+/-- The runs `MatchKnownDerivation` covers: not at a body's end, a direct scrutinee, the table not reading the match
+as a proof, and the scrutinee's content after its access a constructor. -/
+def KnownNonTail (K : RunCtx) (p : Place) (z u : Term) (st : MState) : Prop :=
+  st.tailNext = false ∧ p.Direct ∧ (K.D.flags (DecideScope.topReadings st) (.matchNat p z u)).2 = false ∧
+  ∀ m bA stA, Runs (do Ochr.natScrutinee m p; Ochr.accessPath m p; Ochr.accessNeutralHead m p) st bA () stA →
+    ckContent stA.env p = some .zero ∨ ∃ w, ckContent stA.env p = some (.succ w)
+
+/-- **The decomposition, STATED (not proved)**: from the six named facts and the seam, the induction hypothesis gives
+`EvalAt` at every run of a match on a known constructor not at a body's end. -/
+def MatchKnownDerivation : Prop :=
+  MatchTagG → MatchEntryG → JoinMarkG → ReservedKeptG → JoinDropG → JoinLendG → StaticJoinStableG →
+    ∀ (K : RunCtx) (φ : Future) (n : Nat), IH K φ n → ∀ Δ ρ p z u,
+      EvalAtWhen (KnownNonTail { K with Δ := Δ } p z u) { K with Δ := Δ } ρ φ n (.matchNat p z u)
+
 end Ochr.Meaning.Steps.Form.Master

@@ -67,6 +67,11 @@ theorem ok_drop : isOk dropRun sJX 100000 = true := by decide +kernel
 theorem end_drop : (sameEnv (outSt dropRun sJX 100000).env sJX.env && (outSt dropRun sJX 100000).nextLoan == 2) = true := by
   decide +kernel
 
+/-- The seam at `W1` (`StaticJoinStableG`): the join's drops computed before the arm (at `sJA`) and after it (at
+`sJX`) are the same, `[ry]`. -/
+theorem staticJoin_before : isV1 (outVal (Ochr.staticJoin 97 tM) sJA 100000).1 = true := by decide +kernel
+theorem staticJoin_after : isV1 (outVal (Ochr.staticJoin 97 tM) sJX 100000).1 = true := by decide +kernel
+
 /-- The lending: `1`'s mark handed to the result's label `0` (`y = lent₀ loan₀`): `sJE`. -/
 theorem ok_lend : isOk (lendResult 97 1 capsW vR (some (.tRef .tNat))) sJX 100000 = true := by decide +kernel
 theorem val_lend : isOut (outVal (lendResult 97 1 capsW vR (some (.tRef .tNat))) sJX 100000) = true := by decide +kernel
