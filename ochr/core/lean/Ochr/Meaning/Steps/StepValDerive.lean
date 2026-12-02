@@ -119,4 +119,53 @@ theorem evalAt_val_unit (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Fut
   · rw [h0] at hT; cases hT
   · rw [h1] at hT; cases hT; rfl
 
+/-! ## `StepVal` assembled -/
+
+/-- **The step at the embedded values of one kind** (`P`): a named fact per kind not proved here. -/
+def ValKindG (P : Value → Prop) : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (w : Value), P w → EvalAt K ρ φ n (.val w)
+
+/-- The kinds left as named facts, by the checker's census of gated runs (docs/31 D399). -/
+def ValKindsG : Prop :=
+  -- an unknown (13,170 gated runs): from `EmbTyped`'s `TypedAt` (the agreement its delta, `Pre` its membership)
+  ValKindG (fun w => ∃ σ, w = .abs σ) ∧
+  -- a constructor value (7,286): its record's type against `indValType?`; at a checked run its membership
+  ValKindG (fun w => ∃ ty c h ps fs, w = .ind ty c h ps fs) ∧
+  -- a type value (3,795): `SortLevelG`
+  ValKindG (fun w => w.isTyVal = true) ∧
+  -- a sealed program (2,655): `sealedType?` against the reference's own run type
+  ValKindG (fun w => ∃ t, w = .sealed t) ∧
+  -- the token (1,966): the hint on both sides
+  ValKindG (fun w => w = .proof) ∧
+  -- a closure (14) and a global function (3)
+  ValKindG (fun w => ∃ cs t rd, w = .clo cs t rd) ∧ ValKindG (fun w => ∃ g, w = .gfn g) ∧
+  -- the rest, met at no gated run: `S` of a value that is no numeral, `⊥`, a borrow, a loan, a mark (the labels are
+  -- refused by `EmbOk`)
+  ValKindG (fun w => (∃ u, w = .succ u ∧ ¬ u.Num) ∨ w = .bot ∨ (∃ l u, w = .borrow l u) ∨ (∃ l, w = .loan l) ∨
+    (∃ l u, w = .gloan l u))
+
+/-- **`StepVal` DERIVED** (lead78, docs/31 D399): from the checker's inversion (`ValInvG`) and the kinds' facts
+(`ValKindsG`); a number and `()` PROVED from the inversion alone (`evalAt_val_num`, `evalAt_val_unit`). -/
+theorem stepVal_of (hVI : ValInvG) (hK : ValKindsG) (K : RunCtx) (φ : Future) : StepVal K φ := by
+  obtain ⟨hA, hI, hT, hS, hP, hC, hG, hR⟩ := hK
+  intro n _ Δ ρ w
+  cases w with
+  | zero => exact evalAt_val_num hVI .zero
+  | succ u =>
+    by_cases hu : u.Num
+    · exact evalAt_val_num hVI (.succ hu)
+    · exact hR _ _ _ _ _ (.inl ⟨u, rfl, hu⟩)
+  | unit => exact evalAt_val_unit hVI
+  | abs σ => exact hA _ _ _ _ _ ⟨σ, rfl⟩
+  | ind ty c h ps fs => exact hI _ _ _ _ _ ⟨ty, c, h, ps, fs, rfl⟩
+  | sealed t => exact hS _ _ _ _ _ ⟨t, rfl⟩
+  | proof => exact hP _ _ _ _ _ rfl
+  | clo cs t rd => exact hC _ _ _ _ _ ⟨cs, t, rd, rfl⟩
+  | gfn g => exact hG _ _ _ _ _ ⟨g, rfl⟩
+  | bot => exact hR _ _ _ _ _ (.inr (.inl rfl))
+  | borrow l u => exact hR _ _ _ _ _ (.inr (.inr (.inl ⟨l, u, rfl⟩)))
+  | loan l => exact hR _ _ _ _ _ (.inr (.inr (.inr (.inl ⟨l, rfl⟩))))
+  | gloan l u => exact hR _ _ _ _ _ (.inr (.inr (.inr (.inr ⟨l, u, rfl⟩))))
+  | tNat | tUnit | tEq | tRef | tPi | sort | tInd => exact hT _ _ _ _ _ rfl
+
 end Ochr.Meaning.Steps.Form.Master
