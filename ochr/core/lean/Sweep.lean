@@ -2680,6 +2680,46 @@ def sealedFreeViols (st : MState) : List String :=
       else none
     | _ => none
 
+/-- `Term.valsOk`'s positions (`Strict/Comb.lean`: the term's own `.val`s, not inside values' code), each with the
+term former and position it sits directly under. -/
+partial def valsUnder (parent : String) : Term → List (Value × String)
+  | .val v => [(v, parent)]
+  | .assign _ t => valsUnder "assign" t
+  | .succ t => valsUnder "S" t
+  | .ref t => valsUnder "&A" t
+  | .letIn _ t u => valsUnder "let (bound)" t ++ valsUnder "let (body)" u
+  | .seq t u => valsUnder "; (first)" t ++ valsUnder "; (second)" u
+  | .cong t u => valsUnder "cong" t ++ valsUnder "cong" u
+  | .ascribe t u => valsUnder "ascribe (term)" t ++ valsUnder "ascribe (type)" u
+  | .matchNat _ z s => valsUnder "matchNat (arm)" z ++ valsUnder "matchNat (arm)" s
+  | .pi _ ds c => ds.flatMap (valsUnder "pi (domain)") ++ valsUnder "pi (codomain)" c
+  | .fix _ _ ds c _ b => ds.flatMap (valsUnder "fix (domain)") ++ valsUnder "fix (codomain)" c ++ valsUnder "fix (body)" b
+  | .call f as _ => valsUnder "call (head)" f ++ as.flatMap (valsUnder "call (argument)")
+  | .eq a b c => [a, b, c].flatMap (valsUnder "Eq")
+  | .id a b c => [a, b, c].flatMap (valsUnder "Id")
+  | .prim n as => as.flatMap (valsUnder s!"prim {n}")
+  | .tind _ as => as.flatMap (valsUnder "tind (argument)")
+  | .ctor _ _ _ ps as => ps.flatMap (valsUnder "ctor (parameter)") ++ as.flatMap (valsUnder "ctor (field)")
+  | .matchInd _ _ arms => arms.flatMap fun (_, t) => valsUnder "matchInd (arm)" t
+  | _ => []
+
+/-- `ValsP`'s shadow at one embedded value (RULING-77-T1): the reference's `.val` types a value by the HINT unless it
+types itself (`RunCongr.valT`: a number, `()`, a constructor value with its record, a closure, a global, an unknown, a
+loan or a sealed program OF Π TYPE), and `Fund` asks the result good at EVERY hint, so a hint-typed value is refused
+unless it means `moved` (`⊥`). Refused here: a type value (`not_valsP_tNat`), `⋆` (`not_valsP_proof`), a sealed program
+whose type (the checker's `sealedType?`, the shadow of the reference's run) is not a Π, and a borrow, loan or mark
+(EmbOk refuses them too). The kind, or none. -/
+def valsPRefused (st : MState) (v : Value) : Option String :=
+  match v with
+  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. => some "a type"
+  | .proof => some "⋆"
+  | .sealed t => match runT' (sealedType? 1000 t) st with
+    | some (some (.tPi ..), _) => none
+    | some (some _, _) => some "a sealed program, not of Π type"
+    | _ => some "a sealed program, no type"
+  | .borrow .. | .loan _ | .gloan .. => some "a label"
+  | _ => none
+
 /-- The tests at one recorded run: its entry `o`, and its successful exit (value in flight, end state), if any. -/
 def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String) (w : String) (o : OpenE)
     (ex? : Option (Option (Value × Option Value) × MState)) : Std.HashMap String CStat := Id.run do
@@ -2788,6 +2828,15 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         tab := noteC tab s!"{ex0}L08 leaf: Pre.inv at stl.withTempT v (some T) (kernel): {c.name}" (!vs.isEmpty) cls w
           (exs s!"v = {clip v.pp 100}; {", ".intercalate (vs.take 2 |>.map fun v => s!"{v.kind}: {v.detail}")}")
   | _, _ => pure ()
+  -- `ValsP`'s shadow (RULING-77-T1; a REPORT): at a gated entry, every embedded value the reference types by the hint
+  if gate then
+    let refused := (valsUnder "the root (.val)" t).filterMap fun (v, par) =>
+      (valsPRefused a v).map fun k => (k, par, v)
+    tab := noteC tab "V01 (report) ValsP's shadow: a gated run embedding a value the reference types by the hint"
+      (!refused.isEmpty) cls w (exs s!"{refused.take 2 |>.map fun (k, par, v) => s!"{k} under {par}: {clip v.pp 80}"}")
+    for (k, par) in (refused.map fun (k, par, _) => (k, par)).eraseDups do
+      tab := noteC tab s!"V02 (report) {k} under {par} | {typedS}" true cls w
+        (exs s!"{((refused.filter fun (k', p', _) => k' == k && p' == par).head?.map fun (_, _, v) => clip v.pp 80).getD ""}")
   -- the census of embedded values (`.val w`) at evaluations
   if let (.val v, some _) := (t, o.own) then
     let T? := ex?.bind fun (fl, _) => fl.map (·.2)

@@ -5696,3 +5696,42 @@ In the suite (`--evalat --private`, 1,588,072 recorded runs): the same pattern a
 Head evaluations, which the mode excludes, embed global functions (11,279) and closures (596). For `StepVal` (handoff seventy-six item 1): the Π sealed program (d1, the riskiest) occurs ONCE, in a checked run inside a private copy. Closures (d2) and globals (d3) are rare in the plain mode. `⊥` never occurs.
 
 **For the theory** (185). A sweep of an invariant must run at every call depth and inside every private copy, and must say for each violation which proof would apply the statement there. A zero at depth 0 is about depth 0.
+
+### D395. `ValsP`'s shadow swept (a REPORT, not yet classified): 14,363 gated runs start with an embedded value the reference types by the hint (seventy-seventh lead, 2026-12-02; `spine-lead77`; `lake exe sweep --evalat`, rows V01/V02; RULING-77-T1)
+
+**The row.** `EvalAt` asks `t.valsOk (Strict.ValsP K ρ φ)`: `Fund` at `.val w` for every value at `valsOk`'s positions (the term's own `.val`s, not inside values' code). The reference's `.val` types a value by the HINT unless the value types itself. `RunCongr.valT` lists the self-typed kinds: a number, `()`, a constructor value with its record, a closure, a global, an unknown, a loan of Π type, a sealed program of Π type. `Fund` asks the result to be good at EVERY hint, so a hint-typed value is refused unless it means `moved` (`⊥`). The values counted:
+- a type value (`not_valsP_tNat`);
+- `⋆` (`not_valsP_proof`);
+- a sealed program whose type is not a Π. The checker's `sealedType?` stands in for the reference's run; "no type" when it gives none.
+- a borrow, a loan or a mark: hint-typed, refused by `EmbOk` too; none occur.
+Tested at every GATED entry (plain mode, successful, public or in a private copy whose first run is unchecked): 124,238 runs. 14,363 of them violate.
+
+| kind × the former it sits directly under × run | gated runs |
+|---|---|
+| a type, under an ascription's type, unchecked | 4,455 |
+| a type, at the root (`.val T` run), unchecked | 3,716 |
+| a sealed program not of Π type, at the root, unchecked | 2,553 |
+| `⋆`, at the root, unchecked | 1,966 |
+| a type, a call's argument, unchecked | 1,208 |
+| `⋆`, a call's argument, unchecked | 898 |
+| a sealed program not of Π type, an ascription's term, unchecked | 660 |
+| a sealed program not of Π type, under an assignment, unchecked | 216 |
+| a sealed program with no type, at the root, unchecked | 99 |
+| a sealed program not of Π type, a call's argument, unchecked | 87 |
+| a type, at the root, checked | 77 |
+| `⋆`, an ascription's term, checked / tail | 56 / 45 |
+| a type, an ascription's type, checked / tail | 49 / 37 |
+| a sealed program with no type, an ascription's term, unchecked | 14 |
+| a sealed program not of Π type, an ascription's type, tail / checked | 4 / 3 |
+| a sealed program not of Π type, at the root, checked | 1 |
+
+**The five largest classes: first programs, enclosing term, and the builder.**
+1. A type under an ascription's type, unchecked. `Nats.AddMZero`, `Nats.AddMS`, `Numbers.AddZero`. Enclosing term `(0 : Nat)`, the bound term of a `let` in a re-run. Built by `closeCall`'s `cellTerm`: the closing-off rule writes each borrowed argument's cell as `let c_j = (u : T); …` with `T` the borrow's content type, a VALUE. The re-run of that sealed program is the unchecked run.
+2. A type at the root, unchecked. `RecReadings.RG` (`Unit`, an argument evaluated in a call); `Equality.C1`, `Equality.C2` (`Π(_ : Nat). Nat` under `J`). Built by `closeCall`'s arguments (`.call (.val fv) (… .val ws[i] …)`: every argument a value) and by `J`'s stuck block (`evalCore`'s `.prim "J" [.val A', .val av, .val bv, .val Pv, (⋆ : hT), u]`). The run is the evaluation of the `.val` argument itself.
+3. A sealed program not of Π type at the root, unchecked. `Words.SubPos`, `Words.SubOneLe`, `Words.SubPosLt`: `⌈Sub(σ0, σ2)⌉`, an earlier stuck call's result passed as an argument of a closed-off call. Built by `closeCall`'s arguments.
+4. `⋆` at the root, unchecked. `ClosingOff.UseDec`, `Propositions.GetZIs`, `CurrentState.AddSubId`: a proof argument of a closed-off call. Built by `closeCall`'s arguments.
+5. A type as a call's argument, unchecked. `RecReadings.RG` (`G(Unit, 0)`), `Functions.UseSameArg` (`MixArg(Π(y : &Nat). Prop, 0)`), `DepFields.LOk` (`NegIf(Zero, Word)`). A type argument of a closed-off call, whose sealed program is re-run. Built by `closeCall`'s arguments.
+
+Other builders of embedded values in terms (from the checker's source; their shares not separated here): `closeBlock` (a stuck block's place types, `(T : Prop)`), `bindDataFields` (`(⋆ : T)` at a proof field), `sealedType?`/`sealedResultType?` (`(_ : T)` probes), `substT`/`renormT`/`lendT` (substitutions into sealed texts and code), `capture`, `forceHint`/`hintLater` (hint terms).
+
+**Not classified** (RULING-77-T1: the successor's first task). Nearly every class is an UNCHECKED re-run of a closed-off call's or block's sealed program, whose text the checker built with value arguments and value-typed cells. Every such run, and every run of a term containing one, starts with `EvalAt`'s entry condition `valsOk ValsP` false. The row is part of the one-command check as a REPORT; it does not fail the exit status.

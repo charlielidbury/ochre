@@ -7,11 +7,13 @@
   - every checker-alone entry condition of `EvalAt`/`TailAt` (rows E01-E18, T01-T18);
   - every checker-alone conjunct of the conclusion (X01-X11);
   - `TailAt`'s conclusion at the LEAF where the continuation runs (L01-L08, the tail check's own `eval t; k v T`);
-  - `sealed_loanFree`'s old conclusion (S01).
+  - `sealed_loanFree`'s old conclusion (S01);
+  - `ValsP`'s shadow (V01, V02, a REPORT: docs/31 D395).
   Rows are tallied by term former, checked/unchecked, erased, private/public; a row starting `~` is a run the mode excludes. A run is GATED when it is in the plain mode, successful, and outside private copies or in one whose first run is unchecked (sealed re-run, stuck scrutinee). Exit status 1 iff a violation at a gated run (not a report, not a hole primitive). One command, 24 minutes on one core (`taskset -c 11 lake exe sweep --evalat --private`; `--noinv`, 10 minutes, skips the invariant's mirrors); exit 0 on `spine-lead77`. Full table: docs/31 D394.
 - **HOLE found and closed** (D393, 21583b658): (L′)'s "a mark inside a sealed program is live" was false at the start of a body run in place (`Regress/ReservedMarkSealed.lean`). (L′) is now uniform (`LoanLive l v := v.hasLoanM l = true`). Its one consumer is re-pointed to `generalizeNeutral`'s D156 guard (`runs_generalizeNeutral_noLabel`, PROVED); `sealed_loanFree` is deleted. One real re-proof.
 
 **FOR THE SUCCESSOR, IN THIS ORDER.**
+0. **FIRST: CLASSIFY `ValsP`'s shadow** (docs/31 D395; RULING-77-T1). 14,363 of 124,238 gated runs (the report row V01) start with an embedded value the reference types by the HINT: a type value, `⋆`, or a sealed program not of Π type. `ValsP` is false there (`not_valsP_tNat`, `not_valsP_proof`), so `EvalAt` is vacuous. Nearly all are UNCHECKED re-runs of sealed programs that `closeCall` built: value arguments `.val ws[i]`, and cells `(u : T)` with `T` a value. Some are under `J`'s stuck block. Decide for each class whether the statement must cover it (a hole) or whether the re-run is described another way. Then make V01 gating.
 1. **THE DEEP FIT DERIVED** (task 2 of lead77's brief; NOT STARTED, by RULING-77-L2). Handoff seventy-two item 2 and seventy-one item 1 have the plan. Re-run `lake exe sweep --fields` first.
 2. **`StepVal` derived from named facts** (handoff seventy-six item 1). The `.val` census (D394) says which kinds of embedded value really occur.
 3. **The private type computations** (D394's paragraph): `fieldTypeAt` binds earlier fields with no reading, so (C⋆) fails inside it. The statement that describes it cannot be `EvalAt`; D394 says what the smallest such statement must assume. The checker side is queued for the checker lane.
