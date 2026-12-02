@@ -124,10 +124,10 @@ section
 variable {K : RunCtx} {φ : Future}
 
 /-- **A typed, unerased `u; w`, at `evalCore`, in general.** -/
-theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K)
+theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K)
     {ρ : Assignment} {m : Nat} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.seq u w) (fun st => 0 < st.env.size) (· = true) := by
-  intro st st' typed hint v T? s π hue hne hty hm hctl htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl _ hD given hgc bh h
+  intro st st' typed hint v T? s π hue hne hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl _ hD given hgc bh h
   subst hty
   obtain ⟨st₁, s₄, stW, v₀, T₀, bh₁, bh₃, bh₂, hru, hD₁, hdv, -, hkW, hmeW, htdW, htnW, hrw⟩ :=
     Machine.seqInvD m u w hint st st' bh v T? K.D hD h
@@ -137,7 +137,7 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hVC : ValsCongrA) 
   have hnhw : w.hasHolePrim = false := by simp [Term.hasHolePrim] at hnh; exact hnh.2
   -- the step for `u`, from the entry state itself
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st st₁ true none v₀ T₀ s π hue hm (fun _ => htn) hne (.inl htd) hp hrt hr hS
-    hv.1 habu (hintBelow_none _) ⟨hec.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun e => by cases e) hD₁ none (optTyClean_none _) bh₁ hru
+    hv.1 habu (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])) (hintBelow_none _) ⟨hec.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun e => by cases e) hD₁ none (optTyClean_none _) bh₁ hru
   -- `u` returns a clean value and type, and the discard keeps the state clean (`MachineClean`, lead55, docs/31 D312)
   obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec.clean ⟨habu, hec.refOk.1⟩ (optTyClean_none _) hru
   have hcl₄ : StClean s₄ := ((hcl.dropValue m v₀ T₀ st₁ hcv₀ hcT₀).run hcl₁ hdv).1.clean
@@ -165,7 +165,11 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hVC : ValsCongrA) 
   have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stW st' true none v T? (discardEnd ru.2 s₁) π₁
     (hue.mono (by simp [hKW.size])) (hm.of_modeEq hKW.mode) (fun _ => htnW.trans (hctl rfl)) (by rw [hKW.size]; exact hne) htdW'
     (hP₄.of_kern hkW) (hrt.move hKW.stack habW fun σ hσ => (he₁.agree σ hσ).1) (hR₄.of_kern hkW) hS₂
-    (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habW) (hintBelow_none _)
+    (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habW)
+    ((hTK.2 { K with Δ := Δ₁ } ρ₁ m v₀ T₀ st₁ s₄ bh₃ w hp₁ hdv hP₄
+      (hTK.1 { K with Δ := K.Δ } ρ π m true u none none st st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w hp hru he₁ hp₁
+        (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])))).of_absTy (show stW.absTy = s₄.absTy from hkW.absTy.symm))
+    (hintBelow_none _)
     ⟨hcl₄.of_kern hkW, hec.vals.2, optTyClean_none _⟩ hnhw (fun e => by cases e) hD given (hgc.mono habW) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
   rw [htnW] at hOw
@@ -190,20 +194,20 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hVC : ValsCongrA) 
 /-- **The step for a typed `;` the table reads as decided data, in general**, with what the run keeps.
 ASSUMES 3 facts: `SeqTailDecl` (table), `DropValueG` (part checker, part model), `ValsCongrA` (model); and
 `Strict.FundCtx K`; and, since lead55 (docs/31 D312), `MachineClean` (at `u`'s run and the discard's: `w` starts clean). -/
-theorem stepSeq_typed (hST : SeqTailDecl K.D) (hDV : DropValueG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+theorem stepSeq_typed (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.seq u w)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.seq u w) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.seq u w)).isProof = false) (· = true) := by
   intro n ih Δ ρ u w
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.seq u w)
       (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.seq u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.seq u w)).isProof = false) (· = true) :=
-    fun st st' typed hint v T? s π hue hP => seq_coreK (K := { K with Δ := Δ }) hST hDV hVC hcl ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hue hP => seq_coreK (K := { K with Δ := Δ }) hST hDV hTK hVC hcl ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,

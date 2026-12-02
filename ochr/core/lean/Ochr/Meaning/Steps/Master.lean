@@ -414,6 +414,63 @@ theorem outLK_of_outK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat →
     (h : OutG K ρ φ π st st' s x v T? ∧ Kept st st') : OutL K ρ φ π st st' s x v T? t ∧ Kept st st' :=
   ⟨OutL.of_out ht h.1, h.2⟩
 
+/-- The unknowns a term names in its embedded values, closed under the unknowns the checker's type of each names (the
+closure `MState.Refd.dep` takes). -/
+inductive _root_.Ochr.Term.AbsReach (st : MState) (t : Term) : Nat → Prop
+  | base (σ : Nat) : t.anyAtom (· == .abs σ) = true → Term.AbsReach st t σ
+  | dep (σ : Nat) (T : Value) (τ : Nat) : Term.AbsReach st t σ → st.absTy[σ]? = some T → T.hasAbs τ = true →
+      Term.AbsReach st t τ
+
+/-- **An unknown TYPED at `st`** (RULING-75-PREMISE, docs/31 D390): below the counter, the context's type of it the
+checker's CURRENT type (`deltaOf`), with a level (`Asg.absLv`'s clause). What `Asg` gives at a REFERENCED unknown. -/
+def TypedAt (K : RunCtx) (ρ : Assignment) (st : MState) (σ : Nat) : Prop :=
+  σ < st.absTy.size ∧ K.Δ σ = deltaOf K ρ st σ ∧ (MState.absTyM K.dm K.M K.Γ ρ st σ).level.isSome
+
+/-- **Every unknown a term's embedded values name, and every one their types name, is typed at `st`** (the general
+statement's EIGHTH change, docs/31 D390: the entry condition `StepVal`'s `Asg` and type's agreement need at an unknown
+the state does not reference). -/
+def _root_.Ochr.Term.EmbTyped (K : RunCtx) (ρ : Assignment) (st : MState) (t : Term) : Prop :=
+  ∀ σ, t.AbsReach st σ → TypedAt K ρ st σ
+
+theorem _root_.Ochr.Term.AbsReach.of_absTy {st st₀ : MState} {t : Term} (h : st₀.absTy = st.absTy) {σ : Nat}
+    (hr : t.AbsReach st σ) : t.AbsReach st₀ σ := by
+  induction hr with
+  | base σ hσ => exact .base σ hσ
+  | dep σ T τ _ hT hτ ih => exact .dep σ T τ ih (h ▸ hT) hτ
+
+/-- Typedness reads the table of unknowns' types only. -/
+theorem _root_.Ochr.Term.EmbTyped.of_absTy {K : RunCtx} {ρ : Assignment} {st st₀ : MState} {t : Term}
+    (h : st₀.absTy = st.absTy) (he : t.EmbTyped K ρ st) : t.EmbTyped K ρ st₀ := fun σ hr => by
+  obtain ⟨h1, h2, h3⟩ := he σ (hr.of_absTy h.symm)
+  refine ⟨h ▸ h1, ?_, ?_⟩
+  · rw [h2]; unfold deltaOf; rw [h]
+  · unfold MState.absTyM at h3 ⊢; rw [h]; exact h3
+
+/-- A sub-term's embedded unknowns are among its parent's. -/
+theorem _root_.Ochr.Term.EmbTyped.sub {K : RunCtx} {ρ : Assignment} {st : MState} {t u : Term}
+    (hs : ∀ σ, u.anyAtom (· == .abs σ) = true → t.anyAtom (· == .abs σ) = true) (he : t.EmbTyped K ρ st) :
+    u.EmbTyped K ρ st := fun σ hr => he σ (by
+  induction hr with
+  | base σ hσ => exact .base σ (hs σ hσ)
+  | dep σ T τ _ hT hτ ih => exact .dep σ T τ ih hT hτ)
+
+/-- **An old typed unknown stays typed along a run** (mixed, NEW, lead75, RULING-75-PREMISE; docs/31 D390; READ TRUE by
+the orchestrator's reading, UNPROVED): after a successful `eval` from a state meeting `Pre`, under the extension the
+run's conclusion hands on, every unknown a term's embedded values name (closed under the types) that was typed at the
+start is typed at the end. The checker changes an old unknown's type only by a refinement's rewrite or a
+renormalisation, which keep its meaning under the extended assignment; a world's exit restores it. The ONE fact every
+composite step takes to re-establish `EmbTyped` at a later sub-run. -/
+def TypedKeptG : Prop :=
+  (∀ (K : RunCtx) (ρ : Assignment) (π : Nat → Nat) (n : Nat) (typed : Bool) (u : Term) (hint given : Option Value)
+    (st st' : MState) (b : Nat) (r : Value × Option Value) (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat)
+    (t : Term),
+    Pre K ρ st → Runs (Ochr.eval n typed u hint given) st b r st' → Ext K ρ π st st' ρ' Δ' π' →
+    Pre { K with Δ := Δ' } ρ' (st'.withTempT r.1 r.2) → t.EmbTyped K ρ st → t.EmbTyped { K with Δ := Δ' } ρ' st') ∧
+  -- the discard of a value (`dropValue`, between a sequence's two runs): no extension
+  (∀ (K : RunCtx) (ρ : Assignment) (n : Nat) (v : Value) (T? : Option Value) (st st' : MState) (b : Nat) (t : Term),
+    Pre K ρ (st.withTempT v T?) → Runs (Ochr.dropValue n v T?) st b () st' → Pre K ρ st' →
+    t.EmbTyped K ρ st → t.EmbTyped K ρ st')
+
 /-- **The evaluation step at fuel `n`, for one term**: from a state in the plain mode at any erased depth
 (`ModeR`) with a frame,
 whose handed-down reading, if any, is the table's reading of `t`, meeting `Pre` and the [Rec] stack's tie to the function
@@ -430,7 +487,7 @@ def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     UcEntry K typed st → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
@@ -552,7 +609,7 @@ def TailAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     K.uc = none → ModeR st → st.tailNext = false → 0 < st.env.size → st.tailDecl = none → (∀ v T, GrowsM (k v T)) →
     (∀ v T, KeepsTab (k v T)) → KeepsCleanFrom st k → StClean st → t.valsOk (EmbOk K.Γ) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.hasHolePrim = false →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → t.hasHolePrim = false →
     DecTab K.D st' →
     Runs (Ochr.checkTail n t k) st bh () st' →
     TailConcl K ρ φ π st s t (runT K ρ φ true (hintM K ρ st.goal) t) k
@@ -578,7 +635,7 @@ def CoreSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.curTail = false) → st.tailNext = false → st.tailDecl = none →
     st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) → Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
@@ -595,7 +652,7 @@ def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.tailNext = false) →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
@@ -630,12 +687,12 @@ theorem eval_of_coreK {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInv
     (hany : ∀ st, P st → K.D.declOf (DecideScope.topReadings st) t ≠ .any ∧
       (K.D.declOf (DecideScope.topReadings st) t).isProof = false) (hc : CoreSimK K ρ φ n t P TY) :
     EvalSimK K ρ φ (n + 2) t P TY := by
-  intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, h₀, hk₁, hm₁, hdf₀⟩ :=
     hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 htd h
   obtain ⟨hc', hkp⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀)
     (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
-    (by rw [← hk₀.absTy]; exact hab) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
+    (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
     (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀
   rw [hct] at hc'
   exact ⟨OutG.of_kern hk₀ hk₁ hc', ((Kept.of_kern hk₀ hm₀).trans hkp).trans (Kept.of_kern hk₁ hm₁)⟩
