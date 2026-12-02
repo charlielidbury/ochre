@@ -43,7 +43,10 @@ Usage: `lake exe sweep [Block …]` (all blocks if none named), `lake exe sweep 
 too), `lake exe sweep --probes` (the
 adversarial programs of `SweepProbes.lean`, written to make clauses' premises arise), `lake exe sweep --ends`
 (`--ends --probes`: from each recorded state, end each live borrow and report new unknowns and records, docs/31 D35), `lake exe
-sweep --pushes [Block …]` (every temporary pushed with no stored type, at every call depth: D104), or `Sweep.sweep [("B", B)]` from a
+sweep --pushes [Block …]` (every temporary pushed with no stored type, at every call depth: D104), `lake exe sweep --typed
+[Block …]` (`--typed-deep`: with the states at call depth above 0; docs/31 D391: what `eval`, `dropValue`, the scrutinee
+accesses, `generalizeNeutral`, `scrutType`, `etaInPlace` and a world's refinement do to the OLD entries of the table of
+unknowns' types, and whether a new unknown an old entry names at the end is referenced there), or `Sweep.sweep [("B", B)]` from a
 file that imports this module and declares the `ochr` block `B` (a minimal program). Exit 0 iff
 every real clause holds on every state, both planted clauses are violated, and every verdict is as
 expected.
@@ -2318,7 +2321,181 @@ def readings (blocks : List (String × Block)) (priv : Bool) (places : Bool := f
 
 end Sweep
 
+
+namespace Sweep
+open Ochr Ochr.Test Ochr.Surface Ochr.Registry
+
+/-! ## `--typed` (lead76, docs/31 D391): what each machine function does to the OLD entries of the table of
+unknowns' types (`TypedKeptG`), and whether a NEW unknown an old entry names at the end is referenced there -/
+
+/-- The unknowns below `n` a value names. -/
+def absesBelow (n : Nat) (v : Value) : List Nat := (List.range n).filter (v.hasAbs ·)
+
+/-- The Bool mirror of `MState.Refd` (WF.lean): values of Ω, binding types, deferred types, the goal, the
+generalisation and η records, closed under the types of referenced unknowns. NOT `refs` (not in `Refd`). -/
+def refdSet (st : MState) : Array Bool := Id.run do
+  let n := st.absTy.size
+  let mut r := Array.replicate n false
+  let mut work : Array Nat := #[]
+  let mut base : List Value := (posVals st.env).map (·.2)
+  for (_, _, b) in bindings st.env do
+    if let some T := b.ty then base := T :: base
+    if let some (P, ws, _) := b.lazyTy then base := P :: ws ++ base
+  if let some G := st.goal then base := G :: base
+  let mut direct : List Nat := []
+  for (v, σ) in st.neutrals do direct := σ :: absesBelow n v ++ direct
+  for (σ, v) in st.etaRefs do direct := σ :: absesBelow n v ++ direct
+  for v in base do direct := absesBelow n v ++ direct
+  for σ in direct do
+    if σ < n && !r[σ]! then r := r.set! σ true; work := work.push σ
+  let mut fuel := n * n + 10
+  while !work.isEmpty && fuel > 0 do
+    fuel := fuel - 1
+    let σ := work.back!
+    work := work.pop
+    for τ in absesBelow n st.absTy[σ]! do
+      if !r[τ]! then r := r.set! τ true; work := work.push τ
+  r
+
+/-- (i) the old entries changed, (ii) of those, the ones naming an unknown at or above the start's counter,
+(iii) the new unknowns those name that the end state does not reference. -/
+def oldEntries (A B : MState) : List Nat × List Nat × List Nat :=
+  let n := A.absTy.size
+  let ch := (List.range n).filter fun i => match A.absTy[i]?, B.absTy[i]? with
+    | some x, some y => !x.exact y
+    | _, _ => true
+  let newOf (i : Nat) : List Nat := match B.absTy[i]? with
+    | some T => ((List.range (B.absTy.size - n)).map (· + n)).filter (T.hasAbs ·)
+    | none => []
+  let ii := ch.filter fun i => !(newOf i).isEmpty
+  if ii.isEmpty then (ch, [], []) else
+  let rf := refdSet B
+  let news := (ii.flatMap newOf).eraseDups
+  (ch, ii, news.filter fun σ => !(rf[σ]?.getD false))
+
+structure TStat where
+  runs : Nat := 0
+  ok : Nat := 0
+  chRuns : Nat := 0
+  chEntries : Nat := 0
+  newRuns : Nat := 0
+  unrefRuns : Nat := 0
+  ex : Array String := #[]
+
+instance : Inhabited TStat := ⟨{}⟩
+
+def TStat.add (t : TStat) (A B : MState) (where_ : String) : TStat :=
+  let (ch, ii, un) := oldEntries A B
+  let t : TStat := { t with ok := t.ok + 1 }
+  let t : TStat := { t with chEntries := t.chEntries + ch.length }
+  let t : TStat := { t with chRuns := t.chRuns + (if ch.isEmpty then 0 else 1) }
+  let t : TStat := { t with newRuns := t.newRuns + (if ii.isEmpty then 0 else 1) }
+  let t : TStat := { t with unrefRuns := t.unrefRuns + (if un.isEmpty then 0 else 1) }
+  if (!un.isEmpty || (!ii.isEmpty && t.ex.size < 4) || (!ch.isEmpty && t.ex.size < 2)) && t.ex.size < 12 then
+    { t with ex := t.ex.push s!"{where_}: changed {ch}, naming new {ii}, unreferenced {un}; e.g. {ch.head?.map fun i => (A.absTy[i]!, B.absTy[i]!)}" }
+  else t
+
+def withFlight (st : MState) : Option (Value × Option Value) → MState
+  | some (v, T) => { st with env := st.env.modify (st.env.size - 1) fun fr =>
+      { fr with temps := fr.temps.push v, tempTys := fr.tempTys.push T } }
+  | none => st
+
+def runT' {α : Type} (x : M α) (st : MState) : Option (α × MState) :=
+  match runMachine x st 200000 with
+  | (.ok a s, _, _) => some (a, s)
+  | _ => none
+
+def typedSweep (blocks : List (String × Block)) (deep : Bool) : IO UInt32 := do
+  let cfg : Config := { recordStates := true, recordDeep := deep }
+  let names := #["eval (recorded entry/exit pairs)", "dropValue (at each eval exit)", "nat access", "data access",
+    "generalizeNeutral", "scrutType", "etaInPlace", "world start, Nat (refine)", "world start, data (ctorRefinement; refine)"]
+  let mut st : Array TStat := names.map fun _ => {}
+  for (bn, b) in blocks do
+    let r := runWith (some Prelude) bn b cfg 2000000 (located := true)
+    for row in r.rows do
+      let w := s!"{bn}.{row.name}"
+      -- eval pairs: an exit matches the latest open entry at the same location (depth 0) or depth (deep)
+      let mut stack : Array (Loc × Nat × MState) := #[]
+      let mut exits : Array (MState × Option (Value × Option Value)) := #[]
+      let mut entries : Array MState := #[]
+      let evs : Array (Bool × Bool × Loc × Option (Value × Option Value) × MState) := row.trace.filterMap fun
+        | .state l e fl s => some (e, false, l, fl, s)
+        | .deep e fl s => if deep then some (e, true, ⟨0, 0⟩, fl, s) else none
+        | _ => none
+      for (isExit, isDeep, l, fl, s) in evs do
+        if !isExit then
+          stack := stack.push (l, s.depth, s); entries := entries.push s
+        else
+          let idx := (List.range stack.size).reverse.find? fun i =>
+            let (l', d, _) := stack[i]!
+            if isDeep then d == s.depth && l'.start == 0 && l'.stop == 0 else l' == l && d == s.depth
+          match idx with
+          | some i =>
+            let (_, _, a) := stack[i]!
+            stack := stack.extract 0 i
+            if fl.isSome then
+              st := st.modify 0 fun t => ({ t with runs := t.runs + 1 }).add a (withFlight s fl) w
+              exits := exits.push (s, fl)
+          | none => pure ()
+      -- dropValue at each exit
+      for (s, fl) in exits do
+        if let some (v, T) := fl then
+          st := st.modify 1 fun t => { t with runs := t.runs + 1 }
+          if let some (_, s') := runT' (dropValue 1000 v T) s then st := st.modify 1 fun t => t.add s s' w
+      -- the place functions at each entry state, at every variable of the top frame
+      for s in entries do
+        if s.env.size == 0 then continue
+        let nb := s.env[s.env.size - 1]!.binds.size
+        for i in [0:nb] do
+          let p := Place.var i
+          let some (c, _) := runT' (content? p) s | continue
+          let some c := c | continue
+          let T? := (runT' (placeType? 1000 p) s).bind (·.1)
+          st := st.modify 2 fun t => { t with runs := t.runs + 1 }
+          if let some (_, s') := runT' (do natScrutinee 1000 p; accessPath 1000 p; accessNeutralHead 1000 p) s then
+            st := st.modify 2 fun t => t.add s s' w
+          if let some (.tInd ty _) := T? then
+            st := st.modify 3 fun t => { t with runs := t.runs + 1 }
+            if let some (_, s') := runT' (do abstractMatchCheck p ty; accessPath 1000 p; accessNeutralHead 1000 p) s then
+              st := st.modify 3 fun t => t.add s s' w
+            st := st.modify 5 fun t => { t with runs := t.runs + 1 }
+            if let some (_, s') := runT' (scrutType 1000 p ty) s then st := st.modify 5 fun t => t.add s s' w
+          match c with
+          | .sealed _ =>
+            st := st.modify 4 fun t => { t with runs := t.runs + 1 }
+            if let some (_, s') := runT' (generalizeNeutral 1000 p c) s then st := st.modify 4 fun t => t.add s s' w
+          | .abs σ =>
+            match s.absTy[σ]? with
+            | some .tNat =>
+              st := st.modify 7 fun t => { t with runs := t.runs + 2 }
+              if let some (_, s') := runT' (refine 1000 σ .zero) s then st := st.modify 7 fun t => t.add s s' w
+              if let some (_, s') := runT' (do let σ' ← freshAbsR 1000 .tNat; refine 1000 σ (.succ (.abs σ'))) s then
+                st := st.modify 7 fun t => t.add s s' w
+            | some (.tInd n ps) =>
+              let some (d, _) := runT' (lookupInd n) s | continue
+              if d.ctors.length == 1 then
+                st := st.modify 6 fun t => { t with runs := t.runs + 1 }
+                if let some (_, s') := runT' (etaInPlace 1000 σ d ps) s then st := st.modify 6 fun t => t.add s s' w
+              for k in [0:d.ctors.length] do
+                st := st.modify 8 fun t => { t with runs := t.runs + 1 }
+                if let some (_, s') := runT' (do let r ← ctorRefinement 1000 d ps k; refine 1000 σ r; pure r) s then
+                  st := st.modify 8 fun t => t.add s s' w
+            | _ => pure ()
+          | _ => pure ()
+  let mut bad := false
+  for h : k in [0:names.size] do
+    let t := st[k]!
+    IO.println s!"{names[k]}: {t.runs} runs, {t.ok} successful; {t.chRuns} change an old entry ({t.chEntries} entries); {t.newRuns} put a NEW unknown into an old entry; {t.unrefRuns} leave such an unknown UNREFERENCED at the end"
+    for x in t.ex do IO.println s!"    {x}"
+    if t.unrefRuns > 0 then bad := true
+  pure (if bad then 1 else 0)
+
+end Sweep
+
 def main (args : List String) : IO UInt32 :=
+  if args.head? == some "--typed" || args.head? == some "--typed-deep" then
+    Sweep.typedSweep ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
+      args.tail.isEmpty || args.tail.contains n) (args.head? == some "--typed-deep") else
   if args == ["--probes"] then Sweep.sweep Sweep.probes else
   if args == ["--ends"] then Sweep.endProbe (Ochr.Registry.programs ++ Ochr.Registry.caseStudies) else
   if args == ["--ends", "--probes"] then Sweep.endProbe Sweep.probes else

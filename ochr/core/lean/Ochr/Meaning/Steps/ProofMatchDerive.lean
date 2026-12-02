@@ -129,8 +129,7 @@ def ArmPushPreG : Prop :=
     (∀ l ∈ ls, ∀ σ, l.val = .abs σ → st.absTy[σ]? = some l.ty) →
     (∀ l ∈ ls, localSem ρ l.val ∈ₛ[K.dm.read] (Value.tyS K.dm K.M K.Γ ρ l.ty).m) →
     Kern { st with env := pushArmE st.env ls } stB →
-    ∃ Δ' : Nat → TyS, (∀ σ, σ < st.absTy.size → Δ' σ = K.Δ σ) ∧ Pre { K with Δ := Δ' } ρ stB ∧ StClean stB ∧
-      ∀ t : Term, t.EmbTyped K ρ st → t.EmbTyped { K with Δ := Δ' } ρ stB
+    ∃ Δ' : Nat → TyS, (∀ σ, σ < st.absTy.size → Δ' σ = K.Δ σ) ∧ Pre { K with Δ := Δ' } ρ stB ∧ StClean stB
 
 /-- **`Pre` and `Rel` at a state carry over to every assignment and `Δ` agreeing below its counter** (MIXED; STATED, not
 proved; READ TRUE; lead61, docs/31 D348). CHECKER: every unknown a state references lies below its counter (`Inv`'s WF6
@@ -170,9 +169,10 @@ def ProofMatchArmsAt (K₀ : RunCtx) (φ : Future) (Δ : Nat → TyS) (ρ : Assi
         Pre { K₀ with Δ := Δ' } ρ' st → Rel { K₀ with Δ := Δ' } ρ' φ π st s → RecTie { K₀ with Δ := Δ' } ρ' st →
         Pre { K₀ with Δ := Δ' } ρ' stc₀ ∧ Pre { K₀ with Δ := Δ' } ρ' stc ∧
         Rel { K₀ with Δ := Δ' } ρ' φ π stc sA ∧ RecTie { K₀ with Δ := Δ' } ρ' stc) ∧
-      -- typedness at the arm's START (lead76, the eighth change: as at a world's start, `WorldRefineG`'s conjunct (A))
-      (∀ (ρ' : Assignment) (Δ' : Nat → TyS), (∀ σ, σ < st.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = Δ σ) →
-        ∀ t : Term, t.EmbTyped { K₀ with Δ := Δ } ρ st → t.EmbTyped { K₀ with Δ := Δ' } ρ' stc) ∧
+      -- CHECKER (lead76, docs/31 D391): the OLD entries of the table of unknowns' types at the arm's start are the
+      -- entry's (the access and `scrutType` only read or restore, an earlier arm's world is left by `exitWorld`, which
+      -- puts them back, `bindDataFields` only pushes fresh unknowns); typedness there follows (`EmbTyped.of_oldSame`)
+      (∀ σ, σ < st.absTy.size → stc.absTy[σ]? = st.absTy[σ]?) ∧
       -- the comparison `conv A E` runs at the arm's exit `st₁` (RESTATED by lead61, docs/31 D347: it was asked at EVERY
       -- assignment agreeing below the entry, FALSE where the arm leaves an η record, `MP`, `Steps/ProofMatchAccept.lean`)
       ∃ (m' : Nat) (st₁ st₂ : MState) (b₁ : Nat), Runs (Ochr.conv m' A E) st₁ b₁ true st₂ ∧
@@ -302,7 +302,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
     ⟨hρc_below σ (Nat.lt_of_lt_of_le hσ hsz0), rfl⟩
   have hpc := (hstart' ρc Δ hagree0).2.1
   have hmem0 := localsMem_of_witness (K := { K₀ with Δ := Δ }) (ρ := ρc) hfits ls (hloc' Δ) hok
-  obtain ⟨Δc, hΔc, hpB, hclB, hetB⟩ := hPush { K₀ with Δ := Δ } ρc stc stB ls hpc hclc hok
+  obtain ⟨Δc, hΔc, hpB, hclB⟩ := hPush { K₀ with Δ := Δ } ρc stc stB ls hpc hclc hok
     (fun l hl σ e => (hfresh l hl σ e).2) hmem0 hkB
   have hagreec : ∀ σ, σ < st.absTy.size → ρc σ = ρ σ ∧ Δc σ = Δ σ := fun σ hσ =>
     ⟨hρc_below σ (Nat.lt_of_lt_of_le hσ hsz0), hΔc σ (Nat.lt_of_lt_of_le hσ (Nat.le_trans hsz0 hsz1))⟩
@@ -334,11 +334,19 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
   have hecB : EvalClean K₀.Γ stB arm' none :=
     ⟨hclB, hvt _ (arms_get_valsOk hget (by simpa [Term.valsOk] using hvc)), fun T h => by cases h⟩
   have hnhB : arm'.hasHolePrim = false := hht (arms_get_hole hget (by simpa [Term.hasHolePrim] using hnh))
+  -- the arm's embedded unknowns are typed at the pushed state (lead76): the old entries are the entry's at the arm's
+  -- start (the run's inversion), and the push changes only the environment
+  have hetc' : (Term.matchInd p ty arms).EmbTyped { K₀ with Δ := Δ } ρc stc :=
+    Term.EmbTyped.of_oldSame (K := { K₀ with Δ := Δ }) (Δ' := Δ) hetc
+      (fun σ hσ => ⟨hρc_below σ (Nat.lt_of_lt_of_le hσ hsz0), rfl⟩) het
+  have hetArm : arm'.EmbTyped { K₀ with Δ := Δc } ρc stB :=
+    Term.EmbTyped.of_oldSame (K := { K₀ with Δ := Δ }) (Δ' := Δc) (fun σ _ => by rw [← hkB.absTy])
+      (fun σ hσ => ⟨rfl, hΔc σ hσ⟩)
+      (hetc'.sub (fun σ hσ => by simp only [Term.anyAtom]; exact arms_get_anyAtom hget (hat σ hσ)))
   -- THE INDUCTION HYPOTHESIS at the witness's arm, as written, after its prefix
   obtain ⟨hO, -⟩ := (ih mB (Nat.lt_trans hmB hmn) Δc ρc).1 K₀.uc arm' stB stB' true none vB (some A) sB π (UcEntry.of_none huc) hmB'
     (fun _ => htnB) hneB htdB hpB hrtB hrelB hSB hvarm habB
-    (hetB arm' ((hetc ρc Δ hagree0 _ het).sub fun σ hσ => by
-      simp only [Term.anyAtom]; exact arms_get_anyAtom hget (hat σ hσ))) (hintBelow_none _) hecB hnhB (fun e => by cases e) hDB (some E) (hgc.mono hszB) bB hrunB
+    hetArm (hintBelow_none _) hecB hnhB (fun e => by cases e) hDB (some E) (hgc.mono hszB) bB hrunB
   obtain ⟨ρa, Δa, πa, ra, sa, hea, hxa, -, haga, -, hpa, -, -, -⟩ := hO
   -- the arm's type is TRUE at the induction hypothesis's assignment
   obtain ⟨hflB, hend⟩ := hbody stB stB' mB bB vB A hkB hrunB

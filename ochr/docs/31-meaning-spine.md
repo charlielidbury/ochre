@@ -5530,3 +5530,42 @@ The checker's side at `W1` is cut at those seams: each fragment (`tagRun`, `bloc
 - Chosen: one fact about machine functions, because typedness of an old unknown is a property of what a FUNCTION does to old table entries, the same for every step that runs it; it is owed once per function (seven clauses), not once per step.
 
 **The discharge route.** A whole-machine fact on the machine lane, as `machineGrows`/`machineKeeps` were proved. Where a function leaves the old entries of the table of unknowns' types syntactically as they are, its clause is immediate from `EmbTyped.of_absTy` and the extension's agreement (the meaning of an old type reads only old unknowns, on which the extension agrees); where it rewrites one (a refinement, a generalisation), from the recorded equation. lead76's task 2 measures which functions leave old entries unchanged on the recorded runs.
+
+### D391. IS `TypedKeptG` TRUE, AND HOW CHEAPLY: four of its seven clauses DERIVED from one fact about the checker alone (swept); the proof match's two conjuncts PROVED from a checker clause; the orchestrator's corner (a new unknown put into an old entry and referenced by nothing) MEASURED ZERO and FORCED by the records (seventy-sixth lead, 2026-12-02; `spine-lead76`; RULING-76-T1, RULING-76-T2A)
+
+**What writes an OLD entry of the table of unknowns' types (read in the code).** Only three things. (a) `mapState` with types (`substEnv … true`, `renormAll`): a refinement `σ := r` (`refine`: in a world, or in place by `etaInPlace`), a generalisation `n ↦ σ` (`generalizeNeutral`, `generalizeGoal`), or a record's value put back (`recordedNeutral`). (b) A restore (`restoreKeep`, `restoreNames`, `exitWorld`), which puts the old entries back as saved. (c) The top's setup (`Check.lean`). `freshAbs` only pushes. A sealed program's re-run is under `restoreKeep`, so it keeps old entries too.
+
+**The sweep** (`lake exe sweep --typed`, `--typed-deep` with the states at call depth above 0 outside private copies; dev tooling, `Sweep.lean`). Every example and case study, plus the probes. For `eval`, the recorded entry and exit of each evaluation are paired (depth 0 by location, deep by call depth). `dropValue` is run at each exit on the returned value. At each recorded entry state, for every variable of the top frame, the sweep runs the two scrutinee accesses, `scrutType`, `generalizeNeutral` (on a sealed content), `etaInPlace` (on an unknown of a one-constructor type), and each world's start: `refine` at `Z` and at `S σ'`, and `ctorRefinement; refine` for each constructor. These are successful runs from real states of the checker; `KeepsTyped` is about every such run. Counted at each end: (i) old entries changed; (ii) changed entries that name an unknown at or above the start's counter; (iii) such new unknowns that the end state does not reference (`MState.Refd`'s mirror, the returned value counted).
+
+| clause | successful runs (deep sweep) | (i) runs changing an old entry | (ii) | (iii) | status |
+|---|---|---|---|---|---|
+| `dropValue` | 129,575 | 0 | 0 | 0 | DERIVED from `OldTyKeptM` (checker alone, swept) |
+| number scrutinee's access | 42,100 | 0 | 0 | 0 | DERIVED from `OldTyKeptM` |
+| data scrutinee's access | 195,476 | 0 | 0 | 0 | DERIVED from `OldTyKeptM` |
+| `scrutType` | 201,104 | 0 | 0 | 0 | DERIVED from `OldTyKeptM` |
+| `eval` | 129,575 | 0 | 0 | 0 | READ TRUE (not derivable from `OldTyKeptM`: a match on a sealed scrutinee that is not at a body's end generalises it, and the substitution persists) |
+| `generalizeNeutral` | 17,043 | 234 (833 entries) | 234 | 0 | READ TRUE; (iii) forced |
+| `etaInPlace` | 18,145 | 0 | 0 | 0 | READ TRUE; (iii) forced |
+| world start, number (`WorldRefineG`'s conjunct) | 44,535 | 536 (608) | 144 | 0 | carried, READ TRUE; (iii) forced |
+| world start, data (`WorldRefineIndG`'s conjunct) | 180,906 | 48,532 (91,252) | 24,035 | 0 | carried, READ TRUE; (iii) forced |
+| `ProofMatchArmsAt`'s arm start | not swept (a state inside the run) | 0 by reading | | | RESTATED as a CHECKER clause (the old entries at the arm's start are the entry's); typedness there PROVED from it |
+| `ArmPushPreG` | the push changes only the environment (`Kern` keeps the table) | 0 | | | conjunct REMOVED; PROVED (`EmbTyped.of_oldSame`) |
+
+The depth-0 sweep (`--typed`) gives the same zeros on fewer runs (59,319 evaluations; 7 generalisations, 442 + 26,940 world starts changing old entries). Instances where old entries change: `ErasedLets.GTSPi` (a generalisation: `⌈TS(σ0)⌉` becomes `σ2`, which the record names); `DepFields.QNOk` (a world's refinement: `QNOk(QNOk(σ0, σ1), …)` becomes `QNOk(QNOk(σ0, Succ(σ3)), …)`, with `σ3` in the scrutinee's content); `ClosingOff.NeutralKept` (a number world: `κ1 = σ1` becomes `κ1 = S(σ3)`).
+
+**Proved (lead76, `Steps/Master.lean`, standard axioms).**
+- `Term.EmbTyped.of_oldSame`: typedness moves to a state whose table agrees on the old entries, under an assignment and `Δ` agreeing on the old unknowns (via `meanV_congrA`).
+- `KeepsOldTy x` (checker alone: a successful run leaves every old entry as it was) and `keepsTyped_of_keepsOldTy : KeepsOldTy x → KeepsTyped x`. Neither end's `Pre` is used.
+- `OldTyKeptM` (the four checker-alone clauses) and `typedKeptG_of : OldTyKeptM → (eval) → (generalizeNeutral) → (etaInPlace) → TypedKeptG`.
+- In `ProofMatchDerive`: `ArmPushPreG` loses its conjunct, and `ProofMatchArmsAt`'s typedness clause becomes the checker clause `∀ σ < st.absTy.size, stc.absTy[σ]? = st.absTy[σ]?`. `proofMatchCore` derives the arm's typedness from it.
+
+**The orchestrator's corner (RULING-76-T2A): zero, and FORCED, not only observed.** Every persistent rewrite of an old entry that puts a new unknown into it comes with a name that keeps the unknown referenced:
+- a generalisation pushes the record `(n, σ)` in the same function (`Refd.neutral`);
+- an η-refinement in place pushes `(σ, r)` into `etaRefs` (`Refd.eta` covers `r`'s unknowns);
+- a world's refinement substitutes `r` for the scrutinee's own content `σ` (`WorldRefineG`'s hypothesis `ckContent … = .abs σ`), so `r`'s unknowns stand in Ω at the scrutinee's place (`Refd.val`);
+- `recordedNeutral`'s value expands a record.
+Records leave the state only by a restore, which also puts the old entries back (`exitWorld`, `restoreNames`; `restoreKeep` keeps records and restores the entries). The one residue is a sealed program re-run by a substitution or a renormalisation. Read: an untyped re-run makes no unknown that its result names (generalisation needs a typed run; `lentUnknown`'s unknown stays inside the repack check), so the result names only its text's unknowns or a record's. So `Δ'` at every new unknown an old entry names is pinned by `Pre`'s `DeltaOk` at the end, and the clause as stated is not falsified by a badly chosen `Δ'`. NO RESTATEMENT NEEDED.
+
+**What remains of the eighth change, by kind.**
+- CHECKER: `OldTyKeptM` (swept, 0 violations in 568,255 runs) and the proof match's arm-start clause (read).
+- MIXED, READ TRUE: the clauses for `eval`, `generalizeNeutral` and `etaInPlace`, and the world conjunct. Each needs, beyond the syntax, that the changed entry's meaning is the old one at the extended assignment: the record's value is the generalised program's meaning (`Asg`'s neutral clause), or the refined unknown is its refinement's meaning (the world's assignment), together with a substitution lemma for meanings.

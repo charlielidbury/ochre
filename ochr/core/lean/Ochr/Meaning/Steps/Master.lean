@@ -462,6 +462,47 @@ theorem _root_.Ochr.Term.EmbTyped.of_noAbs {K : RunCtx} {ρ : Assignment} {st : 
   | base σ hσ => rw [h σ] at hσ; cases hσ
   | dep _ _ _ _ _ _ ih => exact ih
 
+/-- **Typedness moves to a state whose table agrees on the OLD entries, under an assignment and `Δ` agreeing on the
+old unknowns** (lead76, docs/31 D391; PROVED): every unknown reached at the new state is reached at the old one (the
+old entries are the same), hence typed there, hence old; the meaning of its entry reads only unknowns its closure
+reaches, on which the two contexts agree (`meanV_congrA`). -/
+theorem _root_.Ochr.Term.EmbTyped.of_oldSame {K : RunCtx} {ρ ρ' : Assignment} {Δ' : Nat → TyS} {st st' : MState}
+    {t : Term} (hold : ∀ σ, σ < st.absTy.size → st'.absTy[σ]? = st.absTy[σ]?)
+    (hag : ∀ σ, σ < st.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = K.Δ σ) (he : t.EmbTyped K ρ st) :
+    t.EmbTyped { K with Δ := Δ' } ρ' st' := by
+  have hreach : ∀ σ, t.AbsReach st' σ → t.AbsReach st σ := by
+    intro σ hr
+    induction hr with
+    | base σ hσ => exact .base σ hσ
+    | dep σ T τ _ hT hτ ih =>
+      rw [hold σ (he σ ih).1] at hT
+      exact .dep σ T τ ih hT hτ
+  intro σ hr
+  have hr0 := hreach σ hr
+  obtain ⟨h1, h2, h3⟩ := he σ hr0
+  have hT : st.absTy[σ]? = some st.absTy[σ] := Array.getElem?_eq_getElem h1
+  have hT' : st'.absTy[σ]? = some st.absTy[σ] := (hold σ h1).trans hT
+  have hagT : ∀ τ, (st.absTy[σ]).anyAtom (· == .abs τ) = true → AgreeA K Δ' ρ ρ' τ := fun τ hτ => by
+    obtain ⟨a, d⟩ := hag τ (he τ (.dep σ _ τ hr0 hT hτ)).1
+    exact ⟨a.symm, d.symm⟩
+  have hmean : Value.mean K.dm (codeMeaning { K with Δ := Δ' }) K.Γ ρ' (fun _ => .err) (.plain TyM.err) st.absTy[σ] =
+      Value.mean K.dm (codeMeaning K) K.Γ ρ (fun _ => .err) (.plain TyM.err) st.absTy[σ] := by
+    rw [meanV_eq_mean { K with Δ := Δ' } ρ', meanV_eq_mean K ρ, meanV_congrA K Δ' ρ ρ' _ _ _ hagT]
+  refine ⟨(Array.getElem?_eq_some_iff.mp hT').1, ?_, ?_⟩
+  · show Δ' σ = deltaOf { K with Δ := Δ' } ρ' st' σ
+    rw [(hag σ h1).2, h2]
+    unfold deltaOf
+    rw [hT, hT']
+    show TyS.plain _ = TyS.plain _
+    rw [hmean]
+  · unfold MState.absTyM at h3 ⊢
+    rw [hT] at h3
+    rw [hT']
+    unfold Value.tyM at h3 ⊢
+    show (Value.mean K.dm (codeMeaning { K with Δ := Δ' }) K.Γ ρ' (fun _ => .err) (.plain TyM.err) st.absTy[σ]).asTy.level.isSome
+    rw [hmean]
+    exact h3
+
 /-- The state with a value in flight, or not. -/
 def _root_.Ochr.MState.withTemp? (st : MState) : Option (Value × Option Value) → MState
   | none => st
@@ -479,10 +520,25 @@ def KeepsTyped {α : Type} (x : M α) : Prop :=
     Pre K ρ (st.withTemp? w) → Runs x st b a st' → Ext K ρ π st st' ρ' Δ' π' →
     Pre { K with Δ := Δ' } ρ' (st'.withTemp? w') → t.EmbTyped K ρ st → t.EmbTyped { K with Δ := Δ' } ρ' st'
 
+/-- **A machine function leaves the OLD entries of the table of unknowns' types as they are** (CHECKER alone; lead76,
+docs/31 D391): after a successful run, every entry below the start's counter is the start's. What a function that
+never substitutes into the table's types outside a restore satisfies: new entries are only pushed (`freshAbs`), and a
+restore (`restoreKeep`, `restoreNames`, `exitWorld`) puts the old entries back as saved. -/
+def KeepsOldTy {α : Type} (x : M α) : Prop :=
+  ∀ (st st' : MState) (b : Nat) (a : α), Runs x st b a st' → ∀ σ, σ < st.absTy.size → st'.absTy[σ]? = st.absTy[σ]?
+
+/-- **`KeepsTyped` from the checker-alone `KeepsOldTy`** (PROVED, lead76): the extension agrees on the old unknowns,
+and typedness reads only the old entries (`EmbTyped.of_oldSame`). Neither end's `Pre` is used. -/
+theorem keepsTyped_of_keepsOldTy {α : Type} {x : M α} (h : KeepsOldTy x) : KeepsTyped x := by
+  intro K ρ π st st' b a ρ' Δ' π' t w w' _ hrun hext _ he
+  exact he.of_oldSame (h st st' b a hrun) hext.agree
+
 /-- **The checker's functions keep typedness** (mixed, NEW, lead75, RULING-75-PREMISE, RULING-75-TYPED; docs/31 D390;
 READ TRUE, UNPROVED; to be proved once on the machine lane as `machineGrows`/`machineKeeps` were): the ONE fact every
 composite step takes to re-establish `EmbTyped` at a later sub-run, one clause per machine function that runs between
-two sub-runs. -/
+two sub-runs. Four clauses rest on the checker-alone `OldTyKeptM` (`typedKeptG_of`, lead76, docs/31 D391); the other
+three (`eval`, `generalizeNeutral`, `etaInPlace`) rewrite old entries by a substitution whose new unknowns a record
+names (`neutrals`, `etaRefs`). -/
 def TypedKeptG : Prop :=
   (∀ n typed u hint given, KeepsTyped (Ochr.eval n typed u hint given)) ∧
   (∀ n v T?, KeepsTyped (Ochr.dropValue n v T?)) ∧
@@ -491,6 +547,24 @@ def TypedKeptG : Prop :=
   (∀ m p v, KeepsTyped (Ochr.generalizeNeutral m p v)) ∧
   (∀ m p ty, KeepsTyped (Ochr.scrutType m p ty)) ∧
   (∀ m σ d ps, KeepsTyped (Ochr.etaInPlace m σ d ps))
+
+/-- **Four of `TypedKeptG`'s seven clauses rest on a fact about the checker alone** (lead76, docs/31 D391): `dropValue`,
+the two scrutinee accesses and `scrutType` leave the old entries of the table as they are (`OldTyKeptM`, CHECKER,
+swept: `lake exe sweep --typed`), so their clauses are `keepsTyped_of_keepsOldTy`. -/
+def OldTyKeptM : Prop :=
+  (∀ n v T?, KeepsOldTy (Ochr.dropValue n v T?)) ∧
+  (∀ m p, KeepsOldTy (do Ochr.natScrutinee m p; Ochr.accessPath m p; Ochr.accessNeutralHead m p)) ∧
+  (∀ m p ty, KeepsOldTy (do Ochr.abstractMatchCheck p ty; Ochr.accessPath m p; Ochr.accessNeutralHead m p)) ∧
+  (∀ m p ty, KeepsOldTy (Ochr.scrutType m p ty))
+
+/-- `TypedKeptG` from the checker-alone `OldTyKeptM` and the three clauses that rewrite old entries (`eval`,
+`generalizeNeutral`, `etaInPlace`: a recorded substitution). PROVED. -/
+theorem typedKeptG_of (hO : OldTyKeptM) (hE : ∀ n typed u hint given, KeepsTyped (Ochr.eval n typed u hint given))
+    (hG : ∀ m p v, KeepsTyped (Ochr.generalizeNeutral m p v)) (hEt : ∀ m σ d ps, KeepsTyped (Ochr.etaInPlace m σ d ps)) :
+    TypedKeptG :=
+  ⟨hE, fun n v T? => keepsTyped_of_keepsOldTy (hO.1 n v T?), fun m p => keepsTyped_of_keepsOldTy (hO.2.1 m p),
+    fun m p ty => keepsTyped_of_keepsOldTy (hO.2.2.1 m p ty), hG, fun m p ty => keepsTyped_of_keepsOldTy (hO.2.2.2 m p ty),
+    hEt⟩
 
 /-- **The evaluation step at fuel `n`, for one term**: from a state in the plain mode at any erased depth
 (`ModeR`) with a frame,
