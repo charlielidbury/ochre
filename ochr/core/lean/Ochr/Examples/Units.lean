@@ -1076,10 +1076,11 @@ parameters of a body run in place, beside the typed sites). No checked program r
 these runs are of a core term the typed check rejects. The closed `J` through a type function
 returning `Prop` (D131's `V1`'s right-hand side) reads as data while its value is the token: run
 unchecked, its `let` bound `⋆` at a reading of data before D159 (`ok ⋆`) and is an internal error
-now; its typed twin is rejected by D131 before and after, with the same message. The exemption of
-RULING-22-GFN admits exactly a global function at a reading of a proof FUNCTION (a recursive lemma's
-own-name slot and a stuck block's copy of it, `Recursion.C1`): not a closure there, and not a global
-function at a plain proposition's reading. -/
+now; its typed twin is rejected by D131 before and after, with the same message. A reading of a proof
+admits the token, an unknown or a sealed program, and no function value: D159's exemption (RULING-22-GFN)
+admitted a global function at a reading of a proof FUNCTION, for a recursive lemma's own-name slot and a
+stuck block's copy of it (`Recursion.C1`); since D162 that slot holds the token, and the exemption is
+gone. -/
 
 namespace Ochr.Units
 
@@ -1128,9 +1129,11 @@ def fitAt (d : DeclInfo) (v : Value) : String :=
 /-- A closure into proofs, `λ(x : Nat) : ⊤ => refl`. -/
 def fitClo : Value := .clo [] (.fix ⟨"g"⟩ [⟨"x"⟩] [.nat] (.tind "True" []) none (.ctor "True" 0 ⟨"I"⟩ [] [])) []
 
--- RULING-22-GFN: a global function at a reading of a proof function fits
-#guard fitAt (.pi .prop) (.gfn "Refl0") == "ok"
--- its edges: a closure there does not, nor a global function at a plain proposition's reading
+-- D162: a global function at a reading of a proof function does not fit (D159's exemption, for a
+-- recursive lemma's own-name slot, is gone: the slot holds the token), nor a closure there, nor a
+-- global function at a plain proposition's reading
+#guard fitAt (.pi .prop) (.gfn "Refl0") ==
+  "INTERNAL [D159] f is bound to Refl0, which does not fit its declared reading pi prop (a reading of a proof holding Refl0) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
 #guard fitAt (.pi .prop) fitClo ==
   "INTERNAL [D159] f is bound to fix g (x : Nat) : ⊤ := refl, which does not fit its declared reading pi prop (a reading of a proof holding fix g (x : Nat) : ⊤ := refl) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
 #guard fitAt .prop (.gfn "Refl0") ==

@@ -668,17 +668,29 @@ def markLastRec (uid : Nat) : M Unit := do
     else { fr with binds := fr.binds.modify (fr.binds.size - 1) ({ · with recUid := some uid }) }
 
 /-- D148: push a function's own-name slot, the first binding of its body's frame after the
-captures. It holds the function `fv` itself at its Π-type `T` (read as `.pi cd`) only for a
-function that declares `by` (`rec? = some (fv, T, cd)`): its body calls it, and [Rec] recognises
-those calls by the slot's mark. For every other function (a top-level definition without `by`, a
-λ, a stuck block's function) the slot is `()` at `Unit`, unnamed (`_`) and unmarked: its name is
-not in scope in its body (D31), so nothing reads the slot, and the consistency proof's model has no
-counterpart there for the function itself. The binder stays in the code, so no index changes. The
-one place both frames that run a body take the slot from: the check of the body (`checkFix`) and
-every call (`runBodyCore`). -/
+captures. Only a function that declares `by` (`rec? = some (fv, T, cd)`) has one in scope: its
+body calls it, and [Rec] recognises those calls by the slot's mark (`recHead`). For every other
+function (a top-level definition without `by`, a λ, a stuck block's function) the slot is `()` at
+`Unit`, unnamed (`_`) and unmarked: its name is not in scope in its body (D31), so nothing reads the
+slot, and the consistency proof's model has no counterpart there for the function itself. The binder
+stays in the code, so no index changes. The one place both frames that run a body take the slot
+from: the check of the body (`checkFix`) and every call (`runBodyCore`).
+
+D162: a `by` function's slot is bound at its Π-type `T`, read as `.pi cd`, and holds what that
+reading says, as every binding does: for a function into data or types, the function `fv` itself
+(the reading is a function's); for a LEMMA, a function into proofs, whose reading is a proof
+(impredicative `Prop`, `DeclInfo.isProof`), the token `⋆`, flagged a proof, as a lemma-typed
+parameter is bound (`checkFix`, a call in place). Only two things read the slot: the head of a call
+(fix L1, `headOnly`, `evalCall`) and a closure or Π-type that captures it (D139, `capture`); both
+read the function it stands for off the slot's mark (`recHead`), never off its content, so the token
+loses nothing: a recursive call goes on as a call of the global, and a closure's code names the
+global. A stuck block takes the slot as a place like any other (`closeBlock`): the token, declared a
+proof. -/
 def pushSelf (self : Hint) (rec? : Option (Value × Value × DeclInfo)) : M Unit :=
   match rec? with
-  | some (fv, T, cd) => pushBind self (some T) fv false (.pi cd)
+  | some (fv, T, cd) =>
+    let d := DeclInfo.pi cd
+    pushBind self (some T) (if d.isProof then .proof else fv) d.isProof d
   | none => pushBind ⟨"_"⟩ (some .tUnit) .unit false .unit
 
 /-- D78 [Rec]: the frame mark of a call's head, when the head is a variable: the
@@ -707,6 +719,32 @@ the value agree at every call that is made (measured over the suite at D136's la
 at D139's: no call had the mark without the value). -/
 def recFrameOf (ctx : RecCtx) (fv : Value) (uid? : Option Nat) : Bool :=
   uid? == some ctx.uid || ctx.fn == fv
+
+/-- D162: the function a binding marked `uid?` stands for. A function's binding of itself carries
+the mark of its [Rec] frame (`markLastRec`; a closure's capture of it would too, `markCapRec`, but
+since D139 no closure keeps one); the function it stands for is that frame's, `ctx.fn` (since D136
+the top-level definition being checked, its global), whatever the binding holds: the function itself
+for a function into data or types, the token `⋆` for a lemma (`pushSelf`). Read at the two places
+that read the slot: a call's head (`evalCall`: a call made through it goes on exactly as a call of
+the global, its type, [Rec]'s test, its class, its [Call-type] line and messages), and a closure's
+capture of it (`capture`: D139 names the global in the closure's code). From the binding's mark,
+syntax, as `recFrameOf` is. Any other binding stands for its value.
+
+A mark whose frame is not on the stack is an internal error, whatever the binding holds, never a
+default: for a lemma the default would be `⋆`, a proof call that returns before [Rec]'s test. It
+cannot be reached: a mark is drawn and set only by `checkFix` (`markLastRec`, on the slot of a
+function with `by`), which pushes the frame with that mark before anything is evaluated and drops
+the marked binding and the frame together (`restoreKeep` of the state before the check); a body
+run in place pushes its slot unmarked (`runBodyCore`, D148), a stuck block's parameter and a
+`let` are unmarked, and no capture keeps a marked binding (D139, `capture`), so `markCapRec` marks
+none (`Recursion.LemmaSlot`'s census: no binding in any recorded state carries a mark whose frame
+is absent). -/
+@[inline] def recHead (fv : Value) (uid? : Option Nat) : M Value := do
+  match uid? with
+  | some u => match (← get).recStack.find? (·.uid == u) with
+    | some ctx => pure ctx.fn
+    | none => err s!"INTERNAL [Rec] {fv} is held by a binding marked for [Rec] (mark {u}) whose frame is not on the stack (D162: a mark lives only while its function's check is under way; this is a fault of the checker, please report)"
+  | none => pure fv
 
 /-- D135: is `fv` a function whose check is under way (its frame on the [Rec] stack)? Its body is
 code the check has not finished with, so it is never run: a call of it closes off at once, as a
@@ -972,13 +1010,10 @@ it enters, in every run, at the ROOT of the value, from the reading `d` and the 
 type, no evaluation). `none` when `v` fits; else the reason, and for (F3) the inductive whose
 declaration conditions it (looked up only then, `fitsReport`). The four clauses:
 - (F1) the token `⋆` only at a reading of a proof;
-- (F2) at a reading of a proof: the token, an unknown, a sealed program, or a global function at a
-  reading of a proof FUNCTION (a Π-type into proofs). RULING-22-GFN: a recursive lemma's own-name
-  slot holds itself, the global function, at its reading (the head of its recursive call, found by
-  syntax, D78, D148), and a stuck block that takes the slot as a place copies it into a parameter
-  (`Recursion.C1`). The slot and its copies are the only source: a lemma passed as an argument is
-  erased to `⋆`, and a local function is not recursive (D136), its slot holding `()`. Not a closure,
-  and not at a plain proposition's reading;
+- (F2) at a reading of a proof: the token, an unknown, or a sealed program. D162: no exemption for
+  a global function at a reading of a proof function (D159's RULING-22-GFN admitted one, for a
+  recursive lemma's own-name slot and a stuck block's copy of it, `Recursion.C1`): the slot holds
+  the token now (`pushSelf`), as every binding read as a proof does;
 - (F3) at a reading of a declared inductive `n`: `⊥`, an unknown, a sealed program, a loan, or a
   constructor value of `n`;
 - (F4) at alternatives: `⊥`, an unknown, a sealed program, a loan, `()` when `Unit` is one of them,
@@ -998,7 +1033,7 @@ def fitsWhy (d : DeclInfo) : Value → Option (String × Option String)
       if d.isProof then none else some ("the token ⋆ at a reading that is not a proof", none)
     -- (F2)
     else if d.isProof then
-      if v matches .abs _ | .sealed _ || (d matches .pi _ && v matches .gfn _) then none
+      if v matches .abs _ | .sealed _ then none
       else some (s!"a reading of a proof holding {v}", none)
     else match d with
       -- (F3)
@@ -2205,7 +2240,11 @@ through here (a λ's or a Π-type's captures, and what holds them: a binding, a 
 a deferred type, a record of generalisation, a comparison), except a stuck block's parameter,
 which `closeBlock` makes. The consistency proof reads a function under check as "some function
 good on smaller arguments", which is not a member of its declared type, so it can be called but
-not held as a value at that type. -/
+not held as a value at that type. D162: a variable stands for a function under check by its value
+or, for a lemma's binding of itself, which holds `⋆`, by its mark (`recHead`); either way the
+closure's code names the function's global. (A stuck block's parameter that took a lemma's slot
+holds `⋆` and no mark, so a closure formed at the block's re-run keeps it as a captured proof: that
+re-run is untyped, and a lemma's call there returns `⋆` without running anything, as before.) -/
 def capture (fuel : Nat) (t : Term) : M (List Value × Term × List (DeclInfo × Value) × List Nat) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let fvs := sortBy (fun a b => decide (a > b)) t.freeVars   -- oldest binding first (no duplicates)
@@ -2235,9 +2274,12 @@ def capture (fuel : Nat) (t : Term) : M (List Value × Term × List (DeclInfo ×
           repackCheck fuel' s!"a closure or Π-type captures {b0.hint.name}" v T
       let some T := T0
         | err s!"INTERNAL [Capture] {b0.hint.name} has no stored type (D82: every binding has its declared type; please report)"
-      -- D139: a function under check is named by its global, not kept
-      if ← underCheck v then
-        selfs := selfs.push (o, v)
+      -- D139: a function under check is named by its global, not kept. D162: a lemma's binding of
+      -- itself holds `⋆`, so the function it stands for is read off its mark (`recHead`), as at a
+      -- call's head; a function into data or types holds itself there, its mark naming the same
+      let fv ← recHead v b0.recUid
+      if ← underCheck fv then
+        selfs := selfs.push (o, fv)
       else
         vals := vals.push v
         rd := rd.push (b0.decl, T)
@@ -3367,6 +3409,9 @@ def evalCall (fuel : Nat) (typed : Bool) (f : Term) (as : List Term) (head : Boo
   demand true
   let (fv, fT) ← eval fuel' typed f
   modify fun s => { s with inPlace := false }
+  -- D162: a call made through a function's binding of itself calls that function (a lemma's
+  -- binding holds `⋆`, `pushSelf`)
+  let fv ← recHead fv recUid?
   -- D104: the head and each argument are held at the type their evaluation returned, else at the
   -- one the caller has for them (`given`: a stuck block's function type and its domains)
   pushTemp fv (fT <|> given.map (·.1)) "evalCall"
@@ -5249,11 +5294,12 @@ def checkFix (fuel : Nat) (fv : Value) (cs : List Value) (t : Term)
   trace fun _ => s!"[Def] {self.name}: goal {goal}"
   let F1 ← popFrameRaw
   let piTy := Value.tPi cs (.pi hs ds c) rd
-  -- D78, D148: a function that declares `by` holds itself in its binding of itself (`pushSelf`),
-  -- which carries a fresh mark, its [Rec] entry's (below): the checker reads it through the entry,
-  -- and the consistency proof's relation reads it to find the function in its body's frame. Any
-  -- other function's slot is `()`, unmarked (D148 reverts D136's amendment there). The mark is
-  -- drawn for every function, so the numbering is as before
+  -- D78, D148, D162: a function that declares `by` has a binding of itself (`pushSelf`: the function
+  -- itself, or `⋆` for a lemma), which carries a fresh mark, its [Rec] entry's (below): the checker
+  -- reads the function it stands for through the entry (`recHead`), and the consistency proof's
+  -- relation reads it to find the function in its body's frame. Any other function's slot is `()`,
+  -- unmarked (D148 reverts D136's amendment there). The mark is drawn for every function, so the
+  -- numbering is as before
   let uid := (← get).nextRecUid
   modify fun s => { s with nextRecUid := s.nextRecUid + 1 }
   pushFrame

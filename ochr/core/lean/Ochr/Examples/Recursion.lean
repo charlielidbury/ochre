@@ -837,11 +837,12 @@ captured and used again, as in Lean. Reading a proof never moved it before eithe
 of these changes; the declared copy-ness now agrees with what erasure says the value is. A type
 function is not a proof and stays not a copy (`TyFnTwice`), as does a data closure (`DataCloTwice`).
 
-A proof function's binding of itself is a proof by its declared reading too, though it holds the
-function, not `⋆`, so that [Rec] sees the recursive calls made through it. A stuck block that
-captures it (a recursive call in a match that is not in tail position, `C1`) used to fail an
-internal assertion: a proof by the pre-pass, not one by the binding's flag. A recursive call
-through a non-tail match or a closure must still decrease (`BadBlk`, `BadClo`). -/
+A proof function's binding of itself is a proof by its declared reading too. It held the function,
+not `⋆`, so that [Rec] saw the recursive calls made through it, and a stuck block that captured it
+(a recursive call in a match that is not in tail position, `C1`) used to fail an internal assertion:
+a proof by the pre-pass, not one by the binding's flag. Since D162 it holds `⋆`, flagged a proof,
+and [Rec] reads the function it stands for off its mark (`LemmaSlot`). A recursive call through a
+non-tail match or a closure must still decrease (`BadBlk`, `BadClo`). -/
 
 ochr ProofCopies uses Nats {
   def Refl (x : Nat) : Eq(Nat, x, x) := refl
@@ -879,8 +880,9 @@ ochr ProofCopies uses Nats {
   inductive Ex : Prop := MkEx(k : Nat)
   reject def DupThrough (n : Nat) : Nat := (let c = (λ(u : Unit) : Ex => MkEx(n)); match c(()) { MkEx(k) => Add(k, n) })
   -- a proof function's own binding captured by a stuck block (the internal fault), and its controls
-  -- D159 (RULING-22-GFN): the block takes the own-name slot, which holds the global function `C1` at
-  -- the reading of a proof function; its re-run binds that parameter in place, and the global fits
+  -- the block takes the own-name slot as a parameter; its re-run binds that parameter in place. It
+  -- held the global function `C1` at the reading of a proof function (D159's exemption,
+  -- RULING-22-GFN); since D162 it holds the token, declared a proof
   def C1 (x : Nat) : Id(Nat, x, x) by x := (
     match x { Z => (), S q => (C1(q); ()) };
     refl
@@ -892,7 +894,7 @@ ochr ProofCopies uses Nats {
     match x { Z => (), S q => (L0(q); ()) };
     refl
   )
-  -- D159 (RULING-22-GFN): as `C1`, the block of the non-tail `let` takes the own-name slot
+  -- as `C1`, the block of the non-tail `let` takes the own-name slot (D159's exemption until D162)
   def SelfArm (x : Nat) : Eq(Nat, x, x) by x := (
     let u : Unit = match x { Z => (), S q => (let h = SelfArm(q); ()) };
     match x { Z => refl, S q => SelfArm(q) })
@@ -1494,3 +1496,248 @@ ochr OwnSlot uses Nats {
   def NGT (n : Nat) : Nat := (let x : (fix go (y : Nat) : Type := Nat)(n) = 0; x)
   def NGP (n : Nat) : Eq(Nat, n, n) := (fix go (y : Nat) : Eq(Nat, y, y) := refl)(n)
 }
+
+
+/-! ## A recursive lemma's own-name slot holds the proof token (D162)
+
+A recursive function's own-name slot is bound at its Π-type, read as `.pi cd`, and since D162 holds
+what that reading says: a function into data or types holds itself there, as before; a LEMMA, a
+function into proofs, whose reading is a proof (impredicative `Prop`), holds the token `⋆`, flagged a
+proof, as a lemma-typed parameter does. Before, it held the global function, the one binding read as a
+proof whose content was not the token (D159's exemption, now deleted). Its content is read only by a
+call's head (fix L1) and by a closure that captures it (D139), and both read the function it stands
+for off the slot's mark, the [Rec] frame's (`recHead`), not off its content: a recursive call goes on
+exactly as a call of the global, and a closure's code names the global, as before. The rows are the
+attacks on that: calls that do not decrease (at the same argument, at a larger one, under a match);
+the name other than as a call's head (fix L1); a lemma passed to itself through a lemma-typed
+parameter or a λ; closures calling it (proof and data λs, passed, nested, printed); calls of it in a
+type inside its body (a λ's codomain and parameter type, a `let`'s annotation, a Π-type's codomain:
+`LTyBad` and `LParBad` were ACCEPTED by a first form of this change that let a closure capture the
+token slot, since those types are evaluated before a closure's capture marks are set); stuck blocks
+(the block takes the token as a proof parameter, `(LBlk : (Π(n : Nat). Eq(Nat, n, n) : Prop))`, and
+the [Rec] test is made where its arms are checked; a block re-run after a later split forms a λ that
+calls the lemma from that parameter, or calls it directly through that parameter, untyped, tested on
+neither side, as on main, where the parameter held the global); `by` on a second argument; a lemma false at an
+instance (rejected at its definition, so absent after); a lemma into a proof function and into `Id`;
+the controls (a function into data and one into types with `by`, whose slots hold themselves); a
+global lemma used as a value at a proof reading (an argument, a `let`, a capture: erased to `⋆`, so
+the slot was the only binding that held a global function at a proof reading). Every verdict and
+message is main's, and every [Rec] test (the calls, their arguments, whether recognised by the mark
+or by the global's value) is main's. The slot is pinned on recorded states below. -/
+
+ochr LemmaSlot uses Nats {
+  -- the guard's program (its slot is pinned below), and a use of it
+  def L (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => L(m) }
+  def LAt : Eq(Nat, 3, 3) := L(3)
+  -- a self-call at the same argument (a proof of False if the [Rec] test were lost), at a larger
+  -- argument, under a match that does not decrease
+  reject def LSame (n : Nat) : False by n := LSame(n)
+  reject def LBig (n : Nat) : Eq(Nat, n, n) by n := LBig(S(n))
+  reject def LNoDec (n : Nat) : False by n := match n { Z => LNoDec(Z), S m => LNoDec(S(m)) }
+  reject def LNoDec2 (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => LNoDec2(n) }
+  reject def LNoDec3 (n : Nat) : False by n := match n { Z => LNoDec3(Z), S m => LNoDec3(m) }
+  -- the own name other than as a call's head (fix L1): bound by a `let`, passed as an argument
+  reject def LLet (n : Nat) : Eq(Nat, n, n) by n := (let f = LLet; f(n))
+  def ApE (f : Π(x : Nat). Eq(Nat, x, x)) (n : Nat) : Eq(Nat, n, n) := f(n)
+  reject def LArg (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => ApE(LArg, m) }
+  -- recursive through a lemma-typed parameter it passes itself to, or a λ calling it
+  def ApF (f : Π(x : Nat). False) (n : Nat) : False := f(n)
+  reject def LPass (n : Nat) : False by n := ApF(LPass, n)
+  reject def LPassL (n : Nat) : False by n := ApF(λ(x : Nat) : False => LPassL(x), n)
+  def LPassOk (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let h = ApE(λ(x : Nat) : Eq(Nat, x, x) => refl, clone(m)); LPassOk(m)) }
+  reject def LPassLBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => ApE(λ(x : Nat) : Eq(Nat, x, x) => LPassLBad(x), m) }
+  -- a closure calling it (D139: its code names the global): a proof λ, a data λ, passed to a
+  -- higher-order function, nested
+  reject def LClo (n : Nat) : False by n := (let c = (λ(u : Unit) : False => LClo(n)); c(()))
+  def LCloOk (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let c = (λ(u : Unit) : Eq(Nat, m, m) => LCloOk(m)); c(())) }
+  def LCloD (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => (let h = LCloD(clone(m2)); 0)); let k = c(()); LCloD(m)) }
+  reject def LCloDBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let c = (λ(u : Unit) : Nat => (let h = LCloDBad(S(clone(m))); 0)); let k = c(()); LCloDBad(m)) }
+  def ApU (f : Π(u : Unit). Nat) : Nat := f(())
+  def LCloH (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let m2 = clone(m); let k = ApU(λ(u : Unit) : Nat => (let h = LCloH(clone(m2)); 0)); LCloH(m)) }
+  reject def LCloHBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let k = ApU(λ(u : Unit) : Nat => (let h = LCloHBad(S(clone(m))); 0)); LCloHBad(m)) }
+  def LNest (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => (let m3 = clone(m2); let d = (λ(v : Unit) : Nat => (let h = LNest(clone(m3)); 0)); d(()))); let k = c(()); LNest(m)) }
+  reject def LNestBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let c = (λ(u : Unit) : Nat => (let d = (λ(v : Unit) : Nat => (let h = LNestBad(S(clone(m))); 0)); d(()))); let k = c(()); LNestBad(m)) }
+  -- ... with the closure printed (it names the lemma by its global, as on main)
+  reject def LCP (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => (let h = LCP(clone(m2)); 0)); let e : Eq(Π(u : Unit). Nat, c, λ(u : Unit) : Nat => 1) = refl; LCP(m)) }
+  -- a call of it in a type inside its body: a λ's codomain and parameter type, a `let`'s
+  -- annotation, a Π-type value's codomain
+  def LTy (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Eq(Eq(Nat, m2, m2), LTy(clone(m2)), LTy(clone(m2))) => refl); LTy(m)) }
+  reject def LTyBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Eq(Eq(Nat, S(m2), S(m2)), LTyBad(S(clone(m2))), LTyBad(S(clone(m2)))) => refl); LTyBad(m)) }
+  def LPar (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let m2 = clone(m); let c = (λ(h : Eq(Eq(Nat, m2, m2), LPar(clone(m2)), LPar(clone(m2)))) : Nat => 0); LPar(m)) }
+  reject def LParBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let m2 = clone(m); let c = (λ(h : Eq(Eq(Nat, S(m2), S(m2)), LParBad(S(clone(m2))), LParBad(S(clone(m2))))) : Nat => 0); LParBad(m)) }
+  def LAnn (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let e : Eq(Eq(Nat, m, m), LAnn(clone(m)), LAnn(clone(m))) = refl; LAnn(m)) }
+  reject def LAnnBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let e : Eq(Eq(Nat, n, n), LAnnBad(clone(n)), LAnnBad(clone(n))) = refl; LAnnBad(m)) }
+  def LPiV (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let m2 = clone(m); let T : Prop = (Π(u : Unit). Eq(Eq(Nat, m2, m2), LPiV(clone(m2)), LPiV(clone(m2)))); LPiV(m)) }
+  reject def LPiVBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let m2 = clone(m); let T : Prop = (Π(u : Unit). Eq(Eq(Nat, S(m2), S(m2)), LPiVBad(S(clone(m2))), LPiVBad(S(clone(m2))))); LPiVBad(m)) }
+  -- a stuck match not in tail position (a block takes the slot, the token, as a proof parameter;
+  -- the [Rec] test is made where its arms are checked), with a λ in an arm, re-run after a split
+  def LBlk (n : Nat) : Eq(Nat, n, n) by n := (let u : Unit = match n { Z => (), S m => (let h = LBlk(m); ()) }; refl)
+  reject def LBlkBad (n : Nat) : Eq(Nat, n, n) by n := (let u : Unit = match n { Z => (), S m => (let h = LBlkBad(S(m)); ()) }; refl)
+  def LBlkClo (n : Nat) : Eq(Nat, n, n) by n := (let u : Unit = match n { Z => (), S m => (let m2 = clone(m); let c = (λ(v : Unit) : Eq(Nat, m2, m2) => LBlkClo(m2)); ()) }; refl)
+  reject def LBlkCloBad (n : Nat) : Eq(Nat, n, n) by n := (let u : Unit = match n { Z => (), S m => (let m2 = clone(m); let c = (λ(v : Unit) : Eq(Nat, m2, m2) => LBlkCloBad(S(m2))); ()) }; refl)
+  def LBlkCloD (n : Nat) : Eq(Nat, n, n) by n := (let u : Unit = match n { Z => (), S m => (let m2 = clone(m); let c = (λ(v : Unit) : Nat => (let h = LBlkCloD(clone(m2)); 0)); let k = c(()); ()) }; refl)
+  def LBlkRe (n : Nat) : Eq(Nat, n, n) by n := (let u : Unit = match n { Z => (), S m => (let h = LBlkRe(clone(m)); ()) }; match n { Z => refl, S m => LBlkRe(m) })
+  -- a block of data re-run after a later split of the same place (`k` is 1 there: `LReClo2`,
+  -- `LReClo3`), its arm forming a λ that calls the lemma: at the re-run the λ is formed from the
+  -- block's parameter, which holds the token, untyped
+  def LReClo (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let m2 = clone(m); let c = (λ(v : Unit) : Nat => (let h = LReClo(clone(m2)); 0)); c(())) }; match n { Z => refl, S m => LReClo(m) })
+  def LReClo2 (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let m2 = clone(m); let c = (λ(v : Unit) : Nat => (let h = LReClo2(clone(m2)); 1)); c(())) }; match n { Z => refl, S m => (let e : Eq(Nat, k, 1) = refl; LReClo2(m)) })
+  reject def LReClo3 (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let m2 = clone(m); let c = (λ(v : Unit) : Nat => (let h = LReClo3(clone(m2)); 1)); c(())) }; match n { Z => refl, S m => (let e : Eq(Nat, k, 0) = refl; LReClo3(m)) })
+  reject def LReCloBad (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let m2 = clone(m); let c = (λ(v : Unit) : Nat => (let h = LReCloBad(S(clone(m2))); 1)); c(())) }; match n { Z => refl, S m => LReCloBad(m) })
+  -- the same with the call directly in the block's arm (REVIEW-25 R2): at the re-run the call is made
+  -- through the block's parameter, which holds the token, untyped (on main it held the global, and
+  -- the call was untyped there too: no [Rec] test at a re-run on either side); the test is made where
+  -- the arm is checked, through the slot, by its mark (`LRSame`, `LRBig` rejected there)
+  def LR (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let h = LR(clone(m)); 1) }; match n { Z => refl, S m => (let e : Eq(Nat, k, 1) = refl; LR(m)) })
+  reject def LR0 (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let h = LR0(clone(m)); 1) }; match n { Z => refl, S m => (let e : Eq(Nat, k, 0) = refl; LR0(m)) })
+  reject def LRSame (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let h = LRSame(clone(n)); 1) }; match n { Z => refl, S m => (let e : Eq(Nat, k, 1) = refl; LRSame(m)) })
+  reject def LRBig (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let h = LRBig(S(clone(m))); 1) }; match n { Z => refl, S m => (let e : Eq(Nat, k, 1) = refl; LRBig(m)) })
+  -- an attempt at a call decreasing at the close-off and not at the re-run: its argument read from a
+  -- place reassigned after the block; the block's program holds the value the place had when formed
+  def LRj (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let j = clone(m); let k : Nat = match m { Z => 0, S q => (let h = LRj(clone(j)); 1) }; j := clone(n); match m { Z => refl, S q => (let e : Eq(Nat, k, 1) = refl; LRj(clone(m))) }) }
+  -- text the close-off never runs: the arm of a match on a known constructor that is not taken; the
+  -- re-run takes the same arm (the block's program holds `b`'s constructor), so it never runs
+  inductive BB := TT | FF
+  def LRk (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let b = TT; let h : Eq(Nat, m, m) = match b { TT => LRk(clone(m)), FF => LRk(clone(n)) }; 1) }; match n { Z => refl, S m => (let e : Eq(Nat, k, 1) = refl; LRk(m)) })
+  -- `by` on a second argument
+  def LSnd (a : Nat) (n : Nat) : Eq(Nat, a, a) by n := match n { Z => refl, S m => LSnd(a, m) }
+  reject def LSndBad (a : Nat) (n : Nat) : Eq(Nat, a, a) by n := match n { Z => refl, S m => LSndBad(m, n) }
+  reject def LSndBad2 (a : Nat) (n : Nat) : Eq(Nat, n, n) by n := match a { Z => refl, S m => LSndBad2(m, n) }
+  def LSndAt : Eq(Nat, 2, 2) := LSnd(2, 3)
+  -- a recursive lemma false at an instance: rejected at its definition, so absent after
+  reject def LFalse (n : Nat) : Eq(Nat, n, Z) by n := match n { Z => refl, S m => LFalse(m) }
+  reject def UseLFalse : Eq(Nat, 1, Z) := LFalse(1)
+  -- a lemma into a proof function, and one into `Id`
+  def LPi (n : Nat) : (Π(k : Nat). Eq(Nat, k, k)) by n := match n { Z => λ(k : Nat) : Eq(Nat, k, k) => refl, S m => LPi(m) }
+  def LPiAt : Eq(Nat, 4, 4) := LPi(2)(4)
+  def LId (n : Nat) : Id(Nat, n, n) by n := match n { Z => refl, S m => (let h = LId(m); refl) }
+  -- controls: a function into data and one into types with `by` keep themselves in the slot
+  def DRec (n : Nat) : Nat by n := match n { Z => Z, S m => S(DRec(m)) }
+  def DRecAt : Eq(Nat, DRec(3), 3) := refl
+  reject def DCP (n : Nat) : Nat by n := match n { Z => Z, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => (let h = DCP(clone(m2)); 0)); let e : Eq(Π(u : Unit). Nat, c, λ(u : Unit) : Nat => 1) = refl; DCP(m)) }
+  def TRec (n : Nat) : Type by n := match n { Z => Unit, S m => TRec(m) }
+  def TRecAt (x : TRec(2)) : Unit := x
+  -- a global lemma as a value at a proof reading (an argument, a `let`, a capture): erased to `⋆`
+  def UseArg : Eq(Nat, 2, 2) := ApE(L, 2)
+  def UseLet : Eq(Nat, 2, 2) := (let f = L; f(2))
+  def UseLetD (k : Nat) : Nat := (let f = L; let h = f(2); k)
+  def UseCap (k : Nat) : Nat := (let f = L; let c = (λ(u : Unit) : Eq(Nat, 2, 2) => f(2)); let h = c(()); k)
+  def UseCapD (k : Nat) : Nat := (let f = L; let c = (λ(u : Unit) : Nat => (let h = f(2); 0)); let j = c(()); k)
+  def UseArgD (k : Nat) : Nat := (let d = ApU(λ(u : Unit) : Nat => (let h = ApE(L, 2); 0)); k)
+  def DArg (f : Π(x : Nat). Eq(Nat, x, x)) (n : Nat) : Nat := n
+  def UseArgDD (k : Nat) : Nat := DArg(L, k)
+  def UseArgDDAt : Eq(Nat, UseArgDD(3), 3) := refl
+}
+
+#guard (run "LemmaSlot" LemmaSlot).rejectedWith [
+  ("LSame", "[Rec] at LSame(σ0): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LBig", "[Rec] at LBig(S(σ0)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LNoDec", "[Rec] at LNoDec(0): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LNoDec2", "[Rec] at LNoDec2(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LNoDec3", "[Rec] at LNoDec3(0): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LLet", "[Rec] LLet occurs in its own body other than as the head of a call (fix L1)"),
+  ("LArg", "[Rec] LArg occurs in its own body other than as the head of a call (fix L1)"),
+  ("LPass", "[Rec] LPass occurs in its own body other than as the head of a call (fix L1)"),
+  ("LPassL", "[Rec] at LPassL(σ1): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LPassLBad", "[Rec] at LPassLBad(σ2): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LClo", "[Rec] at LClo(σ0): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LCloDBad", "[Rec] at LCloDBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LCloHBad", "[Rec] at LCloHBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LNestBad", "[Rec] at LNestBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LCP", "the ascribed term has type ⊤, expected Eq(Π(u : Unit). Nat, fix _ (u : Unit) : Nat := let h = LCP(clone(κ1)); 0 where κ1 = σ1, fix _ (u : Unit) : Nat := 1)"),
+  ("LTyBad", "[Rec] at LTyBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LParBad", "[Rec] at LParBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LAnnBad", "[Rec] at LAnnBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LPiVBad", "[Rec] at LPiVBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LBlkBad", "[Rec] at LBlkBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LBlkCloBad", "[Rec] at LBlkCloBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LReClo3", "the ascribed term has type ⊤, expected False"),
+  ("LReCloBad", "[Rec] at LReCloBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LR0", "the ascribed term has type ⊤, expected False"),
+  ("LRSame", "[Rec] at LRSame(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LRBig", "[Rec] at LRBig(S(σ1)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LSndBad", "[Rec] at LSndBad(σ2, S(σ2)): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LSndBad2", "[Rec] at LSndBad2(σ2, σ1): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
+  ("LFalse", "the body of LFalse has type Eq(Nat, σ1, 0), but the goal is False"),
+  ("UseLFalse", "unknown constant LFalse"),
+  ("DCP", "the ascribed term has type ⊤, expected Eq(Π(u : Unit). Nat, fix _ (u : Unit) : Nat := let h = DCP(clone(κ1)); 0 where κ1 = σ1, fix _ (u : Unit) : Nat := 1)")]
+
+namespace Ochr.Examples.LemmaSlot
+open Ochr
+
+/-- At each recorded state of the body of the row `name` (`Config.recordStates`, located; a state
+whose [Rec] stack is not empty, so not one of the declared types', which are evaluated before the
+body's frame is made): the own-name slot of the top frame (its first binding that is not a capture),
+as its name, value, stored type, proof flag, declared reading and mark, and the marks of the [Rec]
+stack's entries. -/
+def slotAt (name : String) : List ((String × Value × Option Value × Bool × DeclInfo × Option Nat) × List Nat) :=
+  let r := Ochr.Test.runWith (some Prelude) "LemmaSlot" LemmaSlot { recordStates := true } (located := true)
+  match r.rows.find? (·.name == name) with
+  | some row => row.trace.toList.filterMap fun
+      | .state _ false _ st => if st.recStack.isEmpty then none else
+          (st.env.back!.binds.find? (!·.cap)).map fun b =>
+            ((b.hint.name, b.val, b.ty, b.proof, b.decl, b.recUid), st.recStack.map (·.uid))
+      | _ => none
+  | none => []
+
+-- a recursive lemma's slot holds the token at its Π-type, flagged a proof and read as one, with the
+-- mark of its [Rec] entry, the only one on the stack (before D162: the global function `L`, unflagged)
+#guard !(slotAt "L").isEmpty && (slotAt "L").all fun
+  | (("L", .proof, some (.tPi ..), true, d, some m), rs) => d.isProof && rs == [m]
+  | _ => false
+-- a recursive function into data holds itself, unflagged, read as a function into data
+#guard !(slotAt "DRec").isEmpty && (slotAt "DRec").all fun
+  | (("DRec", .gfn "DRec", some (.tPi ..), false, d, some m), rs) => !d.isProof && rs == [m]
+  | _ => false
+
+/-- Every state the checks of the block's rows record (located terms at call depth 0, every
+evaluation above it, private copies included): how many; how many bindings read as a proof, and how
+many of those hold a global function (D159's exemption admitted them; none since D162); how many
+bindings carry a [Rec] mark, how many of those are captures (none: a closure names a function under
+check by its global, D139, a lemma included), and how many carry a mark whose frame is not on the
+state's [Rec] stack (none: `recHead`'s internal error is unreachable). A function, so that no
+executable importing this module runs it when it starts. -/
+def census (_ : Unit) : Nat × Nat × Nat × Nat × Nat × Nat := Id.run do
+  let cfg : Config := { recordStates := true, recordDeep := true, recordDeepPrivate := true }
+  let r := Ochr.Test.runWith (some Prelude) "LemmaSlot" LemmaSlot cfg (located := true)
+  let mut n := 0
+  let mut proofs := 0
+  let mut gfns := 0
+  let mut marks := 0
+  let mut capMarks := 0
+  let mut orphans := 0
+  for row in r.rows do
+    for e in row.trace do
+      let some st := (match e with
+        | .state _ _ _ st => some st
+        | .deep _ _ st => some st
+        | _ => none) | continue
+      n := n + 1
+      for fr in st.env do
+        for b in fr.binds do
+          if b.decl.isProof then
+            proofs := proofs + 1
+            if b.val matches .gfn _ then gfns := gfns + 1
+          if let some u := b.recUid then
+            marks := marks + 1
+            if b.cap then capMarks := capMarks + 1
+            unless st.recStack.any (·.uid == u) do orphans := orphans + 1
+  pure (n, proofs, gfns, marks, capMarks, orphans)
+
+-- states are recorded, many bindings in them are read as proofs, none holds a global function; marks
+-- are recorded, none on a capture, none without its frame on the stack
+#guard let (n, proofs, gfns, marks, capMarks, orphans) := census ()
+  n > 1000 && proofs > 500 && gfns == 0 && marks > 500 && capMarks == 0 && orphans == 0
+
+/-- The stuck blocks the block's rows close off, as the trace prints them (row, block). -/
+def stuckBlocks (_ : Unit) : List (String × String) :=
+  let r := Ochr.Test.run "LemmaSlot" LemmaSlot { trace := true }
+  r.rows.flatMap fun row => row.trace.toList.filterMap fun
+    | .line s => if (s.splitOn "[Stuck block]").length > 1 then some (row.name, s) else none
+    | _ => none
+
+-- a block that takes a lemma's own-name slot declares it a proof, as it declares every binding read
+-- as one (before D162: `(LBlk : Π(n : Nat). Eq(Nat, n, n))`, the slot's flag unset)
+#guard (stuckBlocks ()).contains ("LBlk", "[Stuck block] fix _ (LBlk : (Π(n : Nat). Eq(Nat, n, n) : Prop)) (n : Nat) : Unit := match n { Z => (), S _ => let h = LBlk(n.0); () }(#1, #0)")
+
+end Ochr.Examples.LemmaSlot
