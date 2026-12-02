@@ -150,7 +150,8 @@ theorem keepsIn_hasDependent_both :
   unfold locatedCore; keeps_go
 
 @[keeps] theorem keepsIn_located {α : Type} (t : Term) {x : M α} (flight : α → Option (Value × Option Value))
-    (ownTyping : Option Bool) (hx : ∀ A, KeepsIn A x) : KeepsIn A (located t x flight ownTyping) := by
+    (ownTyping : Option Bool) (hg : Option Value × Option Value) (hx : ∀ A, KeepsIn A x) :
+    KeepsIn A (located t x flight ownTyping hg) := by
   unfold located; keeps_go
 
 @[keeps] theorem keepsIn_locatedTail (t : Term) {x : M Unit} (hx : ∀ A, KeepsIn A x) : KeepsIn A (locatedTail t x) := by

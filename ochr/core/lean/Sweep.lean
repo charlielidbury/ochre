@@ -2492,7 +2492,324 @@ def typedSweep (blocks : List (String × Block)) (deep : Bool) : IO UInt32 := do
 
 end Sweep
 
+namespace Sweep
+open Ochr Ochr.Test Ochr.Surface Ochr.Registry
+
+/-! ## `--evalat` (lead77): the CHECKER SIDE of the general statement (`Steps/Master.lean`'s `EvalAt`, `TailAt`), at
+every recorded evaluation (`Config.recordEvals`: every call depth, private copies included, with the term, the run
+flag, the hint and the given type). Each entry condition and each conjunct of the conclusion that reads the checker
+alone is tested by a Bool mirror (quoted beside it); the semantic ones (`Rel`, `SGood`, `Asg`, `ValsP`, the reference's
+run, `Ext`'s agreement, the meanings in `OutL`) are not runnable and are not tested here. -/
+
+/-- `Term.hasHolePrim` (`Steps/StrictSim.lean`): a `hole` primitive anywhere in the term (not inside embedded values). -/
+partial def hasHoleE : Term → Bool
+  | .prim "hole" _ => true
+  | .prim _ as | .tind _ as => as.any hasHoleE
+  | .assign _ t | .succ t | .ref t => hasHoleE t
+  | .letIn _ t u | .seq t u | .cong t u | .ascribe t u => hasHoleE t || hasHoleE u
+  | .matchNat _ z s => hasHoleE z || hasHoleE s
+  | .pi _ ds c => ds.any hasHoleE || hasHoleE c
+  | .fix _ _ ds c _ b => ds.any hasHoleE || hasHoleE c || hasHoleE b
+  | .call f as _ => hasHoleE f || as.any hasHoleE
+  | .eq a b c | .id a b c => hasHoleE a || hasHoleE b || hasHoleE c
+  | .ctor _ _ _ ps as => ps.any hasHoleE || as.any hasHoleE
+  | .matchInd _ _ arms => arms.any (hasHoleE ·.2)
+  | _ => false
+
+/-- `DecideScope.topReadings`: the top frame's readings, innermost first. -/
+def topReadingsE (st : MState) : List DeclInfo :=
+  ((st.env.back?.map (·.binds.toList.map (·.decl))).getD []).reverse
+
+/-- `ValClean n v` (`CleanDefs`): unknowns below `n`, and `RefOk` (no misplaced `&`, no loan or mark at a
+`&`-sensitive position or a recorded type). -/
+def valCleanE (n : Nat) (v : Value) : Bool := !absAbove n v && !refMisplaced v && !loanMisplacedS v
+/-- `TyClean n T`: clean, and no loan or mark anywhere (`Value.hasLoan` reads `.loan` and `.gloan`). -/
+def tyCleanE (n : Nat) (T : Value) : Bool := valCleanE n T && !T.anyAtom isLoanAtom
+def optTyCleanE (n : Nat) : Option Value → Bool | some T => tyCleanE n T | none => true
+
+/-- `StClean st` (`CleanDefs`), clause by clause: the failing clauses' names. Read through `env.erase`, which drops
+only the temporaries' stored types, so the frames' temporaries and bindings are read as they are. -/
+def stCleanViols (st : MState) : List String := Id.run do
+  let n := st.absTy.size
+  let mut out : List String := []
+  for fr in st.env.toList do
+    if fr.temps.any (!valCleanE n ·) then out := "a temporary" :: out
+    for b in fr.binds.toList do
+      if !valCleanE n b.val then out := "a binding's value" :: out
+      if let some T := b.ty then if !tyCleanE n T then out := "a binding's stored type" :: out
+      if let some (P, ws, _) := b.lazyTy then
+        if !tyCleanE n P || ws.any (!valCleanE n ·) then out := "a deferred type" :: out
+  if st.absTy.any (!tyCleanE n ·) then out := "an unknown's type" :: out
+  if let some G := st.goal then if !tyCleanE n G then out := "the goal" :: out
+  if st.refs.any (fun (σ, r) => σ ≥ n || !tyCleanE n r) then out := "a refinement" :: out
+  if st.etaRefs.any (fun (σ, r) => σ ≥ n || !tyCleanE n r) then out := "an η record" :: out
+  if st.neutrals.any (fun (m, σ) => σ ≥ n || !tyCleanE n m) then out := "a generalisation record" :: out
+  if st.globals.any (fun g => !tyCleanE n g.ty || !valCleanE n g.val || g.absTys.any fun (σ, T) => σ ≥ n || !tyCleanE n T) then
+    out := "a global" :: out
+  if st.absTy.size != st.nextAbs then out := "CounterAligned" :: out
+  out.eraseDups
+
+/-- `Term.EmbTyped`'s decidable shadow: every unknown of `Term.AbsReach st t` (the term's unknowns, closed under the
+unknowns their table types name) is below the counter. Lists `n` for an embedded value naming an unknown at or above the
+counter `n`, and `σ` for a reached unknown whose table type names one. -/
+def absReachAbove (st : MState) (t : Term) : List Nat := Id.run do
+  let n := st.absTy.size
+  let mut seen : Array Bool := Array.replicate n false
+  let mut work : Array Nat := #[]
+  let mut above : List Nat := []
+  for w in termCodeVals t do
+    if absAbove n w then above := n :: above
+    for σ in absesBelow n w do
+      if !seen[σ]! then seen := seen.set! σ true; work := work.push σ
+  let mut fuel := n * n + 10
+  while !work.isEmpty && fuel > 0 do
+    fuel := fuel - 1
+    let σ := work.back!
+    work := work.pop
+    let T := st.absTy[σ]!
+    if absAbove n T then above := σ :: above
+    for τ in absesBelow n T do
+      if !seen[τ]! then seen := seen.set! τ true; work := work.push τ
+  above.eraseDups
+
+/-- A condition's tally: runs tested, violations, the first three examples, the violations by class of run. -/
+structure CStat where
+  tested : Nat := 0
+  viol : Nat := 0
+  ex : Array String := #[]
+  byClass : Array (String × Nat) := #[]
+  /-- the first example of each class -/
+  clsEx : Array (String × String) := #[]
+deriving Inhabited
+
+def bumpC (cls : Array (String × Nat)) (k : String) : Array (String × Nat) :=
+  match cls.findIdx? (·.1 == k) with
+  | some i => cls.modify i fun (a, b) => (a, b + 1)
+  | none => cls.push (k, 1)
+
+def former : Term → String
+  | .place _ => "place" | .borrow _ => "borrow" | .assign .. => "assign" | .letIn .. => "let" | .seq .. => "seq"
+  | .matchNat .. => "matchNat" | .const _ => "const" | .val _ => "val" | .sort _ => "sort" | .pi .. => "pi"
+  | .fix .. => "fix" | .call .. => "call" | .nat => "Nat" | .zero => "Z" | .succ _ => "S" | .unit => "Unit"
+  | .tt => "tt" | .eq .. => "Eq" | .cong .. => "cong" | .ref _ => "&A" | .id .. => "Id" | .ascribe .. => "ascribe"
+  | .prim n _ => s!"prim {n}" | .tind .. => "tind" | .ctor .. => "ctor" | .matchInd .. => "matchInd"
+
+def ownStr : Option Bool → String
+  | some true => "checked" | some false => "unchecked" | none => "tail"
+
+/-- What `.val w` embeds (the census for `StepVal`), with the type the run returned where it succeeded. -/
+def valKind (w : Value) (T? : Option (Option Value)) : String :=
+  match w with
+  | .abs _ => "an unknown" | .clo .. => "a closure" | .gfn _ => "a global function"
+  | .sealed _ => match T? with
+    | some (some (.tPi ..)) => "a sealed program of Π type" | some (some _) => "a sealed program, other type"
+    | some none => "a sealed program, no type returned" | none => "a sealed program (run failed)"
+  | .ind .. => "a constructor value" | .bot => "⊥" | .proof => "⋆ (a proof token)"
+  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. => "a type"
+  | .zero | .succ _ => "a number" | .unit => "()" | .borrow .. => "a borrow" | .loan _ => "a loan" | .gloan .. => "a mark"
+
+/-- An open entry: the term, its flag, hint and given type, the state at entry, and its caller. -/
+structure OpenE where
+  t : Term
+  own : Option Bool
+  hg : Option Value × Option Value
+  st : MState
+  caller : String
+  /-- for a run inside a private copy: the last public run around it and the first run inside the copy -/
+  chain : String := ""
+deriving Inhabited
+
+def recEq (a b : RecCtx) : Bool :=
+  a.fn == b.fn && a.entries == b.entries && a.cands == b.cands && a.uid == b.uid && a.tests == b.tests
+
+def modeR (st : MState) : Bool := !st.headEval && !st.copying && !st.inPlace
+
+/-- `Form.Inv`'s mirrors, by its conjuncts (`Steps/Form.lean`: WF1 WF2 WF3 WF4 WF6 WF8 WF10 WF11 WF12 WF14 WF15 WF16,
+`ShapeFacts` = fits (U, V, R, P), loans (L′), ctors (N), proofCopy (C⋆), etaHint (Hη), etaNoSelf (Hη≠), readingsSorted
+(Rd); the loans' bound is in (WF6)'s mirror; `KindTyped` (K)). Not the candidates, the reports, (WF9) or (D104)/(D106),
+which are not conjuncts of `Inv`. -/
+def invClauses : List Clause :=
+  [wf1, wf2, wf3, wf4, wf6, wf8, wf10, wf11, wf12, noopClause, readingsLoanFree, hintFreeSealed, shapeFacts,
+   loansLiveL', ctorsData, proofCopy, etaHintFree, etaNoSelf, readingsSorted, kindTyped]
+
+/-- `MState.norm` (`Steps/Form.lean`): the kernel `Pre` reads; every other field at its default. -/
+def normE (st : MState) : MState :=
+  { env := st.env.map (fun fr => { fr with tempTys := #[] }), globals := st.globals, inds := st.inds,
+    nextLoan := st.nextLoan, nextAbs := st.nextAbs, absTy := st.absTy, absDecl := st.absDecl, refs := st.refs,
+    etaRefs := st.etaRefs, goal := st.goal, neutrals := st.neutrals, liveScope := st.liveScope }
+
+def noteC (tab : Std.HashMap String CStat) (k : String) (bad : Bool) (cls w ex : String) : Std.HashMap String CStat :=
+  let c := tab.getD k {}
+  let c := { c with tested := c.tested + 1 }
+  let c := if !bad then c else
+    { c with viol := c.viol + 1, byClass := bumpC c.byClass cls,
+             ex := if c.ex.size < 3 && !c.ex.any (·.startsWith (w ++ ":")) then c.ex.push ex else c.ex,
+             clsEx := if c.clsEx.any (·.1 == cls) then c.clsEx else c.clsEx.push (cls, ex) }
+  tab.insert k c
+
+/-- The decision procedure's reading of `t` at `st` (`DecTab.declOf` at the top frame's scope). -/
+def declOfAt (st : MState) (t : Term) : Option DeclInfo := (runT' (withLive true (declOf 1000 false [] [] t)) st).map (·.1)
+
+/-- The tests at one recorded run: its entry `o`, and its successful exit (value in flight, end state), if any. -/
+def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (o : OpenE)
+    (ex? : Option (Option (Value × Option Value) × MState)) : Std.HashMap String CStat := Id.run do
+  let mut tab := tab0
+  let a := o.st
+  let n := a.absTy.size
+  let t := o.t
+  let typedS := ownStr o.own
+  let erasedS := match ex? with
+    | some (_, b) => if o.own.isNone then "tail" else if b.lastErased then "erased" else "not erased"
+    | none => "failed"
+  let privS := if a.privateDepth > 0 then "private" else "public"
+  let modeS := if modeR a then "" else s!" EXCLUDED-MODE(head {a.headEval}, copying {a.copying}, inPlace {a.inPlace})"
+  let cls := s!"{former t} | {typedS} | {erasedS} | {privS}{modeS}{if o.chain.isEmpty then "" else s!" | via {o.chain}"}"
+  let exs (d : String) := s!"{w}: {former t} [{typedS}, {erasedS}, {privS}{modeS}, depth {a.depth}] called from {o.caller}: {clip d 300}; term {clip (t.pp []) 160}"
+  let P := if o.own.isSome then "E" else "T"
+  -- a run the statement's mode excludes (a head evaluation, a copy, a read in place) is tallied apart: `~ ` before its key
+  let ex0 := if modeR a then "" else "~ "
+  -- the entry conditions
+  tab := noteC tab s!"{P}01 ModeR (no head evaluation, not copying, not in place)" (!modeR a) cls w (exs "")
+  let tnBad := if o.own.isSome then o.own == some true && a.tailNext else a.tailNext
+  tab := noteC tab s!"{ex0}{P}02 {if o.own.isSome then "typed → " else ""}tailNext = false" tnBad cls w (exs "")
+  tab := noteC tab s!"{ex0}{P}03 0 < env.size" (a.env.size == 0) cls w (exs "")
+  if o.own.isSome then
+    let tdBad := match a.tailDecl with | none => false | some d => declOfAt a t != some d
+    tab := noteC tab s!"{ex0}E04 tailDecl = none ∨ the table's reading of t" tdBad cls w
+      (exs s!"tailDecl {a.tailDecl.map declStr}, declOf {(declOfAt a t).map declStr}")
+  else
+    tab := noteC tab s!"{ex0}T04 tailDecl = none" a.tailDecl.isSome cls w (exs s!"tailDecl {a.tailDecl.map declStr}")
+  if inv then
+    let an := normE a
+    for c in invClauses do
+      let vs := c.check an
+      tab := noteC tab s!"{ex0}{P}05 Inv (Pre.inv at the kernel): {c.name}" (!vs.isEmpty) cls w
+        (exs (", ".intercalate (vs.take 2 |>.map fun v => s!"{v.kind}: {v.detail}")))
+  tab := noteC tab s!"{ex0}{P}06 RecTie.glob (every [Rec] entry is a global's)" (!a.recStack.all (·.fn matches .gfn _)) cls w (exs "")
+  tab := noteC tab s!"{ex0}{P}07 RecTie.below ([Rec] entries' unknowns below the counter)"
+    (a.recStack.any fun c => c.entries.any fun | some σ => σ ≥ n | none => false) cls w (exs "")
+  let gl := (a.recStack.filterMap fun c => match c.fn with | .gfn g => some g | _ => none).eraseDups
+  tab := noteC tab s!"{ex0}{P}08 RecTie.cur/on's shadow (one global on the [Rec] stack)" (gl.length > 1) cls w (exs s!"{gl}")
+  tab := noteC tab s!"{ex0}{P}09 absBelow" ((termCodeVals t).any (absAbove n)) cls w (exs "")
+  let ra := absReachAbove a t
+  tab := noteC tab s!"{ex0}{P}10 EmbTyped's shadow (AbsReach below the counter)" (!ra.isEmpty) cls w (exs s!"{ra}")
+  let sc := stCleanViols a
+  tab := noteC tab s!"{ex0}{P}12 StClean" (!sc.isEmpty) cls w (exs s!"{sc}")
+  let ev := (termCodeVals t).flatMap fun v => (evTests a v).map (· ++ s!" in {clip v.pp 80}")
+  tab := noteC tab s!"{ex0}{P}13 valsOk EmbOk" (!ev.isEmpty) cls w (exs s!"{ev.take 2}")
+  tab := noteC tab s!"{ex0}{P}15 hasHolePrim = false" (hasHoleE t) cls w (exs "")
+  if o.own.isSome then
+    let (hint, given) := o.hg
+    tab := noteC tab s!"{ex0}E11 HintBelow" (hint.any (absAbove n)) cls w (exs s!"{hint.map (clip ·.pp 120)}")
+    tab := noteC tab s!"{ex0}E14 EvalClean.hintC (OptTyClean hint)" (!optTyCleanE n hint) cls w (exs s!"{hint.map (clip ·.pp 120)}")
+    tab := noteC tab s!"{ex0}E16 OptTyClean given" (!optTyCleanE n given) cls w (exs s!"{given.map (clip ·.pp 120)}")
+  -- the conclusion, at a successful evaluation's exit
+  match o.own, ex? with
+  | some _, some (some (v, T?), b) =>
+    let bad1 := a.headEval != b.headEval || a.copying != b.copying || a.inPlace != b.inPlace || a.erasedDepth != b.erasedDepth
+    tab := noteC tab s!"{ex0}X01 Kept.mode" bad1 cls w (exs s!"erasedDepth {a.erasedDepth}→{b.erasedDepth}")
+    tab := noteC tab s!"{ex0}X02 Kept.size (frames)" (a.env.size != b.env.size) cls w (exs s!"{a.env.size}→{b.env.size}")
+    tab := noteC tab s!"{ex0}X03 Kept.top (top frame's readings)" (topReadingsE a != topReadingsE b) cls w (exs "")
+    let stk := a.recStack.length == b.recStack.length && (a.recStack.zip b.recStack).all fun (x, y) => recEq x y
+    tab := noteC tab s!"{ex0}X04 Kept.stack ([Rec] stack)" (!stk) cls w (exs "")
+    tab := noteC tab s!"{ex0}X05 Ext.abs (counter of unknowns grows)" (b.absTy.size < a.absTy.size) cls w (exs "")
+    tab := noteC tab s!"{ex0}X06 Ext.lab (label counter grows)" (b.nextLoan < a.nextLoan) cls w (exs "")
+    tab := noteC tab s!"{ex0}X07 CtxS's shadow (declarations and globals unchanged)"
+      (a.inds.length != b.inds.length || a.globals.length != b.globals.length) cls w (exs "")
+    if inv then
+      let bn := normE (withFlight b (some (v, T?)))
+      let b0 := normE b
+      for c in invClauses do
+        let vs := c.check bn
+        let only := !vs.isEmpty && (c.check b0).isEmpty
+        tab := noteC tab s!"{ex0}X08 Inv at st'.withTempT v T? (kernel): {c.name}" (!vs.isEmpty) cls w
+          (exs s!"{if only then "[ONLY WITH THE VALUE IN FLIGHT] " else ""}v = {clip v.pp 100} : {T?.map (clip ·.pp 80)}; {", ".intercalate (vs.take 2 |>.map fun v => s!"{v.kind}: {v.detail}")}")
+    tab := noteC tab s!"{ex0}X09 DecTab's shadow (the reading of t the same at the end)" (declOfAt a t != declOfAt b t) cls w
+      (exs s!"{(declOfAt a t).map declStr} → {(declOfAt b t).map declStr}")
+    tab := noteC tab s!"{ex0}X10 (report) the goal syntactically unchanged" (a.goal != b.goal) cls w (exs "")
+    tab := noteC tab s!"{ex0}X11 (MachineClean) the returned value and type clean"
+      (!valCleanE b.absTy.size v || !optTyCleanE b.absTy.size T?) cls w (exs s!"{clip v.pp 100} : {T?.map (clip ·.pp 80)}")
+  | _, _ => pure ()
+  -- the census of embedded values (`.val w`) at evaluations
+  if let (.val v, some _) := (t, o.own) then
+    let T? := ex?.bind fun (fl, _) => fl.map (·.2)
+    tab := noteC tab s!"VAL {valKind v T?} | {typedS} | {privS}{if modeR a then "" else " excluded-mode"}" true cls w (exs "")
+  tab
+
+/-- The sweep (`lake exe sweep --evalat [--private] [--noinv] [Block …]`). Every recorded entry of `eval` and of a
+tail check, paired with its successful exit by the stack discipline (an exit closes the latest open entry with the
+same term, flag and call depth; entries above it were abandoned by a caught failure). -/
+def evalAtSweep (blocks : List (String × Block)) (priv inv : Bool) : IO UInt32 := do
+  let cfg : Config := { recordEvals := true }
+  let mut tab : Std.HashMap String CStat := {}
+  let mut nRuns := 0
+  let mut nPaired := 0
+  let mut nSkipped := 0
+  let mut nRows := 0
+  let mut nExpected := 0
+  for (bn, b) in blocks do
+    let r := runWith (some Prelude) bn b cfg 2000000 (located := true)
+    for row in r.rows do
+      nRows := nRows + 1
+      if row.asExpected then nExpected := nExpected + 1
+      let w := s!"{bn}.{row.name}"
+      let mut stack : Array OpenE := #[]
+      let mut closed : Array (OpenE × Option (Option (Value × Option Value) × MState)) := #[]
+      for e in row.trace do
+        match e with
+        | .evalRec false t own hg _ st =>
+          let caller := match stack.back? with
+            | some o => s!"{former o.t} ({ownStr o.own}{if o.st.depth < st.depth then ", a call below" else ""})"
+            | none => "the top"
+          let chain := if st.privateDepth == 0 then "" else match stack.back? with
+            | some o => if o.st.privateDepth == 0 then s!"{former o.t} ({ownStr o.own}, depth {o.st.depth}) ⇒ private {former t} ({ownStr own}, depth {st.depth})" else o.chain
+            | none => s!"the top ⇒ private {former t}"
+          stack := stack.push ⟨t, own, hg, st, caller, chain⟩
+        | .evalRec true t own _ fl st =>
+          let idx := (List.range stack.size).reverse.find? fun i =>
+            let o := stack[i]!
+            o.own == own && o.st.depth == st.depth && o.t == t
+          match idx with
+          | some i =>
+            for j in [i+1:stack.size] do closed := closed.push (stack[j]!, none)
+            closed := closed.push (stack[i]!, some (fl, st))
+            stack := stack.extract 0 i
+          | none => pure ()
+        | _ => pure ()
+      for o in stack do closed := closed.push (o, none)
+      for (o, ex?) in closed do
+        if !priv && o.st.privateDepth > 0 then nSkipped := nSkipped + 1; continue
+        nRuns := nRuns + 1
+        if ex?.isSome then nPaired := nPaired + 1
+        tab := testRun tab inv w o ex?
+  IO.println s!"lake exe sweep --evalat{if priv then " --private" else ""}{if inv then "" else " --noinv"} (dev tooling, lead77): {blocks.length} blocks, {nRows} verdicts, {nExpected} as expected"
+  IO.println s!"recorded runs tested: {nRuns} ({nPaired} with a successful exit); inside private copies, not tested: {nSkipped}"
+  let keys := (tab.toList.map (·.1)).toArray.qsort (· < ·)
+  let mut holes := false
+  for k in keys do
+    let c := tab.getD k {}
+    if k.startsWith "VAL " then
+      IO.println s!"{k}: {c.tested}"
+      continue
+    IO.println s!"{k}: tested {c.tested}, violated {c.viol}"
+    if c.viol > 0 then
+      if !k.startsWith "X10" && !k.startsWith "~" && !k.startsWith "E01" && !k.startsWith "T01" then holes := true
+      for x in c.ex do IO.println s!"    e.g. {x}"
+      let cls := c.byClass.qsort (fun x y => x.2 > y.2)
+      for (k', m) in cls.toList.take 40 do
+        IO.println s!"    class {k'}: {m}"
+        if let some (_, x) := c.clsEx.find? (·.1 == k') then IO.println s!"        first: {x}"
+      if cls.size > 40 then IO.println s!"    … {cls.size - 40} more classes"
+  pure (if holes then 1 else 0)
+
+end Sweep
+
 def main (args : List String) : IO UInt32 :=
+  if args.head? == some "--evalat" then
+    let flags := args.tail.filter (·.startsWith "--")
+    let names := args.tail.filter (!·.startsWith "--")
+    Sweep.evalAtSweep ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
+      names.isEmpty || names.contains n) (flags.contains "--private") (!flags.contains "--noinv") else
   if args.head? == some "--typed" || args.head? == some "--typed-deep" then
     Sweep.typedSweep ((Ochr.Registry.programs ++ Ochr.Registry.caseStudies ++ Sweep.probes).filter fun (n, _) =>
       args.tail.isEmpty || args.tail.contains n) (args.head? == some "--typed-deep") else

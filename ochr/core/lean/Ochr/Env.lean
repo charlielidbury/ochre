@@ -187,6 +187,11 @@ structure Config where
   decision reads it. -/
   recordDeep : Bool := false
   recordDeepPrivate : Bool := false
+  /-- Dev tooling (`lake exe sweep --evalat`, lead77): log every evaluation's and every tail check's entry and
+  successful exit at EVERY call depth, inside private copies too, WITH its term, its run flag, its hint and its given
+  type (`LogEntry.evalRec`), in place of `recordDeep`'s entries. Off in every run that produces a verdict; no decision
+  reads it. -/
+  recordEvals : Bool := false
 deriving Inhabited, Repr, BEq
 
 /-- The universe a sort lives in: `Type_l : Type_{l+1}`, and `Prop : Type₁` beside `Type₀`
@@ -286,6 +291,11 @@ inductive LogEntry where
   /-- Dev tooling (`Config.recordDeep`): the whole state on entry to an evaluation at call depth
   above 0 (`exit = false`), or as it leaves it successfully, with its value and type (`flight`). -/
   | deep (exit : Bool) (flight : Option (Value × Option Value)) (st : MState)
+  /-- Dev tooling (`Config.recordEvals`, lead77): as `deep`, at every call depth and inside private copies, with the
+  term `t`, its run flag (`own`: `some typed` for `eval`, `none` for a tail check or the top's body), and the hint and
+  given type `eval` was handed (`(none, none)` for a tail check). -/
+  | evalRec (exit : Bool) (t : Term) (own : Option Bool) (hg : Option Value × Option Value)
+      (flight : Option (Value × Option Value)) (st : MState)
 
 /-- The machine monad. The inner `StateM` holds the log (the trace, and the editor's notes),
 which survives both state restores and errors (so a rejected definition still shows how far

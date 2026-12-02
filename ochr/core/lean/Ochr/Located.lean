@@ -48,11 +48,13 @@ tooling, `Sweep.lean`), the whole state is logged at such a term on entry and on
 exit (`noteStateAt`), with the value and type `flight` reads off the result; with
 `Config.recordDeep`, at every evaluation at call depth above 0 too (`LogEntry.deep`). -/
 @[inline] def located {α : Type} (t : Term) (x : M α) (flight : α → Option (Value × Option Value) := fun _ => none)
-    (ownTyping : Option Bool := none) : M α := do
+    (ownTyping : Option Bool := none) (hg : Option Value × Option Value := (none, none)) : M α := do
   let s ← get
-  -- dev tooling (`Config.recordDeep`): the state at every evaluation at call depth above 0
-  let deep := s.cfg.recordDeep && s.depth > 0 && (s.privateDepth == 0 || s.cfg.recordDeepPrivate)
-  if deep then modifyThe (Array LogEntry) (·.push (.deep false none s))
+  -- dev tooling (`Config.recordDeep`): the state at every evaluation at call depth above 0;
+  -- (`Config.recordEvals`, lead77) at every evaluation, with its term, flag, hint and given type
+  let deep := (s.cfg.recordDeep && s.depth > 0 && (s.privateDepth == 0 || s.cfg.recordDeepPrivate)) || s.cfg.recordEvals
+  if deep then modifyThe (Array LogEntry) (·.push
+    (if s.cfg.recordEvals then .evalRec false t ownTyping hg none s else .deep false none s))
   let r ← locatedCore t x flight
   if deep then
     -- on exit the value in flight is the term's own, typed or not as its run is (`ownTyping`), not
@@ -60,7 +62,8 @@ exit (`noteStateAt`), with the value and type `flight` reads off the result; wit
     -- inside a typed call)
     let s' ← get
     let s' := match ownTyping with | some b => { s' with typing := b } | none => s'
-    modifyThe (Array LogEntry) (·.push (.deep true (flight r) s'))
+    modifyThe (Array LogEntry) (·.push
+      (if s.cfg.recordEvals then .evalRec true t ownTyping hg (flight r) s' else .deep true (flight r) s'))
   pure r
 
 /-- Run `x` with no term located: it is not the declaration's own code at this point. -/

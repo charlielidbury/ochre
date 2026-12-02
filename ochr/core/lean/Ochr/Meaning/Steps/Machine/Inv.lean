@@ -144,8 +144,9 @@ macro "peel" h:ident : tactic => `(tactic| repeat (first
   | (with_reducible replace $h:ident := Runs.noteStateAt_bind $h:ident)))
 
 theorem Runs.located_inv {α : Type} {t : Term} {x : M α} {fl : α → Option (Value × Option Value)} {ot : Option Bool}
+    {hg : Option Value × Option Value}
     {st st' : MState} {b : Nat} {r : α}
-    (h : Runs (located t x fl ot) st b r st') : ∃ st₀ b₀ st₁, LocsEq st st₀ ∧ Runs x st₀ b₀ r st₁ ∧ LocsEq st₁ st' := by
+    (h : Runs (located t x fl ot hg) st b r st') : ∃ st₀ b₀ st₁, LocsEq st st₀ ∧ Runs x st₀ b₀ r st₁ ∧ LocsEq st₁ st' := by
   simp only [located, locatedCore, bind_assoc, runs_get_bind] at h
   split at h <;> peel h <;> split at h <;> peel h <;> (try split at h) <;> (try simp only [bind_assoc] at h) <;>
     obtain ⟨r', s₁, b₁, hx, h2⟩ := Runs.bind_inv h <;> (try with_reducible replace hx := Runs.atLoc_inv hx) <;> peel h2

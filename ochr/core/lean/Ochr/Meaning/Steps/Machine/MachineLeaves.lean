@@ -198,7 +198,8 @@ theorem keep_noteStateAt (l : Option Loc) (exit : Bool) (v : Option (Value × Op
       | skip
 
 @[grows] theorem growsIn_located {α : Type} (t : Term) {x : M α} (flight : α → Option (Value × Option Value))
-    (ownTyping : Option Bool) (hx : GrowsIn G x) : GrowsIn G (located t x flight ownTyping) := by
+    (ownTyping : Option Bool) (hg : Option Value × Option Value) (hx : GrowsIn G x) :
+    GrowsIn G (located t x flight ownTyping hg) := by
   unfold located; grows_go
 
 @[grows] theorem growsIn_locatedTail (t : Term) {x : M Unit} (hx : GrowsIn G x) : GrowsIn G (locatedTail t x) := by

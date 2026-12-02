@@ -2589,6 +2589,7 @@ def eval (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none)
   let fuel' + 1 := fuel | exhausted "out of fuel"
   -- the editor: an error here is reported at `t`, and hovering `t` shows its value
   located t (noteValue t (evalAt fuel' typed t hint given)) (flight := some) (ownTyping := some typed)
+    (hg := (hint, given))
 termination_by structural fuel
 
 def evalAt (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none)
