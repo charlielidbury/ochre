@@ -2,6 +2,7 @@ import Ochr.Meaning.Steps.Machine.InvSteps
 import Ochr.Meaning.Steps.CleanDefs
 import Ochr.Meaning.Steps.PlaceTyping
 import Ochr.Meaning.Steps.ColumnPlumbAux
+import Ochr.Meaning.Steps.ColumnTemp
 
 /-!
 # `StepVal`'s anchor: the invariant with an embedded value in flight (lead75, lead76; docs/31 D389, D392)
@@ -592,5 +593,50 @@ theorem inv_pushEmb {D : Decisions} {Γ : List IndDecl} {st : MState} {v : Value
     (tabSame_env _ _)
     (fun f i bb h => .inl ⟨f, i, bb, by rw [← binds_pushTempE st.norm.env v]; exact h, rfl, rfl⟩) hf hp
     (kindFrom_of_binds rfl (fun f i => binds_pushTempE st.norm.env v f i))
+
+
+/-! ## `StepVal`'s other needs at an `EmbOk` value (lead76, docs/31 D392) -/
+
+/-- An `EmbOk` value is inert for the relation (no label, no site, no holder). -/
+theorem EmbOk.inertO {Γ : List IndDecl} {v : Value} (h : EmbOk Γ v) : v.InertO :=
+  ⟨EmbOk.occurs h, EmbOk.holdsBorrow h, EmbOk.sitesOf h, EmbOk.shapeOf h⟩
+
+/-- **The relation with an `EmbOk` value in flight** (PROVED): the value is inert for it. -/
+theorem rel_withTempT_emb {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
+    {Γ : List IndDecl} (hr : Rel K ρ φ π st s) {v : Value} (he : EmbOk Γ v) (T? : Option Value) :
+    Rel K ρ φ π (st.withTempT v T?) s :=
+  rel_withTempT_inertO hr (EmbOk.inertO he) T?
+
+theorem moved_not_mem_nat' (R : DataRead) : ¬ Sem.moved ∈ₛ[R] TyM.nat := by
+  rintro ⟨n, h⟩
+  cases h
+
+/-- **An embedded unknown in flight is referenced, so `Pre` after it asks its MEMBERSHIP** (PROVED): whatever the
+assignment at the end, `Asg`'s `TypedAssignment.mem` at the pushed unknown. -/
+theorem pre_withTempT_abs_mem {K : RunCtx} {ρ : Assignment} {st : MState} {σ : Nat} {T? : Option Value}
+    (hne : 0 < st.env.size) (hσ : σ < st.absTy.size) (hp : Pre K ρ (st.withTempT (.abs σ) T?)) :
+    ρ σ ∈ₛ[K.dm.read] MState.absTyM K.dm K.M K.Γ ρ st σ := by
+  have hne' : 0 < st.norm.env.size := by show 0 < st.env.erase.size; rw [Env.erase_size]; exact hne
+  obtain ⟨fr, hfr⟩ : ∃ fr, st.norm.env[st.norm.env.size - 1]? = some fr :=
+    ⟨_, Array.getElem?_eq_getElem (Nat.sub_lt hne' Nat.one_pos)⟩
+  have hmem : Value.abs σ ∈ Env.values (st.withTempT (.abs σ) T?).norm.env := by
+    rw [norm_withTempT]
+    show Value.abs σ ∈ Env.values (Env.pushTempE st.norm.env (.abs σ))
+    rw [values_pushTempE st.norm.env (.abs σ) fr hfr hne']
+    exact List.mem_append_right _ (List.mem_singleton_self _)
+  exact hp.asg.asg.mem σ (.val (.abs σ) hmem (by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq])) hσ
+
+/-- **`StepVal` cannot be met as the general statement stands after the eighth change** (the finding of lead76,
+docs/31 D392; PROVED here at its essential point): at a state whose table types `σ` as `Nat` and references nothing
+naming it, every entry condition admits `ρ σ = moved` (`Pre` asks nothing of an unreferenced unknown; `EmbTyped` asks
+`σ`'s type, `Δ`'s agreement and a level, not membership; `ValsP` at `.val σ` gives `GoodRes`, whose second disjunct is
+`moved`), while `Pre` after the value is pushed asks `ρ' σ ∈ Nat`, and `Ext` fixes `ρ' σ = ρ σ` at the old unknown. -/
+theorem stepVal_pre_fails {K : RunCtx} {ρ : Assignment} {st : MState} {σ : Nat} {T? : Option Value}
+    (hne : 0 < st.env.size) (hσ : σ < st.absTy.size) (hnat : st.absTy[σ]? = some .tNat) (hmv : ρ σ = .moved) :
+    ¬ Pre K ρ (st.withTempT (.abs σ) T?) := fun hp => by
+  have h := pre_withTempT_abs_mem hne hσ hp
+  unfold MState.absTyM at h
+  rw [hnat, hmv] at h
+  exact moved_not_mem_nat' _ h
 
 end Ochr.Meaning.Steps.Machine

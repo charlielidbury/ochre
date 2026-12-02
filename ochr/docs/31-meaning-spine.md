@@ -5569,3 +5569,31 @@ Records leave the state only by a restore, which also puts the old entries back 
 **What remains of the eighth change, by kind.**
 - CHECKER: `OldTyKeptM` (swept, 0 violations in 568,255 runs) and the proof match's arm-start clause (read).
 - MIXED, READ TRUE: the clauses for `eval`, `generalizeNeutral` and `etaInPlace`, and the world conjunct. Each needs, beyond the syntax, that the changed entry's meaning is the old one at the extended assignment: the record's value is the generalised program's meaning (`Asg`'s neutral clause), or the refined unknown is its refinement's meaning (the world's assignment), together with a substitution lemma for meanings.
+
+### D392. `StepVal`'s ANCHOR PROVED; `StepVal` CANNOT BE MET as the general statement stands after the eighth change: `EmbTyped` omits MEMBERSHIP (seventy-sixth lead, 2026-12-02; `spine-lead76`; awaiting a ruling)
+
+**The anchor, PROVED** (`Steps/EmbAnchor.lean`, standard axioms). `inv_pushEmb : Inv D Γ st.norm → EmbOk Γ v → (∀ σ, v.hasAbs σ → σ < st.absTy.size) → Inv D Γ (st.withTempT v T?).norm`. As planned in D389:
+- `inv_stepE` (`inv_step` with a third case per new value, `EmbOk` below the counter);
+- `Quiet` (what every position clause reads of a value; bland and `EmbOk` values are quiet; `outerLoans_sub`);
+- `PosRelE` and `inv_of_posRelE` (`PosRel` with an `EmbOk` new position);
+- `posRelE_pushTemp`.
+
+**The relation with the value in flight, PROVED:** `rel_withTempT_emb` (an `EmbOk` value is `InertO`).
+
+**THE FINDING: `Asg`'s membership at an embedded unknown is given by no entry condition.** Kernel-checked at its essential point: `pre_withTempT_abs_mem` and `stepVal_pre_fails`.
+- The instance: a state whose table types `σ` as `Nat` and references nothing that names `σ`; the term `.val σ`; the assignment `ρ σ = moved`.
+- Every entry condition of `EvalAt` admits this:
+  - `Pre` asks nothing of an unreferenced unknown.
+  - `EmbTyped` (TypedAt) asks `σ < counter`, `K.Δ σ = deltaOf`, and a level of `σ`'s type. NOT membership.
+  - `ValsP` at `.val σ` is `Fund`, which gives `GoodRes (ρ σ, K.Δ σ)`, and `GoodRes`'s second disjunct is `moved`.
+  - `EmbOk`, `absBelow` hold.
+- The checker's run returns `(σ, Nat)`; the reference's run succeeds.
+- The conclusion's `Pre` at `st.withTempT σ (some Nat)` references `σ`, so `TypedAssignment.mem` asks `ρ' σ ∈ Nat`. `Ext` fixes `ρ' σ = ρ σ = moved` (`σ` is old). False (`moved_not_mem_nat`).
+- The same holds at an unknown reached only through an embedded unknown's TYPE (`AbsReach.dep`), where `ValsP` says nothing at all.
+
+**The smallest restatement proposed: `TypedAt` gains membership.** Add `ρ σ ∈ₛ[K.dm.read] MState.absTyM K.dm K.M K.Γ ρ st σ`, so that `TypedAt` is exactly what `Asg` asks of a referenced unknown (`mem`, `absLv`, `delta`). The predicted cost:
+- `of_absTy`: membership reads only the table.
+- `of_oldSame`: `ρ' σ = ρ σ`, and the type's meaning is congruent.
+- `sub`, `of_noAbs`: unchanged.
+- Every consumer passes `EmbTyped` opaquely.
+- `KeepsTyped`, `TypedKeptG` and the world conjuncts are unchanged in text and stronger in content, read true by the same argument.
