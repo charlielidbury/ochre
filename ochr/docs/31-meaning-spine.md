@@ -5786,6 +5786,18 @@ Swept (row V04, every recorded term, each position given the hint Run.lean hands
 - Records restated against the OLD clause (`oldValRes`): `not_valsP_proof`, `not_valsP_tNat`. Records whose conclusions became false are restated positively: `valsOk_proofLocal` (was `not_valsOk_proofLocal`, D337), `valsOk_capBody`/`valsOk_ascribeProof` (were `not_valsOk_*`, D370). `runT_val_proof`/`runT_val_tNat` (false now) are deleted.
 - Default target green (753 jobs). Headline theorems (`fund_all`, `master`, `eval_all`, `tail_all`, `consistency_of_master`, `exists_dataModel`) and every changed theorem on the standard axioms.
 
+**After landing.**
+- **The whole check re-run** (`lake exe sweep --evalat --private`, on the landed tree): EXIT 0, with 184 blocks (the suite plus `HintTailAttacks`), 6,548 verdicts as expected, and 1,588,409 runs.
+- **V01, now GATING:** violated at 0 of 124,397 gated runs. It counts a value `ValsP` refuses whatever the state: a label, or `S` of a value that cannot mean a number.
+- **The strengthened (WF16), (H) mirror:** 0 violations at entries (1,377,139), exits (1,319,678), leaves and tail checks, excluded modes included.
+- **V04 (a report):** it flags only `.val` runs at the root whose CHECKER hint is none. Their caller is a call or an assignment, where the reference hands the domain or the stored type (`argHinted`, `assignHinted`).
+- **`SealRerunG`'s hypothesis `t.valsOk ValsP` at a real re-run** (`Steps/SealRerunVals.lean`, PROVED given the context): `ArrayLemmas.CountJoin`'s closed-off `WAdd(Zero, ⌈Count(σ0, σ1, σ4)⌉)`. It follows from `valsP_gfn` (the context's globals), `valsP_ind` (constructor values, strict already) and `valsP_of_hintTested`.
+- **`SealRerunG`'s other hypotheses there:**
+  - `Pre`: swept, E05 0;
+  - `DecTab`: the decision procedure's;
+  - `meanV ≠ err`: the reference's run of the text succeeds (semantic, unread);
+  - `Runs`: the checker's own run.
+
 **For the project's owner: if [Close] wrote TERMS instead of values.** The closing-off rule writes the stuck call's evaluated arguments and the borrowed cells' types into the sealed program as VALUES (`.val ws[i]`, `(u : .val T)`). It must, because the program runs from an empty frame where the caller's variables do not exist. If it wrote terms, each value would have to be turned back into a closed term:
 - A TYPE (9,542 of the 14,363 runs) has one: `Nat`, `Unit`, `Eq(…)`, `D(…)`, `Π(…)…`. But a Π type's captures, a `D(…)`'s parameters and an equation's sides are values again, which would be written as terms recursively. The checker would re-evaluate every such type term at every re-run of the program (cheap, but every re-run).
 - `⋆` (2,965) has NO closed term: a proof argument was checked against its proposition and erased, and nothing names it. The rule would have to keep the proof term (re-checked at every re-run, against unknowns the re-run may have refined) or write a trusted form such as `(⋆ : P)`. That is an embedded value again, under an ascription, and this change already makes it good wherever `P` is true.
