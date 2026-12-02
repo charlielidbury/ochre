@@ -119,6 +119,16 @@ theorem evalAt_val_unit (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Fut
   · rw [h0] at hT; cases hT
   · rw [h1] at hT; cases hT; rfl
 
+/-- **The step at an embedded label (a borrow, a loan, a mark)** (PROVED, vacuous): `EmbOk` refuses it, so the entry
+condition `EvalClean.vals` fails. -/
+theorem evalAt_val_label {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {w : Value}
+    (hw : (∃ l u, w = .borrow l u) ∨ (∃ l, w = .loan l) ∨ (∃ l u, w = .gloan l u)) : EvalAt K ρ φ n (.val w) := by
+  intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh h
+  have he : EmbOk K.Γ w := hec.vals
+  exfalso
+  rcases hw with ⟨l, u, rfl⟩ | ⟨l, rfl⟩ | ⟨l, u, rfl⟩ <;>
+    simp [EmbOk, Value.anyAtom, embBad, labelAtom] at he
+
 /-! ## `StepVal` assembled -/
 
 /-- **The step at the embedded values of one kind** (`P`): a named fact per kind not proved here. -/
@@ -139,10 +149,9 @@ def ValKindsG : Prop :=
   ValKindG (fun w => w = .proof) ∧
   -- a closure (14) and a global function (3)
   ValKindG (fun w => ∃ cs t rd, w = .clo cs t rd) ∧ ValKindG (fun w => ∃ g, w = .gfn g) ∧
-  -- the rest, met at no gated run: `S` of a value that is no numeral, `⊥`, a borrow, a loan, a mark (the labels are
-  -- refused by `EmbOk`)
-  ValKindG (fun w => (∃ u, w = .succ u ∧ ¬ u.Num) ∨ w = .bot ∨ (∃ l u, w = .borrow l u) ∨ (∃ l, w = .loan l) ∨
-    (∃ l u, w = .gloan l u))
+  -- the rest, met at no gated run: `S` of a value that is no numeral, `⊥` (a label is refused by `EmbOk`:
+  -- `evalAt_val_label`, PROVED)
+  ValKindG (fun w => (∃ u, w = .succ u ∧ ¬ u.Num) ∨ w = .bot)
 
 /-- **`StepVal` DERIVED** (lead78, docs/31 D399): from the checker's inversion (`ValInvG`) and the kinds' facts
 (`ValKindsG`); a number and `()` PROVED from the inversion alone (`evalAt_val_num`, `evalAt_val_unit`). -/
@@ -162,10 +171,10 @@ theorem stepVal_of (hVI : ValInvG) (hK : ValKindsG) (K : RunCtx) (φ : Future) :
   | proof => exact hP _ _ _ _ _ rfl
   | clo cs t rd => exact hC _ _ _ _ _ ⟨cs, t, rd, rfl⟩
   | gfn g => exact hG _ _ _ _ _ ⟨g, rfl⟩
-  | bot => exact hR _ _ _ _ _ (.inr (.inl rfl))
-  | borrow l u => exact hR _ _ _ _ _ (.inr (.inr (.inl ⟨l, u, rfl⟩)))
-  | loan l => exact hR _ _ _ _ _ (.inr (.inr (.inr (.inl ⟨l, rfl⟩))))
-  | gloan l u => exact hR _ _ _ _ _ (.inr (.inr (.inr (.inr ⟨l, u, rfl⟩))))
+  | bot => exact hR _ _ _ _ _ (.inr rfl)
+  | borrow l u => exact evalAt_val_label (.inl ⟨l, u, rfl⟩)
+  | loan l => exact evalAt_val_label (.inr (.inl ⟨l, rfl⟩))
+  | gloan l u => exact evalAt_val_label (.inr (.inr ⟨l, u, rfl⟩))
   | tNat | tUnit | tEq | tRef | tPi | sort | tInd => exact hT _ _ _ _ _ rfl
 
 end Ochr.Meaning.Steps.Form.Master

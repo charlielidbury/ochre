@@ -10,7 +10,10 @@
 - `SealRerunG`'s `valsOk` is PROVED at two real re-run texts (`Steps/SealRerunVals.lean`).
 
 **FOR THE SUCCESSOR, IN THIS ORDER.**
-1. **`StepVal` DERIVED** (task 3 of lead78's brief; NOT DERIVED). What is in hand:
+1. **`StepVal` DERIVED** (RULING-78-T4; docs/31 D399): `stepVal_of : ValInvG → ValKindsG → StepVal K φ` (`Steps/StepValDerive.lean`). A numeral, `()` and a label are PROVED (the first two from `ValInvG` alone, the label vacuous by `EmbOk`). NEXT, in order:
+   - derive the UNKNOWN's `ValKindG` (13,170 gated runs). The missing lemma is "`Refd` of `st.withTempT (.abs σ) T?` ⊆ `st`'s `Refd` ∪ `(.val (.abs σ)).AbsReach st`", by induction on `Refd` like `refd_withTempT_to`. Then `Asg` at the push from `EmbTyped`'s `TypedAt` (mem, level, delta), `inv_pushEmb`, `rel_withTempT_emb`, and the agreement by `TypedAt`'s delta (defeq: `K.M` is `codeMeaning K`). `valType?` at `.abs σ`: `Scratch/ValAbs78.lean` has the proof (via `runs_absType_inv`, import `MovedPlace`);
+   - then the constructor value, the type value (`SortLevelG`), the sealed program, the token, the closure and the global, as D399's table says.
+   The notes below were written before the assembly:
    - The checker's inversion at `.val`, swept (V07/V08): at every gated run the value returned is `w`, and the end state's KERNEL is the start's (no new unknowns, no new records). So the extension is the IDENTITY (`ρ' = ρ`, `Δ' = Δ`, `π' = π`). Off the gated runs only, 1 Π sealed program adds unknowns and 106 checked private sealed typings advance `nextLoan`. State the inversion as exactly that.
    - `Pre`: `inv_pushEmb`. `Rel`: `rel_withTempT_emb`. The label: `EmbOk` gives none.
    - The type's agreement, kind by kind (gated counts from V07):

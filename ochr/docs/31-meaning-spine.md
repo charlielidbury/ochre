@@ -5914,3 +5914,33 @@ BELOW the root:
 - A CHECKED call hands the domain on both sides (`argHinted`), so there is no gap there.
 - So the call step at an unchecked run needs the argument's reference run at the domain. It has it from the call's own assumed success (the unchecked entry condition), not from the hypothesis at `err`. The two runs of `.val ⋆` differ only in success and type, so the transfer is one small fact.
 - STATE it before deriving `StepCall`'s unchecked case; it is not patched here.
+
+### D399. `StepVal` DERIVED: from the checker's inversion at `.val` and one named fact per kind; a number, `()` and a label PROVED (seventy-eighth lead, 2026-12-02; `spine-lead78`; RULING-78-T4)
+
+**The theorem.** `stepVal_of : ValInvG → ValKindsG → StepVal K φ` (`Steps/StepValDerive.lean`), by cases on the embedded value. Standard axioms; default target green (757 jobs).
+
+**The inversion** (`ValInvG`, CHECKER, one named fact; SWEPT by rows V07/V08 at every successful plain-mode `.val` run, X01-X04 for the mode and the frames). It says:
+- the value returned is `w`;
+- the end state's kernel is the start's (`Kern`), the mode and the frames are kept;
+- the type is none, the checker's own `valType?` of the value at the start, or the hint where the value has none of its own (`⋆`, a loan) or `valType?` gives none;
+- so the extension is the IDENTITY (`ρ' = ρ`, `Δ' = Δ`, `π' = π`).
+
+**PROVED from the inversion alone:**
+- a numeral (`evalAt_val_num`, every `Value.Num`);
+- `()` (`evalAt_val_unit`);
+- the reference's `.val` is untested at both; the type agrees with `Nat`/`Unit` by computation; `Pre` comes from pushing an inert value (`invSteps.pushInert`, `asg_withTempT_inert`), and `Rel` from `rel_withTempT_inert`.
+
+**PROVED vacuous:** a label, i.e. a borrow, a loan or a mark (`evalAt_val_label`): `EmbOk` refuses it.
+
+**The named facts** (`ValKindsG`, one `ValKindG` per kind; gated runs from V07):
+| kind | gated runs | status / plan |
+|---|---|---|
+| an unknown | 13,170 | to derive: `EmbTyped`'s `TypedAt` gives the agreement (its delta: `K.Δ σ = deltaOf …`, defeq to `StrAgree`'s reading, `K.M` being `codeMeaning K`) and `Pre`'s membership. What is missing is one lemma: the `Refd` of `st.withTempT (.abs σ) T?` is `st`'s plus `(.val (.abs σ)).AbsReach st` (a dual of `refd_withTempT_to`). `valType?` at an unknown is `absTy[σ]` (`runs_absType_inv`, proved in `Scratch/ValAbs78.lean`'s pattern) |
+| a constructor value | 7,286 (unchecked) + 195 checked, none gated | the reference's `.val` is strict there (membership), so a CHECKED run owes the value's membership; the agreement is `indValType?` against `tyR` |
+| a type value | 3,795 | `SortLevelG` (stated) |
+| a sealed program | 2,655 | `sealedType?` against the reference's own run type (the checker's fallback to the hint where `sealedType?` gives none: V09b) |
+| the token | 1,966 | the hint on both sides; at a checked run the hint is a proposition (`isPropV`), and the reference's success there needs it true |
+| a closure, a global | 14, 3 | a named fact each |
+| `S` of no numeral, `⊥` | 0 | named |
+
+Assumes: `ValInvG` and `ValKindsG` (7 kinds named, 1 of them, the unknown, with its derivation planned).
