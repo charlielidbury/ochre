@@ -989,6 +989,12 @@ noncomputable def entrySnapshot (bc : List Place × List (Place × Nat)) (s : SS
     | _ => []
   else []
 
+/-- A LOAN site lying at or below one of the FILLS `fills` (same position, the fill's path a prefix): the checker's
+`Value.sitesOf` does not count a loan of `l` inside a fill over `l` (lead74, RULING-74-SITES, docs/31 D386: the
+model's tenth named change; `Regress/JoinSites.lean`). -/
+def absorbedBy (fills : List Site) (x : Site) : Bool :=
+  !x.fill && fills.any fun y => y.fill && decide (y.pos = x.pos) && (pathKey y.path).isPrefixOf (pathKey x.path)
+
 /-- After the arm and the join of a borrow-typed non-tail match (`joinEnds`): the result's label
 is lent, as fills, the places the block takes by `&` and the snapshot (its reserved label's marks,
 handed to the result by `LendOp.ended g [k]`).
@@ -1003,8 +1009,10 @@ commutation of ends needs). Lending only a live label keeps "a dead result label
 noncomputable def entryLend (bc : List Place × List (Place × Nat)) (snap : List Site) (lab : Option Nat)
     (s : SState) : SState :=
   match lab with
-  | some k => if k ∈ s.liveLabels then s.setLent k (s.lent k ++ (bc.2.filterMap fun qk => if qk.2 == 1 then
-      (resolve s qk.1).map fun ps => ({ pos := ps.1, path := ps.2, fill := true } : Site) else none) ++ snap) else s
+  | some k => if k ∈ s.liveLabels then
+      let added := (bc.2.filterMap fun qk => if qk.2 == 1 then
+        (resolve s qk.1).map fun ps => ({ pos := ps.1, path := ps.2, fill := true } : Site) else none) ++ snap
+      s.setLent k ((s.lent k).filter (fun x => !absorbedBy added x) ++ added) else s
   | none => s
 
 /-- A proof's meaning, `⋆`. -/
