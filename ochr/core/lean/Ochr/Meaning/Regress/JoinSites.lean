@@ -463,4 +463,403 @@ theorem occurs_envJ0 {st : MState} {wy : Value} (hy : YOk wy) (hst : st.env = en
   · simp [valAt, envJ, bRY, vR, Value.anyAtom, e3, e4, e5] at h
   · simp [valAt, envJ, bK, Value.anyAtom, e5] at h
 
+theorem holderTy_sR0 : holderTy sR0 0 = TyM.nat := by
+  have hh : sR0.holderOf 0 = some (.bind 0 1) := by
+    unfold SState.holderOf; rw [positions_sR0]; simp [sR0]
+  unfold holderTy; rw [hh]; rfl
+
+/-- **The relation at the match's start and at the arm's entry** (`y` a loan, or a loan under the reserved label's
+mark), with no renaming, every clause: the reserved label `1` is read by none (`sites`, `inj`: live labels only;
+`fresh`: `Occurs` counts no mark; meanings: a mark is transparent). PROVED. -/
+theorem rel_J0 (K : RunCtx) (ρ : Assignment) (φ : Future) {st : MState} {wy : Value} (hy : YOk wy)
+    (hst : st.env = envJ wy vR #[] #[]) : Rel K ρ φ id st sR0 := by
+  have hmean : ∀ ψ p, Env.mean K.dm K.M K.Γ ρ ψ (envJ wy vR #[] #[]) p = sR0.valAt p ψ := by
+    intro ψ p
+    rcases p with ⟨f, i⟩ | ⟨f, i⟩
+    · rcases f with _ | f
+      · rcases i with _ | _ | _ | i
+        · rcases hy with rfl | rfl <;> rfl
+        · show (Value.mean _ _ _ _ _ _ (.zero)).succ = _
+          exact Sem.succ_el0 0
+        · rfl
+        · rfl
+      · rfl
+    · rcases f with _ | f <;> rfl
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  -- skel
+  · unfold SM' MState.sstate
+    rw [hst]
+    rcases hy with rfl | rfl <;> rfl
+  -- fresh
+  · intro l _ ho; rw [occurs_envJ0 hy hst ho]; exact Nat.zero_lt_one
+  -- sim
+  · intro ψ _ p _
+    show Env.mean _ _ _ _ _ st.env p = _
+    rw [hst]; exact hmean ψ p
+  · intro p l _ h
+    change Env.shape st.env p = some l at h
+    rw [hst, shape_envJ0 hy] at h
+    show (if p = .bind 0 1 then some 0 else none) = some l
+    exact h
+  · intro p l _ h
+    refine ⟨l, ?_, rfl⟩
+    show Env.shape st.env p = some l
+    rw [hst, shape_envJ0 hy]; exact h
+  · intro f i l h
+    change Env.shape st.env (.temp f i) = some l at h
+    rw [hst, shape_envJ0 hy] at h; simp at h
+  · intro f j l h
+    simp [sR0] at h
+  -- inj
+  · intro l l' _ _ h; exact h
+  -- sites
+  · intro l hl x
+    rw [hst] at hl ⊢
+    obtain rfl := liveLoan_envJ0 hy hl
+    rw [sitesOf_envJ0 hy]
+    rfl
+  -- holders
+  · intro p l h
+    rw [positions_sR0]
+    simp only [sR0] at h
+    split at h
+    · rename_i hp; subst hp; simp
+    · cases h
+  -- records
+  · intro l hl
+    have : l = 0 := by
+      have h := hl; unfold SState.Live at h; rw [liveLabels_sR0] at h; simpa using h
+    subst this
+    refine ⟨by simp [sR0, Sem.whole], ?_⟩
+    rw [holderTy_sR0]
+    exact ⟨1, rfl⟩
+
+theorem rel_M (K : RunCtx) (ρ : Assignment) (φ : Future) : Rel K ρ φ id sJM sR0 :=
+  rel_J0 K ρ φ (.inl rfl) sJM_env
+theorem rel_A (K : RunCtx) (ρ : Assignment) (φ : Future) : Rel K ρ φ id sJA sR0 :=
+  rel_J0 K ρ φ (.inr rfl) sJA_env
+
+/-- **The reference's start state is good** (`SGood`), at every data model and future. PROVED. -/
+theorem sgood_sR0 (dm : DataModel) (φ : Future) : Strict.SGood dm [] φ sR0 where
+  bind := fun ψ hψ f i hp => by
+    rw [positions_sR0] at hp
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Pos.bind.injEq] at hp
+    rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · have h0 := hψ.2 0 (by rw [liveLabels_sR0]; simp)
+      exact Strict.goodVal_of_mem dm.read_wholeFields [] (show ψ 0 ∈ₛ[dm.read] TyM.nat from h0)
+    · exact Strict.goodVal_of_mem dm.read_wholeFields [] (show Sem.el0 Nat 1 ∈ₛ[dm.read] TyM.nat from ⟨1, rfl⟩)
+    · exact Strict.goodVal_of_mem dm.read_wholeFields [] (show Sem.el0 Nat 0 ∈ₛ[dm.read] TyM.nat from ⟨0, rfl⟩)
+  holder := fun ψ _ p l hl => by
+    change (if p = .bind 0 1 then some 0 else none) = some l at hl
+    split at hl
+    · rename_i hp; subst hp; cases hl
+      exact dm.pmem_of_mem (s := .el0 Nat 1) (T := TyM.nat) [] (by simp [Sem.whole]) ⟨1, rfl⟩
+    · cases hl
+  held := fun l hl => by
+    rw [liveLabels_sR0] at hl; simp at hl; subst hl; exact ⟨1, rfl⟩
+  holderTy := fun f i l hl => by
+    change (if Pos.bind f i = .bind 0 1 then some 0 else none) = some l at hl
+    split at hl
+    · rename_i hp; cases hp; cases hl; rfl
+    · cases hl
+  acyc := by
+    refine ⟨fun p ψ ψ' h => ?_, fun r x _ hr => ?_, fun p x hp => ?_⟩
+    · have : ψ = ψ' := funext fun y => h y (.inl trivial)
+      rw [this]
+    · change (if r = .bind 0 1 then some 0 else none) = some x at hr
+      split at hr
+      · rename_i hp; subst hp; intro ψ ψ' _; rfl
+      · cases hr
+    · change (if p = .bind 0 1 then some 0 else none) = some x at hp
+      split at hp
+      · rename_i hp'; subst hp'; cases hp; exact ⟨by rw [positions_sR0]; simp, by show 0 < 1; omega⟩
+      · cases hp
+  fresh := fun p l h => by
+    obtain ⟨ψ, x, hne⟩ := h
+    show l < 1
+    by_cases hl : l = 0
+    · omega
+    · exfalso; apply hne
+      change SState.valAt _ p ψ = SState.valAt _ p (ψ.upd l x)
+      rcases p with ⟨f, i⟩ | ⟨f, i⟩
+      · rcases f with _ | f
+        · rcases i with _ | _ | _ | i
+          · show ψ 0 = (ψ.upd l x) 0
+            simp [Future.upd, Ne.symm hl]
+          · rfl
+          · rfl
+          · rfl
+        · rfl
+      · rcases f with _ | f <;> rfl
+  uniq := fun p q l hp hq => by
+    change (if p = .bind 0 1 then some 0 else none) = some l at hp
+    change (if q = .bind 0 1 then some 0 else none) = some l at hq
+    split at hp <;> split at hq <;> simp_all
+
+/-! ## The checker's invariant at the match's start and the arm's entry -/
+
+/-- The checker's state with `y`'s value `wy` and the label counter `n`. -/
+def stJ (wy : Value) (n : Nat) : MState := { sJM with env := envJ wy vR #[] #[], nextLoan := n }
+
+theorem sJM_stJ : sJM = stJ (.loan 0) 1 := rfl
+theorem sJA_stJ : sJA = stJ (.gloan 1 (.loan 0)) 2 := rfl
+
+/-- Its kernel (`MState.norm`): the frames and the counter. -/
+def nJ (wy : Value) (n : Nat) : MState := { env := envJ wy vR #[] #[], nextLoan := n }
+
+theorem norm_stJ (wy : Value) (n : Nat) : (stJ wy n).norm = nJ wy n := by
+  simp [stJ, sJM, nJ, envJ, MState.norm, Env.erase, Frame.erase]
+
+theorem values_stJ (wy : Value) (n : Nat) : Env.values (nJ wy n).env = [wy, vR, .zero] := by
+  rw [Env.values, show (nJ wy n).env = envJ wy vR #[] #[] from rfl, allPos_envJ0]; rfl
+
+theorem mem_values_stJ {wy : Value} {n : Nat} {v : Value} (hv : v ∈ Env.values (nJ wy n).env) :
+    v = wy ∨ v = vR ∨ v = .zero := by
+  rw [values_stJ] at hv; simpa using hv
+
+theorem mem_allPos_stJ {wy : Value} {n : Nat} {p : Pos} (hp : p ∈ allPos (nJ wy n).env) :
+    p = .bind 0 0 ∨ p = .bind 0 1 ∨ p = .bind 0 2 := by
+  rw [show (nJ wy n).env = envJ wy vR #[] #[] from rfl, allPos_envJ0] at hp; simpa using hp
+
+theorem bind_stJ {wy : Value} {n f i : Nat} {b : Binding} (h : (nJ wy n).env[f]?.bind (fun fr => fr.binds[i]?) = some b) :
+    (f = 0 ∧ i = 0 ∧ b = bY wy) ∨ (f = 0 ∧ i = 1 ∧ b = bRY vR) ∨ (f = 0 ∧ i = 2 ∧ b = bK) := by
+  rcases f with _ | f
+  · rcases i with _ | _ | _ | i
+    · simp [nJ, envJ] at h; exact .inl ⟨rfl, rfl, h.symm⟩
+    · simp [nJ, envJ] at h; exact .inr (.inl ⟨rfl, rfl, h.symm⟩)
+    · simp [nJ, envJ] at h; exact .inr (.inr ⟨rfl, rfl, h.symm⟩)
+    · simp [nJ, envJ] at h
+  · simp [nJ, envJ] at h
+
+/-- No value here holds `⋆` anywhere. -/
+theorem noProof_stJ {wy : Value} (hy : YOk wy) {n : Nat} {v : Value} (hv : v ∈ Env.values (nJ wy n).env) :
+    v.anyAtom (· == .proof) = false := by
+  rcases mem_values_stJ hv with rfl | rfl | rfl
+  · rcases hy with rfl | rfl <;> rfl
+  · rfl
+  · rfl
+
+theorem ckContent_noProof {wy : Value} (hy : YOk wy) {n : Nat} {p : Place}
+    (h : ckContent (nJ wy n).env p = some .proof) : False := by
+  unfold ckContent at h
+  cases hp : ckVarPos (nJ wy n).env p.steps.1 with
+  | none => rw [hp] at h; cases h
+  | some pos =>
+    rw [hp] at h
+    simp only [Option.bind_some] at h
+    have hpos : pos ∈ allPos (nJ wy n).env := by
+      unfold ckVarPos at hp
+      split at hp
+      · cases hp; rename_i hi
+        rw [show (nJ wy n).env = envJ wy vR #[] #[] from rfl, allPos_envJ0]
+        simp only [show (envJ wy vR #[] #[]).size = 1 from rfl, show (envJ wy vR #[] #[])[0]!.binds.size = 3 from rfl] at hi ⊢
+        simp only [List.mem_cons, List.not_mem_nil, or_false, Pos.bind.injEq, true_and]
+        omega
+      · cases hp
+    have hv : valAt (nJ wy n).env pos ∈ Env.values (nJ wy n).env := List.mem_map.mpr ⟨pos, hpos, rfl⟩
+    have := Form.Master.anyAtom_follow_false (P := (· == .proof)) h (noProof_stJ hy hv)
+    simp only [Value.anyAtom] at this
+    exact absurd this (by decide)
+
+theorem shape_nJ {wy : Value} (hy : YOk wy) {n : Nat} (p : Pos) :
+    Env.shape (nJ wy n).env p = if p = .bind 0 1 then some 0 else none := shape_envJ0 hy p
+theorem live_nJ {wy : Value} (hy : YOk wy) {n l : Nat} (h : liveLoan (nJ wy n).env l = true) : l = 0 :=
+  liveLoan_envJ0 hy h
+theorem live0_nJ {wy : Value} (hy : YOk wy) {n : Nat} : liveLoan (nJ wy n).env 0 = true := live0_envJ0 hy
+theorem sites_nJ {wy : Value} (hy : YOk wy) {n l : Nat} (hl : l = 0) :
+    Env.sitesOf (nJ wy n).env l = [⟨.bind 0 0, [], false⟩] := by subst hl; exact sitesOf_envJ0 hy
+
+/-- **The checker's invariant** at the match's start (`y = loan₀`, counter `1`) and at the arm's entry (`y = lent₁ loan₀`,
+counter `2`: the mark's label below the counter, (WF6); asked nothing else, (L′)). PROVED. -/
+theorem inv_nJ (D : Decisions) {wy : Value} (hy : YOk wy) {n : Nat} (hn : 1 ≤ n) (hm : wy = .gloan 1 (.loan 0) → 2 ≤ n) :
+    Form.Inv D [] (nJ wy n) := by
+  have h0 := live0_nJ (n := n) hy
+  refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  -- (WF1)
+  · intro p hp; rcases mem_allPos_stJ hp with rfl | rfl | rfl
+    · rcases hy with rfl | rfl <;> exact Bool.false_ne_true
+    · exact Bool.false_ne_true
+    · exact Bool.false_ne_true
+  · intro p _ q _ l h1 h2; rw [shape_nJ hy] at h1 h2
+    split at h1 <;> split at h2 <;> simp_all
+  -- (WF2)
+  · intro v hv l hl
+    rcases mem_values_stJ hv with rfl | rfl | rfl
+    · rcases hy with rfl | rfl <;> simp [Value.outerLoans] at hl <;> subst hl <;> exact h0
+    · simp [vR, Value.outerLoans] at hl
+    · simp [Value.outerLoans] at hl
+  · intro l; rw [values_stJ]; simp only [List.flatMap_cons, List.flatMap_nil]
+    rcases hy with rfl | rfl <;> simp [vR, Value.outerLoans] <;> exact List.count_le_length
+  -- (WF3)
+  · exact ⟨fun a => ⟨a, fun b ⟨p, hp, w, hw, hl⟩ => by
+      rcases mem_allPos_stJ hp with rfl | rfl | rfl
+      · simp only [valAt, nJ, envJ, bY] at hw; rcases hy with rfl | rfl <;> cases hw
+      · simp [valAt, nJ, envJ, bRY, vR] at hw
+        obtain ⟨rfl, rfl⟩ := hw; simp [Value.loans] at hl
+      · simp [valAt, nJ, envJ, bK] at hw⟩⟩
+  -- (WF4)
+  · intro v hv; rcases mem_values_stJ hv with rfl | rfl | rfl
+    · rcases hy with rfl | rfl <;> exact Bool.false_ne_true
+    · exact Bool.false_ne_true
+    · exact Bool.false_ne_true
+  -- (WF6)
+  · intro σ h
+    refine absurd (MState.refd_lt (nJ wy n) 0 ?_ ?_ ?_ ?_ ?_ ?_ ?_ σ h) (Nat.not_lt_zero _)
+    · intro v hv σ hσ
+      rcases mem_values_stJ hv with rfl | rfl | rfl
+      · rcases hy with rfl | rfl <;> simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at hσ
+      · simp [vR, Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at hσ
+      · simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at hσ
+    · intro f i b T hb hT σ hσ
+      rcases bind_stJ hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> simp [bY, bRY, bK] at hT <;> subst hT <;>
+        simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at hσ
+    · intro f i b P ws j hb hT
+      rcases bind_stJ hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> simp [bY, bRY, bK] at hT
+    · intro G hG; simp [nJ] at hG
+    · intro m σ' h; simp [nJ] at h
+    · intro σ' v h; simp [nJ] at h
+    · intro σ' T h; simp [nJ] at h
+  · intro T hT σ hσ; simp [nJ] at hT
+  · intro σ r h; simp [nJ] at h
+  · rfl
+  · intro v hv l hl; rcases mem_values_stJ hv with rfl | rfl | rfl
+    · rcases hy with rfl | rfl <;> simp [Value.loans] at hl
+      · subst hl; show 0 < n; omega
+      · rcases hl with rfl | rfl
+        · show 1 < n; have := hm rfl; omega
+        · show 0 < n; omega
+    · simp [vR, Value.loans] at hl
+    · simp [Value.loans] at hl
+  -- (WF8)
+  · intro v hv; rcases mem_values_stJ hv with rfl | rfl | rfl
+    · rcases hy with rfl | rfl <;> rfl
+    · rfl
+    · rfl
+  · intro f i b hb T hT; rcases bind_stJ hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;>
+      simp [bY, bRY, bK] at hT <;> subst hT <;> rfl
+  · intro T hT; simp [nJ] at hT
+  · intro G hG; simp [nJ] at hG
+  -- (WF10)
+  · intro v hv; rcases mem_values_stJ hv with rfl | rfl | rfl
+    · rcases hy with rfl | rfl <;> rfl
+    · rfl
+    · rfl
+  -- (WF11)
+  · intro f i b hb; rcases bind_stJ hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
+    · exact ⟨fun T hT l => by simp [bY] at hT; subst hT; rfl, fun P ws j h => by simp [bY] at h⟩
+    · exact ⟨fun T hT l => by simp [bRY] at hT; subst hT; rfl, fun P ws j h => by simp [bRY] at h⟩
+    · exact ⟨fun T hT l => by simp [bK] at hT; subst hT; rfl, fun P ws j h => by simp [bK] at h⟩
+  · intro T hT l; simp [nJ] at hT
+  · intro G hG l; simp [nJ] at hG
+  · intro m σ h; simp [nJ] at h
+  · intro σ v h; simp [nJ] at h
+  -- (WF12): label `0`'s one site is a loan, not a fill
+  · intro k l hk _ x hx hf
+    rw [sites_nJ hy (live_nJ hy hk)] at hx
+    simp at hx; subst hx; cases hf
+  -- (WF14): nothing in Ω is `⊥`
+  · intro pos path h l hl x hx hxp
+    rw [sites_nJ hy (live_nJ hy hl)] at hx
+    simp only [List.mem_singleton] at hx; subst hx
+    simp only at hxp; subst hxp
+    have hb : wy.anyAtom (· == .bot) = false := by rcases hy with rfl | rfl <;> rfl
+    have := Form.Master.anyAtom_follow_false (P := (· == .bot)) h hb
+    simp only [Value.anyAtom] at this
+    exact absurd this (by decide)
+  -- (WF15), (WF16)
+  · intro v hv l; rcases mem_values_stJ hv with rfl | rfl | rfl
+    · rcases hy with rfl | rfl <;> rfl
+    · rfl
+    · rfl
+  · intro v hv; rcases mem_values_stJ hv with rfl | rfl | rfl
+    · rcases hy with rfl | rfl <;> rfl
+    · rfl
+    · rfl
+  -- `ShapeFacts`
+  · intro p v n args _ _ h; simp at h
+  · intro v hv l hl
+    rcases mem_values_stJ hv with rfl | rfl | rfl
+    · rcases hl with hl | hl
+      · have hl0 : (0 == l) = true := by
+          rcases hy with rfl | rfl
+          · simp only [Value.hasLoanM, Value.anyAtom, Bool.or_false] at hl; exact hl
+          · simp only [Value.hasLoanM, Value.anyAtom, Bool.or_false] at hl
+            rcases Bool.or_eq_true_iff.mp hl with h | h
+            · cases h
+            · exact h
+        rw [beq_iff_eq] at hl0; subst hl0; exact h0
+      · rcases hy with rfl | rfl <;> simp [Value.anyAtom, Value.isSealed] at hl
+    · rcases hl with hl | hl
+      · simp only [vR, Value.hasLoanM, Value.anyAtom, Bool.or_false, Bool.or_eq_true] at hl
+        rcases hl with hl | hl | hl <;> cases hl
+      · simp [vR, Value.anyAtom, Value.isSealed] at hl
+    · rcases hl with hl | hl
+      · cases hl
+      · simp [Value.anyAtom, Value.isSealed] at hl
+  · intro v hv; rcases mem_values_stJ hv with rfl | rfl | rfl
+    · rcases hy with rfl | rfl <;> rfl
+    · rfl
+    · rfl
+  · intro p _ h; exact (ckContent_noProof hy h).elim
+  · intro σ r h; simp [nJ] at h
+  · intro σ r h; simp [nJ] at h
+  · refine ⟨?_, fun σ l h => ?_⟩
+    · first | rfl | simp [nJ] | decide
+    · simp [nJ] at h
+  -- the label counter
+  · intro l h; rw [occurs_envJ0 hy rfl h]; exact Nat.lt_of_lt_of_le Nat.zero_lt_one hn
+  -- (K)
+  · refine (fun f i b hb => ?_)
+    rcases bind_stJ hb with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
+    · rcases hy with rfl | rfl <;> exact ⟨fun l c e => (nomatch e), fun l c e => (nomatch e)⟩
+    · exact ⟨fun l c e T hT => ⟨.tNat, by cases hT; rfl⟩, fun l c e hn => (by cases hn)⟩
+    · exact ⟨fun l c e => (nomatch e), fun l c e => (nomatch e)⟩
+
+/-- **The context's part of `Pre`** at the kernel: no declarations, no globals; at every context declaring nothing whose
+globals carry no label. PROVED. -/
+theorem ctxS_nJ (K : RunCtx) (hΓ : K.Γ = []) (hnl : ∀ n, (K.C.global n).2.label = none) (wy : Value) (n : Nat) :
+    Form.CtxS K (nJ wy n) where
+  inds := List.nil_prefix
+  covers := fun d h => by rw [hΓ] at h; exact absurd h List.not_mem_nil
+  faithful := fun _ h => absurd h List.not_mem_nil
+  noLabel := hnl
+  globals := {
+    ty := fun n g hf => by simp [nJ] at hf
+    const := fun n g hf => by simp [nJ] at hf
+    fn := fun n g t hf => by simp [nJ] at hf
+    mem := fun n g hf => by simp [nJ] at hf
+    fixEq := fun n _ _ _ _ _ _ _ hf => by simp [nJ] at hf
+    accepted := fun n _ _ _ _ _ _ _ hf => by simp [nJ] at hf
+    retKind := fun n _ _ _ _ _ _ _ hf => by simp [nJ] at hf
+    codeValFree := fun n g t hf => by simp [nJ] at hf
+    memBelow := fun n g b hf => by simp [nJ] at hf }
+
+/-- **The assignment's part of `Pre`**: no unknowns, no goal. PROVED. -/
+theorem asg_nJ (K : RunCtx) (ρ : Assignment) (wy : Value) (n : Nat) : Form.Asg K ρ (nJ wy n) := by
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  · intro σ _ h; simp [nJ] at h
+  · intro m σ h; simp [nJ] at h
+  · intro σ v h; simp [nJ] at h
+  · intro σ r h; simp [nJ] at h
+  · intro σ _ h; simp [nJ] at h
+  · intro G h; simp [MState.goalM, nJ] at h
+  · intro σ _ h; simp [nJ] at h
+
+/-- **`Pre` at the match's start and at the arm's entry**, at every context declaring nothing whose globals carry no
+label. PROVED. -/
+theorem pre_M (K : RunCtx) (ρ : Assignment) (hΓ : K.Γ = []) (hnl : ∀ n, (K.C.global n).2.label = none) :
+    Form.Pre K ρ sJM := by
+  refine ⟨?_, ?_, ?_⟩ <;> rw [sJM_stJ, norm_stJ]
+  · exact ctxS_nJ K hΓ hnl _ _
+  · rw [hΓ]; exact inv_nJ K.D (.inl rfl) (Nat.le_refl 1) (fun h => by cases h)
+  · exact asg_nJ K ρ _ _
+
+theorem pre_A (K : RunCtx) (ρ : Assignment) (hΓ : K.Γ = []) (hnl : ∀ n, (K.C.global n).2.label = none) :
+    Form.Pre K ρ sJA := by
+  refine ⟨?_, ?_, ?_⟩ <;> rw [sJA_stJ, norm_stJ]
+  · exact ctxS_nJ K hΓ hnl _ _
+  · rw [hΓ]; exact inv_nJ K.D (.inr rfl) (by decide) (fun _ => Nat.le_refl 2)
+  · exact asg_nJ K ρ _ _
+
 end Ochr.Meaning.Regress.JoinSites
