@@ -52,8 +52,13 @@ theorem strictVal_some {R : DataRead} {v : Value} {x r : Res} {s s' : SState} (h
     simp only [strictVal] at h
     by_cases he : x.1 = Sem.err
     · rw [if_pos he] at h; cases h
-    · rw [if_neg he] at h; cases h; exact ⟨rfl, rfl⟩
-  all_goals (simp only [strictVal, pure, Option.some.injEq, Prod.mk.injEq] at h; exact ⟨h.1.symm, h.2.symm⟩)
+    · rw [if_neg he] at h; split at h
+      · cases h; exact ⟨rfl, rfl⟩
+      · cases h
+  all_goals
+    simp only [strictVal, pure] at h
+    try (split at h; rotate_left; cases h)
+    cases h; exact ⟨rfl, rfl⟩
 
 /-- An inductive's parameters are statements: the state is unchanged. -/
 theorem runParams_state (d : IndDecl) : ∀ (args : List Term) (i : Nat) (earlier : List Sem) (s s' : SState)

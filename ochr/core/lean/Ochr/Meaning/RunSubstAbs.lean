@@ -330,7 +330,7 @@ theorem runT_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (tl : Bool) (t : T
         simp only [Value.substAbs, valT, strictVal, capsVals_substAbsSame hF caps, capsTys_substAbsSame hF rd,
           runT_substAbsSame hF false t]
       | sealed t =>
-        simp only [Value.substAbs, valT, strictVal, runT_substAbsSame hF false t hint]
+        simp only [Value.substAbs, valT, strictVal, runT_substAbsSame hF false t hint]; rfl
       | ind ty c h ps fs =>
         simp only [Value.substAbs, valT, strictVal, meanParams_substAbsSame hF, Value.substAbsList_isEmpty]
       | _ => rfl

@@ -400,7 +400,7 @@ theorem runT_substSame (hF : FillOK K ρ ψ l w) : ∀ (tl : Bool) (t : Term) (h
         simp only [Value.substLoan, valT, strictVal, capsVals_substSame hF caps, capsTys_substSame hF rd,
           runT_substSame hF false t]
       | sealed t =>
-        simp only [Value.substLoan, valT, strictVal, runT_substSame hF false t hint]
+        simp only [Value.substLoan, valT, strictVal, runT_substSame hF false t hint]; rfl
       | ind ty c h ps fs =>
         simp only [Value.substLoan, valT, strictVal, meanParams_substSame hF, Value.substLoanList_isEmpty]
       | _ => rfl

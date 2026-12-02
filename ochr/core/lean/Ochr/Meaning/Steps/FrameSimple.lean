@@ -136,7 +136,14 @@ theorem runFrameI_val (v : Value) : TermFrame K ρ φ σ s₀ ks (.val v) := fun
     simp only [strictVal]
     split
     · trivial
+    · split
+      · exact ⟨⟨rfl, hl⟩, hI⟩
+      · trivial
+  | proof | tNat | tUnit | tEq | tRef | tPi | sort | tInd =>
+    simp only [strictVal]
+    split
     · exact ⟨⟨rfl, hl⟩, hI⟩
+    · trivial
   | _ => exact ⟨⟨rfl, hl⟩, hI⟩
 
 

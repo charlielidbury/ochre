@@ -114,9 +114,8 @@ theorem run_ascribe_strict (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bo
   have hn : ¬ (Sem.el0 Nat 0 ∈ₛ[K.dm.read] TyM.unit) := by
     rintro ⟨a, ha⟩
     exact unit_ne_nat (Sem.el0.inj ha).1
-  simp [runT, SM.erasedIf, SM.stmtIf, hfl, SM.onCopy, SM.strictS, strictVal, labTyOk, bind, pure, meanV,
-    Sem.asTy]
-  exact hn
+  simp [runT, SM.erasedIf, SM.stmtIf, hfl, SM.onCopy, SM.strictS, strictVal, valGood_ty_err, labTyOk, bind, pure, meanV,
+    Sem.asTy, TyS.plain, hn]
 
 /-! ## 5. The chain's decision table at one fuel against the checker at every fuel
 

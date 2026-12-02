@@ -309,6 +309,12 @@ theorem _root_.Ochr.Value.hasLoan_of_hasLoanM {l : Nat} {v : Value} (h : v.hasLo
 
 /-! ## Hint-free tails (`HintIndep.lean` proves what they give; (WF16) asks them of Ω) -/
 
+/-- The values whose `.val` the reference TESTS at the hint (`Run.lean`'s `strictVal`, the model's eleventh change,
+docs/31 D396): those typed by the hint (`⋆`, a type value) and a sealed program. -/
+def _root_.Ochr.Value.hintTested : Value → Bool
+  | .proof | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. | .sealed _ => true
+  | _ => false
+
 mutual
 /-- No tail of the term reads the hint. -/
 def _root_.Ochr.Term.tailHintFree (Γ : List IndDecl) : Term → Bool
@@ -318,7 +324,8 @@ def _root_.Ochr.Term.tailHintFree (Γ : List IndDecl) : Term → Bool
   | .matchInd _ _ arms => Term.armsHintFree Γ arms
   | .ctor ty _ _ ps _ =>
     !ps.isEmpty || (match Γ.find? (·.name == ty) with | some d => d.params.isEmpty | none => true)
-  | .val v => Value.topHintFree Γ v
+  -- a value the reference tests at the hint reads it (docs/31 D396)
+  | .val v => Value.topHintFree Γ v && !v.hintTested
   -- a primitive is conservatively hint-reading, except the reads [Close] puts at its tails
   -- (`peek`/`clone` of a place); `J`'s transported term and `inplace` are not needed yet
   | .prim n [.place _] => n == "peek" || n == "clone"

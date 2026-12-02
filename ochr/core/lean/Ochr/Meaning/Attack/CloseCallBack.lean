@@ -27,7 +27,7 @@ theorem fill_means_back (dm : DataModel) (C : CodeMeaning) (n : Nat) (F : GCar) 
   simp only [run, SM.erasedIf, SM.stmtIf, SM.headOf, SM.onCopy, meanV_abs, meanV_tNat, meanV_loan, K₀, D₀, ρ₀, Δ₀, bind, Option.bind, Option.map,
     pure, Sem.asTy, TyS.plain, Bool.false_eq_true, if_false, runT]
   -- the strict ascription `σ0 : Nat`: `n` is a `Nat`, and the unknown's run carries no label
-  simp only [SM.strictS, strictVal, pure, labTyOk, reduceCtorEq, false_implies, implies_true, if_true, mem_nat]
+  simp only [SM.strictS, strictVal, valGood_ty_err, pure, labTyOk, reduceCtorEq, false_implies, implies_true, if_true, mem_nat]
   rw [pushBindShaped_noLabel _ _ rfl, pushBind_emptyState]
   simp only [runArgs, bind, pure]
   simp only [run, SM.erasedIf, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, runT]
