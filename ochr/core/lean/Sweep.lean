@@ -2928,7 +2928,7 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         | some (_, some nm) => a.inds.any (·.name == nm)
         | some (_, none) => true
       | none => []
-    tab := noteC tab s!"V06 ParamRootFitG's consequence: a top-frame binding failing the root test | {typedS} | {privS}" (!badB.isEmpty) cls w
+    tab := noteC tab s!"V06 (report) a top-frame binding failing the root test (wider than ParamRootFitG) | {typedS} | {privS}" (!badB.isEmpty) cls w
       (exs s!"{badB.take 1 |>.map fun (b : Binding) => s!"{b.hint.name} : {declStr b.decl} = {clip b.val.pp 80}"}")
   -- lead78 (task 3): the checker's inversion at `.val w` (V07: what the end state adds to the start; V08: the value
   -- returned is `w`; V09: the type returned, against the hint), by kind of value, at every successful plain-mode run
@@ -3304,8 +3304,11 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       -- the restatement proposed (lead79): ⋆ at a binding read as a proposition's proof (`.prop`); at a Π read as a proof
       -- (a lemma), a function value (the own-name slot of a recursive lemma holds the global)
       let badB2 := (bindings p.st.env).filter fun (_, _, bd) => bd.decl.isProof &&
-        !(bd.val matches .proof) && !(bd.val matches .gfn _ && bd.decl matches .pi _)
-      tab := noteC tab "F15r ProofBindShapeG: a binding read as a proof holds ⋆, or a global function at a Π reading (a recursive lemma's own-name slot)"
+        !(bd.val matches .proof) && !(bd.val matches .gfn _ && bd.decl matches .pi _) && !(bd.val matches .bot)
+      let botB := (bindings p.st.env).filter fun (_, _, bd) => bd.decl.isProof && bd.val matches .bot
+      tab := noteC tab "F15b (report) a binding read as a proof holds ⊥" (!botB.isEmpty) (clsOf pg "own") w
+        (exs s!"{botB.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl}"}")
+      tab := noteC tab "F15r ProofBindShapeG (with ⊥, D403): a binding read as a proof holds ⋆, ⊥, or a global function at a Π reading"
         (!badB2.isEmpty) (clsOf pg "own") w (exs s!"{badB2.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl} = {clip bd.val.pp 60}"}")
     -- does the step meet it: a plain-mode read of a variable whose binding is read as a proof but holds no ⋆
     if let (.place (.var x), some (some (v, _), _)) := (p.t, pex?) then
@@ -3465,6 +3468,17 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   tab := noteC tab "B03 JoinDropG (checker side, the entry-time drops): from the arm's exit meeting Inv, Kept, counters grown, Inv with the result in flight"
                     (!vs.isEmpty) (clsOf g r) w (exs s!"{vs}; {drops.length} drops")
                   tab := noteC tab "B03c (report) JoinDropG: the goal changed syntactically by the drops" (stX.goal != st₂.goal) (clsOf g r) w (exs "")
+        -- ParamRootFitG (its own sites): at a callee body's entry (the frame's start), every binding passes the root test
+        if (p.t matches .call ..) && r.startsWith "a run one call below" then
+          let fr? := c.st.env[c.st.env.size - 1]?
+          let badB : List Binding := match fr? with
+            | some fr => fr.binds.toList.filter fun (b : Binding) => match Ochr.fitsWhy b.decl b.val with
+              | none => false
+              | some (_, some nm) => c.st.inds.any (·.name == nm)
+              | some (_, none) => true
+            | none => []
+          tab := noteC tab "V06p ParamRootFitG: at a callee's frame start every binding passes the root test" (!badB.isEmpty)
+            (clsOf g r) w (exs s!"{badB.take 1 |>.map fun (b : Binding) => s!"{b.hint.name} : {declStr b.decl} = {clip b.val.pp 60}"}")
         -- CallEnterG's checker side (the frame's start): one frame pushed over the call point, the counters grown, Inv
         if (p.t matches .call ..) && p.own.isSome && r.startsWith "a run one call below" then
           let bad := c.st.env.size != ps.env.size + 1 || !growsE ps c.st || (inv && cEB)

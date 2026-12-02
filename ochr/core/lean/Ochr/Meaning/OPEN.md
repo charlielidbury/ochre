@@ -112,6 +112,8 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 
 ### 7. The other derived steps' facts
 
+(The read of a proof variable, `stepPlace_proofVar`, is DERIVED FROM A FACT FALSE IN GENERAL: `ProofReadSelfFreeG`, and `ProofBindShapeG`, below.)
+
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
 | 71 | `SuccStrictG` | MasterSucc.lean | MIXED | stepSucc | none | |  |
@@ -126,8 +128,8 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 80 | `ReadOutG` | MasterPlace.lean | MIXED | stepPlace_direct | none | | restated |
 | 81 | `ErasedVarInvG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | satisfied at programs (guarded) | |  |
 | 82 | `ProofBindValG` (DELETED, FALSE as stated: D401) | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE (own-name slot of a recursive lemma) | |  |
-| 82a | `ProofBindShapeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | none (new, D401) | | replaces E2 at the state |
-| 82b | `ProofReadSelfFreeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | none (new, D401) | | E2 at the read; true at accepted programs' runs |
+| 82a | `ProofBindShapeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE in general (Pre does not constrain a proof reading's content: a hand-built state with `h : prop` holding `0` meets it); no violation at any recorded state (F15r); a missing clause of `Form.Inv` | NOT counted as swept | leans on the checker making every such binding at ⋆ |
+| 82b | `ProofReadSelfFreeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE in general (a hand-built state reading the own-name slot in plain mode); no violation at any recorded state (F15c); needs an entry condition on the term or a change of the checker: awaiting a ruling (RULING-79-PBV2) | NOT counted as swept | leans on `checkFix`'s `headOnly` pass before the run |
 | 83 | `ProofBindG` | ErasedWrap.lean | MIXED | stepPlace_proofVar, ProofVarTrueG | read true | |  |
 | 84 | `RefReadProofG` | ErasedWrap.lean | MODEL | stepPlace_proofVar | read true; guarded | |  |
 | 85 | `InvPushProofG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | read true | |  |

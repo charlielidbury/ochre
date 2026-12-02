@@ -5962,6 +5962,12 @@ So `StepVal` is split into kinds: PROVED from `ValInvG` alone at a numeral, `()`
 2. THE READ: `checkFix` rejects a body in which the own name occurs other than as a call's head (`headOnly`, "[Rec] … (fix L1)"). That is a PASS over the text before the run, not part of the read: the read of `.place (.var x)` reads the binding whatever it holds. So "a plain-mode read of a variable read as a proof never reads a global" is a fact about accepted programs' runs, false at a hand-built state that reads the slot in plain mode (no entry condition of `EvalAt` excludes that term). Named `ProofReadSelfFreeG` (CHECKER), row F15c, gating. A lemma-typed PARAMETER holds `⋆` (the generic check and a call in place both bind `⋆`); its plain read returns `⋆` (probe block `ProofBindAttacks`).
 3. `stepPlace_proofVar` re-pointed: 7 facts (E1, the two E2 facts, `InvPushProofG`, `ProofBindG`, `RefReadProofG`, `ErasedVarLazyG`). `ProofBindValG` DELETED. Library green (753 jobs).
 
+**Status, corrected (RULING-79-PBV2).** Both E2 facts are FALSE IN GENERAL. Each is quantified over every state meeting `Pre`, and each is true only at the states accepted programs reach. So `stepPlace_proofVar` is DERIVED FROM FACTS FALSE IN GENERAL, and neither fact counts as swept.
+- `ProofReadSelfFreeG` fails at a hand-built state that reads the own-name slot in plain mode. The guarantee is `checkFix`'s `headOnly` pass over the text before the run.
+- `ProofBindShapeG` fails at a hand-built state with a binding read `prop` that holds `0`. `Pre` does not constrain a proof reading's content (no clause of `Form.Inv` does), so this is a missing clause of the invariant. The deleted `ProofBindValG` was false in general on this ground too.
+- No violation at any recorded state (F15r, F15c).
+- The choice (an entry condition "the own-name slot is read only as a call's head" against the checker binding the slot to the token) is with the owner. The invariant clause is needed either way.
+
 **For the owner (design).** The own-name slot of a recursive lemma is the one binding whose reading (a proof) and content (the function) disagree. If the slot held `⋆`: `ProofBindShapeG` would be "holds `⋆`" (the old E2, true), `ProofReadSelfFreeG` would go, and the step would need nothing about the [Rec] pass. What would then carry the recursive call: the call's head is read in head mode from `[Rec]`'s record, not the slot's content, so only the call's head reading changes.
 
 ### D402. `StaticJoinStableG` WAS FALSE AS A LIST; it was a seam, and is DELETED: `JoinDropG` drops the list the checker drops (seventy-ninth lead, 2026-12-02; `spine-lead79`; found by `lake exe sweep --evalat`, row B02; RULING-79-SJS)
@@ -5972,3 +5978,83 @@ So `StepVal` is split into kinds: PROVED from `ValInvG` alone at a numeral, `()`
 - `W1`'s instance: `Regress/JoinFacts.lean`'s drop run uses `dropsA = [ry]`, the list at the arm's entry (`staticJoin_before`).
 - Sweep: row B03 (gating) is `JoinDropG`'s checker side at every evaluated match's arm: the entry-time drops run from the arm's exit with its result in flight; `Kept`, counters grown, `Inv`.
 - B02 and B02r are now reports. Library green (754 jobs).
+
+### D403. The named facts swept, batches 1 to 6: 45 facts, the "leans on" column, a third false statement (`ProofBindShapeG` lacks `⊥`), and the entry condition for a recursive lemma's own-name slot (seventy-ninth lead, 2026-12-02; `spine-lead79`; `lake exe sweep --evalat --private`; RULING-79-INV, -PBV2)
+
+**The run.** 187 blocks, 6,570 verdicts as expected, 1,588,840 recorded runs (1,528,587 with a successful exit). New rows:
+- F01-F18: the facts' own checker sides.
+- M01-M16: the two matches at a body's end. Their inner seams are cut by re-running the checker's own functions from the recorded entry (access, refinement from the real world base, generalisation, join).
+- J01: the join's continuation, from the recorded leaf.
+- B00-B03: the borrow-returning match's join.
+- C01: a callee's frame start. O01: `OccursLiveG`. G01: `SuccFlightG`. P01, P02: the leaf's goal facts. R01: `RewriteGoalCleanG`.
+- Y01-Y06: the seam rows. They tally `Inv` at every sub-run's entry and every run's exit, keyed by (the run's former, the sub-run's role). That one pass is the checker-side shadow of every mixed fact shaped "`Pre` at a seam's start ⟹ `Pre` at its end". It covers 21 facts: `LetPushG`, `LetLazyPushG`, `LetDropG`, `DropValueG`, `MatchTagG`, `WorldRefineG`, `GenTailG`, `JoinContG`, `MatchIndTagG`, `ScrutTypeG`, `EtaTailG`, `WorldRefineIndG`, `CallEnterG`, `CallExitG`, `CallHeadArgsG`, `CallFnG`, `JoinMarkG`, `JoinDropG`, `JoinLendG`, `SuccStrictG`, `SuccFlightG`.
+
+**The limit of the instrument (RULING-79-PBV2).** The sweep sees only the states accepted programs reach. A named fact is quantified over every state meeting its hypotheses. So "no violation in N runs" refutes nothing about unreachable states. The last column says whether a fact's truth leans on something its hypotheses do not say.
+
+| fact | rows | runs tested | violated | at gated runs | what the mirror does not test  leans on |
+|---|---|---|---|---|---|---|
+| InvPushType | F01 | 33,650 | 0 | 0 | arbitrary states: only the entries of `Nat`/`Unit` runs | no: its hypotheses carry it |
+| LetTailDecl | F08 | 18,349 | 0 | 0 | the fuel-free table (the checker's `declOf` at fuel 1000 stands for it) | the table being the checker's: stated for every `D`, true of `chainDecisions` (and its fuel agreement) |
+| SeqTailDecl | F09 | 4,470 | 0 | 0 | as LetTailDecl | as LetTailDecl |
+| EvalKindW | F02 | 779,504 | 0 | 0 | Pre's model parts (premise: Inv only) | the globals' declared types being the program's (an ill-typed global falsified it once) |
+| EvalKindT | F02, F13 | 1,401,274 | 0 | 0 | Pre's model parts | as EvalKindW |
+| LaterPiG | F03 | 3,030 | 0 | 0 | nothing checker-side | the globals' types being Π-types written as such (the program's declarations) |
+| EvalFitsT | F07 | 6,285 | 0 | 0 | FitsAt off the states reached; the decision table as the checker computes it | the deep fit below the root (TableSoundBelowG's ground) |
+| LetPushG / LetLazyPushG | F04, Y01 | 36,698 | 0 | 0 | Rel at the pushed binding, SGood, the reference's push | no: its hypotheses carry it (FitsAt, KindOf are among them) |
+| LetDropG | F05 | 10,336 | 0 | 0 | the reference's LetDrop, Rel | no: its hypotheses carry it |
+| DropValueG | F06 | 4,470 | 0 | 0 | DiscardOk, Rel at discardEnd | no: its hypotheses carry it |
+| KeepsTyped (eval) | F10 | 1,516,576 | 0 | 0 | TypedAt (meanings); only the unreferenced-new-unknown shadow | no: its hypotheses carry it (the records, D391) |
+| KeepsTyped (generalizeNeutral) | M04b | 162 | 0 | 0 | as above; only at real tail-match sites (`--typed-deep` covers every state) | no |
+| KeepsTyped (etaInPlace) | M13b | 535 | 0 | 0 | as above | no |
+| PlaceDeclRootG (T1) | F11 | 62,086 | 0 | 0 | scopes other than those reached | the table being the checker's (stated for every `D`) |
+| UncheckedRootReadG (R) | F12 | 872,830 | 0 | 0 | nothing checker-side | the table being the checker's and `K.Γ` the program's declarations |
+| ParamRootFitG | V06 | 1,391,438 | 648 | 1 | the deep fit below the root | no: the root test is the checker's own, at the push |
+| OccursLiveG | O01 | 1,391,111 | 0 | 0 | Pre's model parts | loans: no (Inv's (L′)); borrows: that `findBorrow` finds every borrow where one can sit (unverified inside sealed texts) |
+| MatchTagG | M01 | 697 | 0 | 0 | tagOf, Rel, Ext's meanings, the goal's meaning (syntactic: M01b) | no (a preservation property of the access's code) |
+| WorldRefineG | M02, M02b | 2,372 | 0 | 0 | Rel, the world's assignment | no |
+| JoinContInv | M03 | 2,900 | 0 | 0 | GrowsM/KeepsTab of the continuation (code properties) | no |
+| TailMatchNatInv / TailMatchIndInv | M03b | 2,900 | 665 | 572 | report only: the recomputed seam states against the recorded arm entries | no (inversions of the code) |
+| MatchFlagsT | M05 | 9,746 | 0 | 0 | the fuel-free table | the table being the checker's (stated for every `D`) |
+| ProofJoinG | M06 | 116 | 0 | 0 | part 2 (kc = k, a function equality); part 1 only at entry = [] | the table being the checker's |
+| GenTailG | M04 | 162 | 0 | 0 | Rel, Ext's meanings | no |
+| MatchIndTagG | M11 | 2,218 | 0 | 0 | as MatchTagG | no |
+| ScrutTypeG | M12 | 2,071 | 0 | 0 | Rel, Ext's meanings | no |
+| EtaTailG | M13 | 535 | 0 | 0 | Rel, Ext's meanings | no |
+| WorldRefineIndG | M14, M14b | 2,724 | 0 | 0 | Rel, the world's assignment | no |
+| MatchIndFlagsT | M15 | 160,306 | 0 | 0 | the fuel-free table | the table being the checker's |
+| ProofJoinIndG | M16 | 1,237 | 0 | 0 | as ProofJoinG | the table being the checker's |
+| JoinContG | J01 | 1,807 | 0 | 0 | JoinDropOk, Rel, meanings; only arms whose leaf is their own evaluation | no |
+| CallEnterG | C01 | 39,693 | 18 | 0 | CallEntry's reference side, CallPt | the callee's body accepted at its definition (GlobalsOk's clauses: carried as far as read) |
+| CallExitG | Y05 | 26,239 | 0 | 0 | ExitFits, the reference's exit | as CallEnterG |
+| JoinMarkG | B00 | 6,825 | 109 | 83 | report: the arms entered with a reserved label (Inv there: Y01) | no |
+| ReservedKeptG | B01 | 241 | 0 | 0 | the drops after the arm (only the arm's run) | the arm's text holding no label (EmbOk is not among its hypotheses) |
+| JoinDropG (restated) | B03 | 126,755 | 0 | 0 | JoinDropOk, Rel at joinDrop | no |
+| JoinLendG | Y05 | 6,663 | 0 | 0 | entryLend, Rel | no |
+| InvPushProofG | F14 | 21,805 | 0 | 0 | arbitrary states: only runs returning ⋆ | no: its hypotheses carry it |
+| ProofBindShapeG (new) | F15r | 1,391,111 | 321 | 1 | Pre's model parts | YES: a missing clause of `Form.Inv` (FALSE in general; and its stated shape lacks ⊥: D403) |
+| ProofReadSelfFreeG (new) | F15c | 6,889 | 0 | 0 | states no accepted program reaches | YES: `checkFix`'s `headOnly` pass before the run (FALSE in general) |
+| ErasedVarInvG (E1) | F16 | 6,889 | 0 | 0 | nothing checker-side | no (an inversion of the code) |
+| ReadInvD | F18 | 422,110 | 0 | 0 | the copy/move branch (setBot), the typing flag | no (an inversion of the code) |
+| KernelEmbOkG | F17 | 1,391,111 | 0 | 0 | codeBad verbatim: the mirror is (EV)'s per-value tests | YES: it is itself a candidate clause of the invariant (false in general until it is one) |
+| SuccFlightG | G01 | 12,770 | 0 | 0 | the reference's S | no |
+| MachineClean | X11 | 1,320,028 | 0 | 0 | its per-function postconditions (only the returned value and type clean) | no (per function, from clean states) |
+**Violations, classified.**
+- `ProofBindShapeG` (D401's form) is FALSE at a reached gated state. In `Propositions`, `S1 (h : And(True, U1)) : Nat := (let a = match h { Intro(x, y) => y, }; let k = a.0; Z)` with `S1c := S1(Intro(refl, MkU1(refl)))`: inside a private copy at depth 1 whose first run is unchecked, `And`'s field local `l : prop` holds `⊥`. (321 states, 320 of them in checked private copies.) Smallest restatement: `⋆ ∨ ⊥ ∨` a global at a Π reading; row F15r with `⊥` gives 0 on five blocks. The consumer is unaffected as far as measured: no plain read of a proof variable returned anything but `⋆` (F15c, 6,889 reads). It stays FALSE in general (a missing clause of `Form.Inv`).
+- V06, the root test at every top-frame binding, is violated at the same state. That is outside `ParamRootFitG`, which is about a callee's parameters at its frame's start. V06 is a report again; V06p (the fact's own sites) gates.
+- C01 has 18 violations, none gated. At these the seam's start is another run one call below under the same call, not the call point, so the mirror's seam is wrong there.
+- M03b (a report on the mirror's fidelity): 2,235 of 2,900 recomputed join states equal a recorded arm entry. 665 do not, 549 of them data matches in `Words` (`LeDec`, `LeStep`, `LeTrans`). The M rows test the checker's own functions from real entry states, but those 665 states are not shown to be the ones the checker went on from.
+
+**The facts whose truth leans on something their hypotheses do not say** (each is a missing entry condition or invariant clause):
+1. The decision table being the checker's: `LetTailDecl`, `SeqTailDecl`, `MatchFlagsT`, `MatchIndFlagsT`, `ProofJoinG`, `ProofJoinIndG`, `PlaceDeclRootG`. Each is stated for every `D`, but `hsteps` quantifies over every `K`, so `K.D` is arbitrary.
+2. The table being the checker's and `K.Γ` the program's declarations: `UncheckedRootReadG`.
+3. The globals' declared types being the program's: `EvalKindW`, `EvalKindT`, `LaterPiG`.
+4. The arm's text holding no label (`EmbOk`, not among its hypotheses): `ReservedKeptG`.
+5. Missing clauses of `Form.Inv`: `ProofBindShapeG`, `KernelEmbOkG`, and the borrow half of `OccursLiveG` (unverified).
+6. `checkFix`'s `headOnly` pass before the run: `ProofReadSelfFreeG`.
+
+**The entry condition for the own-name slot (for the owner's choice).** `checkFix` checks `headOnly (fun d p => p.root == d + n) 0 body`, where `n` is the parameters' count. The own-name slot is pushed after the captures and before the parameters (`pushSelf`), with the [Rec] entry's mark (`markLastRec uid`).
+- At a state the condition would read: "for every binding `i` of the top frame that holds a global function at a Π proof reading, `headOnly (fun d p => p.root == d + i) 0 t`".
+- `headOnly`'s own `c + 1` under a `let` matches the index shift of a sub-run's pushed binding, so the induction passes it on.
+- It needs no tie to `RecTie`: the slot is found by its content, which `ProofBindShapeG` says only the own-name slot has.
+- A callee's body (its own frame, its own slot) gets it from the callee's acceptance at its definition: a clause of `GlobalsOk`.
+- No other swept fact leans on this pass. D139's argument that the function under check is never held elsewhere (`capture`) leans on it together with `capture`'s exclusion; facts reading `K.cur` (`CallUnderCheckG`, unswept) may.
