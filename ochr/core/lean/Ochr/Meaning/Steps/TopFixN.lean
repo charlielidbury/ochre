@@ -125,7 +125,7 @@ variable {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl} {fuel :
 context (`master`), started by `FixNStartAt`, the fundamental lemma at the reference's run (`FundCtx` at the item's
 context, `fundCtx_progCtx`), the run being the closure's (`FixNCongrAt`), and the leaf. -/
 theorem fixN_good
-    (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
+    (hsteps : ∀ (K : RunCtx) (φ : Future), TableOf D K → (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (P : ProgState) (d : Def) (st' : MState) (hP : StageOk dm D Γ P) (w : FixWit)
     (hck : FixNCheckAt Γ P d st' w) (hstart : FixNStartAt dm D Γ P d w) (hcongr : FixNCongrAt dm D Γ P d w)
     (hleaf : FixNLeafAt dm D Γ P d w) (ρ : Assignment) (φ : Future) :
@@ -138,7 +138,7 @@ theorem fixN_good
   obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, het, hhole, hdt, hhint⟩ := hstart ρ φ a ha
   have hfc0 : Strict.FundCtx (P.ctx dm D Γ w.st₁) := fundCtx_progCtx dm D Γ P w.st₁ hP.mem hP.lab hsorts
   have hfc : Strict.FundCtx (ctxN dm D Γ P w Δa) := ⟨hfc0.globals, hfc0.sorts⟩
-  have hall := fun u => hsteps (KU (ctxN dm D Γ P w Δa) u) φ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
+  have hall := fun u => hsteps (KU (ctxN dm D Γ P w Δa) u) φ ⟨_, rfl⟩ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ rfl hm htn hsz htd hgr hkt hkc hcl0 hrb
     hpre htie hrel hsg hvals hab het hhole hdt hrt
   have heq := (congrArg (fun h => runT (ctxN dm D Γ P w Δa) ρa φ true h d.body
@@ -151,7 +151,7 @@ theorem fixN_good
 /-- **The function is good, at the final state's context** (assembled): `fixN_good` moved by stability, with the type
 fitting its sort. What `GlobGrowG` consumes, as the knot's `fnGoodAt_of_knot` gives it for a function with `by`. -/
 theorem fnGoodAtN
-    (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
+    (hsteps : ∀ (K : RunCtx) (φ : Future), TableOf D K → (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (P : ProgState) (d : Def) (st' : MState) (hP : StageOk dm D Γ P) (w : FixWit)
     (hdec : d.dec = none) (hck : FixNCheckAt Γ P d st' w) (hfits : FixFitsAt dm D Γ P d st')
     (hstart : FixNStartAt dm D Γ P d w) (hcongr : FixNCongrAt dm D Γ P d w) (hleaf : FixNLeafAt dm D Γ P d w)
@@ -169,7 +169,7 @@ theorem fnGoodAtN
 program's assignment and the constant future, the closure's membership by `closure_mem_of_total`, the meaning
 (`FixMeanAt`). -/
 theorem fixN_member
-    (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
+    (hsteps : ∀ (K : RunCtx) (φ : Future), TableOf D K → (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (P : ProgState) (d : Def) (st' : MState) (hP : StageOk dm D Γ P) (w : FixWit)
     (hdec : d.dec = none) (hck : FixNCheckAt Γ P d st' w) (hfits : FixFitsAt dm D Γ P d st')
     (hstart : FixNStartAt dm D Γ P d w) (hcongr : FixNCongrAt dm D Γ P d w) (hleaf : FixNLeafAt dm D Γ P d w)

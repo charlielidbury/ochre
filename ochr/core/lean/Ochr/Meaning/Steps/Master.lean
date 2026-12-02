@@ -3,6 +3,7 @@ import Ochr.Meaning.Steps.Column
 import Ochr.Meaning.Steps.ColumnC
 import Ochr.Meaning.Steps.CleanDefs
 import Ochr.Meaning.Steps.GivenFree
+import Ochr.Meaning.DecisionsFF
 
 /-!
 # The master induction of (II): the general step, by term former (lead22, 2026-11-22; docs/31 D150)
@@ -948,6 +949,31 @@ structure AllSteps : Prop where
   tOther : TStepOther K φ
 
 end
+
+/-! ## The context a program's check runs in (lead79, RULING-79-B1, docs/31 D404)
+
+The top theorem asked the 32 steps at EVERY context meeting `FundCtx`, which says nothing of the decision table `K.D`:
+facts about the table (the `let`'s and `;`'s readings, a match's flags and moves, a root's reading) are false at an
+arbitrary `D`, so that hypothesis could never be discharged. `TableOf D K` is the premise the top now gives with it:
+the table is `D` at some checker state. At the top, `D` is `chainDecisions fuel` (the decision procedure read fuel-free),
+every context it builds satisfies it (`⟨st, rfl⟩`), and it mentions no `Δ`, boundary or function under check, so a
+run's sub-contexts keep it. `ProgTable K` is the same with the procedure named; a fact about the table is stated once
+for the procedure's tables (`OfTables`) and instantiated at `K.D` from it. -/
+
+/-- The context's decision table is `D` at some checker state. -/
+def TableOf (D : MState → Decisions) (K : RunCtx) : Prop := ∃ st, K.D = D st
+
+/-- The context's decision table is the decision procedure's, read fuel-free (`chainDecisions`) at some state. -/
+def ProgTable (K : RunCtx) : Prop := ∃ fuel st, K.D = chainDecisions fuel st
+
+/-- A property of decision tables, at every table the decision procedure gives. -/
+def OfTables (P : Decisions → Prop) : Prop := ∀ fuel st, P (chainDecisions fuel st)
+
+theorem OfTables.at {P : Decisions → Prop} (h : OfTables P) {K : RunCtx} (hK : ProgTable K) : P K.D := by
+  obtain ⟨fuel, st, e⟩ := hK; rw [e]; exact h fuel st
+
+theorem ProgTable.of_tableOf {K : RunCtx} {fuel : Nat} (h : TableOf (chainDecisions fuel) K) : ProgTable K := by
+  obtain ⟨st, e⟩ := h; exact ⟨fuel, st, e⟩
 
 /-! ## The induction -/
 

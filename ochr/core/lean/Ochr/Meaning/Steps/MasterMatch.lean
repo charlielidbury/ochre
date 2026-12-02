@@ -229,6 +229,11 @@ def MatchFlagsT (D : Decisions) : Prop :=
     (D.flags sc (.matchNat p z u)).1 = (D.flags sc (.matchNat p z u)).2 ∧
     ((D.flags sc (.matchNat p z u)).2 = false → (D.flags sc z).2 = false ∧ (D.flags sc u).2 = false)
 
+/-- **`MatchFlagsT` at the decision procedure's tables** (the named fact; lead79, RULING-79-B1, docs/31 D404): stated at every
+`D`, `MatchFlagsT` was false at an arbitrary table, while the top asked the steps at every context; its consumers take it at
+`K.D`, which the top's premise `ProgTable K` makes one of these (`OfTables.at`). -/
+def MatchFlagsTG : Prop := OfTables MatchFlagsT
+
 /-- **The scrutinee's access and its tag** (mixed, NEW): the checker's type test and access of `p` (`natScrutinee`,
 `accessPath`, `accessNeutralHead`: on the path, at the place, inside a neutral at its head) against the reference's
 `tagOf` (its access for the tag, `tagHit`; its strict test `TagOk`): the relation after, under an extension (an end's
@@ -533,6 +538,11 @@ def ProofJoinG (D : Decisions) : Prop :=
     ∀ (m : Nat) (p : Place) (z u : Term) (k kc : Value → Value → M Unit) (stW stJ : MState) (bj : Nat),
       DecTab D stJ → (D.flags (DecideScope.topReadings stW) (.matchNat p z u)).2 = true →
       Runs (Ochr.joinCont m (.matchNat p z u) k) stW bj kc stJ → kc = k
+
+/-- **`ProofJoinG` at the decision procedure's tables** (the named fact; lead79, RULING-79-B1, docs/31 D404): stated at every
+`D`, `ProofJoinG` was false at an arbitrary table, while the top asked the steps at every context; its consumers take it at
+`K.D`, which the top's premise `ProgTable K` makes one of these (`OfTables.at`). -/
+def ProofJoinTablesG : Prop := OfTables ProofJoinG
 
 /-- **An arm of a match read as a proof runs to a proof** (a fact about the model, NEW): a successful reference run of
 an arm returns the proof token, at a type meaning the true proposition, and leaves the state it started from. Read: an

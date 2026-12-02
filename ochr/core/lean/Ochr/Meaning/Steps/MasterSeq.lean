@@ -81,6 +81,11 @@ does (`Decide.lean`: `.seq u w => sub u; declOf … w`). It makes the reading a 
 def SeqTailDecl (D : Decisions) : Prop :=
   ∀ (sc : List DeclInfo) (u w : Term), D.declOf sc (.seq u w) = D.declOf sc w
 
+/-- **`SeqTailDecl` at the decision procedure's tables** (the named fact; lead79, RULING-79-B1, docs/31 D404): stated at every
+`D`, `SeqTailDecl` was false at an arbitrary table, while the top asked the steps at every context; its consumers take it at
+`K.D`, which the top's premise `ProgTable K` makes one of these (`OfTables.at`). -/
+def SeqTailDeclG : Prop := OfTables SeqTailDecl
+
 /-- **The discard of a sequence's first value, on both sides** (NEW; the fragment's `seqI_core`'s and
 `seqB_core`'s drop for every value): from the checker's state with the value `v₀` in flight at `T₀`, meeting
 `Pre`, related to the reference's state after the first term, whose result `ru` the value means and whose label

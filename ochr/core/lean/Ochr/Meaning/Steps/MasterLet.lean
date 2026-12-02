@@ -50,6 +50,11 @@ succeeds either. -/
 def LetTailDecl (D : Decisions) : Prop :=
   ∀ (sc : List DeclInfo) (x : Hint) (u w : Term), D.declOf sc (.letIn x u w) = D.declOf (D.declOf sc u :: sc) w
 
+/-- **`LetTailDecl` at the decision procedure's tables** (the named fact; lead79, RULING-79-B1, docs/31 D404): stated at every
+`D`, `LetTailDecl` was false at an arbitrary table, while the top asked the steps at every context; its consumers take it at
+`K.D`, which the top's premise `ProgTable K` makes one of these (`OfTables.at`). -/
+def LetTailDeclG : Prop := OfTables LetTailDecl
+
 /-- **A value fits a reading at every place under its binding** (lead27, docs/31 D185): the invariant's two shape clauses,
 (V) (`ShapeFacts.fits`: a place the table reads as an inductive of `Γ` holds one of its constructors or a stand-in) and
 (C⋆) (`ShapeFacts.proofCopy`: a place at the join's grain holding `⋆` is read as a copy), at every place rooted at a

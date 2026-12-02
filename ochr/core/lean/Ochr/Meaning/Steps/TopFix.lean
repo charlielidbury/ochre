@@ -368,7 +368,7 @@ variable {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl} {fuel :
 the reference's run (`FundCtx` at that context PROVED from the invariant and the stage closure's membership), the run
 being the stage's (`BodyCongrAt` with the start's hint), and the leaf (`FixLeafAt`). -/
 theorem knot_step
-    (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
+    (hsteps : ∀ (K : RunCtx) (φ : Future), TableOf D K → (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (P : ProgState) (d : Def) (st' : MState) (hP : StageOk dm D Γ P) (w : FixWit)
     (hck : FixCheckAt Γ P d st' w) (hfits : FixFitsAt dm D Γ P d st') (hstart : FixStartAt dm D Γ P d st' w)
     (hcongr : BodyCongrAt dm D Γ P d st') (hleaf : FixLeafAt dm D Γ P d st' w)
@@ -383,7 +383,7 @@ theorem knot_step
   have hfc0 : Strict.FundCtx (ctxB dm D Γ P d st' ρ φ b) :=
     fundCtx_ctxAt dm Γ P (D st') d.name b _ hP.mem hP.lab (.inl hGmem) rfl hsorts
   have hfc : Strict.FundCtx (ctxBΔ dm D Γ P d st' ρ φ b Δa) := ⟨hfc0.globals, hfc0.sorts⟩
-  have hall := fun u => hsteps (KU (ctxBΔ dm D Γ P d st' ρ φ b Δa) u) φ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
+  have hall := fun u => hsteps (KU (ctxBΔ dm D Γ P d st' ρ φ b Δa) u) φ ⟨_, rfl⟩ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ rfl hm htn hsz htd hgr hkt hkc hcl0 hrb hpre htie
     hrel hsg hvals hab het hhole hdt hrt
   have heq := (congrArg (fun h => runT (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa φ true h d.body
@@ -410,7 +410,7 @@ variable {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl} {fuel :
 /-- **The knot's output** (assembled): the guarded fixpoint is good at every member argument, at every assignment and
 future, and the function type fits its sort (`stages_below` over `knot_step`). -/
 theorem fnGoodAt_of_knot
-    (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
+    (hsteps : ∀ (K : RunCtx) (φ : Future), TableOf D K → (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (P : ProgState) (d : Def) (st' : MState) (hP : StageOk dm D Γ P) (w : FixWit)
     (hck : FixCheckAt Γ P d st' w) (hfits : FixFitsAt dm D Γ P d st') (hstart : FixStartAt dm D Γ P d st' w)
     (hcongr : BodyCongrAt dm D Γ P d st') (hleaf : FixLeafAt dm D Γ P d st' w) (hdec : d.dec.isSome = true)
@@ -426,7 +426,7 @@ theorem fnGoodAt_of_knot
 (`Steps.knot_member`, PROVED), the meaning (`FixMeanAt`). At the program's assignment and the constant future, where the
 program meaning forms a global's closure (`defMeaning`). -/
 theorem fix_member
-    (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
+    (hsteps : ∀ (K : RunCtx) (φ : Future), TableOf D K → (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (P : ProgState) (d : Def) (st' : MState) (hP : StageOk dm D Γ P) (w : FixWit)
     (hck : FixCheckAt Γ P d st' w) (hfits : FixFitsAt dm D Γ P d st') (hstart : FixStartAt dm D Γ P d st' w)
     (hcongr : BodyCongrAt dm D Γ P d st') (hleaf : FixLeafAt dm D Γ P d st' w) (hmean : FixMeanAt dm D Γ P d st')

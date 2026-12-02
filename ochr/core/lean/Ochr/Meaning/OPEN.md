@@ -8,6 +8,8 @@ Columns:
 - **status today**: PROVED (a theorem, no unproved hypothesis) / DERIVED from the rows named (not counted as open) / swept (a sweep over the recorded checker states: rows and runs) / satisfied at programs (instantiated or guarded at real programs) / read true / unread / none (stated, never read or tested).
 - **swept?**: the `lake exe sweep --evalat` row that tests it (or its checker-side consequence), filled as the rows land; "model alone: for instantiation" where nothing is runnable.
 
+**D404 (RULING-79-B1):** the top theorem asked the steps at EVERY context; the seven table facts are now stated at the decision procedure's tables (`OfTables`), and the top's hypothesis on steps takes the premise `TableOf D K` (the table is the procedure's at some state), PROVED at every context the top builds.
+
 Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, satisfied at programs 35, read true 42, none or unread 51, being proved by the machine lane 1 (`MachineClean`). By kind: CHECKER 43, MIXED 78, MODEL 24.
 
 ### 1. The type formers' push
@@ -20,8 +22,8 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
-| 2 | `LetTailDecl` | MasterLet.lean | CHECKER (table) | let cores | none | | the table's `.letIn` reading |
-| 3 | `SeqTailDecl` | MasterSeq.lean | CHECKER (table) | `;` cores | none | | the table's `.seq` reading |
+| 2 | `LetTailDecl` → `LetTailDeclG` (at the procedure's tables, D404) | MasterLet.lean | CHECKER (table) | let cores | none | | the table's `.letIn` reading |
+| 3 | `SeqTailDecl` → `SeqTailDeclG` (at the procedure's tables, D404) | MasterSeq.lean | CHECKER (table) | `;` cores | none | | the table's `.seq` reading |
 | 4 | `EvalKindW` | MasterLet.lean | CHECKER | let cores | read true | | restated after a read falsity (machine12, KindCE) |
 | 5 | `LaterPiG` | MasterUntyped.lean | CHECKER | untyped let of a call | unread | |  |
 | 6 | `EvalFitsT` | MasterLet.lean | CHECKER | typed let | unread | |  |
@@ -37,11 +39,11 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 16 | `KeepsTyped(generalizeNeutral)` | Master.lean | MIXED | TypedKeptG | read true; (iii) swept 0 at 17,043 | | D391 |
 | 17 | `KeepsTyped(etaInPlace)` | Master.lean | MIXED | TypedKeptG | read true; (iii) swept 0 at 18,145 | | D391 |
 | 18 | `DeepFitG` | MasterUntyped.lean | MIXED | untyped let | DERIVED from its 5 fields | | D397 |
-| 19 | `PlaceDeclRootG` | MasterUntyped.lean | CHECKER (table) | DeepFitG (T1) | read true | |  |
+| 19 | `PlaceDeclRootG` → `PlaceDeclRootTablesG` (at the procedure's tables, D404) | MasterUntyped.lean | CHECKER (table) | DeepFitG (T1) | read true | |  |
 | 20 | `CopyProofG` | MasterUntyped.lean | CHECKER (table) | DeepFitG (T2) | PROVED at checkerDecisions | |  |
 | 21 | `MemShapeBelowG` | MasterUntyped.lean | MODEL | DeepFitG (M) | read true (consequence swept: E05) | |  |
 | 22 | `TableSoundBelowG` | MasterUntyped.lean | MIXED | DeepFitG (L4) | swept (`--fields`, 162,354 states) | |  |
-| 23 | `UncheckedRootReadG` | MasterUntyped.lean | CHECKER (table) | DeepFitG (R) | read true; attacked | |  |
+| 23 | `UncheckedRootReadG` (premise `ProgTable K`, D404; still leans on the table's declarations being the run's) | MasterUntyped.lean | CHECKER (table) | DeepFitG (R) | read true; attacked | |  |
 | 24 | `ParamRootFitG` | DeepFitChecker.lean | CHECKER | none yet (in-place call's frame start) | swept (V06, 817,224 unchecked entries) | | 648 in private type computations |
 
 ### 3. The match on a number at a body's end (tStepMatchNat_of, DERIVED; 12 own + shared)
@@ -50,8 +52,8 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 |---|---|---|---|---|---|---|---|
 | 25 | `TailMatchNatInv` | MasterMatch.lean | CHECKER | tStepMatchNat_of | satisfied at programs (guarded) | |  |
 | 26 | `JoinContInv` | MasterMatch.lean | CHECKER | both tail matches | read true (its KeepsTab part PROVED) | |  |
-| 27 | `MatchFlagsT` | MasterMatch.lean | CHECKER (table) | tStepMatchNat_of | read true | |  |
-| 28 | `ProofJoinG` | MasterMatch.lean | CHECKER | tStepMatchNat_of | read true | | restated after a falsity |
+| 27 | `MatchFlagsT` → `MatchFlagsTG` (at the procedure's tables, D404) | MasterMatch.lean | CHECKER (table) | tStepMatchNat_of | read true | |  |
+| 28 | `ProofJoinG` → `ProofJoinTablesG` (at the procedure's tables, D404) | MasterMatch.lean | CHECKER | tStepMatchNat_of | read true | | restated after a falsity |
 | 29 | `MatchTagG` | MasterMatch.lean | MIXED | tStepMatchNat_of | none | |  |
 | 30 | `WorldRefineG` | MasterMatch.lean | MIXED | tStepMatchNat_of | read true; old-entry part swept (D391, 44,535 world starts) | | restated after D306 |
 | 31 | `JoinContG` | MasterMatch.lean | MIXED | both tail matches | read true | | restated |
@@ -66,8 +68,8 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
 | 37 | `TailMatchIndInv` | MasterMatchInd.lean | CHECKER | tStepMatchInd_of | satisfied at programs (attacked) | |  |
-| 38 | `MatchIndFlagsT` | MasterMatchInd.lean | CHECKER (table) | tStepMatchInd_of | read true | |  |
-| 39 | `ProofJoinIndG` | MasterMatchInd.lean | CHECKER | tStepMatchInd_of | none | |  |
+| 38 | `MatchIndFlagsT` → `MatchIndFlagsTG` (at the procedure's tables, D404) | MasterMatchInd.lean | CHECKER (table) | tStepMatchInd_of | read true | |  |
+| 39 | `ProofJoinIndG` → `ProofJoinIndTablesG` (at the procedure's tables, D404) | MasterMatchInd.lean | CHECKER | tStepMatchInd_of | none | |  |
 | 40 | `MatchIndTagG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none | |  |
 | 41 | `ScrutTypeG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none | |  |
 | 42 | `WorldRefineIndG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | read true; old-entry part swept (D391, 180,906) | |  |

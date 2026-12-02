@@ -224,6 +224,11 @@ def MatchIndFlagsT (D : Decisions) : Prop :=
     (D.flags sc (.matchInd p ty arms)).1 = (D.flags sc (.matchInd p ty arms)).2 ∧
     ((D.flags sc (.matchInd p ty arms)).2 = false → ∀ x a, (x, a) ∈ arms → (D.flags sc a).2 = false)
 
+/-- **`MatchIndFlagsT` at the decision procedure's tables** (the named fact; lead79, RULING-79-B1, docs/31 D404): stated at every
+`D`, `MatchIndFlagsT` was false at an arbitrary table, while the top asked the steps at every context; its consumers take it at
+`K.D`, which the top's premise `ProgTable K` makes one of these (`OfTables.at`). -/
+def MatchIndFlagsTG : Prop := OfTables MatchIndFlagsT
+
 /-- **The join of a data match read as a proof is empty** (table and checker, NEW; `ProofJoinG`'s at `.matchInd`). -/
 def ProofJoinIndG (D : Decisions) : Prop :=
   (∀ (sc : List DeclInfo) (entry : List Place) (p : Place) (ty : String) (arms : List (Hint × Term)),
@@ -231,6 +236,11 @@ def ProofJoinIndG (D : Decisions) : Prop :=
     ∀ (m : Nat) (p : Place) (ty : String) (arms : List (Hint × Term)) (k kc : Value → Value → M Unit) (stW stJ : MState)
       (bj : Nat), DecTab D stJ → (D.flags (DecideScope.topReadings stW) (.matchInd p ty arms)).2 = true →
       Runs (Ochr.joinCont m (.matchInd p ty arms) k) stW bj kc stJ → kc = k
+
+/-- **`ProofJoinIndG` at the decision procedure's tables** (the named fact; lead79, RULING-79-B1, docs/31 D404): stated at every
+`D`, `ProofJoinIndG` was false at an arbitrary table, while the top asked the steps at every context; its consumers take it at
+`K.D`, which the top's premise `ProgTable K` makes one of these (`OfTables.at`). -/
+def ProofJoinIndTablesG : Prop := OfTables ProofJoinIndG
 
 /-- **An arm of a data match read as a proof runs to a proof** (the model at the instance, NEW; `ProofArmM`'s). -/
 def ProofArmIndM (K₀ : RunCtx) : Prop :=

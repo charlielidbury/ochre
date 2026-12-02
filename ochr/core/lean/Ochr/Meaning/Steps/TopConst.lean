@@ -141,7 +141,7 @@ variable {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl} {fuel :
 checker's inversion and the start give; `FundCtx` at the item's context from the invariant (`fundCtx_progCtx`); the
 fundamental lemma at the reference's run (`fund_all`); the leaf; the meaning. -/
 theorem const_member
-    (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
+    (hsteps : ∀ (K : RunCtx) (φ : Future), TableOf D K → (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (items : List Item) (hc : ConstG dm D Γ fuel items)
     (P : ProgState) (d : Def) (st' : MState) (hin : AtStage dm D Γ fuel items P (.defn d)) (hd : d.doms = [])
     (hP : StageOk dm D Γ P) (hfaith : DataFaithful dm D Γ P) (hcov : ∀ d' ∈ Γ, dm.covers d') (hΓP : P.inds <+: Γ)
@@ -152,7 +152,7 @@ theorem const_member
     hc P d st' hin hd hrun hP hfaith hcov hΓP
   have hfc : Strict.FundCtx (P.ctx dm D Γ w.st₂) := fundCtx_progCtx dm D Γ P w.st₂ hP.mem hP.lab hsorts
   obtain ⟨hpre, hrel, hsg, hvals, hab, het, hhb, hec, hhole, hdt⟩ := hst' (fun _ => .err) noFuture
-  have hall := fun u => hsteps (KU (P.ctx dm D Γ w.st₂) u) noFuture (fun _ => ⟨hfc.globals, hfc.sorts⟩)
+  have hall := fun u => hsteps (KU (P.ctx dm D Γ w.st₂) u) noFuture ⟨_, rfl⟩ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   obtain ⟨⟨ρ', Δ', π', r, s', -, hx, hmv, hstr, -, hpre', -, -, -⟩, -⟩ :=
     eval_all hall (fun _ => .err) w.n d.body w.st₁ w.st₂ true (some w.goal) w.v (some w.T) _ id (UcEntry.of_none rfl) hm (fun _ => htn) hsz
       (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab het hhb hec hhole (fun h => by cases h) hdt (some w.goal)

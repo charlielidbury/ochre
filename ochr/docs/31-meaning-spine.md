@@ -6058,3 +6058,21 @@ So `StepVal` is split into kinds: PROVED from `ValInvG` alone at a numeral, `()`
 - It needs no tie to `RecTie`: the slot is found by its content, which `ProofBindShapeG` says only the own-name slot has.
 - A callee's body (its own frame, its own slot) gets it from the callee's acceptance at its definition: a clause of `GlobalsOk`.
 - No other swept fact leans on this pass. D139's argument that the function under check is never held elsewhere (`capture`) leans on it together with `capture`'s exclusion; facts reading `K.cur` (`CallUnderCheckG`, unswept) may.
+
+### D404. THE TOP THEOREM QUANTIFIED OVER CONTEXTS NO PROGRAM HAS: the decision table now has a premise (`TableOf D K`); seven table facts stated at the decision procedure's tables (seventy-ninth lead, 2026-12-02; side branch `spine-lead79-ctx`, squashed on `spine-lead79`; RULING-79-B1)
+
+**The finding (from D403's leans-on list, checked by the orchestrator).** `consistency_of_master` took the 32 steps at every `K` meeting `FundCtx`. `FundCtx` says only that the globals are good and no declaration is at `Type₁`; nothing tied `K.D` to the program. So every named fact about the decision table was false at an arbitrary `K` and the hypothesis could never be discharged: `LetTailDecl`, `SeqTailDecl`, `MatchFlagsT`, `MatchIndFlagsT`, `ProofJoinG`, `ProofJoinIndG`, `PlaceDeclRootG`, and `UncheckedRootReadG`'s reading of `K.D`.
+
+**The premise.** `TableOf D K := ∃ st, K.D = D st`: the context's decision table is the top's `D` at some checker state.
+- At the top `D` is `chainDecisions fuel`, the decision procedure read fuel-free (`ProgTable K := ∃ fuel st, K.D = chainDecisions fuel st` names it).
+- Every context the top builds meets it by `⟨st, rfl⟩`: a constant's (`P.ctx … w.st₂`), a function's with `by` (`ctxBΔ`, at `D st'`), one without (`ctxN`, at `w.st₁`).
+- It mentions no `Δ`, boundary or function under check, so a run's sub-contexts keep it.
+- It is a premise of the top's hypothesis on steps (`∀ K φ, TableOf D K → (∀ Δ, FundCtx …) → AllSteps K φ`), PROVED at each of its three application sites; `consistency_of_master` at `D := chainDecisions fuel`.
+
+**The facts, old form → new form.**
+- The seven table facts keep their form as predicates on a table. The NAMED fact is now the predicate at every table the procedure gives (`OfTables P := ∀ fuel st, P (chainDecisions fuel st)`): `LetTailDeclG`, `SeqTailDeclG`, `MatchFlagsTG`, `ProofJoinTablesG`, `MatchIndFlagsTG`, `ProofJoinIndTablesG`, `PlaceDeclRootTablesG`.
+- Their consumers take the instance at `K.D` unchanged; at assembly the instance comes from the named fact and `ProgTable K` (`OfTables.at`).
+- `UncheckedRootReadG` takes `ProgTable K`, and `DeepFitG` carries it (field `table`). It STILL leans on the table's declarations being the run's: the table's state may be later than the run's, and `DecTab` at the start would carry it.
+- NOT repaired by a premise on `K`: `EvalKindW`, `EvalKindT`, `LaterPiG`. They lean on the STATE's globals (an ill-typed global in a hand-built Σ), which `K` cannot constrain: that is a clause of `GlobalsOk`/`CtxS` (the state's Σ holds checker-accepted declared types), listed with the invariant's candidate clauses.
+
+**The count.** 0 real re-proofs. Mechanical: 10 signatures and 3 application sites in the top chain, 1 argument at `fitsAt_unchecked`, 1 field of `DeepFitG.withΔ`. No step statement changed. `Ochr.Meaning` green (754 jobs); `consistency_of_master`, `master`, `fitsAt_unchecked` on the standard axioms.

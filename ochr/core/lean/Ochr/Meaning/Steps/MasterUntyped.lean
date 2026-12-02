@@ -713,6 +713,11 @@ the checker's `placeDecl` at `.var 0`). -/
 def PlaceDeclRootG (D : Decisions) : Prop :=
   ∀ (du : DeclInfo) (sc : List DeclInfo) (p : Place), p.steps = (0, []) → D.placeDecl (du :: sc) p = du
 
+/-- **`PlaceDeclRootG` at the decision procedure's tables** (the named fact; lead79, RULING-79-B1, docs/31 D404): stated at every
+`D`, `PlaceDeclRootG` was false at an arbitrary table, while the top asked the steps at every context; its consumers take it at
+`K.D`, which the top's premise `ProgTable K` makes one of these (`OfTables.at`). -/
+def PlaceDeclRootTablesG : Prop := OfTables PlaceDeclRootG
+
 /-- (T2) **A reading of a proof is a copy** (a fact about the TABLE; D100; the checker's `declCopy` returns `true` at
 `isProof` first). -/
 def CopyProofG (D : Decisions) : Prop := ∀ d : DeclInfo, d.isProof = true → D.copy d = true
@@ -754,7 +759,7 @@ constant, a hole, or a type function's recursive call at its own type arguments,
 no cumulativity; `conflict` is an error in checked code). -/
 def UncheckedRootReadG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (n : Nat) (u : Term) (st₀ st₁ : MState) (bh : Nat) (v₀ : Value) (T₀ : Option Value),
-    Pre K ρ st₀ → Runs (Ochr.eval n false u none) st₀ bh (v₀, T₀) st₁ →
+    ProgTable K → Pre K ρ st₀ → Runs (Ochr.eval n false u none) st₀ bh (v₀, T₀) st₁ →
     (∀ m args, K.D.declOf (DecideScope.topReadings st₀) u = .ind m args → (K.Γ.find? (·.name == m)).isSome →
       st₁.inds.any (·.name == m) = true) ∧
     (v₀ = .proof → K.D.declOf (DecideScope.topReadings st₀) u ≠ .any ∧ K.D.declOf (DecideScope.topReadings st₀) u ≠ .conflict)
@@ -829,6 +834,8 @@ structure DeepFitG (K : RunCtx) : Prop where
   memShape : MemShapeBelowG
   tableBelow : TableSoundBelowG
   rootRead : UncheckedRootReadG
+  /-- the context's table is the decision procedure's (lead79, RULING-79-B1: `UncheckedRootReadG` reads `K.D`) -/
+  table : ProgTable K
 
 /-- **`FitsAt` at the binding an unchecked `let` pushes, DERIVED from `DeepFitG`** (and what the `let`'s step already
 holds: the right-hand side's inversion with its root test, the induction hypothesis's result at it, the fundamental
@@ -845,7 +852,7 @@ theorem fitsAt_unchecked {K : RunCtx} {ρ ρ₁ : Assignment} {φ : Future} {Δ�
     FitsAt K.D K.Γ (DecideScope.topReadings st₁) du v₀ := by
   have hk := ColumnC.topReadings_kern hk₀
   have hdu₀ : K.D.declOf (DecideScope.topReadings st₀) u = du := by rw [← hk]; exact hdu
-  obtain ⟨hind, hpf⟩ := hDF.rootRead K ρ n u st₀ st₁ bh v₀ T₀ hp₀ hru
+  obtain ⟨hind, hpf⟩ := hDF.rootRead K ρ n u st₀ st₁ bh v₀ T₀ hDF.table hp₀ hru
   rw [hdu₀] at hind hpf
   obtain ⟨hb1, hb2⟩ := wf1_inFlight hne hp₁.inv
   have hL4 := hDF.tableBelow K ρ φ u s s₁ ru hxu
@@ -856,7 +863,7 @@ theorem fitsAt_unchecked {K : RunCtx} {ρ ρ₁ : Assignment} {φ : Future} {Δ�
 
 
 theorem DeepFitG.withΔ {K : RunCtx} (h : DeepFitG K) (Δ : Nat → TyS) : DeepFitG { K with Δ := Δ } :=
-  ⟨h.rootDecl, h.proofCopy, h.memShape, h.tableBelow, h.rootRead⟩
+  ⟨h.rootDecl, h.proofCopy, h.memShape, h.tableBelow, h.rootRead, h.table⟩
 
 
 /-- The tail's hint on both sides: the form's own in tail position, none out of it (the reference's `tailHint`,

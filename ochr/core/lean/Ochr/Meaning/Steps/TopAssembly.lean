@@ -89,7 +89,7 @@ variable {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl} {fuel :
 with no label (`defMeaning_label`), and its `GlobalsOk` clauses at every later check (`GlobGrowG`, given the knot's
 output for a function). -/
 theorem stageOk_defn
-    (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
+    (hsteps : ∀ (K : RunCtx) (φ : Future), TableOf D K → (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (items : List Item) (hL : TopLinks dm D Γ fuel items) (P : ProgState) (d : Def) (st' : MState)
     (hin : AtStage dm D Γ fuel items P (.defn d)) (hr : (runMachine (checkItem (.defn d)) { globals := P.globals, inds := P.inds } fuel).1 = .ok () st')
     (hP : StageOk dm D Γ P) (hfaith : DataFaithful dm D Γ P) (hcov : ∀ d' ∈ Γ, dm.covers d') (hΓP : P.inds <+: Γ) :
@@ -155,7 +155,7 @@ theorem stageOk_defn
 
 /-- **Every item keeps the invariant** (assembled). -/
 theorem itemStep
-    (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
+    (hsteps : ∀ (K : RunCtx) (φ : Future), TableOf D K → (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hsorts : SortsG Γ) (items : List Item) (hL : TopLinks dm D Γ fuel items) (hcov : ∀ d' ∈ Γ, dm.covers d') :
     ItemStep dm D Γ fuel items (StageOk dm D Γ) := by
   intro P it hin hP hacc hΓP _ hfaith
@@ -217,7 +217,7 @@ item's context (`fundCtx_progCtx`, `fundCtx_ctxAt`), the stage closure's members
 (`knot_member`, `stages_below`), an inductive declaration's step (`stageOk_ind`), and the program-level induction. -/
 theorem consistency_of_master (q : Program) (fuel : Nat) (_holes : NoHoles q) (_levels : LevelsBelow 2 q)
     (acc : Accepted (Prelude.decls ++ q) fuel)
-    (hsteps : ∀ (K : RunCtx) (φ : Future), (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
+    (hsteps : ∀ (K : RunCtx) (φ : Future), TableOf (chainDecisions fuel) K → (∀ Δ, Strict.FundCtx { K with Δ := Δ }) → AllSteps K φ)
     (hdata : ∀ items, ResolvesTo (Prelude.decls ++ q) fuel items →
       DataModel.Exists.Assembly.DataFacts (chainDecisions fuel) fuel items)
     (hres : ResolveG q fuel) (hfalse : FalseConstG q fuel)
