@@ -608,9 +608,25 @@ ochr MarkProbe uses Nats {
   def V5 (x : P) (y : P) : L := (let r0 = &x; let ry = &y; let k = Z; let r = match k { Z => (let z = LNil; ry), S m => (let a = x.1; ry) }; clone((*r).1))
 }
 
+/-! ## `HintTailAttacks` (lead78, RULING-78-VAL): try to leave in Ω a sealed program whose text ENDS in a hint-typed
+embedded value (`⋆`, a type value, a sealed program), which the strengthened (WF16) forbids -/
+ochr HintTailAttacks uses Nats {
+  def G (n : Nat) : Type := match n { Z => Nat, S(m) => Unit, }
+  def A1 (n : Nat) : Nat := (let T : Type = Nat; let t : Type = match n { Z => T, S(m) => T, }; 0)
+  def A2 (T : Type) (n : Nat) : Type := match n { Z => T, S(m) => T, }
+  def A3 (n : Nat) : Nat := (let t : Type = A2(Nat, n); 0)
+  def A4 (n : Nat) : Nat := (let h : Eq(Nat, 0, 0) = refl; let p : Eq(Nat, 0, 0) = match n { Z => h, S(m) => h, }; 0)
+  def B1 (n : Nat) : Nat := (let T : Type = Nat; let t : Type = match n { Z => T, S(m) => match m { Z => T, S(k) => T, }, }; match n { Z => 0, S(m) => (let u : Type = t; 0), })
+  def B2 (n : Nat) (k : Nat) : Nat := (let s : Nat = Add(clone(k), clone(n)); let t : Nat = match n { Z => s, S(m) => s, }; match n { Z => 0, S(m) => (let u = t; 0), })
+  def C1 (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Nat := (let x : Nat = 5; let t : Nat = J(Nat, a, b, λ(z : Nat) : Type => Nat, h, x); 0)
+  def D1 (n : Nat) : Nat := (let t : Type = G(n); match n { Z => (let u : Type = t; 0), S(m) => 0, })
+  def E1 (n : Nat) (h : Eq(Nat, n, n)) : Eq(Nat, n, n) := match n { Z => h, S(m) => h, }
+  def E2 (n : Nat) : Nat := (let p : Eq(Nat, n, n) = E1(n, refl); 0)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks)]
 
 end Sweep

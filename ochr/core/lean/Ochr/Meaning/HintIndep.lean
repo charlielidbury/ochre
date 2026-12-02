@@ -228,7 +228,9 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
       have hrh : (!ps.isEmpty || d.params.isEmpty) = true := by simpa using ht
       simp only [hfind, hrh, if_true]
   | tl, .val v, ht, h, h', s => by
-    simp only [Term.tailHintFree] at ht
+    -- a value the reference tests at the hint (docs/31 D396) is not hint-free
+    simp only [Term.tailHintFree, Bool.and_eq_true, Bool.not_eq_true'] at ht
+    obtain ⟨ht, hnt⟩ := ht
     have e := meanV_hintIndep v ht h h'
     rw [runT_val_def, runT_val_def, e]
     cases v with
@@ -249,7 +251,8 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
               simp only [valT, hfd, ht, List.isEmpty_nil, Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
             | cons p ps => simp only [valT, hfd, List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, if_false]
         rw [hT]
-    | clo | sealed => simp only [strictVal]; split <;> simp only [Option.map_none, Option.map_some, resVS]
+    | clo => simp only [strictVal]; split <;> simp only [Option.map_none, Option.map_some, resVS]
+    | sealed | proof | tNat | tUnit | tEq | tRef | tPi | sort | tInd => simp [Value.hintTested] at hnt
     | _ => simp only [strictVal, pure, Option.map_some, resVS]
   | tl, .prim n args, ht, h, h', s => by
     -- only `peek`/`clone` of a place are tail-hint-free primitives, and those read no hint

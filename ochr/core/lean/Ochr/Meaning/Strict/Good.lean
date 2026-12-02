@@ -46,6 +46,9 @@ a field of `⋆`, which a read types `err`). -/
 def GoodRes (R : DataRead) (r : Res) : Prop :=
   r.1 ∈ₛ[R] r.2.m ∨ r.1 = .moved ∨ (r.2.m = TyM.err ∧ NoData r.1)
 
+/-- The reference's `.val` test (`Run.lean`'s `ValGood`, the model's eleventh change, docs/31 D396) is goodness. -/
+theorem goodRes_iff_valGood {R : DataRead} {r : Res} : GoodRes R r ↔ ValGood R r := Iff.rfl
+
 /-- What a holder's content is: an OPEN member (`DataModel.OMem`,
 the dependent-values unit; it was a partly moved member, which reads wrong types once an index is
 moved, `ReadProto.not_memReads_dep`). -/

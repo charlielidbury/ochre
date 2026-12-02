@@ -599,7 +599,10 @@ def tailHintFree (Γ : List IndDecl) : Term → Bool
   | .matchInd _ _ arms => armsHintFree Γ arms
   | .ctor ty _ _ ps _ =>
     !ps.isEmpty || (match Γ.find? (·.name == ty) with | some d => d.params.isEmpty | none => true)
-  | .val v => topHintFree Γ v
+  -- docs/31 D396 (the model's eleventh change): a value the reference tests at the hint reads it (`Value.hintTested`)
+  | .val v => topHintFree Γ v && !(match v with
+      | .proof | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. | .sealed _ => true
+      | _ => false)
   | .prim n [.place _] => n == "peek" || n == "clone"
   | .prim _ _ => false
   | _ => true
@@ -2703,21 +2706,17 @@ partial def valsUnder (parent : String) : Term → List (Value × String)
   | .matchInd _ _ arms => arms.flatMap fun (_, t) => valsUnder "matchInd (arm)" t
   | _ => []
 
-/-- `ValsP`'s shadow at one embedded value (RULING-77-T1): the reference's `.val` types a value by the HINT unless it
-types itself (`RunCongr.valT`: a number, `()`, a constructor value with its record, a closure, a global, an unknown, a
-loan or a sealed program OF Π TYPE), and `Fund` asks the result good at EVERY hint, so a hint-typed value is refused
-unless it means `moved` (`⊥`). Refused here: a type value (`not_valsP_tNat`), `⋆` (`not_valsP_proof`), a sealed program
-whose type (the checker's `sealedType?`, the shadow of the reference's run) is not a Π, and a borrow, loan or mark
-(EmbOk refuses them too). The kind, or none. -/
-def valsPRefused (st : MState) (v : Value) : Option String :=
-  match v with
-  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. => some "a type"
-  | .proof => some "⋆"
-  | .sealed t => match runT' (sealedType? 1000 t) st with
-    | some (some (.tPi ..), _) => none
-    | some (some _, _) => some "a sealed program, not of Π type"
-    | _ => some "a sealed program, no type"
+/-- `ValsP`'s shadow at one embedded value (RULING-77-T1; restated by lead78 after the model's eleventh change, docs/31
+D396). The reference now TESTS a value it types by the hint (`⋆`, a type value, a sealed program): `ValsP` there is a
+theorem (`Strict.valsP_of_hintTested`); a constructor value is strict already. What `ValsP` can still refuse whatever
+the state: a label (a borrow, a loan, a mark: `EmbOk` refuses them too), and `S` of a value that cannot mean a number
+(not a number, an unknown or a sealed program). The rest (an unknown, a closure, a global) it refuses only by a
+semantic fact the sweep cannot test. The kind, or none. -/
+def valsPRefused (_st : MState) : Value → Option String
   | .borrow .. | .loan _ | .gloan .. => some "a label"
+  | .succ w => match w with
+    | .zero | .succ _ | .abs _ | .sealed _ => none
+    | _ => some "S of a value that cannot mean a number"
   | _ => none
 
 /-! ### lead78, task 1 (a): the viability of a strict `.val` at a hint-typed value (reports) -/
@@ -2725,35 +2724,8 @@ def valsPRefused (st : MState) (v : Value) : Option String :=
 /-- A value the reference types by the hint (`RunCongr.valT`'s fall-through), syntactically: a type value, `⋆`, a sealed
 program (Π or not: undecidable here), a label. Under the proposal its `.val` TESTS the hint, so its tail reads it. -/
 def hintTypedV : Value → Bool
-  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. | .proof | .sealed _
-  | .borrow .. | .loan _ | .gloan .. => true
+  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. | .proof | .sealed _ => true
   | _ => false
-
-mutual
-/-- `tailHintFree` as the proposal would need it: a hint-typed `.val` at a tail reads the hint. -/
-def tailHintFreeP (Γ : List IndDecl) : Term → Bool
-  | .letIn _ _ w => tailHintFreeP Γ w
-  | .seq _ w => tailHintFreeP Γ w
-  | .matchNat _ z u => tailHintFreeP Γ z && tailHintFreeP Γ u
-  | .matchInd _ _ arms => armsHintFreeP Γ arms
-  | .ctor ty _ _ ps _ =>
-    !ps.isEmpty || (match Γ.find? (·.name == ty) with | some d => d.params.isEmpty | none => true)
-  | .val v => topHintFreeP Γ v && !hintTypedV v
-  | .prim n [.place _] => n == "peek" || n == "clone"
-  | .prim _ _ => false
-  | _ => true
-
-def armsHintFreeP (Γ : List IndDecl) : List (Hint × Term) → Bool
-  | [] => true
-  | (_, t) :: rest => tailHintFreeP Γ t && armsHintFreeP Γ rest
-
-def topHintFreeP (Γ : List IndDecl) : Value → Bool
-  | .borrow _ w => topHintFreeP Γ w
-  | .gloan _ w => topHintFreeP Γ w
-  | .sealed t => tailHintFreeP Γ t
-  | .ind ty _ _ [] _ => (match Γ.find? (·.name == ty) with | some d => d.params.isEmpty | none => true)
-  | _ => true
-end
 
 /-- The reference's hint at a position (`Run.lean`'s clauses): none (`err`), or a type the term names. -/
 inductive HintC | err | ty (T : Term) | outer
@@ -2917,21 +2889,14 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
   if gate then
     let refused := (valsUnder "the root (.val)" t).filterMap fun (v, par) =>
       (valsPRefused a v).map fun k => (k, par, v)
-    tab := noteC tab "V01 (report) ValsP's shadow: a gated run embedding a value the reference types by the hint"
+    tab := noteC tab "V01 ValsP's shadow (gating): a gated run embedding a value ValsP refuses whatever the state"
       (!refused.isEmpty) cls w (exs s!"{refused.take 2 |>.map fun (k, par, v) => s!"{k} under {par}: {clip v.pp 80}"}")
     for (k, par) in (refused.map fun (k, par, _) => (k, par)).eraseDups do
-      tab := noteC tab s!"V02 (report) {k} under {par} | {typedS}" true cls w
+      tab := noteC tab s!"V02 ValsP's shadow (gating): {k} under {par} | {typedS}" true cls w
         (exs s!"{((refused.filter fun (k', p', _) => k' == k && p' == par).head?.map fun (_, _, v) => clip v.pp 80).getD ""}")
-  -- lead78 (a): the proposal's viability. V03: (WF16) with a hint-typed `.val` tail hint-reading, at every entry in the
-  -- plain mode; V04: each hint-typed embedded value with the reference's hint at it and what it means (at err, only a
-  -- type, a proof or `⊥` is good)
+  -- lead78: V04 (a report): each embedded value the reference tests at the hint, with the reference's hint at it and
+  -- what it means (at err, only a type or a proof is good). The strengthened (WF16) is the invariant's (H) mirror.
   if modeR a then
-    let badP := (posVals a.env).filterMap fun (p, v) =>
-      if v.anyAtom (fun x => match x with | .sealed _ => !topHintFreeP a.inds x | _ => false) &&
-         !v.anyAtom (fun x => match x with | .sealed _ => !topHintFree a.inds x | _ => false) then
-        some s!"{posKind p}: {clip v.pp 120}" else none
-    tab := noteC tab s!"V03 (report) (WF16) newly false: a sealed program in Ω with a hint-typed .val tail | {typedS} | {privS}"
-      (!badP.isEmpty) cls w (exs s!"{badP.take 1}")
     let root : HintC := match o.hg.1 with | some _ => .outer | none => .err
     for (v, h, p) in valsHinted root (o.own == none) t do
       if hintTypedV v then

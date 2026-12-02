@@ -73,6 +73,27 @@ variable (K ρ φ) in
 /-- The precondition on embedded values (decision 5): the lemma at each `.val`. -/
 abbrev ValsP : Value → Prop := fun v => Fund K ρ φ (.val v)
 
+/-- A tested value's strict `.val` succeeds only at a good result (docs/31 D396). -/
+theorem strictVal_good {R : DataRead} {v : Value} (hv : v.hintTested = true) {x r : Res} {s s' : SState}
+    (h : strictVal R v x s = some (r, s')) : GoodRes R r := by
+  obtain ⟨rfl, rfl⟩ := strictVal_some h
+  cases v <;> simp only [Value.hintTested, Bool.false_eq_true] at hv <;> simp only [strictVal] at h
+  all_goals
+    repeat' split at h
+    all_goals first | (rename_i hg; exact hg) | cases h
+
+/-- **`ValsP` at a value the reference tests at the hint is a THEOREM** (the model's eleventh change, docs/31 D396):
+`⋆`, a type value, a sealed program. Before the change it was FALSE at `⋆` and at a type (`not_valsP_proof`,
+`not_valsP_tNat`, which stand as records against the old clause). `ValsP` now asks something only of a number, `()`,
+a global, an unknown, a closure, `⊥` (good at every type) and a label (refused by `EmbOk`); a constructor value is
+strict already (`valsP_ind`). -/
+theorem valsP_of_hintTested {v : Value} (hv : v.hintTested = true) : ValsP K ρ φ v := by
+  intro tl hint s s' r hs h
+  rw [runT_val_def] at h
+  have hg := strictVal_good hv h
+  obtain ⟨rfl, rfl⟩ := strictVal_some h
+  exact ⟨hg, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
+
 mutual
 /-- **THE FUNDAMENTAL LEMMA.** From a good state, every successful strict run of a term (at any hint,
 in or out of tail position) returns a good result, its label recording its type and live or unread,

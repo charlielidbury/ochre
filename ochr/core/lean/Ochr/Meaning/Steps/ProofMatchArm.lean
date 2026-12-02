@@ -15,7 +15,11 @@ hypothesis at `t_c*` (that is what the checker runs, one `eval`), at the assignm
 (.val v)`). The reference's `.val` clause types `⋆` (and every type value) by the HINT it is run at, unchecked
 (`Run.lean`'s `.val`, `strictVal`'s last case), so at the hint `Nat` it returns `•` at `Nat`, not a good result:
 `ValsP ⋆` is false at every good reference state (`not_valsP_proof`), so is `ValsP` at a type value such as `Nat`'s
-(`not_valsP_tNat`), and so `valsOk` fails at every rewritten arm that binds a proof field (`not_valsOk_proofLocal`).
+(`not_valsP_tNat`), and so `valsOk` fails at every rewritten arm that binds a proof field.
+**CLOSED by the model's eleventh change (lead78, docs/31 D396):** the reference's `.val` now TESTS such a value at the
+hint (it fails where the result is not good), so `ValsP` there is a theorem (`Strict.valsP_of_hintTested`) and the arm
+has the entry condition (`valsOk_proofLocal`). `not_valsP_proof`/`not_valsP_tNat` stand as records against the old
+clause (`oldValRes`).
 The guards at the end pin that the checker makes exactly such a term at the simplest match on a proof with two
 constructors (`OrArm`) and at one whose proof field's type is an equation (`EqArm`).
 -/
@@ -24,49 +28,45 @@ namespace Ochr.Meaning.Steps.Form.Erased
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.Steps.Form.Master
 
-/-- The reference's run of an embedded `⋆`: `•` at whatever hint it is run at, unchecked. -/
-theorem runT_val_proof (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (s : SState) (hint : TyS) :
-    runT K ρ φ tl hint (.val .proof) s = some ((.proof, { hint with label := none }), s) := by
-  rw [runT_val_def]; rfl
-
-/-- The reference's run of the embedded type value `Nat`: its code at whatever hint it is run at, unchecked. -/
-theorem runT_val_tNat (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (s : SState) (hint : TyS) :
-    runT K ρ φ tl hint (.val .tNat) s = some ((.ty TyM.nat, { hint with label := none }), s) := by
-  rw [runT_val_def]; rfl
+/-- The OLD `.val` clause at a value it types by the hint (before the model's eleventh change, docs/31 D396): the
+meaning at the hint, typed by the hint, UNTESTED. Kept to state the records below against it. -/
+noncomputable def oldValRes (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (v : Value) : Res :=
+  (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none })
 
 theorem nat_ne_err : TyM.nat ≠ TyM.err := fun e => by
   have := congrArg TyM.isErr e
   simp [TyM.isErr, TyM.nat, TyM.err] at this
 
-/-- **`ValsP ⋆` is FALSE at every good reference state** (MODEL; PROVED): run at the hint `Nat`, the embedded `⋆` gives
-`•` at `Nat`, which is neither a member, nor moved, nor at the error type. -/
-theorem not_valsP_proof {K : RunCtx} {ρ : Assignment} {φ : Future} {s : SState}
-    (hs : Strict.SGood K.dm K.Γ φ s) : ¬ Strict.ValsP K ρ φ .proof := by
-  intro h
-  rcases (h false (.plain TyM.nat) s s _ hs (runT_val_proof K ρ φ false s _)).1 with h1 | h1 | ⟨h1, -⟩
+/-- **RECORD (D337): under the OLD clause, `ValsP ⋆` was FALSE** (MODEL; PROVED): the old clause passed `⋆` through
+at the hint `Nat`, giving `•` at `Nat`, which is neither a member, nor moved, nor at the error type; `Fund` asks a good
+result at every hint. Under the eleventh change (docs/31 D396) the run at `Nat` FAILS instead, and `ValsP ⋆` is a
+theorem (`Strict.valsP_of_hintTested`). -/
+theorem not_valsP_proof (K : RunCtx) (ρ : Assignment) (φ : Future) :
+    ¬ Strict.GoodRes K.dm.read (oldValRes K ρ φ (.plain TyM.nat) .proof) := by
+  intro h1
+  rcases h1 with h1 | h1 | ⟨h1, -⟩
   · obtain ⟨a, ha⟩ := h1; cases ha
   · cases h1
   · exact nat_ne_err h1
 
-/-- **`ValsP` at an embedded TYPE value is FALSE at every good reference state** (MODEL; PROVED; `Nat`'s code as the
-instance): a type value is typed by the hint too, and a type's code is not a number. -/
-theorem not_valsP_tNat {K : RunCtx} {ρ : Assignment} {φ : Future} {s : SState}
-    (hs : Strict.SGood K.dm K.Γ φ s) : ¬ Strict.ValsP K ρ φ .tNat := by
-  intro h
-  rcases (h false (.plain TyM.nat) s s _ hs (runT_val_tNat K ρ φ false s _)).1 with h1 | h1 | ⟨h1, -⟩
+/-- **RECORD (D337): under the OLD clause, `ValsP` at a type value was FALSE** (MODEL; PROVED; `Nat`'s code as the
+instance): a type value is typed by the hint too, and a type's code is not a number. A theorem under the eleventh
+change (`Strict.valsP_of_hintTested`). -/
+theorem not_valsP_tNat (K : RunCtx) (ρ : Assignment) (φ : Future) :
+    ¬ Strict.GoodRes K.dm.read (oldValRes K ρ φ (.plain TyM.nat) .tNat) := by
+  intro h1
+  rcases h1 with h1 | h1 | ⟨h1, -⟩
   · obtain ⟨a, ha⟩ := h1; cases ha
   · cases h1
   · exact nat_ne_err h1
 
-/-- **The induction hypothesis's entry condition fails at a rewritten arm binding a proof field** (PROVED): a term
-`let g = (⋆ : T); u` (what `bindDataFields` makes at a proof field) has no `valsOk (ValsP …)` at any good reference
-state. So `EvalAt` at it, as stated, is vacuous: the step for a match on a proof cannot get the arm's type from the
-induction hypothesis at `t_c*`. -/
-theorem not_valsOk_proofLocal {K : RunCtx} {ρ : Assignment} {φ : Future} {s : SState}
-    (hs : Strict.SGood K.dm K.Γ φ s) (x : Hint) (T : Term) (u : Term) :
-    ¬ (Term.letIn x (.ascribe (.val .proof) T) u).valsOk (Strict.ValsP K ρ φ) := by
-  intro h
-  exact not_valsP_proof hs h.1.1
+/-- **The entry condition on embedded values HOLDS at a rewritten arm binding a proof field** (PROVED; the D337
+finding, `not_valsOk_proofLocal` under the old clause, CLOSED by the eleventh change, docs/31 D396): `let g = (⋆ : T);
+u` (what `bindDataFields` makes at a proof field) has `valsOk ValsP` wherever `T` and `u` have it. -/
+theorem valsOk_proofLocal {K : RunCtx} {ρ : Assignment} {φ : Future} (x : Hint) {T u : Term}
+    (hT : T.valsOk (Strict.ValsP K ρ φ)) (hu : u.valsOk (Strict.ValsP K ρ φ)) :
+    (Term.letIn x (.ascribe (.val .proof) T) u).valsOk (Strict.ValsP K ρ φ) :=
+  ⟨⟨Strict.valsP_of_hintTested rfl, hT⟩, hu⟩
 
 end Ochr.Meaning.Steps.Form.Erased
 

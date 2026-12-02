@@ -1184,6 +1184,15 @@ def BorrowArgsTyped (R : DataRead) (fv : Res) (args : List Res) (s : SState) : P
   ∀ (i l : Nat), (refLabelsOf R fv args)[i]? = some (some l) →
     l ∈ s.liveLabels ∧ s.heldTy l = (refTysOf R fv.2.m (args.map (·.1))).getD i TyM.err
 
+/-- A result is good (`Strict.GoodRes` is this, by `Iff.rfl`): a whole member of its type, or `⊥`, or a value with no
+data (a type, `⋆`) at the error type. -/
+def ValGood (R : DataRead) (r : Res) : Prop :=
+  r.1 ∈ₛ[R] r.2.m ∨ r.1 = .moved ∨ (r.2.m = TyM.err ∧ ((∃ T, r.1 = .ty T) ∨ r.1 = .proof))
+
+/-- A type value is good at the error type (where the reference meets an ascription's type, `J`'s, `Eq`'s). -/
+theorem valGood_ty_err {R : DataRead} {T : TyM} {U : TyS} (hU : U.m = TyM.err) : ValGood R (.ty T, U) :=
+  .inr (.inr ⟨hU, .inl ⟨T, rfl⟩⟩)
+
 /-- STRICT `.val` (D83 row 8): a constructor value must be a member of the type its record names;
 embedded code (a closure, a sealed program) whose strict meaning is `err` fails (the orchestrator's
 ruling, consistently with strict `.fix`); any other value is typed as before. Written as a function
@@ -1192,11 +1201,23 @@ of the value so that each constructor's case reduces by `rfl`.
 A constructor value whose meaning is `err` (its declaration or its record unknown) fails outright,
 as embedded code does, rather than being tested at the type the run falls back to (the hint): the
 test would read the hint, and a run whose tails read no hint must not (`HintIndep`). In a model whose
-reading gives whole meanings nothing changes, since `err` is a member of no type there. -/
+reading gives whole meanings nothing changes, since `err` is a member of no type there.
+
+THE MODEL'S ELEVENTH NAMED CHANGE (lead78, docs/31 D396): a value the run types BY THE HINT (`⋆`, a type value; a
+sealed program, typed by the hint unless its type is a Π, tested at whichever type it gets) succeeds only where its
+result is GOOD there (`ValGood`, `Strict.GoodRes`'s body). Before it such a value
+passed untested, so the fundamental lemma at it (good at EVERY hint) was false (`not_valsP_proof`), and `EvalAt`'s
+entry condition `valsOk ValsP` refused every term embedding one. Its tail now reads the hint
+(`Value.hintTested`, `Term.tailHintFree`). -/
 noncomputable def strictVal (R : DataRead) : Value → Res → SM Res
   | .ind .., r => fun s => if r.1 = .err then none else SM.strictS R (pure r) s
   -- embedded code whose strict meaning is an error (its strict run failed) fails, as strict `.fix`
-  | .clo .., r | .sealed _, r => fun s => if r.1 = .err then none else some (r, s)
+  | .clo .., r => fun s => if r.1 = .err then none else some (r, s)
+  | .sealed _, r => fun s => if r.1 = .err then none else if ValGood R r then some (r, s) else none
+  -- a value typed by the hint (the eleventh change): good there, or the run fails
+  | .proof, r | .tNat, r | .tUnit, r | .tEq .., r | .tRef _, r | .tPi .., r | .sort _, r | .tInd .., r =>
+    fun s => if ValGood R r then some (r, s) else none
+  -- the rest: a value that types itself; `⊥` (good at every type); a label (refused in a running term by `EmbOk`)
   | _, r => pure r
 
 /-- A constructor value's result once its record is known (docs/34 §14): the tree at the record,

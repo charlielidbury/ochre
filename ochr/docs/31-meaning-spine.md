@@ -5735,3 +5735,60 @@ Tested at every GATED entry (plain mode, successful, public or in a private copy
 Other builders of embedded values in terms (from the checker's source; their shares not separated here): `closeBlock` (a stuck block's place types, `(T : Prop)`), `bindDataFields` (`(⋆ : T)` at a proof field), `sealedType?`/`sealedResultType?` (`(_ : T)` probes), `substT`/`renormT`/`lendT` (substitutions into sealed texts and code), `capture`, `forceHint`/`hintLater` (hint terms).
 
 **Not classified** (RULING-77-T1: the successor's first task). Nearly every class is an UNCHECKED re-run of a closed-off call's or block's sealed program, whose text the checker built with value arguments and value-typed cells. Every such run, and every run of a term containing one, starts with `EvalAt`'s entry condition `valsOk ValsP` false. The row is part of the one-command check as a REPORT; it does not fail the exit status.
+
+### D396. THE MODEL'S ELEVENTH NAMED CHANGE: THE REFERENCE TESTS A VALUE IT TYPES BY THE HINT; `ValsP` at `⋆`, at a type value and at a sealed program is a THEOREM; (WF16) strengthened (seventy-eighth lead, 2026-12-02; `spine-lead78`, measured on `spine-lead78-val`; RULING-78-VAL)
+
+**The instance.** D395: 14,363 of 124,238 gated runs (one in nine) started with `EvalAt`'s entry condition `t.valsOk (Strict.ValsP K ρ φ)` FALSE, because the term embeds a value the reference types by the HINT: a type value (9,542), `⋆` (2,965), a sealed program not of Π type or with no type (3,637). Nearly all were unchecked re-runs of the sealed programs [Close] builds (value arguments, cells `let c = (u : T)` with `T` a value), whose one statement, `SealRerunG`, assumes that same entry condition. 264 were in checked runs. `ValsP v` is the fundamental lemma at `.val v` at EVERY hint, and the old `.val` clause passed such a value through UNTESTED, typed by the hint. At a hint where the value is not good (`⋆` at `Nat`), the run succeeded with a bad result, so `ValsP` was false at every good state (`not_valsP_proof`, `not_valsP_tNat`).
+
+**Why the model and not the entry condition.** The burden "the value is good at the hint it meets" fell on an entry condition quantified over every hint, which no hint-typed value can meet. The alternative, an entry condition that follows the term (each embedded value good at the hint its POSITION hands it), would copy into the statement the reference's whole hint discipline (Run.lean's clauses, D119, D156). The test belongs where the hint is consumed. With it:
+- the lemma at such a value is a theorem;
+- an unchecked run gets the value's goodness from the reference's success it already assumes;
+- a checked run owes the reference's success there as it owes it everywhere else.
+
+Swept (row V04, every recorded term, each position given the hint Run.lean hands it): nothing new fails at a checked run of an accepted program.
+- Every hint-typed value met at `err` is a type, `⋆` or a sealed TYPE, so it has no data and is good.
+- Every sealed DATUM sits at a call's `.val` argument (the domain), an ascription's term, or an assignment's stored type: positions where argument decoding or the ascription's own strict test already demands membership, or where the store's goodness demands it.
+- Every `⋆` under an ascription meets the ascribed proposition, which the ascription's strict test already requires to be true.
+
+**Old form, new form** (`Run.lean`, `strictVal`):
+- OLD: `| .clo .., r | .sealed _, r => if r.1 = .err then none else some (r, s)`; `| _, r => pure r`.
+- NEW: `| .sealed _, r => if r.1 = .err then none else if ValGood R r then some (r, s) else none`; `| .proof, r | .tNat, r | .tUnit, r | .tEq .., r | .tRef _, r | .tPi .., r | .sort _, r | .tInd .., r => if ValGood R r then some (r, s) else none`; `| _, r => pure r`.
+- `ValGood` is `Strict.GoodRes`'s body (a member, or `⊥`, or a value with no data at the error type), copied into Run.lean (Good.lean imports it).
+- A sealed program is tested UNIFORMLY, at whichever type it gets (its own if a Π, else the hint), so the lemma at every embedded sealed program is a theorem.
+- NOT tested: a loan, a borrow and a mark. A fill hole `⌈…; *r := loan_l; …⌉` or `⌈loan_l⌉` sits INSIDE sealed texts, and testing it would change sealed programs' meanings at fills (`mean_sealed_at_future` turned false). `EmbOk` refuses labels at a running term's own values, so `ValsP` is never asked of them. `⊥` is good at every type, so `ValsP ⊥` holds untested.
+
+**What `ValsP` now asks, and of which kinds.**
+- A THEOREM (`Strict.valsP_of_hintTested`): `⋆`, every type value, every sealed program.
+- Provable from the clause alone: a constructor value (strict already, D83 row 8), `⊥`, `0`, `()`.
+- Still asked:
+  - `S(w)`: `w` means a number;
+  - a global: the context (`FundCtx`);
+  - an unknown: the assignment types it;
+  - a closure: its meaning is a member of its type (the real content);
+  - a label: refused by `EmbOk`.
+- So `valsOk ValsP` now refuses no term for embedding a hint-typed value. `SealRerunG`'s hypothesis is dischargeable at [Close]'s texts wherever their unknowns and closures are good.
+
+**(WF16) strengthened (the change's one consequence on `Form.Inv`, ruled RULING-78-VAL).**
+- The test reads the hint, so `runT_hintIndep` (a run whose tails read no hint runs alike at every hint) is false at a tested `.val` tail: `.val ⋆` succeeds at `True` and fails at `Nat`. So `Term.tailHintFree (.val v)` is now `false` at a tested value (`Value.hintTested`). Through `Value.topHintFree (.sealed t)` this strengthens (WF16): no sealed program in Ω may END in `⋆`, a type value or a sealed program.
+- Swept: newly false at 0 of 1,390,730 plain-mode entries (every depth, private copies included).
+- Attacked (probe block `HintTailAttacks`, 11 programs, all verdicts as expected): stuck matches whose arms end in a type or proof variable; refined, re-run and stuck again; `J`'s block; a stuck type-valued call refined; a lemma's stuck block ending in a proof. None leaves such a program.
+- Why it holds by construction: [Block] closes a block off as a CALL of an anonymous function of its captures (`⌈(fix _ (n : Nat) (T : Type) : Type := match …)(S(σ3), Nat)⌉`), so a captured value is an argument, never the tail. [Close]'s texts end in a call, a `peek` of a place, or a cell. A re-run keeps its text's tail.
+- The sweep's (H) mirror is updated to the new definition, exactly.
+- `MasterSucc`: `S(.val v)` at a tested `v` moves from the proved branch to the named fact `SuccHintUG`; no such argument occurs (V04).
+
+**THE COUNT: NO REAL RE-PROOF; 11 mechanical repairs.**
+- Repairs:
+  - `RunPresInd.strictVal_some`, `RunSubst`/`RunSubstAbs` (their `.sealed` cases), `HintIndep.runT_hintIndep`'s `.val` case, `FrameSimple.runFrameI_val`: one more `if`.
+  - `ColumnQMean.runT_valNat`: now at a hint whose type is `err`, as both its callers run it.
+  - `SplitSubst.run_pred2`: its argument untested, discharged by `decide`.
+  - The closed runs `Attack/CloseCallBack`, `Attack/CloseCallFwd`, `Strict/Runs.zero_unit_none`, `Regress/OpenFalse.run_ascribe_strict`: the type at `err` is good, `valGood_ty_err`.
+- The fundamental lemma is unchanged and PROVED; its `.val` case is still the hypothesis.
+- Records restated against the OLD clause (`oldValRes`): `not_valsP_proof`, `not_valsP_tNat`. Records whose conclusions became false are restated positively: `valsOk_proofLocal` (was `not_valsOk_proofLocal`, D337), `valsOk_capBody`/`valsOk_ascribeProof` (were `not_valsOk_*`, D370). `runT_val_proof`/`runT_val_tNat` (false now) are deleted.
+- Default target green (753 jobs). Headline theorems (`fund_all`, `master`, `eval_all`, `tail_all`, `consistency_of_master`, `exists_dataModel`) and every changed theorem on the standard axioms.
+
+**For the project's owner: if [Close] wrote TERMS instead of values.** The closing-off rule writes the stuck call's evaluated arguments and the borrowed cells' types into the sealed program as VALUES (`.val ws[i]`, `(u : .val T)`). It must, because the program runs from an empty frame where the caller's variables do not exist. If it wrote terms, each value would have to be turned back into a closed term:
+- A TYPE (9,542 of the 14,363 runs) has one: `Nat`, `Unit`, `Eq(…)`, `D(…)`, `Π(…)…`. But a Π type's captures, a `D(…)`'s parameters and an equation's sides are values again, which would be written as terms recursively. The checker would re-evaluate every such type term at every re-run of the program (cheap, but every re-run).
+- `⋆` (2,965) has NO closed term: a proof argument was checked against its proposition and erased, and nothing names it. The rule would have to keep the proof term (re-checked at every re-run, against unknowns the re-run may have refined) or write a trusted form such as `(⋆ : P)`. That is an embedded value again, under an ascription, and this change already makes it good wherever `P` is true.
+- A SEALED program (3,637) would be inlined as its own text: `⌈F(⌈Sub(σ0, σ2)⌉)⌉` becomes `⌈F(Sub(σ0, σ2))⌉`, whose re-run re-evaluates `Sub(σ0, σ2)`, gets stuck again, and closes it off again (a nested [Close] at every re-run). Its text embeds values in turn.
+
+So writing terms removes the type values (mostly), cannot remove `⋆`, and replaces each embedded sealed program with a re-run that closes it off again. Under this change none of the three refuses the statement any more, so the representation question is the owner's on other grounds (re-evaluation cost, how a stuck block is closed off), not this proof's.

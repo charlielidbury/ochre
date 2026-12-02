@@ -131,18 +131,19 @@ end
 section
 variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
-theorem runT_valNat (tl : Bool) (h : TyS) (s : SState) :
+theorem runT_valNat (tl : Bool) (h : TyS) (s : SState) (hh : h.m = TyM.err := by rfl) :
     runT K ρ φ tl h (.val .tNat) s = some ((.ty TyM.nat, { h with label := none }), s) := by
-  unfold runT; rfl
+  rw [runT_val_def]
+  exact if_pos (valGood_ty_err (U := { h with label := none }) hh)
 
 theorem bindsOf_valNat (s : SState) (hd : K.D.paramDecls (scopeOf s) [.val .tNat] = [.other]) :
     bindsOf K ρ φ s [.val .tNat] = [(fun _ => .plain TyM.nat, .other)] := by
   unfold bindsOf; rw [hd]
-  simp only [runBinds, mkBind, runT_valNat]
+  simp only [runBinds, mkBind, runT_valNat (h := .plain TyM.err)]
   rfl
 
 theorem codOf_valNat (s : SState) (bs : List PBind) (rs : List Bool) : codOf K ρ φ s bs rs (.val .tNat) = outI := by
-  unfold codOf; simp only [run, runT_valNat]; rfl
+  unfold codOf; simp only [run, runT_valNat (h := .plain TyM.err)]; rfl
 
 theorem runDoms_valNat (s : SState) (hd : K.D.paramDecls (scopeOf s) [.val .tNat] = [.other]) :
     runDoms K ρ φ s [.val .tNat] = psI := by
