@@ -174,6 +174,7 @@ import Ochr.Meaning.Steps.EmbVal
 import Ochr.Meaning.Regress.DanglingMark
 import Ochr.Meaning.Regress.ProofBindSelf
 import Ochr.Meaning.Regress.JoinOrder
+import Ochr.Meaning.Steps.TableFacts
 import Ochr.Meaning.Regress.ReservedMarkSealed
 import Ochr.Meaning.Regress.JoinSites
 import Ochr.Meaning.Steps.MatchLend
