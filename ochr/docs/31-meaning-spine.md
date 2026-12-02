@@ -6103,3 +6103,30 @@ So `StepVal` is split into kinds: PROVED from `ValInvG` alone at a numeral, `()`
 | R01 | `RewriteGoalCleanG` | 158 | 0 |
 
 `OPEN.md`'s "swept?" column now holds each fact's row and counts: 48 rows.
+
+### D407. The facts of the steps stated only, and the lane's end (seventy-ninth lead, 2026-12-02; `spine-lead79`; RULING-79-B3)
+
+**New gating rows (batch 8).** Whole check: 187 blocks, 6,570 verdicts as expected, EXIT 0.
+| row | fact | runs | gated violations | what the mirror does not test | leans on |
+|---|---|---|---|---|---|
+| K01 | `ProofMatchRunG`: an erased match on a non-subsingleton proof returns `⋆`, `Kept`, the goal, counters grown, its type the given one or none | 18 | 0 | `TagOk`, `tagOf`, `Rel`, the arms' worlds (`ProofMatchArmsAt`) | no |
+| K02 | `LemmaCallRunG`: an erased call of a lemma returns `⋆`, `Kept`, the goal, no deferred call type | 2,596 | 0 | `runArgs`, `CallPt`, `Ext`, the type's agreement | no |
+| K03 | `LemmaHeadG`: the erased call's head is a global of the state | 2,596 | 0 | the head's meaning is a Π not into a borrow (model) | no |
+
+K01's 3 violations are outside the fact: they sit inside private copies of the checks of REJECTED definitions (`OpenAttacks.T1`-`T3`, where a typed proof match returns `⊤` at the given `False`). No accepted program reaches them.
+
+**Unswept, and why** (the handoff's list). MODEL alone: 16 facts, for instantiation. Meanings only, with no checker-side conclusion beyond the run: `SealRerunG`, `RewriteRuleG`, `LemmaCallTypeG`, `ArmConvG`, `AgreeBelowG`, `SuccStrictG`, `GlobalFixG`, `CallPtLocalG`. Checker parts not mirrored: `EvalInvDCall`, `ArmFieldTyG`, `TailProj*G`, `ProofMatchTailG`, `ArmPrefixInvG`. Per-program top links: satisfied at their programs.
+
+**The lane's counts** (`OPEN.md`, 147 rows):
+
+| status | at the inventory (D400) | today |
+|---|---|---|
+| PROVED | 5 | 6 |
+| DERIVED from other rows | 7 | 8 |
+| FALSE | — | 5 |
+| swept by a gating row | 4 | 46 (plus 2 by `--typed-deep`/`--fields`) |
+| satisfied at programs only | 35 | 25 |
+| read true only | 42 | 20 |
+| none or unread | 51 | 35 |
+
+How the false ones were found: by the sweep 3, by attempting the proof 1, by asking what a fact leans on 13 (11 repaired by D404's premise or awaiting the decision list).

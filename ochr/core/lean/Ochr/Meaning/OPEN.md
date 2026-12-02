@@ -10,7 +10,7 @@ Columns:
 
 **D404 (RULING-79-B1):** the top theorem asked the steps at EVERY context; the seven table facts are now stated at the decision procedure's tables (`OfTables`), and the top's hypothesis on steps takes the premise `TableOf D K` (the table is the procedure's at some state), PROVED at every context the top builds.
 
-Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, satisfied at programs 35, read true 42, none or unread 51, being proved by the machine lane 1 (`MachineClean`). By kind: CHECKER 43, MIXED 78, MODEL 24.
+**Counts TODAY (lead79, end, 147 rows):** PROVED 6; DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 5; swept by a gating row of `lake exe sweep --evalat --private` 46 (plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 25; read true only 20; none or unread 35. At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
 
 ### 1. The type formers' push
 
@@ -136,7 +136,7 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 84 | `RefReadProofG` | ErasedWrap.lean | MODEL | stepPlace_proofVar | read true; guarded | |  |
 | 85 | `InvPushProofG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | read true | F14: 21,805 runs, 0 at gated runs |  |
 | 86 | `ErasedVarLazyG` | ErasedWrap.lean | MIXED | stepPlace_proofVar | read true | |  |
-| 87 | `ProofMatchRunG` | ProofMatchDerive.lean | MIXED | proofMatchStepG_of | none (checker clauses guarded at the exit) | |  |
+| 87 | `ProofMatchRunG` | ProofMatchDerive.lean | MIXED | proofMatchStepG_of | none (checker clauses guarded at the exit) | K01: 18 runs, 0 at gated runs (3 outside: rejected definitions' private copies, OpenAttacks.T1-T3) |  |
 | 88 | `AscribeProofMatchRunG` | ProofMatchDerive.lean | MIXED | ascribeProofMatchStepG_of | none | |  |
 | 89 | `ArmFieldTyG` | ProofMatchArm.lean | MIXED | both proof-match routes | none | |  |
 | 90 | `ArmPrefixInvG` | ProofMatchArm.lean | CHECKER | both proof-match routes | satisfied at 12 arm bodies (guarded) | |  |
@@ -144,8 +144,8 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 92 | `ArmConvG` | ProofMatchDerive.lean | MIXED | both proof-match routes | read true (open at code) | |  |
 | 93 | `ErasedResTrueG` | ProofMatchDerive.lean | MODEL | both proof-match routes | read true | |  |
 | 94 | `AgreeBelowG` | ProofMatchDerive.lean | MIXED | both proof-match routes | read true | |  |
-| 95 | `LemmaCallRunG` | LemmaCallStep.lean | MIXED | lemmaCallStep_of | none | |  |
-| 96 | `LemmaHeadG` | LemmaCallStep.lean | MIXED | lemmaCallStep_of | none | |  |
+| 95 | `LemmaCallRunG` | LemmaCallStep.lean | MIXED | lemmaCallStep_of | none | K02: 2,596 runs, 0 at gated runs |  |
+| 96 | `LemmaHeadG` | LemmaCallStep.lean | MIXED | lemmaCallStep_of | none | K03: 2,596 runs, 0 at gated runs |  |
 | 97 | `LemmaCallTypeG` | LemmaCallStep.lean | MIXED | lemmaCallStep_of | none | |  |
 | 98 | `ValInvG` | StepValDerive.lean | CHECKER | stepVal_of | swept (V07/V08, every successful `.val`) | V07, V08: 79,260 runs, 0 at gated runs |  |
 | 99 | `ValKind(constructor)` |  | MIXED | stepVal_of | V09/V10 shadow only | | 7,286 gated |
