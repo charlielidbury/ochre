@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.StepValFacts
 import Ochr.Meaning.Steps.MasterLeaf
 import Ochr.Meaning.Steps.MovedPlace
+import Ochr.Meaning.Steps.EmbAnchor
 
 /-!
 # `StepVal`: the checker's inversion at `.val`, and the kinds that come out PROVED (lead78, docs/31 D399)
@@ -143,6 +144,85 @@ theorem evalAt_val_label {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} 
   rcases hw with ⟨l, u, rfl⟩ | ⟨l, rfl⟩ | ⟨l, u, rfl⟩ <;>
     simp [EmbOk, Value.anyAtom, embBad, labelAtom] at he
 
+/-! ## An embedded unknown (13,170 gated runs) -/
+
+/-- **The references of a state with a value in flight** (PROVED; dual to `refd_withTempT_to`): the state's own, or an
+unknown the value's term reaches (`AbsReach`: the value's unknowns, closed under their types' unknowns). -/
+theorem refd_withTempT_from {st : MState} {v : Value} {T? : Option Value} :
+    ∀ τ, (st.withTempT v T?).norm.Refd τ → st.norm.Refd τ ∨ (Term.val v).AbsReach st τ := by
+  intro τ h
+  induction h with
+  | val w hw hab =>
+    rcases values_withTempT_norm st v T? w hw with hw | rfl
+    · exact .inl (.val w hw hab)
+    · exact .inr (.base _ (by simpa [Term.anyAtom, Value.hasAbs] using hab))
+  | ty f i b T hb' hT hab =>
+    rw [binds_withTempT_norm] at hb'
+    exact .inl (.ty f i b T hb' hT hab)
+  | lazyTy f i b P ws j hb' hT hab =>
+    rw [binds_withTempT_norm] at hb'
+    exact .inl (.lazyTy f i b P ws j hb' hT hab)
+  | goal G hG hab => exact .inl (.goal G hG hab)
+  | neutral n σ' hn hab => exact .inl (.neutral n σ' hn hab)
+  | eta σ' w he hab => exact .inl (.eta σ' w he hab)
+  | dep σ' T _ hT hab ih =>
+    rcases ih with h | h
+    · exact .inl (.dep σ' T h hT hab)
+    · exact .inr (.dep σ' T _ h hT hab)
+
+/-- **`Asg` with a value in flight whose reached unknowns are typed** (PROVED): the new references are the value's
+reach, where `EmbTyped`'s `TypedAt` gives membership, level and `Δ`'s agreement. -/
+theorem asg_withTempT_reach {K : RunCtx} {ρ : Assignment} {st : MState} (h : Asg K ρ st.norm) {v : Value}
+    (T? : Option Value) (ht : ∀ τ, (Term.val v).AbsReach st τ → TypedAt K ρ st τ) :
+    Asg K ρ (st.withTempT v T?).norm := by
+  obtain ⟨⟨hm, hne, het, hrf⟩, hlv, hglv, hd⟩ := h
+  refine ⟨⟨fun τ hτ hlt => ?_, fun n τ hmem => hne n τ hmem, fun τ w hmem => het τ w hmem,
+    fun τ r hmem => hrf τ r hmem⟩, fun τ hτ hlt => ?_, fun G hG => hglv G hG, fun τ hτ hlt => ?_⟩
+  · rcases refd_withTempT_from τ hτ with h' | h'
+    · exact hm τ h' hlt
+    · exact (ht τ h').2.2.2
+  · rcases refd_withTempT_from τ hτ with h' | h'
+    · exact hlv τ h' hlt
+    · exact (ht τ h').2.2.1
+  · rcases refd_withTempT_from τ hτ with h' | h'
+    · exact hd τ h' hlt
+    · exact (ht τ h').2.1
+
+/-- **The step at an embedded UNKNOWN** (PROVED from the inversion alone, with `EmbTyped`, an entry condition): the
+reference's `.val` is untested there and types it by `Δ`; the checker types it by its table entry, and `EmbTyped`'s
+`TypedAt` makes the two agree and gives `Pre`'s membership at the unknowns the value reaches. -/
+theorem evalAt_val_abs (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Future} {n σ : Nat} :
+    EvalAt K ρ φ n (.val (.abs σ)) := by
+  intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh h
+  obtain ⟨rfl, hk, hme, hsz, hT⟩ := hVI n typed (.abs σ) hint given st st' bh v T? hm h
+  have hσ : TypedAt K ρ st σ := het σ (.base σ (by simp [Term.anyAtom, Value.anyAtom, BEq.beq, Value.beq]))
+  have hT' : ∀ T, T? = some T → st.absTy[σ]? = some T := by
+    intro T e
+    rcases hT with h0 | ⟨T', e', ⟨k, b, st'', hr'⟩ | ⟨-, hw⟩⟩
+    · rw [h0] at e; cases e
+    · obtain ⟨U, hU, hσU⟩ := valType?_abs hr'
+      rw [e] at e'; cases e'; cases hU; exact hσU
+    · exfalso
+      rcases hw with e | ⟨l, e⟩ | ⟨k, b, st'', hr'⟩
+      · cases e
+      · cases e
+      · obtain ⟨U, hU, -⟩ := valType?_abs hr'; cases hU
+  have hx : runT K ρ φ st.tailNext (hintM K ρ hint) (.val (.abs σ)) s =
+      some ((ρ σ, { K.Δ σ with label := none }), s) := by
+    rw [runT_val_def]; rfl
+  have he : EmbOk K.Γ (.abs σ) := hec.vals
+  have hab' : ∀ τ, (Value.abs σ).hasAbs τ = true → τ < st.absTy.size := fun τ h' => by
+    rw [abs_hasAbs_eq h']; exact hσ.1
+  refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz⟩
+  refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
+    rfl, ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, inv_pushEmb T? hp.inv he hab', asg_withTempT_reach hp.asg T? het⟩,
+    rel_withTempT_emb hr he T?, rfl⟩
+  intro T e _
+  have hσT := hT' T e
+  show (Value.tyS K.dm K.M K.Γ ρ T).m = (K.Δ σ).m
+  rw [hσ.2.1]
+  simp only [deltaOf, hσT]
+
 /-! ## `StepVal` assembled -/
 
 /-- **The step at the embedded values of one kind** (`P`): a named fact per kind not proved here. -/
@@ -151,8 +231,7 @@ def ValKindG (P : Value → Prop) : Prop :=
 
 /-- The kinds left as named facts, by the checker's census of gated runs (docs/31 D399). -/
 def ValKindsG : Prop :=
-  -- an unknown (13,170 gated runs): from `EmbTyped`'s `TypedAt` (the agreement its delta, `Pre` its membership)
-  ValKindG (fun w => ∃ σ, w = .abs σ) ∧
+  -- (an unknown, 13,170 gated runs: PROVED, `evalAt_val_abs`)
   -- a constructor value (7,286): its record's type against `indValType?`; at a checked run its membership
   ValKindG (fun w => ∃ ty c h ps fs, w = .ind ty c h ps fs) ∧
   -- a type value (3,795): `SortLevelG`
@@ -167,10 +246,11 @@ def ValKindsG : Prop :=
   -- `evalAt_val_label`, PROVED)
   ValKindG (fun w => (∃ u, w = .succ u ∧ ¬ u.Num) ∨ w = .bot)
 
-/-- **`StepVal` DERIVED** (lead78, docs/31 D399): from the checker's inversion (`ValInvG`) and the kinds' facts
-(`ValKindsG`); a number and `()` PROVED from the inversion alone (`evalAt_val_num`, `evalAt_val_unit`). -/
+/-- **`StepVal` split into kinds** (lead78, docs/31 D399): PROVED from the checker's inversion (`ValInvG`) alone at a
+numeral, `()` and an unknown (`evalAt_val_num`, `evalAt_val_unit`, `evalAt_val_abs`; the unknown with `EmbTyped`, an
+entry condition) and outright at a label (`evalAt_val_label`); ASSUMED at each other kind (`ValKindsG`). -/
 theorem stepVal_of (hVI : ValInvG) (hK : ValKindsG) (K : RunCtx) (φ : Future) : StepVal K φ := by
-  obtain ⟨hA, hI, hT, hS, hP, hC, hG, hR⟩ := hK
+  obtain ⟨hI, hT, hS, hP, hC, hG, hR⟩ := hK
   intro n _ Δ ρ w
   cases w with
   | zero => exact evalAt_val_num hVI .zero
@@ -179,7 +259,7 @@ theorem stepVal_of (hVI : ValInvG) (hK : ValKindsG) (K : RunCtx) (φ : Future) :
     · exact evalAt_val_num hVI (.succ hu)
     · exact hR _ _ _ _ _ (.inl ⟨u, rfl, hu⟩)
   | unit => exact evalAt_val_unit hVI
-  | abs σ => exact hA _ _ _ _ _ ⟨σ, rfl⟩
+  | abs σ => exact evalAt_val_abs hVI
   | ind ty c h ps fs => exact hI _ _ _ _ _ ⟨ty, c, h, ps, fs, rfl⟩
   | sealed t => exact hS _ _ _ _ _ ⟨t, rfl⟩
   | proof => exact hP _ _ _ _ _ rfl
