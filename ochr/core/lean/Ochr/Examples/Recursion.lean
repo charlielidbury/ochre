@@ -1089,7 +1089,10 @@ such a read as the proof itself, `(⋆ : T)` (D116: the clone of a proof is that
 is the hunt for that producer, one program per place a closure or a Π-type can clone a captured
 proof, every one accepted before and after, with closed runs; and the comparisons of two closures,
 or two function types, whose texts differed only by that `clone` before (now they are the same
-text). -/
+text). Since D161 (`CapturedProofs`, below) a captured proof is not inlined at all: `clone(h)` in a
+closure's text is `clone(κ)`, a clone of its capture slot, so those texts differ by the `clone`
+again, and the comparisons are decided as any other difference: two closures by their observations,
+two function types by their evaluated domains and codomains. Every verdict here is unchanged. -/
 
 ochr CloneCaptured uses Nats {
   reject def Ctl : False := ()
@@ -1165,6 +1168,186 @@ def clVerdict (body : Term) : String :=
 #guard clVerdict (.letIn ⟨"x"⟩ (.succ .zero) (.letIn ⟨"y"⟩ (.succ (.place (.var 0))) (.place (.var 1)))) != ""
 
 end Ochr.Examples.CloneCore
+
+/-! ## A closure reads a captured proof through its capture (D161)
+
+Until D161 `capture` kept a captured proof in a capture slot, with its recorded type and reading,
+and also rewrote every read of it in the closure's code to the embedded term `(⋆ : T)` (D51, from
+when a proof had no type in isolation). Since D82 every capture is bound at its recorded type and
+reading when the code runs (`pushCaps`), so the code now reads the slot, as it reads any captured
+value: a closure's code embeds no proof token. Every verdict is the same; a printed closure shows
+its capture (`PE2(x, clone(κ1), κ2)` for `PE2(x, clone(κ1), (⋆ : Eq(Nat, σ0, 0)))`).
+
+The rows: the proof lane's programs (`C3`, `C5`, from `origin/spine`'s `CloProofCap.lean`, which
+proved the consistency statement says nothing at a term embedding `⋆`); then attempts at `False`
+through a captured proof, each with its accepted twin: (W) a hypothesis about `b` captured, called
+after `b` is written; (J) captured in the arms of a match, called after the join; (Cmp) two
+closures that captured proofs, compared by `Eq` and `Id` at their function type (the same
+proposition from different variables, with the reads swapped, and different propositions; and two
+Π-types); (R) a captured proof about an unknown refined in place after; (Mk) a closure returned
+from the function whose hypothesis it captured, called where the hypothesis is false (it cannot
+be: the call needs the hypothesis); (SB) a stuck match inside the closure that reads the captured
+proof (its block now takes the capture slot as a parameter, read in place, where before it took
+nothing); (Flag) such a parameter whose type's value is a stuck call or an unknown is declared a
+proof by the capture's proof flag, read off its recorded reading as every binding's is (D161). All verdicts and reasons are main's; only the printed closures (`C3r`, `C5r`,
+`SamePOrd`, `SBr`, `SBv`) changed. `SamePOrd` is rejected on main too: `convFn` compares captures by
+position, and the two closures captured `h1, m` and `m, h2`. -/
+
+ochr CapturedProofs uses Nats {
+  inductive Bit := B0 | B1
+  -- the proof lane's programs: a closure that captured a proof, accepted, and its stored closure printed
+  def PE (x : Nat) (h : Eq(Nat, Z, Z)) : Nat := x
+  def C3 (n : Nat) (h : Eq(Nat, Z, Z)) : Nat := (let f = (λ(x : Nat) : Nat => PE(x, h)); f(n))
+  reject def C3r (n : Nat) (h : Eq(Nat, Z, Z)) : Nat := (let f = (λ(x : Nat) : Nat => PE(x, h)); let g = (λ(x : Nat) : Nat => Z); let e : Eq(Π(x : Nat). Nat, f, g) = refl; Z)
+  def PE2 (x : Nat) (m : Nat) (h : Eq(Nat, m, Z)) : Nat := x
+  def C5 (n : Nat) (h : Eq(Nat, n, Z)) : Nat := (let f = (λ(x : Nat) : Nat => PE2(x, clone(n), h)); f(Z))
+  reject def C5r (n : Nat) (h : Eq(Nat, n, Z)) : Nat := (let f = (λ(x : Nat) : Nat => PE2(x, clone(n), h)); let g = (λ(x : Nat) : Nat => Z); let e : Eq(Π(x : Nat). Nat, f, g) = refl; Z)
+  def C5Run : Eq(Nat, C5(Z, refl), Z) := refl
+  -- (W) a hypothesis about b, captured, and the closure called after b is written: its result is
+  -- about the value b had when the closure was formed
+  def W0 (b : Bit) (h : Eq(Bit, b, B0)) : Eq(Bit, b, B0) := (let c = (λ(u : Unit) : Eq(Bit, b, B0) => h); b := B1; c(()))
+  reject def W1 (b : Bit) (h : Eq(Bit, b, B0)) : False := (let c = (λ(u : Unit) : Eq(Bit, b, B0) => h); b := B1; let e : Eq(Bit, b, B0) = c(()); match e {})
+  reject def W1n (n : Nat) (h : Eq(Nat, n, Z)) : False := (let c = (λ(u : Unit) : Eq(Nat, n, Z) => h); n := S(Z); let e : Eq(Nat, n, Z) = c(()); match e {})
+  reject def W1g (b : Bit) (h : Eq(Bit, b, B0)) : Eq(Bit, b, B1) := (let c = (λ(u : Unit) : Eq(Bit, b, B0) => h); b := B1; c(()))
+  -- (J) captured in the arms of a match, called after the join
+  def J0 (k : Nat) (b : Bit) (h : Eq(Bit, b, B0)) : Eq(Bit, b, B0) := (let c : Π(u : Unit). Eq(Bit, b, B0) = match k { Z => (λ(u : Unit) : Eq(Bit, b, B0) => h), S _ => (λ(u : Unit) : Eq(Bit, b, B0) => h) }; c(()))
+  reject def J1 (k : Nat) (b : Bit) (h : Eq(Bit, b, B0)) : False := (let c : Π(u : Unit). Eq(Bit, b, B0) = match k { Z => (λ(u : Unit) : Eq(Bit, b, B0) => h), S _ => (λ(u : Unit) : Eq(Bit, b, B0) => h) }; b := B1; let e : Eq(Bit, b, B0) = c(()); match e {})
+  def J2 (b : Bit) (h : Eq(Bit, b, B0)) : Eq(Bit, b, B0) := (let c : Π(u : Unit). Eq(Bit, b, B0) = match b { B0 => (λ(u : Unit) : Eq(Bit, b, B0) => h), B1 => (λ(u : Unit) : Eq(Bit, b, B0) => h) }; c(()))
+  reject def J3 (b : Bit) (h : Eq(Bit, b, B0)) : False := (let c : Π(u : Unit). Eq(Bit, b, B0) = match b { B0 => (λ(u : Unit) : Eq(Bit, b, B0) => h), B1 => (λ(u : Unit) : Eq(Bit, b, B0) => h) }; c(()))
+  def J4 (b : Bit) (h : Eq(Bit, b, B0)) : Nat := (let c : Π(u : Unit). Nat = match b { B0 => (λ(u : Unit) : Nat => (let a = h; Z)), B1 => (λ(u : Unit) : Nat => (let a = h; S(Z))) }; c(()))
+  reject def J4F (b : Bit) (h : Eq(Bit, b, B0)) : Eq(Nat, J4(b, h), S(Z)) := refl
+  def J4T : Eq(Nat, J4(B0, refl), Z) := refl
+  -- (Cmp) closures and Π-types that captured proofs, compared
+  def SameP (b : Bit) (h1 : Eq(Bit, b, B0)) (h2 : Eq(Bit, b, B0)) : Eq(Π(u : Unit). Eq(Bit, b, B0), λ(u : Unit) : Eq(Bit, b, B0) => h1, λ(u : Unit) : Eq(Bit, b, B0) => h2) := refl
+  def SameSwap (h1 : Eq(Bit, B0, B0)) (h2 : Eq(Bit, B0, B0)) : Eq(Π(u : Unit). Unit, λ(u : Unit) : Unit => (let a = h1; let c = h2; ()), λ(u : Unit) : Unit => (let a = h2; let c = h1; ())) := refl
+  reject def SamePOrd (h1 : Eq(Bit, B0, B0)) (m : Nat) (h2 : Eq(Bit, B0, B0)) : Eq(Π(u : Unit). Nat, λ(u : Unit) : Nat => (let a = h1; clone(m)), λ(u : Unit) : Nat => (let a = h2; clone(m))) := refl
+  def DiffP (b : Bit) (h1 : Eq(Bit, b, B0)) (h2 : Eq(Bit, b, B1)) : Eq(Π(u : Unit). Nat, λ(u : Unit) : Nat => (let a = h1; Z), λ(u : Unit) : Nat => (let a = h2; Z)) := refl
+  def DiffPId (b : Bit) (h1 : Eq(Bit, b, B0)) (h2 : Eq(Bit, b, B1)) : Id(Π(u : Unit). Nat, λ(u : Unit) : Nat => (let a = h1; Z), λ(u : Unit) : Nat => (let a = h2; Z)) := refl
+  reject def DiffPT (b : Bit) (h1 : Eq(Bit, b, B0)) (h2 : Eq(Bit, b, B1)) : Eq(Π(u : Unit). Eq(Bit, b, B0), λ(u : Unit) : Eq(Bit, b, B0) => h1, λ(u : Unit) : Eq(Bit, b, B1) => h2) := refl
+  def SamePi (h1 : ⊤) (h2 : ⊤) : Eq(Type, Π(e : Eq(⊤, h1, h1)). Unit, Π(e : Eq(⊤, h2, h2)). Unit) := refl
+  def DiffPi (b : Bit) (h1 : Eq(Bit, b, B0)) (h2 : Eq(Bit, b, B1)) : Eq(Prop, Π(u : Unit). Eq(Unit, (let a = h1; ()), ()), Π(u : Unit). Eq(Unit, (let a = h2; ()), ())) := refl
+  -- (R) a captured proof about an unknown, refined in place after the closure is formed
+  def R0 (b : Bit) (h : Eq(Bit, b, B0)) : Eq(Bit, b, B0) := (let c = (λ(u : Unit) : Eq(Bit, b, B0) => h); match b { B0 => c(()), B1 => c(()) })
+  def R1 (b : Bit) (h : Eq(Bit, b, B0)) : Nat := (let c = (λ(u : Unit) : Eq(Bit, b, B0) => h); match b { B0 => Z, B1 => match c(()) {} })
+  reject def R2 (b : Bit) (h : Eq(Bit, b, B0)) : False := (let c = (λ(u : Unit) : Eq(Bit, b, B0) => h); match b { B0 => (let e : Eq(Bit, B1, B0) = c(()); match e {}), B1 => match c(()) {} })
+  reject def R3 (b : Bit) (h : Eq(Bit, b, B0)) : False := (let c = (λ(u : Unit) : Eq(Bit, b, B0) => h); match b { B0 => match c(()) {}, B1 => match c(()) {} })
+  def R4 (n : Nat) (h : Eq(Nat, n, Z)) : Nat := (let c = (λ(u : Unit) : Nat => (let a = h; Z)); match n { Z => c(()), S _ => c(()) })
+  -- (Mk) a closure returned from the function whose hypothesis it captured
+  def MkC (b : Bit) (h : Eq(Bit, b, B0)) : (Π(u : Unit). Eq(Bit, b, B0)) := λ(u : Unit) : Eq(Bit, b, B0) => h
+  def MkAt0 : Eq(Bit, B0, B0) := (let f = MkC(B0, refl); f(()))
+  def MkGen (b : Bit) (h : Eq(Bit, b, B0)) : Eq(Bit, b, B0) := (let f = MkC(b, h); f(()))
+  reject def MkAt1 : Eq(Bit, B1, B0) := (let f = MkC(B1, refl); f(()))
+  reject def MkAt1b : False := (let f = MkC(B1, refl); match f(()) {})
+  def MkBoom (h : Eq(Bit, B1, B0)) : False := (let f = MkC(B1, h); match f(()) {})
+  reject def MkBoomC : False := MkBoom(refl)
+  reject def MkBoomB (b : Bit) (h : Eq(Bit, b, B0)) : False := (let f = MkC(b, h); match b { B0 => match f(()) {}, B1 => match f(()) {} })
+  -- (SB) a stuck match inside the closure reads the captured proof; read twice, called twice
+  def SB (k : Nat) (h : Eq(Bit, B0, B0)) : Nat := (let f = (λ(j : Nat) : Nat => match j { Z => (let a = h; Z), S _ => S(Z) }); f(k))
+  def SBRun : Eq(Nat, SB(Z, refl), Z) := refl
+  def SBP (k : Nat) (b : Bit) (h : Eq(Bit, b, B0)) : Eq(Bit, b, B0) := (let f = (λ(j : Nat) : Eq(Bit, b, B0) => match j { Z => h, S _ => clone(h) }); f(k))
+  reject def SBr (k : Nat) (h : Eq(Bit, B0, B0)) : Nat := (let f = (λ(j : Nat) : Nat => match j { Z => (let a = h; Z), S _ => S(Z) }); let g = (λ(j : Nat) : Nat => Z); let e : Eq(Π(j : Nat). Nat, f, g) = refl; Z)
+  reject def SBv (k : Nat) (h : Eq(Bit, B0, B0)) : Eq(Nat, (let f = (λ(j : Nat) : Nat => match j { Z => (let a = h; Z), S _ => S(Z) }); f(k)), Z) := refl
+  def UTwice (h : Eq(Bit, B0, B0)) : Nat := (let f = (λ(u : Unit) : Nat => (let a = h; let c = h; Z)); let x = f(()); f(()))
+  -- (Flag) the stuck block's parameter for a captured proof whose type is not a proposition's own
+  -- value but a stuck call (`⌈PF(σ0)⌉`) or an unknown (`σ0`, `P`): declared `(κ : (T : Prop))` by the
+  -- capture's proof flag (the guard below), in and not in tail position, run at both instances
+  def PF (n : Nat) : Prop := match n { Z => True, S k => Eq(Nat, k, k), }
+  def UseP (n : Nat) (h : PF(n)) : Unit := ()
+  def FT (n : Nat) (h : PF(n)) (k : Nat) : Nat := (let f = (λ(m : Nat) : Nat => match m { Z => Z, S j => (let a = h; Z), }); f(k))
+  def FT0 : Eq(Nat, FT(Z, refl, S(Z)), Z) := refl
+  def FT1 : Eq(Nat, FT(S(Z), refl, S(Z)), Z) := refl
+  def FN (n : Nat) (h : PF(n)) (k : Nat) : Nat := (let f = (λ(m : Nat) : Nat => (match m { Z => (), S j => (let a = h; ()), }; Z)); f(k))
+  def FN0 : Eq(Nat, FN(Z, refl, S(Z)), Z) := refl
+  def FN1 : Eq(Nat, FN(S(Z), refl, S(Z)), Z) := refl
+  def FU (n : Nat) (h : PF(n)) (k : Nat) : Nat := (let f = (λ(m : Nat) : Nat => (match m { Z => (), S j => UseP(clone(n), h), }; Z)); f(k))
+  def FU0 : Eq(Nat, FU(Z, refl, S(Z)), Z) := refl
+  def FU1 : Eq(Nat, FU(S(Z), refl, S(Z)), Z) := refl
+  def HP (P : Prop) (h : P) (k : Nat) : Nat := (let f = (λ(m : Nat) : Nat => (match m { Z => (), S j => (let a = h; ()), }; Z)); f(k))
+  def HP0 : Eq(Nat, HP(True, refl, S(Z)), Z) := refl
+  def HP1 : Eq(Nat, HP(PF(S(Z)), refl, S(Z)), Z) := refl
+  def HR (n : Nat) (h : PF(n)) (k : Nat) : Nat := (let f = (λ(m : Nat) : Nat => (match m { Z => (), S j => (let a = h; ()), }; Z)); match n { Z => f(k), S _ => f(k), })
+  def HR1 : Eq(Nat, HR(S(Z), refl, S(Z)), Z) := refl
+}
+
+#guard (run "CapturedProofs" CapturedProofs).rejectedWith [
+  ("C3r", "the ascribed term has type ⊤, expected Eq(Π(x : Nat). Nat, fix _ (x : Nat) : Nat := PE(x, κ1) where κ1 = ⋆, fix _ (x : Nat) : Nat := 0)"),
+  ("C5r", "the ascribed term has type ⊤, expected Eq(Π(x : Nat). Nat, fix _ (x : Nat) : Nat := PE2(x, clone(κ1), κ2) where κ1 = σ0, κ2 = ⋆, fix _ (x : Nat) : Nat := 0)"),
+  ("W1", "the ascribed term has type Eq(Bit, σ0, B0), expected False"),
+  ("W1n", "the ascribed term has type Eq(Nat, σ0, 0), expected False"),
+  ("W1g", "the body of W1g has type Eq(Bit, σ0, B0), but the goal is Eq(Bit, σ0, B1)"),
+  ("J1", "the ascribed term has type Eq(Bit, σ1, B0), expected False"),
+  ("J3", "the body of J3 has type Eq(Bit, σ0, B0), but the goal is False"),
+  ("J4F", "the body of J4F has type ⊤, but the goal is Eq(Nat, ⌈J4(σ0, ⋆)⌉, 1)"),
+  ("SamePOrd", "the body of SamePOrd has type ⊤, but the goal is Eq(Π(u : Unit). Nat, fix _ (u : Unit) : Nat := let a = κ1; clone(κ2) where κ1 = ⋆, κ2 = σ0, fix _ (u : Unit) : Nat := let a = κ2; clone(κ1) where κ1 = σ0, κ2 = ⋆)"),
+  ("DiffPT", "the right side of Eq has type Π(u : Unit). Eq(Bit, κ1, B1) where κ1 = σ0, κ2 = ⋆, expected Π(u : Unit). Eq(Bit, κ1, B0) where κ1 = σ0"),
+  ("R2", "the ascribed term has type ⊤, expected False"),
+  ("R3", "a match with no arms on ⋄c(…) : True, which has constructors"),
+  ("MkAt1", "argument 2 (h) has type ⊤, expected False"),
+  ("MkAt1b", "argument 2 (h) has type ⊤, expected False"),
+  ("MkBoomC", "argument 1 (h) has type ⊤, expected False"),
+  ("MkBoomB", "a match with no arms on ⋄f(…) : True, which has constructors"),
+  ("SBr", "the ascribed term has type ⊤, expected Eq(Π(j : Nat). Nat, fix _ (j : Nat) : Nat := match j { Z => let a = κ1; 0, S _ => 1 } where κ1 = ⋆, fix _ (j : Nat) : Nat := 0)"),
+  ("SBv", "the body of SBv has type ⊤, but the goal is Eq(Nat, ⌈(fix _ (j : Nat) : Nat := match j { Z => let a = κ1; 0, S _ => 1 } where κ1 = ⋆)(σ0)⌉, 0)")]
+
+namespace Ochr.Examples.CapturedProofs
+open Ochr
+
+/-- Some closure or Π-type inside `v` (at any depth) has code that embeds the proof token. -/
+def codeEmbedsProof (v : Value) : Bool :=
+  v.anyAtom fun
+    | .clo _ t _ | .tPi _ t _ => t.anyAtom (· == .proof)
+    | _ => false
+
+/-- Every state the checks of the block's rows record (located terms at call depth 0, every
+evaluation above it, private copies included): how many; how many capture slots holding the proof
+token they show, and how many of those are bound without a stored type or at a reading that is not
+a proof; and how many states hold a closure or Π-type whose code embeds the token. A function, so
+that no executable importing this module runs it when it starts. -/
+def census (_ : Unit) : Nat × Nat × Nat × Nat := Id.run do
+  let cfg : Config := { recordStates := true, recordDeep := true, recordDeepPrivate := true }
+  let r := Ochr.Test.runWith (some Prelude) "CapturedProofs" CapturedProofs cfg (located := true)
+  let mut n := 0
+  let mut slots := 0
+  let mut bad := 0
+  let mut inCode := 0
+  for row in r.rows do
+    for e in row.trace do
+      let some (st, fl) := (match e with
+        | .state _ _ fl st => some (st, fl)
+        | .deep _ fl st => some (st, fl)
+        | _ => none) | continue
+      n := n + 1
+      for fr in st.env do
+        for b in fr.binds do
+          if b.cap && b.val == .proof then
+            slots := slots + 1
+            unless b.ty.isSome && b.decl.isProof do bad := bad + 1
+      let held := st.env.toList.flatMap (fun fr => fr.binds.toList.map (·.val) ++ fr.temps.toList)
+      if (held ++ (fl.map (·.1)).toList).any codeEmbedsProof then inCode := inCode + 1
+  pure (n, slots, bad, inCode)
+
+-- states are recorded; captured proofs are bound in slots, each with a stored type and a reading of
+-- a proof; no closure's or Π-type's code embeds the proof token
+#guard let (n, slots, bad, inCode) := census (); n > 1000 && slots > 100 && bad == 0 && inCode == 0
+
+/-- The stuck blocks the block's rows close off, as the trace prints them (row, block). -/
+def stuckBlocks (_ : Unit) : List (String × String) :=
+  let r := Ochr.Test.run "CapturedProofs" CapturedProofs { trace := true }
+  r.rows.flatMap fun row => row.trace.toList.filterMap fun
+    | .line s => if (s.splitOn "[Stuck block]").length > 1 then some (row.name, s) else none
+    | _ => none
+
+-- a captured proof's parameter is declared a proof by the capture's flag, as an ordinary binding's
+-- is (`J0`'s `(h : (Eq(Bit, σ1, B0) : Prop))`), whatever its type's value: a stuck call, an unknown
+#guard let bs := stuckBlocks (); [
+  ("FN", "[Stuck block] fix _ (κ : (⌈PF(σ0)⌉ : Prop)) (m : Nat) : Unit := match m { Z => (), S _ => let a = κ; () }(#2, #0)"),
+  ("FU", "[Stuck block] fix _ (κ : Nat) (κ : (⌈PF(σ0)⌉ : Prop)) (m : Nat) : Unit := match m { Z => (), S _ => UseP(clone(κ), κ) }(#3, #2, #0)"),
+  ("HP", "[Stuck block] fix _ (κ : (σ0 : Prop)) (m : Nat) : Unit := match m { Z => (), S _ => let a = κ; () }(#2, #0)"),
+  ("HR", "[Stuck block] fix _ (κ : (⌈PF(σ0)⌉ : Prop)) (m : Nat) : Unit := match m { Z => (), S _ => let a = κ; () }(#2, #0)"),
+  ("J0", "[Stuck block] fix _ (k : Nat) (b : Bit) (h : (Eq(Bit, σ1, B0) : Prop)) : Π(u : Unit). Eq(Bit, κ1, B0) where κ1 = σ1 := match k { Z => fix _ (u : Unit) : Eq(Bit, b, B0) := h, S _ => fix _ (u : Unit) : Eq(Bit, b, B0) := h }(#2, #1, #0)")
+  ].all bs.contains
+
+end Ochr.Examples.CapturedProofs
 
 /-! ## A definition during its own check (D147)
 

@@ -244,14 +244,15 @@ end
 
 mutual
 /-- Replace every read of the whole free variable `o` (at depth `c`, the variable
-`o + c`) by the closed term `u`; other occurrences stay. Used to inline a captured proof
-with its type (a proof's value is ⋆, so only its type needs keeping).
+`o + c`) by the closed term `u`; other occurrences stay. Used by `capture` to name a function
+under check by its global in a closure's code (D139: its only reads are call heads). Until D161 it
+also inlined each read of a captured proof as `(⋆ : T)`; a captured proof's read now stays a read of
+its capture slot.
 
-D122: a `clone` or `peek` of such a read is replaced by `u` too, not wrapped around it: the
-clone of a proof is that proof (D116), and both take a place (`evalCore`), so the checker never
-builds `clone((⋆ : T))`. (`peek` is built only by [Close]'s fills, which hold no closure or
-Π-type for `capture` to inline into; it is handled the same way so that no built term depends
-on that.) -/
+D122: a `clone` or `peek` of such a read is replaced by `u` too, not wrapped around it, since both
+take a place (`evalCore`), so the checker never builds `clone(u)` of a term that is not a place.
+(`peek` is built only by [Close]'s fills, which hold no closure or Π-type for `capture` to rewrite;
+it is handled the same way so that no built term depends on that.) -/
 def Term.inlineReads (t : Term) (o : Nat) (u : Term) (c : Nat) : Term :=
   match t with
   | .place (.var j) => if j == o + c then u else .place (.var j)

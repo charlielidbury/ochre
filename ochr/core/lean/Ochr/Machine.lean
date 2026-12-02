@@ -2190,8 +2190,9 @@ termination_by structural fuel
 closures capture no borrows (RULES §1). Each capture is recorded with what its binding's
 declared type says (D51, D80: the closure's body reads it so, as copy or not, on every path),
 and with that declared type itself, its binding's stored type (D82: the closure's body runs with
-every binding typed by declaration). Also returned: the variables kept as captures, oldest first
-(`capMarks` reads their [Rec] marks).
+every binding typed by declaration). A captured proof is no exception (D161): the code reads it
+through its slot, as it reads any captured value. Also returned: the variables kept as captures,
+oldest first (`capMarks` reads their [Rec] marks).
 
 D139: a function whose check is under way (`underCheck`: since D136 the top-level definition being
 checked, whose value is its global) is never kept as a capture. The closure's code names it by its
@@ -2255,16 +2256,10 @@ def capture (fuel : Nat) (t : Term) : M (List Value × Term × List (DeclInfo ×
     err s!"INTERNAL [D139] {fv} occurs in a closure's code other than as a read (fix L1 allows only the head of a call; variable {o}; please report)"
   let m := kept.size
   let idx (o : Nat) : Nat := (kept.findIdx? (· == o)).getD 0
-  let mut t' := t1.mapFree (fun c o => .var (c + m - 1 - idx o)) 0
-  -- a captured proof keeps its type: its reads are inlined as `(⋆ : T)` (a proof's value
-  -- is ⋆, so the type is all there is to record). "A proof" is the binding's declared
-  -- flag, never its value (finding P3: `g(0)` may be ⋆ at an instance only)
-  let top := (← get).env.back!
-  for (o, k) in kept.toList.zipIdx do
-    let b := top.binds[top.binds.size - 1 - o]!
-    if b.proof then
-      if let some (_, T) := rd[k]? then
-        t' := t'.inlineReads (m - 1 - k) (.ascribe (.val .proof) (.val T)) 0
+  -- D161: a captured proof is a capture like any other: its reads stay reads of its slot, which
+  -- `pushCaps` binds to `⋆` at the recorded type and reading (D82). Before, they were inlined as
+  -- `(⋆ : T)` (D51, when a proof had no type in isolation), an embedded proof token in the code
+  let t' := t1.mapFree (fun c o => .var (c + m - 1 - idx o)) 0
   relocate t t'     -- the editor: the rebuilt body keeps its source ranges
   pure (vals.toList, t', rd.toList, kept.toList)
 termination_by structural fuel
@@ -3090,8 +3085,8 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     pure (← if p then pure Value.proof else absOf fuel' G, some G)
   -- D53: `clone(p)` copies `p` (an erased read); `peek` is an observation's final read
   -- D122: both take a place, in the core as in the surface ("clone takes a place"): only a read of
-  -- a place is run in copying mode. The checker builds neither of anything else (`capture`
-  -- inlines `clone` of a captured proof as the proof itself, `Term.inlineReads`)
+  -- a place is run in copying mode. The checker builds neither of anything else (D161: a
+  -- `clone` of a captured proof in a closure's code is a `clone` of its capture slot)
   | .prim "clone" [u] =>
     let .place p := u | err s!"[D122] clone takes a place: clone({u.pp []})"
     -- K2: cloning a view at runtime copies it
@@ -3109,7 +3104,10 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     modify fun s => { s with inPlace := false }
     pure r
   | .prim n _ => err s!"unknown primitive {n}"
-  | .ascribe (.val .proof) A =>     -- a captured proof, inlined with its type (`capture`)
+  -- a proof token at its type, built by the checker: a proof field bound in an arm of a match on
+  -- a proof (`bindDataFields`) and `J`'s equation in a stuck `J`'s block ([T-J-stuck]). D161: no
+  -- longer a captured proof's read, which reads its capture slot
+  | .ascribe (.val .proof) A =>
     if !typed && !want then return (.proof, none)
     pure (.proof, some (← evalType fuel' A))
   | .ascribe u A =>

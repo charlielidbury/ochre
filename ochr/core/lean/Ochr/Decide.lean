@@ -841,14 +841,17 @@ def stmtArgInPlace (fuel : Nat) (a : Term) : M Bool := do
   pure ((← withLive true (declOf fuel false [] [] a)) matches .ref _)
 
 /-- Push captured values as bindings, each with its binding's declared type and what that type
-says, as the closure or Π-type recorded them when it was formed (`rd`; D80, D82). -/
+says, as the closure or Π-type recorded them when it was formed (`rd`; D80, D82). D161: and with
+the proof flag every binding carries, read off that recorded reading (its declared type has
+declared sort `Prop`), so that a capture is a binding like any other: a stuck block that takes a
+captured proof declares its parameter a proof by it, as for any binding, never by its type's value. -/
 def pushCaps (fuel : Nat) (cs : List Value) (rd : List (DeclInfo × Value) := []) : M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   for (v, i) in cs.zipIdx do
     let some (d, T) := rd[i]?
       | err s!"INTERNAL [Capture] the captured value {v} has no recorded declared type (D82; please report)"
     modifyFrame (← topIdx) fun fr =>
-      { fr with binds := fr.binds.push { hint := ⟨"κ"⟩, ty := some T, val := v, decl := d, cap := true } }
+      { fr with binds := fr.binds.push { hint := ⟨"κ"⟩, ty := some T, val := v, proof := d.isProof, decl := d, cap := true } }
 
 /-- Is a type a proposition? (P5, and proof irrelevance: a value of a proposition is `⋆`.) -/
 def isPropV (fuel : Nat) (T : Value) : M Bool := do
@@ -909,10 +912,11 @@ D100: by the declared reading, not the binding's `proof` flag. They differ at on
 binding: a recursive proof function's binding of itself in its body (`runBodyCore`, `checkFix`;
 since D148 only a function with `by` holds itself there, any other's slot being `()`), and a
 closure's capture of it, which hold the function itself rather than `⋆` so that [Rec] sees the
-recursive calls made through them (D78). Their flag stays `false`, since a capture flagged a proof
-has its reads inlined as `(⋆ : T)` (`capture`), which would hide a call that does not decrease
-from [Rec]. Read by the flag, such a binding captured by a stuck block was a proof by the pre-pass
-and not one after running (INTERNAL [pre-pass], `Recursion.C1`). -/
+recursive calls made through them (D78). Their flag stayed `false`, since a capture flagged a proof
+had its reads inlined as `(⋆ : T)` (`capture`, until D161), which would have hidden a call that
+does not decrease from [Rec]; since D139 no closure captures such a binding. Read by the flag, such
+a binding captured by a stuck block was a proof by the pre-pass and not one after running
+(INTERNAL [pre-pass], `Recursion.C1`). -/
 def leafProof (fuel : Nat) (t : Term) (v : Value) : M Bool := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   match t with
