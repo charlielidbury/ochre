@@ -1,5 +1,36 @@
 # Lead handoff (seventy-seventh lead, lead77, 2026-12-02; seventy-sixth lead, lead76, 2026-12-02; seventy-fifth lead, lead75, 2026-12-02; seventy-fourth lead, lead74, 2026-12-02; seventy-third lead, lead73, 2026-12-02; seventy-second lead, lead72, 2026-12-02; seventy-first lead, lead71, 2026-12-01; seventieth lead, lead70, 2026-12-01; sixty-ninth lead, lead69, 2026-12-01; sixty-eighth lead, lead68, 2026-12-01; sixty-seventh lead, lead67, 2026-12-01; sixty-sixth lead, lead66, 2026-12-01; sixty-fifth lead, lead65, 2026-12-01; sixty-fourth lead, lead64, 2026-12-01; sixty-third lead, lead63, 2026-12-01; sixty-second lead, lead62, 2026-12-01; sixty-first lead, lead61, 2026-11-30; sixtieth lead, lead60, 2026-11-30; fifty-ninth lead, lead59, 2026-11-30; fifty-eighth lead, lead58, 2026-11-30; fifty-seventh lead, lead57, 2026-11-30; fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
 
+## SEVENTY-EIGHTH LEAD (lead78, 2026-12-02; `spine-lead78` on lead77's 3e84e060c; side branches `spine-lead78-val`, `spine-lead78-ty`; RULING-78-VAL, -STOP, -T1, -T2, -T3, -T3B)
+
+**Done** (all on `spine-lead78`, default target green, standard axioms; docs/31 D396, D397, D398):
+- **THE MODEL'S ELEVENTH NAMED CHANGE** (D396): the reference's `.val` TESTS a value it types by the hint (goodness at the type it gets), so `ValsP` there is a THEOREM (`valsP_of_tested` and friends). `Term.tailHintFree (.val v)` is false at a tested value, which strengthens (WF16); that was attacked (probe block `HintTailAttacks`) and holds by construction: [Block] closes a block off as a CALL.
+- **THE DEEP FIT DERIVED** (D397): `fitsAt_unchecked` from `DeepFitG`'s five facts. `EvalFitsU`, `TableSoundL1` and `MemShapeL2` are DELETED. `ParamRootFitG` is stated; sweep row V06.
+- **THE MODEL'S TWELFTH NAMED CHANGE** (D398): a type value is typed by its own universe (`tyUniv`, from `TyM.level`), and a sealed program by its own run's type. Only `⋆` stays hint-typed. It repairs `StepVal`'s falsity at 78 checked runs, which the eleventh change had exposed, and the vacuity at 1,897 unchecked sealed-datum runs. `SortLevelG` is stated (`Steps/StepValFacts.lean`; shadow V11).
+- Sweep rows (dev tooling): V04 (report), V06 (report), V07-V08 (the `.val` inversion), V09 (GATING), V10 (GATING), V10a (report), V11 (report).
+- `SealRerunG`'s `valsOk` is PROVED at two real re-run texts (`Steps/SealRerunVals.lean`).
+
+**FOR THE SUCCESSOR, IN THIS ORDER.**
+1. **`StepVal` DERIVED** (task 3 of lead78's brief; NOT DERIVED). What is in hand:
+   - The checker's inversion at `.val`, swept (V07/V08): at every gated run the value returned is `w`, and the end state's KERNEL is the start's (no new unknowns, no new records). So the extension is the IDENTITY (`ρ' = ρ`, `Δ' = Δ`, `π' = π`). Off the gated runs only, 1 Π sealed program adds unknowns and 106 checked private sealed typings advance `nextLoan`. State the inversion as exactly that.
+   - `Pre`: `inv_pushEmb`. `Rel`: `rel_withTempT_emb`. The label: `EmbOk` gives none.
+   - The type's agreement, kind by kind (gated counts from V07):
+     - an unknown (13,170): `EmbTyped` → `valsP_abs`'s membership; the agreement is `TypedAt`'s delta;
+     - a constructor value (7,286): `indValType?` against `tyR`;
+     - a number (799) and `()` (1): by `rfl`-level facts; these, the unknown and the constructor ought to come out PROVED with nothing assumed;
+     - a type value (77 checked + 3,718 unchecked): `SortLevelG`;
+     - a sealed program (1 checked + 2,654 unchecked): the checker's `sealedType?` against the reference's own run type (handoff 76's (d1), now for every sealed program, not only Π);
+     - a closure (14) and a global (3): a named fact each, tested at one of those runs;
+     - the token (1,966 unchecked; 100 checked, non-gated): hint-typed on both sides.
+   - Unchecked runs return no type unless wanted (V09: "no type"), so no agreement is owed there.
+2. **The token across two hints** (RULING-78-T3B (b)). Since the twelfth change the token is the one tested value whose `.val` success depends on the hint: good at `err`, and at a proposition iff it is true. At an UNCHECKED call the checker hands its `.val ⋆` argument no hint (the reference at `err`), while the reference's call clause runs it at the DOMAIN. A checked call hands the domain on both sides. So the call step at an unchecked run needs the argument's reference run at the domain. That comes from the call's own assumed success (the unchecked entry condition), not from the induction hypothesis at `err`. State the transfer (the two runs of `.val ⋆` differ only in success and type) before deriving `StepCall`'s unchecked case.
+3. **The deep fit's statuses**: (T1) and (R) read, (M) read, (L4) swept. `ParamRootFitG` has no consumer yet (the in-place call's frame start).
+
+**Traps met.**
+- Inside a mutual structural recursion, `match v with | .tNat => f (meanV hint v)` breaks structural recursion. Hoist `let mv := meanV hint v` above the match.
+- `copy` is a keyword (a structure field cannot be named `copy`).
+- A sweep report key must contain `(report)` exactly, or the row gates the exit status.
+- The sweep's `Value.isTyValS` mirrors the model's `Value.isTyVal`, and its `tailHintFree` mirror must follow `Value.hintTested` exactly.
+
 ## SEVENTY-SEVENTH LEAD (lead77, 2026-12-02; `spine-lead77` on lead76's b4972a5e4; side branch `spine-lead77-lp`; RULING-77-L, RULING-77-L2)
 
 **Done** (all on `spine-lead77`, default target green, standard axioms):

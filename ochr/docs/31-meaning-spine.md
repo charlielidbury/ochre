@@ -5867,3 +5867,50 @@ BELOW the root:
 - The 648 violations are all inside private copies of CHECKED type computations: D394's (C⋆) at `fieldTypeAt` (an earlier proof field pushed at `other`), and proof bindings holding `⊥` (`l : prop = ⊥`, a reading of a proof whose value was moved). Neither is an unchecked push.
 
 **For the theory** (187). An invariant clause that a derivation needs at a new binding splits at the root and below it. At the root, the checker's own test, if it has one, is a theorem. Below the root, the value's shape comes from the reference by meaning and membership, and the reading's soundness from the table. A sweep of the table's half must say which places are at the grain, because the converse direction fails off the grain (PL4c).
+
+### D398. THE MODEL'S TWELFTH NAMED CHANGE: AN EMBEDDED VALUE IS TYPED AS A TERM FOR IT WOULD BE: a type value by its own universe, a sealed program by its own run's type; only `⋆` (and `⊥`, labels) by the hint (seventy-eighth lead, 2026-12-02; `spine-lead78`, measured on `spine-lead78-ty`; RULING-78-T3, RULING-78-T3B)
+
+**The instance** (lead78's finding; sweep row V09). 77 checked gated runs of a TYPE value with no hint, and 1 of a sealed type program, were exposed by the eleventh change (D396). The first are `ReturnedBorrows.Inj`, `IdConsumed.ThroughRet` (`Nat` as an ascription's type in a private copy whose first run is unchecked) and `EqInjType.J1` (`⌈F(σ0)⌉` under `J`).
+- The checker types the value by itself (`valType`: `Sort (sortOf v)`; `sealedType?`).
+- The reference typed it by the hint (`hintM none` = `err`).
+- So `EvalAt` concluded `StrAgree K ρ Type err`, which is FALSE (`Scratch/StepValCE78.lean`, untracked). Before D396 these runs were vacuous (`ValsP` false there).
+- RULING-78-T3B adds the other side of it. At 1,897 gated UNCHECKED runs of a sealed DATUM (1,844 call arguments, 53 assignments; and 85 with no checker type), the checker hands no hint. As landed by D396, the reference's `.val` FAILED at `err` (a datum has data), so the entry condition "the reference succeeds at `hintM hint`" was false there: the vacuity had moved from `ValsP` to that condition (row V10a).
+
+**THE PRINCIPLE (RULING-78-T3).** An embedded value means what a term for it would, so the reference types `.val w` as it types that term, which is also what the checker's `valType?` does. A value that has a type of its own gets it on the reference's side too; the hint types only what has none.
+
+**Why the model and not `AgreeOwed`.** Guarding the agreement off at hint-typed values would leave a typed `let` binding such a value with a stored type the relation's skeleton cannot match. And `.val .tNat` and the term `.nat` would keep carrying different types in one model.
+
+**Old form, new form** (`Run.lean`'s `.val`, `RunCongr.valT`):
+- A type value: OLD the hint; NEW `tyUniv (meanV hint v)`, the universe its meaning's `TyM.level` gives, and `err` where it has none.
+- A sealed program: OLD its run's type only where that is a function type (D39, 41a6f39a5, which needed only the Π shape for `callOf`; its "labels are its own" concern is met by `label := none`, nothing argued for the hint at data); NEW its run's type wherever the run gives one.
+- `⋆`: the hint, as the checker types it (`isPropV` of the hint). `⊥` and labels: untested, unchanged.
+
+**What D396 keeps and what narrows.**
+- The `.val` test stays at every tested value: goodness at the type it gets. A type value is good at its own universe where its code is canonical (members of `Sort l` are canonical codes, `mem_univ_canon`; the meanings type values get are built canonically). With no level, or above the bounded levels, the error type with no data is good.
+- `Fund (.val v)` stays a THEOREM at `⋆`, type values and sealed programs (`valsP_of_tested`, `valsP_of_tyVal`, `valsP_of_hintTested`).
+- A type value's `.val` reads no hint again, so `Value.hintTested` narrows to `⋆` and sealed programs. The (WF16) strengthening narrows with it: no sealed program in Ω ends in `⋆` or a sealed program. A sealed program stays hint-reading: its run's TYPE is the run at the hint.
+
+**The checker-side fact this makes owed** (STATED, `SortLevelG`): the checker's sort of a type value (`sortOf`) is its meaning's level. Its runnable shadow is row V11: `sortOf v = 0` exactly at a proposition (`isPropV`), and `&A`'s sort is `A`'s. The model reads `&A` as `A`; the checker gives `&A` sort 1.
+
+**Unchanged at the call** (read). A call's arguments' TYPES are not read by `callOf` (it decodes the values and reads labels), so a type argument now carrying its own universe is decoded against the domain exactly as before.
+
+**THE COUNT: NO REAL RE-PROOF; 17 mechanical repairs.**
+- The new `valT` case in each congruence: `RunCongr`, `AssignCongr`, `UcCongr`, `Knot.CongrN`, `RunSubst`, `RunSubstAbs`, `HintIndep`, `HintM.valT_hintM`.
+- `Strict/Fund`'s `strictVal_good` generalised to tested values.
+- The closed runs: `CloseCallBack`, `CloseCallFwd`, `Strict/Runs.zero_unit_none`, `Regress/OpenFalse` (a type at its universe: `valGood_ty_nat`, `valGood_ty_unit`).
+- `SplitSubst.run_pred2` (its argument not a type value, discharged by `decide`); `ColumnQMean.runT_valNat` (now at any hint, typed `Type`).
+- The records: `ProofMatchArm.oldValRes` (the OLD clause typed both by the hint), `CloProofCap.valsOk_capBody`, `SealRerunVals.valsOk_addMZero_rerun`.
+- `fund_all` is unchanged and PROVED. Default target green (755 jobs).
+
+**The sweep after the change** (`lake exe sweep --evalat --private`, 185 blocks, 6,560 verdicts as expected, 1,588,611 runs):
+- V09, NOW GATING: at a CHECKED `.val` run the checker's type is of the kind the reference's can agree with (`⋆`, `⊥` by the hint; a type value by a sort; a sealed program by `sealedType?`). It is restricted to checked runs: an unchecked run that wants a type falls back to the hint where `sealedType?` gives none (V09b, report; 14 gated runs at `HashMapLookup`'s `GetMut` program), and there the agreement is the reference's own run type against that hint.
+- V10, GATING, RULING-78-T3B (a): an unchecked root `.val` the reference types by the hint is good at the hint the CHECKER hands. 0 violations. The token is the one such value: 1,966 gated runs, all at hint `none`, good at `err` (no data).
+- V10a (report), the same as landed by D396: 1,897 sealed data and 85 sealed programs with no checker type were NOT good at `err`. That was the vacuity RULING-78-T3B identified, now gone.
+- V11 (report), `SortLevelG`'s shadow: 0 at every recorded type value (9,503).
+- (WF16) as strengthened: 0 everywhere.
+
+**The token across two hints** (RULING-78-T3B (b); for the successor). Since this change the token is the ONE tested value whose `.val` success depends on the hint: good at `err`, good at a proposition iff it is true.
+- At an UNCHECKED call the checker hands its `.val ⋆` argument no hint, so the induction hypothesis runs the reference at `err`, while the reference's own call clause runs it at the DOMAIN (a proposition).
+- A CHECKED call hands the domain on both sides (`argHinted`), so there is no gap there.
+- So the call step at an unchecked run needs the argument's reference run at the domain. It has it from the call's own assumed success (the unchecked entry condition), not from the hypothesis at `err`. The two runs of `.val ⋆` differ only in success and type, so the transfer is one small fact.
+- STATE it before deriving `StepCall`'s unchecked case; it is not patched here.
