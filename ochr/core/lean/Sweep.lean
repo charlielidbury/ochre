@@ -799,15 +799,14 @@ program, is of a live borrow; a mark outside a sealed program is asked nothing h
 `callFn`'s and `joinEnds`' marks are for a label RESERVED before the body or the arm runs, inert until
 `lendEnv (.ended g ks)` hands them on: `MarkProbe.V1`). Mirrors `ShapeFacts.loans` exactly. -/
 def loansLiveL' : Clause where
-  name := "(L′) every loan anywhere, and every loan or mark inside a sealed program, is of a live borrow"
+  name := "(L′) every loan anywhere (sealed programs and code included) is of a live borrow; a mark is asked only its bound (RULING-77-L, D393)"
   premises := [("a mark of a label whose borrow is not in Ω", fun st => (posVals st.env).any fun (_, v) =>
     v.anyAtom fun | .gloan g _ => !liveLoan st.env g | _ => false),
     ("... inside a sealed program", fun st => (posVals st.env).any fun (_, v) =>
     v.anyAtom fun | .sealed t => t.anyAtom (fun | .gloan g _ => !liveLoan st.env g | _ => false) | _ => false)]
   check st := (posVals st.env).flatMap fun (p, v) => (v.loans.eraseDups.filter fun l =>
-      (v.anyAtom (· == .loan l) || v.anyAtom (fun a => match a with | .sealed _ => a.hasLoan l | _ => false)) &&
-        !liveLoan st.env l).map fun l =>
-    ⟨"a loan, or a loan or mark inside a sealed program, of an ended borrow", s!"{posName st.env p}: label {l} in {clip v.pp}"⟩
+      v.anyAtom (· == .loan l) && !liveLoan st.env l).map fun l =>
+    ⟨"a loan of a borrow that is not live", s!"{posName st.env p}: label {l} in {clip v.pp}"⟩
 
 /-- Planted, FALSE: "no live borrow has a fill". It reads the same sites and live labels as (ii) and
 (iii), so its violations must be exactly the states (ii)'s first premise counts. -/
@@ -2580,6 +2579,9 @@ structure CStat where
   byClass : Array (String × Nat) := #[]
   /-- the first example of each class -/
   clsEx : Array (String × String) := #[]
+  /-- violations at GATED runs: in the plain mode, successful, outside private copies or in one whose first run is
+  unchecked (a sealed re-run, a stuck scrutinee's) -/
+  gviol : Nat := 0
 deriving Inhabited
 
 def bumpC (cls : Array (String × Nat)) (k : String) : Array (String × Nat) :=
@@ -2617,6 +2619,12 @@ structure OpenE where
   caller : String
   /-- for a run inside a private copy: the last public run around it and the first run inside the copy -/
   chain : String := ""
+  /-- inside a private copy: the run flag of the first run inside it (`some false`: an unchecked re-run at a fresh
+  start, a sealed re-run or a stuck scrutinee's; `some true`: a type computation's typed run) -/
+  firstPrivOwn : Option Bool := none
+  /-- an evaluation of a tail check's own term, directly under it (`checkTailAt`'s `eval t; k v T`): the tail check's
+  entry state; this evaluation's exit is the LEAF where the continuation runs -/
+  tailEntry : Option MState := none
 deriving Inhabited
 
 def recEq (a b : RecCtx) : Bool :=
@@ -2648,6 +2656,7 @@ def noteC (tab : Std.HashMap String CStat) (k : String) (bad : Bool) (cls w ex :
   let c := { c with tested := c.tested + 1 }
   let c := if !bad then c else
     { c with viol := c.viol + 1, byClass := bumpC c.byClass cls,
+             gviol := c.gviol + (if cls.endsWith " | GATED" then 1 else 0),
              ex := if c.ex.size < 3 && !c.ex.any (·.startsWith (w ++ ":")) then c.ex.push ex else c.ex,
              clsEx := if c.clsEx.any (·.1 == cls) then c.clsEx else c.clsEx.push (cls, ex) }
   tab.insert k c
@@ -2672,7 +2681,7 @@ def sealedFreeViols (st : MState) : List String :=
     | _ => none
 
 /-- The tests at one recorded run: its entry `o`, and its successful exit (value in flight, end state), if any. -/
-def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (o : OpenE)
+def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String) (w : String) (o : OpenE)
     (ex? : Option (Option (Value × Option Value) × MState)) : Std.HashMap String CStat := Id.run do
   let mut tab := tab0
   let a := o.st
@@ -2684,7 +2693,8 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (o : Ope
     | none => "failed"
   let privS := if a.privateDepth > 0 then "private" else "public"
   let modeS := if modeR a then "" else s!" EXCLUDED-MODE(head {a.headEval}, copying {a.copying}, inPlace {a.inPlace})"
-  let cls := s!"{former t} | {typedS} | {erasedS} | {privS}{modeS}{if o.chain.isEmpty then "" else s!" | via {o.chain}"}"
+  let gate := modeR a && ex?.isSome && (a.privateDepth == 0 || o.firstPrivOwn == some false)
+  let cls := s!"{former t} | {typedS} | {erasedS} | {privS}{modeS}{if o.chain.isEmpty then "" else s!" | via {o.chain}"}{if gate then " | GATED" else ""}"
   let exs (d : String) := s!"{w}: {former t} [{typedS}, {erasedS}, {privS}{modeS}, depth {a.depth}] called from {o.caller}: {clip d 300}; term {clip (t.pp []) 160}"
   let P := if o.own.isSome then "E" else "T"
   -- a run the statement's mode excludes (a head evaluation, a copy, a read in place) is tallied apart: `~ ` before its key
@@ -2754,6 +2764,30 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (o : Ope
     tab := noteC tab s!"{ex0}X11 (MachineClean) the returned value and type clean"
       (!valCleanE b.absTy.size v || !optTyCleanE b.absTy.size T?) cls w (exs s!"{clip v.pp 100} : {T?.map (clip ·.pp 80)}")
   | _, _ => pure ()
+  -- `CtxS.inds`'s shadow: the state's declarations are a prefix of the whole program's (`gamma`, by name)
+  tab := noteC tab s!"{ex0}{P}18 CtxS.inds's shadow (the declarations a prefix of the program's)"
+    (!(a.inds.map (·.name)).isPrefixOf gamma) cls w (exs s!"{a.inds.map (·.name)} against {gamma}")
+  -- `TailAt`'s conclusion at the LEAF where the continuation runs: this evaluation is the tail check's own
+  -- `eval t; k v T`, so its exit is the leaf, compared with the tail check's entry `st0`
+  match o.tailEntry, ex? with
+  | some st0, some (some (v, T?), b) =>
+    tab := noteC tab s!"{ex0}L01 leaf: a type returned (T = some _)" T?.isNone cls w (exs "")
+    let bad1 := st0.headEval != b.headEval || st0.copying != b.copying || st0.inPlace != b.inPlace ||
+      st0.erasedDepth != b.erasedDepth
+    tab := noteC tab s!"{ex0}L02 leaf: Kept.mode" bad1 cls w (exs "")
+    tab := noteC tab s!"{ex0}L03 leaf: Kept.size" (st0.env.size != b.env.size) cls w (exs s!"{st0.env.size}→{b.env.size}")
+    tab := noteC tab s!"{ex0}L04 leaf: Kept.top" (topReadingsE st0 != topReadingsE b) cls w (exs "")
+    let stk := st0.recStack.length == b.recStack.length && (st0.recStack.zip b.recStack).all fun (x, y) => recEq x y
+    tab := noteC tab s!"{ex0}L05 leaf: Kept.stack" (!stk) cls w (exs "")
+    tab := noteC tab s!"{ex0}L06 leaf: Ext's counters grow" (b.absTy.size < st0.absTy.size || b.nextLoan < st0.nextLoan) cls w (exs "")
+    tab := noteC tab s!"{ex0}L07 (report) leaf: the goal syntactically unchanged" (st0.goal != b.goal) cls w (exs "")
+    if inv then
+      let bn := normE (withFlight b (some (v, T?)))
+      for c in invClauses do
+        let vs := (c.check bn).filter (invKind c)
+        tab := noteC tab s!"{ex0}L08 leaf: Pre.inv at stl.withTempT v (some T) (kernel): {c.name}" (!vs.isEmpty) cls w
+          (exs s!"v = {clip v.pp 100}; {", ".intercalate (vs.take 2 |>.map fun v => s!"{v.kind}: {v.detail}")}")
+  | _, _ => pure ()
   -- the census of embedded values (`.val w`) at evaluations
   if let (.val v, some _) := (t, o.own) then
     let T? := ex?.bind fun (fl, _) => fl.map (·.2)
@@ -2773,6 +2807,11 @@ def evalAtSweep (blocks : List (String × Block)) (priv inv : Bool) : IO UInt32 
   let mut nExpected := 0
   for (bn, b) in blocks do
     let r := runWith (some Prelude) bn b cfg 2000000 (located := true)
+    -- the whole program's declarations, by name: those of the LAST recorded state (a rejected declaration's own
+    -- check holds it in its slot until it is rolled back, so the longest list need not be the program's)
+    let gamma : List String := r.rows.foldl (fun g row => row.trace.foldl (fun g e => match e with
+      | .evalRec _ _ _ _ _ st => st.inds.map (·.name)
+      | _ => g) g) []
     for row in r.rows do
       nRows := nRows + 1
       if row.asExpected then nExpected := nExpected + 1
@@ -2788,7 +2827,13 @@ def evalAtSweep (blocks : List (String × Block)) (priv inv : Bool) : IO UInt32 
           let chain := if st.privateDepth == 0 then "" else match stack.back? with
             | some o => if o.st.privateDepth == 0 then s!"{former o.t} ({ownStr o.own}, depth {o.st.depth}) ⇒ private {former t} ({ownStr own}, depth {st.depth})" else o.chain
             | none => s!"the top ⇒ private {former t}"
-          stack := stack.push ⟨t, own, hg, st, caller, chain⟩
+          let fpo := if st.privateDepth == 0 then none else match stack.back? with
+            | some o => if o.st.privateDepth == 0 then own else o.firstPrivOwn
+            | none => own
+          let te := match stack.back? with
+            | some o => if o.own.isNone && own.isSome && o.st.depth == st.depth && o.t == t then some o.st else none
+            | none => none
+          stack := stack.push ⟨t, own, hg, st, caller, chain, fpo, te⟩
         | .evalRec true t own _ fl st =>
           let idx := (List.range stack.size).reverse.find? fun i =>
             let o := stack[i]!
@@ -2805,7 +2850,7 @@ def evalAtSweep (blocks : List (String × Block)) (priv inv : Bool) : IO UInt32 
         if !priv && o.st.privateDepth > 0 then nSkipped := nSkipped + 1; continue
         nRuns := nRuns + 1
         if ex?.isSome then nPaired := nPaired + 1
-        tab := testRun tab inv w o ex?
+        tab := testRun tab inv gamma w o ex?
   IO.println s!"lake exe sweep --evalat{if priv then " --private" else ""}{if inv then "" else " --noinv"} (dev tooling, lead77): {blocks.length} blocks, {nRows} verdicts, {nExpected} as expected"
   IO.println s!"recorded runs tested: {nRuns} ({nPaired} with a successful exit); inside private copies, not tested: {nSkipped}"
   let keys := (tab.toList.map (·.1)).toArray.qsort (· < ·)
@@ -2815,15 +2860,20 @@ def evalAtSweep (blocks : List (String × Block)) (priv inv : Bool) : IO UInt32 
     if k.startsWith "VAL " then
       IO.println s!"{k}: {c.tested}"
       continue
-    IO.println s!"{k}: tested {c.tested}, violated {c.viol}"
+    IO.println s!"{k}: tested {c.tested}, violated {c.viol}, at gated runs {c.gviol}"
     if c.viol > 0 then
-      if !k.startsWith "X10" && !k.startsWith "~" && !k.startsWith "E01" && !k.startsWith "T01" then holes := true
+      -- a violation at a GATED run fails the sweep: not the mode's own row, not a report, not a hole primitive (a
+      -- program with a hole is outside the theorem, `NoHoles`)
+      if c.gviol > 0 && !k.startsWith "~" && !k.startsWith "E01" && !k.startsWith "T01" && !k.contains "(report)" &&
+          !k.contains "hasHolePrim" then holes := true
       for x in c.ex do IO.println s!"    e.g. {x}"
       let cls := c.byClass.qsort (fun x y => x.2 > y.2)
       for (k', m) in cls.toList.take 40 do
         IO.println s!"    class {k'}: {m}"
         if let some (_, x) := c.clsEx.find? (·.1 == k') then IO.println s!"        first: {x}"
       if cls.size > 40 then IO.println s!"    … {cls.size - 40} more classes"
+  IO.println (if holes then "evalat: FAILED: a violation at a gated run (above, `at gated runs` > 0)"
+    else "evalat: no violation at a gated run")
   pure (if holes then 1 else 0)
 
 end Sweep

@@ -5627,3 +5627,72 @@ In the suite (`--evalat --private`, 1,588,072 recorded runs): the same pattern a
 **The count** (`spine-lead77-lp`, squashed on `spine-lead77`). REAL RE-PROOFS: ONE, the consumer, re-pointed to the guard. MECHANICAL: the proofs that took the old disjunction apart lose its second case: `Value.Bland.not_loanLive`, `Value.NumBorrow.not_loanLive` and `simple_loanLive` (`Steps/Machine/InvEnv.lean`); `EmbOk.not_loanLive` (`Steps/EmbAnchor.lean`); one concrete state in `Steps/BorrowParPre.lean`; two in `Regress/JoinSites.lean`; one in `Regress/JoinFacts.lean`. A fact CONCLUDING `Pre` now concludes less, which stays true. A fact ASSUMING it assumes less, and only the consumer above read the dropped half. The default target is green (753 jobs). `master`, `eval_all`, `tail_all`, `stepZero`, `stepTt`, `tStepOther_free`, `fund_all` and `consistency_of_master` are on the standard axioms.
 
 **For the theory** (184). A clause about labels that a sweep "confirms" must be swept where the label can be in each of its states. Here that means inside every run where a label is reserved: a callee body is at call depth 1, which a depth-0 recording never sees.
+
+### D394. THE GENERAL STATEMENT'S CHECKER SIDE, SWEPT AT EVERY RECORDED EVALUATION: the table; where the general statement can never be used (the private type computations); (C⋆) at `fieldTypeAt`; the census of embedded values (seventy-seventh lead, 2026-12-02; `spine-lead77`; `lake exe sweep --evalat`; RULING-77-L2)
+
+**The instrument.** `lake exe sweep --evalat [--private] [--noinv] [Block …]` (`Sweep.lean`, dev tooling). The checker records every `eval` and tail check's entry and successful exit at every call depth, private copies included, with the term, run flag, hint and given type (`Config.recordEvals`). The sweep pairs entry and exit by the stack discipline and tests, by Bool mirrors, every checker-alone part of `EvalAt` and `TailAt`.
+- Shadows: of `EmbTyped` (`AbsReach` below the counter), of the reading handed down (the decision procedure's reading of the term), of `RecTie` (glob, below, one global on the stack), of `CtxS` (the declarations a prefix of the program's; declarations and globals unchanged across a run).
+- `TailAt`'s conclusion at the LEAF where the continuation runs: the tail check's own `eval t; k v T`, its exit compared with the tail check's entry. Not covered: a `let`'s and `;`'s leaf after their binding is dropped, a split's leaves through the join.
+- Runs: 1,588,072 (1,527,862 successful), 183 blocks, 6,537 verdicts as expected; 24 minutes on one core (`--noinv`: 10 minutes); exit status 0 on `spine-lead77`.
+- A run is GATED when it is in the plain mode, successful, and outside private copies or in one whose first run is unchecked (a sealed re-run, a stuck scrutinee's). Exit status 1 iff a violation at a gated run (reports and hole primitives aside).
+
+**The table** (violations / runs tested; "gated" = at gated runs; runs the mode excludes, `~`, apart).
+| condition | runs | violated | gated | reading |
+|---|---|---|---|---|
+| E01 `ModeR` | 1,574,216 | 197,342 | | the runs the statement excludes: head evaluations, copies, reads in place |
+| E02-E04, E06-E12, E14, E16 (tailNext, frames, reading handed down, `RecTie`'s three, absBelow, `EmbTyped`'s shadow, HintBelow, StClean, hintC, given) | 1,376,874 each | 0 | 0 | |
+| E05 `Pre.inv`, 19 of 20 conjuncts | 1,376,874 | 0 | 0 | (L′) zero after D393 |
+| E05 `Pre.inv` (C⋆) | 1,376,874 | 327 | 0 | all inside `fieldTypeAt` (below) |
+| E13 `EmbOk` | 1,376,874 | 6 | 0 | all failed sealed re-runs (a mark in the sealed text, D393's pattern) |
+| E15/T15 `hasHolePrim` | 1,376,874 / 13,856 | 91 / 33 | 60 / 27 | only programs with holes: outside the theorem (`NoHoles`) |
+| E18/T18 `CtxS.inds`'s shadow | 1,376,874 / 13,856 | 664 / 2 | 0 / 0 | all inside a REJECTED declaration's own check (its slot holds it until it is rolled back: `Moves.NatBox`); the program's list is the last recorded state's |
+| T01-T04, T06-T10, T12, T13 | 13,856 each | 0 | 0 | |
+| X01-X07, X09, X11 (`Kept`'s four, `Ext`'s counters, `CtxS`'s shadow, the reading at the end, the returned value clean) | 1,319,440 each | 0 | 0 | |
+| X08 `Pre.inv` at `st'.withTempT v T?`, 19 of 20 | 1,319,440 | 0 | 0 | |
+| X08 (C⋆) | 1,319,440 | 327 | 0 | the same runs as E05 |
+| X10 (report) the goal syntactically unchanged | 1,319,440 | 92 | 92 | a substitution; the conclusion asks the goal's MEANING kept |
+| L01, L05-L08 (leaf: a type, `Kept.stack`, counters, goal, `Pre.inv` ×20) | 4,714 | 0 | 0 | |
+| L02-L04 (leaf: `Kept` mode/frames/top) | 4,714 | 2 | 0 | `JoinS` (ArmLocal, Arrays): a tail check inside a typed private copy |
+| S01 (`sealed_loanFree`'s old conclusion) | 1,390,730 | 0 | 0 | D393 |
+
+**Classification.** No hole remains at a gated run. Every violation is one of:
+- in a run the statement excludes (E01, `~`);
+- in a failed run, about which the statement concludes nothing (E13);
+- in a program outside the theorem (E15, T15);
+- inside a rejected declaration's own check (E18, T18: not part of the program);
+- a report (X10);
+- inside a private TYPE computation (C⋆, L02-L04): below.
+
+**Where the general statement can NEVER be used** (the list RULING-77-L2 asked for). The private copies whose first run is a TYPED evaluation of a type term start `eval` at states that fail an entry condition.
+- `fieldTypeAt`/`fieldTypesOf` (a constructor's field types at the parameters and earlier fields; opened by `ctor`, also reached through `Eq`, `Id`, `rewrite` and calls inside a field type). Fails `Pre.inv`'s (C⋆) at 327 runs. Described by: on the master route nothing yet (`StepCtor` not derived); the old route's `fieldTypesOf_step_stmt`.
+- `callType`/`declCallType`/`paramTypes` (a call's parameter and result types, `privately <| unlocated`). Failed (L′) before D393, now none. Described by `LemmaCallTypeG` and `BodyHint.computed`.
+- Whoever proves those facts cannot use `EvalAt` inside them. The smallest statement for a type computation at a pushed frame would assume, of the start: `StClean`, `absBelow` of the type term, `Inv` WITHOUT (C⋆) (the frame's bindings carry no reading), and of the pushed frame only that each binding's value means the given argument (no relation for the rest of Ω, which the type term cannot read). It would conclude that the returned type's meaning is the model's (`fieldTy`, the codomain) and that the state after the copy is the state before (`privately`).
+
+**(C⋆) at `fieldTypeAt`.**
+- Smallest program: `inductive Q := MkQ(h : True, e : Eq(True, h, h))`, `def y : Q := MkQ(I, refl)`.
+- `fieldTypeAt` pushes each earlier field with `pushBind ⟨name⟩ none v`: NO reading (`.other`, so not a copy). The proof field `h` holds `⋆`, which (C⋆) forbids at a place that is not read as a copy. The parameters, by contrast, get `typeDecl` of their declared type.
+- Attacks on the real checker (all verdicts as expected):
+  - comparing the earlier proof field (`Eq(True, h, h)`): accepted, correctly;
+  - passing it to a type function twice (`G(h, h)`): accepted;
+  - matching on it in a later field's type (`n : (let t : Type = match h { Inl(a) => Nat, Inr(b) => Unit }; t)`, `h : Or(True, True)`): REJECTED AT THE DECLARATION by D45 (large elimination), which reads the field with its declared reading. The parameter twin likewise.
+- No verdict found that depends on the missing reading. Queued for the checker lane: push the earlier fields with their declared reading (`typeDecl` of the field type), as the parameters are.
+
+**The census of embedded values at `.val`** (successful or not, plain mode, private copies included; checked/unchecked).
+| kind | runs |
+|---|---|
+| an unknown | 15,069 |
+| a type | 9,496 |
+| a constructor value | 8,172 |
+| `⋆` | 2,674 |
+| a sealed program, no type returned | 2,291 |
+| a sealed program, another type | 964 |
+| a number | 856 |
+| `()` | 46 |
+| a closure | 17 |
+| a global function | 3 |
+| a sealed program of Π type | 1 (checked, in a private copy) |
+| `⊥`, a borrow, a loan, a mark | 0 |
+
+Head evaluations, which the mode excludes, embed global functions (11,279) and closures (596). For `StepVal` (handoff seventy-six item 1): the Π sealed program (d1, the riskiest) occurs ONCE, in a checked run inside a private copy. Closures (d2) and globals (d3) are rare in the plain mode. `⊥` never occurs.
+
+**For the theory** (185). A sweep of an invariant must run at every call depth and inside every private copy, and must say for each violation which proof would apply the statement there. A zero at depth 0 is about depth 0.
