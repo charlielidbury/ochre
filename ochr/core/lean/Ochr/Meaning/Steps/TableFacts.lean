@@ -1,6 +1,8 @@
 import Ochr.Meaning.Steps.MasterUntyped
 import Ochr.Meaning.Steps.Machine.CallJEval
 import Ochr.Meaning.Regress.GenNeutralContent
+import Ochr.Meaning.Steps.TopRStart
+import Ochr.Meaning.Steps.Machine.DecideFuel
 
 /-!
 # The table facts at the decision procedure's tables (lead79, RULING-79-B1 item 2; docs/31 D405)
@@ -74,5 +76,45 @@ open Ochr.Meaning.Regress.GenNeutralContent in
 #guard [1, 2, 10, 1000].all fun f => !isOk (declOfD letNope f) (scopeState {} []) 100000
 open Ochr.Meaning.Regress.GenNeutralContent in
 #guard isOk (declOfD .tt 1000) (scopeState {} [.other]) 100000 && outVal (declOfD .tt 1000) (scopeState {} [.other]) 100000 == .unit
+
+/-! ## `LetTailDecl` restated where its consumers stand (RULING-79-LTD)
+
+The old form is false where the right-hand side's reading fails (above). Its consumers stand at a successful `let`: the
+table aligned with the run's START (`DecTab` at the start: `EvalAt` hands it at the end, and `DecTab.back` carries it
+back along the run's growth of the tables, as `MasterSeq` does at a sub-run's end) and the `let`'s own reading
+succeeding at the start's scope. At such a table the two sides are the procedure's answers at that scope, and the claim is
+the procedure's own `.letIn` clause read at an extended scope, which needs `DeclOfScopeG`. -/
+
+/-- **`LetTailDecl` where its consumers stand** (the named fact replacing `LetTailDeclG`; STATED, not derived: needs
+`DeclOfScopeG`; its consumers NOT YET re-pointed: they hold the start's alignment by `DecTab.back`, but the `let`'s own
+reading succeeding at the start is an inversion of `eval`'s pre-pass where no reading is handed down, and of the
+parent's where one is, not yet stated). -/
+def LetTailDeclStartG : Prop :=
+  ∀ (D : Decisions) (st : MState) (sc : List DeclInfo) (x : Hint) (u w : Term), DecTab D st →
+    (∃ fuel d b st', Runs (declOfD (.letIn x u w) fuel) (scopeState st sc) b d st') →
+    D.declOf sc (.letIn x u w) = D.declOf (D.declOf sc u :: sc) w
+
+/-- **Reading with a parameter scope is reading at the extended scope** (UNPROVED: an induction over the decision
+procedure; what `LetTailDeclStartG` needs): the procedure's reading of `t` with the scope parameter `p` at the state
+whose top frame is `s` succeeds exactly where, and with the answer, its reading with no parameter at the state whose top
+frame is `p` over `s`. -/
+def DeclOfScopeG : Prop :=
+  ∀ (st : MState) (p s : List DeclInfo) (t : Term) (d : DeclInfo),
+    (∃ fuel b st', Runs (withLive true (Ochr.declOf fuel false p (p.map fun _ => "_") t)) (scopeState st s) b d st') ↔
+    (∃ fuel b st', Runs (withLive true (Ochr.declOf fuel false [] [] t)) (scopeState st (p ++ s)) b d st')
+
+/-! ## `PlaceDeclRootTablesG` from one computation -/
+
+/-- **The procedure reads a scope state's root as its top binding's reading** (UNPROVED: a computation of the monad at a
+symbolic scope state; `liveDecl 0` at `scopeState st (du :: sc)` is `du`). -/
+def PlaceDeclRootRunG : Prop :=
+  ∀ (st : MState) (du : DeclInfo) (sc : List DeclInfo), ∃ b st', Runs (placeDeclD (.var 0) 1) (scopeState st (du :: sc)) b du st'
+
+/-- **`PlaceDeclRootTablesG` DERIVED** from `PlaceDeclRootRunG` (fuel agreement of `placeDecl` is PROVED). -/
+theorem placeDeclRoot_tables (h : PlaceDeclRootRunG) : PlaceDeclRootTablesG := by
+  intro fuel st du sc p hp
+  obtain rfl := Top.RT.steps_nil hp
+  obtain ⟨b, st', hr⟩ := h st du sc
+  exact readDecisionFF_of_runs (Machine.fuelAgreeFF_of (Machine.fuelAgree_placeDecl (.var 0)) _) hr
 
 end Ochr.Meaning.Steps.Form.Master

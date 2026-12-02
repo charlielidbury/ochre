@@ -22,8 +22,8 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
-| 2 | `LetTailDecl` → `LetTailDeclG` (at the procedure's tables, D404) | MasterLet.lean | CHECKER (table) | let cores | none | | the table's `.letIn` reading |
-| 3 | `SeqTailDecl` → `SeqTailDeclG` (at the procedure's tables, D404) | MasterSeq.lean | CHECKER (table) | `;` cores | none | | the table's `.seq` reading |
+| 2 | `LetTailDecl` → `LetTailDeclG` (at the procedure's tables, D404) | MasterLet.lean | CHECKER (table) | let cores | FALSE where the rhs's reading fails (found by attempting the proof, D405); restated `LetTailDeclStartG` (stated; needs `DeclOfScopeG`, unproved) | | the table's `.letIn` reading |
+| 3 | `SeqTailDecl` → `SeqTailDeclG` (at the procedure's tables, D404) | MasterSeq.lean | CHECKER (table) | `;` cores | PROVED (`seqTailDecl_tables`, D405) | | the table's `.seq` reading |
 | 4 | `EvalKindW` | MasterLet.lean | CHECKER | let cores | read true | | restated after a read falsity (machine12, KindCE) |
 | 5 | `LaterPiG` | MasterUntyped.lean | CHECKER | untyped let of a call | unread | |  |
 | 6 | `EvalFitsT` | MasterLet.lean | CHECKER | typed let | unread | |  |
@@ -39,7 +39,7 @@ Counts at the inventory (145 rows): PROVED 5, DERIVED 7; open 133: swept 4, sati
 | 16 | `KeepsTyped(generalizeNeutral)` | Master.lean | MIXED | TypedKeptG | read true; (iii) swept 0 at 17,043 | | D391 |
 | 17 | `KeepsTyped(etaInPlace)` | Master.lean | MIXED | TypedKeptG | read true; (iii) swept 0 at 18,145 | | D391 |
 | 18 | `DeepFitG` | MasterUntyped.lean | MIXED | untyped let | DERIVED from its 5 fields | | D397 |
-| 19 | `PlaceDeclRootG` → `PlaceDeclRootTablesG` (at the procedure's tables, D404) | MasterUntyped.lean | CHECKER (table) | DeepFitG (T1) | read true | |  |
+| 19 | `PlaceDeclRootG` → `PlaceDeclRootTablesG` (at the procedure's tables, D404) | MasterUntyped.lean | CHECKER (table) | DeepFitG (T1) | DERIVED from `PlaceDeclRootRunG` (a computation, unproved; D405) | |  |
 | 20 | `CopyProofG` | MasterUntyped.lean | CHECKER (table) | DeepFitG (T2) | PROVED at checkerDecisions | |  |
 | 21 | `MemShapeBelowG` | MasterUntyped.lean | MODEL | DeepFitG (M) | read true (consequence swept: E05) | |  |
 | 22 | `TableSoundBelowG` | MasterUntyped.lean | MIXED | DeepFitG (L4) | swept (`--fields`, 162,354 states) | |  |
