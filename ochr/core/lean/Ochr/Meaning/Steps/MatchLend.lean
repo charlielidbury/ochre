@@ -146,8 +146,9 @@ theorem mem_entryLend_lent (bc : List Place × List (Place × Nat)) (snap : List
 
 /-! ## The step at a known constructor, not at a body's end: the derivation's STATEMENT (not yet a theorem)
 
-`MatchKnownDerivation` is the decomposition as a statement: the six named facts, a seventh (`StaticJoinStableG`, the
-seam), and the induction hypothesis give `EvalAt` at every run of a match on a number whose scrutinee is a known
+`MatchKnownDerivation` is the decomposition as a statement: the six named facts and the induction hypothesis (the
+seventh, `StaticJoinStableG`, the seam between `JoinDropG`'s after-arm list and the checker's entry-time one, was FALSE
+as a list and is DELETED: `JoinDropG` now drops the entry-time list; lead79, RULING-79-SJS, docs/31 D402) give `EvalAt` at every run of a match on a number whose scrutinee is a known
 constructor after its access, not at a body's end, that the table does not read as a proof. It is NOT PROVED. What its
 proof needs beyond the facts is derivation work, not further facts:
 (i) the checker's run unfolded at its seams (`eval` → `evalMatch`, no [Proj] step, the typed type test, the content
@@ -159,16 +160,6 @@ conditions at the arm, `DecTab` at the arm's end, which the run gives only at th
 stages' extensions and `Kept` into `OutL`. NOT COVERED by the statement (other parts of `StepMatchNat`): an unknown
 scrutinee (closes off as a stuck block; decision (b)), a match at a body's end (`TStepMatchNat`), a match the table
 reads as a proof (erased), a scrutinee with a field step ([Proj], D81: rewritten to a data match). -/
-
-/-- **The seam, as a fact about the checker alone** (NEW, lead75; READ: `staticJoin` reads the top frame's moved places
-(`botPlaces`), which the arm grows by its own moves, and `jdMoves` joins every arm's moves over them, so the result is
-the same): the checker computes the join's drops BEFORE the arm (`Machine.joinDrop`), `JoinDropG`'s run computes them
-AFTER; they agree. -/
-def StaticJoinStableG : Prop :=
-  ∀ (m b b' bA : Nat) (t a : Term) (typed tl w : Bool) (e : Option Value) (stA stX stA' stX' : MState)
-    (r : Value × Option Value) (d d' : List Place × List Place),
-    Runs (do Ochr.demand w; modify fun s => { s with tailNext := tl }; Ochr.eval m typed a e) stA bA r stX →
-    Runs (Ochr.staticJoin m t) stA b d stA' → Runs (Ochr.staticJoin m t) stX b' d' stX' → d.1 = d'.1
 
 /-- `EvalAt` at the runs a condition on the start state admits (the same hypotheses and conclusion). -/
 def EvalAtWhen (Q : MState → Prop) (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
@@ -192,10 +183,10 @@ def KnownNonTail (K : RunCtx) (p : Place) (z u : Term) (st : MState) : Prop :=
   ∀ m bA stA, Runs (do Ochr.natScrutinee m p; Ochr.accessPath m p; Ochr.accessNeutralHead m p) st bA () stA →
     ckContent stA.env p = some .zero ∨ ∃ w, ckContent stA.env p = some (.succ w)
 
-/-- **The decomposition, STATED (not proved)**: from the six named facts and the seam, the induction hypothesis gives
+/-- **The decomposition, STATED (not proved)**: from the six named facts, the induction hypothesis gives
 `EvalAt` at every run of a match on a known constructor not at a body's end. -/
 def MatchKnownDerivation : Prop :=
-  MatchTagG → MatchEntryG → JoinMarkG → ReservedKeptG → JoinDropG → JoinLendG → StaticJoinStableG →
+  MatchTagG → MatchEntryG → JoinMarkG → ReservedKeptG → JoinDropG → JoinLendG →
     ∀ (K : RunCtx) (φ : Future) (n : Nat), IH K φ n → ∀ Δ ρ p z u,
       EvalAtWhen (KnownNonTail { K with Δ := Δ } p z u) { K with Δ := Δ } ρ φ n (.matchNat p z u)
 

@@ -56,9 +56,13 @@ theorem val_arm : isOut (outVal armRun sJA 100000) = true := by decide +kernel
 theorem end_arm : (sameEnv (outSt armRun sJA 100000).env sJX.env && (outSt armRun sJA 100000).nextLoan == 2) = true := by
   decide +kernel
 
-/-- `JoinDropG`'s run (the drops with the result in flight) after the arm: nothing to drop (both arms move `ry`). -/
+/-- The join's drops as the checker computes them, at the arm's ENTRY `sJA` (`staticJoin_before`): `[ry]`. -/
+def dropsA : List Place := [.var 1]
+
+/-- `JoinDropG`'s run (the drops with the result in flight) after the arm, over the ENTRY-time list (RULING-79-SJS):
+nothing changes (both arms move `ry`). -/
 abbrev dropRun : M Unit := do
-  let (drops, _) ← Ochr.staticJoin 97 tM
+  let drops := dropsA
   Ochr.pushTemp vR (some (.tRef .tNat)) "joinDrop"
   for q in drops do Ochr.dropAtJoin 97 (← Ochr.movedPlace 97 q)
   discard Ochr.popTemp
@@ -67,8 +71,9 @@ theorem ok_drop : isOk dropRun sJX 100000 = true := by decide +kernel
 theorem end_drop : (sameEnv (outSt dropRun sJX 100000).env sJX.env && (outSt dropRun sJX 100000).nextLoan == 2) = true := by
   decide +kernel
 
-/-- The seam at `W1` (`StaticJoinStableG`): the join's drops computed before the arm (at `sJA`) and after it (at
-`sJX`) are the same, `[ry]`. -/
+/-- The join's drops computed before the arm (at `sJA`: `JoinDropG`'s hypothesis since RULING-79-SJS) and, as a record,
+after it (at `sJX`): the same, `[ry]`. (`StaticJoinStableG`, which asked the two to be equal lists everywhere, was
+FALSE and is deleted: `Regress/JoinOrder.lean`.) -/
 theorem staticJoin_before : isV1 (outVal (Ochr.staticJoin 97 tM) sJA 100000).1 = true := by decide +kernel
 theorem staticJoin_after : isV1 (outVal (Ochr.staticJoin 97 tM) sJX 100000).1 = true := by decide +kernel
 

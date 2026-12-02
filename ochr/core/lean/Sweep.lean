@@ -3425,10 +3425,29 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   | some a, some b => a.all b.contains && b.all a.contains
                   | none, none => true
                   | _, _ => false
-                tab := noteC tab "B02 (report) StaticJoinStableG as stated (FALSE, D402): the static join's moved places the same LIST before and after the arm"
+                tab := noteC tab "B02 (report) StaticJoinStableG (FALSE, DELETED, D402): the static join's moved places the same LIST before and after the arm"
                   (d0 != d1) (clsOf g r) w (exs s!"{k0} vs {k1}")
-                tab := noteC tab "B02r StaticJoinStableG restated: the static join's moved places the same SET before and after the arm"
+                tab := noteC tab "B02r (report) the static join's moved places the same SET before and after the arm"
                   (!sameSet) (clsOf g r) w (exs s!"{d0.map (·.map placeKey)} vs {d1.map (·.map placeKey)}")
+        -- JoinDropG (restated, D402: the ENTRY-time list) at every evaluated match's arm: the drops `staticJoin` gives
+        -- at the arm's entry, run from the arm's exit with its result in flight
+        if p.own.isSome && ((p.t matches .matchNat ..) || (p.t matches .matchInd ..)) && c.own.isSome &&
+            c.st.depth == p.st.depth && (r.startsWith "arm" || r == "an arm") then
+          if let some (some (v, T?), stX) := cex? then
+            if !(inv && cXB) then
+              if let some ((drops, _), _) := runT' (staticJoin 1000 p.t) c.st then
+                let dr : M Unit := do
+                  pushTemp v T? "joinDrop"
+                  for q in drops do dropAtJoin 1000 (← movedPlace 1000 q)
+                  discard popTemp
+                match runT' dr stX with
+                | none => tab := noteC tab "B03b (report) JoinDropG: the entry-time drops fail from the arm's exit" true (clsOf g r) w (exs s!"{drops.length} drops")
+                | some (_, st₂) =>
+                  let vs := (if growsE stX st₂ then [] else ["counters shrink"]) ++ keptE stX st₂ ++
+                    (if inv then invViolsE (withFlight st₂ (some (v, T?))) else [])
+                  tab := noteC tab "B03 JoinDropG (checker side, the entry-time drops): from the arm's exit meeting Inv, Kept, counters grown, Inv with the result in flight"
+                    (!vs.isEmpty) (clsOf g r) w (exs s!"{vs}; {drops.length} drops")
+                  tab := noteC tab "B03c (report) JoinDropG: the goal changed syntactically by the drops" (stX.goal != st₂.goal) (clsOf g r) w (exs "")
         -- CallEnterG's checker side (the frame's start): one frame pushed over the call point, the counters grown, Inv
         if (p.t matches .call ..) && p.own.isSome && r.startsWith "a run one call below" then
           let bad := c.st.env.size != ps.env.size + 1 || !growsE ps c.st || (inv && cEB)
