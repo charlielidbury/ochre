@@ -166,8 +166,9 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) 
     (hue.mono (by simp [hKW.size])) (hm.of_modeEq hKW.mode) (fun _ => htnW.trans (hctl rfl)) (by rw [hKW.size]; exact hne) htdW'
     (hP₄.of_kern hkW) (hrt.move hKW.stack habW fun σ hσ => (he₁.agree σ hσ).1) (hR₄.of_kern hkW) hS₂
     (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habW)
-    ((hTK.2 { K with Δ := Δ₁ } ρ₁ m v₀ T₀ st₁ s₄ bh₃ w hp₁ hdv hP₄
-      (hTK.1 { K with Δ := K.Δ } ρ π m true u none none st st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w hp hru he₁ hp₁
+    ((hTK.2.1 m v₀ T₀ { K with Δ := Δ₁ } ρ₁ π₁ st₁ s₄ bh₃ () ρ₁ Δ₁ π₁ w (some (v₀, T₀)) none hp₁ hdv
+      ⟨hga, hgl, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩ hP₄
+      (hTK.1 m true u none none { K with Δ := K.Δ } ρ π st st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀)) hp hru he₁ hp₁
         (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])))).of_absTy (show stW.absTy = s₄.absTy from hkW.absTy.symm))
     (hintBelow_none _)
     ⟨hcl₄.of_kern hkW, hec.vals.2, optTyClean_none _⟩ hnhw (fun e => by cases e) hD given (hgc.mono habW) bh₂ hrw

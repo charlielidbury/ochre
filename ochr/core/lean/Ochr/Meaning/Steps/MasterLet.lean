@@ -434,7 +434,8 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
   have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ true none r T? _ π₁ (UcEntry.of_none huc) (hm₁.of_modeEq hmeB)
     (fun _ => htnB.trans (hctl rfl)) (by omega) htdB'
     hpB hrtB hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB)
-    ((hTK.1 { K with Δ := K.Δ } ρ π m true u none none st₀ st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w (hp.of_kern hk₀) hru he₁ hp₁ hetw₀).of_absTy
+    ((hTK.1 m true u none none { K with Δ := K.Δ } ρ π st₀ st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀))
+      (hp.of_kern hk₀) hru he₁ hp₁ hetw₀).of_absTy
       (show stB.absTy = st₁.absTy from hkB.absTy.symm)) (hintBelow_none _)
     ⟨hclB, hec.vals.2, optTyClean_none _⟩ hnhw (fun e => by cases e) hD₂ given (hgc.mono habB) bh₂ hrw
   replace hOw := outGK_of_outLK hOw

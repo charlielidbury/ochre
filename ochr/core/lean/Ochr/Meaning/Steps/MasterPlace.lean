@@ -240,7 +240,7 @@ theorem eval_of_coreKT {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalIn
     (hany : ∀ st, P st → K.D.declOf (DecideScope.topReadings st) t ≠ .any ∧
       (K.D.declOf (DecideScope.topReadings st) t).isProof = false) (hc : CoreSimKT K ρ φ n t P) :
     EvalSimK K ρ φ (n + 2) t P := by
-  intro st st' typed hint v T? s π hue hPs _ hm htl htd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hPs _ hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, hty₀, h₀, hk₁, hm₁⟩ :=
     hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 htd h
   obtain ⟨hc', hkp⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hPs) hty₀ (hm.of_modeEq hm₀)
@@ -357,7 +357,7 @@ theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) 
           (K.D.declOf (DecideScope.topReadings st) (.place p)).isProof = false) := by
   intro n _ Δ ρ p hdir
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   exact eval_of_coreKT (K := { K with Δ := Δ }) hET

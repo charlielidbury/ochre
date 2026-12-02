@@ -685,10 +685,10 @@ variable {K : RunCtx} {φ : Future}
 (`Machine.seqInvDU`, restated at the merge of main's D124) runs the tail at the hint in tail position and at none out
 of it, which is the reference's `tailHint`; in tail position the tail's run is moved back across the first sub-run's
 extension by `runT_congrA` and `hintM_congrA` (the hint's unknowns are below the counter, `HintBelow`). -/
-theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG)
+theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.seq u w) (fun st => 0 < st.env.size) (· = false) := by
-  intro st st' typed hint v T? s π hue hne hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hne hty hm _ htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨st₁, s₄, stW, v₀, T₀, bh₁, bh₃, bh₂, hru, hD₁, hdv, -, hkW, hmeW, htdW, htnW, hrw⟩ :=
     Machine.seqInvDU m u w hint st st' bh v T? K.D hD h
@@ -706,7 +706,7 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG)
     revert hok'; simp only [bind, Option.bind]; cases runT K ρ φ false (.plain TyM.err) u s <;> simp
   -- the step for `u`, from the entry state itself
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st st₁ false none v₀ T₀ s π hue hm (fun e => by cases e) hne (.inl htd) hp hrt hr hS
-    hv.1 habu (hintBelow_none _) ⟨hec.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun _ => by rw [htn]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
+    hv.1 habu (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])) (hintBelow_none _) ⟨hec.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun _ => by rw [htn]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
   -- `u` returns a clean value and type, and the discard keeps the state clean (`MachineClean`, lead55, docs/31 D312)
   obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec.clean ⟨habu, hec.refOk.1⟩ (optTyClean_none _) hru
   have hcl₄ : StClean s₄ := ((hcl.dropValue m v₀ T₀ st₁ hcv₀ hcT₀).run hcl₁ hdv).1.clean
@@ -742,7 +742,12 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG)
   have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stW st' false _ v T? (discardEnd ru.2 s₁) π₁
     (hue.mono (by simp [hKW.size])) (hm.of_modeEq hKW.mode) (fun e => by cases e) (by rw [hKW.size]; exact hne) htdW'
     (hP₄.of_kern hkW) (hrt.move hKW.stack habW fun σ hσ => (he₁.agree σ hσ).1) (hR₄.of_kern hkW) hS₂
-    (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habW) (hHb.mono habW)
+    (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habW)
+    ((hTK.2.1 m v₀ T₀ { K with Δ := Δ₁ } ρ₁ π₁ st₁ s₄ bh₃ () ρ₁ Δ₁ π₁ w (some (v₀, T₀)) none hp₁ hdv
+      ⟨hga, hgl, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩ hP₄
+      (hTK.1 _ _ _ _ _ { K with Δ := K.Δ } ρ π st st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀)) hp hru he₁ hp₁
+        (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])))).of_absTy (show stW.absTy = s₄.absTy from hkW.absTy.symm))
+    (hHb.mono habW)
     ⟨hcl₄.of_kern hkW, hec.vals.2, (optTyClean_ite st.curTail hec.hintC).mono habW⟩ hnhw
     (fun _ => by rw [htnW, hHM, ← runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hokw) hD none (optTyClean_none _) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
@@ -769,7 +774,7 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG)
 what the run keeps (docs/31 D180). ASSUMES 3 facts: `SeqTailDecl` (table), `DropValueG` (part checker, part model),
 `ValsCongrA` (model); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). The inversion (`Machine.seqInvDU`) is proved; D124's fact at this site
 (`HintSites.UntypedSeqTailNoHint`, proved) is no longer used: the restated inversion carries it. -/
-theorem stepSeq_untyped (hST : SeqTailDecl K.D) (hDV : DropValueG)
+theorem stepSeq_untyped (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.seq u w)
@@ -777,13 +782,13 @@ theorem stepSeq_untyped (hST : SeqTailDecl K.D) (hDV : DropValueG)
           (K.D.declOf (DecideScope.topReadings st) (.seq u w)).isProof = false) (· = false) := by
   intro n ih Δ ρ u w
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.seq u w)
       (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.seq u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.seq u w)).isProof = false) (· = false) :=
-    fun st st' typed hint v T? s π hue hP => seq_coreU (K := { K with Δ := Δ }) hST hDV hVC hcl ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hue hP => seq_coreU (K := { K with Δ := Δ }) hST hDV hTK hVC hcl ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
@@ -792,11 +797,11 @@ theorem stepSeq_untyped (hST : SeqTailDecl K.D) (hDV : DropValueG)
 
 /-- **An untyped, unerased `let` whose right-hand side is not a call, at `evalCore`, in general, at every tail
 flag** (docs/31 D180; as `seq_coreU`). -/
-theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG)
+theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term}
     (hnc : ∀ f as hd, u ≠ .call f as hd) (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size ∧ st.deferCallTy = false) (· = false) := by
-  intro st st' typed hint v T? s π hue ⟨hne, hflag⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue ⟨hne, hflag⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
     hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hwtA, hdcA, hTs, hroot⟩ := Machine.letInvDUn m x u w hint st st' bh v T? K.D hnc htn htd hD h
@@ -818,7 +823,8 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (
   obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1⟩ (optTyClean_none _) hru
   -- the step for `u`
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
-    (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ (hintBelow_none _)
+    (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀
+    ((het.sub (fun σ hσ => by rw [Term.anyAtom, hσ, Bool.true_or])).of_absTy hk₀.absTy.symm) (hintBelow_none _)
     ⟨hec₀.clean, hec.vals.1, optTyClean_none _⟩ hnhu
     (fun _ => by rw [htn₀]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
   rw [htn₀] at hOu
@@ -872,7 +878,10 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (
   have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ false _ r T? _ π₁ (hue.mono (by omega)) (hm₁.of_modeEq hmeB)
     (fun e => by cases e) (by omega) htdB'
     hpB ((hrt.of_kern hk₀).move (by rw [← hkB.recStack]; exact hK₁.stack) (by rw [← hkB.absTy]; exact he₁.abs)
-      fun σ hσ => (he₁.agree σ hσ).1) hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB) (hHb.mono habB)
+      fun σ hσ => (he₁.agree σ hσ).1) hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB)
+    ((hTK.1 _ _ _ _ _ { K with Δ := K.Δ } ρ π st₀ st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀)) (hp.of_kern hk₀) hru he₁ hp₁
+      ((het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm)).of_absTy
+      (show stB.absTy = st₁.absTy from hkB.absTy.symm)) (hHb.mono habB)
     ⟨hclB, hec.vals.2, (optTyClean_ite st.curTail hec.hintC).mono habB⟩ hnhw
     (fun _ => by rw [htnB, hHM, ← runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hokw) hD₂ none (optTyClean_none _) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
@@ -951,11 +960,11 @@ theorem topReadings_setLazyTop (st : MState) (E : Env) (lz : Option (Value × Li
 (lead26, docs/31 D183): `letIn_coreU` with the deferral; the binding is pushed at the call's type (`LetPushG`) or,
 where the call came back with none, at the pair it recorded (`LetLazyPushG`), whose meaning is the reference's result
 type by the call's own conclusion (`OutL`'s `LaterOk`, the lead's ruling on D180). -/
-theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG)
+theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {f : Term} {as : List Term}
     {hd : Bool} {w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x (.call f as hd) w) (fun st => 0 < st.env.size ∧ st.deferCallTy = false) (· = false) := by
-  intro st st' typed hint v T? s π hue ⟨hne, hdfz⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue ⟨hne, hdfz⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, lz, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
     hlz, hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hwt₀, hroot⟩ :=
@@ -980,7 +989,8 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
   obtain ⟨hcl₁, hcv₀, hcT₀, hcz⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1⟩ (optTyClean_none _) hru
   -- the step for `u`
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc (.call f as hd) st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
-    (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ (hintBelow_none _)
+    (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀
+    ((het.sub (fun σ hσ => by rw [Term.anyAtom, hσ, Bool.true_or])).of_absTy hk₀.absTy.symm) (hintBelow_none _)
     ⟨hec₀.clean, hec.vals.1, optTyClean_none _⟩ hnhu
     (fun _ => by rw [htn₀]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
   rw [htn₀] at hOu
@@ -1060,7 +1070,10 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
   have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ false _ r T? _ π₁ (hue.mono (by omega)) (hm₁.of_modeEq hmeB)
     (fun e => by cases e) (by omega) htdB'
     hpB ((hrt.of_kern hk₀).move (by rw [← hkB.recStack]; exact hK₁.stack) (by rw [← hkB.absTy]; exact he₁.abs)
-      fun σ hσ => (he₁.agree σ hσ).1) hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB) (hHb.mono habB)
+      fun σ hσ => (he₁.agree σ hσ).1) hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB)
+    ((hTK.1 _ _ _ _ _ { K with Δ := K.Δ } ρ π st₀ st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀)) (hp.of_kern hk₀) hru he₁ hp₁
+      ((het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm)).of_absTy
+      (show stB.absTy = st₁.absTy from hkB.absTy.symm)) (hHb.mono habB)
     ⟨hclB, hec.vals.2, (optTyClean_ite st.curTail hec.hintC).mono habB⟩ hnhw
     (fun _ => by rw [htnB, hHM, ← runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hokw) hD₂ none (optTyClean_none _) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
@@ -1114,7 +1127,7 @@ general, at every tail flag**, with what the run keeps (docs/31 D180). ASSUMES 4
 (`Machine.letInvDUn`) is proved; D124's fact at this site (`HintSites.UntypedLetTailNoHint`, proved) is no longer
 used: the restated inversion carries it. -/
 theorem stepLetIn_untyped (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
-    (hDr : LetDropG) (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+    (hDr : LetDropG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term), (∀ f as hd, u ≠ .call f as hd) →
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
@@ -1122,13 +1135,13 @@ theorem stepLetIn_untyped (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKi
         (· = false) := by
   intro n ih Δ ρ x u w hnc
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = false) :=
-    fun st st' typed hint v T? s π hue hP => letIn_coreU (K := { K with Δ := Δ }) hLT hPu hEK hDr hVC hFU hcl ⟨hc.globals, hc.sorts⟩
+    fun st st' typed hint v T? s π hue hP => letIn_coreU (K := { K with Δ := Δ }) hLT hPu hEK hDr hTK hVC hFU hcl ⟨hc.globals, hc.sorts⟩
       hnc ih st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
@@ -1147,32 +1160,32 @@ theorem evalSimK_of_typed_untyped {K : RunCtx} {ρ : Assignment} {φ : Future} {
 (docs/31 D180): `stepSeq_typed` with `stepSeq_untyped`. ASSUMES 3 facts: `SeqTailDecl` (table), `DropValueG`
 (mixed), `ValsCongrA` (model); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). What `StepSeq` lacks beyond it is the erased wrapper (a
 sequence the table reads as `.any`, a proof, or erased; D158). -/
-theorem stepSeq_unerased (hST : SeqTailDecl K.D) (hDV : DropValueG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+theorem stepSeq_unerased (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.seq u w)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.seq u w) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.seq u w)).isProof = false) :=
-  fun n ih Δ ρ u w => evalSimK_of_typed_untyped (stepSeq_typed hST hDV hVC hcl hc n ih Δ ρ u w)
-    (stepSeq_untyped hST hDV hVC hcl hc n ih Δ ρ u w)
+  fun n ih Δ ρ u w => evalSimK_of_typed_untyped (stepSeq_typed hST hDV hTK hVC hcl hc n ih Δ ρ u w)
+    (stepSeq_untyped hST hDV hTK hVC hcl hc n ih Δ ρ u w)
 
 /-- **The step for `let x = u; w`, typed, or untyped with `u` not a call, at every tail flag, where the table reads
 it as decided data** (docs/31 D180): `stepLetIn_typed` with `stepLetIn_untyped`. ASSUMES 4 facts: `LetTailDecl`
 (table), `LetPushG`, `LetDropG` (mixed), `ValsCongrA` (model); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). What `StepLetIn` lacks beyond
 it: the untyped `let` of a call (its deferred type, D180) and the erased wrapper (D158). -/
-theorem stepLetIn_unerased (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG) (hVC : ValsCongrA)
+theorem stepLetIn_unerased (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG) (hTK : TypedKeptG) (hVC : ValsCongrA)
     (hFT : EvalFitsT) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term), (∀ f as hd, u ≠ .call f as hd) →
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) :=
-  fun n ih Δ ρ x u w hnc => evalSimK_of_typed_untyped (stepLetIn_typed hLT hPu hEK hDr hVC hFT hcl hc n ih Δ ρ x u w)
-    (stepLetIn_untyped hLT hPu hEK hDr hVC hFU hcl hc n ih Δ ρ x u w hnc)
+  fun n ih Δ ρ x u w hnc => evalSimK_of_typed_untyped (stepLetIn_typed hLT hPu hEK hDr hTK hVC hFT hcl hc n ih Δ ρ x u w)
+    (stepLetIn_untyped hLT hPu hEK hDr hTK hVC hFU hcl hc n ih Δ ρ x u w hnc)
 
 /-- **The step for an untyped `let` whose right-hand side is a call, in general, at every tail flag** (docs/31 D183).
 ASSUMES 5 facts: `LetTailDecl` (table), `LetPushG`, `LetLazyPushG`, `LetDropG` (mixed), `ValsCongrA` (model); and
 `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). The inversion (`Machine.letCallInvU`) is proved; the deferred type's meaning is the call's own
 conclusion (`OutL`). -/
-theorem stepLetIn_untypedCall (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG)
+theorem stepLetIn_untypedCall (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (f : Term) (as : List Term) (hd : Bool) (w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x (.call f as hd) w)
@@ -1181,13 +1194,13 @@ theorem stepLetIn_untypedCall (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : Ev
         (· = false) := by
   intro n ih Δ ρ x f as hd w
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x (.call f as hd) w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x (.call f as hd) w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x (.call f as hd) w)).isProof = false) (· = false) :=
-    fun st st' typed hint v T? s π hue hP => letCall_coreU (K := { K with Δ := Δ }) hLT hPu hEK hLP hPL hDr hVC hFU
+    fun st st' typed hint v T? s π hue hP => letCall_coreU (K := { K with Δ := Δ }) hLT hPu hEK hLP hPL hDr hTK hVC hFU
       hcl ⟨hc.globals, hc.sorts⟩ ih st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
@@ -1199,7 +1212,7 @@ data** (docs/31 D183): `stepLetIn_typed`, `stepLetIn_untyped` and `stepLetIn_unt
 D185, added the two fits): `LetTailDecl` (table), `LetPushG`, `LetLazyPushG`, `LetDropG` (mixed), `ValsCongrA`
 (model), `EvalFitsT` (checker), `EvalFitsU` (mixed); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean).
 What `StepLetIn` lacks beyond it is the erased wrapper (D158). -/
-theorem stepLetIn_unerasedAll (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG)
+theorem stepLetIn_unerasedAll (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hFT : EvalFitsT) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
@@ -1208,9 +1221,9 @@ theorem stepLetIn_unerasedAll (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : Ev
   intro n ih Δ ρ x u w
   by_cases hcall : ∃ f as hd, u = .call f as hd
   · obtain ⟨f, as, hd, rfl⟩ := hcall
-    exact evalSimK_of_typed_untyped (stepLetIn_typed hLT hPu hEK hDr hVC hFT hcl hc n ih Δ ρ x _ w)
-      (stepLetIn_untypedCall hLT hPu hEK hLP hPL hDr hVC hFU hcl hc n ih Δ ρ x f as hd w)
-  · exact stepLetIn_unerased hLT hPu hEK hDr hVC hFT hFU hcl hc n ih Δ ρ x u w (fun f as hd e => hcall ⟨f, as, hd, e⟩)
+    exact evalSimK_of_typed_untyped (stepLetIn_typed hLT hPu hEK hDr hTK hVC hFT hcl hc n ih Δ ρ x _ w)
+      (stepLetIn_untypedCall hLT hPu hEK hLP hPL hDr hTK hVC hFU hcl hc n ih Δ ρ x f as hd w)
+  · exact stepLetIn_unerased hLT hPu hEK hDr hTK hVC hFT hFU hcl hc n ih Δ ρ x u w (fun f as hd e => hcall ⟨f, as, hd, e⟩)
 
 end
 

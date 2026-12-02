@@ -454,22 +454,35 @@ theorem _root_.Ochr.Term.EmbTyped.sub {K : RunCtx} {ρ : Assignment} {st : MStat
   | base σ hσ => exact .base σ (hs σ hσ)
   | dep σ T τ _ hT hτ ih => exact .dep σ T τ ih hT hτ)
 
-/-- **An old typed unknown stays typed along a run** (mixed, NEW, lead75, RULING-75-PREMISE; docs/31 D390; READ TRUE by
-the orchestrator's reading, UNPROVED): after a successful `eval` from a state meeting `Pre`, under the extension the
-run's conclusion hands on, every unknown a term's embedded values name (closed under the types) that was typed at the
-start is typed at the end. The checker changes an old unknown's type only by a refinement's rewrite or a
-renormalisation, which keep its meaning under the extended assignment; a world's exit restores it. The ONE fact every
-composite step takes to re-establish `EmbTyped` at a later sub-run. -/
+/-- The state with a value in flight, or not. -/
+def _root_.Ochr.MState.withTemp? (st : MState) : Option (Value × Option Value) → MState
+  | none => st
+  | some (v, T?) => st.withTempT v T?
+
+/-- **A machine function keeps typedness** (lead75, RULING-75-TYPED; docs/31 D390): after a successful run of `x`, under
+an extension that agrees on the old unknowns, with `Pre` at both ends (each with or without a value in flight), every
+unknown a term's embedded values name (closed under the types) that was typed at the start is typed at the end. Where
+`x` leaves the old entries of the table of unknowns' types as they are, this is immediate from `EmbTyped.of_absTy` and
+the extension's agreement; the checker rewrites an old entry only by a substitution a recorded equation justifies (a
+refinement, a generalisation), a renormalisation, or a restore. -/
+def KeepsTyped {α : Type} (x : M α) : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (π : Nat → Nat) (st st' : MState) (b : Nat) (a : α) (ρ' : Assignment)
+    (Δ' : Nat → TyS) (π' : Nat → Nat) (t : Term) (w w' : Option (Value × Option Value)),
+    Pre K ρ (st.withTemp? w) → Runs x st b a st' → Ext K ρ π st st' ρ' Δ' π' →
+    Pre { K with Δ := Δ' } ρ' (st'.withTemp? w') → t.EmbTyped K ρ st → t.EmbTyped { K with Δ := Δ' } ρ' st'
+
+/-- **The checker's functions keep typedness** (mixed, NEW, lead75, RULING-75-PREMISE, RULING-75-TYPED; docs/31 D390;
+READ TRUE, UNPROVED; to be proved once on the machine lane as `machineGrows`/`machineKeeps` were): the ONE fact every
+composite step takes to re-establish `EmbTyped` at a later sub-run, one clause per machine function that runs between
+two sub-runs. -/
 def TypedKeptG : Prop :=
-  (∀ (K : RunCtx) (ρ : Assignment) (π : Nat → Nat) (n : Nat) (typed : Bool) (u : Term) (hint given : Option Value)
-    (st st' : MState) (b : Nat) (r : Value × Option Value) (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat)
-    (t : Term),
-    Pre K ρ st → Runs (Ochr.eval n typed u hint given) st b r st' → Ext K ρ π st st' ρ' Δ' π' →
-    Pre { K with Δ := Δ' } ρ' (st'.withTempT r.1 r.2) → t.EmbTyped K ρ st → t.EmbTyped { K with Δ := Δ' } ρ' st') ∧
-  -- the discard of a value (`dropValue`, between a sequence's two runs): no extension
-  (∀ (K : RunCtx) (ρ : Assignment) (n : Nat) (v : Value) (T? : Option Value) (st st' : MState) (b : Nat) (t : Term),
-    Pre K ρ (st.withTempT v T?) → Runs (Ochr.dropValue n v T?) st b () st' → Pre K ρ st' →
-    t.EmbTyped K ρ st → t.EmbTyped K ρ st')
+  (∀ n typed u hint given, KeepsTyped (Ochr.eval n typed u hint given)) ∧
+  (∀ n v T?, KeepsTyped (Ochr.dropValue n v T?)) ∧
+  (∀ m p, KeepsTyped (do Ochr.natScrutinee m p; Ochr.accessPath m p; Ochr.accessNeutralHead m p)) ∧
+  (∀ m p ty, KeepsTyped (do Ochr.abstractMatchCheck p ty; Ochr.accessPath m p; Ochr.accessNeutralHead m p)) ∧
+  (∀ m p v, KeepsTyped (Ochr.generalizeNeutral m p v)) ∧
+  (∀ m p ty, KeepsTyped (Ochr.scrutType m p ty)) ∧
+  (∀ m σ d ps, KeepsTyped (Ochr.etaInPlace m σ d ps))
 
 /-- **The evaluation step at fuel `n`, for one term**: from a state in the plain mode at any erased depth
 (`ModeR`) with a frame,
