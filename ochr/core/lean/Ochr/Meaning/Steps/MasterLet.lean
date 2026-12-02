@@ -80,72 +80,14 @@ def EvalFitsT : Prop :=
       Runs (Ochr.readingAgrees n true h (some T) (D.declOf (DecideScope.topReadings st₀) u) v₀) s b () s) →
     FitsAt D Γ (DecideScope.topReadings st₀) (D.declOf (DecideScope.topReadings st₀) u) v₀
 
-/-- (READ FALSE by machine11, FALSE until main's D131, as `EvalFitsT`; its two links are `TableSoundL1` and
-`MemShapeL2` below, docs/31 D189.) **The value an UNTYPED evaluation returns fits the table's reading of its term, where the reference's run of the
-term succeeds** (mixed, NEW, lead27, docs/31 D185; UNREAD): at the class an untyped `let` runs its right-hand side at,
-from related states, the reference's run of the term succeeding (the untyped `let`'s entry condition gives it). The
-checker's untyped run tests nothing of the value's shape, so the fit comes from the reference: its strict tests make
-the result a member of its type (`GoodRes`), the value means the result (`Out`), and two things link that to the
-table's reading: the table reads a term as an inductive `n` only where the reference's result type is `n`'s data code,
-and as a non-copy only where it is not a proposition (the decisions' soundness against the reference); and a value
-whose meaning is a member of `n`'s data code is a constructor of `n` or a stand-in. Neither is stated alone yet; this
-fact is the two together at the one class the `let` needs. -/
-def EvalFitsU : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (u : Term) (st₀ st₁ : MState) (bh : Nat)
-    (v₀ : Value) (T₀ : Option Value) (s : SState),
-    Pre K ρ st₀ → Rel K ρ φ π st₀ s → Strict.SGood K.dm K.Γ φ s → DecTab K.D st₁ → ModeR st₀ →
-    st₀.tailNext = false → st₀.tailDecl = none →
-    (runT K ρ φ false (.plain TyM.err) u s).isSome →
-    Runs (Ochr.eval n false u none) st₀ bh (v₀, T₀) st₁ →
-    FitsAt K.D K.Γ (DecideScope.topReadings st₀) (K.D.declOf (DecideScope.topReadings st₀) u) v₀
+/-! ### `EvalFitsU`, `TableSoundL1`, `MemShapeL2`: DELETED (lead78, docs/31 D397)
 
-/-! ### The two links `EvalFitsU` needs (lead28, docs/31 D189; machine11's reading)
-
-`EvalFitsT` and `EvalFitsU` are FALSE today on one accepted program (`Steps/Machine/FitProofCE.lean`: the table reads
-the `J` of a type function returning `Prop` as data, `other`, while its value is `⋆`), until main's D131 (a binding's
-reading must agree with its type). Both stay as stated. The checker's untyped run tests nothing of a value's shape, so
-`EvalFitsU`'s fit must come from the reference: the strict run makes its result a member of its type, the value means
-the result (`Out`), and these two links carry membership to `FitsAt`. Each is stated at a reference result `ru` (its
-meaning `ru.1` at its type `ru.2`) followed along a path (`Sem.follow`). -/
-
-/-- The reference's type is a proposition. -/
-def _root_.Ochr.Meaning.TyM.IsPropCode : TyM → Prop
-  | .t0 _ (.prop _) => True
-  | _ => False
-
-/-- **(L1) The table is sound against the reference at every place under the binding** (a statement about the TABLE,
-mixed: the decisions against the reference's result type; NEW, lead28, docs/31 D189; UNREAD): where the reference's
-run of `u` from `s` succeeds with `ru`, and `du` is the table's reading of `u` in `s`'s own scope (`scopeOf s`), at every
-place `p` rooted at the new binding, if the table reads `p` as an inductive `n` of `Γ` then the reference's type there
-is `n`'s data code; and at the join's grain, if the reference's type there is a proposition then the table reads `p` as
-a copy. FALSE today at the `J` above (the reference's type `⊤`, the table's reading `other`), until main's D131.
-Restated by machine12 (the lead's ruling, docs/31 D192): the scope was quantified apart from `s`, which made it false
-whatever the table (a scope reading `#0` as an inductive while `s`'s `#0` is a number); it is now `s`'s, as `OutL` reads
-`K.D.flags (scopeOf s) t` and `Rel` gives `topReadings st = scopeOf s` (`scopeOf_rel`). No consumer yet. -/
-def TableSoundL1 : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (u : Term) (s s₁ : SState) (ru : Res),
-    runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁) →
-    ∀ p : Place, p.steps.1 = 0 → ∀ s' T', Sem.follow K.dm K.Γ ru.2 ru.1 p.steps.2 = some (s', T') →
-      (∀ n args, K.D.placeDecl (K.D.declOf (scopeOf s) u :: scopeOf s) p = .ind n args → (K.Γ.find? (·.name == n)).isSome →
-        (T'.m.dataRec?).map Prod.fst = some n) ∧
-      (GrainOk K.D K.Γ (K.D.declOf (scopeOf s) u :: scopeOf s) p → T'.m.IsPropCode →
-        K.D.copy (K.D.placeDecl (K.D.declOf (scopeOf s) u :: scopeOf s) p) = true)
-
-/-- **(L2) A member's checker value has its type's shape** (a statement about the MODEL: the meaning of checker values;
-NEW, lead28, docs/31 D189; UNREAD): a checker value whose meaning at a data type `n`'s code is a member is, at every
-sub-path, a constructor of `n` or a stand-in (`fitsInd n`) where the reference's type is `n`'s code there; and a
-checker value `⋆` at a sub-path means a proof only where the reference's type is a proposition. READ FALSE as stated
-(machine12, docs/31 D192): `meanV` means `borrow_ℓ w` by `w`'s meaning, so `borrow_0(MkB)` at `B`'s data code is a
-member while at the empty path it is a borrow, not `fitsInd B`. Left as stated, for the next lead: restricting the first
-conjunct to values that are not borrows makes it true but then the derivation of `EvalFitsU` from (L1) and (L2) needs a
-third link, "where the table reads a place as an inductive, the checker's value there is not a borrow" (a place holding
-a borrow is read `.ref`; borrows are never inside data). No consumer yet. -/
-def MemShapeL2 : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (ψ : Future) (R : TyS) (v : Value),
-    meanV K ρ ψ R v ∈ₛ[K.dm.read] R.m →
-    ∀ (path : List Step) (w : Value) (s' : Sem) (T' : TyS), v.follow path = some w →
-      Sem.follow K.dm K.Γ R (meanV K ρ ψ R v) path = some (s', T') →
-      (∀ n r, T'.m.dataRec? = some (n, r) → w.fitsInd n = true) ∧ (w = .proof → T'.m.IsPropCode)
+The untyped `let`'s fit was `EvalFitsU` (mixed, unread), with its two links `TableSoundL1` (the table against the
+reference at every place, root included) and `MemShapeL2` (a member's checker value has its type's shape, READ FALSE at
+a borrow, machine12). All three are replaced by the derivation in `MasterUntyped.lean` (`fitsAt_unchecked`, from
+`DeepFitG`'s five facts): the ROOT from the checker's own root test (`RootFit`, main's D159, PROVED) and two table facts;
+BELOW the root from `MemShapeBelowG` (`MemShapeL2` restricted to non-borrows, which WF1 makes every sub-value) and
+`TableSoundBelowG` (`TableSoundL1` below the root, its (C⋆) half read at the reference's meaning). -/
 
 /-- The fit a sub-run gives, moved to the scope after it (its readings kept) and the reading the `let` names. -/
 theorem fitsAt_of_eval {D : Decisions} {Γ : List IndDecl} {st st₀ st₁ : MState} {u : Term} {du : DeclInfo} {v₀ : Value}

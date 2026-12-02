@@ -624,9 +624,26 @@ ochr HintTailAttacks uses Nats {
   def E2 (n : Nat) : Nat := (let p : Eq(Nat, n, n) = E1(n, refl); 0)
 }
 
+/-! ## `AnyProofAttacks` (lead78, task 2): a binding read `any` (a type variable's value) holding `⋆`, pushed by an
+unchecked `let` or a body's parameter: (C⋆) at the root asks a copy reading, and `declCopy any` is `false` -/
+ochr AnyProofAttacks uses Nats {
+  def F (T : Type) (h : T) : Nat := (let x = h; 0)
+  reject def G : Nat := F(Eq(Nat, 0, 0), refl)
+  def F2 (T : Type) (h : T) : T := (let x = h; x)
+  def P1 (T : Prop) (h : T) : Nat := (let x = h; 0)
+  def P2 : Nat := P1(Eq(Nat, 0, 0), refl)
+  def P3 (n : Nat) (h : Eq(Nat, n, n)) : Nat := P1(Eq(Nat, n, n), h)
+  def P4 (T : Prop) (h : T) : T := (let x = h; x)
+  def P5 (n : Nat) : Nat := (let p : Eq(Nat, n, n) = P4(Eq(Nat, n, n), refl); 0)
+  def Q1 (n : Nat) : Prop by n := match n { Z => Eq(Nat, 0, 0), S m => Q1(m) }
+  def Q2 (n : Nat) (h : Q1(n)) : Nat := (let x = h; 0)
+  def Q3 (n : Nat) (h : Q1(n)) : Nat := Q2(n, h)
+  def Q4 : Nat := Q2(0, refl)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks)]
 
 end Sweep

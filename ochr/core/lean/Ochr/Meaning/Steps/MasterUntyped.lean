@@ -610,6 +610,255 @@ namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
+/-! ## The deep fit DERIVED (lead78, docs/31 D397): `FitsAt` at a binding an unchecked run pushes -/
+
+/-! ### The root test's clauses (PROVED, from `Machine.fitsWhy`) -/
+
+/-- At a reading of an inductive `n`, a passed root test makes the value fit `n`. -/
+theorem fitsInd_of_fitsWhy_ind {n : String} {args : List DeclInfo} (v : Value)
+    (h : Ochr.fitsWhy (.ind n args) v = none) : v.fitsInd n = true := by
+  cases v with
+  | gloan l w =>
+    unfold Ochr.fitsWhy at h
+    simp only [Value.fitsInd]
+    exact fitsInd_of_fitsWhy_ind w h
+  | _ => simp_all [Ochr.fitsWhy, Value.fitsInd, DeclInfo.isProof]
+termination_by v
+
+/-- At a reading of an inductive `n`, the one failure the test does not report names `n`. -/
+theorem fitsWhy_ind_name {n : String} {args : List DeclInfo} {r nm : String} (v : Value)
+    (h : Ochr.fitsWhy (.ind n args) v = some (r, some nm)) : nm = n := by
+  cases v with
+  | gloan l w =>
+    unfold Ochr.fitsWhy at h
+    exact fitsWhy_ind_name w h
+  | ind m c hd ps fs =>
+    simp only [Ochr.fitsWhy, DeclInfo.isProof] at h
+    split at h <;> simp_all
+  | _ => simp [Ochr.fitsWhy, DeclInfo.isProof] at h <;> simp_all
+termination_by v
+
+/-- The token passes the test only at a reading of a proof, an unknown reading or a conflict, and never fails
+unreported. -/
+theorem fitsWhy_proof {d : DeclInfo} :
+    (Ochr.fitsWhy d .proof = none → d.isProof = true ∨ d = .any ∨ d = .conflict) ∧
+    ∀ r nm, Ochr.fitsWhy d .proof ≠ some (r, some nm) := by
+  constructor
+  · intro h
+    unfold Ochr.fitsWhy at h
+    by_cases hd : d = .any ∨ d = .conflict
+    · exact .inr hd
+    · rcases d <;> simp_all
+  · intro r nm h
+    unfold Ochr.fitsWhy at h
+    rcases d <;> simp_all <;> (try split at h) <;> simp_all
+
+/-- A value holding no borrow holds none at any path. -/
+theorem hasBorrow_follow {v w : Value} {ss : List Step} (hv : v.hasBorrow = false) (h : v.follow ss = some w) :
+    w.hasBorrow = false := by
+  cases hw : w.hasBorrow
+  · rfl
+  · have := anyAtom_of_follow ss v w h hw
+    unfold Value.hasBorrow at hv
+    rw [hv] at this
+    cases this
+
+theorem hasBorrow_of_isBorrow {w : Value} (h : w.isBorrow = true) : w.hasBorrow = true := by
+  cases w <;> simp_all [Value.isBorrow, Value.hasBorrow, Value.anyAtom]
+
+/-- **Below the root a value WF1 allows holds no borrow** (PROVED): a borrow's content holds none, any other value none at
+all (`WF1` at the value's position). -/
+theorem notBorrow_below {v₀ : Value} (hb1 : ∀ l c, v₀ = .borrow l c → c.hasBorrow = false)
+    (hb2 : v₀.isBorrow = false → v₀.hasBorrow = false) (x : Step) (rest : List Step) (w : Value)
+    (hw : v₀.follow (x :: rest) = some w) : w.isBorrow = false := by
+  cases hwb : w.isBorrow
+  · rfl
+  · exfalso
+    have hw' : w.hasBorrow = false := by
+      cases hv : v₀ with
+      | borrow l c =>
+        subst hv
+        simp only [Value.follow] at hw
+        cases x <;> simp [stepV] at hw
+        exact hasBorrow_follow (hb1 l c rfl) hw
+      | _ => subst hv; exact hasBorrow_follow (hb2 rfl) hw
+    rw [hasBorrow_of_isBorrow hwb] at hw'
+    cases hw'
+
+/-- **WF1 at the value in flight** (PROVED from the invariant): the pushed value, if a borrow, has a content holding no
+borrow, and otherwise holds none. -/
+theorem wf1_inFlight {D : Decisions} {Γ : List IndDecl} {st : MState} {v : Value} {T? : Option Value}
+    (hne : 0 < st.env.size) (hI : Inv D Γ (st.withTempT v T?).norm) :
+    (∀ l c, v = .borrow l c → c.hasBorrow = false) ∧ (v.isBorrow = false → v.hasBorrow = false) := by
+  have h1 := hI.1.1
+  rw [Machine.norm_withTempT] at h1
+  have hne' : 0 < st.norm.env.size := by
+    show 0 < st.env.erase.size
+    rw [Env.erase_size]; exact hne
+  obtain ⟨fr, hfr⟩ : ∃ fr, st.norm.env[st.norm.env.size - 1]? = some fr :=
+    ⟨_, Array.getElem?_eq_getElem (by omega : st.norm.env.size - 1 < st.norm.env.size)⟩
+  have hmem : Pos.temp (st.norm.env.size - 1) fr.temps.size ∈ allPos (Env.pushTempE st.norm.env v) := by
+    rw [allPos_pushTempE _ _ fr hfr hne']; simp
+  have h := h1 _ hmem
+  rw [valAt_pushTempE_new _ _ fr hfr] at h
+  constructor
+  · intro l c hv; subst hv; simpa using h
+  · intro hb
+    cases v <;> simp_all [Value.isBorrow]
+
+/-! ### The named facts the deep fit rests on -/
+
+/-- (T1) **The table reads a scope's first binding's root place as that binding's reading** (a fact about the TABLE;
+the checker's `placeDecl` at `.var 0`). -/
+def PlaceDeclRootG (D : Decisions) : Prop :=
+  ∀ (du : DeclInfo) (sc : List DeclInfo) (p : Place), p.steps = (0, []) → D.placeDecl (du :: sc) p = du
+
+/-- (T2) **A reading of a proof is a copy** (a fact about the TABLE; D100; the checker's `declCopy` returns `true` at
+`isProof` first). -/
+def CopyProofG (D : Decisions) : Prop := ∀ d : DeclInfo, d.isProof = true → D.copy d = true
+
+/-- (M) **A good value's sub-values below the root have their types' shape** (MODEL; handoffs 71/72's L1, L2, L3
+together, BELOW THE ROOT; replaces `MemShapeL2`, restricted as machine12 asked to sub-values that are not borrows):
+where the meaning of `v` at `R` is good, every sub-value `w` that is not a borrow at a path below the root has a
+reference counterpart (the meaning followed along the path, `Sem.follow`) which `w` means (L1), and `w` fits the
+inductive whose data code that counterpart's type is (L3; L2, membership along the path, is
+`ReadMember.follow_good`). -/
+def MemShapeBelowG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (ψ : Future) (R : TyS) (v : Value),
+    Strict.GoodRes K.dm.read (meanV K ρ ψ R v, R) →
+    ∀ (x : Step) (rest : List Step) (w : Value), v.follow (x :: rest) = some w → w.isBorrow = false →
+      ∃ s' T', Sem.follow K.dm K.Γ R (meanV K ρ ψ R v) (x :: rest) = some (s', T') ∧ meanV K ρ ψ T' w = s' ∧
+        ∀ n r, T'.m.dataRec? = some (n, r) → w.fitsInd n = true
+
+/-- (L4) **The table is sound against the reference BELOW THE ROOT** (MIXED; handoff 71's L4 below the root, D379;
+replaces `TableSoundL1`, whose root part is now the checker's own root test, `RootFit`): where the reference's run of
+`u` from `s` succeeds with `ru`, at every place `p` strictly below the new binding, if the table reads `p` as an
+inductive `n` of `Γ` then the reference's type there is `n`'s data code; and at the join's grain, where the reference's
+meaning there is the token, the table reads a copy. Swept: `lake exe sweep --fields` (the checker's field types at the
+recorded parameters and earlier fields standing for the reference's). -/
+def TableSoundBelowG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (u : Term) (s s₁ : SState) (ru : Res),
+    runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁) →
+    ∀ p : Place, p.steps.1 = 0 → p.steps.2 ≠ [] → ∀ s' T', Sem.follow K.dm K.Γ ru.2 ru.1 p.steps.2 = some (s', T') →
+      (∀ n args, K.D.placeDecl (K.D.declOf (scopeOf s) u :: scopeOf s) p = .ind n args →
+        (K.Γ.find? (·.name == n)).isSome → (T'.m.dataRec?).map Prod.fst = some n) ∧
+      (GrainOk K.D K.Γ (K.D.declOf (scopeOf s) u :: scopeOf s) p → s' = .proof →
+        K.D.copy (K.D.placeDecl (K.D.declOf (scopeOf s) u :: scopeOf s) p) = true)
+
+/-- (R) **An unchecked `let`'s root reading names only the state's inductives, and never reads the token as unknown or
+conflicting** (a fact about the CHECKER and the TABLE, at the class an untyped `let` runs its right-hand side at): the
+reading the table gives the right-hand side names an inductive of the program only if the state declares it (the one
+failure `fitsReport` does not report is at an undeclared name), and a right-hand side whose value is `⋆` is not read
+`any` or `conflict` (a `⋆` has a `Prop`-sorted type, read as a proof by its declared sort; `any` arises at an unknown
+constant, a hole, or a type function's recursive call at its own type arguments, whose codomain is `Type`, and there is
+no cumulativity; `conflict` is an error in checked code). -/
+def UncheckedRootReadG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (n : Nat) (u : Term) (st₀ st₁ : MState) (bh : Nat) (v₀ : Value) (T₀ : Option Value),
+    Pre K ρ st₀ → Runs (Ochr.eval n false u none) st₀ bh (v₀, T₀) st₁ →
+    (∀ m args, K.D.declOf (DecideScope.topReadings st₀) u = .ind m args → (K.Γ.find? (·.name == m)).isSome →
+      st₁.inds.any (·.name == m) = true) ∧
+    (v₀ = .proof → K.D.declOf (DecideScope.topReadings st₀) u ≠ .any ∧ K.D.declOf (DecideScope.topReadings st₀) u ≠ .conflict)
+
+/-! ### The derivation -/
+
+/-- **`FitsAt` at a binding an unchecked run pushes, DERIVED** (from (T1), (T2), (M) and the local facts the consumer
+supplies: the root test `RootFit` (PROVED), (R)'s two clauses at the push, WF1 at the value's position, the
+reference's good result the value means, and (L4) at the binding's reading). -/
+theorem fitsAt_of_links {K : RunCtx} {ρ : Assignment} {ψ : Future} {sc : List DeclInfo} {du : DeclInfo} {v₀ : Value}
+    {st₁ : MState} {ru : Res} (hT1 : PlaceDeclRootG K.D) (hT2 : CopyProofG K.D) (hM : MemShapeBelowG)
+    (hroot : Machine.RootFit st₁ du v₀)
+    (hind : ∀ n args, du = .ind n args → (K.Γ.find? (·.name == n)).isSome → st₁.inds.any (·.name == n) = true)
+    (hpf : v₀ = .proof → du ≠ .any ∧ du ≠ .conflict)
+    (hb1 : ∀ l c, v₀ = .borrow l c → c.hasBorrow = false) (hb2 : v₀.isBorrow = false → v₀.hasBorrow = false)
+    (hgood : Strict.GoodRes K.dm.read ru) (hmean : meanV K ρ ψ ru.2 v₀ = ru.1)
+    (hL4 : ∀ p : Place, p.steps.1 = 0 → p.steps.2 ≠ [] → ∀ s' T',
+      Sem.follow K.dm K.Γ ru.2 ru.1 p.steps.2 = some (s', T') →
+      (∀ n args, K.D.placeDecl (du :: sc) p = .ind n args → (K.Γ.find? (·.name == n)).isSome →
+        (T'.m.dataRec?).map Prod.fst = some n) ∧
+      (GrainOk K.D K.Γ (du :: sc) p → s' = .proof → K.D.copy (K.D.placeDecl (du :: sc) p) = true)) :
+    FitsAt K.D K.Γ sc du v₀ := by
+  intro p hp0
+  rcases hpath : p.steps.2 with _ | ⟨x, rest⟩
+  · -- the root: the checker's own root test
+    have hpd := hT1 du sc p (Prod.ext hp0 hpath)
+    refine ⟨fun w n args hw hd hΓ => ?_, fun _ hw => ?_⟩
+    · obtain rfl : v₀ = w := by simpa [Value.follow] using hw
+      rw [hpd] at hd
+      subst hd
+      rcases hroot with h | ⟨r, nm, h, hn⟩
+      · exact fitsInd_of_fitsWhy_ind _ h
+      · have := fitsWhy_ind_name _ h
+        subst this
+        rw [hind _ _ rfl hΓ] at hn
+        cases hn
+    · have hw' : v₀ = .proof := by simpa [Value.follow] using hw
+      rw [hpd]
+      rcases hroot with h | ⟨r, nm, h, -⟩
+      · rw [hw'] at h
+        rcases fitsWhy_proof.1 h with h1 | h1 | h1
+        · exact hT2 _ h1
+        · exact absurd h1 (hpf hw').1
+        · exact absurd h1 (hpf hw').2
+      · rw [hw'] at h
+        exact absurd h (fitsWhy_proof.2 r nm)
+  · -- below the root: the reference's result, its shape and the table's soundness there
+    have hne : p.steps.2 ≠ [] := by rw [hpath]; simp
+    have hgood' : Strict.GoodRes K.dm.read (meanV K ρ ψ ru.2 v₀, ru.2) := by rw [hmean]; exact hgood
+    refine ⟨fun w n args hw hd hΓ => ?_, fun hg hw => ?_⟩
+    · obtain ⟨s', T', hf, -, hfit⟩ := hM K ρ ψ ru.2 v₀ hgood' x rest w hw (notBorrow_below hb1 hb2 x rest w hw)
+      rw [hmean, ← hpath] at hf
+      have h4 := (hL4 p hp0 hne s' T' hf).1 n args hd hΓ
+      cases hdr : T'.m.dataRec? with
+      | none => rw [hdr] at h4; cases h4
+      | some nr =>
+        obtain ⟨n', r⟩ := nr
+        rw [hdr] at h4
+        simp only [Option.map_some, Option.some.injEq] at h4
+        subst h4
+        exact hfit _ r hdr
+    · obtain ⟨s', T', hf, hm', -⟩ := hM K ρ ψ ru.2 v₀ hgood' x rest .proof hw rfl
+      rw [hmean, ← hpath] at hf
+      have hs' : s' = .proof := by rw [← hm']; simp [meanV]
+      exact (hL4 p hp0 hne s' T' hf).2 hg hs'
+
+/-- **The deep fit's named facts** (replacing `EvalFitsU`, `TableSoundL1`, `MemShapeL2`; docs/31 D397): two about the
+table, one about the model, one mixed, one about the checker and the table. -/
+structure DeepFitG (K : RunCtx) : Prop where
+  rootDecl : PlaceDeclRootG K.D
+  proofCopy : CopyProofG K.D
+  memShape : MemShapeBelowG
+  tableBelow : TableSoundBelowG
+  rootRead : UncheckedRootReadG
+
+/-- **`FitsAt` at the binding an unchecked `let` pushes, DERIVED from `DeepFitG`** (and what the `let`'s step already
+holds: the right-hand side's inversion with its root test, the induction hypothesis's result at it, the fundamental
+lemma's goodness, the invariant at the state with the value in flight). -/
+theorem fitsAt_unchecked {K : RunCtx} {ρ ρ₁ : Assignment} {φ : Future} {Δ₁ : Nat → TyS} {π₁ : Nat → Nat}
+    (hDF : DeepFitG K) {n : Nat} {u : Term} {st st₀ st₁ : MState} {bh : Nat} {v₀ : Value} {T₀ : Option Value}
+    {s s₁ : SState} {ru : Res} {du : DeclInfo}
+    (hp₀ : Pre K ρ st₀) (hru : Runs (Ochr.eval n false u none) st₀ bh (v₀, T₀) st₁) (hk₀ : Kern st st₀)
+    (htop₁ : DecideScope.topReadings st₁ = DecideScope.topReadings st₀)
+    (hdu : K.D.declOf (DecideScope.topReadings st) u = du) (hsc : scopeOf s = DecideScope.topReadings st)
+    (hxu : runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁)) (hgu : Strict.GoodRes K.dm.read ru)
+    (hmu : meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) ru.2 v₀ = ru.1) (hne : 0 < st₁.env.size)
+    (hp₁ : Pre { K with Δ := Δ₁ } ρ₁ (st₁.withTempT v₀ T₀)) (hroot : Machine.RootFit st₁ du v₀) :
+    FitsAt K.D K.Γ (DecideScope.topReadings st₁) du v₀ := by
+  have hk := ColumnC.topReadings_kern hk₀
+  have hdu₀ : K.D.declOf (DecideScope.topReadings st₀) u = du := by rw [← hk]; exact hdu
+  obtain ⟨hind, hpf⟩ := hDF.rootRead K ρ n u st₀ st₁ bh v₀ T₀ hp₀ hru
+  rw [hdu₀] at hind hpf
+  obtain ⟨hb1, hb2⟩ := wf1_inFlight hne hp₁.inv
+  have hL4 := hDF.tableBelow K ρ φ u s s₁ ru hxu
+  rw [hsc, hdu] at hL4
+  rw [htop₁, ← hk]
+  exact fitsAt_of_links (K := { K with Δ := Δ₁ }) (ρ := ρ₁) (ψ := fun l => φ (π₁ l)) (st₁ := st₁)
+    hDF.rootDecl hDF.proofCopy hDF.memShape hroot hind hpf hb1 hb2 hgu hmu hL4
+
+
+theorem DeepFitG.withΔ {K : RunCtx} (h : DeepFitG K) (Δ : Nat → TyS) : DeepFitG { K with Δ := Δ } :=
+  ⟨h.rootDecl, h.proofCopy, h.memShape, h.tableBelow, h.rootRead⟩
+
+
 /-- The tail's hint on both sides: the form's own in tail position, none out of it (the reference's `tailHint`,
 D156; the checker's untyped run since main's D124). -/
 theorem tailHint_hintM (K : RunCtx) (ρ : Assignment) (c : Bool) (hint : Option Value) :
@@ -798,7 +1047,7 @@ theorem stepSeq_untyped (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedK
 /-- **An untyped, unerased `let` whose right-hand side is not a call, at `evalCore`, in general, at every tail
 flag** (docs/31 D180; as `seq_coreU`). -/
 theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG) (hTK : TypedKeptG)
-    (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term}
+    (hVC : ValsCongrA) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term}
     (hnc : ∀ f as hd, u ≠ .call f as hd) (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size ∧ st.deferCallTy = false) (· = false) := by
   intro st st' typed hint v T? s π hue ⟨hne, hflag⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
@@ -835,9 +1084,10 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (
   have hsz₁ := hK₁.size
   have htop₁ := hK₁.top
   have hne₁ : 0 < st₁.env.size := by omega
-  -- the value fits its reading at the new binding (from the reference's success, `EvalFitsU`)
-  have hfit := fitsAt_of_eval hk₀ htop₁ hdu
-    (hFU K ρ φ π m u st₀ st₁ bh₁ v₀ T₀ s (hp.of_kern hk₀) (hr.of_kern hk₀) hS hD₁ (hm.of_modeEq hm₀) htn₀ htd₀ hoku hru)
+  -- the value fits its reading at the new binding: the deep fit, DERIVED (docs/31 D397)
+  have hfit : FitsAt K.D K.Γ (DecideScope.topReadings st₁) du v₀ :=
+    fitsAt_unchecked hDF (hp.of_kern hk₀) hru hk₀ htop₁ hdu (scopeOf_rel hr) hxu' hgu hmu hne₁ hp₁
+      (Machine.rootFit_of_root hroot)
   -- the push, on both sides
   obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (hue.below.mono (by omega)) hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hTs (by rw [hn]; decide)) hlu
     hgu hlabu hlouu hfit (hEK K ρ m false u none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inr hwtA) hru) hcT₀ hkB
@@ -961,7 +1211,7 @@ theorem topReadings_setLazyTop (st : MState) (E : Env) (lz : Option (Value × Li
 where the call came back with none, at the pair it recorded (`LetLazyPushG`), whose meaning is the reference's result
 type by the call's own conclusion (`OutL`'s `LaterOk`, the lead's ruling on D180). -/
 theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
-    (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {f : Term} {as : List Term}
+    (hVC : ValsCongrA) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {f : Term} {as : List Term}
     {hd : Bool} {w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x (.call f as hd) w) (fun st => 0 < st.env.size ∧ st.deferCallTy = false) (· = false) := by
   intro st st' typed hint v T? s π hue ⟨hne, hdfz⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
@@ -1001,9 +1251,10 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
   have hsz₁ := hK₁.size
   have htop₁ := hK₁.top
   have hne₁ : 0 < st₁.env.size := by omega
-  -- the value fits its reading at the new binding (from the reference's success, `EvalFitsU`)
-  have hfit := fitsAt_of_eval hk₀ htop₁ hdu
-    (hFU K ρ φ π m _ st₀ st₁ bh₁ v₀ T₀ s (hp.of_kern hk₀) (hr.of_kern hk₀) hS hD₁ (hm.of_modeEq hm₀) htn₀ htd₀ hoku hru)
+  -- the value fits its reading at the new binding: the deep fit, DERIVED (docs/31 D397)
+  have hfit : FitsAt K.D K.Γ (DecideScope.topReadings st₁) du v₀ :=
+    fitsAt_unchecked hDF (hp.of_kern hk₀) hru hk₀ htop₁ hdu (scopeOf_rel hr) hxu' hgu hmu hne₁ hp₁
+      (Machine.rootFit_of_root hroot)
   -- the push, on both sides: at the call's type, or at the type the call recorded for later, which means the
   -- reference's result type (the call's `LaterOk`, read where the checker reads the record)
   obtain ⟨hpB, hrB⟩ : Pre { K with Δ := Δ₁ } ρ₁ stB ∧
@@ -1127,7 +1378,7 @@ general, at every tail flag**, with what the run keeps (docs/31 D180). ASSUMES 4
 (`Machine.letInvDUn`) is proved; D124's fact at this site (`HintSites.UntypedLetTailNoHint`, proved) is no longer
 used: the restated inversion carries it. -/
 theorem stepLetIn_untyped (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW)
-    (hDr : LetDropG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+    (hDr : LetDropG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term), (∀ f as hd, u ≠ .call f as hd) →
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
@@ -1141,7 +1392,7 @@ theorem stepLetIn_untyped (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKi
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = false) :=
-    fun st st' typed hint v T? s π hue hP => letIn_coreU (K := { K with Δ := Δ }) hLT hPu hEK hDr hTK hVC hFU hcl ⟨hc.globals, hc.sorts⟩
+    fun st st' typed hint v T? s π hue hP => letIn_coreU (K := { K with Δ := Δ }) hLT hPu hEK hDr hTK hVC (hDF.withΔ Δ) hcl ⟨hc.globals, hc.sorts⟩
       hnc ih st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
@@ -1173,20 +1424,20 @@ it as decided data** (docs/31 D180): `stepLetIn_typed` with `stepLetIn_untyped`.
 (table), `LetPushG`, `LetDropG` (mixed), `ValsCongrA` (model); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). What `StepLetIn` lacks beyond
 it: the untyped `let` of a call (its deferred type, D180) and the erased wrapper (D158). -/
 theorem stepLetIn_unerased (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG) (hTK : TypedKeptG) (hVC : ValsCongrA)
-    (hFT : EvalFitsT) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+    (hFT : EvalFitsT) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term), (∀ f as hd, u ≠ .call f as hd) →
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) :=
   fun n ih Δ ρ x u w hnc => evalSimK_of_typed_untyped (stepLetIn_typed hLT hPu hEK hDr hTK hVC hFT hcl hc n ih Δ ρ x u w)
-    (stepLetIn_untyped hLT hPu hEK hDr hTK hVC hFU hcl hc n ih Δ ρ x u w hnc)
+    (stepLetIn_untyped hLT hPu hEK hDr hTK hVC hDF hcl hc n ih Δ ρ x u w hnc)
 
 /-- **The step for an untyped `let` whose right-hand side is a call, in general, at every tail flag** (docs/31 D183).
 ASSUMES 5 facts: `LetTailDecl` (table), `LetPushG`, `LetLazyPushG`, `LetDropG` (mixed), `ValsCongrA` (model); and
 `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). The inversion (`Machine.letCallInvU`) is proved; the deferred type's meaning is the call's own
 conclusion (`OutL`). -/
 theorem stepLetIn_untypedCall (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
-    (hVC : ValsCongrA) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+    (hVC : ValsCongrA) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (f : Term) (as : List Term) (hd : Bool) (w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x (.call f as hd) w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x (.call f as hd) w) ≠ .any ∧
@@ -1200,7 +1451,7 @@ theorem stepLetIn_untypedCall (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : Ev
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x (.call f as hd) w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x (.call f as hd) w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x (.call f as hd) w)).isProof = false) (· = false) :=
-    fun st st' typed hint v T? s π hue hP => letCall_coreU (K := { K with Δ := Δ }) hLT hPu hEK hLP hPL hDr hTK hVC hFU
+    fun st st' typed hint v T? s π hue hP => letCall_coreU (K := { K with Δ := Δ }) hLT hPu hEK hLP hPL hDr hTK hVC (hDF.withΔ Δ)
       hcl ⟨hc.globals, hc.sorts⟩ ih st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
@@ -1210,10 +1461,10 @@ theorem stepLetIn_untypedCall (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : Ev
 /-- **The step for every `let x = u; w`, typed or untyped, at every tail flag, where the table reads it as decided
 data** (docs/31 D183): `stepLetIn_typed`, `stepLetIn_untyped` and `stepLetIn_untypedCall`. ASSUMES 7 facts (lead27,
 D185, added the two fits): `LetTailDecl` (table), `LetPushG`, `LetLazyPushG`, `LetDropG` (mixed), `ValsCongrA`
-(model), `EvalFitsT` (checker), `EvalFitsU` (mixed); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean).
+(model), `EvalFitsT` (checker), `DeepFitG` (the deep fit's five named facts, docs/31 D397; it replaced `EvalFitsU`); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean).
 What `StepLetIn` lacks beyond it is the erased wrapper (D158). -/
 theorem stepLetIn_unerasedAll (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
-    (hVC : ValsCongrA) (hFT : EvalFitsT) (hFU : EvalFitsU) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+    (hVC : ValsCongrA) (hFT : EvalFitsT) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
@@ -1222,8 +1473,8 @@ theorem stepLetIn_unerasedAll (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : Ev
   by_cases hcall : ∃ f as hd, u = .call f as hd
   · obtain ⟨f, as, hd, rfl⟩ := hcall
     exact evalSimK_of_typed_untyped (stepLetIn_typed hLT hPu hEK hDr hTK hVC hFT hcl hc n ih Δ ρ x _ w)
-      (stepLetIn_untypedCall hLT hPu hEK hLP hPL hDr hTK hVC hFU hcl hc n ih Δ ρ x f as hd w)
-  · exact stepLetIn_unerased hLT hPu hEK hDr hTK hVC hFT hFU hcl hc n ih Δ ρ x u w (fun f as hd e => hcall ⟨f, as, hd, e⟩)
+      (stepLetIn_untypedCall hLT hPu hEK hLP hPL hDr hTK hVC hDF hcl hc n ih Δ ρ x f as hd w)
+  · exact stepLetIn_unerased hLT hPu hEK hDr hTK hVC hFT hDF hcl hc n ih Δ ρ x u w (fun f as hd e => hcall ⟨f, as, hd, e⟩)
 
 end
 

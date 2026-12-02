@@ -5825,3 +5825,45 @@ Swept (row V04, every recorded term, each position given the hint Run.lean hands
 - A SEALED program (3,637) would be inlined as its own text: `⌈F(⌈Sub(σ0, σ2)⌉)⌉` becomes `⌈F(Sub(σ0, σ2))⌉`, whose re-run re-evaluates `Sub(σ0, σ2)`, gets stuck again, and closes it off again (a nested [Close] at every re-run). Its text embeds values in turn.
 
 So writing terms removes the type values (mostly), cannot remove `⋆`, and replaces each embedded sealed program with a re-run that closes it off again. Under this change none of the three refuses the statement any more, so the representation question is the owner's on other grounds (re-evaluation cost, how a stuck block is closed off), not this proof's.
+
+### D397. THE DEEP FIT DERIVED: `FitsAt` at the binding an unchecked `let` pushes, from five named facts; `EvalFitsU`, `TableSoundL1`, `MemShapeL2` DELETED (seventy-eighth lead, 2026-12-02; `spine-lead78`; RULING-78-T1; handoffs 71 item 1, 72 item 2)
+
+**What was assumed.** The untyped `let`'s step (`letIn_coreU`, `letCall_coreU`) took the value's fit to its reading at the new binding, the invariant's two shape clauses (V) and (C⋆) at every place under it (`FitsAt`), from one unread fact `EvalFitsU`. Its two links were also stated, without a consumer:
+- `TableSoundL1`: the table against the reference at every place, root included.
+- `MemShapeL2`: a member's checker value has its type's shape. It was READ FALSE at a borrow (machine12, D192).
+
+**The derivation** (`MasterUntyped.lean`: `fitsAt_of_links`, `fitsAt_unchecked`; both consumers re-pointed). At the ROOT it uses the checker's own root test. Main's D159 has the unchecked `let` test its value's root against the reading (`Machine.fitsWhy`); `RootFit` is PROVED from the inversion (`rootFit_of_root`, lead72).
+- (V) at the root comes from (F3), with the one unreported failure, at an inductive the state lacks, excluded by (R).
+- (C⋆) at the root comes from (F1): the token passes only at a reading of a proof, of `any` or of a conflict; (R) excludes the last two, and (T2) makes a proof reading a copy.
+
+BELOW the root:
+- WF1 at the value in flight (`wf1_inFlight`, PROVED from the invariant) makes every sub-value a non-borrow (`notBorrow_below`). That is exactly the restriction `MemShapeL2` needed.
+- (M) gives each sub-value its reference counterpart, which it means and whose data code it fits.
+- (L4) makes the table's reading `.ind n` there name that data code.
+- At a grain place where the counterpart is the token, (L4) makes the reading a copy.
+
+**THE COUNT: DERIVED FROM 5 NAMED FACTS** (`DeepFitG`):
+| fact | kind | status |
+|---|---|---|
+| (T1) `PlaceDeclRootG`: the table reads a scope's first binding's root place as its reading | TABLE | read true: `placeDecl`'s `.var` clause at the scope state (`runAll_placeDecl_var`) |
+| (T2) `CopyProofG`: a reading of a proof is a copy (D100) | TABLE | PROVED at the checker's decisions, any positive fuel (`copyProof_checker`) |
+| (M) `MemShapeBelowG`: a good value's sub-values below the root, not borrows, mean their reference counterparts and fit the inductive whose data code the counterpart's type is (`MemShapeL2` restricted; L1, L2, L3 together; L2 alone is `ReadMember.follow_good`, PROVED) | MODEL | read true; its checker-side consequence, the invariant's (V) and (C⋆) at every place, swept: 0 at 1,377,139 entries (E05) |
+| (L4) `TableSoundBelowG`: below the root, a reading `.ind n` names the reference type's data code; at a grain place where the reference's meaning is the token, the reading is a copy (`TableSoundL1` below the root, its (C⋆) half read at the meaning) | MIXED | swept, `lake exe sweep --fields` (below). |
+| (R) `UncheckedRootReadG`: an unchecked `let`'s root reading names an inductive of the program only where the state declares it, and a right-hand side valued `⋆` is not read `any` or `conflict` | CHECKER + TABLE | read true; attacked, probe block `AnyProofAttacks` (12 verdicts as expected; 0 proof-copy violations) |
+
+**(L4) swept** (`--fields`, 162,354 states, 184 blocks):
+- Every field read `ind n` has the type `n` (109,761 rows "ind/ind same").
+- Every field read as a proof has a proposition as its type (2,721).
+- The converse, a proposition-typed field read `other` (PL4c), occurs at 23 sites, none at a grain place: the invariant's (C⋆) zero says none holds `⋆` there.
+
+**(R) attacked.**
+- A type variable at `Type` cannot hold a proof: there is no cumulativity, so `F(Eq(Nat, 0, 0), refl)` is rejected.
+- A variable at `Prop` and a recursive `Prop`-valued type function's value are read as proofs.
+
+**DELETED:** `EvalFitsU`, `TableSoundL1`, `MemShapeL2`, and `TyM.IsPropCode` (used only by them). Everything else PROVED: the root lemmas (`fitsInd_of_fitsWhy_ind`, `fitsWhy_ind_name`, `fitsWhy_proof`), `wf1_inFlight`, `notBorrow_below`, `fitsAt_of_links`, `fitsAt_unchecked`. Default target green (755 jobs); `letIn_coreU`, `letCall_coreU`, `stepLetIn_unerasedAll`, `master`, `consistency_of_master` on the standard axioms.
+
+**The body's parameters** (the second unchecked push, `runBodyCore`'s loop: `readingAgrees … false` then `pushBind`) are STATED as `ParamRootFitG` (`Steps/DeepFitChecker.lean`): where `runBodyCore` succeeds, some state has the frame ending in one binding per argument, each passing the root test. It has no consumer yet. Its consequence, wider, is swept as row V06: every binding of the top frame passes the root test at every recorded evaluation.
+- In UNCHECKED runs, where bodies run in place, V06 is violated at 0 of 817,224 entries.
+- The 648 violations are all inside private copies of CHECKED type computations: D394's (C⋆) at `fieldTypeAt` (an earlier proof field pushed at `other`), and proof bindings holding `⊥` (`l : prop = ⊥`, a reading of a proof whose value was moved). Neither is an unchecked push.
+
+**For the theory** (187). An invariant clause that a derivation needs at a new binding splits at the root and below it. At the root, the checker's own test, if it has one, is a theorem. Below the root, the value's shape comes from the reference by meaning and membership, and the reading's soundness from the table. A sweep of the table's half must say which places are at the grain, because the converse direction fails off the grain (PL4c).

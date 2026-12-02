@@ -2905,6 +2905,17 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         let bad := atErr && (mk == "a sealed DATUM" || mk == "a sealed program, no type" || mk == "a sealed program, sort unknown" || mk == "a label")
         tab := noteC tab s!"V04 (report) {mk} at hint {h.str} under {if p.isEmpty then s!"the root (called from {o.caller})" else p} | {typedS}{if gate then " | gated" else ""}"
           bad cls w (exs s!"{clip v.pp 100}")
+  -- lead78 (task 2): `ParamRootFitG`'s consequence, wider: every binding of the top frame passes the root test against
+  -- its reading (`Machine.fitsWhy`, or the one failure `fitsReport` does not report: an inductive the state lacks)
+  if modeR a then
+    let badB : List Binding := match a.env[a.env.size - 1]? with
+      | some fr => fr.binds.toList.filter fun (b : Binding) => match Ochr.fitsWhy b.decl b.val with
+        | none => false
+        | some (_, some nm) => a.inds.any (·.name == nm)
+        | some (_, none) => true
+      | none => []
+    tab := noteC tab s!"V06 (report) a top-frame binding failing the root test | {typedS} | {privS}" (!badB.isEmpty) cls w
+      (exs s!"{badB.take 1 |>.map fun (b : Binding) => s!"{b.hint.name} : {declStr b.decl} = {clip b.val.pp 80}"}")
   -- the census of embedded values (`.val w`) at evaluations
   if let (.val v, some _) := (t, o.own) then
     let T? := ex?.bind fun (fl, _) => fl.map (·.2)
