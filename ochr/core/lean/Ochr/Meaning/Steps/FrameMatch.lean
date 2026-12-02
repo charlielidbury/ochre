@@ -577,22 +577,23 @@ lending; (F8) kept): the label `σ l` gets new sites `ys` in place, `l` the corr
 places of the callee's frame, through `upPos`; in the closure besides only the callee's frame and the cells), the label
 is not a caller's, a parameter label is lent in the callee's frame only as a fill, and nothing is lent at the label's
 holder nor is it lent there now (so lending stays well founded: the label is ranked below all). -/
-theorem accInv_setLent (h : AccInv K σ s₀ ks t t') (l : Nat) (ys ys' : List Site)
+theorem accInv_setLentF (h : AccInv K σ s₀ ks t t') (l : Nat) (P P' : Site → Bool) (ys ys' : List Site)
+    (hP : ∀ x : Site, x.pos.frameOf = s₀.topIdx → P x = P' (upSite ks.length x))
     (hys : ∀ x : Site, x.pos.frameOf = s₀.topIdx → (x ∈ ys ↔ upSite ks.length x ∈ ys'))
     (hys' : ∀ x ∈ ys', (∃ p, p.frameOf = s₀.topIdx ∧ x.pos = upPos ks.length p) ∨ ∃ i, i < ks.length ∧ x.pos = .bind 0 i)
     (hcall : ∀ p, p.frameOf < s₀.topIdx → s₀.shape p ≠ some (σ l))
     (hfill : σ l ∈ ks → ∀ y ∈ ys, y.pos.frameOf = s₀.topIdx → y.fill = true)
     (hin : t.Live (σ l) → ∀ a (y : Site), t.Live a → y ∈ t.lent a → t.shape y.pos ≠ some (σ l))
     (hnew : t.Live (σ l) → ∀ y ∈ ys, t.shape y.pos ≠ some (σ l)) :
-    AccInv K σ s₀ ks (t.setLent (σ l) (t.lent (σ l) ++ ys)) (t'.setLent l (t'.lent l ++ ys')) := by
+    AccInv K σ s₀ ks (t.setLent (σ l) ((t.lent (σ l)).filter P ++ ys)) (t'.setLent l ((t'.lent l).filter P' ++ ys')) := by
   have hr := h.rel
   refine { h with rel := { hr with lentTop := ?_, lentImg := ?_, lentCl := ?_, lentCaller := ?_ }, lend := ?_, pfill := ?_ }
   · intro m x hx hm
     simp only [SState.setLent]
     by_cases e : m = l
     · subst e
-      simp only [if_true, ite_true, List.mem_append]
-      exact or_congr (hr.lentTop m x hx hm) (hys x hx)
+      simp only [if_true, List.mem_append, List.mem_filter]
+      exact or_congr (and_congr (hr.lentTop m x hx hm) (by rw [hP x hx]; exact Iff.rfl)) (hys x hx)
     · have e' : σ m ≠ σ l := fun h' => e (hr.inj _ _ h')
       simp only [if_neg e, if_neg e']
       exact hr.lentTop m x hx hm
@@ -606,7 +607,7 @@ theorem accInv_setLent (h : AccInv K σ s₀ ks t t') (l : Nat) (ys ys' : List S
     by_cases e : m = l
     · subst e; rw [if_pos rfl, List.mem_append] at hxm
       rcases hxm with hxm | hxm
-      · exact hr.lentCl m x hxm
+      · exact hr.lentCl m x (List.mem_filter.mp hxm).1
       · exact hys' x hxm
     · rw [if_neg e] at hxm; exact hr.lentCl m x hxm
   · intro m p hp hs
@@ -622,7 +623,7 @@ theorem accInv_setLent (h : AccInv K σ s₀ ks t t') (l : Nat) (ys ys' : List S
         by_cases e : a = σ l
         · subst e; rw [if_pos rfl, List.mem_append] at hy
           rcases hy with hy | hy
-          · exact hin hk _ y hk hy hb
+          · exact hin hk _ y hk (List.mem_filter.mp hy).1 hb
           · exact hnew hk y hy hb
         · rw [if_neg e] at hy; exact hin hk a y ha hy hb
       simp only [if_neg hb']
@@ -639,9 +640,25 @@ theorem accInv_setLent (h : AccInv K σ s₀ ks t t') (l : Nat) (ys ys' : List S
     by_cases e : k = σ l
     · subst e; rw [if_pos rfl, List.mem_append] at hy
       rcases hy with hy | hy
-      · exact h.pfill _ hk y hy hyf
+      · exact h.pfill _ hk y (List.mem_filter.mp hy).1 hyf
       · exact hfill hk y hy hyf
     · rw [if_neg e] at hy; exact h.pfill k hk y hy hyf
+
+/-- `accInv_setLentF` keeping every old site. -/
+theorem accInv_setLent (h : AccInv K σ s₀ ks t t') (l : Nat) (ys ys' : List Site)
+    (hys : ∀ x : Site, x.pos.frameOf = s₀.topIdx → (x ∈ ys ↔ upSite ks.length x ∈ ys'))
+    (hys' : ∀ x ∈ ys', (∃ p, p.frameOf = s₀.topIdx ∧ x.pos = upPos ks.length p) ∨ ∃ i, i < ks.length ∧ x.pos = .bind 0 i)
+    (hcall : ∀ p, p.frameOf < s₀.topIdx → s₀.shape p ≠ some (σ l))
+    (hfill : σ l ∈ ks → ∀ y ∈ ys, y.pos.frameOf = s₀.topIdx → y.fill = true)
+    (hin : t.Live (σ l) → ∀ a (y : Site), t.Live a → y ∈ t.lent a → t.shape y.pos ≠ some (σ l))
+    (hnew : t.Live (σ l) → ∀ y ∈ ys, t.shape y.pos ≠ some (σ l)) :
+    AccInv K σ s₀ ks (t.setLent (σ l) (t.lent (σ l) ++ ys)) (t'.setLent l (t'.lent l ++ ys')) := by
+  have hT : ∀ zs : List Site, zs.filter (fun _ => true) = zs := fun zs => by
+    induction zs with
+    | nil => rfl
+    | cons z zs ih => simp only [List.filter_cons, if_true]; rw [ih]
+  have := accInv_setLentF h l (fun _ => true) (fun _ => true) ys ys' (fun _ _ => rfl) hys hys' hcall hfill hin hnew
+  rwa [hT, hT] at this
 
 end
 
@@ -798,14 +815,44 @@ theorem joinDrop_corr (hs₀ : FrameStart s₀ ks) (entry : List Place) (mt : Te
     obtain ⟨hD, hDok⟩ := dropAt_corr φ hs₀ q hp steps hA
     exact ⟨hD, and_congr hAok hDok⟩
 
+/-- **The absorption commutes with the frame shift** (docs/31 D386, the model's tenth named change): at a site of the
+callee's frame, a corresponding list of added sites absorbs it in place exactly when it absorbs its image in the closure
+(an added site of the closure at the image's position is the image of one in place; a cell is never an image). -/
+theorem absorbedBy_up {ys ys' : List Site}
+    (hys : ∀ x : Site, x.pos.frameOf = s₀.topIdx → (x ∈ ys ↔ upSite ks.length x ∈ ys'))
+    (hys' : ∀ x ∈ ys', (∃ p, p.frameOf = s₀.topIdx ∧ x.pos = upPos ks.length p) ∨ ∃ i, i < ks.length ∧ x.pos = .bind 0 i)
+    (x : Site) (hx : x.pos.frameOf = s₀.topIdx) : absorbedBy ys x = absorbedBy ys' (upSite ks.length x) := by
+  unfold absorbedBy
+  have e : ys.any (fun y => y.fill && decide (y.pos = x.pos) && (pathKey y.path).isPrefixOf (pathKey x.path)) =
+      ys'.any (fun y => y.fill && decide (y.pos = upPos ks.length x.pos) &&
+        (pathKey y.path).isPrefixOf (pathKey x.path)) := by
+    rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
+    constructor
+    · rintro ⟨y, hy, hyb⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hyb
+      obtain ⟨⟨hf, hp⟩, hk⟩ := hyb
+      refine ⟨upSite ks.length y, (hys y (hp ▸ hx)).mp hy, ?_⟩
+      simp [upSite, hf, hp, hk]
+    · rintro ⟨y', hy', hyb⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hyb
+      obtain ⟨⟨hf, hp⟩, hk⟩ := hyb
+      rcases hys' y' hy' with ⟨q, -, he⟩ | ⟨i, -, he⟩
+      · refine ⟨{ y' with pos := x.pos }, (hys { y' with pos := x.pos } hx).mpr ?_, ?_⟩
+        · obtain ⟨yp, yπ, yf⟩ := y'
+          simp only [upSite] at hp hy' ⊢; subst hp; exact hy'
+        · simp [hf, hk]
+      · exfalso; rw [he] at hp; obtain ⟨xp, xπ, xf⟩ := x; cases xp <;> simp [upPos] at hp
+  simp only [upSite]; rw [e]; rfl
+
 /-- The sites `entryLend` makes for the captures by `&`, read at a state. -/
 def capSites (bc2 : List (Place × Nat)) (t : SState) : List Site :=
   bc2.filterMap fun qk => if qk.2 == 1 then (resolve t qk.1).map fun ps => ({ pos := ps.1, path := ps.2, fill := true } : Site)
     else none
 
 theorem entryLend_eq (bc : List Place × List (Place × Nat)) (snap : List Site) (k : Nat) (t : SState) (hk : t.Live k) :
-    entryLend bc snap (some k) t = t.setLent k (t.lent k ++ (capSites bc.2 t ++ snap)) := by
-  unfold entryLend capSites; dsimp only; rw [if_pos (show k ∈ t.liveLabels from hk)]; simp only [List.append_assoc]
+    entryLend bc snap (some k) t = t.setLent k ((t.lent k).filter (fun x => !absorbedBy (capSites bc.2 t ++ snap) x) ++
+      (capSites bc.2 t ++ snap)) := by
+  unfold entryLend capSites; dsimp only; rw [if_pos (show k ∈ t.liveLabels from hk)]
 
 theorem entryLend_dead (bc : List Place × List (Place × Nat)) (snap : List Site) (k : Nat) (t : SState)
     (hk : ¬ t.Live k) : entryLend bc snap (some k) t = t := by
@@ -980,18 +1027,23 @@ theorem lend_frameInv (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : FrameInv
         y.pos.frameOf = s₀.topIdx ∧ ∀ i, y.pos ≠ .bind s₀.topIdx i := fun hk y hy => by
       obtain ⟨j, hj⟩ := hpark hk _ hy
       rw [hj]; exact ⟨rfl, fun i => by simp⟩
-    have hacc := accInv_setLent h.acc l (capSites bc.2 t ++ snap) ((capSites bc.2 t).map (upSite ks.length) ++ snap')
-      (fun x hx => by
-        simp only [List.mem_append]
-        refine or_congr ⟨fun hm => List.mem_map_of_mem hm, fun hm => ?_⟩ (hsn.top x hx)
-        obtain ⟨y, hy, e⟩ := List.mem_map.mp hm
-        have hyf := (capSites_pos h.acc.rel hy).2.1
-        rwa [site_up_inj (hyf.trans hx.symm) e] at hy)
-      (fun x hx => by
-        rcases List.mem_append.mp hx with hx | hx
-        · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-          exact .inl ⟨y.pos, (capSites_pos h.acc.rel hy).2.1, rfl⟩
-        · exact hsn.cl x hx)
+    have hys : ∀ x : Site, x.pos.frameOf = s₀.topIdx → (x ∈ capSites bc.2 t ++ snap ↔
+        upSite ks.length x ∈ (capSites bc.2 t).map (upSite ks.length) ++ snap') := fun x hx => by
+      simp only [List.mem_append]
+      refine or_congr ⟨fun hm => List.mem_map_of_mem hm, fun hm => ?_⟩ (hsn.top x hx)
+      obtain ⟨y, hy, e⟩ := List.mem_map.mp hm
+      have hyf := (capSites_pos h.acc.rel hy).2.1
+      rwa [site_up_inj (hyf.trans hx.symm) e] at hy
+    have hys' : ∀ x ∈ (capSites bc.2 t).map (upSite ks.length) ++ snap', (∃ p, p.frameOf = s₀.topIdx ∧
+        x.pos = upPos ks.length p) ∨ ∃ i, i < ks.length ∧ x.pos = .bind 0 i := fun x hx => by
+      rcases List.mem_append.mp hx with hx | hx
+      · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+        exact .inl ⟨y.pos, (capSites_pos h.acc.rel hy).2.1, rfl⟩
+      · exact hsn.cl x hx
+    have hacc := accInv_setLentF h.acc l (fun x => !absorbedBy (capSites bc.2 t ++ snap) x)
+      (fun x => !absorbedBy ((capSites bc.2 t).map (upSite ks.length) ++ snap') x)
+      (capSites bc.2 t ++ snap) ((capSites bc.2 t).map (upSite ks.length) ++ snap')
+      (fun x hx => congrArg (fun b => !b) (absorbedBy_up hys hys' x hx)) hys hys'
       (fun p hp hs => by
         obtain ⟨hk, hlt⟩ := hs₀.callerHeld p (σ l) hp hs
         rcases h.srange l with e | e
@@ -1017,7 +1069,7 @@ theorem lend_frameInv (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : FrameInv
     · simp only [SState.setLent] at hy
       split at hy
       · rcases List.mem_append.mp hy with hy | hy
-        · exact h.bsites _ y hy hf
+        · exact h.bsites _ y (List.mem_filter.mp hy).1 hf
         · rcases List.mem_append.mp hy with hy | hy
           · exact (capSites_pos h.acc.rel hy).2.2
           · exact hsn.bind y hy hf
@@ -1028,7 +1080,7 @@ theorem lend_frameInv (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : FrameInv
       split at hy
       · rename_i e; subst e
         rcases List.mem_append.mp hy with hy | hy
-        · exact h.psites _ y hm' hy hf
+        · exact h.psites _ y hm' (List.mem_filter.mp hy).1 hf
         · rcases List.mem_append.mp hy with hy | hy
           · obtain ⟨-, q, steps, hq⟩ := mem_capSites hy; exact resolve_mem hq
           · exact hsnapPos y hy hf

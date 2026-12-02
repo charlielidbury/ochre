@@ -7,26 +7,30 @@ import Ochr.Meaning.Attack.RunEqs
 import Ochr.Meaning.Steps.CallStep
 
 /-!
-# The relation's sites clause after a borrow-typed match's join (lead74, RULING-74-SITES; docs/31 D386)
+# The relation's sites clause after a borrow-typed match's join (lead74, RULING-74-SITES; lead75; docs/31 D386)
 
 `W1 : Nat := (let y = 1; let ry = &y; let k = Z; let r = match k { Z => ry, S _ => ry }; clone(*r))`, accepted (the
 Nat-only twin of `Regress/DanglingMark.lean`'s `V1`, whose match has the same shape). The match's declared type is a
 borrow, and both arms move `ry`, so the checker's static ends (`joinEnds`, rule 2) reserve a label (`1`) and mark `ry`'s
 lent place `y` for it before the arm (`y = lent_1 loan_0`), and after the join hand the marks to the result's label, the
 arm's own `0` (`y = lent_0 loan_0`). The checker counts one site of `0` there, the FILL (`Value.sitesOf`: a loan of `l`
-inside a fill over `l` is not a site). The reference keeps `0`'s loan site at `y` (made by `borrowPlace`) and its join
-APPENDS the snapshot's fill (`entryLend`): two sites. So the relation's `sites` clause fails after the join, at every
-reference state the reference's run reaches from a related, good start.
+inside a fill over `l` is not a site). Before the model's tenth named change (docs/31 D386) the reference kept `0`'s
+loan site at `y` (made by `borrowPlace`) and its join APPENDED the snapshot's fill (`entryLend`): two sites, so the
+relation's `sites` clause failed after the join at every reference state the run reached from a related, good start,
+and the step for a match was FALSE at `W1` (`not_evalAt`, `not_allSteps`, every hypothesis proved: built at
+`spine-lead74` 7fb257374 and deleted with the old model). Since the change, the join absorbs the result label's own
+loans beneath the fills it adds (`absorbedBy`), as the checker does.
 
 The checker's side here is evaluated by the kernel from hand-written states, each tied by a `#guard` to the state the
 real checker recorded on the real program. Everything below is PROVED (standard axioms):
-* the reference's run of the match from its start state `sR0` (`run_sR0`), ending in `sR4`, label `0` lent at `y` as a
-  loan AND a fill; the checker's state after the match lends `0` at `y` as a fill only (`fills0_E`); so the relation
-  fails there under every renaming the step may hand on (`not_rel_E`);
+* THE ACCEPTANCE INSTANCE: the reference's run of the match from its start state `sR0` (`run_sR0`) ends in `sR4`, label
+  `0` lent at `y` as a fill only, and `sR4` is related to the checker's state after the join (`rel_E`, `out_rel_W1`);
+* THE RECORD: the old lend as a local definition (`entryLendOld`) leaves `sR4old` (a loan AND a fill at `y`), and the
+  checker's real state after the match (a fill only, `fills0_E`) is related to it under no renaming the step may hand on
+  (`not_rel_E`);
 * the step's hypotheses at the match's start: `Pre` (`pre_M`: the invariant every clause, `inv_nJ`), `Rel` (`rel_M`),
   `SGood` (`sgood_sR0`), the checker's run (`runsM`), cleanliness (`stClean_M`), the table's readings from `DecTab`
-  (`decJ_of`); hence `EvalAt` at the match is FALSE (`not_evalAt`) and the 32 step statements unsatisfiable at every
-  such context (`not_allSteps`);
+  (`decJ_of`);
 * INSIDE the reserved-label region (task 1's question): at the arm's entry (`y = lent₁ loan₀`, label `1` reserved) and
   at its exit (the borrow in flight), `Pre` (`pre_A`, `pre_X`), `Rel` (`rel_A`, `rel_X`) and `SGood` (`sgood_sR0`,
   `sgood_sR2`) all hold: no clause reads the reserved label (`sites`, `inj`: live labels; `fresh`: `Occurs` has no
@@ -305,15 +309,35 @@ theorem runArm_sR0 (hd : DecJ K.D) (ρ : Assignment) (hint : TyS) :
 
 end
 
-/-- **The reference's state after the join**: label `0` lent at `y` TWICE, its own loan (from `borrowPlace`) and the
-snapshot's fill (`entryLend`). -/
-noncomputable def sR4 : SState := sR2.setLent 0 [⟨.bind 0 0, [], false⟩, ⟨.bind 0 0, [], true⟩]
+/-- **The reference's state after the join** (since the model's tenth named change, docs/31 D386): label `0` lent at
+`y` as the snapshot's FILL only; its own loan there (from `borrowPlace`) is absorbed (`absorbedBy`), as the checker's
+`Value.sitesOf` absorbs a loan of `0` inside the fill over `0`. -/
+noncomputable def sR4 : SState := sR2.setLent 0 [⟨.bind 0 0, [], true⟩]
+
+/-- **The state the OLD lend left** (before D386): label `0` lent at `y` TWICE, its loan and the snapshot's fill. -/
+noncomputable def sR4old : SState := sR2.setLent 0 [⟨.bind 0 0, [], false⟩, ⟨.bind 0 0, [], true⟩]
+
+/-- The join's lending as first written (before D386): the snapshot APPENDED to the result label's sites. -/
+noncomputable def entryLendOld (bc : List Place × List (Place × Nat)) (snap : List Site) (lab : Option Nat)
+    (s : SState) : SState :=
+  match lab with
+  | some k => if k ∈ s.liveLabels then s.setLent k (s.lent k ++ (bc.2.filterMap fun qk => if qk.2 == 1 then
+      (resolve s qk.1).map fun ps => ({ pos := ps.1, path := ps.2, fill := true } : Site) else none) ++ snap) else s
+  | none => s
+
 
 theorem scope_sR2 : scopeOf sR2 = RJ := rfl
 theorem positions_sR2 : sR2.positions = [.bind 0 0, .bind 0 1, .bind 0 2, .temp 0 0] := by
   simp [sR2, SState.positions, List.range']
 theorem liveLabels_sR2 : sR2.liveLabels = [0] := by
   unfold SState.liveLabels; rw [positions_sR2]; simp [sR2]
+
+theorem entryLendOld_sR2 :
+    entryLendOld ([.var 1], [(.var 1, 2), (.var 0, 0)]) [⟨.bind 0 0, [], true⟩] (some 0) sR2 = sR4old := by
+  unfold entryLendOld
+  dsimp only
+  rw [if_pos (by rw [liveLabels_sR2]; simp)]
+  rfl
 
 section
 variable {K : RunCtx} {φ : Future}
@@ -401,13 +425,15 @@ end
 
 /-! ## The mismatch: no reference state the run reaches is related after the join -/
 
-/-- **The relation's sites clause FAILS after the join**: at the checker's state after the match with the result in
-flight, label `0` (live) is lent at `y` as a fill only; the reference's state after its run (`sR4`) lends `0` at `y` as
-a loan too. Under any renaming fixing `0` (every renaming the step may hand on: `Ext.ren`, `0` below the start's
-counter). PROVED. -/
+/-- **THE RECORD (the finding, RULING-74-SITES): under the OLD lend the relation's sites clause FAILS after the join**:
+at the checker's state after the match with the result in flight, label `0` (live) is lent at `y` as a fill only; the
+state the old lend left (`sR4old`, `entryLendOld_sR2`) lends `0` at `y` as a loan too. Under any renaming fixing `0`
+(every renaming the step may hand on). Before D386 the reference's run reached exactly `sR4old`, and `EvalAt` at
+`W1`'s match was FALSE with every hypothesis proved (`not_evalAt`, `not_allSteps`, built at `spine-lead74` 7fb257374,
+deleted with the repair: their run is the old model's). PROVED. -/
 theorem not_rel_E {K : RunCtx} {ρ : Assignment} {φ : Future} (π' : Nat → Nat) (h0 : π' 0 = 0) :
-    ¬ Rel K ρ φ π' ((outSt evM sJM 100000).withTempT vR (some (.tRef .tNat))) sR4 := fun hr => by
-  have h := (hr.sites 0 live0_E ⟨.bind 0 0, [], false⟩).mp (by rw [h0]; simp [sR4, SState.setLent])
+    ¬ Rel K ρ φ π' ((outSt evM sJM 100000).withTempT vR (some (.tRef .tNat))) sR4old := fun hr => by
+  have h := (hr.sites 0 live0_E ⟨.bind 0 0, [], false⟩).mp (by rw [h0]; simp [sR4old, SState.setLent])
   exact not_loanSite_E h
 
 /-! ## The relation at the match's start and inside the arm -/
@@ -1355,36 +1381,132 @@ theorem stClean_M : Form.Master.StClean sJM := by
   · refine ⟨valClean_vals (.inr (.inr rfl)), fun T hT => ?_, fun P ws j h => by simp [bK] at h⟩
     simp [bK] at hT; subst hT; exact tyClean_T (.inl rfl)
 
-/-- **`EvalAt` at `W1`'s match is FALSE** at every context with no boundary, no declarations, no function under check
-and label-free globals, whose table is aligned with the checker (`DecTab`) and reads the block's captures as the
-checker computes them (`ok_caps`, `val_caps`): every hypothesis holds at the match's start (`pre_M`, `rel_M`,
-`sgood_sR0`, the run `runsM`, ...), and the conclusion's relation fails at the only state the reference's run reaches
-(`run_sR0`, `not_rel_E`). So the step for a match on a number (`StepMatchNat`) cannot be supplied at such a context:
-`AllSteps` is unsatisfiable there (`not_allSteps`). PROVED. -/
-theorem not_evalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (huc : K.uc = none) (hΓ : K.Γ = [])
-    (hnl : ∀ n, (K.C.global n).2.label = none) (hcur : K.cur = none) (hD : DecTab K.D sJE')
-    (hc : K.D.blockCaps RJ [] tM = ([.var 1], [(.var 1, 2), (.var 0, 0)])) : ¬ Form.Master.EvalAt K ρ φ 100 tM := by
-  intro h
-  have hDJ := decJ_of hD hc
-  have hS : Strict.SGood K.dm K.Γ φ sR0 := by rw [hΓ]; exact sgood_sR0 K.dm φ
-  obtain ⟨⟨ρ', Δ', π', r, s', hext, hx, -, -, -, -, hrel, -⟩, -⟩ :=
-    h sJM sJE' true none vR (some (.tRef .tNat)) sR0 id
-      (by unfold Form.UcEntry; rw [huc]) ⟨rfl, rfl, rfl⟩ (fun _ => rfl) (by decide) (.inl rfl)
-      (pre_M K ρ hΓ hnl) (Form.Master.RecTie.nil hcur rfl) (rel_M K ρ φ) hS
-      (Form.Master.valsOk_of_valFree _ tM tM_valFree) (absBelow_tM _) (Form.Master.hintBelow_none _)
-      ⟨stClean_M, Form.Master.valsOk_of_valFree _ tM tM_valFree, fun _ h => by cases h⟩ rfl (fun h => by cases h) hD none
-      (fun _ h => by cases h) 100000 runsM
-  rw [show sJM.tailNext = false from rfl, run_sR0 hDJ] at hx
-  cases hx
-  exact not_rel_E π' ((hext.ren 0 (by decide)).trans rfl) hrel
+/-! ## After the repair: the relation holds after the join (the acceptance instance) -/
 
-/-- **The 32 step statements are unsatisfiable** at every such context: the master induction would give `EvalAt` at
-`W1`'s match (`eval_all`), which is false (`not_evalAt`). PROVED (an aligned table's existence is the line's own open
-leaf, `DecisionsFF.decide_fuel_agree`, not this file's). -/
-theorem not_allSteps (K : RunCtx) (φ : Future) (huc : K.uc = none) (hΓ : K.Γ = [])
-    (hnl : ∀ n, (K.C.global n).2.label = none) (hcur : K.cur = none) (hD : DecTab K.D sJE')
-    (hc : K.D.blockCaps RJ [] tM = ([.var 1], [(.var 1, 2), (.var 0, 0)])) :
-    ¬ ∀ u, Form.Master.AllSteps { K with uc := u } φ := fun hs =>
-  not_evalAt K (fun _ => .err) φ huc hΓ hnl hcur hD hc (Form.Master.eval_all hs _ 100 tM)
+/-- The checker's state after the join, with the result in flight: `y = lent₀ loan₀`. -/
+abbrev envE (tts : Array (Option Value)) : Env := envJ (.gloan 0 (.loan 0)) .bot #[vR] tts
+
+theorem sJE_env (T? : Option Value) : (sJE.withTempT vR T?).env = envE #[T?] := rfl
+
+theorem shape_envE (tts : Array (Option Value)) (p : Pos) :
+    Env.shape (envE tts) p = if p = .temp 0 0 then some 0 else none := by
+  unfold Env.shape
+  rcases p with ⟨f, i⟩ | ⟨f, i⟩
+  · rcases f with _ | f
+    · rcases i with _ | _ | _ | i <;> rfl
+    · rfl
+  · rcases f with _ | f
+    · rcases i with _ | i <;> rfl
+    · rfl
+
+theorem liveLoan_envE {tts : Array (Option Value)} {l : Nat} (h : liveLoan (envE tts) l = true) : l = 0 := by
+  rw [liveLoan, findBorrow, allPos_envJ1] at h
+  by_cases hl : l = 0
+  · exact hl
+  · have hb : (0 == l) = false := by simp; omega
+    simp [List.find?, valAt, envJ, bY, bRY, bK, vR, Value.holdsBorrow, hb] at h
+
+theorem sitesOf_envE (tts : Array (Option Value)) : Env.sitesOf (envE tts) 0 = [⟨.bind 0 0, [], true⟩] := by
+  unfold Env.sitesOf; rw [allPos_envJ1]; rfl
+
+theorem occurs_envE {st : MState} {tts : Array (Option Value)} (hst : st.env = envE tts) {l : Nat} (h : st.Occurs l) :
+    l = 0 := by
+  obtain ⟨v, hv, h⟩ := h
+  rw [Env.values, hst, allPos_envJ1] at hv
+  rcases l with _ | l
+  · rfl
+  exfalso
+  have e1 : (Value.loan 0 == Value.loan (l + 1)) = false := by show Value.beq _ _ = false; simp [Value.beq]
+  have e2 : (Value.gloan 0 (.loan 0) == Value.loan (l + 1)) = false := rfl
+  have e3 : (Value.borrow 0 (.succ .zero) == Value.loan (l + 1)) = false := rfl
+  have e4 : (Value.succ .zero == Value.loan (l + 1)) = false := rfl
+  have e5 : (Value.zero == Value.loan (l + 1)) = false := rfl
+  have e6 : (Value.bot == Value.loan (l + 1)) = false := rfl
+  simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hv
+  rcases hv with rfl | rfl | rfl | rfl
+  · simp [valAt, envJ, bY, Value.anyAtom, e1, e2] at h
+  · simp [valAt, envJ, bRY, Value.anyAtom, e6] at h
+  · simp [valAt, envJ, bK, Value.anyAtom, e5] at h
+  · simp [valAt, envJ, vR, Value.anyAtom, e3, e4, e5] at h
+
+/-- **THE ACCEPTANCE INSTANCE (after D386)**: the reference's run of `W1`'s match reaches `sR4` (`run_sR0`), and `sR4`
+is related to the checker's state after the join with the result in flight, every clause, no renaming: label `0` is
+lent at `y` as a fill on both sides. PROVED. -/
+theorem rel_E (K : RunCtx) (ρ : Assignment) (φ : Future) (T? : Option Value) :
+    Rel K ρ φ id (sJE.withTempT vR T?) sR4 := by
+  have hst : (sJE.withTempT vR T?).env = envE #[T?] := sJE_env T?
+  have hmean : ∀ ψ p, Env.mean K.dm K.M K.Γ ρ ψ (envE #[T?]) p = sR4.valAt p ψ := by
+    intro ψ p
+    rcases p with ⟨f, i⟩ | ⟨f, i⟩
+    · rcases f with _ | f
+      · rcases i with _ | _ | _ | i <;> rfl
+      · rfl
+    · rcases f with _ | f
+      · rcases i with _ | i
+        · show (Value.mean _ _ _ _ _ _ (.zero)).succ = _
+          exact Sem.succ_el0 0
+        · rfl
+      · rfl
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  · unfold SM' MState.sstate; rw [hst]; rfl
+  · intro l _ ho; rw [occurs_envE hst ho]; exact Nat.zero_lt_one
+  · intro ψ _ p _
+    show Env.mean _ _ _ _ _ (sJE.withTempT vR T?).env p = _
+    rw [hst]; exact hmean ψ p
+  · intro p l hp h
+    change Env.shape (sJE.withTempT vR T?).env p = some l at h
+    rw [hst, shape_envE] at h
+    split at h
+    · rename_i h'; subst h'; exact absurd trivial hp
+    · cases h
+  · intro p l' hp h
+    simp only [sR4, sR2, SState.setLent] at h
+    split at h
+    · rename_i h'; subst h'; exact absurd trivial hp
+    · cases h
+  · intro f i l h
+    change Env.shape (sJE.withTempT vR T?).env (.temp f i) = some l at h
+    rw [hst, shape_envE] at h
+    split at h
+    · rename_i h'; cases h'; cases h
+      refine ⟨0, rfl, fun ψ _ => ?_⟩
+      change Env.mean K.dm K.M K.Γ ρ (fun l => ψ (id l)) (sJE.withTempT vR T?).env (.temp 0 0) = _
+      rw [hst]; exact hmean ψ _
+    · cases h
+  · intro f j l' h
+    simp only [sR4, sR2, SState.setLent] at h
+    split at h
+    · rename_i h'; cases h'; cases h
+      refine ⟨0, 0, ?_, rfl⟩
+      change Env.shape (sJE.withTempT vR T?).env (.temp 0 0) = some 0
+      rw [hst, shape_envE]; rfl
+    · cases h
+  · intro l l' _ _ h; exact h
+  · intro l hl x
+    rw [hst] at hl ⊢
+    obtain rfl := liveLoan_envE hl
+    rw [sitesOf_envE]
+    simp [sR4, SState.setLent]
+  · intro p l h
+    rw [show sR4.positions = sR2.positions from rfl, positions_sR2]
+    simp only [sR4, sR2, SState.setLent] at h
+    split at h
+    · rename_i hp; subst hp; simp
+    · cases h
+  · intro l hl
+    have : l = 0 := by
+      have h := hl; unfold SState.Live at h; rw [show sR4.liveLabels = sR2.liveLabels from rfl, liveLabels_sR2] at h
+      simpa using h
+    subst this
+    refine ⟨by simp [sR4, sR2, sR0, SState.setLent, Sem.whole], ?_⟩
+    rw [show holderTy sR4 0 = holderTy sR2 0 from rfl, holderTy_sR2]
+    exact ⟨1, rfl⟩
+
+/-- **The run and the relation together**: the reference's run of `W1`'s match from its start reaches a state related to
+the checker's after the join (the conclusion's `Rel` clause of `EvalAt` at the instance where it failed before D386).
+PROVED. -/
+theorem out_rel_W1 (K : RunCtx) (ρ : Assignment) (φ : Future) (hDJ : DecJ K.D) (hint : TyS) :
+    runT K ρ φ false hint tM sR0 = some (rJ, sR4) ∧ Rel K ρ φ id (sJE.withTempT vR (some (.tRef .tNat))) sR4 :=
+  ⟨run_sR0 hDJ ρ hint, rel_E K ρ φ _⟩
 
 end Ochr.Meaning.Regress.JoinSites
