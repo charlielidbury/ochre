@@ -170,6 +170,7 @@ import Ochr.Meaning.Steps.CallBody
 import Ochr.Meaning.Steps.FrameJ2
 import Ochr.Meaning.Steps.FormTail
 import Ochr.Meaning.Steps.Master
+import Ochr.Meaning.Steps.EmbVal
 import Ochr.Meaning.Steps.MasterDepth
 import Ochr.Meaning.Steps.Machine.EvalInvF
 import Ochr.Meaning.Steps.MasterGuards

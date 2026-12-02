@@ -541,9 +541,65 @@ ochr BorrowUnderAttacks uses Nats, Logic, Boxes {
   ("C3", "a closure or Π-type captures the borrow r"),
   ("S1E", "no such place *r")]
 
+/-! ## `EmbeddedAttacks` (lead73, task 1 (c)): a value embedded in a term, against each per-value clause of `Inv`
+
+Programs aimed at the per-value clauses no entry condition gave for an embedded value (handoff 72 item 1's table): a
+closure formed while a field of a captured value is lent (`C*`); a stuck match closed off while a place it takes is
+partly moved (`M*`); a borrow-returning call stuck at an unknown whose borrow is passed to another (a fill inside a
+fill: `F*`, marks and holes in sealed text); a constructor of a parameterised type at a type variable, held in a
+closure's capture and in a sealed program, then instantiated (`P*`); a stuck `J` (its block embeds the endpoints, the
+motive and the equation: `J*`); a proof field matched (the arm's `(⋆ : T)`: `Q*`). `lake exe sweep --deep-private
+EmbeddedAttacks`: the report (EV) lists every embedded value in every term the states hold that breaks a per-value
+clause (docs/31 D385). -/
+ochr EmbeddedAttacks uses Nats, Logic, Boxes {
+  inductive B := MkB(n : Nat)
+  inductive P2 := MkP2(a : B, b : B)
+  inductive Opt (A : Type) := None | Some(v : A)
+  inductive ExW (n : Nat) : Prop := Wit(h : Eq(Nat, n, n))
+  def Pick (n : Nat) (a : &Nat) (b : &Nat) : &Nat := match n { Z => a, S _ => b }
+  -- C: closures formed while a field of a captured value is lent
+  def C1 (n : Nat) : Nat := (let p = MkB(clone(n)); let r = &p.0; let f = (λ(u : Unit) : Nat => match p { MkB(m) => clone(m) }); f(()))
+  def C1R : Eq(Nat, C1(6), 6) := refl
+  def C2 (n : Nat) : Nat := (let p = MkB(1); let q = MkB(2); let r = Pick(clone(n), &p.0, &q.0); *r := 5; let f = (λ(u : Unit) : Nat => match p { MkB(m) => clone(m) }); let g = (λ(u : Unit) : Nat => f(())); g(()))
+  def C2R0 : Eq(Nat, C2(0), 5) := refl
+  def C2R1 : Eq(Nat, C2(1), 1) := refl
+  -- M: a stuck match closed off while a place it takes is partly moved
+  def M1 (n : Nat) : B := (let p = MkP2(MkB(1), MkB(2)); let x = p.0; match n { Z => p.1, S _ => x })
+  def M1R : Eq(B, M1(0), MkB(2)) := refl
+  def M2 (n : Nat) : Nat := (let p = MkP2(MkB(1), MkB(2)); let x = p.0; let k = match n { Z => match p.1 { MkB(m) => clone(m) }, S _ => 0 }; k)
+  def M2R : Eq(Nat, M2(0), 2) := refl
+  -- F: a fill inside a fill (a borrow from a stuck call passed to another stuck call), then refined
+  def F1 (n : Nat) (m : Nat) : Nat := (let p = MkB(1); let q = MkB(2); let z = MkB(3); let r = Pick(clone(n), &p.0, &q.0); let r2 = Pick(clone(m), r, &z.0); *r2 := 5; match p { MkB(k) => k })
+  def F1R00 : Eq(Nat, F1(0, 0), 5) := refl
+  def F1R01 : Eq(Nat, F1(0, 1), 1) := refl
+  def F1R10 : Eq(Nat, F1(1, 0), 1) := refl
+  def F2 (n : Nat) (m : Nat) : B := (let p = MkB(1); let q = MkB(2); let z = MkB(3); let r = Pick(clone(n), &p.0, &q.0); let r2 = Pick(clone(m), r, &z.0); *r2 := 5; let f = (λ(u : Unit) : Nat => match z { MkB(k) => clone(k) }); MkB(f(())))
+  def F2R : Eq(B, F2(1, 1), MkB(5)) := refl
+  def F3 (n : Nat) : Nat := (let p = MkB(1); let q = MkB(2); let r = Pick(clone(n), &p.0, &q.0); let k = match n { Z => clone(*r), S _ => 7 }; Add(k, match q { MkB(j) => j }))
+  def F3R0 : Eq(Nat, F3(0), 3) := refl
+  def F3R1 : Eq(Nat, F3(1), 9) := refl
+  -- P: a constructor of a parameterised type at a type variable, captured and sealed, then instantiated
+  def P1 (V : Type) (v : V) : Nat := (let o = Some(v); let f = (λ(u : Unit) : Nat => match o { None => 0, Some(x) => 1 }); f(()))
+  def P1R : Eq(Nat, P1(Nat, 3), 1) := refl
+  def P2f (V : Type) (n : Nat) (v : V) (w : V) : Opt(V) := match n { Z => Some(v), S _ => None }
+  def P2g (n : Nat) : Nat := (let o = P2f(Nat, clone(n), 1, 2); let f = (λ(u : Unit) : Nat => match o { None => 0, Some(x) => clone(x) }); f(()))
+  def P2R0 : Eq(Nat, P2g(0), 1) := refl
+  def P2R1 : Eq(Nat, P2g(1), 0) := refl
+  def P3 (V : Type) (n : Nat) (x : &V) (v : V) : Unit := match n { Z => *x := v, S _ => () }
+  def P3g (n : Nat) : Opt(Nat) := (let o = Some(1); let r = &o; P3(Opt(Nat), clone(n), r, (None : Opt(Nat))); o)
+  def P3R : Eq(Opt(Nat), P3g(0), (None : Opt(Nat))) := refl
+  -- J: a stuck J (the block embeds the endpoints, the motive and the equation)
+  def J1 (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (x : &Nat) : Nat := J(Nat, a, b, λ(z : Nat) : Type => Nat, h, (*x := 5; 0))
+  def J2 (a : Nat) (h : Eq(Nat, a, 3)) : Nat := (let y = 1; let k = J1(a, 3, h, &y); Add(k, y))
+  def J2R : Eq(Nat, J2(3, refl), 5) := refl
+  -- Q: a proof field matched (the arm's `(⋆ : T)`)
+  def Q1 (n : Nat) (w : ExW(n)) : Eq(Nat, n, n) := match w { Wit(h) => h }
+  def Q2 (n : Nat) (w : ExW(n)) : Nat := (let f = (λ(u : Unit) : Eq(Nat, n, n) => Q1(clone(n), w)); 0)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks)]
 
 end Sweep

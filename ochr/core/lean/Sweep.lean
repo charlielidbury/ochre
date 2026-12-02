@@ -1492,8 +1492,155 @@ def laterPi : Clause where
     | some (P, _) => if piWritten P then [] else [⟨"a record not written as a Π", clip P.pp 160⟩]
     | none => []
 
+/-! ### (EV) The entry condition on embedded values (lead73, docs/31 D385)
+
+Every TERM the state holds (a closure's or a Π-type's code, a sealed program's text, a global function's `fix` term),
+anywhere inside every value and type the kernel holds (Ω's values; the bindings' stored and deferred types; the unknowns'
+types; the goal; the records; the globals), and every value embedded in such a term (`.val w`, `Term.valsOk`'s positions,
+and those embedded in turn in the code of an embedded value), tested against each per-value clause of `Form.Inv`, as a
+value in flight must meet it (the step for an embedded value, `StepVal`, returns it as it is). A REPORT: it lists what it
+finds and fails nothing; the tests are kinds, each named by the clause it mirrors. -/
+
+mutual
+/-- The values embedded in the code anywhere inside a value (each `.val w` of a closure's or Π-type's code or a sealed
+program's text, with those embedded in its own code in turn). -/
+def codeVals : Value → List Value
+  | .succ w | .tRef w | .borrow _ w | .gloan _ w => codeVals w
+  | .tEq A a b => codeVals A ++ codeVals a ++ codeVals b
+  | .clo cs t rd | .tPi cs t rd => codeValsList cs ++ termCodeVals t ++ codeValsRd rd
+  -- a sealed program whose text holds a hole is never run while it does (`nfSealed`, D97): its text is not code yet
+  | .sealed t => if t.hasLoanAtom then [] else termCodeVals t
+  | .ind _ _ _ ps fs => codeValsList ps ++ codeValsList fs
+  | .tInd _ fs => codeValsList fs
+  | _ => []
+
+def codeValsList : List Value → List Value
+  | [] => []
+  | v :: vs => codeVals v ++ codeValsList vs
+
+def codeValsRd : List (DeclInfo × Value) → List Value
+  | [] => []
+  | (_, v) :: vs => codeVals v ++ codeValsRd vs
+
+/-- The values embedded in a term (`Term.valsOk`'s positions), each followed by those inside its own code. -/
+def termCodeVals : Term → List Value
+  | .val w => w :: codeVals w
+  | .assign _ t | .succ t | .ref t => termCodeVals t
+  | .letIn _ t u | .seq t u | .cong t u | .ascribe t u => termCodeVals t ++ termCodeVals u
+  | .matchNat _ z s => termCodeVals z ++ termCodeVals s
+  | .pi _ ds c => termCodeValsList ds ++ termCodeVals c
+  | .fix _ _ ds c _ b => termCodeValsList ds ++ termCodeVals c ++ termCodeVals b
+  | .call f as _ => termCodeVals f ++ termCodeValsList as
+  | .eq a b c | .id a b c => termCodeVals a ++ termCodeVals b ++ termCodeVals c
+  | .prim _ as | .tind _ as => termCodeValsList as
+  | .ctor _ _ _ ps as => termCodeValsList ps ++ termCodeValsList as
+  | .matchInd _ _ arms => termCodeValsArms arms
+  | _ => []
+
+def termCodeValsList : List Term → List Value
+  | [] => []
+  | t :: ts => termCodeVals t ++ termCodeValsList ts
+
+def termCodeValsArms : List (Hint × Term) → List Value
+  | [] => []
+  | (_, t) :: ts => termCodeVals t ++ termCodeValsArms ts
+end
+
+/-- Every holder of code in the kernel, with where it is: Ω's values, the bindings' stored and deferred types, the
+unknowns' types, the goal, the records, the globals (type, value, function term). -/
+def codeHolders (st : MState) : List (String × List Value) :=
+  ((posVals st.env).map fun (p, v) => (s!"Ω {posKind p}", codeVals v)) ++
+  ((bindings st.env).flatMap fun (_, _, b) =>
+    (match b.ty with | some T => [("a stored type", codeVals T)] | none => []) ++
+    (match b.lazyTy with | some (P, ws, _) => [("a deferred type", codeVals P ++ codeValsList ws)] | none => [])) ++
+  (st.absTy.toList.map fun T => ("an unknown's type", codeVals T)) ++
+  (match st.goal with | some G => [("the goal", codeVals G)] | none => []) ++
+  (st.refs.map fun (_, r) => ("a refinement", codeVals r)) ++
+  (st.etaRefs.map fun (_, r) => ("an η record", codeVals r)) ++
+  (st.neutrals.map fun (m, _) => ("a generalisation record", codeVals m)) ++
+  (st.globals.map fun g => (s!"global {g.name}", codeVals g.ty ++ codeVals g.val ++
+    (match g.fn? with | some t => termCodeVals t | none => [])))
+
+/-- Every type the kernel holds, itself (not its code's embedded values): the bindings' stored and deferred types, the
+unknowns' types, the goal, the records, the globals' types. -/
+def typesHeld (st : MState) : List (String × Value) :=
+  ((bindings st.env).flatMap fun (_, _, b) =>
+    (match b.ty with | some T => [("a stored type", T)] | none => []) ++
+    (match b.lazyTy with | some (P, _, _) => [("a deferred type", P)] | none => [])) ++
+  (st.absTy.toList.map fun T => ("an unknown's type", T)) ++
+  (match st.goal with | some G => [("the goal", G)] | none => []) ++
+  (st.refs.map fun (_, r) => ("a refinement", r)) ++
+  (st.etaRefs.map fun (_, r) => ("an η record", r)) ++
+  (st.neutrals.map fun (m, _) => ("a generalisation record", m)) ++
+  (st.globals.map fun g => (s!"a global's type", g.ty))
+
+/-- A loan or mark at a `&`-sensitive position, or in a recorded capture type (`Value.loanMisplaced`, CleanDefs). -/
+def loanMisplacedS (v : Value) : Bool :=
+  v.anyAtom (fun
+    | .tRef A => A.anyAtom isLoanAtom
+    | .tInd _ ps => ps.any (·.anyAtom isLoanAtom)
+    | .ind _ _ _ ps _ => ps.any (·.anyAtom isLoanAtom)
+    | .tEq A a b => A.anyAtom isLoanAtom || a.anyAtom isLoanAtom || b.anyAtom isLoanAtom
+    | _ => false) ||
+  v.anyAtom (fun | .clo _ _ rd | .tPi _ _ rd => rd.any (·.2.anyAtom isLoanAtom) | _ => false)
+
+/-- The per-value tests of `Form.Inv` at one embedded value (the kinds the report groups by). -/
+def evTests (st : MState) (w : Value) : List String :=
+  (if w.hasBorrow then ["(WF1) a borrow"] else []) ++
+  (if !(outerLoans w).isEmpty then ["(WF2) a loan outside a sealed program"] else []) ++
+  (if (w.anyAtom fun | .loan _ => true | _ => false) && (outerLoans w).isEmpty then
+    ["(L) a loan inside a sealed program or code (no outer loan)"] else []) ++
+  (if w.anyAtom (fun | .gloan _ _ => true | _ => false) then ["(L) a mark lent_l"] else []) ++
+  (if w.anyAtom badCapture then ["(WF4) a bad capture or an open sealed program"] else []) ++
+  (if refMisplaced w then ["(WF8) a misplaced &"] else []) ++
+  (if loanMisplacedS w then ["(RefOk) a loan or mark at a &-sensitive position or a recorded type"] else []) ++
+  (if w.anyAtom (bareCtor st.inds) then ["(WF10) a constructor value without its parameters"] else []) ++
+  (if w.anyAtom (fun | .clo _ _ rd | .tPi _ _ rd => rd.any (·.2.anyAtom isLoanAtom) | _ => false) then
+    ["(WF15) a recorded reading with a loan or mark"] else []) ++
+  (if w.anyAtom (fun a => match a with | .sealed _ => !topHintFree st.inds a | _ => false) then
+    ["(WF16) a sealed program whose tail reads the hint"] else []) ++
+  (if w.anyAtom (dataCtorBad st.inds) then ["(N) a constructor of a Prop/undeclared/Nat declaration"] else []) ++
+  (if absAbove st.absTy.size w then ["(WF6) an unknown at or above the counter"] else []) ++
+  (if w.loans.any (· ≥ st.nextLoan) then ["(WF6) a label at or above the counter"] else [])
+
+/-- REPORT (EV): every embedded value in every term the kernel holds, against `Inv`'s per-value clauses. -/
+def embeddedVals : Clause where
+  name := "(EV, report) a value embedded in a term the state holds breaks a per-value clause of Inv"
+  report := true
+  premises := [
+    ("a term the state holds embeds a value", fun st => (codeHolders st).any fun (_, ws) => !ws.isEmpty),
+    ("... a value other than ⋆", fun st => (codeHolders st).any fun (_, ws) => ws.any fun | .proof => false | _ => true),
+    ("... in a stored or deferred type or an unknown's type", fun st => (codeHolders st).any fun (h, ws) =>
+      (h == "a stored type" || h == "a deferred type" || h == "an unknown's type") && !ws.isEmpty),
+    ("... in a closure's code held in Ω", fun st => (posVals st.env).any fun (_, v) =>
+      v.anyAtom fun | .clo _ t _ => !(termCodeVals t).isEmpty | _ => false),
+    ("a sealed program in Ω whose text holds a hole (not walked: never run while it does)", fun st =>
+      (posVals st.env).any fun (_, v) => v.anyAtom fun | .sealed t => t.hasLoanAtom | _ => false)]
+  check st := ((codeHolders st).flatMap fun (h, ws) => ws.flatMap fun w =>
+    (evTests st w).map fun k => ⟨s!"{k}, embedded in code held by {if h.startsWith "global" then "a global" else h}", s!"{h}: {clip w.pp}"⟩) ++
+    -- the TYPES themselves (a stuck block embeds the types of the places it takes, `closeBlock`): every per-value test
+    ((typesHeld st).flatMap fun (h, T) =>
+      (evTests st T).map fun k => ⟨s!"{k}, in a TYPE itself ({h})", s!"{h}: {clip T.pp}"⟩)
+
+/-- The kind of an embedded value (what the census groups by). -/
+def evKind : Value → String
+  | .zero | .succ _ => "a number" | .unit => "()" | .gfn _ => "a global function" | .clo .. => "a closure"
+  | .borrow .. => "a borrow" | .loan _ => "a loan" | .gloan .. => "a mark" | .bot => "⊥" | .abs _ => "an unknown"
+  | .sealed _ => "a sealed program" | .proof => "⋆" | .ind .. => "a constructor value"
+  | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. => "a type"
+
+/-- REPORT (EV census): what kinds of values the terms the state holds embed, and where. -/
+def embeddedCensus : Clause where
+  name := "(EV census, report) the kinds of values embedded in the terms the state holds"
+  report := true
+  check st := ((posVals st.env).flatMap fun (p, v) =>
+      let inClo := v.anyAtom fun | .clo _ t _ => !(termCodeVals t).isEmpty | _ => false
+      (codeVals v).map fun w => ⟨s!"{evKind w}, in code held by Ω {posKind p}{if inClo then " (a closure's code among them)" else ""}", s!"{clip v.pp 200} ∋ {clip w.pp 120}"⟩) ++
+    ((codeHolders st).filter (fun (h, _) => !h.startsWith "Ω") |>.flatMap fun (h, ws) =>
+      ws.map fun w => ⟨s!"{evKind w}, in code held by {if h.startsWith "global" then "a global" else h}", s!"{h} ∋ {clip w.pp 120}"⟩)
+
 def clauses : List Clause :=
-  [kindTyped, laterPi, wf11, wf12, noopClause, wf1, wf2, wf3, wf4, wf6, wf8, wf9, wf10, tempTyped, tempShape, tempNoLoan,
+  [embeddedVals, embeddedCensus, kindTyped, laterPi,wf11, wf12, noopClause, wf1, wf2, wf3, wf4, wf6, wf8, wf9, wf10, tempTyped, tempShape, tempNoLoan,
    tempLive, marksLive, unknownTyped, valueFits, refHolds, arity, loansLive, shapeFacts, hintFreeSealed, readingsLoanFree, ctorsData, proofCopy, dataNotProof, loanContentFits, typeNotProp, etaHintFree, etaNoSelf, etaOlder, recordNamesEmpty, readingsSorted, plantedFill, plantedAbs, nonCopyProof, untypedBindings, openFields, droppedUnderOpen]
 
 /-! ## The sweep -/
