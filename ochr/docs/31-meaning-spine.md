@@ -5944,3 +5944,11 @@ BELOW the root:
 | `S` of no numeral, `⊥` | 0 | named |
 
 So `StepVal` is split into kinds: PROVED from `ValInvG` alone at a numeral, `()` and an unknown (13,170 + 799 + 1 gated runs, with `EmbTyped`, an entry condition), and outright at a label; ASSUMED at each other kind (`ValKindsG`: the constructor value, the type value, the sealed program, the token, the closure, the global, and `S` of no numeral or `⊥`).
+
+### D400. THE NAMED FACTS INVENTORIED: 145 rows, 133 open; most never run (seventy-ninth lead, 2026-12-02; `spine-lead79`)
+
+**What was done.** Every `Prop` that a step's derivation, a bundle of facts or the top theorem takes as a hypothesis and that is not a theorem, found by a crawl of the derivations' signatures (each hypothesis's type, each bundle's fields, each fact derived from sub-facts) and listed in `Ochr/Meaning/OPEN.md`, which replaces the old per-lead log there. One row per fact: the file, the kind (about the checker alone, the decision procedure counted as checker code; about the model alone; mixed), the derivation that consumes it, and its status as its docstring and the reports give it.
+
+**Counts.** 145 rows: PROVED 5, DERIVED from other rows 7, open 133. Of the open: swept 4 (`ValInvG`, `OldTyKeptM`, `TableSoundBelowG`, `ParamRootFitG`); satisfied at real programs 35 (instantiated or guarded); read true 42; none or unread 51; being proved by the machine lane 1 (`MachineClean`). By kind of the open: about the checker alone 40, mixed 73, about the model alone 20.
+
+**What comes next.** The sweep of each runnable fact, in the brief's order: the type formers' push, the `let` and `;` cores, the two matches at a body's end, the call, a borrow-returning match's join, the typedness clauses, the deep fit, then the steps stated only.
