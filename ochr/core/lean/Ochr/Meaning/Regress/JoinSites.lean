@@ -865,6 +865,7 @@ theorem ctxS_nJ (K : RunCtx) (hΓ : K.Γ = []) (hnl : ∀ n, (K.C.global n).2.la
     accepted := fun n _ _ _ _ _ _ _ hf => by simp [nJ] at hf
     retKind := fun n _ _ _ _ _ _ _ hf => by simp [nJ] at hf
     codeValFree := fun n g t hf => by simp [nJ] at hf
+    written := fun n g hf => by simp [nJ] at hf
     memBelow := fun n g b hf => by simp [nJ] at hf }
 
 /-- **The assignment's part of `Pre`**: no unknowns, no goal. PROVED. -/
@@ -1199,6 +1200,7 @@ theorem pre_X (K : RunCtx) (ρ : Assignment) (hΓ : K.Γ = []) (hnl : ∀ n, (K.
         accepted := fun n _ _ _ _ _ _ _ hf => by simp [nX] at hf
         retKind := fun n _ _ _ _ _ _ _ hf => by simp [nX] at hf
         codeValFree := fun n g t hf => by simp [nX] at hf
+        written := fun n g hf => by simp [nX] at hf
         memBelow := fun n g b hf => by simp [nX] at hf } }
   · rw [hΓ]; exact inv_nX K.D
   · refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩

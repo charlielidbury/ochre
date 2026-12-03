@@ -540,6 +540,7 @@ theorem ctxS_P (Δ : Nat → TyS) {st : MState} (hg : st.globals = []) (hi : st.
     accepted := fun n _ _ _ _ _ _ _ hf _ _ => by rw [hg] at hf; cases hf
     retKind := fun n _ _ _ _ _ _ _ hf _ _ => by rw [hg] at hf; cases hf
     codeValFree := fun n g t hf _ => by rw [hg] at hf; cases hf
+    written := fun n g hf => by rw [hg] at hf; cases hf
     memBelow := fun n g b hf _ => by rw [hg] at hf; cases hf }
 
 theorem absTyM_nat (K : RunCtx) (ρ : Assignment) {st : MState} {σ : Nat} (h : st.absTy[σ]? = some .tNat) :

@@ -87,6 +87,9 @@ theorem ctxS_Not (hdm : DataModelB dm D rest) (Δ : Nat → TyS) {st : MState} (
     codeValFree := fun n g t hf ht => by
       rw [hg] at hf; obtain ⟨-, rfl⟩ := find_gNot hf
       simp only [gNot, Option.some.injEq] at ht; subst ht; rfl
+    written := fun n g hf => by
+      rw [hg] at hf; obtain ⟨-, rfl⟩ := find_gNot hf
+      exact ⟨fun self hs ds c dec body ht => (by cases ht; rfl), fun _ => ⟨_, _, _, _, _, rfl⟩⟩
     memBelow := fun n g b hf hcur => by
       rw [hg] at hf
       obtain ⟨rfl, rfl⟩ := find_gNot hf

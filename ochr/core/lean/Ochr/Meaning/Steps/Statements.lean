@@ -353,6 +353,14 @@ structure GlobalsOk (K : RunCtx) (st : MState) : Prop where
   retKind : Form.Master.RetKindG K st
   /-- every global's code holds no embedded value (docs/31 D253; the resolver builds none) -/
   codeValFree : ∀ n g t, st.globals.find? (·.name == n) = some g → g.fn? = some t → t.valFree = true
+  /-- (e4) every global carries the type its definition's check gave it, AS WRITTEN (lead80, docs/31 D411; RULING-79-B3
+  item 2, RULING-80-T2 (1)): a function definition's type is its own Π, `Π(hs : ds). c` with the codomain `c` as written
+  (`checkDef`: `ty := .tPi [] (.pi d.hs d.doms d.cod) []`), so a borrow codomain is `&A` as written; and a global holding
+  a function value (a global function or a closure: a constant ascribed a function type) has a type written as a Π.
+  Swept: rows F02, F03, F13's global cases (lead79's "leans on" column), and W01 (lead80). -/
+  written : ∀ n g, st.globals.find? (·.name == n) = some g →
+    (∀ self hs ds c dec body, g.fn? = some (.fix self hs ds c dec body) → g.ty = .tPi [] (.pi hs ds c) []) ∧
+    ((g.val matches .gfn _ | .clo ..) → ∃ cs hs ds c rd, g.ty = .tPi cs (.pi hs ds c) rd)
 
 /-- `GlobalsOk` reads the globals only. -/
 theorem GlobalsOk.of_globals {K : RunCtx} {st st' : MState} (h : GlobalsOk K st) (hg : st'.globals = st.globals) :
@@ -362,7 +370,7 @@ theorem GlobalsOk.of_globals {K : RunCtx} {st st' : MState} (h : GlobalsOk K st)
     fun n gd self hs ds c dec body hf => h.fixEq n gd self hs ds c dec body (hg ▸ hf),
     fun g gd self hs ds c dec body hf => h.accepted g gd self hs ds c dec body (hg ▸ hf),
     fun n gd self hs ds c dec body hf => h.retKind n gd self hs ds c dec body (hg ▸ hf),
-    fun n g t hf => h.codeValFree n g t (hg ▸ hf)⟩
+    fun n g t hf => h.codeValFree n g t (hg ▸ hf), fun n g hf => h.written n g (hg ▸ hf)⟩
 
 /-- The run context knows the types of the unknowns the state names: `K.Δ` is `deltaOf` at every
 referenced unknown (`MState.Refd`). Elsewhere `K.Δ` is free, so a step that names new unknowns

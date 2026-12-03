@@ -187,7 +187,7 @@ theorem globGrow_I (dm : DataModel) (hr : ResolvesTo pq F items) :
   refine ⟨fun n g hf _ ρ => ?_, fun n g hf hn => ?_, fun n g t hf ht _ ρ φ => ?_, fun n g hf _ => ?_,
     fun n g b hf hc => ?_, fun n gd self hs ds c dec body hf hc hfn ρ φ args ha => ?_,
     fun n gd self hs ds c dec body hf hc hfn Δ ρ φ => ?_, fun n gd self hs ds c dec body hf hc hfn => ?_,
-    fun n g t hf ht => ?_⟩
+    fun n g t hf ht => ?_, fun n g hf => ?_⟩
   · obtain ⟨rfl, rfl⟩ := find_gId hf
     rw [hglob]
     show _ = (meanV _ ρ noFuture (.plain .err) (.tPi [] (.pi [⟨"n"⟩] [.nat] .nat) [])).asTy
@@ -238,6 +238,9 @@ theorem globGrow_I (dm : DataModel) (hr : ResolvesTo pq F items) :
     rw [outG_I]; rfl
   · obtain ⟨rfl, rfl⟩ := find_gId hf
     simp only [gId, fnEntry, defId, Option.some.injEq] at ht; subst ht; rfl
+  · -- (e4): the function's type is its own Π as written (`fnEntry`)
+    obtain ⟨rfl, rfl⟩ := find_gId hf
+    exact ⟨fun self hs ds c dec body ht => (by cases ht; rfl), fun _ => ⟨_, _, _, _, _, rfl⟩⟩
 
 /-- **`ConstG` at `Idn`'s program** (PROVED, vacuous: its only definition has a parameter). -/
 theorem constG_I (dm : DataModel) (hr : ResolvesTo pq F items) :

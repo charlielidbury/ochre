@@ -3335,6 +3335,15 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         (exs s!"{botB.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl}"}")
       tab := noteC tab "F15r (P⋆) ShapeFacts.proofBinds (lead80; was ProofBindShapeG): a binding read as a proof holds ⋆ or ⊥"
         (!badB2.isEmpty) (clsOf pg "own") w (exs s!"{badB2.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl} = {clip bd.val.pp 60}"}")
+    -- lead80 (e4): `GlobalsOk.written`, every global's type as its definition's check gave it, as written
+    if inv && !pEB && modeR p.st then
+      let badG := p.st.globals.filter fun g =>
+        (match g.fn? with
+          | some (.fix _ hs ds c _ _) => g.ty != .tPi [] (.pi hs ds c) []
+          | _ => false) ||
+        ((g.val matches .gfn _ | .clo ..) && !(g.ty matches .tPi _ (.pi ..) _))
+      tab := noteC tab "W01 (e4) GlobalsOk.written: a function definition's type is its own Π as written; a global holding a function value has a type written as a Π"
+        (!badG.isEmpty) (clsOf pg "own") w (exs s!"{badG.take 1 |>.map (·.name)}")
     -- does the step meet it: a plain-mode read of a variable whose binding is read as a proof but holds no ⋆
     if let (.place (.var x), some (some (v, _), _)) := (p.t, pex?) then
       if modeR p.st then

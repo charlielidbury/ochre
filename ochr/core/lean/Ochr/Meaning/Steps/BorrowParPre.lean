@@ -234,6 +234,9 @@ theorem ctxS_stW : CtxS (KB "W" outW dm D φ) stW where
     codeValFree := fun n g t hf ht => by
       obtain ⟨-, rfl⟩ := find_gW hf
       simp only [gW, Option.some.injEq] at ht; subst ht; rfl
+    written := fun n g hf => by
+      obtain ⟨-, rfl⟩ := find_gW hf
+      exact ⟨fun self hs ds c dec body ht => (by cases ht; rfl), fun _ => ⟨_, _, _, _, _, rfl⟩⟩
     memBelow := fun n g b hf hcur => by
       obtain ⟨rfl, rfl⟩ := find_gW hf
       simp only [KB, Option.some.injEq, Prod.mk.injEq, true_and] at hcur
