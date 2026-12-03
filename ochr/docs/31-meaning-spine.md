@@ -6209,3 +6209,40 @@ On four blocks all are 0.
 - The arms a match on a KNOWN constructor does not take (row M03k, report) are, by construction, not among M03c's worlds. 342 such untaken arms were tested; 84 have no typed run anywhere in the definition's check (71 at gated runs). These are the dead arms D162's entry describes: the match runs the arm of the constructor it holds on every path, and a refinement cannot revive another.
 
 **Rows.** M03c is now a report row retitled to what it counts. M03d is gating. M03e and M03k are reports. Whole check: 188 blocks, 6,643 verdicts as expected, 1,591,181 runs, EXIT 0; M03d 45 of 660, 0 at gated runs.
+
+### D411. THE CONTEXT'S CLAUSE (e4), `GlobalsOk.written`: every global carries the type its definition's check gave it, as written; and why `EvalKindW`/`EvalKindT` cannot be had from the step's conclusion (eightieth lead, 2026-12-03; measured on `spine-lead80-e4`, squashed on `spine-lead80`; RULING-79-B3 item 2, RULING-80-T2)
+
+**The clause** (a field of `GlobalsOk`, so of `CtxS`). For every global `g` of the state:
+- if `g` has a `fix` code `Π(hs : ds). c … body`, its stored type is `.tPi [] (.pi hs ds c) []`: its own Π, with the codomain `c` as written (`checkDef` builds exactly this, `fnEntry`), so a borrow codomain is `&A` as written;
+- if `g` holds a function value (a global function or a closure), its type is a Π written as one.
+
+Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row W01, gating (the whole check below).
+
+**What it makes true.** `LaterPiG`'s global case: the record of an untyped deferred call whose head is a global is the global's stored type, now a Π written as one by the context. The "`&A` as written" part of `EvalKindW`/`EvalKindT` at a call of a global: the type a typed call returns is its codomain as written.
+
+**What it does NOT make true, found by testing the clause against machine12's counterexample BEFORE measuring.** `EvalKindW`/`EvalKindT` stay FALSE IN GENERAL at a global the checker never accepted: `gb : Π(r : &Nat). Nat := r` (`Machine/KindCE.lean`, `callGB`). It meets the clause (its type is its own Π, its codomain `Nat` is no borrow), yet the typed call `gb(&x)` returns `borrow_0(0)` at `Nat`. OPEN.md now counts both as FALSE in general (they were "read true"); machine12's file had said so since D192.
+
+**RULING-80-T2 (2): can the kind be had where it is consumed, from the induction hypothesis's own conclusion plus a model-side fact? NO.**
+- **The consumers.** `EvalKindW` is consumed by the `let` cores (`letIn_core`, `letIn_coreU`, `letCall_coreU`) only to give `LetPushG` its hypothesis `v₀.KindOf T₀`. That is AFTER the hypothesis is applied, not before: none of its entry conditions needs the kind. `EvalKindT` is consumed by `SuccArgNoBorrowT` (`MasterKind.succArgNoBorrowT_of`).
+- **Where it breaks.** `KindOf` is SYNTACTIC: a borrow value comes with a stored type of the shape `.tRef A`, which is what the invariant's clause (K) asks of the new binding. The model cannot see that shape. A borrow type's code is its content's code (`Value.mean`'s `.tRef A` clause is `A`'s meaning; `Value.tyS`: "a borrow type's is its content's"). So:
+  - `StrAgree` (an equation of codes) holds equally at `T₀ = &A` and `T₀ = A`;
+  - the label agreement (`ru.2.label = (heldLabel v₀).map π`), `GoodRes` and `LabOk` place the borrow in the RESULT's label, never in the type.
+  - At an untyped run with the type wanted, no agreement is owed at all.
+- **`SuccArgNoBorrowT`** cannot come from the reference's success at a typed run either: the step must PROVE that success, and a labelled argument is what would make it fail.
+- **What would derive it with no fact about the checker alone: R3**, `v.KindOf T?` carried in `Out` and proved step by step inside `master`.
+  - At a call of an accepted global it comes from the model's `RetKindG`. Its borrow codomain is SYNTACTIC (`codOf`'s `.ref U` case), so a labelled result means the codomain is written `&U`.
+  - The step's own label agreement then gives "the checker's value is a borrow only if the reference's result is labelled".
+  - The clause (e4) gives "the type returned is that codomain as written, `.tRef`".
+  - But R3 changes `EvalAt`'s conclusion, which is not mine to change.
+- **The per-global premise route, stated honestly.** "A run of `g`'s body from a state meeting `Inv` returns a borrow only if its codomain is written `&A`" is a statement about the CHECKER's runs of the body: untyped, run in place at call sites, from states the definition's own check never saw. Its discharge "from that global's own check" goes through the simulation at those runs: `EvalAt` at the body, plus `RetKindG`. The top cannot discharge that per global before `master`, so as a premise it would be a NAMED FACT about the checker's runs, not a context clause. I did NOT add it.
+- **Recommendation.** R3 (the uniform endpoint): add `KindOf` to `Out`, prove it at each step (at a call from `RetKindG` + the label agreement + (e4)), and delete `EvalKindW`/`EvalKindT`.
+
+**The count (measured on the side branch).** 20 files, +67 −14. NO real re-proof.
+- `GlobalsOk.of_globals` and `UcTransport` pass the field through.
+- 10 constructions at states with no global (the columns' starts, the `Regress` joins, `globalsOk_nil`), or a constant holding no function (`one`, `tt`'s `T`), discharge it vacuously.
+- 8 at a function's own global (`R`, `Not`, `W`, `Sn`, `Idn`, `L`, the columns' splits) discharge it by `checkDef`'s construction (`cases ht; rfl`).
+- **Who must now PRESERVE it:** one named fact concludes `GlobalsOk`, `GlobGrowG` (the top's growth of Σ by one item). It now owes the clause for the new global: for a function by `checkDef`'s `fnEntry`; for a constant holding a function value, its goal a Π written as one. Within a check the globals never change (`Kept`), so `GlobalsOk.of_globals` carries the clause through every step.
+
+**The whole check after it** (`--evalat --private`, every row): 188 blocks and 6,643 verdicts, all as expected; 1,591,181 runs; EXIT 0. The rows with gated counts are the same as in D410's run.
+- W01 (the clause): 0 in 1,393,173 states.
+- F02 (`EvalKindW`) 0 in 781,295; F13 (`EvalKindT`) 0 in 623,477; F03 (`LaterPiG`) 0 in 3,030. No accepted program reaches a `gb`.
