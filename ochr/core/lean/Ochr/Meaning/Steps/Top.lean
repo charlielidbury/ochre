@@ -62,7 +62,8 @@ structure StageOk (P : ProgState) : Prop where
 theorem globalsOk_nil (K : RunCtx) : GlobalsOk K { globals := [] } :=
   ⟨fun _ _ h => (by simp at h), fun _ _ h => (by simp at h), fun _ _ _ h => (by simp at h),
     fun _ _ h => (by simp at h), fun _ _ _ h => (by simp at h), fun _ _ _ _ _ _ _ _ h => (by simp at h),
-    fun _ _ _ _ _ _ _ _ h => (by simp at h), fun _ _ _ _ _ _ _ _ h => (by simp at h), fun _ _ _ h => (by simp at h)⟩
+    fun _ _ _ _ _ _ _ _ h => (by simp at h), fun _ _ _ _ _ _ _ _ h => (by simp at h), fun _ _ _ h => (by simp at h),
+    fun _ _ h => (by simp at h)⟩
 
 theorem stageOk_empty : StageOk dm D Γ {} :=
   ⟨fun _ _ _ h => (by simp at h), fun _ h => (by simp at h), fun _ h => (by simp at h), fun _ _ _ _ => globalsOk_nil _⟩

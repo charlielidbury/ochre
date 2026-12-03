@@ -217,7 +217,7 @@ theorem globGrow_tt (dm : DataModel) (hr : ResolvesTo pq F items) :
   refine ⟨fun n g hf _ ρ => ?_, fun n g hf hn ρ φ => ?_, fun n g t hf ht _ ρ φ => ?_, fun n g hf _ => ?_,
     fun n g b hf hc => ?_, fun n gd self hs ds c dec body hf hc hfn ρ φ args ha => ?_,
     fun n gd self hs ds c dec body hf hc hfn Δ ρ φ => ?_, fun n gd self hs ds c dec body hf hc hfn => ?_,
-    fun n g t hf ht => ?_⟩
+    fun n g t hf ht => ?_, fun n g hf => ?_⟩
   · obtain ⟨rfl, rfl⟩ := find_gT hf
     rw [hglob]
     show dm.tyM trueD [] = (meanV _ ρ noFuture (TyS.plain TyM.err) (.tInd "True" [])).asTy
@@ -237,6 +237,9 @@ theorem globGrow_tt (dm : DataModel) (hr : ResolvesTo pq F items) :
   · obtain ⟨rfl, rfl⟩ := find_gT hf; cases hfn
   · obtain ⟨rfl, rfl⟩ := find_gT hf; cases hfn
   · obtain ⟨rfl, rfl⟩ := find_gT hf; cases ht
+  · -- (e4): `T` is a constant holding no function value
+    obtain ⟨rfl, rfl⟩ := find_gT hf
+    exact ⟨fun _ _ _ _ _ _ ht => (by cases ht), fun h => (by simp [gT] at h)⟩
 end
 
 /-- **The links of the top at `tt`'s program** (PROVED, NO named fact; standard axioms): `hlinks` exactly as

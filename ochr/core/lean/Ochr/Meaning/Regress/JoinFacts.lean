@@ -268,6 +268,7 @@ theorem pre_E (K : RunCtx) (ρ : Assignment) (hΓ : K.Γ = []) (hnl : ∀ n, (K.
         accepted := fun n _ _ _ _ _ _ _ hf => by simp [nE] at hf
         retKind := fun n _ _ _ _ _ _ _ hf => by simp [nE] at hf
         codeValFree := fun n g t hf => by simp [nE] at hf
+        written := fun n g hf => by simp [nE] at hf
         memBelow := fun n g b hf => by simp [nE] at hf } }
   · rw [hΓ]; exact inv_nE K.D
   · refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩

@@ -87,7 +87,7 @@ theorem ctxS_stC : CtxS (KC dm D) stC where
   globals := ⟨fun _ _ h => by simp [stC] at h, fun _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h,
     fun _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h,
     fun _ _ _ _ _ _ _ _ h => by simp [stC] at h, fun _ _ _ _ _ _ _ _ h => by simp [stC] at h,
-    fun _ _ _ _ _ _ _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h⟩
+    fun _ _ _ _ _ _ _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h, fun _ _ h => by simp [stC] at h⟩
 
 /-- At every declaration list (the one-list ruling, docs/31 D174: the context's list is the whole
 program's; `stC` holds no value, so no clause reads it). -/

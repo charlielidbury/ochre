@@ -248,7 +248,7 @@ theorem globGrow_R (hret : RetKindR) (dm : DataModel) (hr : ResolvesTo pq F item
   refine ⟨fun n g hf _ ρ => ?_, fun n g hf hn => ?_, fun n g t hf ht _ ρ φ => ?_, fun n g hf _ => ?_,
     fun n g b hf hc => ?_, fun n gd self hs ds c dec body hf hc hfn ρ φ args ha => ?_,
     fun n gd self hs ds c dec body hf hc hfn Δ ρ φ => ?_, fun n gd self hs ds c dec body hf hc hfn => ?_,
-    fun n g t hf ht => ?_⟩
+    fun n g t hf ht => ?_, fun n g hf => ?_⟩
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
     rw [hglob]
     show _ = (meanV _ ρ noFuture (.plain .err) (.tPi [] (.pi [⟨"n"⟩] [.nat] .nat) [])).asTy
@@ -289,6 +289,9 @@ theorem globGrow_R (hret : RetKindR) (dm : DataModel) (hr : ResolvesTo pq F item
     exact fun ρ φ piT args o => hret _ hdK ρ φ formG piT args o
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
     simp only [gR, Option.some.injEq] at ht; subst ht; rfl
+  · -- (e4): `R`'s type is its own Π as written
+    obtain ⟨rfl, rfl⟩ := hfind n g hf
+    exact ⟨fun self hs ds c dec body ht => (by cases ht; rfl), fun _ => ⟨_, _, _, _, _, rfl⟩⟩
 
 /-- **`ConstG` at `R`'s program** (PROVED, vacuous: its only definition has a parameter). -/
 theorem constG_R (dm : DataModel) (hr : ResolvesTo pq F items) :

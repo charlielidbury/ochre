@@ -640,7 +640,7 @@ theorem globGrow_one (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F 
     · cases h
   refine ⟨fun n g hf _ ρ => ?_, fun n g hf _ ρ φ => ?_, fun n g t hf ht => ?_, fun n g hf _ => ?_,
     fun n g b hf hc => ?_, fun n gd _ _ _ _ _ _ hf _ ht => ?_, fun n gd _ _ _ _ _ _ hf _ ht => ?_,
-    fun n gd _ _ _ _ _ _ hf _ ht => ?_, fun n g t hf ht => ?_⟩
+    fun n gd _ _ _ _ _ _ hf _ ht => ?_, fun n g t hf ht => ?_, fun n g hf => ?_⟩
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
     rw [hglob _ rfl]; rfl
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
@@ -657,6 +657,9 @@ theorem globGrow_one (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F 
   · obtain ⟨rfl, rfl⟩ := hfind n gd hf; cases ht
   · obtain ⟨rfl, rfl⟩ := hfind n gd hf; cases ht
   · obtain ⟨rfl, rfl⟩ := hfind n g hf; cases ht
+  · -- (e4): `one` is no function definition and holds no function value
+    obtain ⟨rfl, rfl⟩ := hfind n g hf
+    exact ⟨fun _ _ _ _ _ _ ht => (by cases ht), fun h => (by simp at h)⟩
 
 /-! ## The top's non-step hypotheses at `one`'s program -/
 
