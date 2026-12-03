@@ -6440,9 +6440,9 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
 **The totals.**
 - Covered runs under a PROVED step: 9,967 of 125,150, **8.0%** (Z, tt, the other tail forms).
 - Under a step or case derived from facts NONE of which is untested, false or missing from OPEN.md: 3,168, **2.5%** (`;` unerased, Nat, Unit, the read of a proof variable). Together with the proved: 10.5%.
-- Under a step or case derived with at least one untested, false or uninventoried fact: 38,423, 30.7% (val 29,725 is most of it, through `ValKindsG`).
+- Under a step or case derived with at least one untested, false or uninventoried fact: 68,391, **54.6%**. The largest parts: val 29,725 (through `ValKindsG`), the direct place read 18,539, calls 7,600, S 5,281, let 4,437.
 - Stated only: 43,624, **34.9%**. That is 38,882 in the 19 stated-only steps, plus the uncovered cases of derived steps (place 433, let 32, seq 16, call 4,261).
-- The rest (`val`, call's covered cases, …) is derived as listed.
+- The four shares sum to the 125,150 covered runs.
 
 **The most-run step that is STATED ONLY: the constructor application `ctor`, 7,016 covered runs** (then `borrow` 6,633, `matchInd` 5,743). Task 3 takes `ctor`.
 
