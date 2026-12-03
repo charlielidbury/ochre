@@ -6357,4 +6357,10 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
 
 **The count.** 2 files (`TableFacts.lean`, `Sweep.lean`); 0 re-proofs (nothing changed in statement). `OchrMeaning` green. OPEN.md: row 23a added; 148 rows, swept 47.
 
+**The whole check after it** (`--evalat --private`, every row): 188 blocks and 6,643 verdicts, all as expected; 1,591,181 runs; EXIT 0.
+- F12d (`DeclOfIndDeclaredG`, at every evaluation's start scope that meets the premise): 0 in 290,196 `.ind` readings.
+- F12s (`ScopeDeclared` at the top frame's readings): 0 in 1,518,278 states.
+- F12p (report: piece 2, the reading at the start scope fails): 0 in 873,153 unchecked runs at no hint. So the pre-pass inversion holds at every covered run.
+- F12 (`UncheckedRootReadG`): 0 in 873,153.
+
 **What remains to delete the clause.** Three things: piece 4 as a field of the invariant (its preservers: every push of a binding, by the procedure fact); piece 2 proved (the pre-pass inversion, shared with the `let` cores); the induction proving `DeclOfIndDeclaredG`.
