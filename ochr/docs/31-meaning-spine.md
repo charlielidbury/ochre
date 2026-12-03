@@ -6309,3 +6309,28 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
 **The count.** 2 files (`CallStep.lean` +90, `CallRanSim.lean` −1 hypothesis); 0 real re-proofs; no proved lemma turned into a hypothesis. Row O01 (the checker-side mirror, gating) is kept as a check of the mirrors; 0 in 1,391,111 runs at the last whole check. OPEN.md: PROVED 8, swept 46.
 
 **For the theory.** Before adding a clause to the invariant because a fact "leans on" it, read the invariant's existing clauses for it: a clause about where a value may sit ((WF1)) can already imply a clause about where a lookup finds it.
+
+### D414. The clause (e2), `KernelEmbOkG`'s content as a clause of "clean": DEFERRED, because as first ruled it would make `MachineClean` false; the restatement to make when it is needed (eighty-first lead, 2026-12-03; RULING-79-B3 item 4, RULING-81-E2; nothing built)
+
+**The clause as ruled** (RULING-79-B3 item 4): a conjunct of `StClean`, "every value of Ω has no `codeBad` atom, and every type the state holds is `EmbOk` with no `codeBad` atom" (`Steps/EmbVal.lean`). `KernelEmbOkG` would then follow from it.
+
+**Why it was not built: it makes the whole-checker fact `MachineClean` FALSE as stated.**
+- `CleanIn A x Q` concludes `StClean` at every end state. A field of `MachineClean` that writes a value into Ω or a type into the kernel therefore promises the new clause for whatever its hypotheses admit.
+- `MachineClean.pushTemp` asks only `ValClean v`. `ValClean` is `absBelow` plus `RefOk`, and `RefOk`'s loan test (`Value.sensAny`) looks only at the `&`-sensitive positions (a borrow type's content, an inductive's or `Eq`'s parameters). So a closure whose code embeds `.val (loan l)` is `ValClean`. Pushing it gives a state that breaks the clause, while the field says the state is clean.
+- The same holds at ten sibling fields: `bodyReturns`, `popBody` (values returned into Ω), `substEnv` (its replacement), `refine` (its refinement, a record), `freshAbsR` (an unknown's type), `conv` (the fresh unknowns `convFnRun` types from the compared domains), `generalizeNeutral` (a record), `ctorRefinement`, `etaInPlace` (records), and `eval` (`TermClean` gives a term's embedded values `RefOk` only, and `.val w` returns `w`).
+- A clause that makes the one named fact about cleanliness false is not a repair. `KernelEmbOkG` has no consumer yet, so the ruling is to DEFER (RULING-81-E2).
+
+**A fact about the declarations worth knowing on its own: hint-freedom is NOT monotone along the prefix of declarations.** `StClean` has no declaration list, and `MachineClean` is stated for no context. The checker's own list at a state, `st.inds`, is a prefix of the context's `K.Γ`, and `EvalClean` asks `EmbOk K.Γ`. A clause stated at `st.inds` does not carry over to `K.Γ`:
+- `Value.topHintFree Γ` (and `Term.tailHintFree Γ`) reads a `.ctor ty …` term's declaration through `Γ.find?`. A name not found counts as hint-free (`none => true`).
+- So a sealed program whose text builds a constructor of a declaration made AFTER the state's prefix is hint-free at `st.inds` and may read the hint at `K.Γ`. `sealedHintAtom st.inds` is false there while `sealedHintAtom K.Γ` is true.
+- The other declaration-reading atoms (`dataCtorBad`, `bareCtor`) fail the other way, safely: a constructor value of an undeclared type is `dataCtorBad` at the prefix.
+- Carrying the clause from the prefix to the whole list needs "a term names only declared things" (main's D118) as a stated premise, not monotonicity.
+
+**The restatement to make WHEN the discharge of `EmbOk` at sub-runs is derived** (docs/31 D385's table: a stuck block's domains, [Close]'s fills, `J`'s block, code the kernel holds), in two parts:
+- **(a) The per-value part, which reads no declarations, goes into `ValClean`/`TyClean`** (and `TermClean`'s per-value predicate, which `eval`'s field reads): no loan and no mark inside code (a closure's or Π-type's code, a sealed text holding no hole: gap G1 of `EmbVal.lean`); in a type, also no borrow and no bad capture (G2's declaration-free atoms).
+  - `MachineClean`'s fields are written in `ValClean`/`TyClean`, so its statement carries this with no edit.
+  - `StClean` gets it through `ValClean`, and `KernelEmbOkG`'s declaration-free half follows.
+  - The cost is the lemmas that produce `ValClean` of a new value (estimated 10 to 20, mostly walks over `anyAtom`). Not measured.
+- **(b) The part that reads the declarations goes into the invariant** (a bare constructor, a hint-reading sealed program, or a bad constructor inside a TYPE the state holds: G2's declaration atoms). `Inv` has `Γ = K.Γ`, which matches `EvalClean`. Its clauses (WF10), (WF16) and (N), stated today of Ω's values, are extended to the types the kernel holds (stored and deferred types, the unknowns' types, the goal, the records, the globals' types). Their carriers and owing facts follow the recipe of (e1) (D409).
+
+**Count.** Nothing built. OPEN.md row 111 marks `KernelEmbOkG` "not consumed", with this record.

@@ -165,7 +165,7 @@ Columns:
 | 108 | `RewriteRuleG` | RewriteRule.lean | MIXED | rewrite | read true; attacked; doubted at a parameterless constructor | |  |
 | 109 | `RewriteStepG` | RewriteRule.lean | MIXED | rewrite (the step) | stated | |  |
 | 110 | `RewriteGoalCleanG` | MachineClean.lean | CHECKER | rewrite | read true; guarded | R01: 158 runs, 0 at gated runs |  |
-| 111 | `KernelEmbOkG` | EmbVal.lean | CHECKER | EmbOk at sub-runs | stated | F17: 1,391,111 runs, 0 at gated runs |  |
+| 111 | `KernelEmbOkG` | EmbVal.lean | CHECKER | not consumed (EmbOk at sub-runs, not derived) | stated; DEFERRED (RULING-81-E2, D414): the clause as first ruled (in `StClean`) would make `MachineClean` false at a closure whose code embeds a loan (`ValClean` tests only the `&`-sensitive positions); the restatement to make when the discharge of `EmbOk` at sub-runs is derived is in D414 | F17: 1,391,111 runs, 0 at gated runs |  |
 | 112 | `ErasedCallG` | MasterCall.lean | MIXED | the erased call | stated | |  |
 
 ### 9. The top (TopAssembly: consistency_of_master)
