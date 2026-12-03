@@ -239,11 +239,11 @@ theorem inv_of_posRel {D : Decisions} {Γ : List IndDecl} {a b : MState} {τ : P
     (hfits : ∀ p v n args, ckContent b.env p = some v → D.placeDecl (topReadings b) p = .ind n args →
       (Γ.find? (·.name == n)).isSome → v.fitsInd n = true)
     (hpc : ∀ p, GrainOk D Γ (topReadings b) p → ckContent b.env p = some .proof →
-      D.copy (D.placeDecl (topReadings b) p) = true) (hK : KindFrom a b) : Inv D Γ b := by
+      D.copy (D.placeDecl (topReadings b) p) = true) (hK : KindFrom a b) (hpb : ProofBinds b) : Inv D Γ b := by
   have hi' := hi
   obtain ⟨⟨-, w1b⟩, w2, -, -, -, -, -, -, w12, w14, -, -, sf, -⟩ := hi'
   exact inv_step hi ht hr.values (fun l h => .inl (hr.occurs l h)) hb (hr.shape w1b) (hr.wf2 w2) (hr.wf12 w12)
-    (hr.wf14 w14) (hr.loansLive sf.loans) hfits hpc hK
+    (hr.wf14 w14) (hr.loansLive sf.loans) hfits hpc hK hpb
 
 /-- The readings' two clauses where the readings are kept and every changed content fits what its
 place is read as and is no proof. -/

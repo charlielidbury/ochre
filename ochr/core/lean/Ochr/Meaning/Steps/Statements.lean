@@ -542,6 +542,28 @@ it was at depth 0. -/
 def LoanLive (l : Nat) (v : Value) : Prop :=
   v.hasLoanM l = true
 
+/-- (P⋆)'s content: every binding read as a proof holds `⋆` or `⊥` (`ShapeFacts.proofBinds`; lead80, docs/31 D409). -/
+def ProofBinds (st : MState) : Prop :=
+  ∀ (f j : Nat) (b : Binding), st.env[f]?.bind (·.binds[j]?) = some b → b.decl.isProof = true →
+    b.val = .proof ∨ b.val = .bot
+
+/-- (P⋆) across a change that keeps every binding (`binds` the same at every index). -/
+theorem ProofBinds.of_binds {a b : MState} (h : ProofBinds a)
+    (hb : ∀ (f j : Nat), b.env[f]?.bind (·.binds[j]?) = a.env[f]?.bind (·.binds[j]?)) : ProofBinds b :=
+  fun f j bb hbb hd => h f j bb (by rw [← hb]; exact hbb) hd
+
+/-- (P⋆) across a change of the environment that keeps the bindings' readings and makes every binding read as a proof
+hold one of `a`'s values there, `⋆` or `⊥`. -/
+theorem ProofBinds.of_from {a b : MState} (h : ProofBinds a)
+    (hb : ∀ (f j : Nat) (bb : Binding), b.env[f]?.bind (·.binds[j]?) = some bb → bb.decl.isProof = true →
+      (∃ (f' j' : Nat) (ba : Binding), a.env[f']?.bind (·.binds[j']?) = some ba ∧ ba.decl.isProof = true ∧
+        ba.val = bb.val) ∨ bb.val = .proof ∨ bb.val = .bot) : ProofBinds b := by
+  intro f j bb hbb hd
+  rcases hb f j bb hbb hd with ⟨f', j', ba, hba, hda, e⟩ | h' | h'
+  · rw [← e]; exact h f' j' ba hba hda
+  · exact .inl h'
+  · exact .inr h'
+
 /-- **The checker's typing of places** (docs/31 D34, D40, D47, D49, D51): at every place in scope
 that exists, by its declared reading (`Decisions.placeDecl` at the top frame's readings), a place
 declared an inductive of the declarations holds a constructor value of it or a stand-in (V); every
@@ -598,6 +620,14 @@ structure ShapeFacts (D : Decisions) (Γ : List IndDecl) (st : MState) : Prop wh
   /-- (Rd) an unknown read as `Sort l` has the type `Sort l` (docs/31 D77, D78): with `Good` and
   `CtxOk`, what makes the checker's `sortOf` sound (`sortOf_sound_stmt`) -/
   readingsSorted : ReadingsSorted st
+  /-- (P⋆) every binding read as a proof holds the token `⋆` or `⊥` (lead80, docs/31 D409; the clause (e1) of
+  RULING-79-B3). Every binding the checker reads as a proof is made at `⋆`: a parameter at the generic check
+  (`checkFix`) and at a call run in place, a `let` of a proof (erased), a capture of a proof (D161), a proof field of
+  a match's rewritten arm, `clone` of a proof (D116), and, since main's D162, a recursive lemma's own-name slot
+  (`pushSelf`); a proof field local may hold `⊥` (`Propositions.S1c`). The checker's root test admits the same at a
+  reading of a proof less the unknowns and sealed programs (`fitsWhy`'s (F2)), which no binding read as a proof holds.
+  Swept: row F15r, gating. Before D162 it was false at the own-name slot of every recursive lemma (D401). -/
+  proofBinds : ProofBinds st
 
 /-- A term's unknowns are below `n`. -/
 def _root_.Ochr.Term.absBelow (n : Nat) (t : Term) : Prop := ∀ σ, t.anyAtom (· == .abs σ) = true → σ < n
@@ -705,7 +735,7 @@ theorem ShapeFacts.of_sameDec {D : Decisions} {Γ : List IndDecl} {st st' : MSta
     ShapeFacts D Γ st' := by
   have e1 : DecideScope.topReadings st' = DecideScope.topReadings st := by
     unfold DecideScope.topReadings; rw [he]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro p v n args hp hd hn; rw [he] at hp; rw [e1] at hd; exact hf.fits p v n args hp hd hn
   · rw [he]; exact hf.loans
   · rw [he]; exact hf.ctors
@@ -718,6 +748,7 @@ theorem ShapeFacts.of_sameDec {D : Decisions} {Γ : List IndDecl} {st st' : MSta
     refine ⟨by rw [hd, ha]; exact hf.readingsSorted.1, fun σ l h1 => ?_⟩
     rw [hd] at h1; rw [ha]
     exact hf.readingsSorted.2 σ l h1
+  · exact hf.proofBinds.of_binds fun f j => by rw [he]
 
 /-- **The decisions stay the checker's across what no decision reads** (docs/31 D53): from a state
 with the same decision core (Σ, Δ and the reading mode, `DecCore`) and the same top frame's readings, every scope decision transfers by the simulation of
