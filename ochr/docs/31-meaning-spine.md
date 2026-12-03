@@ -6364,3 +6364,29 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
 - F12 (`UncheckedRootReadG`): 0 in 873,153.
 
 **What remains to delete the clause.** Three things: piece 4 as a field of the invariant (its preservers: every push of a binding, by the procedure fact); piece 2 proved (the pre-pass inversion, shared with the `let` cores); the induction proving `DeclOfIndDeclaredG`.
+
+### D416. The inversion of `eval`'s reading pre-pass, PROVED (`eval_reads`); what still blocks re-pointing the `let` cores and deleting (e5)'s clause (eighty-first lead, 2026-12-03; `spine-lead81`; RULING-81-T1)
+
+**The statement** (`Steps/TableFacts.lean`, `eval_reads`, CHECKER alone, PROVED on the standard axioms). Take a successful run `Runs (eval n typed t hint given) st bh r st'`, from a state with `st.headEval = false` and no reading handed down (`st.tailDecl = none`), of a term that is not an embedded value. Then the decision procedure's reading of `t` succeeds at the start's own scope: `∃ f b d s', Runs (withLive true (declOf f false [] [] t)) (scopeState st (topReadings st)) b d s'`, with `d` the reading the run computed.
+- The proof unfolds `eval` (fuel 0 is exhausted), `located` and `noteValue` (`Runs.located_inv`, `Runs.noteValue_inv`), then `evalAt`'s opening lines (`peel`; the pre-pass's computed branch).
+- It moves the reading's run from the run's state (`st` up to the editor's locations and the one-shot fields) to `scopeState st (topReadings st)` by `runs_envRel`. The procedure reads only what `EnvRel` keeps (`decideSim`).
+- **The two cases apart.** In the computed case (`tailDecl = none`) the reading is the run's own: that is this theorem. In the handed-down case (`tailDecl = some d`) the run uses `d` and computes nothing, so there is nothing in the run to invert: `d`'s success is the parent's.
+
+**What it unblocks, and what still blocks the rest.**
+- **The `let` cores' re-pointing to `LetTailDeclStartG`.** NOT done. Two things block it:
+  1. `LetTailDeclStartG` itself needs `DeclOfScopeG` (UNPROVED: reading with a parameter scope = reading at the extended scope, an induction over the procedure's block; not attempted here).
+  2. The handed-down case: a `let` in tail position of a `let` or a `;` gets its reading handed down, so its own run computes none. Its success comes from the parent's reading, through the procedure's `.letIn`/`.seq` clauses and `DeclOfScopeG`. Two ways to carry it:
+     - `EvalAt`'s entry condition on `tailDecl` strengthened from "the table's reading" to "the table's reading, and the procedure's reading succeeds at the start's scope". That is a change to `EvalAt`, so it is the orchestrator's.
+     - Or a fact about the parent's run.
+  `eval_reads` covers the computed case only.
+- **(e5)'s consumer** (`fitsAt_unchecked`). Piece 2 is now PROVED wherever the right-hand side is not an embedded value: the `let` core runs it with no reading handed down and not as a head. Two things remain:
+  1. A right-hand side that is an embedded value (`.val w`). The pre-pass computes no reading there, so its success needs the procedure's `.val` clause (`valueDecl`) to succeed. F12p saw no failure at any covered run.
+  2. Piece 4, `ScopeDeclared` as a field of the invariant: NOT done within this addition's budget. It follows the (e1) recipe:
+     - the definition moves to `Statements.lean` as a per-binding clause ("every binding's reading names only inductives the state declares");
+     - 17 concrete constructions get a Boolean decider;
+     - 6 generic carriers take it at their end state;
+     - about 25 carrier call sites discharge it. Writes keep every reading and `inds` is fixed within a check, so the discharges are `of_binds`/`setAtE` copies of (e1)'s.
+     - Measured by count, not built: about 40 sites in about 20 files, all mechanical. Expected 0 real re-proofs.
+     - Preservers: the named facts that push a binding read by the procedure (`LetPushG`, `LetLazyPushG`, `ArmPushPreG`, …), through `DeclOfIndDeclaredG` itself.
+
+**Count.** 1 file (`TableFacts.lean`, +40); 0 re-proofs.
