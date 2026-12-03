@@ -8,6 +8,8 @@ none`, `lazyTy = some (P, ws, j)`), and no clause of `Pre` (`CtxS`, `Inv`, `Asg`
 or that a global's function body is one the checker accepted. Three facts stated over "every state meeting `Pre`" are
 false there (each run below is the checker's own):
 
+* (lead80, docs/31 D412: both facts are DELETED; their borrow half is now the general statement's CONCLUSION, R3, its
+  ninth change; `EvalTypedTyG` keeps `EvalKindT`'s type half. What follows is the record.)
 * `Master.EvalKindT` and `Master.EvalKindW` (READ FALSE as stated), the borrow part: at `stL` (`y ↦ loan_0 : Nat`,
   `x ↦ borrow_0(Z)` at the deferred type "parameter 0 of `Π(m : Nat). Nat` at `[Z]`", i.e. `Nat`; the readings
   `other`, label counter 1: machine11's `StoredTypeCE.stB` with `x`'s stored type deferred, so every clause of `Inv`

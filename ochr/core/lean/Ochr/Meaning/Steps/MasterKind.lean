@@ -19,7 +19,7 @@ call's record, `LaterPiG`, which the checker itself tests from main's D134).
 * Excluded: machine11's `StoredTypeCE.stB` (`x ↦ borrow_0(Z) : Nat`, `not_kindTyped_stB`) and machine12's `KindCE.stL`
   (a borrow at a deferred type whose component is `Nat`, by guard). Not excluded, by R1: `StoredTypeCE.stF` (a global
   function stored at `Nat`).
-* `EvalKindT`/`EvalKindW` (the borrow half) are to be replaced by `OutL`'s conclusion (R3); `ExpectRefNat` is PROVED
+* `EvalKindT`/`EvalKindW` (the borrow half) are REPLACED by `EvalAt`'s conclusion (R3, lead80, D412; `EvalTypedTyG` keeps the type half); `ExpectRefNat` is PROVED
   (`Machine.expectRefNat`).
 -/
 
@@ -142,19 +142,15 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
 /-! ## What is still missing (named, checker, UNREAD) -/
 
-/-- **A typed run's value has its type's kind** (lead28, docs/31 D188; restated by machine12 on the lead's rulings
-R1 and R3, docs/31 D192): from a state meeting the checker's invariant, a typed run of any term returns a type (read
-TRUE as `SuccStrictG`'s checker half), and a borrow only at a borrow type. TO BE REPLACED BY `OutL`'s conclusion (the
-lead's ruling R3: "a returned borrow comes with a borrow type" proved step by step inside `master`, from (K) at a read,
-R2 at a deferred one, and at a call from a clause in the context about the callee). As a fact about the checker alone
-it is READ FALSE (machine12, `Machine/KindCE.lean`): at a borrow held at a deferred type whose component is `Nat`
-(`stL`, now excluded by (K)'s R2 clause, docs/31 D194) and at a global whose body the checker never accepted (`gb`, `callGB`: `Pre`
-says nothing of globals' bodies). The function half was dropped (R1). -/
-def EvalKindT : Prop :=
+/-- **A typed run returns a type** (CHECKER; read true; swept: row F13, gating). What is left of `EvalKindT` (lead28, D188;
+restated by machine12, D192) after R3 (lead80, docs/31 D412): its borrow half, "a borrow only at a borrow type", is now
+the general statement's CONCLUSION (`v.KindOf T?` in `EvalAt`, proved step by step), and `EvalKindT` is DELETED; it was
+FALSE in general at a global the checker never accepted (machine12's `gb : Π(r : &Nat). Nat := r`, `KindCE.callGB`),
+which this half is not (`callGB` returns a type, `Nat`). -/
+def EvalTypedTyG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (n : Nat) (u : Term) (hint : Option Value) (st₀ st₁ : MState) (bh : Nat) (v : Value)
     (T? : Option Value),
-    Pre K ρ st₀ → Runs (Ochr.eval n true u hint) st₀ bh (v, T?) st₁ →
-    ∃ T, T? = some T ∧ (∀ l c, v = .borrow l c → ∃ A, T = .tRef A)
+    Pre K ρ st₀ → Runs (Ochr.eval n true u hint) st₀ bh (v, T?) st₁ → T?.isSome
 
 /-- **A borrow type does not convert to `Nat`** (checker, NEW, lead28; PROVED by machine12, `Machine.expectRefNat`):
 `expectTy` of `&A` against `Nat` fails. -/
@@ -164,10 +160,10 @@ def ExpectRefNat : Prop :=
 
 /-- **`SuccArgNoBorrowT` from the two** (PROVED, standard axioms): the typed argument returns a type; were its value a
 borrow, the type would be `&A`, and `expectTy` of `&A` against `Nat` would fail. -/
-theorem succArgNoBorrowT_of (hK : EvalKindT) (hR : ExpectRefNat) : SuccArgNoBorrowT := by
-  intro K ρ n u hu₀ st₀ st₁ st₂ bh₁ bh₂ v₀ T₀ hp hu hx l w e
-  obtain ⟨T, rfl, hb⟩ := hK K ρ n u hu₀ st₀ st₁ bh₁ v₀ T₀ hp hu
-  obtain ⟨A, rfl⟩ := hb l w e
+theorem succArgNoBorrowT_of (hK : EvalTypedTyG) (hR : ExpectRefNat) : SuccArgNoBorrowT := by
+  intro K ρ n u hu₀ st₀ st₁ st₂ bh₁ bh₂ v₀ T₀ hp hu hkind hx l w e
+  obtain ⟨T, rfl⟩ := Option.isSome_iff_exists.mp (hK K ρ n u hu₀ st₀ st₁ bh₁ v₀ T₀ hp hu)
+  obtain ⟨A, rfl⟩ := hkind T rfl l w e
   exact hR n _ A st₁ st₂ bh₂ hx
 
 -- `LaterPiG` (an untyped deferred call that returns no type records a Π written as one, the gap under `LetCallInvU`)

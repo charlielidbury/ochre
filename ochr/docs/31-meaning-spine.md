@@ -6246,3 +6246,47 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
 **The whole check after it** (`--evalat --private`, every row): 188 blocks and 6,643 verdicts, all as expected; 1,591,181 runs; EXIT 0. The rows with gated counts are the same as in D410's run.
 - W01 (the clause): 0 in 1,393,173 states.
 - F02 (`EvalKindW`) 0 in 781,295; F13 (`EvalKindT`) 0 in 623,477; F03 (`LaterPiG`) 0 in 3,030. No accepted program reaches a `gb`.
+
+### D412. THE GENERAL STATEMENT'S NINTH CHANGE, TO ITS CONCLUSION (R3): a run's returned value has the kind its returned type says (`v.KindOf T?`), proved step by step; `EvalKindW` DELETED, `EvalKindT` narrowed to its type half (eightieth lead, 2026-12-03; measured on `spine-lead80-r3`, squashed on `spine-lead80`; RULING-80-E4)
+
+**The instance.** machine12's hand-built global `gb : Π(r : &Nat). Nat := r` (`Machine/KindCE.lean`, `callGB`). Its body returns its borrow argument at `Nat`, and the checker never accepts it. At a state holding it, the typed call `gb(&x)` returns `borrow_0(0)` at `Nat`.
+- So "a typed or wanted run returns a borrow only at a borrow type" (`EvalKindW`, `EvalKindT`'s borrow half) was FALSE as an assumption about the checker's runs. No clause of the context reaches it: (e4) holds at `gb` (D411).
+- Yet the `let` cores needed it. The invariant's clause (K) is asked of every binding, a `let` binds exactly a returned value at its returned type, and the conclusion said nothing of the returned type: the kernel erases a temporary's type.
+
+**Why a conclusion, not an assumption, and not a premise per global.**
+- As a conclusion it is true by induction. Every leaf gives it by its own text. Every former that hands on a sub-run's value at that sub-run's type gives it by the induction hypothesis. A call of an accepted global gives it by the model's `RetKindG` (whose borrow codomain is syntactic, `codOf`'s `.ref U`), the step's own label agreement, and (e4).
+- The model cannot carry it as an equation of meanings: it reads `&A` as `A`, D411.
+- A premise per global ("its body's run returns a borrow only at a written `&A`") would be a fact about the checker's untyped runs of the body in disguise. Its discharge needs `EvalAt` at the body, D411.
+- At `gb` the conclusion is vacuous where it matters: `Pre` excludes a global whose model breaks `RetKindG`.
+
+**Old form, new form.**
+- `EvalAt`'s conclusion was `OutL … ∧ Kept st st'`. It is now `OutL … ∧ Kept st st' ∧ v.KindOf T?`.
+- The same third conjunct is in the column forms `CoreSimK`, `EvalSimK`, `CoreSimKT` and in `EvalAtIf`.
+- `TailAt` is unchanged: nothing consumes the kind of the value and type a tail check hands its continuation (no binding is made from them). A match outside tail position concludes `EvalAt` through named facts at its join.
+- `v.KindOf T?` asks something only when `v` is literally a borrow value. At a number, `()`, `⋆`, a type, a sealed program or an UNKNOWN it is vacuous, whatever the unknown's table type: an unknown is never a borrow value.
+
+**The count, in three columns** (measured on the side branch; 19 files, +123 −112):
+1. **Mechanical repairs, 0 real re-proofs.**
+   - The definitions and their wrappers (`eval_of_coreK`, `eval_of_coreKT`, `outLK_of_outK`, `outGK_of_outLK`). Through `EvalInvD`, `eval` returns `evalCore`'s value and type, so the kind passes through.
+   - Two helpers: `Value.KindOf.of_notBorrow`, `KindOf.none`.
+   - Steps whose value is no borrow: zero, tt, the type values `Nat` and `Unit`, the successor `S(v₀)`, the embedded number, `()` and unknown, the read of a proof variable, the proof matches (4 sites), the lemma call. Each closes with `of_notBorrow`.
+   - The `let` and `;` cores, typed and untyped (5): the kind of the body `w`'s value at its type, from the induction hypothesis at `w`. The right-hand side's kind, from the induction hypothesis at `u`, is what `LetPushG` takes.
+   - `MasterTail` and `CallRanSim`: a projection.
+2. **Steps and proved lemmas that must now PROVE the conjunct: none needs a new argument.**
+   - The three proved steps stay proved, standard axioms, nothing new assumed: `stepZero` and `stepTt` (the value is no borrow) and `tStepOther_free` (a `TailAt` step, untouched). So do the embedded-value kinds (number, `()`, unknown).
+   - The steps stated only (the rest of `AllSteps`) now STATE the conjunct through `EvalAt`.
+3. **Named facts whose conclusion GAINS the conjunct (the honest price): three.**
+   - `CallFnG` (the call of a global). Its branches will owe it: in place, from `RetKindG` + label agreement + (e4); closed off, a sealed program; a proof call, `⋆`.
+   - `CallFnVG` (a call through a place or of a value).
+   - `PlaceTypeG` (the read's type part: "every value the read of `p` then returns has the type part's kind": (K) at the binding read, (K)'s R2 at a deferred type, (WF1) below a borrow's root).
+   - `SuccArgNoBorrowT` now TAKES the argument's kind as a hypothesis, given by the conclusion at the argument's run. It stays DERIVED, from `EvalTypedTyG` + `ExpectRefNat` (PROVED).
+
+**Deleted and narrowed.**
+- `EvalKindW` is DELETED: its only consumers, the `let` cores, take the kind from the conclusion.
+- `EvalKindT` is narrowed to `EvalTypedTyG`, "a typed run returns a type". That is the part `SuccArgNoBorrowT` still needs: `expectTy` passes at no type. It is not false at `gb` (`callGB` returns `Nat`).
+- Sweep rows: F02 is now R3's mirror at EVERY recorded run's exit (typed, untyped, wanted or not), gating. F13 is `EvalTypedTyG`'s row.
+- OPEN.md: FALSE 5, swept 47.
+
+**The whole check after it** (`--evalat --private`, every row): 188 blocks and 6,643 verdicts, all as expected; 1,591,181 runs; EXIT 0. The rows with gated counts are the same as in D411's run.
+- F02, R3's mirror at every recorded run's exit: 0 in 1,518,278. No closed run's recorded value and type fail the conjunct.
+- F13 (`EvalTypedTyG`): 0 in 623,477.

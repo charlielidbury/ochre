@@ -10,7 +10,7 @@ Columns:
 
 **D404 (RULING-79-B1):** the top theorem asked the steps at EVERY context; the seven table facts are now stated at the decision procedure's tables (`OfTables`), and the top's hypothesis on steps takes the premise `TableOf D K` (the table is the procedure's at some state), PROVED at every context the top builds.
 
-**Counts TODAY (lead80, (e4), 147 rows):** PROVED 7; DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 6 (`EvalKindW`, `EvalKindT` moved here from "read true": machine12's `gb`, D411); swept by a gating row of `lake exe sweep --evalat --private` 46 (plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 25; read true only 18; none or unread 35. lead79's end: PROVED 6, FALSE 5 (`ProofBindShapeG` now PROVED; `ProofReadSelfFreeG` DELETED, counted with the deleted). At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
+**Counts TODAY (lead80, R3, 147 rows):** PROVED 7; DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 5 (`EvalKindW` DELETED by R3, D412; `EvalKindT` narrowed to its type half `EvalTypedTyG`, swept); swept by a gating row of `lake exe sweep --evalat --private` 47 (plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 25; read true only 18; none or unread 35. lead79's end: PROVED 6, FALSE 5 (`ProofBindShapeG` now PROVED; `ProofReadSelfFreeG` DELETED, counted with the deleted). At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
 
 ### 1. The type formers' push
 
@@ -24,7 +24,7 @@ Columns:
 |---|---|---|---|---|---|---|---|
 | 2 | `LetTailDecl` → `LetTailDeclG` (at the procedure's tables, D404) | MasterLet.lean | CHECKER (table) | let cores | FALSE where the rhs's reading fails (found by attempting the proof, D405); restated `LetTailDeclStartG` (stated; needs `DeclOfScopeG`, unproved) | F08: 18,349 runs, 0 at gated runs | the table's `.letIn` reading |
 | 3 | `SeqTailDecl` → `SeqTailDeclG` (at the procedure's tables, D404) | MasterSeq.lean | CHECKER (table) | `;` cores | PROVED (`seqTailDecl_tables`, D405) | F09: 4,470 runs, 0 at gated runs | the table's `.seq` reading |
-| 4 | `EvalKindW` | MasterLet.lean | CHECKER | let cores | FALSE in general (machine12's `gb`, `Machine/KindCE.lean`; lead80 D411) | F02: 779,504 runs, 0 at gated runs | restated after a read falsity (machine12, KindCE); lead80 (D411): FALSE IN GENERAL at an unaccepted global (`gb`, `callGB`): (e4)'s clause does not reach it; not derivable from the step's conclusion either (a borrow type's code is its content's, so `StrAgree` and the label agreement say nothing of the type's shape `&A`); route: R3 (`v.KindOf T?` in `Out`) |
+| 4 | `EvalKindW` (DELETED, lead80, D412) | MasterLet.lean | CHECKER | — | DELETED: FALSE in general (machine12's `gb`); what it gave the `let` cores is now `EvalAt`'s conclusion (R3, the general statement's ninth change) | F02 (now R3's mirror at every run's exit) |  |
 | 5 | `LaterPiG` | MasterUntyped.lean | CHECKER | untyped let of a call | unread | F03: 3,030 runs, 0 at gated runs | lead80 (D411): its global case leans on the clause (e4) `GlobalsOk.written` (a global holding a function value has a type written as a Π), now in the context |
 | 6 | `EvalFitsT` | MasterLet.lean | CHECKER | typed let | unread | F07: 6,285 runs, 0 at gated runs |  |
 | 7 | `LetPushG` | MasterLet.lean | MIXED | let cores | read true | F04: 18,349 runs, 0 at gated runs | old form PROVED FALSE (D310), restated |
@@ -97,7 +97,7 @@ Columns:
 | 59 | `BorrowDomsCanonG` | ArgsHeldU.lean | MODEL | callRanSimG_of | read true | |  |
 | 60 | `CallPopG` | CallInPlaceFrame.lean | MODEL | callRanSimG_of | none | |  |
 | 61 | `CallHeadArgsPlaceG` | MasterCallPlace.lean | MIXED | stepCallPlace_unerased | satisfied at A, B2 (guarded) | |  |
-| 62 | `CallFnVG` | MasterCallPlace.lean | MIXED | stepCallPlace_unerased | none | |  |
+| 62 | `CallFnVG` | MasterCallPlace.lean | MIXED | stepCallPlace_unerased | none | F02 (at the call's exit) | R3 (D412): its conclusion GAINS `v.KindOf T?` |
 | 63 | `CallStartCloG` | MasterCallPlace.lean | MODEL | call through a place | none | |  |
 | 64 | `CallInPlaceCloG` | MasterCallPlace.lean | MODEL | call through a place | none | |  |
 
@@ -121,10 +121,10 @@ Columns:
 | 71 | `SuccStrictG` | MasterSucc.lean | MIXED | stepSucc | none | |  |
 | 72 | `SuccMeanG` | MasterSucc.lean | MODEL | stepSucc | none | |  |
 | 73 | `SuccFlightG` | MasterSucc.lean | MIXED | stepSucc | none | G01: 12,770 runs, 0 at gated runs | restated |
-| 74 | `SuccArgNoBorrowT` | MasterSucc.lean | CHECKER | stepSucc | DERIVED (`succArgNoBorrowT_of`) from EvalKindT + ExpectRefNat (PROVED) | |  |
-| 75 | `EvalKindT` | MasterKind.lean | CHECKER | SuccArgNoBorrowT | FALSE in general (machine12's `gb`; lead80 D411) | F13: 621,770 runs, 0 at gated runs | restated; lead80 (D411): FALSE IN GENERAL at an unaccepted global (`gb`), as `EvalKindW` |
+| 74 | `SuccArgNoBorrowT` | MasterSucc.lean | CHECKER | stepSucc | DERIVED (`succArgNoBorrowT_of`) from `EvalTypedTyG` + ExpectRefNat, the argument's kind now a hypothesis given by `EvalAt`'s conclusion (R3, D412) (PROVED) | |  |
+| 75 | `EvalKindT` → `EvalTypedTyG` (lead80, D412) | MasterKind.lean | CHECKER | SuccArgNoBorrowT | swept (its type half only: "a typed run returns a type"; the borrow half is `EvalAt`'s conclusion, R3; `EvalKindT` was FALSE in general at `gb`) | F13 | not false at `gb` (`callGB` returns `Nat`) |
 | 76 | `SuccHintUG` | MasterSucc.lean | MIXED | stepSucc | read true; V04 0 | |  |
-| 77 | `PlaceTypeG` | MasterPlace.lean | MIXED | stepPlace_direct | read true | | restated |
+| 77 | `PlaceTypeG` | MasterPlace.lean | MIXED | stepPlace_direct | read true | | restated; R3 (D412): its conclusion GAINS "every value the read then returns has the type part's kind" ((K) at the binding read, (WF1) below a borrow) |
 | 78 | `ReadInvD` | MasterPlace.lean | CHECKER | stepPlace_direct | none | F18: 422,110 runs, 0 at gated runs |  |
 | 79 | `AccessG` | MasterPlace.lean | MIXED | stepPlace_direct | read true; attacked | |  |
 | 80 | `ReadOutG` | MasterPlace.lean | MIXED | stepPlace_direct | none | | restated |

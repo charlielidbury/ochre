@@ -104,7 +104,7 @@ theorem evalAt_val_num (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
   have hx : runT K ρ φ st.tailNext (hintM K ρ hint) (.val v) s =
       some ((meanV K ρ φ (hintM K ρ hint) v, .plain TyM.nat), s) := by
     rw [runT_val_def]; cases hw <;> rfl
-  refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz⟩
+  refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz, Value.KindOf.of_notBorrow fun l c e => hw.not_borrow l c e⟩
   have hinv : Inv K.D K.Γ (st.withTempT v T?).norm := invSteps.pushInert K.D K.Γ st v _ (.inl hw) hp.inv
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
     meanV_num hw _ _ _ _, ?_, ?_, ⟨hp.ctx.of_eq rfl rfl, hinv, asg_withTempT_inert hp.asg hw.inert _⟩,
@@ -124,7 +124,7 @@ theorem evalAt_val_unit (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Fut
   have hx : runT K ρ φ st.tailNext (hintM K ρ hint) (.val .unit) s =
       some ((.el0 Unit (), .plain TyM.unit), s) := by
     rw [runT_val_def]; rfl
-  refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz⟩
+  refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   have hinv : Inv K.D K.Γ (st.withTempT .unit T?).norm := invSteps.pushInert K.D K.Γ st .unit _ (.inr rfl) hp.inv
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
     rfl, ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, hinv, asg_withTempT_inert hp.asg Value.inert_unit _⟩,
@@ -213,7 +213,7 @@ theorem evalAt_val_abs (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
   have he : EmbOk K.Γ (.abs σ) := hec.vals
   have hab' : ∀ τ, (Value.abs σ).hasAbs τ = true → τ < st.absTy.size := fun τ h' => by
     rw [abs_hasAbs_eq h']; exact hσ.1
-  refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz⟩
+  refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
     rfl, ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, inv_pushEmb T? hp.inv he hab', asg_withTempT_reach hp.asg T? het⟩,
     rel_withTempT_emb hr he T?, rfl⟩

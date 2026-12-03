@@ -3280,9 +3280,11 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       tab := noteC tab "F01 InvPushType: Inv after pushing Nat or Unit at a state meeting Inv" (!vs.isEmpty)
         (clsOf pg "own") w (exs s!"{vs}")
     if let some (some (v, T?), b) := pex? then
-      if (p.own == some true || p.st.wantTy) && !(inv && pEB) then
+      -- R3 (lead80, docs/31 D412): the general statement's ninth change, `v.KindOf T?` in `EvalAt`'s conclusion, at EVERY
+      -- recorded run's exit (typed, untyped, wanted or not); `EvalKindW` is deleted
+      if !(inv && pEB) then
         let bad := match v, T? with | .borrow .., some T => !(T matches .tRef _) | _, _ => false
-        tab := noteC tab "F02 EvalKindW: a typed or wanted run returns a borrow at a type that is no borrow type" bad
+        tab := noteC tab "F02 EvalAt's kind (R3): a run returns a borrow at a type that is no borrow type" bad
           (clsOf pg "own") w (exs s!"{clip v.pp 80} : {T?.map (clip ·.pp 80)}")
       if (p.t matches .call ..) && p.own == some false && p.st.wantTy && p.st.deferCallTy && T?.isNone && !(inv && pEB) then
         let ok := match b.callTyLater with | some (.tPi _ (.pi ..) _, _) => true | _ => false
@@ -3308,7 +3310,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     -- ProofBindValG (a binding read as a proof holds ⋆), SuccFlightG (S's value is S of its argument's)
     if let some (some (v, T?), b) := pex? then
       if p.own == some true && !(inv && pEB) then
-        tab := noteC tab "F13 EvalKindT: a typed run returns a type" T?.isNone (clsOf pg "own") w (exs s!"{clip v.pp 80}")
+        tab := noteC tab "F13 EvalTypedTyG (EvalKindT's type half, R3): a typed run returns a type" T?.isNone (clsOf pg "own") w (exs s!"{clip v.pp 80}")
       if inv && v matches .proof then
         tab := noteC tab "F14 InvPushProofG (at the runs returning ⋆): Inv with ⋆ in flight" (pXB && (invViolsE b).isEmpty)
           (clsOf pg "own") w (exs "")

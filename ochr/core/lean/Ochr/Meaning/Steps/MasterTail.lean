@@ -132,7 +132,7 @@ theorem tStepOther (hT : TailOtherInv) (K : RunCtx) (φ : Future) : TStepOther K
   have hO := (ih m (by omega) Δ ρ).1 K.uc t st₀ st₁ true st.goal v (some T) s π (UcEntry.of_none huc) (hm.of_modeEq hme₀)
     (fun _ => htn₀.trans htn) (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne)
     (Or.inl (htd₀.trans htd)) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv hab₀ (het.of_absTy hk₀.absTy.symm) hgb hec hnh (fun e => by cases e) hD₁ st.goal hec.hintC b₁ hev
-  refine TailConcl.of_K huc ⟨st₁, v, T, ⟨b₂, st₂, hkr⟩, ?_, (Kept.of_kern hk₀ hme₀).trans hO.2⟩
+  refine TailConcl.of_K huc ⟨st₁, v, T, ⟨b₂, st₂, hkr⟩, ?_, (Kept.of_kern hk₀ hme₀).trans hO.2.1⟩
   rw [runT_tl_indep t ht true st₀.tailNext]
   exact OutG.of_kern hk₀ (Kern.rfl' _) hO.1.outG
 

@@ -403,16 +403,23 @@ theorem outK_of_outLK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat →
     Out K ρ φ π st st' s x v T? ∧ Kept st st' :=
   ⟨h.1.out, h.2⟩
 
+/-- R3 (the general statement's ninth change, lead80, docs/31 D412): a value that is no borrow has every type's kind. -/
+theorem _root_.Ochr.Value.KindOf.of_notBorrow {v : Value} {T? : Option Value} (h : ∀ l c, v ≠ .borrow l c) :
+    v.KindOf T? :=
+  fun _ _ l c e => absurd e (h l c)
+
+theorem _root_.Ochr.Value.KindOf.none (v : Value) : v.KindOf none := fun _ e => by cases e
+
 /-- `EvalAt`'s conclusion read as `OutG`'s. -/
 theorem outGK_of_outLK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
-    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st') :
-    OutG K ρ φ π st st' s x v T? ∧ Kept st st' :=
+    {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t ∧ Kept st st' ∧ v.KindOf T?) :
+    OutG K ρ φ π st st' s x v T? ∧ Kept st st' ∧ v.KindOf T? :=
   ⟨h.1.outG, h.2⟩
 
 /-- A step for a term that is not a call concludes `EvalAt`'s form from `OutG`'s. -/
 theorem outLK_of_outK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
     {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (ht : ∀ f as hd, t ≠ .call f as hd)
-    (h : OutG K ρ φ π st st' s x v T? ∧ Kept st st') : OutL K ρ φ π st st' s x v T? t ∧ Kept st st' :=
+    (h : OutG K ρ φ π st st' s x v T? ∧ Kept st st' ∧ v.KindOf T?) : OutL K ρ φ π st st' s x v T? t ∧ Kept st st' ∧ v.KindOf T? :=
   ⟨OutL.of_out ht h.1, h.2⟩
 
 /-- The unknowns a term names in its embedded values, closed under the unknowns the checker's type of each names (the
@@ -601,7 +608,7 @@ def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
-    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st'
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st' ∧ v.KindOf T?
 
 /-- **A tail step's conclusion, with what the run keeps**: `TailOut` (some leaf `stl` where the continuation
 ran, `Out` there) with `Kept` from the start to the leaf, and the goal's meaning kept at the leaf (`OutG`; the ruling on
@@ -750,7 +757,7 @@ def CoreSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.evalCore n typed t hint given) st bh (v, T?) st' →
-    OutG K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T? ∧ Kept st st'
+    OutG K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T? ∧ Kept st st' ∧ v.KindOf T?
 
 /-- `Column.EvalSim` at any erased depth, with `Kept`, and the goal's meaning kept (`OutG`, D290). -/
 def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (P : MState → Prop := fun _ => True)
@@ -767,7 +774,7 @@ def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
-    OutG K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? ∧ Kept st st'
+    OutG K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? ∧ Kept st st' ∧ v.KindOf T?
 
 /-- **`eval` around `evalCore`, at any erased depth** (a fact about the checker alone; `Machine.EvalInvR` with
 `ModeR` for `Mode` and the mode's equalities for its `Mode` conclusions; PROVED, `MasterDepth.evalInvD`, by
@@ -798,12 +805,12 @@ theorem eval_of_coreK {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInv
   intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, h₀, hk₁, hm₁, hdf₀⟩ :=
     hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 htd h
-  obtain ⟨hc', hkp⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀)
+  obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀)
     (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
     (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
     (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀
   rw [hct] at hc'
-  exact ⟨OutG.of_kern hk₀ hk₁ hc', ((Kept.of_kern hk₀ hm₀).trans hkp).trans (Kept.of_kern hk₁ hm₁)⟩
+  exact ⟨OutG.of_kern hk₀ hk₁ hc', ((Kept.of_kern hk₀ hm₀).trans hkp).trans (Kept.of_kern hk₁ hm₁), hkind⟩
 
 /-! ## The shapes `checkTail` matches -/
 

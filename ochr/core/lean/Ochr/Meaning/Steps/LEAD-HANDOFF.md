@@ -1,5 +1,41 @@
 # Lead handoff (seventy-ninth lead, lead79, 2026-12-02; seventy-eighth lead, lead78, 2026-12-02; seventy-seventh lead, lead77, 2026-12-02; seventy-sixth lead, lead76, 2026-12-02; seventy-fifth lead, lead75, 2026-12-02; seventy-fourth lead, lead74, 2026-12-02; seventy-third lead, lead73, 2026-12-02; seventy-second lead, lead72, 2026-12-02; seventy-first lead, lead71, 2026-12-01; seventieth lead, lead70, 2026-12-01; sixty-ninth lead, lead69, 2026-12-01; sixty-eighth lead, lead68, 2026-12-01; sixty-seventh lead, lead67, 2026-12-01; sixty-sixth lead, lead66, 2026-12-01; sixty-fifth lead, lead65, 2026-12-01; sixty-fourth lead, lead64, 2026-12-01; sixty-third lead, lead63, 2026-12-01; sixty-second lead, lead62, 2026-12-01; sixty-first lead, lead61, 2026-11-30; sixtieth lead, lead60, 2026-11-30; fifty-ninth lead, lead59, 2026-11-30; fifty-eighth lead, lead58, 2026-11-30; fifty-seventh lead, lead57, 2026-11-30; fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
 
+## EIGHTIETH LEAD (lead80, 2026-12-03; `spine-lead80` on `spine` 5bfd4a8f9; side branches `spine-lead80-e1`, `-t2`, `-e4`, `-r3`; RULING-80-M, -E1, -T2, -E4)
+
+**Done** (on `spine-lead80`, library green, headline theorems on the standard axioms; docs/31 D408 to D412; every whole check EXIT 0):
+- **The merge of main's D162** (D408, merge 1dd6561b2). A recursive lemma's own-name slot holds `⋆`. One new leaf, `recHead`, in the generated proofs. `Rel` at a lemma's body start is unchanged: the slot means `.proof` on both sides.
+- **(e1)**, the invariant's clause (P⋆) `ShapeFacts.proofBinds`: "a binding read as a proof holds `⋆` or `⊥`" (D409). `ProofBindShapeG` is PROVED from it (`Erased.proofBindShape`). `ProofReadSelfFreeG` is DELETED; its `⊥` half is a conjunct of E1. 0 real re-proofs.
+- **Task 2** (D410): M03c's 658 "never checked" arms are a reconstruction artifact. The new row M03d is gating: 0 at gated runs. M03k counts the dead arms of a match on a known constructor apart (84).
+- **(e4)**, the context's clause `GlobalsOk.written`: every global's type is the one its check gave it, as written (D411). 0 real re-proofs. `GlobGrowG` owes it.
+- **R3**, the general statement's NINTH change (D412): `v.KindOf T?` in `EvalAt`'s conclusion.
+  - `EvalKindW` is DELETED, and `EvalKindT` is narrowed to `EvalTypedTyG`.
+  - `CallFnG`, `CallFnVG` and `PlaceTypeG` gain the kind.
+  - 0 real re-proofs.
+
+**FOR THE SUCCESSOR, IN THIS ORDER.**
+1. **The three clauses left from RULING-79-B3**, as handoff seventy-nine states them: (e3) the borrow half of `OccursLiveG` (a field of `ShapeFacts`); (e2) `KernelEmbOkG`'s content (a field of `StClean`); (e5) `UncheckedRootReadG`'s residue. Each costs little if done by the recipe (e1) and (e4) used:
+   - add the field;
+   - the generic carriers (`inv_step`, `inv_of_posRel`, `inv_stepE`, `inv_of_posRelE`, `inv_of_allBland`, `inv_of_fval`) take it AT THEIR END STATE as a hypothesis, as they take `hfits` and `hpc` (not a named fact);
+   - the state-level lemmas (`InvSteps.lean`, `FragInv.lean`) discharge it by the pattern of their (K) bullets;
+   - concrete states use a Boolean decider proved once (`ProofBinds.of_B (by rfl)`; note `Array.all` does not reduce by `rfl`: use `toList.all`);
+   - put the clause into the sweep's `Inv` mirror (`invClauses`), so every row that tests `Inv` tests it;
+   - list the named facts that conclude `Pre` or `Inv` at an end state: they owe the clause (28 of them in D409).
+   For (e3) the clause is `∀ v ∈ values, ∀ l, v.anyAtom (borrow l _) → liveLoan st.env l`. Its writes (borrow pushed, ended) are the work; row O01 is its mirror.
+2. **R3's branches.** `CallFnG` now concludes the kind, and its branches will owe it when derived. In place, it comes from `RetKindG` (syntactic borrow codomain) + the step's label agreement + (e4). Closed off, it returns a sealed program; a proof call returns `⋆`. `PlaceTypeG`'s new conjunct is read true from (K) at the binding read, (K)'s R2 at a deferred type, and (WF1) below a borrow's root.
+3. Handoff seventy-nine's remaining items (the `let`'s reading fact re-pointed, `LetTailDeclStartG`, `DeclOfScopeG`), then seventy-eight's (the proof token at two expected types; the embedded-value step's remaining kinds).
+
+**To prove once (things the line lacks, each blocking a named fact):**
+- A FRAME fact: "a binding's value survives the run of its deferred type's code". `placeType` at a deferred type runs the checker on the type's code before the read, and `KeepsIn` speaks of the tables only. E1's whole inversion of the read of a variable waits on it, including its new `≠ ⊥` conjunct, whose leaf `Machine.noRun_readPlace_bot` is proved (RULING-80-E1).
+
+**The instrument's limits, as found (add to seventy-nine's list).**
+- A run that ends in the stuck outcome (caught by closing off) has no exit record. The sweep rebuilds each record's parent as the run open when it started, so everything recorded after such a run nests under it. A "never ran" row must search the whole check, not the direct children (task 2, D410).
+
+**Traps met.**
+- `obtain ⟨…, h3⟩ := Runs.bind_inv h3; clear h3` clears the NEW `h3`, and the shadowed old one comes back under the same name. Name the new one differently.
+- In an anonymous constructor, `fun … => by tac, next` swallows the comma: write `(by tac)`.
+- A shell command chaining two builds that outlives 600 seconds is moved to the background. Build one target set per call.
+- A docstring edit in `Statements.lean` or `SState.lean` rebuilds about 400 modules (two 585-second rounds).
+
 ## SEVENTY-NINTH LEAD (lead79, 2026-12-02; `spine-lead79` on lead78's 2b9f13cc6; side branch `spine-lead79-ctx`; RULING-79-INV, -PBV, -PBV2, -SJS, -B1, -LTD, -B2, -B3)
 
 **Done** (on `spine-lead79`, library green, headline theorems on the standard axioms; docs/31 D400 to D407):
