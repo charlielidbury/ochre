@@ -369,7 +369,7 @@ theorem inv_stCJ2 (D : Decisions) : Inv D [] stCJ2 := by
   have hpos : ∀ p ∈ allPos stCJ2.env, p = .bind 0 0 ∨ p = .bind 1 0 ∨ p = .bind 1 1 := fun p hp => by
     rw [allPos_stCJ2] at hp; simpa using hp
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ProofBinds.of_B (by rfl)⟩, ?_, ?_⟩
   · intro p hp; rcases hpos p hp with rfl | rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [shape_stCJ2] at h; cases h
   · intro v hv l hl; rcases hvals v hv with rfl | rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))

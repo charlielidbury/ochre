@@ -424,7 +424,7 @@ theorem inv_envT {D : Decisions} {st : MState} {t : Value} (ht : t ∈ TVals) (h
     rintro l ⟨v, hv, h⟩
     rcases hvals v hv with rfl | rfl | rfl | rfl <;> exact Bool.false_ne_true h
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ProofBinds.of_B (by unfold proofBindsB; rw [he]; rfl)⟩, ?_, ?_⟩
   -- (WF1)
   · intro p hp
     rcases hpos p hp with rfl | rfl | rfl <;> rw [he]

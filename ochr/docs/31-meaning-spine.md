@@ -6143,3 +6143,52 @@ How the false ones were found: by the sweep 3, by attempting the proof 1, by ask
 - **What it makes true, and what waits for (e1).** "A binding the table reads as a proof holds `⋆` or `⊥`" now has no exception at any reached state. The Lean statements `ProofBindShapeG` (with its third disjunct) and `ProofReadSelfFreeG` are unchanged by the merge. Both stay false in general until the invariant's clause (e1) is added. Their docstrings say so.
 
 **The whole check after the merge** (`lake exe sweep --evalat --private`, every row, one core, 46 minutes): 188 blocks, 6,643 verdicts, all as expected (D406's 187 blocks and 6,570 verdicts, plus main's new block `Recursion.LemmaSlot`, 73 rows); 1,591,181 recorded runs; **EXIT 0** ("no violation at a gated run"). F15r, now "`⋆` or `⊥`" with no global-function case: 0 violations in 1,393,173 states. F15c: 0 in 6,889 reads (6,820 at a `prop` reading, 67 at `pi(prop)`, 2 at `pi(pi(prop))`). F15b (report, `⊥` at a proof reading): 321, as before (`Propositions.S1c`'s proof field local). V06 (report): 648, as before (lead78's count). V06p: 0 in 39,734.
+
+### D409. THE INVARIANT'S CLAUSE (P⋆), "every binding read as a proof holds `⋆` or `⊥`" (the clause (e1)); `ProofBindShapeG` PROVED from it, `ProofReadSelfFreeG` DELETED (eightieth lead, 2026-12-03; measured on `spine-lead80-e1`, squashed on `spine-lead80`; RULING-79-B3 item 1, RULING-80-M)
+
+**The clause.** A new field of `ShapeFacts`, so a part of `Form.Inv`, which `Pre` carries: `proofBinds : ProofBinds st`, where `ProofBinds st` says every binding whose reading is a proof (`b.decl.isProof`) holds `⋆` or `⊥` (`Steps/Statements.lean`). Since main's D162 (D408) it has no exception at any reached state. Old form: no clause of `Inv` spoke of a proof reading's content ((C⋆) is the converse). New form: the field.
+
+**What it makes true.**
+- `ProofBindShapeG` (E2 at the state; FALSE in general, D401 and D403) is now the lemma `Erased.proofBindShape`, PROVED from `Pre`. The named fact is DELETED.
+- `ProofReadSelfFreeG` (E2 at the read; FALSE in general) is DELETED.
+  - Its global half follows from the clause.
+  - Its `⊥` half ("a read of a binding holding `⊥` does not succeed") is a fact about the read itself. `readPlace` raises "[Read] x was moved out" at `⊥`, and that leaf is proved (`Machine.noRun_readPlace_bot`).
+  - RULING-80-M preferred proving it from the run. That would mean inverting `eval` at `.place (.var x)` down to that leaf: the wrapper (`located`, `noteValue`, `evalAt`'s pre-pass, `inStatement` on the erased path), then `evalCore`'s `placeType` and `repackAt`. At a binding whose type is deferred, `placeType` runs the checker on the type's code before the read. No frame lemma on the line says a binding's value survives that; `KeepsIn` speaks of the tables only. That inversion is exactly E1's own unproved part.
+  - So the `⊥` half is FOLDED INTO E1 (`ErasedVarInvG`) as one more conjunct, `b.val ≠ .bot`. Its row F16 now tests it (0 on four blocks; the whole check below).
+- **The read of a proof variable** (`stepPlace_proofVar`) now ASSUMES 5 facts:
+  - E1 (satisfied at programs, guarded, F16);
+  - `InvPushProofG` (read true);
+  - `ProofBindG` (read true);
+  - `RefReadProofG` (read true);
+  - `ErasedVarLazyG` (read true).
+
+  None of them is false in general any more. The step reads `b.val = ⋆` off `proofBindShape` and E1's `≠ ⊥`.
+
+**The count (measured on the side branch).** 26 files, +290 −108. NO real re-proof, and no proved lemma turned into a hypothesis.
+- **Generic carriers.** `inv_step` and its copies (`inv_of_posRel`, `inv_stepE`, `inv_of_posRelE`, `inv_of_allBland`, `inv_of_fval`) take `ProofBinds b` at their end state, as they already take the fit (`hfits`) and the copy clause (`hpc`). It is NOT a named fact: every lemma that uses them discharges it.
+- **The state-level lemmas** (`InvSteps.lean`, `FragInv.lean`) discharge it mechanically, by the pattern of their existing (K) bullets.
+  - Bindings unchanged: `pushTemp`, `popTemp`, `inv_pushEmb`.
+  - Bindings old or new: `popBind`, and `pushBind`, whose new binding is read `.other`, `.ref .other` or `.unit`.
+  - A write at a binding: through `proofBinds_setAtE`. Each statement fixes the written binding's reading as `.other` or `.ref .other` (`InvSetNum`, `InvWriteDeref`, `InvEndRead`, `InvSetBotNum`, `inv_endE`, `inv_lendG`), or writes `⊥` (`InvSetBot`). For the lender of `InvLend`, which holds a number, the clause at the old state does it: a number is neither `⋆` nor `⊥`.
+  - `inv_setAt` and `inv_lend` take one hypothesis each about the written binding's reading. Every caller discharges it from its own statement.
+- **Concrete states.** 17 constructions of `Inv` at concrete states (the columns' starts and splits, `Top*Start`, the `Regress` joins) by a Boolean test, `ProofBinds.of_B` (`by rfl`).
+- **The anchors.** `inv_step` and `inv_pushEmb` keep the clause without a new named fact. The three proved steps are untouched.
+
+**Who must now PRESERVE it.** 28 named facts conclude `Pre` or `Inv` at an end state, so each now owes the clause there:
+`AccessG`, `AgreeBelowG`, `ArmPushPreG`, `AscribeProofMatchRunG`, `ConstStartAt`, `DropValueG`, `ErasedCallG`, `EtaTailG`, `FixNStartAt`, `FixStartAt`, `GenTailG`, `InvPushProofG`, `InvPushType`, `JoinContG`, `JoinDropG`, `JoinLendG`, `JoinMarkG`, `LemmaCallRunG`, `LetDropG`, `LetLazyPushG`, `LetPushG`, `MatchKnownDerivation`, `ProofMatchRunG`, `ReadOutG`, `ScrutTypeG`, `SuccFlightG`, `TailProjIndG`, `TailProjNatG`.
+
+The sweep covers this wherever a row tests the invariant at that seam: the mirror of `Inv` now has the clause (`proofBindsC` in `invClauses`). So every row that tests `Inv` tests it:
+- E05 and T05 (`Pre.inv` at entries);
+- X08 (each run's exit with the value in flight);
+- Y05 (the tail check's exits);
+- L08 (the leaves);
+- the seam pass;
+- the facts' own rows that test `Inv` through the same mirror (F01 `InvPushType`, F14 `InvPushProofG`, J01 `JoinContG`, B03 `JoinDropG`).
+
+On four blocks all are 0.
+
+**The whole check after it** (`lake exe sweep --evalat --private`, every row, 45 minutes): 188 blocks and 6,643 verdicts, all as expected; 1,591,181 runs; EXIT 0. The set of report rows with gated counts is identical to D408's run.
+- (P⋆) itself: F15r 0 in 1,393,173 states.
+- (P⋆) inside the `Inv` mirror: E05 0 in 1,379,327; X08 0 in 1,321,780; T05 0 in 14,173; L08 0 in 4,845; private copies (`~` rows) 0.
+- The facts' own rows: F01 0 in 34,146; F14 0 in 22,267; J01 0 in 1,853; B03 0 in 126,776.
+- F16 (E1, now with `≠ ⊥`): 0 in 6,889. F15c: 0 in 6,889.

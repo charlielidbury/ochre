@@ -183,7 +183,7 @@ theorem inv_stNot {D : Decisions} {rest : List IndDecl} (hdec : DecNot D) : Inv 
   have hbind : ∀ {f i b}, stNot.env[f]?.bind (fun fr => fr.binds[i]?) = some b →
       (f = 1 ∧ i = 0 ∧ b = selfNot) ∨ (f = 1 ∧ i = 1 ∧ b = bB (.abs 0)) := fun hb => bind_stNot hb
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ProofBinds.of_B (by first | rfl | (unfold proofBindsB; rw [he]; rfl))⟩, ?_, ?_⟩
   · intro p hp; rcases hpos p hp with rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [stNot_env, shape_envB ha] at h; cases h
   · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))

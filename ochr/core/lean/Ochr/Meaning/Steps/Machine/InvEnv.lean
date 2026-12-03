@@ -293,6 +293,10 @@ theorem simple_loanLive {v : Value} (h : v.Simple) {l : Nat} (hl : LoanLive l v)
     have hml : (m == l) = true := e
     rw [beq_iff_eq.mp hml]
 
+/-- (P⋆) read off `Inv` (`ShapeFacts.proofBinds`, lead80). -/
+theorem inv_proofBinds {D : Decisions} {Γ : List IndDecl} {a : MState} (hi : Inv D Γ a) : ProofBinds a :=
+  hi.2.2.2.2.2.2.2.2.2.2.2.2.1.proofBinds
+
 /-- **`Inv` across a change that writes only simple values** (the generic half of every `InvSteps`
 lemma): the clauses that read Ω value by value follow from `a`'s; the position-reading ones, (L), and
 the readings' two are hypotheses. -/
@@ -305,13 +309,13 @@ theorem inv_step {D : Decisions} {Γ : List IndDecl} {a b : MState} (hi : Inv D 
     (hfits : ∀ p v n args, ckContent b.env p = some v → D.placeDecl (topReadings b) p = .ind n args →
       (Γ.find? (·.name == n)).isSome → v.fitsInd n = true)
     (hpc : ∀ p, GrainOk D Γ (topReadings b) p → ckContent b.env p = some .proof →
-      D.copy (D.placeDecl (topReadings b) p) = true) (hK : KindFrom a b) : Inv D Γ b := by
+      D.copy (D.placeDecl (topReadings b) p) = true) (hK : KindFrom a b) (hpb : ProofBinds b) : Inv D Γ b := by
   obtain ⟨⟨w1a, -⟩, -, w3, w4, ⟨w6a, w6b, w6c, w6d, w6e⟩, ⟨w8a, w8b, w8c, w8d⟩, w10, ⟨w11a, w11b, w11c, w11d, w11e⟩,
     -, -, w15, w16, sf, wocc, wk⟩ := hi
   have hlt : ∀ l, b.Occurs l → l < b.nextLoan := fun l hl =>
     (hocc l hl).elim (fun h => Nat.lt_of_lt_of_le (wocc l h) ht.nextLoan) id
   refine ⟨⟨fun p hp => ?_, h1⟩, h2, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, h12, h14,
-    ?_, ?_, ⟨hfits, hL, ?_, hpc, ?_, ?_, ?_⟩, hlt, kindTyped_of_from wk hK⟩
+    ?_, ?_, ⟨hfits, hL, ?_, hpc, ?_, ?_, ?_, hpb⟩, hlt, kindTyped_of_from wk hK⟩
   · -- (WF1), first half
     rcases hv _ (mem_values_iff.mpr ⟨p, hp, rfl⟩) with ha | hs
     · obtain ⟨q, hq, e⟩ := mem_values_iff.mp ha

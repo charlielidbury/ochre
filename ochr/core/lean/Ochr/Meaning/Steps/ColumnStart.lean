@@ -93,7 +93,7 @@ theorem ctxS_stC : CtxS (KC dm D) stC where
 program's; `stC` holds no value, so no clause reads it). -/
 theorem inv_stC {Γ : List IndDecl} : Inv D Γ stC := by
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   -- (WF1)
   · intro p hp; simp [allPos_stC] at hp
   · intro p hp; simp [allPos_stC] at hp
@@ -139,6 +139,7 @@ theorem inv_stC {Γ : List IndDecl} : Inv D Γ stC := by
   · refine ⟨?_, fun σ l h => ?_⟩
     · first | rfl | simp [stC] | decide
     · simp [stC] at h
+  · exact fun f i b hb => by simp [bind_stC] at hb
   -- the label counter
   · intro l h; exact absurd h (occurs_stC l)
   -- (K): no binding, no global

@@ -222,7 +222,9 @@ by `DecTab`), `eval` runs `evalCore` on a private copy (`inStatement`), whose `.
 binding's reading is a proof. Two cases: (a) no type computed, or the stored one returned (`bindTy?`'s first line;
 `repackCheck` returns at once at `⋆`, `hasDependent` false): the copy changed nothing the kernel holds (`Kern`);
 (b) the binding's type is deferred and was computed (`bindTy?`'s `paramTypes`/`declCallType`, which may make unknowns
-whose types `restoreKeep` keeps): the copy's names survive, the environment and goal are the entry's. -/
+whose types `restoreKeep` keeps): the copy's names survive, the environment and goal are the entry's. The binding read
+is not `⊥` (lead80, docs/31 D409: `readPlace` raises "[Read] x was moved out" at `⊥`, `Machine.noRun_readPlace_bot`;
+the `⊥` half of the deleted `ProofReadSelfFreeG`, folded here because it is a fact about this same run). -/
 def ErasedVarInvG : Prop :=
   ∀ (n : Nat) (typed : Bool) (x : Nat) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat)
     (v : Value) (T? : Option Value) (D : Decisions),
@@ -231,50 +233,26 @@ def ErasedVarInvG : Prop :=
     (D.flags (DecideScope.topReadings st) (.place (.var x))).2 = true →
     Runs (Ochr.eval n typed (.place (.var x)) hint given) st bh (v, T?) st' →
     ∃ (fr : Frame) (b : Binding), st.env[st.env.size - 1]? = some fr ∧ x < fr.binds.size ∧
-      fr.binds[fr.binds.size - 1 - x]? = some b ∧ v = b.val ∧ b.decl.isProof = true ∧
+      fr.binds[fr.binds.size - 1 - x]? = some b ∧ v = b.val ∧ b.decl.isProof = true ∧ b.val ≠ .bot ∧
       Kept st st' ∧ st'.goal = st.goal ∧
       (((T? = none ∨ T? = b.ty) ∧ Kern st st') ∨ (b.ty = none ∧ b.lazyTy.isSome ∧ T?.isSome))
 
-/-- **E2, the state: a binding read as a proof holds `⋆`, or a global function at a Π reading** (CHECKER, an invariant of
-the checker's states; SWEPT: `lake exe sweep --evalat` row F15r, gating; lead79, RULING-79-PBV, docs/31 D401).
-Replaces `ProofBindValG` ("holds `⋆`"), which was FALSE at the OWN-NAME SLOT of every recursive lemma with `by`: the
-table reads the slot as a proof (`pi(prop)`: `DeclInfo.isProof (.pi r) = r.isProof`) and the slot holds the global itself
-(`Regress/ProofBindSelf.lean`: `def L (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => L(m) }`; 20 gated
-states on four blocks). Every other binding read as a proof is made at `⋆`: a parameter at the generic call (`checkFix`),
-an argument of a call run in place (a proof argument's value is `⋆`, D42), a `let` of a proof (erased, `⋆`), a proof field
-of a match's rewritten arm (`(⋆ : T)`, D153/D154), a capture of a proof, `clone` of a proof (D116). It is the shape
-the checker's own root test admits (`Machine.fitsWhy`'s (F2): D159's exemption of a global at a function-type proof
-reading), less the unknowns and sealed programs that test lets through, which no binding read as a proof holds (F15r: 0).
-Not a lemma of `Form.Inv`: no clause of `ShapeFacts` speaks of a proof reading's content (only (C⋆), the converse). -/
--- RESTATED (lead79, docs/31 D403/D406): `⊥` added (a proof field local holds `⊥` at `Propositions.S1c`, a gated state).
--- Main's D162 (merged by lead80, docs/31 D408): the own-name slot of a recursive lemma now holds `⋆`, flagged a proof, and
--- the root test's exemption is deleted, so the third disjunct (a global at a Π reading) holds at no reached state; row F15r
--- now tests "`⋆` or `⊥`". The statement itself is narrowed by the invariant's clause (e1).
-def ProofBindShapeG : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (st : MState) (f j : Nat) (b : Binding),
-    Pre K ρ st → st.env[f]?.bind (·.binds[j]?) = some b → b.decl.isProof = true →
-    b.val = .proof ∨ b.val = .bot ∨ ∃ g r, b.val = .gfn g ∧ b.decl = .pi r
+/-- **E2, the state: a binding read as a proof holds `⋆` or `⊥`** (PROVED from the invariant's clause (P⋆),
+`ShapeFacts.proofBinds`; lead80, docs/31 D409). It replaces the named fact `ProofBindShapeG` (lead79, D401/D403: "`⋆`,
+`⊥`, or a global function at a Π reading", FALSE IN GENERAL: `Pre` did not constrain a proof reading's content), DELETED.
+Main's D162 made the clause true with no exception (a recursive lemma's own-name slot holds `⋆`); the sweep's row F15r
+tests it, and every row that tests `Inv` tests it too. `Pre` reads the kernel (`st.norm`), whose bindings are `st`'s. -/
+theorem proofBindShape {K : RunCtx} {ρ : Assignment} {st : MState} {f j : Nat} {b : Binding} (hp : Pre K ρ st)
+    (hb : st.env[f]?.bind (·.binds[j]?) = some b) (hd : b.decl.isProof = true) : b.val = .proof ∨ b.val = .bot :=
+  Machine.inv_proofBinds hp.inv f j b (by rw [Machine.binds_norm]; exact hb) hd
 
-/-- **E2, the read: a plain-mode read of a variable read as a proof never reads a global function** (CHECKER, a fact
-about the runs of accepted programs; SWEPT: row F15c, gating; lead79, RULING-79-PBV, docs/31 D401). The one binding read
-as a proof that holds a global is a recursive lemma's own-name slot (`ProofBindShapeG`), and `checkFix` rejects a body in
-which the own name occurs other than as the head of a call (`headOnly`, Machine.lean's `checkFix`, "[Rec] … occurs in its
-own body other than as the head of a call (fix L1)"), whose read is in head mode, which `EvalAt` excludes. That
-guarantee is a PASS over the body's text BEFORE the run, not part of the read: the read of `.place (.var x)` itself reads
-the binding whatever it holds. So, quantified over every state meeting `Pre`, this is false at a hand-built state reading
-the own-name slot in plain mode (nothing in `EvalAt`'s entry conditions excludes that term); it is true at every state an
-accepted program's check reaches. To make it a theorem: an entry condition on the term (the function under check's slot
-read only as a call's head), or the model's change in which the slot holds `⋆` (then `ProofBindShapeG` is "holds `⋆`"
-and this fact goes). -/
--- RESTATED (lead79, D406): nor a binding holding `⊥` (with `ProofBindShapeG`'s `⊥`); row F15c: every such read returns `⋆`.
--- Main's D162 (merged by lead80, docs/31 D408): the slot holds `⋆`, so the global case follows from "a binding read as a
--- proof holds `⋆` or `⊥`" (the invariant's clause (e1), to come), and this fact goes with it.
-def ProofReadSelfFreeG : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (n : Nat) (typed : Bool) (x : Nat) (hint : Option Value) {given : Option Value}
-    (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value) (b : Binding),
-    Pre K ρ st → ModeR st → st.env[st.env.size - 1]?.bind (fun fr => fr.binds[fr.binds.size - 1 - x]?) = some b →
-    b.decl.isProof = true → Runs (Ochr.eval n typed (.place (.var x)) hint given) st bh (v, T?) st' →
-    b.val ≠ .bot ∧ ∀ g, b.val ≠ .gfn g
+/- `ProofReadSelfFreeG` (E2 at the read, lead79, D401/D406) is DELETED (lead80, docs/31 D409). Its global half follows
+from `proofBindShape` (no binding read as a proof holds a function). Its `⊥` half ("the read of a binding holding `⊥`
+does not succeed") is a fact about the read itself (`readPlace` raises "[Read] x was moved out" at `⊥`; its leaf is
+proved, `Machine.noRun_readPlace_bot`) and is now a conjunct of E1, the inversion of that same run (`ErasedVarInvG`'s
+`b.val ≠ .bot`), which is not proved: the inversion from `eval` down to the leaf (the wrapper `evalAt`'s pre-pass and
+`inStatement`, then `placeType` at a deferred type, which runs the checker on the type's code before the read) is E1's
+own unproved part. -/
 
 /-- **The reference's read of a variable holding `•` succeeds** (MODEL with the relation; READ TRUE, unproved; (R1)'s
 content at a variable): at a related good state, the reference's guarded read of `x` (the `.place` clause under
@@ -335,13 +313,15 @@ section
 variable {K : RunCtx} {φ : Future}
 
 /-- **The erased place step at a direct proof variable** (the wrapper's first instance; docs/31 D322), typed or untyped,
-at every tail flag. ASSUMES 7 facts: `ErasedVarInvG` (E1, CHECKER, stated, guarded), `ProofBindShapeG` and `ProofReadSelfFreeG` (E2's
-state and read, CHECKER, swept; they replace `ProofBindValG`, FALSE as stated: lead79, docs/31 D401), `InvPushProofG` (CHECKER, read true), `ProofBindG` (MIXED, read true; gives `ProofVarTrueG`, PROVED from it),
+at every tail flag. ASSUMES 5 facts (lead80, docs/31 D409: E2 is now `proofBindShape`, PROVED from the invariant's
+clause (P⋆); the named facts `ProofBindShapeG` and `ProofReadSelfFreeG` are deleted, the read's `⊥` half folded into E1):
+`ErasedVarInvG` (E1, CHECKER, stated, guarded, swept by row F16, which tests the new `≠ ⊥` too),
+`InvPushProofG` (CHECKER, read true), `ProofBindG` (MIXED, read true; gives `ProofVarTrueG`, PROVED from it),
 `RefReadProofG` (MODEL with the relation, read true), `ErasedVarLazyG` (E3 at a deferred type computed, MIXED, read
 true). No induction hypothesis (a read has no sub-run). Where no type is computed or the stored one is returned (E1 (a))
 the checker's kernel is unchanged, so E3 is not needed there: the extension is the identity, `Pre` and `Rel` move by the
 kernel with `⋆` in flight. -/
-theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindShapeG) (hE2r : ProofReadSelfFreeG) (hPB : ProofBindG)
+theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hPB : ProofBindG)
     (hRR : RefReadProofG)
     (hIP : InvPushProofG) (hLz : ErasedVarLazyG) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Nat),
@@ -349,16 +329,12 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hE2 : ProofBindShapeG) (hE2r :
   intro n _ Δ ρ x st st' typed hint v T? s π hue hQ hm _ hne htd hp _ hr hS _ _ _ _ _ _ hok hD _ _ bh h
   have hQ' : (K.D.flags (DecideScope.topReadings st) (.place (.var x))).2 = true := by
     rw [← scopeOf_rel hr]; exact hQ
-  obtain ⟨fr, b, hfr, hx, hb, rfl, hdp, hkept, hgoal, hcase⟩ :=
+  obtain ⟨fr, b, hfr, hx, hb, rfl, hdp, hnb, hkept, hgoal, hcase⟩ :=
     hE1 n typed x hint st st' bh v T? K.D hm hD hne htd hQ' h
   have hb' : st.env[st.env.size - 1]?.bind (·.binds[fr.binds.size - 1 - x]?) = some b := by
     rw [hfr]; exact hb
-  have hbv : b.val = .proof := by
-    have hR := hE2r _ ρ n typed x hint st st' bh b.val T? b hp hm (by rw [hfr]; exact hb) hdp h
-    rcases hE2 _ ρ st _ _ b hp hb' hdp with h' | h' | ⟨g, _, hg, _⟩
-    · exact h'
-    · exact absurd h' hR.1
-    · exact absurd hg (hR.2 g)
+  -- E2: the invariant's clause (P⋆) gives `⋆` or `⊥`; E1's run is not at `⊥`
+  have hbv : b.val = .proof := (proofBindShape hp hb' hdp).resolve_right hnb
   -- the truth is owed only at no boundary (`AgreeOwed` at `⋆`), where the binding is not erased
   have htrue (hu : K.uc = none) := proofVarTrueG_of hPB _ ρ φ π st s _ _ b hp hr hS hb' hbv (by simp [hu])
   have hrun : runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.place (.var x)) s =

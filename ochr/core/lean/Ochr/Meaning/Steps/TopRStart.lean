@@ -280,7 +280,7 @@ theorem inv_stRI (D : Decisions) (Γ : List IndDecl) (I : List IndDecl) (u : Nat
       (f = 1 ∧ i = 0 ∧ b = selfRu u) ∨ (f = 1 ∧ i = 1 ∧ b = nB) := fun hb => bind_envU hb
   have hsh : ∀ p, Env.shape (stRI I u).env p = none := fun p => shape_envU u p
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ProofBinds.of_B (by first | rfl | (unfold proofBindsB; rw [he]; rfl))⟩, ?_, ?_⟩
   · intro p hp; rcases hpos p hp with rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [hsh] at h; cases h
   · intro v hv l hl; rcases hvals v hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))

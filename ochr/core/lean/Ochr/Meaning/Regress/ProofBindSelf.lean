@@ -12,7 +12,9 @@ reads the own-name slot only as a call's head, `checkFix`'s `headOnly` pass). He
 `L`'s check, the old conclusion's failure there (kernel-checked at the binding), and the new shape at every state.
 
 Main's D162 (merged by lead80, 2026-12-03): the slot now holds `⋆`, flagged a proof; the recorded states changed, and
-the old conclusion's failure there is kept below as a record of main before D162.
+the old conclusion's failure there is kept below as a record of main before D162. Both named facts are now deleted: the
+state's half is the invariant's clause (P⋆) (`ShapeFacts.proofBinds`, `Erased.proofBindShape`), the read's `⊥` half a
+conjunct of E1 (docs/31 D409).
 -/
 
 namespace Ochr.Meaning.Regress.ProofBindSelf
@@ -62,7 +64,8 @@ def newShapeB (st : MState) : Bool := (bindsOf st).all fun b =>
 #guard (lStates.filter fun st => (bindsOf st).any (·.hint.name == "L")).length == 7
 #guard lStates.all fun st => (bindsOf st).all fun b => b.hint.name != "L" ||
   ((b.val matches .proof) && b.proof && (b.decl matches .pi _) && b.recUid.isSome)
--- the form `ProofBindShapeG` states (it still admits a global at a Π reading) holds at every recorded state
+-- the form the deleted `ProofBindShapeG` stated (it admitted a global at a Π reading) holds at every recorded state; the
+-- invariant's clause (P⋆) (`ShapeFacts.proofBinds`, lead80), "`⋆` or `⊥`", is the guard above
 #guard lStates.all newShapeB
 
 end Ochr.Meaning.Regress.ProofBindSelf

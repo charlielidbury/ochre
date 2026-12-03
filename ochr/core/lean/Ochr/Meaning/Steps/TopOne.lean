@@ -393,7 +393,7 @@ theorem occurs_stN (I : List IndDecl) (l : Nat) : ¬ (stN I).Occurs l := by
 /-- The checker's invariant at `stN I`, at every table and declaration list. -/
 theorem inv_stN (I : List IndDecl) (D : Decisions) (Γ : List IndDecl) : Inv D Γ (stN I) := by
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ProofBinds.of_B (by first | rfl | (unfold proofBindsB; rw [he]; rfl))⟩, ?_, ?_⟩
   · intro p hp; simp [allPos_stN] at hp
   · intro p hp; simp [allPos_stN] at hp
   · intro v hv; simp [values_stN] at hv

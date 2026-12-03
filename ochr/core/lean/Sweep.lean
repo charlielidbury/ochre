@@ -1338,6 +1338,16 @@ def readingsSorted : Clause where
       | none => some ⟨"an unknown read as a sort has no type", s!"σ{σ}"⟩
     | _ => none
 
+/-- (P⋆) (`ShapeFacts.proofBinds`, lead80, docs/31 D409; the clause (e1)): every binding read as a proof holds `⋆` or
+`⊥`. Since main's D162 with no exception (a recursive lemma's own-name slot holds `⋆`). -/
+def proofBindsC : Clause where
+  name := "(P⋆) a binding read as a proof holds ⋆ or ⊥"
+  premises := [("a binding read as a proof", fun st => st.env.any fun fr => fr.binds.any (·.decl.isProof))]
+  check st := st.env.toList.flatMap fun fr => fr.binds.toList.filterMap fun b =>
+    if b.decl.isProof && !(b.val matches .proof) && !(b.val matches .bot) then
+      some ⟨"a binding read as a proof holds neither ⋆ nor ⊥", s!"{b.hint.name} = {clip b.val.pp}"⟩
+    else none
+
 /-! ### D104: every value the machine holds has a stored type
 
 Not clauses of the spine's `Good` as it stands (D81 on `spine-lead` proposes the typed temporaries
@@ -1661,7 +1671,7 @@ def embeddedCensus : Clause where
 
 def clauses : List Clause :=
   [embeddedVals, embeddedCensus, kindTyped, laterPi,wf11, wf12, noopClause, wf1, wf2, wf3, wf4, wf6, wf8, wf9, wf10, tempTyped, tempShape, tempNoLoan,
-   tempLive, marksLive, unknownTyped, valueFits, refHolds, arity, loansLive, loansLiveL', shapeFacts, hintFreeSealed, readingsLoanFree, ctorsData, proofCopy, dataNotProof, loanContentFits, typeNotProp, etaHintFree, etaNoSelf, etaOlder, recordNamesEmpty, readingsSorted, plantedFill, plantedAbs, nonCopyProof, untypedBindings, openFields, droppedUnderOpen]
+   tempLive, marksLive, unknownTyped, valueFits, refHolds, arity, loansLive, loansLiveL', shapeFacts, hintFreeSealed, readingsLoanFree, ctorsData, proofCopy, dataNotProof, loanContentFits, typeNotProp, etaHintFree, etaNoSelf, etaOlder, recordNamesEmpty, readingsSorted, proofBindsC, plantedFill, plantedAbs, nonCopyProof, untypedBindings, openFields, droppedUnderOpen]
 
 /-! ## The sweep -/
 
@@ -2645,7 +2655,7 @@ def modeR (st : MState) : Bool := !st.headEval && !st.copying && !st.inPlace
 which are not conjuncts of `Inv`. -/
 def invClauses : List Clause :=
   [wf1, wf2, wf3, wf4, wf6, wf8, wf10, wf11, wf12, noopClause, readingsLoanFree, hintFreeSealed, shapeFacts,
-   loansLiveL', ctorsData, proofCopy, etaHintFree, etaNoSelf, readingsSorted, kindTyped]
+   loansLiveL', ctorsData, proofCopy, etaHintFree, etaNoSelf, readingsSorted, proofBindsC, kindTyped]
 
 /-- A mirror's violation that is one of `Inv`'s: not the mirrors' report-only kinds (`(not the clause…)`), and of
 `shapeFacts` only (V) (`ShapeFacts.fits`; (U), (R), (P) went with main's D94). -/
@@ -3323,7 +3333,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       let botB := (bindings p.st.env).filter fun (_, _, bd) => bd.decl.isProof && bd.val matches .bot
       tab := noteC tab "F15b (report) a binding read as a proof holds ⊥" (!botB.isEmpty) (clsOf pg "own") w
         (exs s!"{botB.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl}"}")
-      tab := noteC tab "F15r ProofBindShapeG (with ⊥, D403; D162: no global function): a binding read as a proof holds ⋆ or ⊥"
+      tab := noteC tab "F15r (P⋆) ShapeFacts.proofBinds (lead80; was ProofBindShapeG): a binding read as a proof holds ⋆ or ⊥"
         (!badB2.isEmpty) (clsOf pg "own") w (exs s!"{badB2.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl} = {clip bd.val.pp 60}"}")
     -- does the step meet it: a plain-mode read of a variable whose binding is read as a proof but holds no ⋆
     if let (.place (.var x), some (some (v, _), _)) := (p.t, pex?) then
@@ -3333,7 +3343,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           | none => none
         if let some bd := bd? then
           if bd.decl.isProof then
-            tab := noteC tab s!"F15c ProofReadSelfFreeG: a plain read of a variable read as a proof returns ⋆ (D162: the own-name slot holds ⋆ too) | {declStr bd.decl}" (!(v matches .proof))
+            tab := noteC tab s!"F15c a plain read of a variable read as a proof returns ⋆ (ProofReadSelfFreeG DELETED, lead80: from (P⋆) and E1's ≠ ⊥) | {declStr bd.decl}" (!(v matches .proof))
               (clsOf pg "own") w (exs s!"{bd.hint.name} = {clip v.pp 60}")
     -- batch 6: ErasedVarInvG (E1: an erased read of a variable returns its binding's value, keeps the state), ReadInvD
     -- (a read's value is the place's content after its access, and is not ⊥), KernelEmbOkG's shadow ((EV) at the entry)
@@ -3345,10 +3355,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               | some fr => if x < fr.binds.size then fr.binds[fr.binds.size - 1 - x]? else none
               | none => none
             let ok := match bd? with
-              | some bd => v == bd.val && bd.decl.isProof && (keptE p.st b).isEmpty && p.st.goal == b.goal &&
+              | some bd => v == bd.val && bd.decl.isProof && !(bd.val matches .bot) && (keptE p.st b).isEmpty && p.st.goal == b.goal &&
                 (((T?.isNone || T? == bd.ty) && kernEq p.st b) || (bd.ty.isNone && bd.lazyTy.isSome && T?.isSome))
               | none => false
-            tab := noteC tab "F16 ErasedVarInvG (E1): an erased read of a variable returns its binding's value, Kept, the goal, the kernel or a deferred type"
+            tab := noteC tab "F16 ErasedVarInvG (E1): an erased read of a variable returns its binding's value (not ⊥, lead80), Kept, the goal, the kernel or a deferred type"
               (!ok) (clsOf pg "own") w (exs s!"{clip v.pp 60}, kept {keptE p.st b}")
         if !b.lastErased && !(v matches .proof) then
           match runT' (do accessPath 1000 q; accessInside 1000 q) p.st with
