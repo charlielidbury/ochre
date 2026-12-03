@@ -3153,7 +3153,7 @@ def joinTest (t : Term) (stX : MState) (arms : List MState) (where_ : String) (e
       (if a.neutrals != stJ.neutrals then ["neutrals"] else []) ++ (if a.liveScope != stJ.liveScope then ["liveScope"] else [])
     [("M03 JoinContInv: the join keeps the kernel, the mode, the tail flags, the typing flag", !ok, where_),
      (if entered then "M03b (report) the recomputed join state's kernel is no recorded arm entry's (a world the checker entered)"
-      else "M03c (report) a world whose arm the checker never checked (no recorded run of its arm)", !arms.any (kernEq stJ ·),
+      else "M03c (report) a world whose arm has no recorded run DIRECTLY below this tail check (lead80: not 'never checked'; see M03d, M03e)", !arms.any (kernEq stJ ·),
        s!"{where_}; vs the arm entries: {arms.map diff}")]
 
 /-- The facts of the two matches at a body's end, at one recorded tail check of a match (`own = none`), and the table's
@@ -3447,8 +3447,72 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         let armSts := ks.toList.filterMap fun k => match byId.get? k with
           | some (c, cex?) => if c.own.isNone && c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth then some (c.t, c.st, cex?.map (·.2)) else none
           | none => none
-        for (key, bad, d) in matchMirror inv p armSts do
+        let mm := matchMirror inv p armSts
+        for (key, bad, d) in mm do
           tab := noteC tab key bad (clsOf pg "own") w (exs d)
+        -- lead80 (task 2, RULING-80-E1): M03c counts a world whose arm has no recorded run BELOW THIS tail check. Asked
+        -- here: does the arm have a TYPED run (a tail check, or an evaluation with its run flag set) ANYWHERE in the same
+        -- definition's check at the same call depth? And what is the run around the tail check (its ancestors)?
+        if p.own.isNone then
+          let armTerms : List Term := match p.t with
+            | .matchNat _ z s => [z, s]
+            | .matchInd _ _ as => as.map (·.2)
+            | _ => []
+          let typedRun (a : Term) : Option OpenE :=
+            (closed.find? fun (r, _) => r.t == a && r.own != some false && r.st.depth == p.st.depth).map (·.1)
+          -- is `r` recorded below `p` (its parent chain reaches `p`)?
+          let under (r : OpenE) : Bool := Id.run do
+            let mut cur := r.par
+            for _ in [0:256] do
+              match cur with
+              | some q => if q == p.id then return true else cur := (byId.get? q).bind (·.1.par)
+              | none => return false
+            return false
+          let typedRunUnder (a : Term) : Option OpenE :=
+            (closed.find? fun (r, _) => r.t == a && r.own != some false && under r).map (·.1)
+          let anc : String := Id.run do
+            let mut out : List String := []
+            let mut cur := p.par
+            for _ in [0:6] do
+              match cur.bind (byId.get? ·) with
+              | some (q, _) =>
+                out := out ++ [s!"{former q.t}({ownStr q.own}, depth {q.st.depth}, priv {q.st.privateDepth})"]
+                cur := q.par
+              | none => break
+            return " <- ".intercalate out
+          let worlds := mm.filterMap fun (key, bad, d) =>
+            if bad && key.startsWith "M03c" then ((d.drop 6).takeWhile (·.isDigit)).toNat? else none
+          for c in worlds do
+            let some a := armTerms[c]? | continue
+            let found := typedRun a
+            tab := noteC tab "M03d a split world whose arm has NO typed run anywhere in the definition's check at its call depth (lead80)"
+              found.isNone (clsOf pg s!"depth {p.st.depth}") w
+              (exs s!"world {c}; arm {clip (a.pp []) 100}; ancestors {anc}")
+            -- where the typed run is: below this tail check (with the records between), or elsewhere only (the same text)
+            let cls : String := match typedRunUnder a with
+              | some r =>
+                let between : String := Id.run do
+                  let mut out : List String := []
+                  let mut cur := r.par
+                  for _ in [0:8] do
+                    if cur == some p.id then break
+                    match cur.bind (byId.get? ·) with
+                    | some (q, qex?) =>
+                      out := out ++ [s!"{former q.t}({ownStr q.own}, d{q.st.depth}, p{q.st.privateDepth}, {if qex?.isSome then "exit" else "NO EXIT"})"]
+                      cur := q.par
+                    | none => break
+                  return " <- ".intercalate out
+                s!"below the tail check: {former r.t} {ownStr r.own}, the records between: {between}"
+              | none => match found with
+                | some r => s!"ELSEWHERE ONLY (the same text): {former r.t} {ownStr r.own} priv {r.st.privateDepth}"
+                | none => "NO typed run"
+            tab := noteC tab "M03e (report) where the arm of a split world M03c flags has its typed run (lead80)"
+              true cls w (exs s!"world {c}; arm {clip (a.pp []) 80}; ancestors {anc}")
+          if mm.any fun (k, _, d) => k.startsWith "M03b" && d.startsWith "known" then
+            for a in armTerms do
+              if armSts.any (·.1 == a) then continue
+              tab := noteC tab "M03k (report) an arm a match on a KNOWN constructor does not take, with no typed run anywhere in the definition's check at its call depth (lead80)"
+                (typedRun a).isNone (clsOf pg s!"depth {p.st.depth}") w (exs s!"arm {clip (a.pp []) 100}; ancestors {anc}")
     -- the seams
     let mut prev : Option (MState × Option (Value × Option Value) × String × Bool × Option OpenE) := some (p.st, none, "entry", !pEB, none)
     for k in ks do

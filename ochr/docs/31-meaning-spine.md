@@ -6192,3 +6192,20 @@ On four blocks all are 0.
 - (P⋆) inside the `Inv` mirror: E05 0 in 1,379,327; X08 0 in 1,321,780; T05 0 in 14,173; L08 0 in 4,845; private copies (`~` rows) 0.
 - The facts' own rows: F01 0 in 34,146; F14 0 in 22,267; J01 0 in 1,853; B03 0 in 126,776.
 - F16 (E1, now with `≠ ⊥`): 0 in 6,889. F15c: 0 in 6,889.
+
+### D410. The 658 "never checked" arms (row M03c): NOT unchecked arms, but a reconstruction artifact; restated as M03d, gating, 0 at gated runs (eightieth lead, 2026-12-03; side branch `spine-lead80-t2`, squashed on `spine-lead80`; the brief's task 2, RULING-80-E1)
+
+**The question** (the checker lane's): at 658 worlds (now 660, with D162's new block) the sweep said "the checker never checked the arm" (M03c; 549 of them in `Words.LeDec`, `LeStep`, `LeTrans`). Are any of them arms of an accepted definition that the definition's own check never ran typed?
+
+**Answer: CONFIRMED (the checker lane's reading). No arm of a match on an unknown at a gated run lacks a typed run.**
+- What M03c really counted: a world whose arm has no recorded run DIRECTLY below that tail check, at the same depth. It did not count arms never run.
+- The new row M03d (gating): of the 660 flagged worlds, it counts those whose arm term has NO typed run (a tail check, or an evaluation with its run flag set) anywhere in the same definition's check at the same call depth. Result: **45, all at runs the theorem does not cover (0 at gated runs)**. They are worlds a REJECTED definition's check never reached, because it failed at an earlier world (`Drops.FR`, `Moves.MoveInArm`, `Moves.PartMove`, `JoinEntry.VMvG`, …).
+- Where the typed run is (row M03e, report): for the rest, it is recorded BELOW the flagged tail check, but through intermediate records.
+  - Those records are an unchecked call one level down (depth 1) and its body's matches (depth 2, inside a private copy), every one with NO EXIT record: runs that ended by the stuck outcome the closing-off rule catches.
+  - The sweep's reconstruction of parents (the open run when a record starts) leaves such runs open, so the records after them, the world's arm among them, nest under them. Those are the "unchecked parents at depth 0" of M03c's labels.
+  - So the parent is not a re-run of a sealed or block program: it is a stale open record of an aborted unchecked call.
+  - At `Words.LeDec`, `LeStep`, `LeTrans`, `LeAddL`, …: every flagged world's arm is a tail check or checked evaluation below the world's own tail check (33 of 33 in the `Words` block).
+- 4 worlds have a typed run of the same text (`()`) only elsewhere. The first is in a REJECTED definition (`ClosingOff.CoWrittenFirstOff`).
+- The arms a match on a KNOWN constructor does not take (row M03k, report) are, by construction, not among M03c's worlds. 342 such untaken arms were tested; 84 have no typed run anywhere in the definition's check (71 at gated runs). These are the dead arms D162's entry describes: the match runs the arm of the constructor it holds on every path, and a refinement cannot revive another.
+
+**Rows.** M03c is now a report row retitled to what it counts. M03d is gating. M03e and M03k are reports. Whole check: 188 blocks, 6,643 verdicts as expected, 1,591,181 runs, EXIT 0; M03d 45 of 660, 0 at gated runs.
