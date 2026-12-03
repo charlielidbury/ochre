@@ -165,7 +165,7 @@ theorem shape_stI (p : Pos) : Env.shape stI.env p = none := by
 
 theorem inv_stI : Inv D [] stI := by
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   -- (WF1)
   · intro p hp; rcases mem_allPos hp with rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [shape_stI] at h; cases h
@@ -213,6 +213,15 @@ theorem inv_stI : Inv D [] stI := by
   · refine ⟨?_, fun σ l h => ?_⟩
     · first | rfl | simp [stI] | decide
     · rcases σ with _ | σ <;> simp [stI] at h
+  -- (P⋆): no binding is read as a proof (`I`'s slot `()`, the parameter `.other`)
+  · intro f i b hb hdp
+    rcases f with _ | _ | f
+    · simp [stI] at hb
+    · rcases i with _ | _ | i
+      · simp only [stI] at hb; cases hb; simp [DeclInfo.isProof, unitB, nB] at hdp
+      · simp only [stI] at hb; cases hb; simp [DeclInfo.isProof, unitB, nB] at hdp
+      · simp [stI] at hb
+    · simp [stI] at hb
   -- the label counter
   · intro l h; exact absurd h (occurs_stI l)
   -- (K): `I`'s own binding and global at `Π(n : Nat). Nat`; the parameter an unknown

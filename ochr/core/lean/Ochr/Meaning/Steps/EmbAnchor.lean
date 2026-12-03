@@ -246,7 +246,7 @@ theorem inv_stepE {D : Decisions} {Γ : List IndDecl} {a b : MState} (hi : Inv D
     (hfits : ∀ p v n args, ckContent b.env p = some v → D.placeDecl (topReadings b) p = .ind n args →
       (Γ.find? (·.name == n)).isSome → v.fitsInd n = true)
     (hpc : ∀ p, GrainOk D Γ (topReadings b) p → ckContent b.env p = some .proof →
-      D.copy (D.placeDecl (topReadings b) p) = true) (hK : KindFrom a b) : Inv D Γ b := by
+      D.copy (D.placeDecl (topReadings b) p) = true) (hK : KindFrom a b) (hpb : ProofBinds b) : Inv D Γ b := by
   obtain ⟨⟨w1a, -⟩, -, w3, w4, ⟨w6a, w6b, w6c, w6d, w6e⟩, ⟨w8a, w8b, w8c, w8d⟩, w10, ⟨w11a, w11b, w11c, w11d, w11e⟩,
     -, -, w15, w16, sf, wocc, wk⟩ := hi
   have hlt : ∀ l, b.Occurs l → l < b.nextLoan := fun l hl =>
@@ -278,7 +278,7 @@ theorem inv_stepE {D : Decisions} {Γ : List IndDecl} {a b : MState} (hi : Inv D
       rw [← ht.absTy] at hT ⊢
       exact w6b T (Array.mem_toList_iff.mpr (Array.mem_of_getElem? hT)) _ h
   refine ⟨⟨fun p hp => ?_, h1⟩, h2, ?_, ?_, ⟨hrefd, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, h12, h14,
-    ?_, ?_, ⟨hfits, hL, ?_, hpc, ?_, ?_, ?_⟩, hlt, kindTyped_of_from wk hK⟩
+    ?_, ?_, ⟨hfits, hL, ?_, hpc, ?_, ?_, ?_, hpb⟩, hlt, kindTyped_of_from wk hK⟩
   · rcases hv _ (mem_values_iff.mpr ⟨p, hp, rfl⟩) with ha | hs | ⟨he, -⟩
     · obtain ⟨q, hq, e⟩ := mem_values_iff.mp ha
       have := w1a q hq; rw [e] at this; exact this
@@ -546,11 +546,11 @@ theorem inv_of_posRelE {D : Decisions} {Γ : List IndDecl} {a b : MState} {τ : 
     (hfits : ∀ p v n args, ckContent b.env p = some v → D.placeDecl (topReadings b) p = .ind n args →
       (Γ.find? (·.name == n)).isSome → v.fitsInd n = true)
     (hpc : ∀ p, GrainOk D Γ (topReadings b) p → ckContent b.env p = some .proof →
-      D.copy (D.placeDecl (topReadings b) p) = true) (hK : KindFrom a b) : Inv D Γ b := by
+      D.copy (D.placeDecl (topReadings b) p) = true) (hK : KindFrom a b) (hpb : ProofBinds b) : Inv D Γ b := by
   have hi' := hi
   obtain ⟨⟨-, w1b⟩, w2, -, -, -, -, -, -, w12, w14, -, -, sf, -⟩ := hi'
   exact inv_stepE hi ht hr.values (fun l h => .inl (hr.occurs l h)) hb (hr.shape w1b) (hr.wf2 w2) (hr.wf12 w12)
-    (hr.wf14 w14) (hr.loansLive sf.loans) hfits hpc hK
+    (hr.wf14 w14) (hr.loansLive sf.loans) hfits hpc hK hpb
 
 
 /-! ## THE ANCHOR: the invariant with an `EmbOk` value in flight (handoff seventy-five, item 1 (b)) -/
@@ -586,6 +586,7 @@ theorem inv_pushEmb {D : Decisions} {Γ : List IndDecl} {st : MState} {v : Value
     (tabSame_env _ _)
     (fun f i bb h => .inl ⟨f, i, bb, by rw [← binds_pushTempE st.norm.env v]; exact h, rfl, rfl⟩) hf hp
     (kindFrom_of_binds rfl (fun f i => binds_pushTempE st.norm.env v f i))
+    ((inv_proofBinds hi).of_binds fun f i => binds_pushTempE st.norm.env v f i)
 
 
 /-! ## `StepVal`'s other needs at an `EmbOk` value (lead76, docs/31 D392) -/

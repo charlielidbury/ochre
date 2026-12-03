@@ -101,7 +101,7 @@ theorem inv_stIIL (Dd : Decisions) (Γ : List IndDecl) (I : List IndDecl) (hpd1 
     Inv Dd Γ (stIIL I) := by
   have hR : ∀ σ, (stIIL I).Refd σ → σ < 1 := fun σ h => refd_stIIL h
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ProofBinds.of_B (by first | rfl | (unfold proofBindsB; rw [he]; rfl))⟩, ?_, ?_⟩
   · intro p hp; rcases mem_allPos hp with rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h; rw [show (stIIL I).env = stI.env from rfl, shape_stI] at h; cases h
   · intro v hv l hl; rcases mem_values hv with rfl | rfl <;> (first | (cases hl; done) | (rcases hl with hl | hl <;> first | (cases hl; done) | simp [Value.hasLoanM, Value.anyAtom, Value.isSealed] at hl))

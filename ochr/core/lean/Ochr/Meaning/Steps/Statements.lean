@@ -564,6 +564,23 @@ theorem ProofBinds.of_from {a b : MState} (h : ProofBinds a)
   · exact .inl h'
   · exact .inr h'
 
+/-- (P⋆) as a test, for concrete states (`ProofBinds.of_B (by decide)`). -/
+def proofBindsB (st : MState) : Bool :=
+  st.env.toList.all fun fr => fr.binds.toList.all fun b => !b.decl.isProof || (b.val matches .proof) || (b.val matches .bot)
+
+theorem ProofBinds.of_B {st : MState} (h : proofBindsB st = true) : ProofBinds st := by
+  intro f j b hb hd
+  cases hf : st.env[f]? with
+  | none => rw [hf] at hb; cases hb
+  | some fr =>
+    rw [hf, Option.bind_some] at hb
+    have h1 := List.all_eq_true.mp (List.all_eq_true.mp h fr (Array.mem_toList_iff.mpr (Array.mem_of_getElem? hf))) b
+      (Array.mem_toList_iff.mpr (Array.mem_of_getElem? hb))
+    rw [hd] at h1
+    revert h1
+    generalize b.val = v
+    cases v <;> simp
+
 /-- **The checker's typing of places** (docs/31 D34, D40, D47, D49, D51): at every place in scope
 that exists, by its declared reading (`Decisions.placeDecl` at the top frame's readings), a place
 declared an inductive of the declarations holds a constructor value of it or a stand-in (V); every

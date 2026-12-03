@@ -23,9 +23,10 @@ theorem invSetBotNum : InvSetBotNum := by
   intro D Γ st f j v₀ hL hd hb hv₀ hi
   rw [norm_withEnv, erase_setAtE]
   have hva : valAt st.norm.env (.bind f j) = valAt st.env (.bind f j) := valAt_erase _ _
-  refine inv_setAt (s := st.norm) hi (.inr (.inl ⟨.inr (.inr (hva.trans hb)), .inl hv₀⟩)) fun p x hp hx =>
+  refine inv_setAt (s := st.norm) hi (.inr (.inl ⟨.inr (.inr (hva.trans hb)), .inl hv₀⟩)) (fun p x hp hx =>
     ⟨fun e => (by have := hv₀.follow hx; rw [e] at this; cases this),
-      fun n args e => absurd e (hL.noInd (.inl rfl) (fun b h => (hd b (by rw [← binds_norm]; exact h)).1) hp n args)⟩
+      fun n args e => absurd e (hL.noInd (.inl rfl) (fun b h => (hd b (by rw [← binds_norm]; exact h)).1) hp n args)⟩)
+    (fun b hb hdp => absurd hdp (by rw [(hd b (by rw [← binds_norm]; exact hb)).1]; decide))
 
 /-- `invPopBind'` for any bland top binding. -/
 theorem invPopBland (D : Decisions) (Γ : List IndDecl) (st : MState) (fr : Frame) (b : Binding) (hL : PlaceLocal D)
@@ -143,7 +144,7 @@ theorem inv_of_fval {D : Decisions} {Γ : List IndDecl} {a b : MState} (hi : Inv
     (hfits : ∀ p v n args, ckContent b.env p = some v → D.placeDecl (topReadings b) p = .ind n args →
       (Γ.find? (·.name == n)).isSome → v.fitsInd n = true)
     (hpc : ∀ p, GrainOk D Γ (topReadings b) p → ckContent b.env p = some .proof →
-      D.copy (D.placeDecl (topReadings b) p) = true) (hK : KindFrom a b) : Inv D Γ b := by
+      D.copy (D.placeDecl (topReadings b) p) = true) (hK : KindFrom a b) (hpb : ProofBinds b) : Inv D Γ b := by
   have hsites : ∀ l x, x ∈ Env.sitesOf b.env l → ∃ p ∈ allPos b.env, valAt b.env p = .loan l ∧ x = ⟨p, [], false⟩ := by
     intro l x hx
     obtain ⟨p, hp, hx'⟩ := List.mem_flatMap.mp hx
@@ -152,7 +153,7 @@ theorem inv_of_fval {D : Decisions} {Γ : List IndDecl} {a b : MState} (hi : Inv
     · rename_i e; exact ⟨p, hp, e, List.mem_singleton.mp hx'⟩
     · cases hx'
   refine inv_step hi ht (fun v hv => .inr (by obtain ⟨p, hp, rfl⟩ := mem_values_iff.mp hv; exact (hs p hp).simple))
-    hocc hb ?_ ⟨fun v hv l hl => ?_, fun l => ?_⟩ ?_ ?_ (fun v hv l hl => ?_) hfits hpc hK
+    hocc hb ?_ ⟨fun v hv l hl => ?_, fun l => ?_⟩ ?_ ?_ (fun v hv l hl => ?_) hfits hpc hK hpb
   · intro p hp q hq l h h'
     rw [shape_eq_shapeOf] at h h'
     obtain ⟨w, e⟩ := shapeOf_some h
@@ -249,6 +250,23 @@ theorem ckContent_setAtE_any (p : Pos) (q : Place) : ckContent (Env.setAtE E p w
 
 end SetAny
 
+/-- A write at any position keeps every binding's reading (lead80). -/
+theorem binds_setAtE_any_decl (E' : Env) (w' : Value) (p' : Pos) {k i : Nat} {bb : Binding}
+    (h : (Env.setAtE E' p' w')[k]?.bind (fun fr : Frame => fr.binds[i]?) = some bb) :
+    ∃ ba, E'[k]?.bind (fun fr : Frame => fr.binds[i]?) = some ba ∧ ba.decl = bb.decl := by
+  cases p' with
+  | bind f j => exact binds_setAtE_decl _ _ _ _ h
+  | temp f j => exact ⟨bb, by rw [← bindsAt_setAtE_temp E' w' f j k i]; exact h, rfl⟩
+
+/-- (P⋆) across a write at any position (lead80): at a binding read as a proof, the new value is `⋆` or `⊥`. -/
+theorem proofBinds_setAtE_any {s : MState} {p' : Pos} {w' : Value} (h : ProofBinds s)
+    (hw : ∀ f j, p' = .bind f j → ∀ b, s.env[f]?.bind (fun fr : Frame => fr.binds[j]?) = some b →
+      b.decl.isProof = true → w' = .proof ∨ w' = .bot) :
+    ProofBinds { s with env := Env.setAtE s.env p' w' } := by
+  cases p' with
+  | bind f j => exact proofBinds_setAtE h (hw f j rfl)
+  | temp f i => exact h.of_binds fun k j => bindsAt_setAtE_temp s.env w' f i k j
+
 theorem _root_.Ochr.Meaning.Steps.Form.FEnd.erase' {E : Env} {px ph : Pos} {l : Nat} {c : Value}
     (h : FEnd E px ph l c) : FEnd E.erase px ph l c := by
   have hv : ∀ q, valAt E.erase q = valAt E q := valAt_erase E
@@ -312,8 +330,18 @@ theorem inv_endE {D : Decisions} {Γ : List IndDecl} {a : MState} {px ph : Pos} 
     by_cases e2 : p = ph
     · subst e2; rw [hvh] at e; subst e; exact .inl fun m e => by cases e
     exact .inr ⟨e1, e2, by rw [← hval p e1 e2]; exact e⟩
+  -- (P⋆): the holder set to `⊥`; the lender to a number, at a reading `.other` (`hd`)
+  have hpbE : ProofBinds { a with env := endE a.env px ph c } := by
+    unfold endE
+    refine proofBinds_setAtE_any (s := { a with env := Env.setAtE a.env ph .bot })
+      (proofBinds_setAtE_any (inv_proofBinds hi) fun _ _ _ _ _ _ => .inr rfl) fun f j e b hb hdp => ?_
+    dsimp only at hb
+    obtain ⟨ba, hba, hdd⟩ := binds_setAtE_any_decl a.env .bot ph hb
+    rw [hd f j e ba hba] at hdd
+    rw [← hdd] at hdp; exact absurd hdp (by decide)
   refine inv_of_fval hi (tabSame_env _ _) (fun k i bb h => ?_) (fun p hp => ?_) (fun l' ⟨v, hv', h⟩ => ?_)
     (fun p hp q hq m ep eq => ?_) (fun p hp q hq m w w' ep eq => ?_) (fun p hp m ep => ?_) hf hp ⟨rfl, fun k i bb h => ?_⟩
+    hpbE
   rotate_right
   · -- (K): the lender now holds a number, the holder `⊥`; every other binding is old
     have hbv : valAt (endE a.env px ph c) (.bind k i) = bb.val := by rw [valAt_bind_lookup, h]; rfl
@@ -464,9 +492,14 @@ theorem inv_lendG {D : Decisions} {Γ : List IndDecl} {a : MState} {f j : Nat} (
         | nil => cases h'
         | cons s ss => cases s <;> simp [Value.follow, stepV] at h'
       · exact .inl h')
+  -- (P⋆): the lender is read `.other` (`hd`); the temporary is no binding
+  have hpbL : ProofBinds { a with env := Env.pushTempE E' (.borrow a.nextLoan w), nextLoan := a.nextLoan + 1 } := by
+    refine (?_ : ProofBinds { a with env := E' }).of_binds fun k i => binds_pushTempE _ _ k i
+    rw [← hE']
+    exact proofBinds_setAtE (inv_proofBinds hi) fun b hb hdp => absurd hdp (by rw [hd b hb]; decide)
   refine inv_of_fval hi ⟨Nat.le_succ _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (fun k i bb h => ?_) (fun q hq => ?_)
     (fun l ⟨v, hv', h⟩ => ?_) (fun p hp q hq m ep eq => ?_) (fun p hp q hq m w₁ w₂ ep eq => ?_) (fun p hp m ep => ?_) hf hpc
-    ⟨rfl, fun k i bb h => ?_⟩
+    ⟨rfl, fun k i bb h => ?_⟩ hpbL
   rotate_right
   · -- (K): the lender now holds a loan; every other binding is old
     rw [binds_pushTempE, ← hE'] at h

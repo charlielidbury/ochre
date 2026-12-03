@@ -149,7 +149,7 @@ label `0` (its mark handed on, its loan beneath). PROVED. -/
 theorem inv_nE (D : Decisions) : Form.Inv D [] nE := by
   have h0 := live0_nE
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ProofBinds.of_B (by first | rfl | (unfold proofBindsB; rw [he]; rfl))⟩, ?_, ?_⟩
   -- (WF1)
   · intro p hp; rcases mem_allPos_nE hp with rfl | rfl | rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h1 h2; rw [shape_nE] at h1 h2

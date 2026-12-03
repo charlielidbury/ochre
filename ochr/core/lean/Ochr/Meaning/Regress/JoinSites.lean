@@ -713,7 +713,7 @@ theorem inv_nJ (D : Decisions) {wy : Value} (hy : YOk wy) {n : Nat} (hn : 1 ≤ 
     Form.Inv D [] (nJ wy n) := by
   have h0 := live0_nJ (n := n) hy
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ProofBinds.of_B (by rfl)⟩, ?_, ?_⟩
   -- (WF1)
   · intro p hp; rcases mem_allPos_stJ hp with rfl | rfl | rfl
     · rcases hy with rfl | rfl <;> exact Bool.false_ne_true
@@ -1082,7 +1082,7 @@ the reserved label. PROVED. -/
 theorem inv_nX (D : Decisions) : Form.Inv D [] nX := by
   have h0 := live0_nX
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ProofBinds.of_B (by rfl)⟩, ?_, ?_⟩
   -- (WF1)
   · intro p hp; rcases mem_allPos_nX hp with rfl | rfl | rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h1 h2; rw [shape_nX] at h1 h2

@@ -293,6 +293,10 @@ theorem simple_loanLive {v : Value} (h : v.Simple) {l : Nat} (hl : LoanLive l v)
     have hml : (m == l) = true := e
     rw [beq_iff_eq.mp hml]
 
+/-- (P⋆) read off `Inv` (`ShapeFacts.proofBinds`, lead80). -/
+theorem inv_proofBinds {D : Decisions} {Γ : List IndDecl} {a : MState} (hi : Inv D Γ a) : ProofBinds a :=
+  hi.2.2.2.2.2.2.2.2.2.2.2.2.1.proofBinds
+
 /-- **`Inv` across a change that writes only simple values** (the generic half of every `InvSteps`
 lemma): the clauses that read Ω value by value follow from `a`'s; the position-reading ones, (L), and
 the readings' two are hypotheses. -/

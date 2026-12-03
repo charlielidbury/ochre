@@ -114,7 +114,7 @@ theorem not_refd_ge {σ : Nat} (h : stW.Refd σ) : σ < 1 := by
 
 theorem inv_stW (D : Decisions) : Inv D [] stW := by
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ProofBinds.of_B (by first | rfl | (unfold proofBindsB; rw [he]; rfl))⟩, ?_, ?_⟩
   -- (WF1)
   · intro p hp; rcases mem_allPos hp with rfl | rfl | rfl <;> exact Bool.false_ne_true
   · intro p _ q _ l h1 h2; rw [shape_stW] at h1 h2
