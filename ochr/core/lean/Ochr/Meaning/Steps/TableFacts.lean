@@ -117,4 +117,80 @@ theorem placeDeclRoot_tables (h : PlaceDeclRootRunG) : PlaceDeclRootTablesG := b
   obtain ⟨b, st', hr⟩ := h st du sc
   exact readDecisionFF_of_runs (Machine.fuelAgreeFF_of (Machine.fuelAgree_placeDecl (.var 0)) _) hr
 
+/-! ## (e5): `UncheckedRootReadG`'s first clause, reduced (lead81, RULING-79-B3 item 5; docs/31 D415)
+
+`UncheckedRootReadG`'s first clause reads the TABLE `K.D` at the run's start scope: "an `.ind m` reading names an
+inductive the end state declares". The table is the procedure's at SOME state (`ProgTable K`), possibly later than the
+run's. Below, the clause is DERIVED (`rootReadInd_of`, PROVED) from four pieces:
+1. the table aligned with the run's START (`DecTab K.D st₀`: derivable, `DecTab.back` from the end);
+2. the procedure's own reading of the right-hand side SUCCEEDING at the start's scope (`eval`'s pre-pass runs it
+   where no reading is handed down: an inversion of the run, shared with `LetTailDeclStartG`'s consumers; not stated
+   as a named fact here);
+3. `DeclOfIndDeclaredG`, a fact about the decision procedure alone: an `.ind m` reading it computes at a state names
+   an inductive the state declares, AT A SCOPE WHOSE OWN READINGS DO (stated, attempted by unfolding: see below);
+4. that scope premise at the start's own readings (`ScopeDeclared st₀ (topReadings st₀)`): a property of the STATE,
+   a candidate clause of the invariant, swept (row F12s).
+
+The attempt found the procedure fact FALSE as first worded ("an `.ind m` reading the procedure computes at a state
+names an inductive the state declares", RULING-79-B3 item 5): the procedure reads a place's reading off the scope, and
+`scopeState st sc` takes ANY list `sc`, so at a scope reading `.ind Nope []` the read of variable 0 is `.ind Nope []`
+at a state declaring nothing (the guard below). Its truth leaned on the scope's readings; the premise says so.
+Unfolding the procedure's other `.ind` producers: `typeDecl`'s `.tind` clause, `declOf`'s `.ctor` clause and
+`closedTypeDecl`'s `.tInd` clause each build `.ind n` only after `lookupInd n` SUCCEEDS (a declared name); `placeDecl`
+reads the scope's readings (the premise) and a field's declared type through `lookupInd`; `joinAlt`, `throughMatch`
+and the `.alt`/`.pi`/`.ref` readings only recombine readings already built. Read true on that unfolding; the
+induction over the procedure's mutual block is not done. -/
+
+mutual
+/-- Every inductive a reading names (at any depth: its arguments, a Π's codomain, a borrow's content, the
+alternatives) passes `ok`. -/
+def declIndsOk (ok : String → Bool) : DeclInfo → Bool
+  | .ind n args => ok n && declIndsOkList ok args
+  | .pi c | .ref c => declIndsOk ok c
+  | .alt ds => declIndsOkList ok ds
+  | _ => true
+
+def declIndsOkList (ok : String → Bool) : List DeclInfo → Bool
+  | [] => true
+  | d :: ds => declIndsOk ok d && declIndsOkList ok ds
+end
+
+/-- A scope whose readings name only inductives the state declares. -/
+def ScopeDeclared (st : MState) (sc : List DeclInfo) : Prop :=
+  ∀ d ∈ sc, declIndsOk (fun m => st.inds.any (·.name == m)) d = true
+
+/-- **`DeclOfIndDeclaredG`** (CHECKER (table), a fact about the decision procedure alone; lead81, docs/31 D415; STATED,
+attempted by unfolding, read true; row F12d): at a scope whose readings name only declared inductives, an `.ind m`
+reading the procedure computes names an inductive the state declares. -/
+def DeclOfIndDeclaredG : Prop :=
+  ∀ (fuel : Nat) (st : MState) (sc : List DeclInfo) (t : Term) (m : String) (args : List DeclInfo) (b : Nat)
+    (st' : MState), ScopeDeclared st sc →
+    Runs (withLive true (Ochr.declOf fuel false [] [] t)) (scopeState st sc) b (.ind m args) st' →
+    st.inds.any (·.name == m) = true
+
+open Ochr.Meaning.Regress.GenNeutralContent in
+-- the fact WITHOUT its scope premise is false: at a scope reading `.ind Nope []` the read of variable 0 is that
+-- reading, at a state (`{}`) declaring nothing
+#guard isOk (declOfD (.place (.var 0)) 1000) (scopeState {} [.ind "Nope" []]) 100000 &&
+  (match outVal (declOfD (.place (.var 0)) 1000) (scopeState {} [.ind "Nope" []]) 100000 with
+    | .ind "Nope" [] => true | _ => false) && ({} : MState).inds.isEmpty
+
+/-- **`UncheckedRootReadG`'s first clause, DERIVED** (lead81, docs/31 D415; PROVED from its hypotheses): from the table
+aligned with the run's start, the procedure's reading succeeding there, the procedure fact and the scope premise at
+the start's readings. The program-declaration premise of the clause is not needed. -/
+theorem rootReadInd_of {K : RunCtx} {n : Nat} {u : Term} {st₀ st₁ : MState} {bh : Nat} {v₀ : Value}
+    {T₀ : Option Value} (hP : DeclOfIndDeclaredG) (hdt : DecTab K.D st₀)
+    (hsc : ScopeDeclared st₀ (DecideScope.topReadings st₀))
+    (hsucc : ∃ f b d s', Runs (withLive true (Ochr.declOf f false [] [] u))
+      (scopeState st₀ (DecideScope.topReadings st₀)) b d s')
+    (hru : Runs (Ochr.eval n false u none) st₀ bh (v₀, T₀) st₁) :
+    ∀ m args, K.D.declOf (DecideScope.topReadings st₀) u = .ind m args → st₁.inds.any (·.name == m) = true := by
+  intro m args hd
+  obtain ⟨f, b, d, s', hr⟩ := hsucc
+  have he := hdt.declOf f _ u d b s' hr
+  rw [hd] at he
+  subst he
+  rw [(hru.grows (grows_eval n false u none)).inds]
+  exact hP f st₀ _ u m args b s' hsc hr
+
 end Ochr.Meaning.Steps.Form.Master

@@ -6334,3 +6334,33 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
 - **(b) The part that reads the declarations goes into the invariant** (a bare constructor, a hint-reading sealed program, or a bad constructor inside a TYPE the state holds: G2's declaration atoms). `Inv` has `Γ = K.Γ`, which matches `EvalClean`. Its clauses (WF10), (WF16) and (N), stated today of Ω's values, are extended to the types the kernel holds (stored and deferred types, the unknowns' types, the goal, the records, the globals' types). Their carriers and owing facts follow the recipe of (e1) (D409).
 
 **Count.** Nothing built. OPEN.md row 111 marks `KernelEmbOkG` "not consumed", with this record.
+
+### D415. (e5), `UncheckedRootReadG`'s residue: its first clause DERIVED from four pieces; the fact about the decision procedure alone stated, and found FALSE without a premise on the scope's readings by attempting it (eighty-first lead, 2026-12-03; measured on `spine-lead81-e5`, squashed on `spine-lead81`; RULING-79-B3 item 5)
+
+**The clause.** `UncheckedRootReadG`'s first clause: "where the TABLE `K.D` reads an unchecked right-hand side `u` at the run's start scope as `.ind m args`, with `m` a program declaration, the end state declares `m`". Since D404 the table is the procedure's at SOME state (`ProgTable K`), possibly later than the run's. That is the lean D404 recorded.
+
+**What it reduces to.** `rootReadInd_of` (`Steps/TableFacts.lean`, PROVED from its hypotheses) derives the clause from four pieces. It no longer needs the "program declaration" premise:
+1. **The table aligned with the run's start**, `DecTab K.D st₀`. Derivable: `DecTab.back` from the alignment at the end, along `grows_eval`.
+2. **The procedure's own reading of `u` succeeding at the start's scope.** `eval`'s pre-pass runs it wherever no reading is handed down (`evalAt`: `withLive true (declOf … t)` when not a head, not a value, no `tailDecl`). This is an inversion of the run, the same one `LetTailDeclStartG`'s consumers lack (handoff seventy-nine). It is not stated as a named fact. Row F12p reports where it fails.
+3. **`DeclOfIndDeclaredG`**, a fact about the decision procedure alone (new, CHECKER (table)): at a scope whose readings name only inductives the state declares (`ScopeDeclared st sc`), an `.ind m` reading the procedure computes names an inductive the state declares. Row F12d, gating.
+4. **`ScopeDeclared st₀ (topReadings st₀)`**: the start's own readings name only declared inductives. This is a property of the STATE: a candidate clause of the invariant. Row F12s, gating.
+
+**The attempt by unfolding found the fact FALSE as first worded.** RULING-79-B3 worded it as "an `.ind m` reading the procedure computes at a state names an inductive the state declares". The procedure reads a place's reading off the scope, and `scopeState st sc` takes ANY list `sc`. At the scope `[.ind Nope []]`, over a state that declares nothing, the read of variable 0 is `.ind Nope []` (a `#guard` in `TableFacts.lean`). Its truth leaned on the scope's readings; by rule (2) the missing thing becomes a premise of the fact (`ScopeDeclared`) and, at the consumer, a property of the state (piece 4).
+- The other producers of an `.ind` reading were unfolded one by one: `typeDecl`'s `.tind` clause, `declOf`'s `.ctor` clause and `closedTypeDecl`'s `.tInd` clause. Each builds `.ind n` only after `lookupInd n` succeeds, so `n` is declared.
+- `placeDecl` reads the scope's readings (the premise) and a field's declared type through `lookupInd`.
+- `joinAlt`, `throughMatch` and the `.alt`, `.pi` and `.ref` readings only recombine readings already built.
+- So the fact reads true on that unfolding. The induction over the procedure's mutual block is NOT done.
+
+**Why piece 4 is the invariant's to carry, and cheaply.** A binding's reading is computed when the binding is made, by the procedure, at a state whose declarations are the current ones (`TablesGrow` keeps `inds` fixed within a check). So the clause is preserved at a push by `DeclOfIndDeclaredG` itself, given the clause at the scope it read from. That is the (e1) recipe again, with the procedure fact as the preserver.
+
+**Old form, new form.** `UncheckedRootReadG` is UNCHANGED in statement, and its consumer (`fitsAt_unchecked`) is not re-pointed: pieces 2 and 4 are not yet available there. New: `declIndsOk`, `ScopeDeclared`, `DeclOfIndDeclaredG` (stated), the guard, and `rootReadInd_of` (PROVED). The second clause (a token's reading is neither `any` nor `conflict`) is untouched.
+
+**The count.** 2 files (`TableFacts.lean`, `Sweep.lean`); 0 re-proofs (nothing changed in statement). `OchrMeaning` green. OPEN.md: row 23a added; 148 rows, swept 47.
+
+**The whole check after it** (`--evalat --private`, every row): 188 blocks and 6,643 verdicts, all as expected; 1,591,181 runs; EXIT 0.
+- F12d (`DeclOfIndDeclaredG`, at every evaluation's start scope that meets the premise): 0 in 290,196 `.ind` readings.
+- F12s (`ScopeDeclared` at the top frame's readings): 0 in 1,518,278 states.
+- F12p (report: piece 2, the reading at the start scope fails): 0 in 873,153 unchecked runs at no hint. So the pre-pass inversion holds at every covered run.
+- F12 (`UncheckedRootReadG`): 0 in 873,153.
+
+**What remains to delete the clause.** Three things: piece 4 as a field of the invariant (its preservers: every push of a binding, by the procedure fact); piece 2 proved (the pre-pass inversion, shared with the `let` cores); the induction proving `DeclOfIndDeclaredG`.

@@ -2532,6 +2532,22 @@ partial def hasHoleE : Term → Bool
 def topReadingsE (st : MState) : List DeclInfo :=
   ((st.env.back?.map (·.binds.toList.map (·.decl))).getD []).reverse
 
+/-- `scopeState` (`DecisionsInst`): the state's tables with one frame whose bindings carry the readings `sc`. -/
+def scopeStateE (st : MState) (sc : List DeclInfo) : MState :=
+  { st with env := #[{ binds := (sc.reverse.map fun d =>
+      ({ hint := ⟨"_"⟩, ty := none, val := .bot, decl := d } : Binding)).toArray }] }
+
+/-- `declIndsOk` (`TableFacts`, lead81): every inductive a reading names passes `ok`. -/
+partial def declIndsOkE (ok : String → Bool) : DeclInfo → Bool
+  | .ind n args => ok n && args.all (declIndsOkE ok)
+  | .pi c | .ref c => declIndsOkE ok c
+  | .alt ds => ds.all (declIndsOkE ok)
+  | _ => true
+
+/-- `ScopeDeclared st (topReadings st)` (`TableFacts`, lead81): the readings that do not name a declared inductive. -/
+def scopeUndeclE (st : MState) : List DeclInfo :=
+  (topReadingsE st).filter fun d => !declIndsOkE (fun m => st.inds.any (·.name == m)) d
+
 /-- `ValClean n v` (`CleanDefs`): unknowns below `n`, and `RefOk` (no misplaced `&`, no loan or mark at a
 `&`-sensitive position or a recorded type). -/
 def valCleanE (n : Nat) (v : Value) : Bool := !absAbove n v && !refMisplaced v && !loanMisplacedS v
@@ -3290,6 +3306,20 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         let ok := match b.callTyLater with | some (.tPi _ (.pi ..) _, _) => true | _ => false
         tab := noteC tab "F03 LaterPiG: an untyped deferred call returning no type records a Π written as one" (!ok)
           (clsOf pg "own") w (exs s!"callTyLater {b.callTyLater.map fun (P, _) => clip P.pp 100}")
+      -- (e5), lead81: DeclOfIndDeclaredG (the procedure alone: at a scope naming only declared inductives, an `.ind m`
+      -- reading names a declared one), at every evaluation's start scope; F12s its scope premise, ScopeDeclared at the
+      -- start's own readings (a candidate clause of the invariant)
+      if p.own.isSome && !(inv && pEB) then
+        let und := scopeUndeclE p.st
+        tab := noteC tab "F12s (e5) ScopeDeclared: a reading of the top frame names an inductive the state does not declare"
+          (!und.isEmpty) (clsOf pg "own") w (exs s!"{und.take 2 |>.map declStr}")
+        if und.isEmpty && !(p.t matches .val _) then
+          let dD : Option DeclInfo := (runT' (withLive true (declOf 1000 false [] [] p.t)) (scopeStateE p.st (topReadingsE p.st))).map (·.1)
+          match dD with
+          | some (DeclInfo.ind m _) =>
+            tab := noteC tab "F12d (e5) DeclOfIndDeclaredG: the procedure's .ind reading at a declared scope names an undeclared inductive"
+              (!p.st.inds.any (·.name == m)) (clsOf pg "own") w (exs s!"reading .ind {m}")
+          | _ => pure ()
       -- UncheckedRootReadG (the deep fit's (R)): an unchecked run at no hint reads the table's inductive as one the end
       -- state declares, and a token only where the table's reading is neither `.any` nor `.conflict`
       if p.own == some false && p.hg.1.isNone && !(inv && pEB) then
@@ -3300,6 +3330,11 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         let bad2 := v matches .proof && (d == some .any || d == some .conflict || d.isNone)
         tab := noteC tab "F12 UncheckedRootReadG: an unchecked run's reading names a declared inductive, a token's reading is no any/conflict"
           (bad1 || bad2) (clsOf pg "own") w (exs s!"reading {d.map declStr}, value {clip v.pp 60}")
+        -- (e5), lead81: the reading at the start's own SCOPE (`scopeState st (topReadings st)`, the table's alignment at
+        -- the start): F12p reports where it fails (the pre-pass inversion `rootReadInd_of` takes as a hypothesis)
+        let dS := (runT' (withLive true (declOf 1000 false [] [] p.t)) (scopeStateE p.st (topReadingsE p.st))).map (·.1)
+        tab := noteC tab "F12p (report) (e5): an unchecked run's reading at its start scope fails" dS.isNone
+          (clsOf pg "own") w (exs s!"start-scope reading {dS.map declStr}, state reading {d.map declStr}")
       if p.own.isSome then
         let (ch, _, un) := oldEntries p.st (withFlight b (some (v, T?)))
         tab := noteC tab "F10 KeepsTyped (eval)'s shadow: a new unknown an old entry names, unreferenced at the end" (!un.isEmpty)
