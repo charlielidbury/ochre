@@ -6447,3 +6447,62 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
 **The most-run step that is STATED ONLY: the constructor application `ctor`, 7,016 covered runs** (then `borrow` 6,633, `matchInd` 5,743). Task 3 takes `ctor`.
 
 **A gap in OPEN.md found by the map.** Five hypotheses of the derivations are not in the inventory: `EvalInvDT`, `PlaceInvD`, `BorrowReadWhole` (`stepPlace_direct`), `CallFnG` (a bundle), `ValKindsG` (a bundle per kind). OPEN.md's counts do not include them.
+
+### D418. Task 3: the constructor application, unerased: the step measured, cut at its seams, and its bundle of six facts stated and instantiated at one real program (eighty-first lead, 2026-12-03; `spine-lead81-ctor`, `Steps/MasterCtor.lean`; the brief's task 3 (a) to (c))
+
+**(a) What the step does** (`lake exe sweep --evalat --private`, every covered unerased constructor run: 5,112; whole check 188 blocks, 6,643 verdicts as expected, EXIT 0). `evalCtor` is cut at four seams, each written as an `M` program made of `evalCtor`'s own lines:
+1. `ctorHead`, the prefix: the declaration, the written parameters (each on a private copy), their checks, the forced hint, and `sol`, the parameters known before the fields.
+2. `ctorHintRun`, per field: the field's declared type at the known parameters and the earlier fields, computed on a private copy (`fieldTypeAt`). It binds the earlier fields WITHOUT their reading, so the general statement cannot be applied inside it.
+3. The field's own run, then `ctorSolStep` (parameters solved from its type), then the push of its value as a temporary.
+4. `ctorTail`: where typed, each field's type against its declared type; the temporaries popped; the value and the type.
+
+The loop is the inductive `CtorLoop`.
+- Q01 (every field once, in order, over the earlier fields' temporaries; Ω kept by the prefix; the value and type built from the fields; the temporaries popped): 0 in 5,112.
+- Q02 (a field's hint, where present, is a clean type below the counter): 0 in 842.
+- Q03 (the value is a constructor of a declared data type with all its parameters): 0 in 5,112.
+- Q05 (an untyped field run that is wanted returns its type): 0 in 287.
+- Q04 (a borrow at a typed constructor sits only at a field declared a borrow): reached by no covered run.
+- Where the record comes from before the fields (Q00b): no parameters 3,785; written 447; the hint's 481; solved from the fields 399.
+- Some field is handed a hint at 650 runs (Q00).
+
+**(b) The bundle**, one fact per seam:
+- **F1 `CtorRunG`** (CHECKER): the inversion of `evalCtor` into `ctorHead`, `CtorLoop`, `ctorTail`. To be proved by unfolding. Row Q01.
+- **F2 `CtorHeadG`** (MIXED): the prefix.
+  - It keeps the entry conditions (`SeamAt`) under an extension, along with `Kept` and the goal.
+  - The declaration is the reference's and is a data type. No statement position: `stmtC = false`.
+  - The reference's written parameters run and pass their test where typed.
+  - `CtorAlign` at field 0.
+- **F3 `CtorHintG`** (MIXED): the hint's private computation.
+  - It keeps the entry conditions and the alignment, and gives a clean hint below the counter.
+  - The reference's run of the field at its own hint (`fieldHintR`, `runFields`'s) is its run at the checker's hint.
+  - Row Q02.
+- **F4 `CtorSolG`** (MIXED): after a field, the alignment extends: the reference solves (`unifyTyS`) exactly what the checker solves. Leans on Q05.
+- **F5 `CtorTailG`** (MIXED): from the fields held as temporaries to the reference's strict `ctorOut`.
+  - The value means the reference's result, its type agrees, and it holds no label.
+  - `Pre`/`Rel` hold with the value in flight.
+  - Rows Q03 and X08.
+- **F6 `CtorFieldKindT`** (CHECKER): at a typed constructor a borrow sits only at a field declared a borrow. Row Q04.
+
+`CtorAlign` says what the checker and the reference know at a field, and that they agree:
+- the record known before the fields is the one the checker's parameters mean;
+- otherwise each parameter is solved on both sides alike;
+- each earlier field value means the reference's earlier result.
+
+The leans-on column is in OPEN.md, rows 151 to 156.
+
+**Rule (2), applied while stating.** `CtorAlign` was first stated with "a parameter the checker solved is solved by the reference" in one direction only. In that form `CtorTailG` was FALSE in general. Take an untyped run where the reference solves a parameter from a field's result type and the checker, whose field run returned no type, does not. The checker then builds a bare constructor (`ps = evs = []`), which breaks (WF10), while the reference succeeds. So the alignment is two-way, and `CtorSolG` carries the lean: a wanted field run returns its type (Q05, 0 in 287).
+
+**(c) Instantiated at one real program: `DepFields.One1`, `def One1 : V := MkV(Succ(Zero), O)` with `inductive V := MkV(n : Word, x : Fin1(n))`.** This is a dependent field: `Fin1` is a type function computed by a match. It is the checked run at hint `V`, called from the top. Its recorded sub-runs are: the private hint for field 0 (`Word`); field 0 hinted; the private hint for field 1 (binds `n := Succ(Zero)` with no reading and runs `Fin1(n)`, giving `One`); field 1 hinted; the tail's two field types. Every hypothesis is satisfiable there, and the conclusions give the step's:
+- F2: no parameter, `sol = #[]`, `rh = some (recOf V [])`, `runParams [] = pure []`, `stmtC = false`; the prefix changes no kernel field.
+- F3 at 0: `fh = Word`; the reference's hint is `fieldTyR V r 0 0 []`, the code of `Word`.
+- F3 at 1: `fh = One`; the reference's hint is `fieldTyR V r 0 1 [⟦Succ(Zero)⟧]`, `Fin1`'s code at it, `One`. Each hint means the reference's by the data model's faithfulness to the declared field types.
+- F4: no parameter, so the alignment extends by the fields' meanings, which the induction hypothesis gives.
+- F5: the typed checks `Word ≡ Word` and `One ≡ One` pass; `v = MkV[](Succ(Zero), O)` at `V`; the reference's `ctorOut` gives `ctorR V r 0 [⟦Succ(Zero)⟧, ⟦O⟧]`. `meanV` of `v` is that, because neither field's meaning depends on the type it is read at (both are constructors of types with no parameters). X08 holds there.
+- F6: vacuous (no borrow).
+
+No member is false at One1. The members most likely false in general, and why:
+- F3 at an untyped run where the checker hands no hint (`readsHint` false) but the reference hands the declared type: hint independence.
+- F5's typed half: the checker's conversion gives membership (conversion soundness).
+- F4's lean: Q05.
+
+Next, (d): the derivation, by induction along `CtorLoop`, applying the induction hypothesis at each field run.
