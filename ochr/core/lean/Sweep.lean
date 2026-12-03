@@ -3314,6 +3314,93 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     -- the map (lead81, task 2): every COVERED (gated) run, by former and the case its step's derivation splits on
     if pg then
       tab := noteC tab "Z00 (report) MAP: covered runs by former and case" true (mapCls p.st p.t p.own) w ""
+    -- task 3 (lead81, docs/31 D418): the constructor application's seams, at every covered UNERASED run (the table's
+    -- reading at the start no proof): its direct sub-runs in order, by role
+    if pg && p.own.isSome && (p.t matches .ctor ..) && (declOfAt p.st p.t).map (·.isProof) != some true then
+      if let .ctor cty cc ch pts as := p.t then
+        let mut sig : Array String := #[]
+        for k in ks do
+          let some (c, _) := byId.get? k | continue
+          let r := if c.st.privateDepth > p.st.privateDepth then
+              (if pts.contains c.t then "P" else s!"priv:{former c.t}")
+            else if c.st.depth > p.st.depth then s!"deep:{former c.t}"
+            else if as.contains c.t then s!"F{if c.hg.1.isSome then "h" else "-"}{(ownStr c.own).take 1}"
+            else s!"other:{former c.t}"
+          sig := sig.push r
+        let cls := s!"{ownStr p.own} | params {pts.length} | fields {as.length} | hint {p.hg.1.isSome} | {", ".intercalate sig.toList}"
+        tab := noteC tab "Q00 (report) ctor (unerased): its sub-runs in order" true cls w (exs "")
+        -- Q00b: the declaration's parameters and where the record comes from before the fields (the reference's `rh`):
+        -- written, none to know, the hint's, or not before the fields (solved from the fields' types)
+        let np := match p.st.inds.find? (·.name == cty) with | some d => d.params.length | none => 0
+        let rhS := if !pts.isEmpty then "written" else if np == 0 then "no parameters" else
+          match p.hg.1 with
+          | some (.tInd m ps) => if m == cty && ps.length == np then "the hint's" else "from the fields"
+          | _ => "from the fields"
+        tab := noteC tab "Q00b (report) ctor (unerased): the record before the fields" true
+          s!"{ownStr p.own} | {rhS} | fields {if as.isEmpty then "none" else "some"}" w (exs "")
+        -- the field runs: the direct sub-runs at the ctor's depth and privacy whose term is a field, in order
+        let fieldRuns : Array (OpenE × Option (Option (Value × Option Value) × MState)) := Id.run do
+          let mut acc := #[]
+          for k in ks do
+            if let some (c, cex) := byId.get? k then
+              if c.st.privateDepth == p.st.privateDepth && c.st.depth == p.st.depth && as.contains c.t then
+                acc := acc.push (c, cex)
+          acc
+        let t0 := topTempsN p.st
+        -- Q01: the seams of evalCtor, checker side (CtorRunG's content): every field run once, in order, each starting
+        -- with the earlier fields' values pushed as temporaries over the entry's, the prefix (written parameters and
+        -- their checks, privately) leaving Ω as it was; the value is the constructor of the fields' values at the
+        -- parameters, the type its inductive at them where typed; the temporaries popped at the exit
+        if let some (some (v, T?), b) := pex? then
+          let vals := fieldRuns.filterMap fun (_, cex) => match cex with | some (some (w, _), _) => some w | _ => none
+          let order := fieldRuns.size == as.length && (fieldRuns.toList.zip as).all fun ((c, _), a) => c.t == a
+          let temps := (fieldRuns.toList.zipIdx).all fun ((c, _), i) => topTempsN c.st == t0 + i
+          let prefixEnv := match fieldRuns[0]? with
+            | some (c, _) => envSigE c.st.env == envSigE p.st.env
+            | none => true
+          let valOk := match v with
+            | .ind ty' c' _ ps ws => ty' == cty && c' == cc && ws == vals.toList &&
+                (match T? with | some T => T == .tInd cty ps | none => p.own != some true)
+            | _ => false
+          let exitTemps := topTempsN b == t0
+          let bad := !order || !temps || !prefixEnv || !valOk || !exitTemps
+          tab := noteC tab "Q01 CtorRunG (checker side): evalCtor's seams: fields in order over the earlier fields as temporaries, Ω kept by the prefix, the value and type built from them, temporaries popped"
+            bad (clsOf pg "own") w (exs s!"order {order} temps {temps} prefixEnv {prefixEnv} value {valOk} exitTemps {exitTemps}: {clip v.pp 80} : {T?.map (clip ·.pp 60)}")
+          -- Q02: the hint each field run is handed (CtorFieldHintG's checker side): where present, a clean TYPE below
+          -- the counter at the field's entry
+          for (c, _) in fieldRuns do
+            if let some H := c.hg.1 then
+              tab := noteC tab "Q02 CtorFieldHintG (checker side): a field's hint is a clean type below the counter"
+                (!tyCleanE c.st.absTy.size H) (clsOf pg "own") w (exs s!"hint {clip H.pp 80}")
+          -- Q04 (CtorFieldKindT): at a typed run, a field value that is a borrow sits at a field declared a borrow type
+          if p.own == some true then
+            if let some d := b.inds.find? (·.name == cty) then
+              for ((c, cex), j) in fieldRuns.toList.zipIdx do
+                if let some (some (fv, _), _) := cex then
+                  if fv.isBorrow then
+                    let isRef := match ((d.ctors[cc]?).bind (·.2[j]?)).map (·.2) with | some (.ref _) => true | _ => false
+                    tab := noteC tab "Q04 CtorFieldKindT: at a typed constructor a borrow sits only at a field declared a borrow"
+                      (!isRef) (clsOf pg "own") w (exs s!"field {j}: {clip fv.pp 60}; term {clip (c.t.pp []) 60}")
+          -- Q05 (CtorSolG's lean): at an untyped run whose parameters are neither written nor the hint's, every field run
+          -- returns its type
+          if p.own == some false && pts.isEmpty then
+            if let some d := p.st.inds.find? (·.name == cty) then
+              let hintRec := match p.hg.1 with
+                | some (.tInd m ps) => m == cty && ps.length == d.params.length | _ => false
+              if 0 < d.params.length && !hintRec then
+                for (c, cex) in fieldRuns do
+                  if let some (some (_, Tf), _) := cex then
+                    tab := noteC tab "Q05 CtorSolG's lean: an untyped constructor's wanted field run returns its type" Tf.isNone
+                      (clsOf pg "own") w (exs s!"field {clip (c.t.pp []) 60}")
+          -- Q03: the value built names a data declaration of the state (no proof's) and records all its parameters
+          match v with
+          | .ind ty' _ _ ps _ =>
+            let ok := match b.inds.find? (·.name == ty') with
+              | some d => d.sort != 0 && ps.length == d.params.length && ty' != "Nat"
+              | none => false
+            tab := noteC tab "Q03 CtorBuildG (checker side): the value built is a constructor of a declared data type with all its parameters"
+              (!ok) (clsOf pg "own") w (exs s!"{clip v.pp 80}")
+          | _ => pure ()
     -- the run's own facts (not at a seam)
     if inv && !pEB && (p.t matches .nat || p.t matches .unit) then
       let vs := invViolsE (withFlight p.st (some (.tNat, none))) ++ invViolsE (withFlight p.st (some (.tUnit, none)))

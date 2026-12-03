@@ -192,6 +192,7 @@ import Ochr.Meaning.Steps.HintSites
 import Ochr.Meaning.Steps.MasterSeq
 import Ochr.Meaning.Steps.MasterType
 import Ochr.Meaning.Steps.MasterSucc
+import Ochr.Meaning.Steps.MasterCtor
 import Ochr.Meaning.Steps.MasterUntyped
 import Ochr.Meaning.Steps.FitGuards
 import Ochr.Meaning.Steps.LetCallGuards
