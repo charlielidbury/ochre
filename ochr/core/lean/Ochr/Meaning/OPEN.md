@@ -10,7 +10,7 @@ Columns:
 
 **D404 (RULING-79-B1):** the top theorem asked the steps at EVERY context; the seven table facts are now stated at the decision procedure's tables (`OfTables`), and the top's hypothesis on steps takes the premise `TableOf D K` (the table is the procedure's at some state), PROVED at every context the top builds.
 
-**Counts TODAY (lead79, end, 147 rows):** PROVED 6; DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 5; swept by a gating row of `lake exe sweep --evalat --private` 46 (plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 25; read true only 20; none or unread 35. At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
+**Counts TODAY (lead80, (e1), 147 rows):** PROVED 7; DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 4; swept by a gating row of `lake exe sweep --evalat --private` 46 (plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 25; read true only 20; none or unread 35. lead79's end: PROVED 6, FALSE 5 (`ProofBindShapeG` now PROVED; `ProofReadSelfFreeG` DELETED, counted with the deleted). At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
 
 ### 1. The type formers' push
 
@@ -114,7 +114,7 @@ Columns:
 
 ### 7. The other derived steps' facts
 
-(The read of a proof variable, `stepPlace_proofVar`, is DERIVED FROM A FACT FALSE IN GENERAL: `ProofReadSelfFreeG`, and `ProofBindShapeG`, below.)
+(The read of a proof variable, `stepPlace_proofVar`, assumes 5 facts since lead80 (D409): E1 `ErasedVarInvG` (satisfied at programs, F16), `InvPushProofG`, `ProofBindG`, `RefReadProofG`, `ErasedVarLazyG`; E2 is PROVED from the invariant (row 82a). No fact it rests on is false in general any more.)
 
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
@@ -128,10 +128,10 @@ Columns:
 | 78 | `ReadInvD` | MasterPlace.lean | CHECKER | stepPlace_direct | none | F18: 422,110 runs, 0 at gated runs |  |
 | 79 | `AccessG` | MasterPlace.lean | MIXED | stepPlace_direct | read true; attacked | |  |
 | 80 | `ReadOutG` | MasterPlace.lean | MIXED | stepPlace_direct | none | | restated |
-| 81 | `ErasedVarInvG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | satisfied at programs (guarded) | F16: 6,889 runs, 0 at gated runs |  |
+| 81 | `ErasedVarInvG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | satisfied at programs (guarded); lead80 (D409): one more conjunct, the binding read is not `⊥` (the `⊥` half of the deleted `ProofReadSelfFreeG`) | F16 (tests the `≠ ⊥` too): 38 runs on four blocks, 0 at gated runs (whole check: D409) |  |
 | 82 | `ProofBindValG` (DELETED, FALSE as stated: D401) | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE (own-name slot of a recursive lemma) | |  |
-| 82a | `ProofBindShapeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE in general (Pre does not constrain a proof reading's content: a hand-built state with `h : prop` holding `0` meets it); no violation at any recorded state (F15r); a missing clause of `Form.Inv` | F15r: 1,391,111 runs, 0 at gated runs (NOT counted as swept: false in general) | leans on the checker making every such binding at ⋆ |
-| 82b | `ProofReadSelfFreeG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | FALSE in general (a hand-built state reading the own-name slot in plain mode); no violation at any recorded state (F15c); needs an entry condition on the term or a change of the checker: awaiting a ruling (RULING-79-PBV2) | F15c: 6,889 runs, 0 at gated runs (NOT counted as swept: false in general) | leans on `checkFix`'s `headOnly` pass before the run |
+| 82a | `ProofBindShapeG` → `Erased.proofBindShape` (lead80, D409) | ErasedWrap.lean | CHECKER | stepPlace_proofVar | PROVED (from the invariant's clause (P⋆), `ShapeFacts.proofBinds`, "a binding read as a proof holds `⋆` or `⊥`", added by lead80; the named fact deleted; true with no exception since main's D162) | F15r and every `Inv` row ((P⋆) in the mirror): 0 | before: FALSE in general (D401, D403) |
+| 82b | `ProofReadSelfFreeG` (DELETED, lead80, D409) | ErasedWrap.lean | CHECKER | — | DELETED: its global half follows from (P⋆) (row 82a); its `⊥` half ("a read of a binding holding `⊥` does not succeed", a fact about the read: `readPlace` raises "was moved out", leaf `Machine.noRun_readPlace_bot` proved) is now a conjunct of E1 (row 81), whose inversion of `eval` down to that leaf is not proved | F15c (kept: a plain read of a proof variable returns `⋆`), F16 | before: FALSE in general (D401, D406) |
 | 83 | `ProofBindG` | ErasedWrap.lean | MIXED | stepPlace_proofVar, ProofVarTrueG | read true | |  |
 | 84 | `RefReadProofG` | ErasedWrap.lean | MODEL | stepPlace_proofVar | read true; guarded | |  |
 | 85 | `InvPushProofG` | ErasedWrap.lean | CHECKER | stepPlace_proofVar | read true | F14: 21,805 runs, 0 at gated runs |  |
