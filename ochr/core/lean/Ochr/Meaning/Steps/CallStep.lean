@@ -40,7 +40,8 @@ The facts, read against today's checker (`Machine.callFn`, `runBody`, `runBodyCo
 - `AcceptedGlobalG` (MODEL, a clause of the context): an accepted global's meaning is the `.fix` clause's closure at its
   forming state, a member of its type, its body's embedded values good (from `GlobalsOk.fn`, `.mem` and the `.fix`
   clause, `run_fix_def`; by reading).
-- `OccursLiveG` (CHECKER, (WF2)): every label occurring in a checker state after a call is live.
+- `OccursLiveG` (was CHECKER, (WF2)): every label occurring in a checker state after a call is live. PROVED from `Pre`
+  (`occursLiveG_holds`, lead81, docs/31 D413): a loan by (L′), a borrow by (WF1).
 And the model's: `CallPopG` (read, D230), `FixEqG` (from `RecDescG`, `FnGoodG`: `FixEqDesc.fixEqG_of`).
 -/
 
@@ -266,10 +267,96 @@ theorem callPtMembers_of {K : RunCtx} {φ : Future} (hpt : CallPtLocalG K φ) (h
         (hok rfl) hlab (hBC Δ ρ stc g gd self hs ds c dec body _ hfind hcur hfn hG hdom)⟩
   exact ⟨hgood, hloc, hlw, hsites, hlive, hnd, key.1, hlab, key.2.1, key.2.2⟩
 
-/-- **Every label occurring in a checker state after a call is live** (CHECKER; (WF2) outside a sealed program's run). -/
+/-- **Every label occurring in a checker state after a call is live** (was CHECKER; (WF2) outside a sealed program's run).
+PROVED from `Pre` by `occursLiveG_holds` below (lead81, docs/31 D413). -/
 def OccursLiveG (K : RunCtx) : Prop :=
   ∀ (Δ : Nat → TyS) (ρ : Assignment) (st : MState), Pre { K with Δ := Δ } ρ st →
     ∀ l, st.Occurs l → liveLoan st.env l = true
+
+/-! ### `OccursLiveG` from the invariant (lead81, docs/31 D413)
+
+The clause (e3) of RULING-79-B3, "every borrow labelled `l` anywhere in Ω is found by `findBorrow`", is ALREADY a
+consequence of (WF1): a borrow is the whole value of a position, never inside data, a sealed program, a closure or
+another borrow's content, so a borrow atom anywhere in a value of Ω is that position's own root, which `findBorrow`
+finds. The loan half is (L′) (`ShapeFacts.loans`). So `OccursLiveG` needs no new clause and no named fact. -/
+
+mutual
+/-- `anyAtom` of a disjunction is the disjunction of the `anyAtom`s. -/
+theorem anyAtom_orEq (P Q : Value → Bool) :
+    ∀ (v : Value), v.anyAtom (fun a => P a || Q a) = (v.anyAtom P || v.anyAtom Q) := by
+    intro v; cases v <;> simp only [Value.anyAtom] <;>
+      (try simp only [anyAtom_orEq P Q, anyAtomList_orEq P Q, anyAtomRd_orEq P Q, Term.anyAtom_orEq P Q]) <;>
+      (try simp only [Bool.or_assoc, Bool.or_comm, Bool.or_left_comm, Bool.false_or])
+
+theorem anyAtomList_orEq (P Q : Value → Bool) :
+    ∀ (vs : List Value), Value.anyAtomList (fun a => P a || Q a) vs = (Value.anyAtomList P vs || Value.anyAtomList Q vs)
+  | [] => by simp [Value.anyAtomList]
+  | v :: vs => by
+    simp only [Value.anyAtomList, anyAtom_orEq P Q v, anyAtomList_orEq P Q vs]
+    simp only [Bool.or_assoc, Bool.or_left_comm]
+
+theorem anyAtomRd_orEq (P Q : Value → Bool) :
+    ∀ (rd : List (DeclInfo × Value)), Value.anyAtomRd (fun a => P a || Q a) rd = (Value.anyAtomRd P rd || Value.anyAtomRd Q rd)
+  | [] => by simp [Value.anyAtomRd]
+  | (_, v) :: rd => by
+    simp only [Value.anyAtomRd, anyAtom_orEq P Q v, anyAtomRd_orEq P Q rd]
+    simp only [Bool.or_assoc, Bool.or_left_comm]
+
+theorem Term.anyAtom_orEq (P Q : Value → Bool) :
+    ∀ (t : Term), t.anyAtom (fun a => P a || Q a) = (t.anyAtom P || t.anyAtom Q) := by
+    intro t; cases t <;> simp only [Term.anyAtom] <;>
+      (try simp only [anyAtom_orEq P Q, Term.anyAtom_orEq P Q, Term.anyAtomList_orEq P Q, Term.anyAtomArms_orEq P Q]) <;>
+      (try simp only [Bool.or_assoc, Bool.or_comm, Bool.or_left_comm, Bool.false_or])
+
+theorem Term.anyAtomList_orEq (P Q : Value → Bool) :
+    ∀ (ts : List Term), Term.anyAtomList (fun a => P a || Q a) ts = (Term.anyAtomList P ts || Term.anyAtomList Q ts)
+  | [] => by simp [Term.anyAtomList]
+  | t :: ts => by
+    simp only [Term.anyAtomList, Term.anyAtom_orEq P Q t, Term.anyAtomList_orEq P Q ts]
+    simp only [Bool.or_assoc, Bool.or_left_comm]
+
+theorem Term.anyAtomArms_orEq (P Q : Value → Bool) :
+    ∀ (as : List (Hint × Term)), Term.anyAtomArms (fun a => P a || Q a) as = (Term.anyAtomArms P as || Term.anyAtomArms Q as)
+  | [] => by simp [Term.anyAtomArms]
+  | (_, t) :: as => by
+    simp only [Term.anyAtomArms, Term.anyAtom_orEq P Q t, Term.anyAtomArms_orEq P Q as]
+    simp only [Bool.or_assoc, Bool.or_left_comm]
+end
+
+
+theorem liveLoan_of_borrowAtom {env : Env} (h1 : WF1 env) {v : Value} (hv : v ∈ Env.values env) {l : Nat}
+    (ha : v.anyAtom (fun a => match a with | .borrow l' _ => l' == l | _ => false) = true) : liveLoan env l = true := by
+  obtain ⟨p, hp, rfl⟩ := Machine.mem_values_iff.mp hv
+  have hb := h1.1 p hp
+  have hB : ∀ x : Value, x.anyAtom (fun a => match a with | .borrow l' _ => l' == l | _ => false) = true →
+      x.hasBorrow = true := fun x hx => by
+    unfold Value.hasBorrow; exact Value.anyAtom_mono (fun a h => by cases a <;> simp_all) x hx
+  cases hval : valAt env p with
+  | borrow m w =>
+    rw [hval] at hb ha
+    rw [Value.anyAtom.eq_def] at ha
+    simp only [Bool.or_eq_true] at ha
+    rcases ha with ha | ha
+    · simp only [beq_iff_eq] at ha; subst ha
+      unfold liveLoan findBorrow
+      rw [List.find?_isSome]
+      exact ⟨p, hp, by simp [hval, Value.holdsBorrow]⟩
+    · exact absurd (hB w ha) hb
+  | _ => rw [hval] at hb ha; exact absurd (hB _ ha) hb
+
+theorem occursLive_of_inv {D : Decisions} {Γ : List IndDecl} {st : MState} (hi : Inv D Γ st) :
+    ∀ l, st.Occurs l → liveLoan st.env l = true := by
+  rintro l ⟨v, hv, ha⟩
+  rw [anyAtom_orEq] at ha
+  rcases Bool.or_eq_true_iff.mp ha with ha | ha
+  · exact hi.2.2.2.2.2.2.2.2.2.2.2.2.1.loans v hv l ha
+  · exact liveLoan_of_borrowAtom hi.1 hv ha
+
+/-- **`OccursLiveG` PROVED** (lead81, docs/31 D413): from `Pre`'s invariant at the kernel, (L′) and (WF1). -/
+theorem occursLiveG_holds (K : RunCtx) : OccursLiveG K := by
+  intro Δ ρ st hpre l ho
+  have := occursLive_of_inv hpre.inv l ((occurs_norm st l).mpr ho)
+  rwa [show st.norm.env = st.env.erase from rfl, liveLoan_erase] at this
 
 /-- **The step for a call of an accepted global with a frame-free body** (`CallFnG`'s statement at such a head):
 the checker's run is simulated by the reference's call, `refCall` (its strict test, then the callee's meaning applied).
@@ -291,12 +378,12 @@ def CallAcceptedFF (K : RunCtx) (φ : Future) : Prop :=
     CallConcl K φ Δ ρ π stc st₁ (refCall { K with Δ := Δ } (K.C.global g) asR) sc v T? cf typed ∧ Kept stc st₁
 
 /-- **The in-place branch, assembled** (docs/31 D241): from the checker-side simulation `CallRanSimG`, the call point's
-reference facts `CallPtLocalG`, the occurring labels' liveness `OccursLiveG`, the context's `AcceptedGlobalG`, and the
+reference facts `CallPtLocalG`, the occurring labels' liveness (`OccursLiveG`, PROVED), the context's `AcceptedGlobalG`, and the
 model's C1 (`callInPlace_of`, its start PROVED, `callStartG`), which assumes the pop `CallPopG` and the fixpoint equation
 `FixEqG`. The run in place and `callOf` agree (C1), so the relation the checker's state has with the run in place's
 result transfers to `callOf`'s, which is `refCall`'s once its strict test passes (`BorrowArgsTyped`). -/
 theorem callAcceptedFF_of {K : RunCtx} {φ : Future} (hsim : CallRanSimG K φ) (hpt : CallPtLocalG K φ)
-    (hBC : ArgsHeldU.BorrowDomsCanonG K φ) (hocc : OccursLiveG K)
+    (hBC : ArgsHeldU.BorrowDomsCanonG K φ)
     (hpop : ∀ Δ ρ, CallPopG { K with Δ := Δ } ρ φ) (hfc : ∀ Δ, Strict.FundCtx { K with Δ := Δ })
     (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) :
     CallAcceptedFF K φ := by
@@ -323,7 +410,7 @@ theorem callAcceptedFF_of {K : RunCtx} {φ : Future} (hsim : CallRanSimG K φ) (
       obtain ⟨hrr, htr⟩ := hIP
       subst hrr
       exact ⟨ρ', Δ', π', r, s'', hext, by rw [hrefCall, hco], hmean, hstr, hlabel, hpre,
-        htr _ _ _ _ (hocc Δ' ρ' _ hpre) hrel, hdefer, hgl⟩
+        htr _ _ _ _ (occursLiveG_holds K Δ' ρ' _ hpre) hrel, hdefer, hgl⟩
   · obtain ⟨ρ', Δ', π', r, s', hext, hx, hrest⟩ := hcl
     exact ⟨ρ', Δ', π', r, s', hext, by rw [hrefCall]; exact hx, hrest⟩
 

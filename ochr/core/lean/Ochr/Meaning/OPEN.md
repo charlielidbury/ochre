@@ -10,7 +10,7 @@ Columns:
 
 **D404 (RULING-79-B1):** the top theorem asked the steps at EVERY context; the seven table facts are now stated at the decision procedure's tables (`OfTables`), and the top's hypothesis on steps takes the premise `TableOf D K` (the table is the procedure's at some state), PROVED at every context the top builds.
 
-**Counts TODAY (lead80, R3, 147 rows):** PROVED 7; DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 5 (`EvalKindW` DELETED by R3, D412; `EvalKindT` narrowed to its type half `EvalTypedTyG`, swept); swept by a gating row of `lake exe sweep --evalat --private` 47 (plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 25; read true only 18; none or unread 35. lead79's end: PROVED 6, FALSE 5 (`ProofBindShapeG` now PROVED; `ProofReadSelfFreeG` DELETED, counted with the deleted). At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
+**Counts TODAY (lead81, (e3), 147 rows):** PROVED 8 (`OccursLiveG` PROVED from the invariant, D413); DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 5 (`EvalKindW` DELETED by R3, D412; `EvalKindT` narrowed to its type half `EvalTypedTyG`, swept); swept by a gating row of `lake exe sweep --evalat --private` 46 (plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 25; read true only 18; none or unread 35. lead80's end: PROVED 7, swept 47. lead79's end: PROVED 6, FALSE 5 (`ProofBindShapeG` now PROVED; `ProofReadSelfFreeG` DELETED, counted with the deleted). At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
 
 ### 1. The type formers' push
 
@@ -86,7 +86,7 @@ Columns:
 | 48 | `CallHeadArgsG` | MasterCall.lean | MIXED | stepCallG_unerased | none | |  |
 | 49 | `CallUnderCheckG` | UnderCheck.lean | MIXED | callFnGW_of_facts | none | |  |
 | 50 | `GlobalFixG` | CallStep.lean | MIXED | callFnGW_of_facts | none | |  |
-| 51 | `OccursLiveG` | CallStep.lean | CHECKER | callFnGW_of_facts | none | O01: 1,391,111 runs, 0 at gated runs |  |
+| 51 | `OccursLiveG` → `occursLiveG_holds` (lead81, D413) | CallStep.lean | CHECKER | callFnGW_of_facts (hypothesis removed) | PROVED from `Pre`'s invariant: a loan by (L′), a borrow by (WF1) (a borrow is a position's whole value, so `findBorrow` finds it); the clause (e3) was already in `Inv` | O01: 1,391,111 runs, 0 at gated runs (kept as a check of the mirrors) |  |
 | 52 | `CallEnterG` | CallRanSim.lean | MIXED | callRanSimG_of (run in place: the frame's start) | read true; satisfied at programs | C01: 39,693 runs, 0 at gated runs |  |
 | 53 | `CallExitG` | CallRanSim.lean | MIXED | callRanSimG_of (the frame's end) | read true | Y05: 26,239 runs, 0 at gated runs |  |
 | 54 | `HintNoneG` | CallRanSim.lean | MODEL | callRanSimG_of | read true | |  |

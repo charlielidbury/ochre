@@ -6290,3 +6290,22 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
 **The whole check after it** (`--evalat --private`, every row): 188 blocks and 6,643 verdicts, all as expected; 1,591,181 runs; EXIT 0. The rows with gated counts are the same as in D411's run.
 - F02, R3's mirror at every recorded run's exit: 0 in 1,518,278. No closed run's recorded value and type fail the conjunct.
 - F13 (`EvalTypedTyG`): 0 in 623,477.
+
+### D413. THE CLAUSE (e3) WAS ALREADY IN THE INVARIANT: `OccursLiveG` PROVED from `Pre` by (WF1) and (L′), no new clause (eighty-first lead, 2026-12-03; measured on `spine-lead81-e3`, squashed on `spine-lead81`; RULING-79-B3 item 3)
+
+**The clause asked for.** "Every borrow labelled `l` anywhere in Ω, inside constructor values and sealed texts, is found by `findBorrow`": the borrow half of `OccursLiveG` (the loan half is (L′), `ShapeFacts.loans`). Handoff seventy-nine listed it as true at every recorded state, assumed by a named fact false of unreachable states, to be added as a field of `ShapeFacts`.
+
+**What reading the invariant before adding it showed.** (WF1), a conjunct of `Inv` since the start, already says it: "a borrow is the whole value of a position: never inside data, a sealed program, a closure or a type, and never inside another borrow's content" (`WF1`'s first half: a position's value is `.borrow m w` with no borrow in `w`, or has no borrow at all). So a borrow atom labelled `l` anywhere in a value of Ω is that position's own root, `.borrow l w`, and `findBorrow` (which tests each position's root by `holdsBorrow`) finds that position. `OccursLiveG` was never false of a state meeting `Pre`: the "false of unreachable states" reading missed (WF1).
+
+**Old form, new form.** No clause added. `OccursLiveG` (a named fact, CHECKER) is now the theorem `occursLiveG_holds : OccursLiveG K` for every context (`Steps/CallStep.lean`), from three lemmas there:
+- `anyAtom_orEq` (and its list, record, term and arm companions): `anyAtom` of a disjunction is the disjunction of the `anyAtom`s, by the same mutual induction as `anyAtom_mono`;
+- `liveLoan_of_borrowAtom`: under (WF1), a borrow atom labelled `l` in a value of Ω makes `l` live;
+- `occursLive_of_inv`: under `Inv`, every label that occurs is live (a loan by (L′), a borrow by the lemma above).
+
+**What it makes true.** `callAcceptedFF_of` and `callFnGW_of_facts` lose the hypothesis `hocc : OccursLiveG K`; the call of a global assumes one fact fewer. Its only use, at the in-place branch's end state (`htr … (hocc Δ' ρ' _ hpre)`), is discharged from the `Pre` it already had.
+
+**Who now owes it.** Nobody: it is a consequence of `Pre`, which every step already concludes at its end state.
+
+**The count.** 2 files (`CallStep.lean` +90, `CallRanSim.lean` −1 hypothesis); 0 real re-proofs; no proved lemma turned into a hypothesis. Row O01 (the checker-side mirror, gating) is kept as a check of the mirrors; 0 in 1,391,111 runs at the last whole check. OPEN.md: PROVED 8, swept 46.
+
+**For the theory.** Before adding a clause to the invariant because a fact "leans on" it, read the invariant's existing clauses for it: a clause about where a value may sit ((WF1)) can already imply a clause about where a lookup finds it.
