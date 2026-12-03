@@ -6390,3 +6390,60 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
      - Preservers: the named facts that push a binding read by the procedure (`LetPushG`, `LetLazyPushG`, `ArmPushPreG`, …), through `DeclOfIndDeclaredG` itself.
 
 **Count.** 1 file (`TableFacts.lean`, +40); 0 re-proofs.
+
+### D417. THE MAP: the 32 steps by covered runs and status (eighty-first lead, 2026-12-03; `spine-lead81`; the brief's task 2)
+
+**How it is made** (re-runnable). Row Z00 of `lake exe sweep --evalat --private` (report) counts every COVERED run. A covered run is a gated one: the plain mode, a successful exit, outside a private copy or in one whose first run is unchecked. Runs are keyed by former and by the case the step's derivation splits on:
+- the table's reading at the start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`);
+- checked or unchecked; the tail forms (`own = none`) apart;
+- for a place, direct (a variable, or below one) or through a projection;
+- for a call, its head (a global, a place, other);
+- for a `let`, its right-hand side (a call or other).
+
+`core/lean/Scratch/map81.py <sweep output>` reads Z00. It reads each derivation's named facts off its signature in the Lean source, and each fact's status off OPEN.md. It prints the table and the shares. The whole check: 188 blocks and 6,643 verdicts, all as expected; 1,591,181 runs (125,150 covered); EXIT 0.
+
+| # | step (former) | covered runs | by case | status |
+|---|---|---|---|---|
+| 1 | place | 19,854 | unerased direct 18,539 (a variable 14,474, below one 4,065); erased variable 882; erased below a variable 102; projection 331 | derived in cases. Unerased direct, 18,539: `stepPlace_direct` from 7 facts (`PlaceTypeG`, `ReadInvD` read true; `AccessG` swept; `ReadOutG` untested; `EvalInvDT`, `PlaceInvD`, `BorrowReadWhole` NOT IN OPEN.md). Erased variable, 882: `stepPlace_proofVar` from 5 (2 swept, 3 read true). The other 433: stated |
+| 2 | borrow | 6,633 | | STATED ONLY |
+| 3 | assign | 1,659 | | STATED ONLY |
+| 4 | let (not at a tail) | 4,469 | unerased 4,437; erased 32 | derived in cases. Unerased: `stepLetIn_unerasedAll` from 10 facts (6 swept, 2 derived, 1 proved, 1 FALSE: `LetTailDecl`, where the right-hand side's reading fails) |
+| 5 | seq | 1,484 | unerased 1,468; erased 16 | derived in cases. Unerased: `stepSeq_unerased` from 5 (2 proved, 2 swept, 1 derived) |
+| 6 | matchNat (not at a tail) | 1,107 | | STATED ONLY |
+| 7 | const | 59 | | STATED ONLY |
+| 8 | val | 29,725 | | DERIVED: `stepVal_of` from 2 (`ValInvG` swept; `ValKindsG`, a bundle per kind, NOT IN OPEN.md) |
+| 9 | sort | 940 | | STATED ONLY |
+| 10 | pi | 139 | | STATED ONLY |
+| 11 | fix | 404 | | STATED ONLY |
+| 12 | call | 11,861 | unerased: global head 5,834, place head 1,766, other head 3,175; erased 1,086 | derived in cases. Global head, 5,834: `stepCallG_unerased` from 3 (`EvalInvDCall`, `CallHeadArgsG` untested; `CallFnG`, a bundle, NOT IN OPEN.md). Place head, 1,766: `stepCallPlace_unerased` from 3 (`EvalInvDCall`, `CallFnVG` untested; `CallHeadArgsPlaceG` at programs). The other 4,261: stated |
+| 13 | Nat | 659 | | DERIVED from 1 (`InvPushType` swept) |
+| 14 | Z | 3,775 | | PROVED, nothing assumed |
+| 15 | S | 5,281 | all unerased | DERIVED: `stepSucc` from 5 (`SuccStrictG`, `SuccMeanG` untested; `SuccFlightG` swept; `SuccHintUG` read true; `SuccArgNoBorrowT` derived) |
+| 16 | Unit | 159 | | DERIVED from 1 (swept) |
+| 17 | tt | 961 | | PROVED, nothing assumed |
+| 18 | Eq | 125 | | STATED ONLY |
+| 19 | cong | 4 | | STATED ONLY |
+| 20 | &A | 216 | | STATED ONLY |
+| 21 | Id | 89 | | STATED ONLY |
+| 22 | ascribe | 4,421 | unerased 3,933; erased 488 | STATED ONLY |
+| 23 | prim (not at a tail) | 2,280 | | STATED ONLY |
+| 24 | tind | 4,695 | | STATED ONLY |
+| 25 | ctor | 7,016 | unerased 5,112 (checked 2,573, unchecked 2,539); erased 1,904 | STATED ONLY |
+| 26 | matchInd (not at a tail) | 5,743 | | STATED ONLY |
+| 27 | let at a tail | 2,576 | | STATED ONLY |
+| 28 | seq at a tail | 411 | | STATED ONLY |
+| 29 | matchNat at a tail | 592 | | DERIVED: `tStepMatchNat_of` from 15 (3 proved, 8 swept, 1 derived, 1 at programs, 2 untested: `ProofArmM`, `TailProjNatG`) |
+| 30 | matchInd at a tail | 2,217 | | DERIVED: `tStepMatchInd_of` from 15 (10 swept, 1 derived, 1 at programs, 3 untested: `ProofArmIndM`, `ProofMatchTailG`, `TailProjIndG`) |
+| 31 | prim at a tail | 365 | | STATED ONLY |
+| 32 | any other tail form | 5,231 | | PROVED, nothing assumed (`tStepOther_free`) |
+
+**The totals.**
+- Covered runs under a PROVED step: 9,967 of 125,150, **8.0%** (Z, tt, the other tail forms).
+- Under a step or case derived from facts NONE of which is untested, false or missing from OPEN.md: 3,168, **2.5%** (`;` unerased, Nat, Unit, the read of a proof variable). Together with the proved: 10.5%.
+- Under a step or case derived with at least one untested, false or uninventoried fact: 38,423, 30.7% (val 29,725 is most of it, through `ValKindsG`).
+- Stated only: 43,624, **34.9%**. That is 38,882 in the 19 stated-only steps, plus the uncovered cases of derived steps (place 433, let 32, seq 16, call 4,261).
+- The rest (`val`, call's covered cases, …) is derived as listed.
+
+**The most-run step that is STATED ONLY: the constructor application `ctor`, 7,016 covered runs** (then `borrow` 6,633, `matchInd` 5,743). Task 3 takes `ctor`.
+
+**A gap in OPEN.md found by the map.** Five hypotheses of the derivations are not in the inventory: `EvalInvDT`, `PlaceInvD`, `BorrowReadWhole` (`stepPlace_direct`), `CallFnG` (a bundle), `ValKindsG` (a bundle per kind). OPEN.md's counts do not include them.

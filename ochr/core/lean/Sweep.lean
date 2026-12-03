@@ -3272,6 +3272,27 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (Term × MState × Option
   | _ => pure ()
   out
 
+/-- `Place.Direct` (`Master.lean`): no positional projection. -/
+def placeDirectE : Place → Bool
+  | .var _ => true
+  | .deref q => placeDirectE q
+  | .field _ q => placeDirectE q
+  | .proj _ _ => false
+
+/-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
+start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
+place's shape, the call's head, the `let`'s right-hand side. -/
+def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
+  let er := match declOfAt st t with
+    | some d => if d.isProof then "erased" else "unerased"
+    | none => "no reading"
+  let sub := match t with
+    | .place q => if placeDirectE q then (match q with | .var _ => "direct var" | _ => "direct below a var") else "projection"
+    | .call (.const _) _ _ => "head global" | .call (.place _) _ _ => "head place" | .call .. => "head other"
+    | .letIn _ (.call ..) _ => "rhs call" | .letIn .. => "rhs other"
+    | _ => ""
+  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}"
+
 /-- The seams of every run of one verdict's trace, and the named facts tested at them (lead79). -/
 def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List String) (w : String)
     (closed : Array (OpenE × Option (Option (Value × Option Value) × MState)))
@@ -3290,6 +3311,9 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     let pvS := if p.st.privateDepth > 0 then "private" else "public"
     let clsOf (g : Bool) (r : String) := s!"{former p.t} | {ownStr p.own} | {r} | {pvS}{if g then " | GATED" else ""}"
     let exs (d : String) := s!"{w}: {former p.t} [{ownStr p.own}, {pvS}, depth {p.st.depth}] called from {p.caller}: {clip d 300}; term {clip (p.t.pp []) 160}"
+    -- the map (lead81, task 2): every COVERED (gated) run, by former and the case its step's derivation splits on
+    if pg then
+      tab := noteC tab "Z00 (report) MAP: covered runs by former and case" true (mapCls p.st p.t p.own) w ""
     -- the run's own facts (not at a seam)
     if inv && !pEB && (p.t matches .nat || p.t matches .unit) then
       let vs := invViolsE (withFlight p.st (some (.tNat, none))) ++ invViolsE (withFlight p.st (some (.tUnit, none)))
@@ -3769,10 +3793,10 @@ def evalAtSweep (blocks : List (String × Block)) (priv inv : Bool) : IO UInt32 
           !k.contains "hasHolePrim" then holes := true
       for x in c.ex do IO.println s!"    e.g. {x}"
       let cls := c.byClass.qsort (fun x y => x.2 > y.2)
-      for (k', m) in cls.toList.take 40 do
+      for (k', m) in cls.toList.take (if k.startsWith "Z00" then cls.size else 40) do
         IO.println s!"    class {k'}: {m}"
         if let some (_, x) := c.clsEx.find? (·.1 == k') then IO.println s!"        first: {x}"
-      if cls.size > 40 then IO.println s!"    … {cls.size - 40} more classes"
+      if cls.size > 40 && !k.startsWith "Z00" then IO.println s!"    … {cls.size - 40} more classes"
   IO.println (if holes then "evalat: FAILED: a violation at a gated run (above, `at gated runs` > 0)"
     else "evalat: no violation at a gated run")
   pure (if holes then 1 else 0)
