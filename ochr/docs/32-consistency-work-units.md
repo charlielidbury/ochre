@@ -47,6 +47,56 @@ Not counted, because they are off the consistency path: `id-audit` and `subst-su
 | 12 | Provers: simple steps | Reads, literals, `let`, sequences, borrows, assignments, tail forms. The three steps proved with nothing assumed are here (`Z`, `()`, the end-of-body form of a term with no rule of its own); `let`, `;`, `S(u)` and a read are derived in cases from named facts; `&p`, an assignment and the other tail forms have statements only. | 1% | 3% |
 | 13 | Assembly | The top theorem composed from the general induction (done), its hypotheses made satisfiable at real programs (done at seven), the data model for a whole program (proved). Left: three facts about the data layer, the checker's halves of name resolution, the leaf facts at a definition's end, and the facts every acceptance test assumed. | 4% | 10% |
 
+## The map: the suite's runs by step (3 December)
+
+A measure that answers "how far is it" better than "3 of 32 steps proved". The proof has one step per form of term. A sweep runs every program of the suite and counts, for each step, how many of the evaluations the proof must cover fall under it (125,150 covered runs in all), and a script reads each step's status off the Lean source and the list of named facts. Made by a proof agent on the proof line (docs/31 D417; the script is `ochr/core/lean/Scratch/map81.py`; re-runnable). A "named fact" is an assumption a step's derivation takes; "swept" means tested at every relevant run of the suite with no failure, which is evidence and not proof.
+
+| Covered runs fall under a step that is | Runs | Share |
+|---|---|---|
+| proved with nothing assumed | 9,967 | 8.0% |
+| derived from named facts, every one of them proved, swept or satisfied at programs | 3,168 | 2.5% |
+| derived, but with at least one named fact untested, false as stated, or not yet in the inventory | 68,391 | 54.6% |
+| stated only, nothing derived | 43,624 | 34.9% |
+
+One correction in the proof's favour that the script does not make: it counts the step for an embedded value whole (29,725 runs) in the third row, although at an unknown, a number and `()` (13,970 of those runs) that step is proved from one swept fact about the checker. Counted by kind, the second row would be about 13.7% and the third about 43.5%.
+
+| Step (form of term) | Covered runs | Status |
+|---|---|---|
+| an embedded value | 29,725 | derived: proved from one swept fact at an unknown, a number, `()` (13,970 runs); assumed kind by kind at a constructor value, a type, a sealed program, the proof token, a closure, a global |
+| a read of a place | 19,854 | the plain read (18,539): derived from 7 facts, 1 untested, 3 not yet inventoried; the read of a proof variable (882): derived from 5, none untested; projections and erased reads below a variable (433): stated only |
+| a call | 11,861 | head a global (5,834) or a place (1,766): derived from 3 facts each, 2 untested; other heads and erased calls (4,261): stated only |
+| a constructor application | 7,016 | STATED ONLY (being derived now) |
+| taking a borrow | 6,633 | STATED ONLY |
+| a match on data, not last in a body | 5,743 | STATED ONLY |
+| `S(…)` | 5,281 | derived from 5 facts, 2 untested |
+| any other form at the end of a body | 5,231 | PROVED |
+| a data type applied to its parameters | 4,695 | STATED ONLY |
+| a `let`, not last in a body | 4,469 | derived from 10 facts, 1 of them false where the right-hand side's own reading fails (being restated) |
+| a type annotation | 4,421 | STATED ONLY |
+| `Z` | 3,775 | PROVED |
+| a `let` at the end of a body | 2,576 | STATED ONLY |
+| a built-in (`rewrite`, `J`, …), not last in a body | 2,280 | STATED ONLY |
+| a match on data at the end of a body | 2,217 | derived from 15 facts, 3 untested |
+| an assignment | 1,659 | STATED ONLY |
+| `;`, not last in a body | 1,484 | derived from 5 facts, none untested |
+| a match on a number, not last in a body | 1,107 | STATED ONLY |
+| `()` | 961 | PROVED |
+| a universe (`Type`, `Prop`) | 940 | STATED ONLY |
+| the type `Nat` | 659 | derived from 1 swept fact |
+| a match on a number at the end of a body | 592 | derived from 15 facts, 2 untested |
+| `;` at the end of a body | 411 | STATED ONLY |
+| a function (λ, or recursive) | 404 | STATED ONLY |
+| a built-in at the end of a body | 365 | STATED ONLY |
+| a borrow type | 216 | STATED ONLY |
+| the type `Unit` | 159 | derived from 1 swept fact |
+| a function type | 139 | STATED ONLY |
+| an equation type | 125 | STATED ONLY |
+| an `Id` type | 89 | STATED ONLY |
+| a named constant | 59 | STATED ONLY |
+| `cong` | 4 | STATED ONLY |
+
+What this does not show: runs by count are not difficulty (a function, at 404 runs, is among the hardest steps; an embedded value, at 29,725, among the easiest); the simulation's top links and the conversion lane are outside it; and every "derived" row still rests on the checker keeping its invariant, which is assumed fact by fact and swept, not proved once.
+
 ## Reading the risk column
 
 A unit fails only if it cannot be finished on the current plan. Restating a lemma, repairing a model definition and tightening one checker rule are all successes: the proof goes ahead as planned after each. Every refutation so far has ended in one of those three.
