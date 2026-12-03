@@ -10,7 +10,7 @@ Columns:
 
 **D404 (RULING-79-B1):** the top theorem asked the steps at EVERY context; the seven table facts are now stated at the decision procedure's tables (`OfTables`), and the top's hypothesis on steps takes the premise `TableOf D K` (the table is the procedure's at some state), PROVED at every context the top builds.
 
-**Counts TODAY (lead81, (e3) and (e5), 148 rows):** PROVED 8 (`OccursLiveG` PROVED from the invariant, D413); DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 5 (`EvalKindW` DELETED by R3, D412; `EvalKindT` narrowed to its type half `EvalTypedTyG`, swept); swept by a gating row of `lake exe sweep --evalat --private` 47 (`DeclOfIndDeclaredG` new, D415; plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 25; read true only 18; none or unread 35. lead80's end: PROVED 7, swept 47. lead79's end: PROVED 6, FALSE 5 (`ProofBindShapeG` now PROVED; `ProofReadSelfFreeG` DELETED, counted with the deleted). At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
+**Counts TODAY (lead81, (e3), (e5) and the map's five, 153 rows):** PROVED 10 (`OccursLiveG` PROVED from the invariant, D413; `EvalInvDT`, `BorrowReadWhole` were proved and never listed, D417); DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 5 (`EvalKindW` DELETED by R3, D412; `EvalKindT` narrowed to its type half `EvalTypedTyG`, swept); swept by a gating row of `lake exe sweep --evalat --private` 47 (`DeclOfIndDeclaredG` new, D415; plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 26 (`PlaceInvD` added); read true only 18; none or unread 37 (`CallFnG`, `ValKindsG` added: stated bundles). lead80's end: PROVED 7, swept 47. lead79's end: PROVED 6, FALSE 5 (`ProofBindShapeG` now PROVED; `ProofReadSelfFreeG` DELETED, counted with the deleted). At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
 
 ### 1. The type formers' push
 
@@ -206,3 +206,13 @@ Columns:
 | 143 | `RecDescG` | UnderCheck.lean | MODEL | FixEqG | stated | |  |
 | 144 | `RetKindG` | Statements.lean | MODEL | GlobalsOk | restated at formG; PROVED at R | |  |
 | 145 | `GenRunG` | Conv/ConvAt.lean | CHECKER | leafConvAt_of | read true | |  |
+
+### 10. Found outside the inventory by the map (lead81, docs/31 D417; RULING-81-MAP)
+
+| # | fact | file | kind | consumer | status today | swept? | note |
+|---|---|---|---|---|---|---|---|
+| 146 | `EvalInvDT` | MasterPlace.lean | CHECKER | stepPlace_direct | PROVED (`Machine.evalInvDT`, Machine/EvalInvT.lean, machine10: `evalInvD` with the typing flag at `evalCore`'s entry) | | was never listed; the map counted it as uninventoried |
+| 147 | `PlaceInvD` | MasterPlace.lean | CHECKER | stepPlace_direct | satisfied at programs (guarded in MasterPlace.lean): `evalCore` of a direct place read is the type part then `readPlace` | | |
+| 148 | `BorrowReadWhole` | MasterPlace.lean | CHECKER | stepPlace_direct (readPlace_sim) | PROVED (`Machine.borrowReadWhole`, Machine/BorrowRead.lean, since main's D127) | | |
+| 149 | `CallFnG` | MasterCall.lean | MIXED | stepCallG_unerased | stated as a whole: a bundle of three branches (`CallFnGFrom`): the body run in place (`CallRanG`), closed off (`CallClosedG`), a proof value or proof-class callee (`CallProofG`); the in-place branch at a frame-free callee is DERIVED (`callFnGW_of_facts`, 12 facts since D413 made `OccursLiveG` a theorem) | | gains the kind conjunct (R3, D412) |
+| 150 | `ValKindsG` | StepValDerive.lean | MIXED | stepVal_of | stated: the embedded-value step ASSUMED kind by kind (`ValKindG P` = `EvalAt` at every `.val w` with `P w`), at six kinds: a constructor value (7,286 gated runs at D399), a type value (3,795), a sealed program (2,655), the token `⋆` (1,966), a closure (14) or a global function (3), and the kinds met at no gated run (`S` of a non-numeral, `⊥`). PROVED kinds, not in the bundle: a numeral, `()`, an unknown, a label | | per kind, D399 |
