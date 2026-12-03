@@ -246,7 +246,7 @@ def CallFnVG (K : RunCtx) (φ : Future) : Prop :=
       (cf.defer = true → ∀ caps hs ds cod rd ws', st₁.callTyLater = some (.tPi caps (.pi hs ds cod) rd, ws') →
         ({ K with Δ := Δ' }).M.paramTy ρ' (.tPi caps (.pi hs ds cod) rd) ws' ds.length = r.2) ∧
       hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal) ∧
-    Kept stc st₁
+    Kept stc st₁ ∧ v.KindOf T?
 
 /-- **The reference's run of a call through a place the table does not erase**: the head read in place, the
 arguments at its type, then `refCall` (`runT`'s `.call` clause: `SM.headOf` of a place is the guarded read). -/
@@ -292,7 +292,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
   have hD₂ : DecTab K.D st₂ := DecTab.of_kern hk₂.symm hD₁
   have hok' : typed = false → (refCall { K with Δ := Δc } fvR asR sc).isSome := by
     intro e; rw [← hrunT st.tailNext (hintM { K with Δ := Δ } ρ hint)]; exact hok e
-  obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg'⟩, hkept⟩ :=
+  obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg'⟩, hkept, hkind⟩ :=
     hF m' (ih.mono (by omega)) Δc ρc πc fv hd typed ru fT ws tys cf stc st₂ sc fvR asR v T? bh''
       ((hrt.of_kern hk₀).move hkc.stack hext.abs fun σ hσ => (hext.agree σ hσ).1) hcpc
       ((hm.of_modeEq hm₀).of_modeEq hkc.mode) htnc hsz hpt hok' hD₂
@@ -301,7 +301,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
       (runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.call (.place p) as hd)) v T? :=
     ⟨ρ', Δ', π', r, s', hext.trans hext', by rw [hrunT]; exact hx, hm', (fun T e _ => ha T e), hl, hp', hr', hg'.trans hgc⟩
   exact ⟨OutG.of_kern hk₀ (hk₂.trans hk₁) hO,
-    ((((Kept.of_kern hk₀ hm₀).trans hkc).trans hkept).trans (Kept.of_kern hk₂ hm₂)).trans (Kept.of_kern hk₁ hm₁)⟩
+    ((((Kept.of_kern hk₀ hm₀).trans hkc).trans hkept).trans (Kept.of_kern hk₂ hm₂)).trans (Kept.of_kern hk₁ hm₁), hkind⟩
 
 /-! ## (iii) Where the reference's success at a local closure's body comes from -/
 

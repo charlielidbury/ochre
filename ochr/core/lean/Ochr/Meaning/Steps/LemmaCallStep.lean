@@ -273,7 +273,7 @@ theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (h
   -- the head's membership
   have hmem : (K.C.global g).1 ∈ₛ[K.dm.read] piTyAt K.dm.read 0 ds out := by
     rw [← hty]; exact hp.ctx.globals.mem g gd hfind hcur
-  refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, hext', hrun, rfl, ?_, rfl, hp', hr', laterOk_of_clear hlater, hgm⟩, hkept⟩
+  refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, hext', hrun, rfl, ?_, rfl, hp', hr', laterOk_of_clear hlater, hgm⟩, hkept, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   -- (R3): the checker's type means the TRUE proposition
   intro T e hg
   obtain ⟨m, bh', st₂, hsrc⟩ := hTsrc T e

@@ -490,7 +490,7 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
   -- suffix; every part of the hypothesis but the relation ignores the boundary (`UcTransport`, PROVED)
   have hK₁ : ({ K with Δ := Δ₁, uc := bodyUc K.uc (stP.env.size - 1) } : RunCtx) =
       KU { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1)) := rfl
-  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, hext₂, hx, hmean, -, hlab₂, hpre₂, hrel₂, -, hgl₂⟩, hkept⟩ :=
+  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, hext₂, hx, hmean, -, hlab₂, hpre₂, hrel₂, -, hgl₂⟩, hkept, -⟩ :=
     (ih m hmn Δ₁ ρ₁).1 (bodyUc K.uc (stP.env.size - 1)) body stP stE false hint v₀ T₀
       (refStart { K with Δ := Δ } ρ φ g dec ds c asR sc) π₁
       (ucEntry_body { K with Δ := Δ₁ } hE.size)

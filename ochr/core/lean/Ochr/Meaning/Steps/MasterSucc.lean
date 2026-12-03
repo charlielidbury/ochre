@@ -85,11 +85,14 @@ the code: a typed run returns a borrow only at a borrow type (`&p` returns `T.ma
 stored type, and every binder stores a borrow at the type of what it bound: a `let` at its right-hand side's, a
 parameter at its declared `&A`), and `conv (&A) Nat` fails. Its truth at every state `Pre` allows needs that the
 invariant ties a binding holding a borrow to a borrow type, which is not one of its clauses (to be read). Guarded:
-`S(&x)` and `S(y)` with `y : &Nat` are rejected typed (`SuccGuards`). -/
+`S(&x)` and `S(y)` with `y : &Nat` are rejected typed (`SuccGuards`).
+R3 (lead80, docs/31 D412): the argument's kind (`v₀.KindOf T₀`) is now a HYPOTHESIS, given by the induction hypothesis's
+conclusion at the argument's run (the general statement's ninth change); what is left is that a typed run returns a
+type (`EvalTypedTyG`) and that `expectTy` of `&A` against `Nat` fails (`ExpectRefNat`, PROVED). -/
 def SuccArgNoBorrowT : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (n : Nat) (u : Term) (hu : Option Value) (st₀ st₁ st₂ : MState) (bh₁ bh₂ : Nat)
     (v₀ : Value) (T₀ : Option Value),
-    Pre K ρ st₀ → Runs (Ochr.eval n true u hu) st₀ bh₁ (v₀, T₀) st₁ →
+    Pre K ρ st₀ → Runs (Ochr.eval n true u hu) st₀ bh₁ (v₀, T₀) st₁ → v₀.KindOf T₀ →
     Runs (Ochr.expectTy n "the argument of S" T₀ .tNat) st₁ bh₂ () st₂ → ∀ l w, v₀ ≠ .borrow l w
 
 /-- **The reference's `S` takes no borrow** (lead27, docs/31 D185): where the reference's `S(u)` succeeds (the untyped
@@ -322,7 +325,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
   replace hOu := outGK_of_outLK hOu
   rw [htn₀] at hOu
-  obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu⟩, hK₁⟩ := hOu
+  obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu⟩, hK₁, hkind₁⟩ := hOu
   have hxI : runT K ρ φ false (hintM K ρ hu) u s = some (r, s₁) := hx
   obtain ⟨hgu, -, -, hS₁⟩ := Strict.fund_all hc u (by simpa [Term.valsOk] using hv) false _ s s₁ r hS hxI
   -- the clause's run of `u`: the same value, label and state
@@ -344,7 +347,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     cases typed with
     | true =>
       obtain ⟨st₂, bh₂, hx₂, -⟩ := hty rfl
-      have hnb := hNT K ρ m u hu st₀ st₁ st₂ bh₁ bh₂ v₀ T₀ (hp.of_kern hk₀) hu₀ hx₂
+      have hnb := hNT K ρ m u hu st₀ st₁ st₂ bh₁ bh₂ v₀ T₀ (hp.of_kern hk₀) hu₀ hkind₁ hx₂
       rw [hlab]
       cases v₀ with
       | borrow l w => exact absurd rfl (hnb l w)
@@ -385,7 +388,8 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     · rw [← ColumnC.topReadings_of_erase hq.env, hK₁.top, ColumnC.topReadings_kern hk₀.symm]
     · rw [← hq.recStack, hK₁.stack, ← hk₀.recStack]
   refine ⟨⟨ρ₁, Δ₁, π₁, (r.1.succ, .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, hmv, fun T hT _ => ?_,
-    by rw [heldLabel_succ]; rfl, hpF, hrF, by rw [← hq.goal, hglu, ← hk₀.goal]⟩, hkept⟩
+    by rw [heldLabel_succ]; rfl, hpF, hrF, by rw [← hq.goal, hglu, ← hk₀.goal]⟩, hkept,
+    Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   · rw [hk₀.absTy]; exact Nat.le_trans he₁.abs hq.absSize
   · rw [hk₀.nextLoan]; exact Nat.le_trans he₁.lab hq.nextLoan
   · intro σ hσ; rw [hk₀.absTy] at hσ; exact he₁.agree σ hσ

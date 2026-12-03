@@ -157,7 +157,7 @@ def CallFnG (K : RunCtx) (φ : Future) : Prop :=
       (cf.defer = true → ∀ caps hs ds cod rd ws', st₁.callTyLater = some (.tPi caps (.pi hs ds cod) rd, ws') →
         ({ K with Δ := Δ' }).M.paramTy ρ' (.tPi caps (.pi hs ds cod) rd) ws' ds.length = r.2) ∧
       hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal) ∧
-    Kept stc st₁
+    Kept stc st₁ ∧ v.KindOf T?
 
 /-- `EvalAt` with one more hypothesis on the reference state (here: whether the table erases the term there). -/
 def EvalAtIf (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (Q : SState → Prop) : Prop :=
@@ -171,7 +171,7 @@ def EvalAtIf (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
-    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st'
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st' ∧ v.KindOf T?
 
 /-- An `EvalAtIf` at a split of the reference states is `EvalAt`. -/
 theorem evalAt_of_split {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} (Q : SState → Prop)
@@ -282,7 +282,7 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
   have hD₂ : DecTab K.D st₂ := DecTab.of_kern hk₂.symm hD₁
   have hok' : typed = false → (refCall { K with Δ := Δc } (K.C.global g) asR sc).isSome := by
     intro e; rw [← hrunT st.tailNext (hintM { K with Δ := Δ } ρ hint)]; exact hok e
-  obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg'⟩, hkept⟩ :=
+  obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg'⟩, hkept, hkind⟩ :=
     hF m' (ih.mono (by omega)) Δc ρc πc g hd typed fT ws tys cf stc st₂ sc asR v T? bh''
       ((hrt.of_kern hk₀).move hkc.stack hext.abs fun σ hσ => (hext.agree σ hσ).1) hcpc
       ((hm.of_modeEq hm₀).of_modeEq hkc.mode) htnc hsz hpt hfT hok' hD₂
@@ -291,7 +291,7 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
       (runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.call (.const g) as hd)) v T? :=
     ⟨ρ', Δ', π', r, s', hext.trans hext', by rw [hrunT]; exact hx, hm', (fun T e _ => ha T e), hl, hp', hr', hg'.trans hgc⟩
   exact ⟨OutG.of_kern hk₀ (hk₂.trans hk₁) hO,
-    ((((Kept.of_kern hk₀ hm₀).trans hkc).trans hkept).trans (Kept.of_kern hk₂ hm₂)).trans (Kept.of_kern hk₁ hm₁)⟩
+    ((((Kept.of_kern hk₀ hm₀).trans hkc).trans hkept).trans (Kept.of_kern hk₂ hm₂)).trans (Kept.of_kern hk₁ hm₁), hkind⟩
 
 /-- **The statement to prove next** (`stepCallG_of`): the step for a call of a global from the two phases, the
 transport and the erased wrapper. -/

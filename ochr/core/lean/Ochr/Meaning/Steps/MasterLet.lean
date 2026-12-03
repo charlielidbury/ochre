@@ -103,24 +103,18 @@ theorem fitsAt_of_eval {D : Decisions} {Γ : List IndDecl} {st st₀ st₁ : MSt
   rw [htop, ← hdu, ColumnC.topReadings_kern hk₀]
   exact h
 
-/-- **A typed or wanted run's value has its type's kind** (lead28, docs/31 D188; restated by machine12 on the lead's
-rulings R1 and R3, docs/31 D192): from a state meeting the invariant, a run whose type is computed (typed, or untyped
-with the type wanted, as a `let` runs its right-hand side) returns a borrow only at a borrow type, where it returns a
-type at all (`Value.KindOf`, borrows only since R1). What the binding a `let` pushes owes the invariant's clause (K)
-(`LetPushG`'s hypothesis `v₀.KindOf T₀`). TO BE REPLACED BY `OutL`'s conclusion (R3); READ FALSE as a fact about the
-checker alone (machine12, `Machine/KindCE.lean`'s `stL`, now excluded by (K)'s R2 clause, and an ill-typed global). -/
-def EvalKindW : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (n : Nat) (typed : Bool) (u : Term) (hint : Option Value) (st₀ st₁ : MState)
-    (bh : Nat) (v : Value) (T? : Option Value),
-    Pre K ρ st₀ → (typed = true ∨ st₀.wantTy = true) → Runs (Ochr.eval n typed u hint) st₀ bh (v, T?) st₁ →
-    v.KindOf T?
+/- `EvalKindW` (lead28, D188; restated by machine12, D192: "a typed or wanted run returns a borrow only at a borrow type")
+is DELETED (lead80, docs/31 D412): it was FALSE in general at a global the checker never accepted (machine12's
+`gb : Π(r : &Nat). Nat := r`, `Machine/KindCE.lean`'s `callGB`), and what it gave the `let` cores, the kind of the
+right-hand side's value at its returned type, is now the general statement's CONCLUSION (R3, its ninth change:
+`v.KindOf T?` in `EvalAt`), from the induction hypothesis at the right-hand side's run. -/
 
 /-- **The push of a `let`'s binding, on both sides** (NEW; the fragment's `push_frag` for every value): from
 the checker's state with the right-hand side's value `v₀` in flight at `T₀`, meeting `Pre` and related to the
 reference's state after the right-hand side, whose result `ru` the value means and the type agrees with,
 and which (I) makes good: the state with the value moved into a new top binding (read `du`) meets `Pre` and is
 related to the reference's state with the result bound (`pushBindShaped`, read `du`). Since lead28 (docs/31 D188) also: the value has its type's kind
-(`v₀.KindOf T₀`, what the invariant's clause (K) asks of the new binding; from `EvalKindW` at the right-hand side).
+(`v₀.KindOf T₀`, what the invariant's clause (K) asks of the new binding; from `EvalAt`'s conclusion at the right-hand side, R3, D412).
 Since lead55 (docs/31 D312) also: the type is CLEAN (`OptTyClean`: only typed unknowns, no misplaced `&`, no loan), what
 the invariant's WF6, WF8, WF11 ask of the stored type, which nothing else here gives (`StrAgree` is meaning-level and
 `⟦&A⟧ = ⟦A⟧`). The step supplies it from `MachineClean.eval` at the right-hand side's own run. As stated before
@@ -312,7 +306,7 @@ variable {K : RunCtx} {φ : Future}
 
 /-- **A typed, unerased `let`, at `evalCore`, in general.** From the induction hypothesis at the fuel of the
 `let`'s `eval` and the facts above. -/
-theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG)
+theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG)
     (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size) (· = true) := by
   intro st st' typed hint v T? s π hue hne hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl _ hD given hgc bh h
@@ -337,7 +331,7 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
     (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ hetu₀ (hintBelow_none _)
     ⟨hec₀.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun e => by cases e) hD₁ none (optTyClean_none _) bh₁ hru
   rw [htn₀] at hOu
-  obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, -, hglu⟩, hK₁⟩ := hOu
+  obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, -, hglu⟩, hK₁, hkind₁⟩ := hOu
   have hxu' : runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁) := hxu
   obtain ⟨hgu, hlabu, hlouu, hS₁⟩ := Strict.fund_all hc u hv.1 false (.plain TyM.err) s s₁ ru hS hxu'
   have hm₁ : ModeR st₁ := (hm.of_modeEq hm₀).of_modeEq hK₁.mode
@@ -350,7 +344,7 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
       (by rw [← ColumnC.topReadings_kern hk₀, hdu]; exact hRA))
   -- the push, on both sides
   obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (UcBelow.of_none huc) hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hT₀s (by rw [hn]; decide)) hlu
-    hgu hlabu hlouu hfit (hEK K ρ m true u none st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀) (.inl rfl) hru) hcT₀ hkB
+    hgu hlabu hlouu hfit hkind₁ hcT₀ hkB
   -- the pushed state is clean (the push lemma, PROVED)
   have hclB : StClean stB := (hcl₁.pushBindE hcv₀ hcT₀).of_kern hkB
   have hSB : Strict.SGood K.dm K.Γ φ (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du }) := by
@@ -387,7 +381,7 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
     ⟨hclB, hec.vals.2, optTyClean_none _⟩ hnhw (fun e => by cases e) hD₂ given (hgc.mono habB) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
   rw [htnB] at hOw
-  obtain ⟨⟨ρ₂, Δ₂, π₂, rw', s₂, he₂, hxw, hmw, haw, hlw, hp₂, hr₂, hglw⟩, hK₂⟩ := hOw
+  obtain ⟨⟨ρ₂, Δ₂, π₂, rw', s₂, he₂, hxw, hmw, haw, hlw, hp₂, hr₂, hglw⟩, hK₂, hkind₂⟩ := hOw
   have hxw' : runT K ρ φ st.curTail (.plain TyM.err) w
       (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du }) = some (rw', s₂) := by
     rw [runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hxw
@@ -422,7 +416,7 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (h
     rw [e1, hglw, ← hkB.goal]
     show hintM { K with Δ := Δ₁ } ρ₁ st₁.goal = _
     rw [hglu, ← hk₀.goal]
-  refine ⟨⟨ρ₂, Δ₂, π₂, rw', s₃, hext, ?_, hmw, haw, hlw, hP₃.of_kern hk₃, hR₃.of_kern hk₃, hgoal⟩, hkept⟩
+  refine ⟨⟨ρ₂, Δ₂, π₂, rw', s₃, hext, ?_, hmw, haw, hlw, hP₃.of_kern hk₃, hR₃.of_kern hk₃, hgoal⟩, hkept, hkind₂⟩
   -- the reference's `let`
   -- a typed `let` is not in tail position (`hctl`): its tail runs with no hint on both sides (D156)
   have hth : tailHint st.curTail (hintM K ρ hint) = .plain TyM.err := by rw [hctl rfl]; rfl
@@ -438,7 +432,7 @@ unerased), with what the run keeps (`EvalSimK`). ASSUMES 4 facts: `LetTailDecl` 
 `LetPushG` and `LetDropG` (each part checker, part model); and `Strict.FundCtx K` of the context; and, since lead55
 (docs/31 D312), `MachineClean` (applied to the right-hand side's run: its returned type, stored by the push, is clean, and
 so is the state the body starts from). -/
-theorem stepLetIn_typed (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKindW) (hDr : LetDropG)
+theorem stepLetIn_typed (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG)
     (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
@@ -452,7 +446,7 @@ theorem stepLetIn_typed (hLT : LetTailDecl K.D) (hPu : LetPushG) (hEK : EvalKind
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = true) :=
-    fun st st' typed hint v T? s π hue hP => letIn_core (K := { K with Δ := Δ }) hLT hPu hEK hDr hTK hVC hFT hcl ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hue hP => letIn_core (K := { K with Δ := Δ }) hLT hPu hDr hTK hVC hFT hcl ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hue hP.1.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,

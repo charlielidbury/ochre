@@ -231,7 +231,7 @@ def CoreSimKT (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) 
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.evalCore n typed t hint given) st bh (v, T?) st' →
-    OutG K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T? ∧ Kept st st'
+    OutG K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T? ∧ Kept st st' ∧ v.KindOf T?
 
 /-- **`eval` around `evalCore`, with the typing flag**: `eval_of_coreK` from `CoreSimKT`. -/
 theorem eval_of_coreKT {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInvDT) {n : Nat} {t : Term}
@@ -243,12 +243,12 @@ theorem eval_of_coreKT {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalIn
   intro st st' typed hint v T? s π hue hPs _ hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, hty₀, h₀, hk₁, hm₁⟩ :=
     hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 htd h
-  obtain ⟨hc', hkp⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hPs) hty₀ (hm.of_modeEq hm₀)
+  obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hPs) hty₀ (hm.of_modeEq hm₀)
     (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
     (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
     (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀
   rw [hct] at hc'
-  exact ⟨OutG.of_kern hk₀ hk₁ hc', ((Kept.of_kern hk₀ hm₀).trans hkp).trans (Kept.of_kern hk₁ hm₁)⟩
+  exact ⟨OutG.of_kern hk₀ hk₁ hc', ((Kept.of_kern hk₀ hm₀).trans hkp).trans (Kept.of_kern hk₁ hm₁), hkind⟩
 
 /-- The place's type and, typed, its [Repack] whole: the first two lines of `evalCore`'s `.place` clause. -/
 def placeTyPart (n : Nat) (typed want : Bool) (p : Place) : M (Option Value) := do
@@ -287,8 +287,11 @@ def PlaceTypeG : Prop :=
     ∃ (ρ₁ : Assignment) (Δ₁ : Nat → TyS) (π₁ : Nat → Nat),
       Ext K ρ π st st₁ ρ₁ Δ₁ π₁ ∧ Kept st st₁ ∧ st₁.typing = st.typing ∧ st₁.goal = st.goal ∧
       Pre { K with Δ := Δ₁ } ρ₁ st₁ ∧ Rel { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s ∧ HintBelow T? st₁.absTy.size ∧
-      ∀ T, T? = some T → ∀ (c : Bool) (r : Res) (s' : SState), readPlace K φ p c s = some (r, s') →
-        StrAgree { K with Δ := Δ₁ } ρ₁ T r.2
+      (∀ T, T? = some T → ∀ (c : Bool) (r : Res) (s' : SState), readPlace K φ p c s = some (r, s') →
+        StrAgree { K with Δ := Δ₁ } ρ₁ T r.2) ∧
+      -- R3 (lead80, docs/31 D412): every value the read of `p` then returns has the type part's kind (the invariant's
+      -- clause (K) at the binding read, (WF1) below a borrow's root)
+      ∀ (n' b : Nat) (v : Value) (st₂ : MState), Runs (Ochr.readPlace n' p) st₁ b v st₂ → v.KindOf T?
 
 /-- The reference's run of a place the table reads as decided data: its guarded read at the aligned copy decision. -/
 theorem runT_place (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (hint : TyS) (p : Place) (s : SState)
@@ -328,7 +331,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
     CoreSimKT K ρ φ (m + 1) (.place p) (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hne hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ _ hfl hok hD _ _ bh h
   obtain ⟨n, st₁, b₁, b₂, rfl, hT, hR⟩ := hPI m typed p hint st st' bh v T? hdir h
-  obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁⟩ :=
+  obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁, hkind₁⟩ :=
     hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T? hfl hm hne hp hr hS hT
   have hx := runT_place K ρ φ st.curTail (hintM K ρ hint) p s hfl
   obtain ⟨ρ', Δ', π', r, s', he', hrd, hmean, hlab, hp', hr', hK', hty', hg'⟩ :=
@@ -339,7 +342,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
       hD hR
   refine ⟨⟨ρ', Δ', π', r, s', he₁.trans he', by rw [hx]; exact hrd, hmean, ?_, hlab,
     Pre.of_kern (kern_withTempT_none st' v T?) hp', Rel.of_kern (kern_withTempT_none st' v T?) hr',
-    goal_kept hp (he₁.trans he') (hg'.trans hg₁)⟩, hK₁.trans hK'⟩
+    goal_kept hp (he₁.trans he') (hg'.trans hg₁)⟩, hK₁.trans hK', hkind₁ _ _ _ _ hR⟩
   intro T hT' _
   have hrd' := (SM.guarded_some hrd).2
   exact strAgree_congrA (K := { K with Δ := Δ₁ }) (n := st₁.absTy.size)
