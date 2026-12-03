@@ -247,6 +247,9 @@ the checker's own root test admits (`Machine.fitsWhy`'s (F2): D159's exemption o
 reading), less the unknowns and sealed programs that test lets through, which no binding read as a proof holds (F15r: 0).
 Not a lemma of `Form.Inv`: no clause of `ShapeFacts` speaks of a proof reading's content (only (C⋆), the converse). -/
 -- RESTATED (lead79, docs/31 D403/D406): `⊥` added (a proof field local holds `⊥` at `Propositions.S1c`, a gated state).
+-- Main's D162 (merged by lead80, docs/31 D408): the own-name slot of a recursive lemma now holds `⋆`, flagged a proof, and
+-- the root test's exemption is deleted, so the third disjunct (a global at a Π reading) holds at no reached state; row F15r
+-- now tests "`⋆` or `⊥`". The statement itself is narrowed by the invariant's clause (e1).
 def ProofBindShapeG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (st : MState) (f j : Nat) (b : Binding),
     Pre K ρ st → st.env[f]?.bind (·.binds[j]?) = some b → b.decl.isProof = true →
@@ -264,6 +267,8 @@ accepted program's check reaches. To make it a theorem: an entry condition on th
 read only as a call's head), or the model's change in which the slot holds `⋆` (then `ProofBindShapeG` is "holds `⋆`"
 and this fact goes). -/
 -- RESTATED (lead79, D406): nor a binding holding `⊥` (with `ProofBindShapeG`'s `⊥`); row F15c: every such read returns `⋆`.
+-- Main's D162 (merged by lead80, docs/31 D408): the slot holds `⋆`, so the global case follows from "a binding read as a
+-- proof holds `⋆` or `⊥`" (the invariant's clause (e1), to come), and this fact goes with it.
 def ProofReadSelfFreeG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (n : Nat) (typed : Bool) (x : Nat) (hint : Option Value) {given : Option Value}
     (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value) (b : Binding),

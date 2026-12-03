@@ -3315,14 +3315,15 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       let badB := (bindings p.st.env).filter fun (_, _, bd) => bd.decl.isProof && !(bd.val matches .proof)
       tab := noteC tab "F15 (report) ProofBindValG as it was stated (FALSE, D401): every binding read as a proof holds ⋆, at a state meeting Inv" (!badB.isEmpty)
         (clsOf pg "own") w (exs s!"{badB.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl} = {clip bd.val.pp 60}"}")
-      -- the restatement proposed (lead79): ⋆ at a binding read as a proposition's proof (`.prop`); at a Π read as a proof
-      -- (a lemma), a function value (the own-name slot of a recursive lemma holds the global)
+      -- the restatement (lead79, D403): ⋆ or ⊥ at a binding read as a proof. Main's D162 (merged by lead80): a recursive
+      -- lemma's own-name slot holds ⋆, so the global function at a Π reading lead79's form admitted is GONE from the row
+      -- (before D162: `!(bd.val matches .gfn _ && bd.decl matches .pi _)` was a third disjunct)
       let badB2 := (bindings p.st.env).filter fun (_, _, bd) => bd.decl.isProof &&
-        !(bd.val matches .proof) && !(bd.val matches .gfn _ && bd.decl matches .pi _) && !(bd.val matches .bot)
+        !(bd.val matches .proof) && !(bd.val matches .bot)
       let botB := (bindings p.st.env).filter fun (_, _, bd) => bd.decl.isProof && bd.val matches .bot
       tab := noteC tab "F15b (report) a binding read as a proof holds ⊥" (!botB.isEmpty) (clsOf pg "own") w
         (exs s!"{botB.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl}"}")
-      tab := noteC tab "F15r ProofBindShapeG (with ⊥, D403): a binding read as a proof holds ⋆, ⊥, or a global function at a Π reading"
+      tab := noteC tab "F15r ProofBindShapeG (with ⊥, D403; D162: no global function): a binding read as a proof holds ⋆ or ⊥"
         (!badB2.isEmpty) (clsOf pg "own") w (exs s!"{badB2.take 1 |>.map fun (_, _, bd) => s!"{bd.hint.name} : {declStr bd.decl} = {clip bd.val.pp 60}"}")
     -- does the step meet it: a plain-mode read of a variable whose binding is read as a proof but holds no ⋆
     if let (.place (.var x), some (some (v, _), _)) := (p.t, pex?) then
@@ -3332,7 +3333,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           | none => none
         if let some bd := bd? then
           if bd.decl.isProof then
-            tab := noteC tab s!"F15c ProofReadSelfFreeG: a plain read of a variable read as a proof returns ⋆ (never the own-name slot's global) | {declStr bd.decl}" (!(v matches .proof))
+            tab := noteC tab s!"F15c ProofReadSelfFreeG: a plain read of a variable read as a proof returns ⋆ (D162: the own-name slot holds ⋆ too) | {declStr bd.decl}" (!(v matches .proof))
               (clsOf pg "own") w (exs s!"{bd.hint.name} = {clip v.pp 60}")
     -- batch 6: ErasedVarInvG (E1: an erased read of a variable returns its binding's value, keeps the state), ReadInvD
     -- (a read's value is the place's content after its access, and is not ⊥), KernelEmbOkG's shadow ((EV) at the entry)

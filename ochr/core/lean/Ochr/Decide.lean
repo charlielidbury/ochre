@@ -908,15 +908,13 @@ variable by its binding's declared reading, as the pre-pass reads it (`preFlags`
 field by its declared type (v2.0: a parameter declared `: Prop`, or a Prop inductive); other
 sub-places and captured values never are.
 
-D100: by the declared reading, not the binding's `proof` flag. They differ at one kind of
-binding: a recursive proof function's binding of itself in its body (`runBodyCore`, `checkFix`;
-since D148 only a function with `by` holds itself there, any other's slot being `()`), and a
-closure's capture of it, which hold the function itself rather than `⋆` so that [Rec] sees the
-recursive calls made through them (D78). Their flag stayed `false`, since a capture flagged a proof
-had its reads inlined as `(⋆ : T)` (`capture`, until D161), which would have hidden a call that
-does not decrease from [Rec]; since D139 no closure captures such a binding. Read by the flag, such
-a binding captured by a stuck block was a proof by the pre-pass and not one after running
-(INTERNAL [pre-pass], `Recursion.C1`). -/
+D100: by the declared reading, not the binding's `proof` flag. They differed at one kind of
+binding: a recursive proof function's binding of itself in its body (`runBodyCore`, `checkFix`),
+which held the function itself rather than `⋆` so that [Rec] saw the recursive calls made through
+it (D78), with its flag `false`. Read by the flag, such a binding captured by a stuck block was a
+proof by the pre-pass and not one after running (INTERNAL [pre-pass], `Recursion.C1`). Since D162
+that binding holds `⋆`, flagged a proof (the function it stands for is read off its mark,
+`recHead`), so the flag and the reading agree at every binding. -/
 def leafProof (fuel : Nat) (t : Term) (v : Value) : M Bool := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   match t with

@@ -375,7 +375,8 @@ binding the checker marks as naming a function whose body is being checked (D78'
 function's binding of itself, and a closure's capture of it; stored at its Π-type), whose reference type is the context's
 type of that function, `(C.global b.hint.name).2`. Such a binding holds the function `.gfn f` (its
 name `f` the binding's: the checker rejects every other use of the name, `Steps/ParFacts.lean`), whose
-meaning is already the context's (`Value.mean`'s `.gfn` clause); for the definition being checked the
+meaning is already the context's (`Value.mean`'s `.gfn` clause), or, for a LEMMA since main's D162, the token `⋆`, whose
+meaning `.proof` is the context's too (a closure at `Prop` means `.proof`, `closureAt`'s `0` clause, D12); for the definition being checked the
 context has the stage closure at the weakened type (`MemBelow`), which is what the reference's body
 frame binds (`fixBodyAt`), where the stored type is the full Π-type: no relation comparing stored
 types position by position could hold at a function body's start. Keyed on the mark, as the

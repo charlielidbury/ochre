@@ -163,6 +163,10 @@ set_option maxHeartbeats 4000000 in
     (v : Value) : KeepsIn A (readingAgrees fuel typed h T? d v) :=
   keepsIn_of_keep (keep_readingAgrees fuel typed h T? d v)
 
+/-- Main's D162: `recHead`, a read of the [Rec] stack, or an error. -/
+@[keeps] theorem keepsIn_recHead (fv : Value) (uid? : Option Nat) : KeepsIn A (recHead fv uid?) :=
+  keepsIn_of_keep (keep_recHead fv uid?)
+
 /-- Main's D134: a call's head type taken apart, or an error. -/
 @[keeps] theorem keepsIn_callPi (piTy : Value) (n : Nat) : KeepsIn A (callPi piTy n) := by
   unfold callPi; keeps_go

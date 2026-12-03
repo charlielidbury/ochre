@@ -142,8 +142,11 @@ rejects if none was declared or none survives. -/
 -- the leaves do not move with the tail flags, the typing flag or a handed-down reading
 #guard leavesOk { stRm with tailNext := true } && leavesOk { stRm with curTail := true } &&
   leavesOk { stRm with tailDecl := some .other }
--- with no [Rec] context the run still succeeds with the same leaves (the check is skipped, not failed)
-#guard leavesOk { stRm with recStack := [] }
+-- with no [Rec] context the run FAILS (main's D162, REVIEW-25 R1): the call's head is the function's binding of
+-- itself, marked, and `recHead` raises an internal error at a mark whose frame is not on the stack. Before D162
+-- the run succeeded with the same leaves (the check skipped, not failed): `leavesOk { stRm with recStack := [] }`.
+-- Such a state is not reached (a mark and its frame are pushed and dropped together, `checkFix`)
+#guard !isOk (Ochr.checkTail 1000 bodyR kRecT) { stRm with recStack := [] } 100000
 -- `KeepsAtZR` is needed: a continuation that names an unknown in world `Z` moves world `S`'s fresh unknown, and with
 -- it the sealed call's argument, to `σ2`
 def kFresh (v T : Value) : M Unit := do

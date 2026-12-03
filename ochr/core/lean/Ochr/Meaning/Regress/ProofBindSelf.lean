@@ -10,6 +10,9 @@ is read `pi(prop)` (`DeclInfo.isProof (.pi r) = r.isProof`) and holds the global
 state (`ProofBindShapeG`: `⋆`, or a global at a Π reading) and the fact about the read (`ProofReadSelfFreeG`: the checker
 reads the own-name slot only as a call's head, `checkFix`'s `headOnly` pass). Here: the program, the recorded states of
 `L`'s check, the old conclusion's failure there (kernel-checked at the binding), and the new shape at every state.
+
+Main's D162 (merged by lead80, 2026-12-03): the slot now holds `⋆`, flagged a proof; the recorded states changed, and
+the old conclusion's failure there is kept below as a record of main before D162.
 -/
 
 namespace Ochr.Meaning.Regress.ProofBindSelf
@@ -47,9 +50,19 @@ def oldFailsB (st : MState) : Bool := (bindsOf st).any fun b => b.decl.isProof &
 def newShapeB (st : MState) : Bool := (bindsOf st).all fun b =>
   !b.decl.isProof || (b.val matches .proof) || ((b.val matches .gfn _) && (b.decl matches .pi _))
 
--- the old conclusion fails at a recorded state of `L`'s check (the own-name slot `L : pi(prop)` holds `L`)
-#guard lStates.any fun st => oldFailsB st && (bindsOf st).any fun b => b.decl.isProof && b.val matches .gfn "L"
--- the true form holds at every recorded state
-#guard !lStates.isEmpty && lStates.all newShapeB
+-- RECORD of main before D162 (the checker of the proof line up to `spine` 5bfd4a8f9): the old conclusion FAILED at a
+-- recorded state of `L`'s check, the own-name slot `L : pi(prop)` holding the global `L`. The guard was
+--   `lStates.any fun st => oldFailsB st && (bindsOf st).any fun b => b.decl.isProof && b.val matches .gfn "L"`.
+-- Since main's D162 (merged by lead80) the slot holds `⋆`, flagged a proof, and the function it stands for is read off
+-- its [Rec] mark (`recHead`): the old conclusion holds at every recorded state, and no binding read as a proof holds a
+-- global function
+#guard !lStates.isEmpty && lStates.all fun st => !oldFailsB st
+#guard lStates.all fun st => (bindsOf st).all fun b => !b.decl.isProof || !(b.val matches .gfn _)
+-- the slot itself, at every recorded state that has it (7 of the 12): `L = ⋆`, read `pi(prop)`, flagged a proof, marked
+#guard (lStates.filter fun st => (bindsOf st).any (·.hint.name == "L")).length == 7
+#guard lStates.all fun st => (bindsOf st).all fun b => b.hint.name != "L" ||
+  ((b.val matches .proof) && b.proof && (b.decl matches .pi _) && b.recUid.isSome)
+-- the form `ProofBindShapeG` states (it still admits a global at a Π reading) holds at every recorded state
+#guard lStates.all newShapeB
 
 end Ochr.Meaning.Regress.ProofBindSelf

@@ -83,7 +83,8 @@ theorem seqInvDU : SeqInvDU := by
 /-- **Main's D159 root test, as a proposition about a value at a reading** (`BindFitsRootG` of handoff 71, its clauses
 word for word: `Machine.fitsWhy`): the value's root fits the binding's declared reading (`fitsWhy d v = none`: through a
 mark; nothing at `any` or `conflict`; (F1) the token only at a reading of a proof; (F2) at a reading of a proof the
-token, an unknown, a sealed program, or a global function at a reading of a proof function; (F3) at `ind n` `⊥`, an
+token, an unknown, or a sealed program (main's D162 deleted D159's exemption of a global function at a reading of a proof
+function: a recursive lemma's own-name slot holds the token now); (F3) at `ind n` `⊥`, an
 unknown, a sealed program, a loan or a constructor value of `n`; (F4) at `alt ds` the same with `()` where `Unit` is
 among `ds` and a constructor value of an inductive among `ds`), or the one failure the checker does not report: (F3)'s,
 at an inductive not declared in the state (`fitsReport`). -/

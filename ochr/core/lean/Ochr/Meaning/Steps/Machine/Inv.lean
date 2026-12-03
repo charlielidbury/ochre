@@ -63,6 +63,11 @@ theorem runs_pure_iff {a a' : α} {st st' : MState} {b : Nat} :
     Runs (pure a : M α) st b a' st' ↔ a' = a ∧ st' = st :=
   ⟨runs_pure_inv, fun ⟨h1, h2⟩ => ⟨#[], b, #[], by rw [h1, h2]; rfl⟩⟩
 
+/-- Main's D162: at a head whose binding carries no mark, `recHead` is `pure` of the value. -/
+theorem runs_recHead_none {fv v : Value} {st st' : MState} {b : Nat} (h : Runs (recHead fv none) st b v st') :
+    v = fv ∧ st' = st :=
+  runs_pure_inv h
+
 theorem runs_modify_inv {g : MState → MState} {st st' : MState} {b : Nat} {u : Unit}
     (h : Runs (modify g : M Unit) st b u st') : st' = g st := by
   obtain ⟨L, left, log, h⟩ := h

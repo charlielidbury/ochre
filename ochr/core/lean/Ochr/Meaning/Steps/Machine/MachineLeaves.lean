@@ -222,6 +222,14 @@ theorem keep_readingAgrees (fuel : Nat) (typed : Bool) (h : Hint) (T? : Option V
     (d : DeclInfo) (v : Value) : GrowsIn G (readingAgrees fuel typed h T? d v) :=
   growsIn_of_keep (keep_readingAgrees fuel typed h T? d v)
 
+/-- Main's D162: the function a binding marked for [Rec] stands for, a read of the [Rec] stack (or an
+internal error at a mark whose frame is absent); a test (it reads, never writes). -/
+theorem keep_recHead (fv : Value) (uid? : Option Nat) : Keep (recHead fv uid?) := by
+  unfold recHead; keep_go
+
+@[grows] theorem growsIn_recHead (fv : Value) (uid? : Option Nat) : GrowsIn G (recHead fv uid?) :=
+  growsIn_of_keep (keep_recHead fv uid?)
+
 /-- Main's D134: a call's head type taken apart, or an error. -/
 @[grows] theorem growsIn_callPi (piTy : Value) (n : Nat) : GrowsIn G (callPi piTy n) := by
   unfold callPi; grows_go

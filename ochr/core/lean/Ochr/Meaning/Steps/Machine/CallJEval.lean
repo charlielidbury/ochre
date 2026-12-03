@@ -324,8 +324,12 @@ theorem evalCall_J_inv {k : Nat} {s s' : MState} {bh : Nat} {r : Value × Option
   clear h2
   obtain ⟨rfl, hk3, hh3, hc3, hi3, he3, htd3⟩ := eval_const_I_inv rfl (by rw [← hk.globals]; rfl) hev
   peel h3
-  obtain ⟨_, s₄, b₄, hpt, h4⟩ := Runs.bind_inv h3
+  -- main's D162: the head's binding is unmarked (`I` is a global), so `recHead` returns the value
+  obtain ⟨_, s₃', b₃', hrh, h3'⟩ := Runs.bind_inv h3
   clear h3
+  obtain ⟨rfl, rfl⟩ := runs_recHead_none hrh
+  obtain ⟨_, s₄, b₄, hpt, h4⟩ := Runs.bind_inv h3'
+  clear h3'
   have := runs_pushTemp_inv hpt; subst this
   obtain ⟨stmt, s₅, b₅, hst, h5⟩ := Runs.bind_inv h4
   clear h4
