@@ -10,7 +10,7 @@ Columns:
 
 **D404 (RULING-79-B1):** the top theorem asked the steps at EVERY context; the seven table facts are now stated at the decision procedure's tables (`OfTables`), and the top's hypothesis on steps takes the premise `TableOf D K` (the table is the procedure's at some state), PROVED at every context the top builds.
 
-**Counts TODAY (lead81, (e3), 147 rows):** PROVED 8 (`OccursLiveG` PROVED from the invariant, D413); DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 5 (`EvalKindW` DELETED by R3, D412; `EvalKindT` narrowed to its type half `EvalTypedTyG`, swept); swept by a gating row of `lake exe sweep --evalat --private` 46 (plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 25; read true only 18; none or unread 35. lead80's end: PROVED 7, swept 47. lead79's end: PROVED 6, FALSE 5 (`ProofBindShapeG` now PROVED; `ProofReadSelfFreeG` DELETED, counted with the deleted). At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
+**Counts TODAY (lead81, (e3) and (e5), 148 rows):** PROVED 8 (`OccursLiveG` PROVED from the invariant, D413); DERIVED from other rows 8; FALSE (deleted, or false in general awaiting a decision) 5 (`EvalKindW` DELETED by R3, D412; `EvalKindT` narrowed to its type half `EvalTypedTyG`, swept); swept by a gating row of `lake exe sweep --evalat --private` 47 (`DeclOfIndDeclaredG` new, D415; plus 2 by `--typed-deep`/`--fields`); satisfied at programs only 25; read true only 18; none or unread 35. lead80's end: PROVED 7, swept 47. lead79's end: PROVED 6, FALSE 5 (`ProofBindShapeG` now PROVED; `ProofReadSelfFreeG` DELETED, counted with the deleted). At the inventory (D400) they were: PROVED 5, DERIVED 7, swept 4, at programs 35, read true 42, none or unread 51.
 
 ### 1. The type formers' push
 
@@ -43,7 +43,8 @@ Columns:
 | 20 | `CopyProofG` | MasterUntyped.lean | CHECKER (table) | DeepFitG (T2) | PROVED at checkerDecisions | |  |
 | 21 | `MemShapeBelowG` | MasterUntyped.lean | MODEL | DeepFitG (M) | read true (consequence swept: E05) | |  |
 | 22 | `TableSoundBelowG` | MasterUntyped.lean | MIXED | DeepFitG (L4) | swept (`--fields`, 162,354 states) | |  |
-| 23 | `UncheckedRootReadG` (premise `ProgTable K`, D404; still leans on the table's declarations being the run's) | MasterUntyped.lean | CHECKER (table) | DeepFitG (R) | read true; attacked | F12: 872,830 runs, 0 at gated runs |  |
+| 23 | `UncheckedRootReadG` (premise `ProgTable K`, D404; still leans on the table's declarations being the run's) | MasterUntyped.lean | CHECKER (table) | DeepFitG (R) | read true; attacked | F12: 872,830 runs, 0 at gated runs | lead81 (D415): its first clause is DERIVED (`rootReadInd_of`, TableFacts.lean) from the table's alignment at the run's start (derivable), the procedure's reading succeeding at the start's scope (the pre-pass inversion, F12p, not stated), row 23a, and `ScopeDeclared` at the start's readings (a candidate clause of the invariant, F12s); the consumer is not re-pointed yet |
+| 23a | `DeclOfIndDeclaredG` (lead81, D415) | TableFacts.lean | CHECKER (table) | rootReadInd_of | attempted by unfolding (each `.ind` producer checked; the induction over the procedure's block not done); FALSE without its scope premise (guard in TableFacts.lean) | F12d: gating |  |
 | 24 | `ParamRootFitG` | DeepFitChecker.lean | CHECKER | none yet (in-place call's frame start) | swept (V06, 817,224 unchecked entries) | V06p: 39,697 runs, 0 at gated runs | 648 in private type computations |
 
 ### 3. The match on a number at a body's end (tStepMatchNat_of, DERIVED; 12 own + shared)
