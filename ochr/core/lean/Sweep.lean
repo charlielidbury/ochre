@@ -3420,6 +3420,14 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               (!chH.isEmpty) (clsOf pg "own") w (exs s!"changed {chH.take 4}")
             tab := noteC tab "Q08b (report) ctorHead: a new unknown an old entry names, unreferenced" (!unH.isEmpty)
               (clsOf pg "own") w (exs s!"{unH.take 4}")
+            -- Q10 (CtorAlign's bound, RULING-81-L1b): every known parameter value names only the state's unknowns and labels,
+            -- seen by re-running the prefix (`sol₀` at its exit) and each field's parameter step (`sol` at the field's exit)
+            let solBad (sl : Array (Option Value)) (stX : MState) : Bool :=
+              sl.toList.any fun o => match o with
+                | some pv => absAbove stX.absTy.size pv || pv.loans.any (· ≥ stX.nextLoan)
+                | none => false
+            tab := noteC tab "Q10 CtorAlign's bound: a known parameter names only the state's unknowns and labels (after the prefix)"
+              (solBad sol₀ sF) (clsOf pg "own") w (exs "")
             let mut stI := sF
             let mut solI := sol₀
             let mut earlier : List Value := []
@@ -3437,6 +3445,8 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                 let FT := ((d.ctors[cc]?).bind (·.2[j]?)).map (·.2) |>.getD (.val .unit)
                 solI := match runT' (ctorSolStepE 1000 d.params.length FT Tf solI) b with
                   | some (sol', _) => sol' | none => solI
+                tab := noteC tab "Q10 CtorAlign's bound: a known parameter names only the state's unknowns and labels (after a field)"
+                  (solBad solI b) (clsOf pg "own") w (exs s!"field {j}")
                 stI := withFlight b (some (fv, Tf))
                 earlier := earlier ++ [fv]
               | _ => break

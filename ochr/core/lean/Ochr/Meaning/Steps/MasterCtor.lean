@@ -148,8 +148,9 @@ noncomputable def ctorRecBefore (K : RunCtx) (d : IndDecl) (ty : String) (pts : 
 
 /-- **What the checker and the reference know at field `i`, and that they agree**: the record the reference knows
 before the fields is the one the checker's known parameters mean; where it knows none, each parameter is solved on
-both sides alike, at the meaning; each earlier field value means the reference's earlier field result. -/
-def CtorAlign (K : RunCtx) (ρ : Assignment) (ψ : Future) (d : IndDecl) (sol : Array (Option Value))
+both sides alike, at the meaning; each earlier field value means the reference's earlier field result; and (since
+RULING-81-L1b) every known parameter value names only unknowns and labels of the state `st` (row Q10). -/
+def CtorAlign (K : RunCtx) (ρ : Assignment) (ψ : Future) (st : MState) (d : IndDecl) (sol : Array (Option Value))
     (earlier : List Value) (rh : Option Rec) (msol : List (Option Sem)) (mres : List Res) : Prop :=
   sol.size = d.params.length ∧ msol.length = d.params.length ∧
   (∀ r, rh = some r → ∃ ps : List Value, sol.toList = ps.map some ∧ r = K.dm.recOf d (meanParams K ρ ψ d 0 [] ps)) ∧
@@ -157,7 +158,12 @@ def CtorAlign (K : RunCtx) (ρ : Assignment) (ψ : Future) (d : IndDecl) (sol : 
   (rh = none → (∀ j : Nat, j < sol.size → ((sol[j]?).join).isSome) →
     ∃ ps : List Value, sol.toList = ps.map some ∧ solved msol = meanParams K ρ ψ d 0 [] ps) ∧
   earlier.length = mres.length ∧
-  ∀ (j : Nat) (w : Value) (r : Res), earlier[j]? = some w → mres[j]? = some r → meanV K ρ ψ r.2 w = r.1
+  (∀ (j : Nat) (w : Value) (r : Res), earlier[j]? = some w → mres[j]? = some r → meanV K ρ ψ r.2 w = r.1) ∧
+  -- RULING-81-L1b: every known parameter value names only the state's unknowns and labels (the checker keeps the known
+  -- parameters only in `evalCtor`'s local array, which no clause of the state reaches), so the alignment moves across
+  -- an extension (`meanV_congrA`, `meanParams_congrA`)
+  ∀ (j : Nat) (p : Value), sol[j]? = some (some p) →
+    (∀ σ, p.hasAbs σ = true → σ < st.absTy.size) ∧ ∀ l ∈ p.loans, l < st.nextLoan
 
 /-- The top frame's last temporaries are `ws`, in order. -/
 def TopTempsAre (st : MState) (ws : List Value) : Prop :=
@@ -192,7 +198,7 @@ def CtorHeadG : Prop :=
       hintM { K with Δ := Δ' } ρ' stF.goal = hintM K ρ st.goal ∧
       stF.tailNext = st.tailNext ∧ stF.tailDecl = st.tailDecl ∧ TopTempsAre stF [] ∧
       runParams K ρ φ d 0 [] pts s = some (psM, s₁) ∧ (typed = true → pts.isEmpty ∨ paramsOk K.dm d psM) ∧
-      CtorAlign { K with Δ := Δ' } ρ' (fun l => φ (π' l)) d sol₀ [] (ctorRecBefore K d ty pts psM (hintM K ρ hint))
+      CtorAlign { K with Δ := Δ' } ρ' (fun l => φ (π' l)) stF d sol₀ [] (ctorRecBefore K d ty pts psM (hintM K ρ hint))
         (if !pts.isEmpty then psM.map some else List.replicate d.params.length none) []
 
 /-- **F3. `CtorHintG`: a field's hint** (MIXED; row Q02: where present, a clean type below the counter). The private
@@ -205,14 +211,14 @@ def CtorHintG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (m : Nat) (typed : Bool) (d : IndDecl)
     (sol : Array (Option Value)) (c i : Nat) (earlier : List Value) (a : Term) (st sH : MState) (s : SState) (bH : Nat)
     (fh : Option Value) (rh : Option Rec) (msol : List (Option Sem)) (mres : List Res),
-    SeamAt K ρ φ π st s → CtorAlign K ρ (fun l => φ (π l)) d sol earlier rh msol mres →
+    SeamAt K ρ φ π st s → CtorAlign K ρ (fun l => φ (π l)) st d sol earlier rh msol mres →
     a.valsOk (Strict.ValsP K ρ φ) → a.absBelow st.absTy.size →
     Runs (ctorHintRun m typed d sol c i earlier a) st bH fh sH →
     ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat),
       Ext K ρ π st sH ρ' Δ' π' ∧ SeamAt { K with Δ := Δ' } ρ' φ π' sH s ∧ Kept st sH ∧
       hintM { K with Δ := Δ' } ρ' sH.goal = hintM K ρ st.goal ∧
       sH.tailNext = st.tailNext ∧ sH.tailDecl = st.tailDecl ∧ (∀ ws, TopTempsAre st ws → TopTempsAre sH ws) ∧
-      CtorAlign { K with Δ := Δ' } ρ' (fun l => φ (π' l)) d sol earlier rh msol mres ∧
+      CtorAlign { K with Δ := Δ' } ρ' (fun l => φ (π' l)) sH d sol earlier rh msol mres ∧
       HintBelow fh sH.absTy.size ∧ OptTyClean sH.absTy.size fh ∧
       -- RESTATED (lead81, RULING-81-CTOR's instance at an unchecked run): not where the checker hands no hint to an
       -- embedded `⋆` or sealed program, which the reference types BY its hint (`hintTested`): there the reference's run
@@ -232,12 +238,13 @@ covered such run. Its other checker half (the state kept) is a decision's. -/
 def CtorSolG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (ψ : Future) (m : Nat) (d : IndDecl) (c i : Nat) (FT : Term)
     (sol sol' : Array (Option Value)) (earlier : List Value) (w : Value) (T : Option Value) (rh : Option Rec)
-    (msol : List (Option Sem)) (mres : List Res) (r : Res) (s₁ s₂ : MState) (b : Nat),
+    (msol : List (Option Sem)) (mres : List Res) (r : Res) (s₀ s₁ s₂ : MState) (b : Nat),
     fieldTerm d c i = some FT → earlier.length = i →
-    CtorAlign K ρ ψ d sol earlier rh msol mres → meanV K ρ ψ r.2 w = r.1 →
+    CtorAlign K ρ ψ s₀ d sol earlier rh msol mres → s₀.absTy.size ≤ s₁.absTy.size → s₀.nextLoan ≤ s₁.nextLoan →
+    meanV K ρ ψ r.2 w = r.1 →
     (∀ T₀, T = some T₀ → AgreeOwed K w → StrAgree K ρ T₀ r.2) →
     Runs (ctorSolStep m d.params.length FT T sol) s₁ b sol' s₂ →
-    s₂ = s₁ ∧ CtorAlign K ρ ψ d sol' (earlier ++ [w]) rh (unifyTyS K.dm d.params.length FT r.2 msol) (mres ++ [r])
+    s₂ = s₁ ∧ CtorAlign K ρ ψ s₁ d sol' (earlier ++ [w]) rh (unifyTyS K.dm d.params.length FT r.2 msol) (mres ++ [r])
 
 /-- **F5. `CtorTailG`: the value built** (MIXED; rows Q03 (a constructor of a declared data type with all its
 parameters) and X08 at the constructor's exit (the invariant with the value in flight)). From the state where the
@@ -252,7 +259,7 @@ def CtorTailG : Prop :=
     (tys : List (Option Value)) (stE st' : MState) (sE : SState) (b : Nat) (v : Value) (T? : Option Value)
     (rh : Option Rec) (msol : List (Option Sem)) (mres : List Res),
     K.Γ.find? (·.name == ty) = some d → d.sort ≠ 0 →
-    SeamAt K ρ φ π stE sE → CtorAlign K ρ (fun l => φ (π l)) d sol ws rh msol mres → TopTempsAre stE ws →
+    SeamAt K ρ φ π stE sE → CtorAlign K ρ (fun l => φ (π l)) stE d sol ws rh msol mres → TopTempsAre stE ws →
     (∀ (j : Nat) (w T : Value), ws[j]? = some w → tys[j]? = some (some T) → w.KindOf (some T)) →
     Runs (ctorTail m typed want ty c h d pts evs sol tys ws.length) stE b (v, T?) st' →
     (typed = false → (SM.strictS K.dm.read (ctorOut K.dm d c (mres.map (·.1))
@@ -444,7 +451,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       (mres : List Res),
     ws0.length = i → tys.length = i → UcEntry K typed st₀ → DecTab K.D stF →
     Ext K ρ₀ π₀ st₀ st ρ Δ π → SeamAt { K with Δ := Δ } ρ φ π st s → st.tailNext = false → st.tailDecl = none →
-    CtorAlign { K with Δ := Δ } ρ (fun l => φ (π l)) d sol ws0 rh msol mres → TopTempsAre st ws0 →
+    CtorAlign { K with Δ := Δ } ρ (fun l => φ (π l)) st d sol ws0 rh msol mres → TopTempsAre st ws0 →
     (∀ (j : Nat) (w T : Value), ws0[j]? = some w → tys[j]? = some (some T) → w.KindOf (some T)) →
     (typed = true → ∀ (j : Nat) (T : Option Value), tys[j]? = some T → T.isSome) →
     FieldsOk K ρ₀ φ st₀ as →
@@ -453,7 +460,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
     ∃ (ΔF : Nat → TyS) (ρF : Assignment) (πF : Nat → Nat) (rs : List Res) (msolF : List (Option Sem)) (sF : SState),
       RefFields K ρ₀ φ d c rh i msol (mres.map (·.1)) as s rs msolF sF ∧
       Ext K ρ₀ π₀ st₀ stF ρF ΔF πF ∧ SeamAt { K with Δ := ΔF } ρF φ πF stF sF ∧ stF.tailNext = false ∧
-      stF.tailDecl = none ∧ CtorAlign { K with Δ := ΔF } ρF (fun l => φ (πF l)) d solF wsF rh msolF (mres ++ rs) ∧
+      stF.tailDecl = none ∧ CtorAlign { K with Δ := ΔF } ρF (fun l => φ (πF l)) stF d solF wsF rh msolF (mres ++ rs) ∧
       TopTempsAre stF wsF ∧ Kept st stF ∧ hintM { K with Δ := ΔF } ρF stF.goal = hintM { K with Δ := Δ } ρ st.goal ∧
       (∀ (j : Nat) (w T : Value), wsF[j]? = some w → tysF[j]? = some (some T) → w.KindOf (some T)) ∧
       (typed = true → ∀ (j : Nat) (T : Option Value), tysF[j]? = some T → T.isSome) ∧
