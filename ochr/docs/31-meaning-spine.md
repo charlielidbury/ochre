@@ -6525,4 +6525,8 @@ The bundle holds there.
 - the field's step comes instead from the checker's inversion of an embedded value (`ValInvG`: the run returns the value and keeps the kernel) and from the constructor's own assumed success (the reference's `runFields` at the declared type);
 - what the step concludes there is the embedded-value step's content with the reference's hint in place of the checker's: the value `⋆` (or the sealed program) means the reference's result at the declared type, and the invariant holds with it pushed (`InvPushProofG` at `⋆`; the sealed kind of `ValKindsG`).
 
-The derivation treats the excluded case so. It is the same seam as the token met at two expected types at an unchecked call.
+The derivation treats the excluded case so.
+
+**ONE seam, met twice (RULING-81-F3).** A call's argument and a constructor's field, at an unchecked run, meet the same seam: an embedded token handed no hint by the checker and the declared type by the reference. Whoever states the call's unchecked case reuses this route (the checker's embedded-value inversion, plus the call's own assumed success at the declared type, concluding what the embedded-value step concludes at the reference's hint) and does not invent a second.
+
+**The sealed half is conservative.** For an embedded SEALED program the equation may in fact hold under the entry condition on embedded values (such a program reads no hint at its tails, (WF16)). It is excluded only to be safe.
