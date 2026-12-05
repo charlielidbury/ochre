@@ -3458,7 +3458,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             -- seen by re-running the prefix (`sol₀` at its exit) and each field's parameter step (`sol` at the field's exit)
             let solBad (sl : Array (Option Value)) (stX : MState) : Bool :=
               sl.toList.any fun o => match o with
-                | some pv => absAbove stX.absTy.size pv || pv.loans.any (· ≥ stX.nextLoan)
+                -- lead82: every loan the value's MEANING reads (`anyAtom`, closures' recorded readings included), not only
+                -- `Value.loans` (which skips them): what the alignment's move across an extension needs (`meanV_congr`)
+                | some pv => absAbove stX.absTy.size pv || pv.loans.any (· ≥ stX.nextLoan) ||
+                    pv.anyAtom (fun a => match a with | .loan l => decide (l ≥ stX.nextLoan) | _ => false)
                 | none => false
             tab := noteC tab "Q10 CtorAlign's bound: a known parameter names only the state's unknowns and labels (after the prefix)"
               (solBad sol₀ sF) (clsOf pg "own") w (exs "")

@@ -162,9 +162,11 @@ def CtorAlign (K : RunCtx) (ρ : Assignment) (ψ : Future) (st : MState) (d : In
   (∀ (j : Nat) (w : Value) (r : Res), earlier[j]? = some w → mres[j]? = some r → meanV K ρ ψ r.2 w = r.1) ∧
   -- RULING-81-L1b: every known parameter value names only the state's unknowns and labels (the checker keeps the known
   -- parameters only in `evalCtor`'s local array, which no clause of the state reaches), so the alignment moves across
-  -- an extension (`meanV_congrA`, `meanParams_congrA`)
+  -- an extension (`meanV_congrA`, `meanParams_congrA`). The loans clause is `hasLoanM` (lead82): every loan the value's
+  -- MEANING reads (`meanV_congr`), closures' recorded readings included, which `Value.loans` skips; as first written
+  -- (`∀ l ∈ p.loans`) it did not move the alignment's future
   ∀ (j : Nat) (p : Value), sol[j]? = some (some p) →
-    (∀ σ, p.hasAbs σ = true → σ < st.absTy.size) ∧ ∀ l ∈ p.loans, l < st.nextLoan
+    (∀ σ, p.hasAbs σ = true → σ < st.absTy.size) ∧ ∀ l, p.hasLoanM l = true → l < st.nextLoan
 
 /-- The top frame's last temporaries are `ws`, in order. -/
 def TopTempsAre (st : MState) (ws : List Value) : Prop :=
@@ -462,6 +464,63 @@ theorem ctorLoop_grows {m : Nat} {typed wantFields : Bool} {d : IndDecl} {c : Na
     have g₅ : TablesGrow s₂ (s₂.withTempT w T) := ⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _,
       Nat.le_refl _⟩
     exact g₁.trans (g₂.trans (g₃.trans (g₄.trans (g₅.trans ih))))
+
+/-! ## The loop's carried clauses (lead82, RULING-82-F9): the returned values for the alignment, the stack for the
+meanings -/
+
+/-- The earlier fields AS THE STACK HOLDS THEM: the top frame's last temporaries `ts`, as many as the results `mres`,
+each meaning its result at the result's type, its label renamed by `π` (a later field's run may rewrite them by a
+recorded substitution, `EvalKeepsTempsG`; the value is built from these, `ctorTail`'s `topTemps`). -/
+def StackOk (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) (ts : List Value)
+    (mres : List Res) : Prop :=
+  TopTempsAre st ts ∧ ts.length = mres.length ∧
+  ∀ (j : Nat) (w : Value) (x : Res), ts[j]? = some w → mres[j]? = some x →
+    meanV K ρ (fun l => φ (π l)) x.2 w = x.1 ∧ x.2.label = (Value.heldLabel w).map π
+
+/-- The values the field runs RETURNED (`evalCtor`'s `ws0`, what each hint is computed from) name only the state's
+unknowns and loans: they need not be in Ω any more (a later run may have rewritten their temporaries), so their
+alignment moves across an extension by this bound, carried. -/
+def EarlierBound (st : MState) (ws : List Value) : Prop :=
+  ∀ w ∈ ws, (∀ σ, w.anyAtom (· == .abs σ) = true → σ < st.absTy.size) ∧ (∀ l, w.hasLoanM l = true → l < st.nextLoan)
+
+theorem EarlierBound.mono {st st' : MState} {ws : List Value} (h : EarlierBound st ws)
+    (ha : st.absTy.size ≤ st'.absTy.size) (hl : st.nextLoan ≤ st'.nextLoan) : EarlierBound st' ws :=
+  fun w hw => ⟨fun σ hσ => Nat.lt_of_lt_of_le ((h w hw).1 σ hσ) ha, fun l h' => Nat.lt_of_lt_of_le ((h w hw).2 l h') hl⟩
+
+/-- A value among the top frame's last temporaries is a value of Ω. -/
+theorem mem_values_of_topTemps {st : MState} {ts : List Value} {w : Value} (ht : TopTempsAre st ts) (hw : w ∈ ts) :
+    w ∈ Env.values st.env := by
+  obtain ⟨fr, hfr, -, hdrop⟩ := ht
+  have hw' : w ∈ fr.temps.toList := by rw [← hdrop] at hw; exact List.mem_of_mem_drop hw
+  obtain ⟨i, hi, hiw⟩ := List.getElem_of_mem hw'
+  have hget : fr.temps[i]? = some w := by
+    rw [Array.getElem?_eq_getElem (by simpa using hi)]; simpa using hiw
+  unfold Env.values
+  refine List.mem_map.mpr ⟨.temp (st.env.size - 1) i, temp_mem_allPos _ _ _ fr w hfr hget, ?_⟩
+  rw [valAt_temp_eq, hfr]; simp [hget]
+
+/-- What the invariant says of a value of Ω: its unknowns are below the counter, its loans and the label of the borrow
+it is below the label counter. -/
+theorem bounds_of_values {K : RunCtx} {ρ : Assignment} {st : MState} (hp : Pre K ρ st) {w : Value}
+    (hw : w ∈ Env.values st.env) :
+    (∀ σ, w.anyAtom (· == .abs σ) = true → σ < st.absTy.size) ∧ (∀ l, w.hasLoanM l = true → l < st.nextLoan) ∧
+    (∀ l, Value.heldLabel w = some l → l < st.nextLoan) := by
+  have hwn : w ∈ Env.values st.norm.env := by
+    show w ∈ Env.values st.env.erase; rw [values_erase]; exact hw
+  refine ⟨fun σ hσ => hp.inv.wf6.1 σ (.val w hwn hσ), fun l hl => hp.labels l ⟨w, hw, ?_⟩, fun l hl => hp.labels l ⟨w, hw, ?_⟩⟩
+  · exact Value.anyAtom_mono (fun a ha => by simp [ha]) w hl
+  · cases w <;> simp [Value.heldLabel] at hl
+    subst hl; simp [Value.anyAtom]
+
+/-- A value's meaning moves across an extension when it names only the old unknowns and loans. -/
+theorem meanV_of_ext {K : RunCtx} {ρ ρ' : Assignment} {Δ' : Nat → TyS} {φ : Future} {π π' : Nat → Nat}
+    {st st' : MState} (he : Ext K ρ π st st' ρ' Δ' π') (hK : ∀ n, (K.C.global n).2.label = none) {w : Value}
+    (hσ : ∀ σ, w.anyAtom (· == .abs σ) = true → σ < st.absTy.size) (hl : ∀ l, w.hasLoanM l = true → l < st.nextLoan)
+    (R : TyS) : meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) R w = meanV K ρ (fun l => φ (π l)) R w := by
+  rw [meanV_congr { K with Δ := Δ' } ρ' (fun l => φ (π' l)) (fun l => φ (π l)) R w hK
+    (fun l h => by simp only [he.ren l (hl l h)])]
+  exact (meanV_congrA K Δ' ρ ρ' (fun l => φ (π l)) w R fun σ h =>
+    let ⟨a, b⟩ := he.agree σ (hσ σ h); ⟨a.symm, b.symm⟩).symm
 
 /-- **L1. Along `CtorLoop`**: the induction hypothesis at each field's run, at the checker's hint, which `CtorHintG`
 makes the reference's (outside the excluded case, D419: an embedded `⋆` or sealed program handed no hint at an
