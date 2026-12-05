@@ -861,7 +861,10 @@ what confirms it.
   `.setAtE`, `OnAnchorC.setAt`, `cleanInA_getAt`, `cleanInA_setAt`), `cleanInA_mapState_vals` (types = false), `lendEnv`
   PROVED (assumes nothing), `substEnv_vals_step` PROVED from `FSubstV`. `MapStateNoTemps` STATED (marked false of today's
   checker; the copy `mapStateNoTemps`).
-- NEXT (in order): (1) `mapStateNoTemps … true` clean, from a function keeping values clean and (under `withErased`)
+- DONE since (5e398396): `cleanInA_mapStateNoTemps` (types = true, the changed checker's walk) PROVED; `substEnvT_step`,
+  `renormAll_step` PROVED from `FSubstV`/`FRenormV` and `MapStateNoTemps`; `refine_step` PROVED from `FSubstEnvT`,
+  `FRenormAll` (its record clean by the precondition, F2). So NEXT starts at (2).
+- NEXT (was, in order): (1) `mapStateNoTemps … true` clean, from a function keeping values clean and (under `withErased`)
   types clean: needs the writes of a binding's stored type and deferred type (two more `FrClean` lemmas), `absTy.set!`
   (the absTy clause; size unchanged), the goal, and `cleanAt_withErased` in the A-form; then `substEnv … true`,
   `refine` (plus its record: F2's clause from the precondition), `renormAll` as steps with `MapStateNoTemps` as their one
