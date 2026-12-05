@@ -147,8 +147,8 @@ theorem StClean.of_merge {saved cur s' : MState} (hsv : StClean saved) (hc : StC
   · rcases mem_absTy_merge hT with h | h
     · exact (hsv.2.1 T h).mono hn
     · exact hc.2.1 T h
-  · obtain ⟨h₁, h₂⟩ := hsv.2.2.2.1 σ r hm
-    exact ⟨Nat.lt_of_lt_of_le h₁ hn, h₂.mono hn⟩
+  · obtain ⟨h₁, h₂, h₃⟩ := hsv.2.2.2.1 σ r hm
+    exact ⟨Nat.lt_of_lt_of_le h₁ hn, h₂.mono hn, h₃⟩
 
 /-- **A copy's exit keeps cleanliness**: `restoreKeep saved` from a clean `cur` that grew from a clean `saved` (the
 saved Ω, goal, refinements and globals, clean at the saved counter; the copy's unknowns' types and records, clean at

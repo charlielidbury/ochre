@@ -95,15 +95,18 @@ def GDefClean (n : Nat) (g : GDef) : Prop :=
   TyClean n g.ty ∧ ValClean n g.val ∧ ∀ σ T, (σ, T) ∈ g.absTys → σ < n ∧ TyClean n T
 
 /-- **A clean state**: every value its kernel holds is clean, at the number of typed unknowns. Read through `env.erase`
-(Ω without the temporaries' stored types), so a state with the same kernel is clean alike (`StClean.of_kern`). -/
+(Ω without the temporaries' stored types), so a state with the same kernel is clean alike (`StClean.of_kern`). A
+refinement or η record is also NOT A BORROW TYPE (mc3, RULING-mc3-1 (F2), docs/31: as first stated a clean state could
+record `σ := &Nat`, and `renormAll` (`canonNeutral`, a record's expansion) put it under `Box(·)`, guarded at
+`Machine/Clean/Attack.lean`, `CleanAtk.MC3`; every record the checker writes is `refine`'s, whose precondition gives it). -/
 def StClean (st : MState) : Prop :=
   (∀ fr ∈ st.env.erase.toList, (∀ v ∈ fr.temps.toList, ValClean st.absTy.size v) ∧
     ∀ b ∈ fr.binds.toList, ValClean st.absTy.size b.val ∧ (∀ T, b.ty = some T → TyClean st.absTy.size T) ∧
       ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean st.absTy.size P ∧ ∀ w ∈ ws, ValClean st.absTy.size w) ∧
   (∀ T ∈ st.absTy.toList, TyClean st.absTy.size T) ∧
   (∀ G, st.goal = some G → TyClean st.absTy.size G) ∧
-  (∀ σ r, (σ, r) ∈ st.refs → σ < st.absTy.size ∧ TyClean st.absTy.size r) ∧
-  (∀ σ r, (σ, r) ∈ st.etaRefs → σ < st.absTy.size ∧ TyClean st.absTy.size r) ∧
+  (∀ σ r, (σ, r) ∈ st.refs → σ < st.absTy.size ∧ TyClean st.absTy.size r ∧ r.isRefV = false) ∧
+  (∀ σ r, (σ, r) ∈ st.etaRefs → σ < st.absTy.size ∧ TyClean st.absTy.size r ∧ r.isRefV = false) ∧
   (∀ m σ, (m, σ) ∈ st.neutrals → σ < st.absTy.size ∧ TyClean st.absTy.size m) ∧
   (∀ g ∈ st.globals, GDefClean st.absTy.size g) ∧
   CounterAligned st
