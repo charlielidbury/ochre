@@ -419,4 +419,69 @@ theorem valClean_leaf {v : Value} (hv : v.anyAtom (fun a => match a with | .abs 
 
 end
 
+/-! ## Terms, constructor by constructor (no term position is `&`-sensitive) -/
+
+section
+variable {n : Nat}
+
+theorem termCleanList_iff : ∀ {ts : List Term}, (∀ t ∈ ts, TermClean n t) ↔
+    ((∀ σ, n ≤ σ → Term.anyAtomList (· == .abs σ) ts = false) ∧ Term.anyAtomList refAtom ts = false ∧
+      Term.anyAtomList sensLoanAtom ts = false ∧ Term.anyAtomList rdAtom ts = false)
+  | [] => by simp [Term.anyAtomList]
+  | t :: ts => by
+    have ih := termCleanList_iff (ts := ts)
+    rw [List.forall_mem_cons, ih, termClean_iff]
+    simp only [Term.anyAtomList, Bool.or_eq_false_iff, imp_and, forall_and]
+    constructor <;> intro h <;> simp_all
+
+theorem termCleanArms_iff : ∀ {as : List (Hint × Term)}, (∀ a ∈ as, TermClean n a.2) ↔
+    ((∀ σ, n ≤ σ → Term.anyAtomArms (· == .abs σ) as = false) ∧ Term.anyAtomArms refAtom as = false ∧
+      Term.anyAtomArms sensLoanAtom as = false ∧ Term.anyAtomArms rdAtom as = false)
+  | [] => by simp [Term.anyAtomArms]
+  | (h, t) :: ts => by
+    have ih := termCleanArms_iff (as := ts)
+    rw [List.forall_mem_cons, ih, termClean_iff]
+    simp only [Term.anyAtomArms, Bool.or_eq_false_iff, imp_and, forall_and]
+    constructor <;> intro h <;> simp_all
+
+theorem termClean_val {v : Value} : TermClean n (.val v) ↔ ValClean n v := by simp only [termClean_iff, termCleanList_iff, valClean_iff, Term.anyAtom, Bool.or_eq_false_iff, imp_and, forall_and]
+theorem termClean_one {C : Term → Term} (hC : ∀ P u, (C u).anyAtom P = u.anyAtom P) {u : Term} :
+    TermClean n (C u) ↔ TermClean n u := by simp only [termClean_iff, hC]
+theorem termClean_two {C : Term → Term → Term} (hC : ∀ P u w, (C u w).anyAtom P = (u.anyAtom P || w.anyAtom P))
+    {u w : Term} : TermClean n (C u w) ↔ TermClean n u ∧ TermClean n w := by
+  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+theorem termClean_three {C : Term → Term → Term → Term}
+    (hC : ∀ P u v w, (C u v w).anyAtom P = (u.anyAtom P || v.anyAtom P || w.anyAtom P)) {u v w : Term} :
+    TermClean n (C u v w) ↔ TermClean n u ∧ TermClean n v ∧ TermClean n w := by
+  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+theorem termClean_list {C : List Term → Term} (hC : ∀ P ts, (C ts).anyAtom P = Term.anyAtomList P ts)
+    {ts : List Term} : TermClean n (C ts) ↔ ∀ t ∈ ts, TermClean n t := by
+  rw [termCleanList_iff, termClean_iff]; simp only [hC]
+theorem termClean_list_one {C : List Term → Term → Term}
+    (hC : ∀ P ts u, (C ts u).anyAtom P = (Term.anyAtomList P ts || u.anyAtom P)) {ts : List Term} {u : Term} :
+    TermClean n (C ts u) ↔ (∀ t ∈ ts, TermClean n t) ∧ TermClean n u := by
+  rw [termCleanList_iff]
+  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+theorem termClean_one_list {C : Term → List Term → Term}
+    (hC : ∀ P u ts, (C u ts).anyAtom P = (u.anyAtom P || Term.anyAtomList P ts)) {ts : List Term} {u : Term} :
+    TermClean n (C u ts) ↔ TermClean n u ∧ ∀ t ∈ ts, TermClean n t := by
+  rw [termCleanList_iff]
+  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+theorem termClean_list_two {C : List Term → Term → Term → Term}
+    (hC : ∀ P ts u w, (C ts u w).anyAtom P = (Term.anyAtomList P ts || u.anyAtom P || w.anyAtom P))
+    {ts : List Term} {u w : Term} :
+    TermClean n (C ts u w) ↔ (∀ t ∈ ts, TermClean n t) ∧ TermClean n u ∧ TermClean n w := by
+  rw [termCleanList_iff]
+  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+theorem termClean_list_list {C : List Term → List Term → Term}
+    (hC : ∀ P ts us, (C ts us).anyAtom P = (Term.anyAtomList P ts || Term.anyAtomList P us)) {ts us : List Term} :
+    TermClean n (C ts us) ↔ (∀ t ∈ ts, TermClean n t) ∧ ∀ t ∈ us, TermClean n t := by
+  rw [termCleanList_iff, termCleanList_iff]
+  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+theorem termClean_arms {C : List (Hint × Term) → Term} (hC : ∀ P as, (C as).anyAtom P = Term.anyAtomArms P as)
+    {as : List (Hint × Term)} : TermClean n (C as) ↔ ∀ a ∈ as, TermClean n a.2 := by
+  rw [termCleanArms_iff, termClean_iff]; simp only [hC]
+
+end
+
 end Ochr.Meaning.Steps.Form.Master
