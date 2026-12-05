@@ -3272,6 +3272,37 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (Term × MState × Option
   | _ => pure ()
   out
 
+/-- `MasterCtor.ctorHead` (lead81, RULING-81-L1): `evalCtor`'s lines before the field loop, re-run from a recorded entry. -/
+def ctorHeadE (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts as : List Term)
+    (hint : Option Value) : M (IndDecl × Array (Option Value) × Array Value) := do
+  let d ← lookupInd ty
+  if d.declaring then err (d.declaringMsg s!"the constructor {h.name}")
+  if d.abstract && (← atRuntime) then err "abstract at runtime"
+  let some (_, fields) := d.ctors[c]? | err s!"{ty} has no constructor {c}"
+  if fields.length != as.length then err "arity"
+  let np := d.params.length
+  if !pts.isEmpty && pts.length != np then err "params"
+  let (evs, etys) ← evalParams fuel ty pts typed
+  if typed && !pts.isEmpty then checkParams fuel d ty evs etys
+  let hint ← if pts.isEmpty then forceHint fuel hint else pure hint
+  let sol : Array (Option Value) := if !pts.isEmpty then evs.map some else match hint with
+    | some (.tInd m ps) => if m == ty && ps.length == np then (ps.map some).toArray else Array.replicate np none
+    | _ => Array.replicate np none
+  pure (d, sol, evs)
+
+/-- `MasterCtor.ctorHintRun`. -/
+def ctorHintRunE (fuel : Nat) (typed : Bool) (d : IndDecl) (sol : Array (Option Value)) (c i : Nat)
+    (earlier : List Value) (a : Term) : M (Option Value) := do
+  if ← argTakesHint fuel typed false a then fieldTypeAt fuel d sol c i earlier else pure none
+
+/-- `MasterCtor.ctorSolStep`. -/
+def ctorSolStepE (fuel : Nat) (np : Nat) (FT : Term) (T : Option Value) (sol : Array (Option Value)) :
+    M (Array (Option Value)) := do
+  if let some T := T then
+    if sol.any (·.isNone) then
+      return unifyParams np (← inferFrom fuel FT) T sol
+  pure sol
+
 /-- `Place.Direct` (`Master.lean`): no positional projection. -/
 def placeDirectE : Place → Bool
   | .var _ => true
@@ -3380,6 +3411,35 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                 if fv matches .proof then
                   tab := noteC tab "Q06 (report) an unchecked constructor's field holding ⋆" true
                     s!"hint {c.hg.1.isSome} | field {former c.t}" w (exs s!"field {clip (c.t.pp []) 60}")
+          -- Q08, Q09 (CtorOldTyKeptM, RULING-81-L1): the prefix and each field's private hint computation, re-run from the
+          -- recorded states (deterministic), leave the OLD entries of the table of unknowns' types as they are (and Q08b/Q09b,
+          -- reports: a new unknown an old entry names, unreferenced)
+          if let some ((d, sol₀, _), sF) := runT' (ctorHeadE 1000 (p.own == some true) cty cc ch pts as p.hg.1) p.st then
+            let (chH, _, unH) := oldEntries p.st sF
+            tab := noteC tab "Q08 CtorOldTyKeptM (ctorHead): the constructor's prefix leaves the old entries of the unknowns' types"
+              (!chH.isEmpty) (clsOf pg "own") w (exs s!"changed {chH.take 4}")
+            tab := noteC tab "Q08b (report) ctorHead: a new unknown an old entry names, unreferenced" (!unH.isEmpty)
+              (clsOf pg "own") w (exs s!"{unH.take 4}")
+            let mut stI := sF
+            let mut solI := sol₀
+            let mut earlier : List Value := []
+            for ((c, cex), j) in fieldRuns.toList.zipIdx do
+              if let some (hv, sH) := runT' (ctorHintRunE 1000 (p.own == some true) d solI cc j earlier c.t) stI then
+                let (chI, _, unI) := oldEntries stI sH
+                tab := noteC tab "Q09 CtorOldTyKeptM (ctorHintRun): a field's private hint computation leaves the old entries of the unknowns' types"
+                  (!chI.isEmpty) (clsOf pg "own") w (exs s!"field {j}: changed {chI.take 4}")
+                tab := noteC tab "Q09b (report) ctorHintRun: a new unknown an old entry names, unreferenced" (!unI.isEmpty)
+                  (clsOf pg "own") w (exs s!"field {j}: {unI.take 4}")
+                tab := noteC tab "Q09c (report) ctorHintRun re-run: the hint is the one the field run was handed" (hv != c.hg.1)
+                  (clsOf pg "own") w (exs s!"field {j}")
+              match cex with
+              | some (some (fv, Tf), b) =>
+                let FT := ((d.ctors[cc]?).bind (·.2[j]?)).map (·.2) |>.getD (.val .unit)
+                solI := match runT' (ctorSolStepE 1000 d.params.length FT Tf solI) b with
+                  | some (sol', _) => sol' | none => solI
+                stI := withFlight b (some (fv, Tf))
+                earlier := earlier ++ [fv]
+              | _ => break
           -- Q04 (CtorFieldKindT): at a typed run, a field value that is a borrow sits at a field declared a borrow type
           if p.own == some true then
             if let some d := b.inds.find? (·.name == cty) then
