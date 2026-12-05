@@ -3389,30 +3389,47 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           let prefixEnv := match fieldRuns[0]? with
             | some (c, _) => envSigE c.st.env == envSigE p.st.env
             | none => true
+          -- RULING-82-F9: the value is built from the fields AS THE STACK HOLDS THEM at the tail (a later field's run may
+          -- rewrite an earlier field's temporary by a recorded substitution, `TempsAttacks.G1`), i.e. the earlier
+          -- temporaries at the last field's exit and the last field's value; as first written it compared the values the
+          -- field runs returned (`vals`), violated at `G1`/`G3`
+          let stackAtTail : List Value := match fieldRuns.back? with
+            | some (_, some (some (wl, _), bx)) =>
+              (match bx.env[bx.env.size - 1]? with
+                | some fr => fr.temps.toList.drop (fr.temps.size - (as.length - 1))
+                | none => []) ++ [wl]
+            | _ => []
           let valOk := match v with
-            | .ind ty' c' _ ps ws => ty' == cty && c' == cc && ws == vals.toList &&
+            | .ind ty' c' _ ps ws => ty' == cty && c' == cc && ws.length == vals.size &&
+                ws == (if as.isEmpty then [] else stackAtTail) &&
                 (match T? with | some T => T == .tInd cty ps | none => p.own != some true)
             | _ => false
           let exitTemps := topTempsN b == t0
           let bad := !order || !temps || !prefixEnv || !valOk || !exitTemps
           tab := noteC tab "Q01 CtorRunG (checker side): evalCtor's seams: fields in order over the earlier fields as temporaries, Ω kept by the prefix, the value and type built from them, temporaries popped"
             bad (clsOf pg "own") w (exs s!"order {order} temps {temps} prefixEnv {prefixEnv} value {valOk} exitTemps {exitTemps}: {clip v.pp 80} : {T?.map (clip ·.pp 60)}")
-          -- Q11 (EvalKeepsTempsG, RULING-81-STOP): at each field's run, the earlier fields' temporaries it started over are at
-          -- its exit the same values, or differ only at unknowns the run refined (new `refs`/`etaRefs` records); the
-          -- report row counts the second kind (equality fails). FALSE AS STATED (lead82): `TempsAttacks.G1`/`G3`, a later
-          -- field's [Split] generalises a neutral the earlier field's temporary holds (record in `neutrals`)
+          -- Q11 (EvalKeepsTempsG, RESTATED on RULING-82-F9; first stated RULING-81-STOP, FALSE as first stated at
+          -- `TempsAttacks.G1`/`G3`: a later field's [Split] GENERALISES a neutral an earlier field's temporary holds, record in
+          -- `neutrals`): the fact's checker shadow. At each field's run, the temporaries it started over are at its exit in
+          -- EXACTLY the same number (the frame's count is the start's), each the same value, or rewritten only by a
+          -- substitution the run RECORDED (a new `refs`/`etaRefs` record of an unknown the old value names, or a new
+          -- `neutrals` record whose unknown the new value names), with the same held label (borrow or not, and which).
+          -- Q11b reports the rewritten ones
           for ((c, cex), j) in fieldRuns.toList.zipIdx do
             if let some (some _, bx) := cex then
               let before := match c.st.env[c.st.env.size - 1]? with | some fr => fr.temps.toList | none => []
               let after := match bx.env[bx.env.size - 1]? with | some fr => fr.temps.toList | none => []
               let newRef (σ : Nat) : Bool := (bx.refs.any (·.1 == σ) && !c.st.refs.any (·.1 == σ)) ||
                 (bx.etaRefs.any (·.1 == σ) && !c.st.etaRefs.any (·.1 == σ))
-              let badK := before.length > after.length || (before.zip after).any fun (x, y) =>
-                !(x == y) && !((List.range bx.absTy.size).any fun σ => x.hasAbs σ && newRef σ)
+              let newGen (σ : Nat) : Bool := bx.neutrals.any (·.2 == σ) && !c.st.neutrals.any (·.2 == σ)
+              let held : Value → Option Nat := fun | .borrow l _ => some l | _ => none
+              let badK := before.length != after.length || (before.zip after).any fun (x, y) =>
+                !(x == y) && (held x != held y || !((List.range bx.absTy.size).any fun σ =>
+                  (x.hasAbs σ && newRef σ) || (y.hasAbs σ && newGen σ)))
               let changed := (before.zip after).any fun (x, y) => !(x == y)
-              tab := noteC tab "Q11 EvalKeepsTempsG: a field's run keeps the temporaries it started over, up to its own refinements"
+              tab := noteC tab "Q11 EvalKeepsTempsG (restated, RULING-82-F9): a field's run keeps the temporaries it started over in exact number, each equal or rewritten only by a recorded substitution (refs/etaRefs/neutrals), same held label"
                 badK (clsOf pg "own") w (exs s!"field {j}")
-              tab := noteC tab "Q11b (report) a field's run changed a temporary it started over (by a refinement)" changed
+              tab := noteC tab "Q11b (report) a field's run rewrote a temporary it started over (by a recorded substitution)" changed
                 (clsOf pg "own") w (exs s!"field {j}")
           -- Q02: the hint each field run is handed (CtorFieldHintG's checker side): where present, a clean TYPE below
           -- the counter at the field's entry

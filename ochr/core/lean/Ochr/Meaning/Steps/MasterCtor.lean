@@ -387,29 +387,31 @@ theorem ctorTypedKept_of (h : CtorOldTyKeptM) :
   ⟨fun m typed ty c hh pts as hint => keepsTyped_of_keepsOldTy (h.1 m typed ty c hh pts as hint),
    fun m typed d sol c i earlier a => keepsTyped_of_keepsOldTy (h.2 m typed d sol c i earlier a)⟩
 
-/-- **F9. `EvalKeepsTempsG`: a run of `eval` keeps the temporaries it started over, up to its own refinements**
-(CHECKER alone; RULING-81-STOP; row Q11; STATED, not used yet: L1's `TopTempsAre` step needs it). The top frame's
-temporaries present at the start are there at the end, in number and in place; each is the same value, or differs only
-at unknowns the run refined (a NEW record in `refs` or `etaRefs`: a persistent refinement, e.g. an η-refinement in place,
-substitutes through every value of Ω, the earlier fields' temporaries included). So "kept" is NOT equality in general,
-only up to that substitution; L1's `TopTempsAre` must then speak of the earlier fields' values AS REWRITTEN, with their
-meanings unchanged under the extension (a refinement is sound under the assignment), which is what the reference's side
-needs. At every covered constructor run the equality form holds (Q01: the built value's fields are the values the field
-runs returned).
-**FALSE AS STATED** (lead82, 2026-12-06; probe `TempsAttacks` in `SweepProbes.lean`, rows Q11 and Q01's value clause
-violated at `G1` and `G3`, checked, depth 0): field 1 `match y {…}` on `y` holding a stuck call's sealed program
-`⌈Fz(σ0)⌉` GENERALISES it through Ω (`generalizeNeutral`: the record goes in `neutrals`, not `refs`/`etaRefs`), so field
-0's temporary goes from `⌈Fz(σ0)⌉` to `σ1` by no `refs`/`etaRefs` record; the value built is `MkQ2(σ1, …)`. Two more
-defects: the frame's size is only `≤` (so `TopTempsAre` of the pushed list does not follow), and the second disjunct
-relates `w'` to `w` in no way, so even corrected it cannot give L1 the earlier fields' meanings. Awaiting a ruling. -/
+/-- **F9. `EvalKeepsTempsG`: a run of `eval` keeps the temporaries below it, in number, place, label and meaning**
+(MIXED; RESTATED on RULING-82-F9, docs/31 D421; row Q11, gating: its checker shadow, the frame's count exact and each
+temporary equal or rewritten only by a substitution the run RECORDED (`refs`/`etaRefs`/`neutrals`), the held label the
+same). The last temporaries `ts` of the top frame at the run's start, meaning the results `rs` (each at its own type,
+the label renamed), are at its end the last temporaries `ts'`, as many, meaning the same results under the run's
+extension. Not equality: a [Split] on a place holding a neutral GENERALISES it through Ω, an earlier field's temporary
+included (`TempsAttacks.G1` in `SweepProbes.lean`: `⌈Fz(σ0)⌉` becomes `σ1`, record `(⌈Fz(σ0)⌉, σ1)` in `neutrals`; first
+stated by lead81 as equality up to `refs`/`etaRefs` records, FALSE there). Its truth LEANS ON:
+- a run of `eval` pops what it pushes (the count), and a run that would end a borrow a temporary holds fails
+  ([Access], D106: `TempsAttacks.B1`-`B4`, rejected inside the later field's run), so a held borrow keeps its label;
+- a rewrite of Ω is a substitution the run records, and the assignment's clauses (`TypedAssignment.neutral`, `.refs`,
+  `.eta`, in `Pre` at the end) give the new unknown the meaning of what it replaced, at the unknown's type;
+- at a sealed program (its meaning is its run at the hint, D89), the type `x.2` the result is read at being the one
+  the generalised unknown gets (at `G1`: `Nat` on both sides). -/
 def EvalKeepsTempsG : Prop :=
-  ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (st st' : MState) (bh : Nat)
-    (r : Value × Option Value) (fr : Frame),
-    Runs (Ochr.eval n typed t hint given) st bh r st' → st.env[st.env.size - 1]? = some fr →
-    ∃ fr', st'.env[st'.env.size - 1]? = some fr' ∧ fr.temps.size ≤ fr'.temps.size ∧
-      ∀ (j : Nat) (w : Value), fr.temps[j]? = some w →
-        fr'.temps[j]? = some w ∨ ∃ (w' : Value) (σ : Nat), fr'.temps[j]? = some w' ∧ w.hasAbs σ = true ∧
-          ((∃ r', (σ, r') ∈ st'.refs ∧ (σ, r') ∉ st.refs) ∨ (∃ r', (σ, r') ∈ st'.etaRefs ∧ (σ, r') ∉ st.etaRefs))
+  ∀ (K : RunCtx) (ρ ρ' : Assignment) (Δ' : Nat → TyS) (φ : Future) (π π' : Nat → Nat) (n : Nat) (typed : Bool)
+    (t : Term) (hint given : Option Value) (st st' : MState) (bh : Nat) (r : Value × Option Value)
+    (ts : List Value) (rs : List Res),
+    Runs (Ochr.eval n typed t hint given) st bh r st' → Pre K ρ st → Ext K ρ π st st' ρ' Δ' π' →
+    Pre { K with Δ := Δ' } ρ' (st'.withTempT r.1 r.2) → TopTempsAre st ts → ts.length = rs.length →
+    (∀ (j : Nat) (w : Value) (x : Res), ts[j]? = some w → rs[j]? = some x →
+      meanV K ρ (fun l => φ (π l)) x.2 w = x.1 ∧ x.2.label = (Value.heldLabel w).map π) →
+    ∃ ts' : List Value, TopTempsAre st' ts' ∧ ts'.length = ts.length ∧
+      ∀ (j : Nat) (w : Value) (x : Res), ts'[j]? = some w → rs[j]? = some x →
+        meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) x.2 w = x.1 ∧ x.2.label = (Value.heldLabel w).map π'
 
 /-- What every term of the fields satisfies at the constructor's entry (the parts of `EvalAt`'s entry conditions the
 constructor's own give each field). -/

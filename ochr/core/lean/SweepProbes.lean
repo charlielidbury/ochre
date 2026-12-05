@@ -671,6 +671,14 @@ ochr TempsAttacks uses Nats {
   def G1 (x : Nat) : Q2 := (let y = Fz(x); MkQ2(clone(y), match y { Z => Z, S _ => S(Z) }))
   def G2 (x : Nat) : Q2 := MkQ2(clone(x), match x { Z => Z, S _ => S(Z) })
   def G3 (x : Nat) : Nat := (let y = Fz(x); let q = MkQ2(clone(y), match y { Z => Z, S _ => S(Z) }); Z)
+  -- RULING-82-F9 condition (2): a BORROW in an earlier field, the later field reading, writing, matching on or ending
+  -- through the lender. A field declared a borrow type is rejected at the declaration (no `&` inside data); a borrow
+  -- held by a field declared `Nat` is rejected at the tail, AFTER the later fields ran
+  reject inductive RB := MkRB(r : &Nat, n : Nat)
+  reject def B1 : Nat := (let x = S(Z); let p = MkQ2(&x, clone(x)); Z)
+  reject def B2 : Nat := (let x = S(Z); let p = MkQ2(&x, (x := Z; Z)); Z)
+  reject def B3 : Nat := (let x = S(Z); let r = &x; let p = MkQ2(r, clone(x)); Z)
+  reject def B4 : Nat := (let x = S(Z); let p = MkQ2(&x, match x { Z => Z, S _ => Z }); Z)
 }
 
 namespace Sweep
