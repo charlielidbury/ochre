@@ -851,7 +851,21 @@ theorem runT_ctor_inv {K : RunCtx} {ρ : Assignment} {φ : Future} {tl : Bool} {
       (pts.isEmpty ∨ paramsOk K.dm d psM) ∧
       SM.strictS K.dm.read (ctorOut K.dm d c fs ((ctorRecBefore K d ty pts psM hintT) <|>
         (if msolF.all (·.isSome) then some (K.dm.recOf d (solved msolF)) else none))) s₂ = some (res, s') := by
-  sorry
+  rw [runT] at hx
+  simp only [hfl, SM.erasedIf, Bool.false_eq_true, if_false, SM.stmtIf, hfind, Bind.bind] at hx
+  rw [show (d.sort == 0) = false by simp [hsort]] at hx
+  split at hx
+  · rename_i psM s₁ hp
+    split at hx
+    · rename_i x s₂ hf
+      obtain ⟨fs, msolF⟩ := x
+      simp only at hx
+      split at hx
+      · rename_i hcond
+        exact ⟨psM, s₁, fs, msolF, s₂, hp, hf, hcond, hx⟩
+      · cases hx
+    · cases hx
+  · cases hx
 
 /-- G2 (the reference's `.ctor` clause, assembled). -/
 theorem runT_ctor_of {K : RunCtx} {ρ : Assignment} {φ : Future} {tl : Bool} {hintT : TyS} {ty : String} {c : Nat}
@@ -865,7 +879,23 @@ theorem runT_ctor_of {K : RunCtx} {ρ : Assignment} {φ : Future} {tl : Bool} {h
     (hst : SM.strictS K.dm.read (ctorOut K.dm d c fs ((ctorRecBefore K d ty pts psM hintT) <|>
         (if msolF.all (·.isSome) then some (K.dm.recOf d (solved msolF)) else none))) s₂ = some (res, s₃)) :
     runT K ρ φ tl hintT (.ctor ty c h pts as) s = some (res, s₃) := by
-  sorry
+  rw [runT]
+  simp only [hfl, SM.erasedIf, Bool.false_eq_true, if_false, SM.stmtIf, hfind, Bind.bind]
+  rw [show (d.sort == 0) = false by simp [hsort]]
+  unfold ctorRecBefore at hf hst
+  rw [hp]
+  simp only
+  erw [hf]
+  simp only [if_pos hok]
+  exact hst
+
+theorem hasHolePrim_of_mem : ∀ {as : List Term} {a : Term}, a ∈ as → Term.hasHolePrimList as = false →
+    a.hasHolePrim = false
+  | x :: xs, a, ha, h => by
+    simp only [Term.hasHolePrimList, Bool.or_eq_false_iff] at h
+    rcases List.mem_cons.mp ha with rfl | ha'
+    · exact h.1
+    · exact hasHolePrim_of_mem ha' h.2
 
 /-- G3 (what the constructor's entry conditions give its fields). -/
 theorem fieldsOk_of_ctor {K : RunCtx} {ρ : Assignment} {φ : Future} {st : MState} {ty : String} {c : Nat} {h : Hint}
@@ -873,14 +903,16 @@ theorem fieldsOk_of_ctor {K : RunCtx} {ρ : Assignment} {φ : Future} {st : MSta
     (hv : (Term.ctor ty c h pts as).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.ctor ty c h pts as).absBelow st.absTy.size)
     (het : (Term.ctor ty c h pts as).EmbTyped K ρ st) (hec : EvalClean K.Γ st (.ctor ty c h pts as) hint)
     (hnh : (Term.ctor ty c h pts as).hasHolePrim = false) : FieldsOk K ρ φ st as := by
-  sorry
+  intro a ha
+  have hsub : ∀ σ, a.anyAtom (· == .abs σ) = true → (Term.ctor ty c h pts as).anyAtom (· == .abs σ) = true :=
+    fun σ hσ => by simp only [Term.anyAtom, Bool.or_eq_true]; exact .inr (anyAtomList_of_mem ha hσ)
+  have hv' : Term.valsOkList (Strict.ValsP K ρ φ) as := by simp only [Term.valsOk] at hv; exact hv.2
+  have he' : Term.valsOkList (EmbOk K.Γ) as := by have := hec.vals; simp only [Term.valsOk] at this; exact this.2
+  have hn' : Term.hasHolePrimList as = false := by
+    simp only [Term.hasHolePrim, Bool.or_eq_false_iff] at hnh; exact hnh.2
+  exact ⟨Term.valsOkList_mem hv' a ha, fun σ hσ => hab σ (hsub σ hσ), het.sub hsub, Term.valsOkList_mem he' a ha,
+    hasHolePrim_of_mem ha hn'⟩
 
-/-- G4 (the tail only grows the tables, so the table aligned at its end is aligned at its start). -/
-theorem decTab_ctorTail {D : Decisions} {m : Nat} {typed want : Bool} {ty : String} {c : Nat} {h : Hint} {d : IndDecl}
-    {pts : List Term} {evs : Array Value} {sol : Array (Option Value)} {tys : List (Option Value)} {k : Nat}
-    {stE st' : MState} {b : Nat} {r : Value × Option Value}
-    (hD : DecTab D st') (ht : Runs (ctorTail m typed want ty c h d pts evs sol tys k) stE b r st') : DecTab D stE := by
-  sorry
 
 /-- The label test passes at every field of a `runFields` that succeeds. -/
 theorem refFields_labels {K : RunCtx} {ρ : Assignment} {φ : Future} {d : IndDecl} {c : Nat} {rh : Option Rec}
@@ -928,13 +960,43 @@ theorem runFields_of_ref' {K : RunCtx} {ρ : Assignment} {φ : Future} {d : IndD
     runFields K ρ φ false d c i rh msol earlier as s = some ((rs.map (·.1), msolF), sF) :=
   runFields_of_ref hrf (refFields_labels hrf hok)
 
-/-- G6 (the tail only grows the counters) and G7 (its value is the constructor of the fields). -/
+theorem grows_ctorTail (m : Nat) (typed want : Bool) (ty : String) (c : Nat) (h : Hint) (d : IndDecl)
+    (pts : List Term) (evs : Array Value) (sol : Array (Option Value)) (tys : List (Option Value)) (k : Nat) :
+    GrowsM (ctorTail m typed want ty c h d pts evs sol tys k) :=
+  Machine.growsM_of_growsIn fun tb => by
+    have ih := Machine.machineGrows (tb := tb) m
+    unfold ctorTail
+    grows_go ih
+
+/-- G4 (the tail only grows the tables, so the table aligned at its end is aligned at its start). -/
+theorem decTab_ctorTail {D : Decisions} {m : Nat} {typed want : Bool} {ty : String} {c : Nat} {h : Hint}
+    {d : IndDecl} {pts : List Term} {evs : Array Value} {sol : Array (Option Value)} {tys : List (Option Value)}
+    {k : Nat} {stE st' : MState} {b : Nat} {r : Value × Option Value}
+    (hD : DecTab D st') (ht : Runs (ctorTail m typed want ty c h d pts evs sol tys k) stE b r st') : DecTab D stE :=
+  hD.back (ht.grows (grows_ctorTail _ _ _ _ _ _ _ _ _ _ _ _))
+
+/-- G6 (the tail only grows the tables) and G7 (its value is the constructor of the fields). -/
 theorem ctorTail_grows {m : Nat} {typed want : Bool} {ty : String} {c : Nat} {h : Hint} {d : IndDecl}
     {pts : List Term} {evs : Array Value} {sol : Array (Option Value)} {tys : List (Option Value)} {k : Nat}
     {stE st' : MState} {b : Nat} {v : Value} {T? : Option Value}
     (ht : Runs (ctorTail m typed want ty c h d pts evs sol tys k) stE b (v, T?) st') :
-    stE.absTy.size ≤ st'.absTy.size ∧ stE.nextLoan ≤ st'.nextLoan ∧ ∃ ps ws, v = .ind ty c h ps ws := by
-  sorry
+    TablesGrow stE st' ∧ ∃ ps ws, v = .ind ty c h ps ws := by
+  refine ⟨ht.grows (grows_ctorTail _ _ _ _ _ _ _ _ _ _ _ _), ?_⟩
+  unfold ctorTail at ht
+  obtain ⟨ws0, s1, b1, -, ht⟩ := Runs.bind_inv ht
+  cases typed with
+  | false =>
+    simp only [Bool.not_false] at ht
+    rw [if_pos trivial] at ht
+    obtain ⟨_, s2, b2, -, ht⟩ := Runs.bind_inv ht
+    exact ⟨_, _, (Prod.mk.inj (runs_pure_inv ht).1).1⟩
+  | true =>
+    simp only [Bool.not_true, Bool.false_eq_true, if_false] at ht
+    obtain ⟨_, s2, b2, -, ht⟩ := Runs.bind_inv ht
+    obtain ⟨_, s3, b3, -, ht⟩ := Runs.bind_inv ht
+    obtain ⟨_, s4, b4, -, ht⟩ := Runs.bind_inv ht
+    obtain ⟨_, s5, b5, -, ht⟩ := Runs.bind_inv ht
+    exact ⟨_, _, (Prod.mk.inj (runs_pure_inv ht).1).1⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The constructor's core** (`CoreSimK` at `.ctor`, unerased: the table's flags `(false, false)`), from F1 to F7 and
@@ -1005,7 +1067,7 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
         rw [Nat.zero_add]
         exact hFK m want ty c h d pts evs solF ts tys stE st' b₁ v T? hstkF.1 (by rw [hlenT, hlenW, hlenTs]; omega)
           hkindF (htyF rfl) htail' j w hw hb
-  obtain ⟨hgr₁, hgr₂, ps, ws', rfl⟩ := ctorTail_grows htail'
+  obtain ⟨hgrT, ps, ws', rfl⟩ := ctorTail_grows htail'
   -- the reference's last step, where untyped, from its own success
   have hinv : typed = false → (pts.isEmpty ∨ paramsOk K.dm d psM) ∧
       (SM.strictS K.dm.read (ctorOut K.dm d c (rs.map (·.1)) ((ctorRecBefore K d ty pts psM (hintM K ρ hint)) <|>
@@ -1027,7 +1089,13 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     | false => exact (hinv rfl).1
   have hx : runT K ρ φ st.curTail (hintM K ρ hint) (.ctor ty c h pts as) s = some (res, sE') :=
     runT_ctor_of hfl hfind hsort hpar hrunF hpok' (by simpa using hst)
-  have heT : Ext { K with Δ := ΔF } ρF πF stE st' ρF ΔF πF := ⟨hgr₁, hgr₂, fun σ _ => ⟨rfl, rfl⟩, fun l _ => rfl⟩
+  -- the tail only grows the tables; the counter of unknowns is the number of their types at both ends (WF6)
+  have hgr₁ : stE.absTy.size ≤ st'.absTy.size := by
+    have e1 : stE.absTy.size = stE.nextAbs := hseamF.1.inv.wf6.2.2.2.1
+    have e2 : st'.absTy.size = st'.nextAbs := hpreE.inv.wf6.2.2.2.1
+    rw [e1, e2]; exact hgrT.nextAbs
+  have heT : Ext { K with Δ := ΔF } ρF πF stE st' ρF ΔF πF :=
+    ⟨hgr₁, hgrT.nextLoan, fun σ _ => ⟨rfl, rfl⟩, fun l _ => rfl⟩
   refine ⟨⟨ρF, ΔF, πF, res, sE', heF.trans heT, hx, hmean, fun T hT _ => hagr T hT, ?_, hpreE, hrelE, ?_⟩,
     hkept₁.trans (hkeptL.trans hkeptT), Value.KindOf.of_notBorrow (fun l c' e => by cases e)⟩
   · rw [hlabv]; rfl
