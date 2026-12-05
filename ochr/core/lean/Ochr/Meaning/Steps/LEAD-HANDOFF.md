@@ -22,6 +22,7 @@
   - the proved whole-checker facts (`machineGrows`, `machineKeeps`) speak of the tables only.
 - "Kept" is not even TRUE as equality in general. A persistent refinement inside the field's run (an η-refinement in place: `substEnv` through Ω) rewrites the earlier fields' temporaries too.
 - So `EvalKeepsTempsG` (CHECKER, `MasterCtor.lean`, STATED; row Q11, gating; Q11b reports changes): the temporaries a run of `eval` started over are there at its end, in number and in place, each the same value or differing only at unknowns the run refined (new `refs`/`etaRefs` records).
+- **FALSE AS STATED (lead82, 2026-12-06)**: probe `TempsAttacks` (`SweepProbes.lean`), Q11 violated at `G1`, `G3`: a later field's [Split] on a place holding a stuck call's sealed program GENERALISES it through Ω (`generalizeNeutral`, record in `neutrals`), rewriting the earlier field's temporary `⌈Fz(σ0)⌉` to `σ1`; the value built is `MkQ2(σ1, …)` (Q01's value clause violated too). The Lean form also has the size only `≤`, and its second disjunct relates nothing; see the eighty-second section.
 - What Q01 compares:
   - every field run once and in order;
   - the temporaries' COUNT at each field's entry;

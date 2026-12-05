@@ -661,9 +661,21 @@ ochr JoinOrder {
   def C2 : Nat := (let p = 1; let q = 2; F(1, &p, &q))
 }
 
+/-! ## `TempsAttacks` (lead82): a constructor field's run that rewrites an earlier field's temporary in place (row Q11,
+`EvalKeepsTempsG`): a [Split] on a place whose content is a neutral (a stuck call's sealed program) GENERALISES it through Ω
+(`generalizeNeutral`: the record goes in `neutrals`, not `refs`), the earlier field's copy of it included; and a [Split] on
+an unknown refines it (`refine`: a `refs` record) -/
+ochr TempsAttacks uses Nats {
+  inductive Q2 := MkQ2(a : Nat, b : Nat)
+  def Fz (n : Nat) : Nat by n := match n { Z => Z, S m => Fz(m) }
+  def G1 (x : Nat) : Q2 := (let y = Fz(x); MkQ2(clone(y), match y { Z => Z, S _ => S(Z) }))
+  def G2 (x : Nat) : Q2 := MkQ2(clone(x), match x { Z => Z, S _ => S(Z) })
+  def G3 (x : Nat) : Nat := (let y = Fz(x); let q = MkQ2(clone(y), match y { Z => Z, S _ => S(Z) }); Z)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks)]
 
 end Sweep

@@ -3399,7 +3399,8 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             bad (clsOf pg "own") w (exs s!"order {order} temps {temps} prefixEnv {prefixEnv} value {valOk} exitTemps {exitTemps}: {clip v.pp 80} : {T?.map (clip ·.pp 60)}")
           -- Q11 (EvalKeepsTempsG, RULING-81-STOP): at each field's run, the earlier fields' temporaries it started over are at
           -- its exit the same values, or differ only at unknowns the run refined (new `refs`/`etaRefs` records); the
-          -- report row counts the second kind (equality fails)
+          -- report row counts the second kind (equality fails). FALSE AS STATED (lead82): `TempsAttacks.G1`/`G3`, a later
+          -- field's [Split] generalises a neutral the earlier field's temporary holds (record in `neutrals`)
           for ((c, cex), j) in fieldRuns.toList.zipIdx do
             if let some (some _, bx) := cex then
               let before := match c.st.env[c.st.env.size - 1]? with | some fr => fr.temps.toList | none => []

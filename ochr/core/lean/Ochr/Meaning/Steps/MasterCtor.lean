@@ -395,7 +395,13 @@ substitutes through every value of Ω, the earlier fields' temporaries included)
 only up to that substitution; L1's `TopTempsAre` must then speak of the earlier fields' values AS REWRITTEN, with their
 meanings unchanged under the extension (a refinement is sound under the assignment), which is what the reference's side
 needs. At every covered constructor run the equality form holds (Q01: the built value's fields are the values the field
-runs returned). -/
+runs returned).
+**FALSE AS STATED** (lead82, 2026-12-06; probe `TempsAttacks` in `SweepProbes.lean`, rows Q11 and Q01's value clause
+violated at `G1` and `G3`, checked, depth 0): field 1 `match y {…}` on `y` holding a stuck call's sealed program
+`⌈Fz(σ0)⌉` GENERALISES it through Ω (`generalizeNeutral`: the record goes in `neutrals`, not `refs`/`etaRefs`), so field
+0's temporary goes from `⌈Fz(σ0)⌉` to `σ1` by no `refs`/`etaRefs` record; the value built is `MkQ2(σ1, …)`. Two more
+defects: the frame's size is only `≤` (so `TopTempsAre` of the pushed list does not follow), and the second disjunct
+relates `w'` to `w` in no way, so even corrected it cannot give L1 the earlier fields' meanings. Awaiting a ruling. -/
 def EvalKeepsTempsG : Prop :=
   ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (st st' : MState) (bh : Nat)
     (r : Value × Option Value) (fr : Frame),
