@@ -6530,3 +6530,44 @@ The derivation treats the excluded case so.
 **ONE seam, met twice (RULING-81-F3).** A call's argument and a constructor's field, at an unchecked run, meet the same seam: an embedded token handed no hint by the checker and the declared type by the reference. Whoever states the call's unchecked case reuses this route (the checker's embedded-value inversion, plus the call's own assumed success at the declared type, concluding what the embedded-value step concludes at the reference's hint) and does not invent a second.
 
 **The sealed half is conservative.** For an embedded SEALED program the equation may in fact hold under the entry condition on embedded values (such a program reads no hint at its tails, (WF16)). It is excluded only to be safe.
+
+### D420. Task 3 (d): the constructor derivation, assembled (eighty-first lead, 2026-12-05; `spine-lead81-ctor` 2b965c4c7 and on; `Steps/MasterCtor.lean`; RULING-81-CTOR)
+
+**What is proved** (`lake build Ochr.Meaning.Steps.MasterCtor` green):
+- `stepCtor_unerased`: `EvalSimK` at every constructor the table reads as neither `.any` nor a proof whose fields embed no `⋆` or sealed program. It is proved from `ctor_coreG` through `eval_of_coreK` (`Machine.evalInvD`, PROVED), with the same shape as `stepSucc`.
+- `ctor_coreG`: `CoreSimK` at `.ctor`, ASSEMBLED. The chain:
+  1. `runs_evalCore_ctor` (PROVED) reaches `evalCtor`; F1 cuts it at its seams.
+  2. F2 gives the prefix.
+  3. L1 gives the fields.
+  4. The reference's `runFields`: at an untyped run from its own success (G5); at a typed run from L2 and the label test, which F6 gives from the fields' kinds (the induction hypothesis's ninth-change conjunct) and `EvalTypedTyG`.
+  5. F5 gives the value built.
+  6. G2 assembles the reference's whole run.
+  7. `OutG`, `Kept` (prefix, loop, tail), and the KIND: the value is a constructor, never a borrow, so `of_notBorrow`. This holds at a typed and an untyped run alike; F6 is used only for the reference's label test at a typed run.
+- `runs_evalCore_ctor`, L2 `runFields_of_ref`, `refFields_labels` and G5 `runFields_of_ref'`: PROVED.
+
+**What it assumes: 8 named facts.**
+| Fact | Kind | Status |
+|---|---|---|
+| F1 `CtorRunG` | CHECKER | swept, Q01 0 in 5,112 |
+| F2 `CtorHeadG` | MIXED | satisfied at `DepFields.One1` and `Functions.HLemFieldP` |
+| F3 `CtorHintG`, restated (D419) | MIXED | satisfied at both; Q02 0 in 842 |
+| F4 `CtorSolG` | MIXED | satisfied at both; its lean Q05 0 in 287 |
+| F5 `CtorTailG` | MIXED | satisfied at both; Q03 0 in 5,112, X08 |
+| F6 `CtorFieldKindT` | CHECKER | Q04 reached by no covered run |
+| F7 `EvalExitFlagsG` (new) | CHECKER | a run of `eval` ends with no tail position and no reading handed down; Q07 0 in 7,178 runs on four blocks, whole check running |
+| `EvalTypedTyG` | CHECKER | existing, swept F13 |
+
+None is untested, and none is false as now stated.
+
+**What is NOT yet proved (holes in the derivation, not facts):**
+- **L1 `ctorLoop_sim`**: the induction along `CtorLoop`, with the hypothesis at each field. Stated: its premises and conclusions are exactly what `ctor_coreG` consumes, and the assembly type-checks against it. Its proof per field:
+  - F3 at the hint;
+  - the hypothesis at the field's run, with the congruence of the reference's run across the extension (`runT_congrA` with `Ext.agree`, as the `let` core does);
+  - F7 for the flags;
+  - F4;
+  - the push as `withTempT`.
+- Glue lemmas G1 and G2 (the reference's `.ctor` clause inverted and assembled: `erasedIf` at `(false, false)` is the run itself), G3 (the fields' entry conditions from the constructor's), G4 and G6 (the tail only grows the tables; its value is a constructor: `machineGrows` and the tail's code).
+
+**Share.** Once the holes are closed, the derivation covers every covered unerased run (5,112). D419's excluded case (an embedded `⋆` or sealed field handed no hint at an untyped run) is met at no covered run (Q06).
+
+**The erased 1,904** (a constructor the table reads as a proof) would need the erased wrapper at a constructor, as at the read of a proof variable (`ErasedProofAt`, D409). The checker runs the constructor on a private copy (`stmtArgIf` per field, the value `⋆`). The reference's `erasedIf` returns `(⋆, prop True)` and restores its state. The facts there: the copy restores the kernel, and the invariant holds with `⋆` pushed (`InvPushProofG`).
