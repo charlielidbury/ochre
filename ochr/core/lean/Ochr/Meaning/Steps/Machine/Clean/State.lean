@@ -115,4 +115,39 @@ theorem substEnv_vals_step {n : Nat} (hV : FSubstV n) (x r : Value) (A : MState)
   unfold Ochr.substEnv
   exact cleanInA_mapState_vals fun v B hB hv => (hV x r v B (hx.mono hB) hv).post' fun w s h => h.1
 
+/-! ## The temporaries' stored types (RULING-mc3-5) -/
+
+/-- `Ochr.mapState` as the D163 batch changes it (RULING-mc3-5): the same walk, WITHOUT the temporaries' stored types
+(`Frame.tempTys`, D104, read by nothing). Copied from `Env.lean`'s `mapState` with its `.temp` branch removed. -/
+def mapStateNoTemps (f : Value → M Value) (types : Bool) : M Unit := do
+  for p in allPos (← get).env do
+    setAt p (← f (← getAt p))
+    if types then
+      if let .bind fi i := p then
+        if let some T := (← get).env[fi]!.binds[i]!.ty then
+          let T' ← withErased (f T)
+          modifyFrame fi fun fr => { fr with binds := fr.binds.modify i ({ · with ty := some T' }) }
+        if let some (P, ws, j) := (← get).env[fi]!.binds[i]!.lazyTy then
+          let P' ← withErased (f P)
+          let ws' ← withErased (ws.mapM f)
+          modifyFrame fi fun fr => { fr with binds := fr.binds.modify i ({ · with lazyTy := some (P', ws', j) }) }
+  if types then
+    withErased do
+      let n := (← get).absTy.size
+      for i in [0:n] do
+        let T' ← f (← get).absTy[i]!
+        modify fun s => { s with absTy := s.absTy.set! i T' }
+      if let some g := (← get).goal then
+        let g' ← f g
+        modify fun s => { s with goal := some g' }
+
+/-- **HYPOTHESIS, FALSE OF THE CHECKER AS IT STANDS** (RULING-mc3-5): `mapState` rewrites no temporary's stored type.
+Today's `Ochr.mapState` (`Env.lean`, its `if let .temp fi i := p` branch, lines 709 to 712 at b4c5073d8) re-runs its
+function on every temporary's stored type, which "clean" does not constrain (`StClean` reads `env.erase`, so states with
+the same kernel are clean alike); the function re-runs sealed programs, and `eval`'s field asks a clean text, so
+`substEnv … true`, `refine` and `renormAll` cannot be proved clean against today's code. The checker change in the
+D163 batch removes that branch; this is then proved by unfolding (`rfl`). It is here only so the steps can be stated
+now; nothing may be concluded from it about today's checker. -/
+def MapStateNoTemps : Prop := ∀ (f : Value → M Value) (types : Bool), Ochr.mapState f types = mapStateNoTemps f types
+
 end Ochr.Meaning.Steps.Form.Master

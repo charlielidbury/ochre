@@ -824,6 +824,7 @@ what confirms it.
 | (ii) a re-run's result, the WALK (kept apart) | same line | `v.hasLoanOrMark` | `nfOut` guards (a borrow of the run's local is rejected at its drop) | none (no surface term produces it) |
 | `Eq` | `Machine.lean:2587`, `mkEqM`'s `else pure (.tEq A a b)` | `A.isRefV \|\| a.isRefV \|\| b.isRefV` | F3 (`evOut … (.eq (.sort 1) (.ref .nat) .nat)`, `stx`) | `def F3 : Prop := Eq(Type, &Nat, Nat)`, `F3T(&Nat)` with `F3T (T : Type) : Prop := Eq(Type, T, Nat)` ("(surface) Nat is not a place") |
 | a data type's / a constructor's given parameters, untyped | `Machine.lean:3267`, `evalParams`, after `let (v, T) ← inStatement (eval fuel' typed a)` (ONE place covers both callers, `evalTInd` 3255 and the constructor's given parameters 3304; today's test is `checkParams`' `noBorrowParam` at 3282, typed only) | `v.isRefV` | F5 (`dB`, `stB`) | `def F5 : Type := Box(&Nat)`, `def F5C (x : &Nat) : Box(&Nat) := MkBox(x)` ([D48]) |
+| (not a test) `mapState` leaves the temporaries' stored types alone (RULING-mc3-5) | `Env.lean:709-712`, the `if let .temp fi i := p then … tempTys …` branch: remove it (first confirm "read by nothing" in the checker's code) | none: the branch removed | `MapStateNoTemps` (`Clean/State.lean`, stated against `mapStateNoTemps`, the copy without the branch; then `rfl`) | — |
 | (by proof, no test) `ctorRefinement`'s parameters | `Machine.lean:4087` | none: `scrutType` reads them from a clean `D(ps)` | F4 | `def F4 (x : Box(&Nat)) : Nat := match x { MkBox(y) => 0 }` ([D48]) |
 
 **Proved**: `cleanInA_lendV` (`Clean/Lend.lean`, assumes nothing). Every atom test false at the atoms `lendV` builds
@@ -854,6 +855,22 @@ what confirms it.
   "clean" asking the temporaries' stored types clean (and `pushTemp` asking its type clean), or the checker not
   rewriting them (they are never read), or a proof that an untyped erased re-run of ANY closed text leaves the clean parts
   of the state as they were. No counterexample built.
+
+**Progress after RULING-mc3-5 (b53fa1ec and the next commit; context ~615k at this write):**
+- `Clean/State.lean`: the state-write lemmas (`FrClean.setVal`, `.setTemp`, `StClean.modifyFrame`, `.valAt_clean`,
+  `.setAtE`, `OnAnchorC.setAt`, `cleanInA_getAt`, `cleanInA_setAt`), `cleanInA_mapState_vals` (types = false), `lendEnv`
+  PROVED (assumes nothing), `substEnv_vals_step` PROVED from `FSubstV`. `MapStateNoTemps` STATED (marked false of today's
+  checker; the copy `mapStateNoTemps`).
+- NEXT (in order): (1) `mapStateNoTemps … true` clean, from a function keeping values clean and (under `withErased`)
+  types clean: needs the writes of a binding's stored type and deferred type (two more `FrClean` lemmas), `absTy.set!`
+  (the absTy clause; size unchanged), the goal, and `cleanAt_withErased` in the A-form; then `substEnv … true`,
+  `refine` (plus its record: F2's clause from the precondition), `renormAll` as steps with `MapStateNoTemps` as their one
+  marked hypothesis. (2) `mkEqM`'s step (override `fieldTypesOf`: returns clean types; `conv`'s field; the final `Eq` by
+  `MkEqSidesNotRef`). (3) `endBorrow` (findBorrow, the `Id` type-state check, `setAt ⊥`, `substEnv … false` of the
+  content, `lendEnv`). (4) The generator: a `cleanA_go` walking `CleanInA` goals as `keeps_go` walks `KeepsIn` (bind
+  re-anchoring, the hand steps above plugged in by name, `clean_go` for the side goals), `roles.py` driving the fields
+  (fix `given`: an `OptTyClean` override).
+- For RULING-mc3-4 note 2 (count the functions closing the `&` clause without a door clause): no generated step run yet.
 
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
