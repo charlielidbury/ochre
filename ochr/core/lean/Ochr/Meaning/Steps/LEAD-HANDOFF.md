@@ -15,6 +15,16 @@
   - `CtorHintG` was found FALSE as first stated at an embedded `⋆` handed no hint at an untyped run, and restated (D419);
   - `stepCtor_unerased` PROVED from `ctor_coreG`, which is ASSEMBLED.
 
+**State of the six unproved lemmas (RULING-81-D), at lead81's stop:** ALL SIX STILL OPEN.
+- L1 `ctorLoop_sim`: statement fixed. Two of its needs are now in place:
+  - the typedness across the prefix and the hint computation is `CtorOldTyKeptM` (checker; rows Q08/Q09), with the two `KeepsTyped` clauses DERIVED (`ctorTypedKept_of`); L1 still has to take them, with `TypedKeptG` for the field runs;
+  - the table's alignment at each field's end is `ctorLoop_grows`, PROVED.
+  - BLOCKED at the alignment across a field run's extension (reported, RULING pending). `CtorSolG` needs the alignment and the field's meaning at ONE context: the field run's extension. Moving `CtorAlign` there needs every aligned value to name only old unknowns. The earlier fields' values are temporaries, so (WF6) bounds them. The checker's known PARAMETERS (`sol`: written or the hint's, or solved from field types) are held only in `evalCtor`'s local array, and nothing carries their bound.
+  - Smallest change: `CtorAlign` gains a counter `n` and the clause "every known parameter value names only unknowns below `n`". F2 concludes it at the prefix's exit; F4 at the field's exit, from the returned type being clean (`MachineClean.eval`'s postcondition) or the swept clean-type rows.
+- G1 `runT_ctor_inv`, G2 `runT_ctor_of`: not started (unfold `runT` at `.ctor`; `erasedIf (false, false)` is `stmtIf false`, the run itself).
+- G3 `fieldsOk_of_ctor`: not started (`valsOk`/`absBelow`/`EmbTyped`/`EvalClean.vals`/`hasHolePrim` of `.ctor` split into the fields'). L1's `FieldsOk` premise should be moved to the CURRENT context and state (`valsCongrA`, `absBelow_mono`, the typedness clauses), so G3 is asked at the entry only.
+- G4 `decTab_ctorTail`, G6 `ctorTail_grows`: not started (the `GrowsIn` API as in `grows_ctorHintRun`; the value's shape from `ctorTail`'s two returns).
+
 **FOR THE SUCCESSOR (task 3's holes, in this order).**
 1. **L1 `ctorLoop_sim`**: the induction along `CtorLoop`. Per field:
    - `CtorHintG` at the hint;
