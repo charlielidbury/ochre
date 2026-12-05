@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.MasterSucc
+import Ochr.Meaning.Steps.MasterKind
 
 /-!
 # The constructor application, unerased (lead81, task 3; docs/31 D418)
