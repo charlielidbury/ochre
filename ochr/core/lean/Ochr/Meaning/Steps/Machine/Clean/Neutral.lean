@@ -183,4 +183,314 @@ theorem nfSealed_step {n : Nat} (hev : FEval n) (hi : NfSealedNotRef) (hii : NfS
         exact (cleanInA_canonNeutral (valClean_sealed.2 (ht.mono (Nat.le_trans (Nat.le_trans (Nat.le_trans hsv.le hs₁.le)
           hs₃.le) hs₄.le)))).post' fun r s h => h.1
 
+
+/-! ## `renormV`'s and `renormT`'s steps: the re-normalisation (the same walk as the substitution, no replacement) -/
+
+/-- `renormV`'s field (its postcondition is the substitution's). -/
+def FRenormV (n : Nat) : Prop :=
+  ∀ (v : Value) (A : MState), ValClean A.absTy.size v → CleanInA A (Ochr.renormV n v) (fun w s' => SubstVPost v w s')
+
+/-- `renormT`'s field. -/
+def FRenormT (n : Nat) : Prop :=
+  ∀ (t : Term) (A : MState), TermClean A.absTy.size t →
+    CleanInA A (Ochr.renormT n t)
+      (fun u s' => TermClean s'.absTy.size u ∧ (t.anyAtom loanAtom = false → u.anyAtom loanAtom = false))
+
+theorem renormV_step {n : Nat} (hV : FRenormV n) (hT : FRenormT n) (hN : FNfSealed n) (hE : FMkEqM n) :
+    FRenormV (n + 1) := by
+  intro v A hv
+  have hret : ∀ {B : MState} (w : Value), ValClean B.absTy.size w → SubstVPost v w B →
+      CleanInA B (pure w : M Value) (fun w s' => SubstVPost v w s') :=
+    fun w _ hw => cleanInA_pure _ fun s hs => hw.mono hs.le
+  unfold Ochr.renormV
+  simp only
+  split
+  · exact hret v hv ⟨hv, id, fun _ h => h⟩
+  rename_i hany
+  -- the lists: under a flag `L` (the whole value has no loan), each element keeps "clean, and no loan under `L`"
+  have hList : ∀ (L : Prop) (cs : List Value) (B : MState),       (∀ c ∈ cs, ValClean B.absTy.size c ∧ (L → NoLoan c)) →
+      CleanInA B (cs.mapM (Ochr.renormV n)) (fun cs' s => ∀ c ∈ cs', ValClean s.absTy.size c ∧ (L → NoLoan c)) :=
+    fun L cs B hcs => cleanInA_mapM_mono
+      (R := fun (c : Value) (B : MState) => ValClean B.absTy.size c ∧ (L → NoLoan c))
+      (S := fun (c : Value) (s : MState) => ValClean s.absTy.size c ∧ (L → NoLoan c))
+      (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩) (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩)
+      (fun c B h => (hV c B h.1).post' fun w s hw => ⟨hw.1, fun hL => hw.2.1 (h.2 hL)⟩) cs B
+      fun c hc => hcs c hc
+  have hSens : ∀ (cs : List Value) (B : MState), (∀ c ∈ cs, SensOk B.absTy.size c) →
+      CleanInA B (cs.mapM (Ochr.renormV n)) (fun cs' s => ∀ c ∈ cs', SensOk s.absTy.size c) :=
+    fun cs B hcs => cleanInA_mapM_mono
+      (R := fun (c : Value) (B : MState) => SensOk B.absTy.size c)
+      (S := fun (c : Value) (s : MState) => SensOk s.absTy.size c)
+      (fun _ _ _ hs h => h.mono hs.le)
+      (fun _ _ _ hs h => h.mono hs.le)
+      (fun c B h => (hV c B h.1).post' fun w s hw => hw.sens h) cs B fun c hc => hcs c hc
+  have hRd : ∀ (rd : List (DeclInfo × Value)) (B : MState),       (∀ e ∈ rd, ValClean B.absTy.size e.2 ∧ NoLoan e.2) →
+      CleanInA B (rd.mapM fun (e : DeclInfo × Value) => do pure (e.1, ← Ochr.renormV n e.2))
+        (fun rd' s => ∀ e ∈ rd', ValClean s.absTy.size e.2 ∧ NoLoan e.2) :=
+    fun rd B hrd => cleanInA_mapM_mono
+      (R := fun (e : DeclInfo × Value) (B : MState) => ValClean B.absTy.size e.2 ∧ NoLoan e.2)
+      (S := fun (e : DeclInfo × Value) (s : MState) => ValClean s.absTy.size e.2 ∧ NoLoan e.2)
+      (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩) (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩)
+      (fun e B h => cleanInA_bind (hV e.2 B h.1) fun w _ _ hw =>
+        cleanInA_pure _ fun s hs => ⟨hw.1.mono hs.le, hw.2.1 h.2⟩) rd B fun e he => hrd e he
+  cases v <;> simp only
+  all_goals first | (exact hret _ hv ⟨hv, id, fun _ h => h⟩) | skip
+  case isFalse.succ w =>
+    refine cleanInA_bind (hV w A (valClean_succ.1 hv)) fun w' s₁ hs₁ hw' => cleanInA_pure _ fun s hs => ?_
+    refine ⟨valClean_succ.2 (hw'.1.mono hs.le), fun hl => ?_, fun _ _ => rfl⟩
+    simp only [NoLoan, Value.anyAtom, loanAtom, Bool.false_or] at hl ⊢; exact hw'.2.1 hl
+  case isFalse.borrow l w =>
+    refine cleanInA_bind (hV w A (valClean_borrow.1 hv)) fun w' s₁ hs₁ hw' => cleanInA_pure _ fun s hs => ?_
+    refine ⟨valClean_borrow.2 (hw'.1.mono hs.le), fun hl => ?_, fun _ _ => rfl⟩
+    simp only [NoLoan, Value.anyAtom, loanAtom, Bool.false_or] at hl ⊢; exact hw'.2.1 hl
+  case isFalse.gloan l w =>
+    refine cleanInA_bind (hV w A (valClean_gloan.1 hv)) fun w' s₁ hs₁ hw' => cleanInA_pure _ fun s hs => ?_
+    refine ⟨valClean_gloan.2 (hw'.1.mono hs.le), fun hl => ?_, fun _ _ => rfl⟩
+    simp [NoLoan, Value.anyAtom, loanAtom] at hl
+  case isFalse.tRef B =>
+    have hB := valClean_tRef.1 hv
+    refine cleanInA_bind (hV B A hB.1) fun w' s₁ hs₁ hw' => cleanInA_pure _ fun s hs => ?_
+    refine ⟨valClean_tRef.2 ((hw'.sens hB).mono hs.le), fun _ => ?_, fun _ h => by simp [Value.isRefV] at h⟩
+    simp only [NoLoan, Value.anyAtom, loanAtom, Bool.false_or]; exact hw'.2.1 hB.2.2
+  case isFalse.tEq B a b =>
+    obtain ⟨hB, ha, hb⟩ := valClean_tEq.1 hv
+    refine cleanInA_bind (hV B A hB.1) fun B' s₁ hs₁ hB' => ?_
+    refine cleanInA_bind (hV a s₁ (ha.1.mono hs₁.le)) fun a' s₂ hs₂ ha' => ?_
+    refine cleanInA_bind (hV b s₂ (hb.1.mono (hs₁.trans hs₂).le))
+      fun b' s₃ hs₃ hb' => ?_
+    have t1 := tyClean_iff.2 ⟨(hB'.1.mono (hs₂.trans hs₃).le), hB'.2.1 hB.2.2⟩
+    have t2 := tyClean_iff.2 ⟨(ha'.1.mono hs₃.le), ha'.2.1 ha.2.2⟩
+    have t3 := tyClean_iff.2 ⟨hb'.1, hb'.2.1 hb.2.2⟩
+    exact (hE B' a' b' s₃ t1 t2 t3).post' fun w s hw => ⟨hw.1, fun _ => hw.2.2, fun _ _ => hw.2.1⟩
+  case isFalse.tInd k as =>
+    refine cleanInA_bind (hSens as A (valClean_tInd.1 hv)) fun as' s₁ hs₁ has' => cleanInA_pure _ fun s hs => ?_
+    have hs' : ∀ c ∈ as', SensOk s.absTy.size c := fun c hc => (has' c hc).mono hs.le
+    exact ⟨valClean_tInd.2 hs', fun _ => noLoan_tInd.2 fun c hc => (hs' c hc).2.2, fun _ _ => rfl⟩
+  case isFalse.ind ty c h ps fs =>
+    obtain ⟨hps, hfs⟩ := valClean_ind.1 hv
+    refine cleanInA_bind (hSens ps A hps) fun ps' s₁ hs₁ hps' => ?_
+    refine cleanInA_bind (hList (NoLoan (.ind ty c h ps fs)) fs s₁
+      fun f hf => ⟨(hfs f hf).mono hs₁.le, fun hL => (noLoan_ind.1 hL).2 f hf⟩) fun fs' s₂ hs₂ hfs' => ?_
+    refine cleanInA_pure _ fun s hs => ⟨valClean_ind.2 ⟨fun p hp => (hps' p hp).mono (hs₂.trans hs).le,
+      fun f hf => (hfs' f hf).1.mono hs.le⟩, fun hL => noLoan_ind.2 ⟨fun p hp => (hps' p hp).2.2,
+      fun f hf => (hfs' f hf).2 hL⟩, fun _ _ => rfl⟩
+  case isFalse.sealed t =>
+    have ht := valClean_sealed.1 hv
+    refine cleanInA_bind (hT t A ht) fun t' s₁ hs₁ ht' => ?_
+    refine cleanInA_bind (hN t' s₁ ht'.1) fun w s₂ hs₂ hw => ?_
+    exact (cleanInA_canonNeutral hw.1).post' fun w' s h =>
+      ⟨h.1, fun hL => h.2.1 (hw.2.2 (ht'.2 (noLoan_sealed.1 hL))), fun _ _ => h.2.2 hw.2.1⟩
+  case isFalse.clo cs t rd =>
+    obtain ⟨hcs, ht, hrd, hrdl⟩ := valClean_clo.1 hv
+    refine cleanInA_bind (cleanInA_mapM_mono
+      (R := fun (e : DeclInfo × Value) (B : MState) => ValClean B.absTy.size e.2 ∧ NoLoan e.2)
+      (S := fun (e : DeclInfo × Value) (s : MState) => ValClean s.absTy.size e.2 ∧ NoLoan e.2)
+      (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩) (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩)
+      (fun e B h => ?hrd) rd A fun e he => ⟨hrd e he, hrdl e he⟩) fun rd' s₁ hs₁ hrd' => ?k
+    case hrd =>
+      obtain ⟨d, T⟩ := e
+      exact cleanInA_bind (hV T B h.1) fun w _ _ hw =>
+        cleanInA_pure _ fun s hs => ⟨hw.1.mono hs.le, hw.2.1 h.2⟩
+    case k =>
+      refine cleanInA_bind (hList (NoLoan (.clo cs t rd)) cs s₁
+        fun c hc => ⟨(hcs c hc).mono hs₁.le, fun hL => (noLoan_clo.1 hL).1 c hc⟩) fun cs' s₂ hs₂ hcs' => ?_
+      refine cleanInA_bind (hT t s₂ (ht.mono (hs₁.trans hs₂).le))
+        fun t' s₃ hs₃ ht' => cleanInA_pure _ fun s hs => ?_
+      refine ⟨valClean_clo.2 ⟨fun c hc => (hcs' c hc).1.mono (hs₃.trans hs).le, ht'.1.mono hs.le,
+        fun e he => (hrd' e he).1.mono ((hs₂.trans hs₃).trans hs).le, fun e he => (hrd' e he).2⟩,
+        fun hL => noLoan_clo.2 ⟨fun c hc => (hcs' c hc).2 hL, ht'.2 (noLoan_clo.1 hL).2.1,
+          fun e he => (hrd' e he).2⟩, fun _ _ => rfl⟩
+  case isFalse.tPi cs t rd =>
+    obtain ⟨hcs, ht, hrd, hrdl⟩ := valClean_tPi.1 hv
+    refine cleanInA_bind (cleanInA_mapM_mono
+      (R := fun (e : DeclInfo × Value) (B : MState) => ValClean B.absTy.size e.2 ∧ NoLoan e.2)
+      (S := fun (e : DeclInfo × Value) (s : MState) => ValClean s.absTy.size e.2 ∧ NoLoan e.2)
+      (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩) (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩)
+      (fun e B h => ?hrd) rd A fun e he => ⟨hrd e he, hrdl e he⟩) fun rd' s₁ hs₁ hrd' => ?k
+    case hrd =>
+      obtain ⟨d, T⟩ := e
+      exact cleanInA_bind (hV T B h.1) fun w _ _ hw =>
+        cleanInA_pure _ fun s hs => ⟨hw.1.mono hs.le, hw.2.1 h.2⟩
+    case k =>
+      refine cleanInA_bind (hList (NoLoan (.tPi cs t rd)) cs s₁
+        fun c hc => ⟨(hcs c hc).mono hs₁.le, fun hL => (noLoan_tPi.1 hL).1 c hc⟩) fun cs' s₂ hs₂ hcs' => ?_
+      refine cleanInA_bind (hT t s₂ (ht.mono (hs₁.trans hs₂).le))
+        fun t' s₃ hs₃ ht' => cleanInA_pure _ fun s hs => ?_
+      refine ⟨valClean_tPi.2 ⟨fun c hc => (hcs' c hc).1.mono (hs₃.trans hs).le, ht'.1.mono hs.le,
+        fun e he => (hrd' e he).1.mono ((hs₂.trans hs₃).trans hs).le, fun e he => (hrd' e he).2⟩,
+        fun hL => noLoan_tPi.2 ⟨fun c hc => (hcs' c hc).2 hL, ht'.2 (noLoan_tPi.1 hL).2.1,
+          fun e he => (hrd' e he).2⟩, fun _ _ => rfl⟩
+
+
+
+
+
+theorem renormT_step {n : Nat} (hV : FRenormV n) (hT : FRenormT n) : FRenormT (n + 1) := by
+  intro t A ht
+  have hTL : ∀ (L : Prop) (ts : List Term) (B : MState),       (∀ u ∈ ts, TermClean B.absTy.size u ∧ (L → u.anyAtom loanAtom = false)) →
+      CleanInA B (ts.mapM (Ochr.renormT n))
+        (fun ts' s => ∀ u ∈ ts', TermClean s.absTy.size u ∧ (L → u.anyAtom loanAtom = false)) :=
+    fun L ts B hts => cleanInA_mapM_mono
+      (R := fun (u : Term) (B : MState) => TermClean B.absTy.size u ∧
+        (L → u.anyAtom loanAtom = false))
+      (S := fun (u : Term) (s : MState) => TermClean s.absTy.size u ∧ (L → u.anyAtom loanAtom = false))
+      (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩) (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩)
+      (fun u B h => (hT u B h.1).post' fun w s hw => ⟨hw.1, fun hL => hw.2 (h.2 hL)⟩) ts B
+      fun u hu => hts u hu
+  unfold Ochr.renormT
+  simp only
+  split
+  · exact cleanInA_pure _ fun s hs => ⟨ht.mono hs.le, id⟩
+  rename_i hany
+  cases t <;> simp only
+  all_goals first | (exact cleanInA_pure _ fun s hs => ⟨ht.mono hs.le, id⟩) | skip
+  case isFalse.val v =>
+    have hd := termClean_val.1 ht
+    refine cleanInA_bind (hV v A hd) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨termClean_val.2 (q0.1.mono (by clean_facts; omega)), fun hL => ?_⟩
+    simp only [Term.anyAtom] at hL ⊢
+    exact q0.2.1 hL
+  case isFalse.assign p u =>
+    have hd := (termClean_one (C := fun u => Term.assign p u) (fun _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT u A hd) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_one (C := fun u => Term.assign p u) (fun _ _ => by simp [Term.anyAtom])).2 (q0.1.mono (by clean_facts; omega)), fun hL => ?_⟩
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.succ u =>
+    have hd := (termClean_one (C := fun u => Term.succ u) (fun _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT u A hd) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_one (C := fun u => Term.succ u) (fun _ _ => by simp [Term.anyAtom])).2 (q0.1.mono (by clean_facts; omega)), fun hL => ?_⟩
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.ref u =>
+    have hd := (termClean_one (C := fun u => Term.ref u) (fun _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT u A hd) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_one (C := fun u => Term.ref u) (fun _ _ => by simp [Term.anyAtom])).2 (q0.1.mono (by clean_facts; omega)), fun hL => ?_⟩
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.letIn h0 u w =>
+    have hd := (termClean_two (C := fun u w => Term.letIn h0 u w) (fun _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT u A hd.1) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hT w s1 (hd.2.mono (by clean_facts; omega))) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_two (C := fun u w => Term.letIn h0 u w) (fun _ _ _ => by simp [Term.anyAtom])).2 ⟨q0.1.mono (by clean_facts; omega), q1.1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.seq u w =>
+    have hd := (termClean_two (C := fun u w => Term.seq u w) (fun _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT u A hd.1) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hT w s1 (hd.2.mono (by clean_facts; omega))) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_two (C := fun u w => Term.seq u w) (fun _ _ _ => by simp [Term.anyAtom])).2 ⟨q0.1.mono (by clean_facts; omega), q1.1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.cong u w =>
+    have hd := (termClean_two (C := fun u w => Term.cong u w) (fun _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT u A hd.1) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hT w s1 (hd.2.mono (by clean_facts; omega))) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_two (C := fun u w => Term.cong u w) (fun _ _ _ => by simp [Term.anyAtom])).2 ⟨q0.1.mono (by clean_facts; omega), q1.1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.ascribe u w =>
+    have hd := (termClean_two (C := fun u w => Term.ascribe u w) (fun _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT u A hd.1) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hT w s1 (hd.2.mono (by clean_facts; omega))) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_two (C := fun u w => Term.ascribe u w) (fun _ _ _ => by simp [Term.anyAtom])).2 ⟨q0.1.mono (by clean_facts; omega), q1.1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.matchNat p u w =>
+    have hd := (termClean_two (C := fun u w => Term.matchNat p u w) (fun _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT u A hd.1) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hT w s1 (hd.2.mono (by clean_facts; omega))) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_two (C := fun u w => Term.matchNat p u w) (fun _ _ _ => by simp [Term.anyAtom])).2 ⟨q0.1.mono (by clean_facts; omega), q1.1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.eq a b c =>
+    have hd := (termClean_three (C := fun a b c => Term.eq a b c) (fun _ _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT a A hd.1) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hT b s1 (hd.2.1.mono (by clean_facts; omega))) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_bind (hT c s2 (hd.2.2.mono (by clean_facts; omega))) fun p2 s3 hs3 q2 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_three (C := fun a b c => Term.eq a b c) (fun _ _ _ _ => by simp [Term.anyAtom])).2 ⟨q0.1.mono (by clean_facts; omega), q1.1.mono (by clean_facts; omega), q2.1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.id a b c =>
+    have hd := (termClean_three (C := fun a b c => Term.id a b c) (fun _ _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT a A hd.1) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hT b s1 (hd.2.1.mono (by clean_facts; omega))) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_bind (hT c s2 (hd.2.2.mono (by clean_facts; omega))) fun p2 s3 hs3 q2 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_three (C := fun a b c => Term.id a b c) (fun _ _ _ _ => by simp [Term.anyAtom])).2 ⟨q0.1.mono (by clean_facts; omega), q1.1.mono (by clean_facts; omega), q2.1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.pi hs0 ds c =>
+    have hd := (termClean_list_one (C := fun ds c => Term.pi hs0 ds c) (fun _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hTL (Term.anyAtom loanAtom (Term.pi hs0 ds c) = false) ds A (fun t ht => ⟨(hd.1 t ht).mono (by clean_facts; omega), fun hL => by simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff] at hL; simp_all⟩)) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hT c s1 (hd.2.mono (by clean_facts; omega))) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_list_one (C := fun ds c => Term.pi hs0 ds c) (fun _ _ _ => by simp [Term.anyAtom])).2 ⟨fun t ht => (q0 t ht).1.mono (by clean_facts; omega), q1.1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    have qq0 := fun a ha => (q0 a ha).2 hL
+    clear q0
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.fix h0 hs0 ds c d0 b =>
+    have hd := (termClean_list_two (C := fun ds c b => Term.fix h0 hs0 ds c d0 b) (fun _ _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hTL (Term.anyAtom loanAtom (Term.fix h0 hs0 ds c d0 b) = false) ds A (fun t ht => ⟨(hd.1 t ht).mono (by clean_facts; omega), fun hL => by simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff] at hL; simp_all⟩)) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hT c s1 (hd.2.1.mono (by clean_facts; omega))) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_bind (hT b s2 (hd.2.2.mono (by clean_facts; omega))) fun p2 s3 hs3 q2 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_list_two (C := fun ds c b => Term.fix h0 hs0 ds c d0 b) (fun _ _ _ _ => by simp [Term.anyAtom])).2 ⟨fun t ht => (q0 t ht).1.mono (by clean_facts; omega), q1.1.mono (by clean_facts; omega), q2.1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    have qq0 := fun a ha => (q0 a ha).2 hL
+    clear q0
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.call f as hd0 =>
+    have hd := (termClean_one_list (C := fun f as => Term.call f as hd0) (fun _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hT f A hd.1) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hTL (Term.anyAtom loanAtom (Term.call f as hd0) = false) as s1 (fun t ht => ⟨(hd.2 t ht).mono (by clean_facts; omega), fun hL => by simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff] at hL; simp_all⟩)) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_one_list (C := fun f as => Term.call f as hd0) (fun _ _ _ => by simp [Term.anyAtom])).2 ⟨q0.1.mono (by clean_facts; omega), fun t ht => (q1 t ht).1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    have qq1 := fun a ha => (q1 a ha).2 hL
+    clear q1
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.prim nm as =>
+    have hd := (termClean_list (C := fun as => Term.prim nm as) (fun _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hTL (Term.anyAtom loanAtom (Term.prim nm as) = false) as A (fun t ht => ⟨(hd t ht).mono (by clean_facts; omega), fun hL => by simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff] at hL; simp_all⟩)) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_list (C := fun as => Term.prim nm as) (fun _ _ => by simp [Term.anyAtom])).2 (fun t ht => (q0 t ht).1.mono (by clean_facts; omega)), fun hL => ?_⟩
+    have qq0 := fun a ha => (q0 a ha).2 hL
+    clear q0
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.tind nm as =>
+    have hd := (termClean_list (C := fun as => Term.tind nm as) (fun _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hTL (Term.anyAtom loanAtom (Term.tind nm as) = false) as A (fun t ht => ⟨(hd t ht).mono (by clean_facts; omega), fun hL => by simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff] at hL; simp_all⟩)) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_list (C := fun as => Term.tind nm as) (fun _ _ => by simp [Term.anyAtom])).2 (fun t ht => (q0 t ht).1.mono (by clean_facts; omega)), fun hL => ?_⟩
+    have qq0 := fun a ha => (q0 a ha).2 hL
+    clear q0
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.ctor ty0 c0 h0 ps as =>
+    have hd := (termClean_list_list (C := fun ps as => Term.ctor ty0 c0 h0 ps as) (fun _ _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (hTL (Term.anyAtom loanAtom (Term.ctor ty0 c0 h0 ps as) = false) ps A (fun t ht => ⟨(hd.1 t ht).mono (by clean_facts; omega), fun hL => by simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff] at hL; simp_all⟩)) fun p0 s1 hs1 q0 => ?_
+    refine cleanInA_bind (hTL (Term.anyAtom loanAtom (Term.ctor ty0 c0 h0 ps as) = false) as s1 (fun t ht => ⟨(hd.2 t ht).mono (by clean_facts; omega), fun hL => by simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff] at hL; simp_all⟩)) fun p1 s2 hs2 q1 => ?_
+    refine cleanInA_pure _ fun s hs => ⟨(termClean_list_list (C := fun ps as => Term.ctor ty0 c0 h0 ps as) (fun _ _ _ => by simp [Term.anyAtom])).2 ⟨fun t ht => (q0 t ht).1.mono (by clean_facts; omega), fun t ht => (q1 t ht).1.mono (by clean_facts; omega)⟩, fun hL => ?_⟩
+    have qq0 := fun a ha => (q0 a ha).2 hL
+    have qq1 := fun a ha => (q1 a ha).2 hL
+    clear q0 q1
+    simp only [Term.anyAtom, Bool.or_eq_false_iff, Term.anyAtomList_false_iff, Term.anyAtomArms_false_iff] at hL ⊢
+    simp_all [NoLoan]
+  case isFalse.matchInd p ty0 as =>
+    have hd := (termClean_arms (C := fun as => Term.matchInd p ty0 as) (fun _ _ => by simp [Term.anyAtom])).1 ht
+    refine cleanInA_bind (cleanInA_mapM_mono
+      (R := fun (e : Hint × Term) (B : MState) => TermClean B.absTy.size e.2 ∧
+        (Term.anyAtom loanAtom (Term.matchInd p ty0 as) = false → e.2.anyAtom loanAtom = false))
+      (S := fun (e : Hint × Term) (s : MState) => TermClean s.absTy.size e.2 ∧
+        (Term.anyAtom loanAtom (Term.matchInd p ty0 as) = false → e.2.anyAtom loanAtom = false))
+      (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩) (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2⟩)
+      (fun e B h => ?hrd) as A fun e he => ⟨hd e he, fun hL => by
+        simp only [Term.anyAtom, Term.anyAtomArms_false_iff] at hL; exact hL e he⟩) fun p0 s1 hs1 q0 => ?k
+    case hrd =>
+      obtain ⟨hh, a⟩ := e
+      exact cleanInA_bind (hT a B h.1) fun w _ _ hw =>
+        cleanInA_pure _ fun s hs => ⟨hw.1.mono hs.le, fun hL => hw.2 (h.2 hL)⟩
+    case k =>
+      refine cleanInA_pure _ fun s hs => ⟨(termClean_arms (C := fun as => Term.matchInd p ty0 as) (fun _ _ => by simp [Term.anyAtom])).2 (fun t ht => (q0 t ht).1.mono (by clean_facts; omega)), fun hL => ?_⟩
+      simp only [Term.anyAtom, Term.anyAtomArms_false_iff]
+      exact fun e he => (q0 e he).2 hL
+
+
 end Ochr.Meaning.Steps.Form.Master
