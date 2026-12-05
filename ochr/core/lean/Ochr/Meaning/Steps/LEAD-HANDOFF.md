@@ -15,6 +15,22 @@
   - `CtorHintG` was found FALSE as first stated at an embedded `⋆` handed no hint at an untyped run, and restated (D419);
   - `stepCtor_unerased` PROVED from `ctor_coreG`, which is ASSEMBLED.
 
+**THE TEMPORARIES (RULING-81-STOP), settled: a NINTH FACT, not a lemma.**
+- Nothing proved or concluded says the field's run keeps the temporaries below the new one:
+  - `Kept` has the mode, the frame count, the top readings and the [Rec] stack, not the temporaries;
+  - the invariant with the value in flight does not pin their values;
+  - the proved whole-checker facts (`machineGrows`, `machineKeeps`) speak of the tables only.
+- "Kept" is not even TRUE as equality in general. A persistent refinement inside the field's run (an η-refinement in place: `substEnv` through Ω) rewrites the earlier fields' temporaries too.
+- So `EvalKeepsTempsG` (CHECKER, `MasterCtor.lean`, STATED; row Q11, gating; Q11b reports changes): the temporaries a run of `eval` started over are there at its end, in number and in place, each the same value or differing only at unknowns the run refined (new `refs`/`etaRefs` records).
+- What Q01 compares:
+  - every field run once and in order;
+  - the temporaries' COUNT at each field's entry;
+  - Ω's signature at the first field's entry against the constructor's entry;
+  - the built value's fields EQUAL to the values the field runs returned;
+  - the count at the exit.
+  So at every covered run the equality form held. Q11 is 0 on six blocks, with no change at all (Q11b 0); the whole check has not run.
+- L1's `TopTempsAre` must then speak of the earlier fields' values AS REWRITTEN, with their meanings unchanged under the extension (a refinement is sound under the assignment). That is what the reference's side (`CtorAlign`'s earlier-field clause) needs anyway.
+
 **State of the six unproved lemmas (RULING-81-D), at lead81's stop (`spine-lead81-ctor` 9bc868943 and on): NONE OF THE SIX IS CLOSED.**
 - **L1 `ctorLoop_sim`**: the proof is UNDER WAY.
   - Since RULING-81-L1/L1b, the statement takes `TypedKeptG`, `CtorOldTyKeptM` (two clauses DERIVED: `ctorTypedKept_of`), the fields' typedness at the CURRENT state, and `UcEntry` at the current state. `CtorAlign` carries the state and the bound on known parameters (row Q10).
