@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.MasterSucc
 import Ochr.Meaning.Steps.MasterKind
+import Ochr.Meaning.Steps.MatchModel
 
 /-!
 # The constructor application, unerased (lead81, task 3; docs/31 D418)
@@ -482,7 +483,32 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       hH { K with Δ := Δ } ρ φ π m typed d sol c i ws0 a st sH s bH fh rh msol mres hseam hal
         (sorry /- valsOk at the current context: `valsCongrA` from `hvA`, the agreement `he.agree` on `habA` -/)
         (absBelow_mono habA he.abs) hHr
-    -- (2) the induction hypothesis at the field's run (sub-goals named below)
+    -- (2) the induction hypothesis at the field's run, from `s₀` (the hint's exit with the flag `demand` writes)
+    have hE' := runs_stmtArgIf_false hE
+    have hk₀ : Kern sH { sH with wantTy := wantFields } :=
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have heAll : Ext K ρ₀ π₀ st₀ sH ρH ΔH πH := he.trans heH
+    have hagA : ∀ σ, a.anyAtom (· == .abs σ) = true → AgreeA K ΔH ρ₀ ρH σ := fun σ hσ => by
+      obtain ⟨e1, e2⟩ := heAll.agree σ (habA σ hσ)
+      exact ⟨e1.symm, e2.symm⟩
+    have g₅ : TablesGrow s₂ (s₂.withTempT w T) :=
+      ⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩
+    have hDs₁ : DecTab K.D s₁ :=
+      hD.back ((hS.grows (grows_ctorSolStep _ _ _ _ _)).trans (g₅.trans (ctorLoop_grows hrest)))
+    have hokA : typed = false → (runT { K with Δ := ΔH } ρH φ { sH with wantTy := wantFields }.tailNext
+        (hintM { K with Δ := ΔH } ρH fh) a s).isSome := by
+      sorry -- from `hok`: `runFields`' first field succeeds at `fieldHintR` (a `runFields_cons` inversion, as in
+            -- `refFields_labels`), moved to `{K with Δ}`/`ρ` by `runT_congrA` (`hagA` at `ρ`), then `heqH` (its guard by
+            -- `hexcl` where untyped and no hint)
+    have hembA' : a.EmbTyped { K with Δ := ΔH } ρH { sH with wantTy := wantFields } :=
+      sorry -- `(ctorTypedKept_of hOT).2` across the hint's run (`Pre` at both ends: `hseam.1`, `hseamH.1`) from
+            -- `het a`, then `of_absTy rfl`
+    obtain ⟨hOut, hKeptA, hKindA⟩ := (ih m (by omega) ΔH ρH).1 K.uc a { sH with wantTy := wantFields } s₁ typed fh
+      w T s πH (hue.mono (Nat.le_of_eq hkeptH.size.symm)) (hseamH.2.2.2.2.2.1.of_modeEq ⟨rfl, rfl, rfl, rfl⟩) (fun _ => htnH.trans htn)
+      hseamH.2.2.2.2.2.2 (.inl (htdH.trans htd)) (hseamH.1.of_kern hk₀) (hseamH.2.1.of_kern hk₀)
+      (hseamH.2.2.1.of_kern hk₀) hseamH.2.2.2.1 (valsCongrA K ΔH ρ₀ ρH φ a hagA hvA)
+      (absBelow_mono habA heAll.abs) hembA' hhbH ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, hgcH⟩ hnhA hokA hDs₁ none
+      (optTyClean_none _) b₁ hE'
     sorry
 
 /-- G1 (the reference's `.ctor` clause, inverted at a data declaration the table reads as no proof). -/
