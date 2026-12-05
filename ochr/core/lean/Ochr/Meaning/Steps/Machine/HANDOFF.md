@@ -800,23 +800,61 @@ The generator must produce `dropValue` and `argHint` with exactly these pre/post
 
 **Budget** (measured this life): the merge ~70k (one 20-minute whole build, then repairs at 5 sites); each restatement found and built ~15k to 25k; the doors' proofs ~25k (the mutual induction compiled first time, ~120 lines); the 21-field attack with the sweep ~40k. Whole default build: ~3 minutes when only the Clean files change, ~20 minutes when `Machine.lean` changes. A fresh agent: read this section, docs/31 D326 to D335, `CleanDefs.lean`, `MachineClean.lean`, `Machine/Clean/` by outline; be changing Lean by 100k.
 
-### mc3 (2026-12-05/06): findings F1 to F5, the doors for `&`, `lendV` proved (branch `spine-mc3`; RULING-mc3-1 to -3)
+### mc3 (2026-12-05/06): findings F1 to F5, the doors for `&`, the leaves (branch `spine-mc3`, last a9204122 + this; RULING-mc3-1 to -6)
 
-**Findings** (guards: `Clean/Attack.lean`, namespace `CleanAtk.MC3`): a borrow type lands at a `&`-sensitive position
-through a door the core does not test; accepted programs never get there only because of the SURFACE (D48 (2) at
-`checkDef`, and the parser reading `&X` in a term position as a borrow of a place `X`). F1 a sealed program's re-run
-(`substEnv`, `refine` false); F2 a refinement record that is a borrow type (`renormAll` false; FIXED in "clean",
-a066dd94a); F3 `mkEqM` (`eval` false, even from the empty state); F4 `ctorRefinement` at a borrow-type parameter
-(FIXED by proof, RULING-mc3-3: `ctorRefinement`/`etaInPlace` ask, `scrutType` gives, "no parameter is a borrow
-type"); F5 untyped `D(&A)` and untyped constructor parameters.
+**Status in one line.** The generated induction is NOT started. The semantic leaves are proved (with nothing assumed, or
+as steps from their callees' fields at the fuel below); four door clauses and one marked `mapState` hypothesis stand in
+for a checker batch (D163 proposed) that a checker agent makes next. Start the generator AFTER that batch lands, so the
+clauses are theorems.
 
-**Two surface mechanisms the core was leaning on** (RULING-mc3-4 note 1): D48 (2) at `checkDef` (`&` only at the top of a
-declared type: rejects `Box(&Nat)`, `[D48]`), AND the parser reading `&X` in a TERM position as a borrow of a place `X`
-(rejects `match b { Z => &Nat, … }`, `Eq(Type, &Nat, Nat)`, `F(&Nat)`: "(surface) Nat is not a place"); the decision
-entry should name both. On `&` in place: it rests on my grep audit of constructions, not yet on a proof; the induction is
-what confirms it.
+**(1) What is proved, file by file** (`Steps/Machine/Clean/`, all root-imported, standard axioms, no `sorry`).
+- `Lend.lean`, NOTHING ASSUMED: `cleanInA_lendV` (lendV keeps the state clean and returns a clean value at a clean
+  value); the tool `LendStable`/`lendAt` (an atom test false at the atoms `lendV` builds stays false); `ValClean.of_stable`.
+- `Atoms.lean`, NOTHING ASSUMED: "clean" constructor by constructor: `valClean_iff` (four atom tests), `anyAtom_exists`,
+  `tyClean_iff` (= clean and `NoLoan`), `termClean_iff`, `valsOk_refOk_iff`, the value lemmas `valClean_succ/borrow/gloan/
+  tRef/tEq/tInd/ind/clo/tPi/sealed/abs/leaf`, the term lemmas `termClean_val/one/two/three/list/list_one/one_list/
+  list_two/list_list/arms`; `SensOk n v` = clean, not a borrow type, no loan (clean where a type is read).
+- `Subst.lean`: the fields `FSubstV`, `FSubstT`, `FNfSealed`, `FMkEqM` (the role table's overrides: `SubstOk n x r` = `r`
+  clean and (a clean non-borrow TYPE, any `x`) or (`x` a loan); `SubstVPost v w` = `w` clean, and no loan in `v` ⇒ none in
+  `w`, and (no loan, not a borrow type) in ⇒ not a borrow type out). STEPS: `substV_step` (from `FSubstV n`, `FSubstT n`,
+  `FNfSealed n`, `FMkEqM n`), `substT_step` (from `FSubstV n`, `FSubstT n`). Combinators `cleanInA_mapM_mono`,
+  `CleanInA.and_runs`.
+- `Neutral.lean`: NOTHING ASSUMED beyond F2's clause of "clean": `expandRefsF_clean`, `cleanInA_canonNeutral`;
+  combinators `cleanInA_tryCatch`, `cleanInA_catchStuck`, `cleanInA_fire`. `FEval n` (eval's field at fuel `n`). STEPS:
+  `nfSealed_step` (from `FEval n` and the clauses (i) `NfSealedNotRef`, (ii) `NfSealedNoLoan`), `renormV_step` (from
+  `FRenormV n`, `FRenormT n`, `FNfSealed n`, `FMkEqM n`), `renormT_step` (from `FRenormV n`, `FRenormT n`).
+- `State.lean`, NOTHING ASSUMED: the state writes (`FrClean.setVal/setTemp/setTy/setLazy`, `StClean.modifyFrame/
+  valAt_clean/setAtE/frame!/absTy!/setAbsTy/setGoal/pushRef`, `FrClean.bind!`, `OnAnchorC.setAt/modifyFrame/setAbsTy/
+  setGoal`), `cleanInA_getAt`, `cleanInA_setAt`, `cleanInA_withErased` (A-form), `cleanInA_forIn_range`,
+  `cleanInA_mapState_vals` (types = false), `cleanInA_lendEnv`, `cleanInA_mapStateNoTemps` (types = true, the changed
+  checker's walk). STEPS: `substEnv_vals_step` (from `FSubstV n`), `substEnvT_step` (from `FSubstV n` and
+  `MapStateNoTemps`), `renormAll_step` (from `FRenormV n` and `MapStateNoTemps`), `refine_step` (from `FSubstEnvT n`,
+  `FRenormAll n`; its record clean by `refine`'s precondition, F2).
+- Which clause each uses: the misplaced-`&` clause at a re-run's result: only (i); "no loan where a type is read" at a
+  re-run's result: only (ii), at EVERY `&`-sensitive position a re-run fills with the erased flag down (Ω's constructor
+  parameters, and types re-run outside `withErased`: `evalMatch`'s `expected.mapM (substV …)`, `rewriteGoal`); the
+  record expansion: neither.
 
-**The doors for the checker agent (D163 proposed; `origin/spine` b4c5073d8's checker; each a TAG test)**:
+**(2) The hypotheses standing for checker changes** (each to become a theorem by unfolding once the batch is merged).
+- `NfSealedNotRef` (Subst.lean): a successful `nfSealed` run from a clean state returns no borrow type. Test `v.isRefV`
+  at `nfSealed`'s `| some v => pure v` (Machine.lean:1229); the stuck branch is `canonNeutral`, not a borrow type by F2.
+- `NfSealedNoLoan` (ii, the WALK, kept apart): … of a hole-free text returns no loan or mark. Test `v.hasLoanOrMark` at
+  the same line; if the checker agent refuses the walk for cost, this stays a fact about runs to prove (an empty-state
+  run of hole-free text: a borrow of the run's own local dies at its drop).
+- `MkEqSidesNotRef`: an `Eq` that `mkEqM` returns has no borrow type as its type or a side. Test `A.isRefV || a.isRefV ||
+  b.isRefV` at `mkEqM`'s `else pure (.tEq A a b)` (2587); the unfolding is a short fuel induction (the `And` of field
+  equations and `succ` recurse).
+- `EvalParamsNotRef`: no parameter `evalParams` returns is a borrow type. Test `v.isRefV` in `evalParams` (3267), after
+  `let (v, T) ← inStatement (eval fuel' typed a)`; ONE line covers `evalTInd` (3255) and a constructor's given parameters
+  (3304), which today test only when typed (`checkParams`' `noBorrowParam`, 3282).
+- `MapStateNoTemps` (State.lean), MARKED FALSE OF TODAY'S CHECKER: `Ochr.mapState f types = mapStateNoTemps f types`.
+  The batch removes `mapState`'s `if let .temp fi i := p` branch (Env.lean:709-712; the temporaries' stored types are
+  read by nothing); then `rfl`.
+
+**(3) The doors table for the checker agent** (D163 proposed; lines at `origin/spine` b4c5073d8's checker). Two surface
+mechanisms the core was leaning on (RULING-mc3-4): D48 (2) at `checkDef` (`&` only at the top of a declared type: rejects
+`Box(&Nat)` with `[D48]`), AND the parser reading `&X` in a TERM position as a borrow of a place `X` (rejects
+`match b { Z => &Nat, … }`, `Eq(Type, &Nat, Nat)`, `F(&Nat)`: "(surface) Nat is not a place").
 
 | Door | File:line | Test (err "internal: …" when true) | Guard | Surface programs tried (all rejected) |
 |---|---|---|---|---|
@@ -827,53 +865,40 @@ what confirms it.
 | (not a test) `mapState` leaves the temporaries' stored types alone (RULING-mc3-5) | `Env.lean:709-712`, the `if let .temp fi i := p then … tempTys …` branch: remove it (first confirm "read by nothing" in the checker's code) | none: the branch removed | `MapStateNoTemps` (`Clean/State.lean`, stated against `mapStateNoTemps`, the copy without the branch; then `rfl`) | — |
 | (by proof, no test) `ctorRefinement`'s parameters | `Machine.lean:4087` | none: `scrutType` reads them from a clean `D(ps)` | F4 | `def F4 (x : Box(&Nat)) : Nat := match x { MkBox(y) => 0 }` ([D48]) |
 
-**Proved**: `cleanInA_lendV` (`Clean/Lend.lean`, assumes nothing). Every atom test false at the atoms `lendV` builds
-(`LendStable`) stays false; "clean" is four such tests (`ValClean.of_stable`).
+Guards: `Clean/Attack.lean`, namespace `CleanAtk.MC3` (F1: `st1`, `T0`; F2: `st2`; F3: `stx` and the empty state; F4:
+`dB`; F5: `stB`; (ii)'s probe: `nfOut`). They record the OLD fields' falsity and the doors' behaviour today; when a test
+lands, the corresponding guard flips (the run is rejected): update it to the rejection.
 
-**The leaves after RULING-mc3-4 (commits 3c332253 to caf0c750; all in `Clean/`, standard axioms, no `sorry`):**
-- `Atoms.lean`: "clean" constructor by constructor (`valClean_iff`, `anyAtom_exists`, `tyClean_iff`, `termClean_iff`,
-  the value and term shape lemmas, `SensOk` = clean where a type is read). PROVED, assumes nothing.
-- `Subst.lean`: the fields `FSubstV`, `FSubstT`, `FNfSealed`, `FMkEqM` (the role table's overrides: `SubstOk`,
-  `SubstVPost`); the door clauses `NfSealedNotRef` (i), `NfSealedNoLoan` (ii), `MkEqSidesNotRef`, `EvalParamsNotRef`
-  (named, NOT proved; D163 proposed). `substV_step`, `substT_step`: PROVED from their callees' fields (no clause at this
-  level: the re-run's door is `nfSealed`'s field, the `Eq` door `mkEqM`'s).
-- `Neutral.lean`: `expandRefsF_clean`, `cleanInA_canonNeutral` PROVED from F2's clause of "clean" (no door clause);
-  `nfSealed_step` PROVED from `eval`'s field at the fuel below (`FEval`) and the clauses (i), (ii); `renormV_step`,
-  `renormT_step` PROVED from their callees' fields.
-- Which clause each uses: the misplaced-`&` clause at a re-run's result uses only (i) (`nfSealed_step`, through
-  `FNfSealed`'s `r.isRefV = false`); "no loan where a type is read" at a re-run's result uses only (ii) (the same field's
-  last conjunct), at EVERY sensitive position a re-run fills (a constructor value's recorded parameter in Ω, and also a
-  type's parameter when the type is re-run outside `withErased`, e.g. `evalMatch`'s `expected.mapM (substV …)`); the
-  record expansion uses neither (F2).
-- OPEN: `mkEqM`'s step (needs `conv`'s and `fieldTypesOf`'s fields; `fieldTypesOf`'s role must return clean TYPES, an
-  override; the final `Eq` uses `MkEqSidesNotRef`); `mapState` and through it `substEnv`, `refine`, `renormAll`,
-  `endBorrow`, `lendEnv` (needs the state-write lemmas: `setAt`, `modifyFrame` of a binding's type/deferred type,
-  `absTy.set!`, the goal; and see the temporaries' stored types below).
-- OBSTACLE (ruling asked): `mapState … true` applies `f` (`substV`, `renormV`) to every temporary's stored type
-  (`Frame.tempTys`, D104), which "clean" does not constrain (`StClean` reads `env.erase`). `f` re-runs sealed programs, and
-  `eval`'s field asks a clean text; so `substEnv … true`/`refine`/`renormAll` cannot be proved as stated without either
-  "clean" asking the temporaries' stored types clean (and `pushTemp` asking its type clean), or the checker not
-  rewriting them (they are never read), or a proof that an untyped erased re-run of ANY closed text leaves the clean parts
-  of the state as they were. No counterexample built.
+**(4) The next pieces, in order.**
+1. `mkEqM`'s step: `FMkEqM (n + 1)` from `FMkEqM n`, `conv`'s field at `n` (both values clean types), `fieldTypesOf`'s
+   field with an OVERRIDE (returns clean TYPES; the role table says no postcondition), `lookupInd` (a read), `fire`
+   (`cleanInA_fire`), and `MkEqSidesNotRef` for the final `Eq` (state the step's postcondition as "`SensOk`, or an `Eq` of
+   three clean types", then join the clause with `CleanInA.and_runs`). Its do-block has early `return`s compiled into
+   join points: `simp only` inlines them (as in `cleanInA_mapStateNoTemps`).
+2. The end of a borrow (`endBorrow`): `findBorrow`, the `Id` type-state check (an `err`), `setAt p ⊥` (`cleanInA_setAt`,
+   `⊥` clean), `substEnv … false` of the borrow's content (`substEnv_vals_step`; the content is a sub-value of a clean
+   value: `ValClean.follow`/`valClean_borrow`), `lendEnv` (`cleanInA_lendEnv`).
+3. The generator: a tactic `cleanA_go` walking `CleanInA` goals as `keeps_go` (`Keeps/Tactic.lean`) walks `KeepsIn`:
+   bind by `cleanInA_bind` (re-anchoring), `pure`, `get`, `modify`, `ite`/`dite`, matcher reduction or `split`, the
+   induction hypothesis's field named after the function, the hand steps above plugged in BY NAME (`substV_step`,
+   `substT_step`, `nfSealed_step`, `renormV_step`, `renormT_step`, `substEnv_vals_step`/`substEnvT_step`, `renormAll_step`,
+   `refine_step`, `cleanInA_lendV`, `cleanInA_lendEnv`, `cleanInA_canonNeutral`), side goals by `clean_go`. Fields from
+   `Clean/gen/roles.py` (fix: `given` → `OptTyClean`, an override; `substV`/`substT`/`renormV`/`renormT`/`nfSealed`/
+   `mkEqM`/`fieldTypesOf` → the fields in `Subst.lean`/`Neutral.lean`). KEEP TWO COUNTS: (a) of the 123 functions, closed
+   by the tactic untouched / by a hand edit (which kind) / stuck (why); (b) the functions that BUILD a `&`-sensitive
+   position (a borrow type, an inductive type's or a constructor value's parameters, `Eq`) and close the misplaced-`&`
+   clause WITHOUT one of the door clauses: each is either a door the audit missed or evidence that it was right: report
+   which (RULING-mc3-4 note 2).
 
-**Progress after RULING-mc3-5 (b53fa1ec and the next commit; context ~615k at this write):**
-- `Clean/State.lean`: the state-write lemmas (`FrClean.setVal`, `.setTemp`, `StClean.modifyFrame`, `.valAt_clean`,
-  `.setAtE`, `OnAnchorC.setAt`, `cleanInA_getAt`, `cleanInA_setAt`), `cleanInA_mapState_vals` (types = false), `lendEnv`
-  PROVED (assumes nothing), `substEnv_vals_step` PROVED from `FSubstV`. `MapStateNoTemps` STATED (marked false of today's
-  checker; the copy `mapStateNoTemps`).
-- DONE since (5e398396): `cleanInA_mapStateNoTemps` (types = true, the changed checker's walk) PROVED; `substEnvT_step`,
-  `renormAll_step` PROVED from `FSubstV`/`FRenormV` and `MapStateNoTemps`; `refine_step` PROVED from `FSubstEnvT`,
-  `FRenormAll` (its record clean by the precondition, F2). So NEXT starts at (2).
-- NEXT (was, in order): (1) `mapStateNoTemps … true` clean, from a function keeping values clean and (under `withErased`)
-  types clean: needs the writes of a binding's stored type and deferred type (two more `FrClean` lemmas), `absTy.set!`
-  (the absTy clause; size unchanged), the goal, and `cleanAt_withErased` in the A-form; then `substEnv … true`,
-  `refine` (plus its record: F2's clause from the precondition), `renormAll` as steps with `MapStateNoTemps` as their one
-  marked hypothesis. (2) `mkEqM`'s step (override `fieldTypesOf`: returns clean types; `conv`'s field; the final `Eq` by
-  `MkEqSidesNotRef`). (3) `endBorrow` (findBorrow, the `Id` type-state check, `setAt ⊥`, `substEnv … false` of the
-  content, `lendEnv`). (4) The generator: a `cleanA_go` walking `CleanInA` goals as `keeps_go` walks `KeepsIn` (bind
-  re-anchoring, the hand steps above plugged in by name, `clean_go` for the side goals), `roles.py` driving the fields
-  (fix `given`: an `OptTyClean` override).
-- For RULING-mc3-4 note 2 (count the functions closing the `&` clause without a door clause): no generated step run yet.
+**(5) Restated in this life, and why.**
+- F2 (a066dd94): `StClean`'s `refs`/`etaRefs` records are also not borrow types (a clean state could record `σ := &Nat`
+  and `renormAll` put it under `Box(·)`); 1 mechanical repair, 0 re-proofs.
+- F4 (0a781a13): `ctorRefinement` and `etaInPlace` ask, `scrutType` gives, "no parameter is a borrow type" (at `[&Nat]`
+  the refinement recorded `&Nat`); 1 mechanical repair (`MasterMatchInd.indRefine_clean`), 0 re-proofs.
+- F1, F3, F5 were NOT restated: they go to the checker (the batch above). Until it lands, `MachineClean.substEnv`,
+  `.refine` (F1) and `.eval` (F3, F5) remain false of today's checker as stated, and the hypotheses of (2) mark exactly
+  where.
+- On `&` in place: it rests on my grep audit of constructions, not yet on a proof; the induction is what confirms it.
 
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
