@@ -503,3 +503,54 @@ def natUnknowns (st : MState) : List Nat := (List.range st.absTy.size).filter fu
     okC (Ochr.renormAll 1000) st && (natUnknowns st).all fun σ => okC (Ochr.refine 1000 σ .zero) st
 
 end Ochr.Meaning.Steps.CleanAtk.MC2Leaves
+
+/-! ## mc3: a borrow type reaching a `&`-sensitive position after a substitution (2026-12-05; FINDING)
+
+**(F1) A re-run.** A clean state may hold, at a `&`-sensitive position, a sealed program whose RE-RUN computes a borrow
+type: `T0 = &⌈let x = σ0; match x { Z => &Nat, S _ => Nat }⌉` is a clean TYPE (the sealed program is not itself a
+borrow type, and holds no loan). Refining `σ0 := 0` (`substEnv … true` with a clean replacement that is not a borrow type,
+as `MachineClean.substEnv` and `.refine` ask) re-runs it (`substV` → `nfSealed`) and leaves `&(&Nat)`: a misplaced `&`.
+Unreachable by accepted programs only because of D48 (2), a SYNTACTIC check (`checkDef`: `&` only at the top of a
+declared type, never produced by computation), which "clean" does not carry.
+
+**(F2) A record read.** `StClean` asks a refinement record `(σ, r) ∈ refs` a clean type, not "not a borrow type" (which
+`refine`'s precondition gives every record the checker writes). At a clean state whose `neutrals` names a sealed program
+`σ0` and whose `refs` has `σ0 := &Nat`, `renormAll` (through `canonNeutral`) puts `&Nat` under `Box(·)`. -/
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC3
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails tyC)
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
+
+/-- `⌈let x = σ0; match x { Z => &Nat, S _ => Nat }⌉` -/
+def sp : Value := .sealed (.letIn ⟨"x"⟩ (.val (.abs 0)) (.matchNat (.var 0) (.ref .nat) .nat))
+def T0 : Value := .tRef sp
+def st0 : MState := { absTy := #[.tNat], nextAbs := 1 }
+def b1 : Binding := { hint := ⟨"y"⟩, ty := some T0, val := .unit }
+def f1 : Frame := { binds := #[b1] }
+/-- σ0 : Nat, one binding `y : &⌈…⌉`. Clean. -/
+def st1 : MState := { st0 with env := #[f1] }
+
+-- (F1) `T0` is a clean type; `substV σ0 := 0` returns `&(&Nat)`
+#guard tyC 1 T0 && !T0.refMisplaced && isOk (Ochr.substV 100 (.abs 0) .zero T0) st0 100000 &&
+  (outVal (Ochr.substV 100 (.abs 0) .zero T0) st0 100000).refMisplaced
+-- (F1) `MachineClean.substEnv` (types, a clean non-borrow replacement) and `MachineClean.refine` (σ0 < 1) FALSE at `st1`
+#guard fails st1 == [] && isOk (Ochr.substEnv 100 (.abs 0) .zero true) st1 100000 &&
+  fails (outSt (Ochr.substEnv 100 (.abs 0) .zero true) st1 100000) == ["bind.ty"]
+#guard isOk (Ochr.refine 100 0 .zero) st1 100000 && fails (outSt (Ochr.refine 100 0 .zero) st1 100000) == ["bind.ty"]
+
+/-- `⌈let x = σ1; match x { Z => Nat, S _ => Nat }⌉`, stuck on σ1, recorded as σ0, σ0 refined to `&Nat`. -/
+def sq : Value := .sealed (.letIn ⟨"x"⟩ (.val (.abs 1)) (.matchNat (.var 0) .nat .nat))
+def b2 : Binding := { hint := ⟨"y"⟩, ty := some (.tInd "Box" [sq]), val := .unit }
+def f2 : Frame := { binds := #[b2] }
+def st2a : MState := { absTy := #[.tNat, .tNat], nextAbs := 2, absDecl := #[.other, .other] }
+def st2b : MState := { st2a with env := #[f2] }
+def st2c : MState := { st2b with neutrals := [(sq, 0)] }
+def st2 : MState := { st2c with refs := [(0, .tRef .tNat)] }
+
+-- (F2) `renormAll` (a block function, no precondition) from a clean state ends at `y : Box(&Nat)`
+#guard fails st2 == [] && isOk (Ochr.renormAll 100) st2 100000 &&
+  fails (outSt (Ochr.renormAll 100) st2 100000) == ["bind.ty"]
+
+end Ochr.Meaning.Steps.CleanAtk.MC3
