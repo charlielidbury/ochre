@@ -321,7 +321,31 @@ theorem runFields_of_ref {K : RunCtx} {ρ : Assignment} {φ : Future} {d : IndDe
     RefFields K ρ φ d c rh i msol earlier as s rs msolF sF →
     (∀ (j : Nat) (r : Res), rs[j]? = some r → r.2.label = none ∨ fieldTermRef d c (i + j) = true) →
     runFields K ρ φ false d c i rh msol earlier as s = some ((rs.map (·.1), msolF), sF) := by
-  sorry
+  intro i msol msolF earlier as s sF rs hrf
+  induction hrf with
+  | nil => intro _; simp only [runFields]; rfl
+  | @cons i msol msolF earlier a as s s₁ sF r rs FT hFT hr hrest ih =>
+    intro hlab
+    have hl0 := hlab 0 r rfl
+    have ih' := ih fun j r' hj => by
+      have := hlab (j + 1) r' (by simpa using hj)
+      rwa [show i + (j + 1) = i + 1 + j by omega] at this
+    simp only [fieldHintR] at hr
+    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT]
+    have hc : ¬ (r.2.label.isSome = true ∧ (!fieldTermRef d c i) = true) := by
+      rintro ⟨h1, h2⟩
+      rcases hl0 with h0 | h0
+      · rw [h0] at h1; cases h1
+      · simp only [Nat.add_zero] at h0; rw [h0] at h2; cases h2
+    simp only [hFT] at hr
+    split
+    · rename_i a' s' heq
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hr.symm.trans heq))
+      rw [if_neg (by simpa using hc)]
+      rw [ih']
+      rfl
+    · rename_i heq
+      exact absurd (hr.symm.trans heq) (by simp)
 
 /-- **F7. `EvalExitFlagsG`: a run of `eval` ends with the one-shot flags clear** (CHECKER alone; row Q07 at every
 recorded run's exit): no tail position and no reading handed down are left over for the next sub-run of the run around
