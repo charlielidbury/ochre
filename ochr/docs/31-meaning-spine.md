@@ -6428,7 +6428,7 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
 | 22 | ascribe | 4,421 | unerased 3,933; erased 488 | STATED ONLY |
 | 23 | prim (not at a tail) | 2,280 | | STATED ONLY |
 | 24 | tind | 4,695 | | STATED ONLY |
-| 25 | ctor | 7,016 | unerased 5,112 (checked 2,573, unchecked 2,539); erased 1,904 | STATED ONLY |
+| 25 | ctor | 7,016 | unerased 5,112 (checked 2,573, unchecked 2,539); erased 1,904 | STATED ONLY (since D420: unerased ASSEMBLED from 8 named facts, with six lemmas unproved, on `spine-lead81-ctor`) |
 | 26 | matchInd (not at a tail) | 5,743 | | STATED ONLY |
 | 27 | let at a tail | 2,576 | | STATED ONLY |
 | 28 | seq at a tail | 411 | | STATED ONLY |
@@ -6531,7 +6531,7 @@ The derivation treats the excluded case so.
 
 **The sealed half is conservative.** For an embedded SEALED program the equation may in fact hold under the entry condition on embedded values (such a program reads no hint at its tails, (WF16)). It is excluded only to be safe.
 
-### D420. Task 3 (d): the constructor derivation, assembled (eighty-first lead, 2026-12-05; `spine-lead81-ctor` 2b965c4c7 and on; `Steps/MasterCtor.lean`; RULING-81-CTOR)
+### D420. Task 3 (d): the constructor derivation, assembled from 8 named facts, with six lemmas unproved (a skeleton; RULING-81-D: on the side branch, off `origin/spine`, until the six are closed) (eighty-first lead, 2026-12-05; `spine-lead81-ctor` 2b965c4c7 and on; `Steps/MasterCtor.lean`; RULING-81-CTOR)
 
 **What is proved** (`lake build Ochr.Meaning.Steps.MasterCtor` green):
 - `stepCtor_unerased`: `EvalSimK` at every constructor the table reads as neither `.any` nor a proof whose fields embed no `⋆` or sealed program. It is proved from `ctor_coreG` through `eval_of_coreK` (`Machine.evalInvD`, PROVED), with the same shape as `stepSucc`.
