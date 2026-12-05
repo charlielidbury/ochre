@@ -454,6 +454,7 @@ theorem ctorTail_grows {m : Nat} {typed want : Bool} {ty : String} {c : Nat} {h 
     stE.absTy.size ≤ st'.absTy.size ∧ stE.nextLoan ≤ st'.nextLoan ∧ ∃ ps ws, v = .ind ty c h ps ws := by
   sorry
 
+set_option maxHeartbeats 1000000 in
 /-- **The constructor's core** (`CoreSimK` at `.ctor`, unerased: the table's flags `(false, false)`), from F1 to F7 and
 the induction hypothesis, outside the excluded case of D419. -/
 theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : CtorSolG) (hT : CtorTailG)
@@ -489,7 +490,57 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
       (decTab_ctorTail hD htail) he₁ hseam₁ (htn₁.trans htn) (htd₁.trans htd) halign₁ htt₁
       (fun j w T hj => by simp at hj) (fun _ j T hj => by simp at hj) (fieldsOk_of_ctor hv hab het hec hnh)
       (fun _ a ha w e => hP.2 w (e ▸ ha)) hokF
-  sorry
+  have htail' : Runs (ctorTail m typed want ty c h d pts evs solF tys ws.length) stE b₁ (v, T?) st' := by
+    rw [hlenW, Nat.zero_add]; exact htail
+  -- the reference's fields as `runFields`: untyped by its own success; typed by the label test, `CtorFieldKindT`
+  have hrunF : runFields K ρ φ false d c 0 (ctorRecBefore K d ty pts psM (hintM K ρ hint))
+      (if !pts.isEmpty then psM.map some else List.replicate d.params.length none) [] as s₁ =
+      some ((rs.map (·.1), msolF), sF) := by
+    cases typed with
+    | false => exact runFields_of_ref' href (hokF rfl)
+    | true =>
+      refine runFields_of_ref href fun j r hj => ?_
+      have hjr : j < rs.length := by
+        rcases Nat.lt_or_ge j rs.length with h' | h'
+        · exact h'
+        · rw [List.getElem?_eq_none h'] at hj; cases hj
+      obtain ⟨w, hw⟩ : ∃ w, ws[j]? = some w := ⟨ws[j]'(by omega), List.getElem?_eq_getElem _⟩
+      have hl := hlabF j r hj w (by simpa using hw)
+      cases hb : w.isBorrow
+      · left
+        have hh : Value.heldLabel w = none := by
+          cases w <;> first | rfl | (simp [Value.isBorrow] at hb)
+        rw [hl, hh]; rfl
+      · right
+        rw [Nat.zero_add]
+        exact hFK m want ty c h d pts evs solF ws tys stE st' b₁ v T? httF hlenT hkindF (htyF rfl) htail' j w hw hb
+  obtain ⟨hgr₁, hgr₂, ps, ws', rfl⟩ := ctorTail_grows htail'
+  -- the reference's last step, where untyped, from its own success
+  have hinv : typed = false → (pts.isEmpty ∨ paramsOk K.dm d psM) ∧
+      (SM.strictS K.dm.read (ctorOut K.dm d c (rs.map (·.1)) ((ctorRecBefore K d ty pts psM (hintM K ρ hint)) <|>
+        (if msolF.all (·.isSome) then some (K.dm.recOf d (solved msolF)) else none))) sF).isSome := by
+    intro ht
+    obtain ⟨⟨res, s'⟩, hx⟩ := Option.isSome_iff_exists.mp (hok ht)
+    obtain ⟨psM', s₁', fs, msolF', s₂, hp', hf', hpo, hst'⟩ := runT_ctor_inv hfl hfind hsort hx
+    rw [hpar] at hp'
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hp')
+    rw [hrunF] at hf'
+    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := Prod.mk.inj (Option.some.inj hf')
+    exact ⟨hpo, by rw [hst']; rfl⟩
+  obtain ⟨res, sE', hst, hmean, hagr, hlabv, hpreE, hrelE, hkeptT, hgoalT⟩ :=
+    hT { K with Δ := ΔF } ρF φ πF m typed want ty c h d pts evs solF ws tys stE _ sF b₁ _ T? _ msolF ([] ++ rs)
+      hfind hsort hseamF halignF httF hkindF htail' (fun ht => by simpa using (hinv ht).2)
+  have hpok' : pts.isEmpty ∨ paramsOk K.dm d psM := by
+    cases typed with
+    | true => exact hpok rfl
+    | false => exact (hinv rfl).1
+  have hx : runT K ρ φ st.curTail (hintM K ρ hint) (.ctor ty c h pts as) s = some (res, sE') :=
+    runT_ctor_of hfl hfind hsort hpar hrunF hpok' (by simpa using hst)
+  have heT : Ext { K with Δ := ΔF } ρF πF stE st' ρF ΔF πF := ⟨hgr₁, hgr₂, fun σ _ => ⟨rfl, rfl⟩, fun l _ => rfl⟩
+  refine ⟨⟨ρF, ΔF, πF, res, sE', heF.trans heT, hx, hmean, fun T hT _ => hagr T hT, ?_, hpreE, hrelE, ?_⟩,
+    hkept₁.trans (hkeptL.trans hkeptT), Value.KindOf.of_notBorrow (fun l c' e => by cases e)⟩
+  · rw [hlabv]; rfl
+  · rw [hgoalT, hgoalL, hgoal₁]
 
 /-- **The step for a constructor application, unerased** (`StepCtor` at a constructor the table reads as neither `.any`
 nor a proof, whose fields embed no `⋆` or sealed program: D419's excluded case aside). ASSUMES the seven facts F1 to
