@@ -206,8 +206,13 @@ def CtorHintG : Prop :=
       hintM { K with Δ := Δ' } ρ' sH.goal = hintM K ρ st.goal ∧
       CtorAlign { K with Δ := Δ' } ρ' (fun l => φ (π' l)) d sol earlier rh msol mres ∧
       HintBelow fh sH.absTy.size ∧ OptTyClean sH.absTy.size fh ∧
-      ∀ (tl : Bool) (s₀ : SState), runT K ρ φ tl (fieldHintR K d c i rh msol (mres.map (·.1)) a) a s₀ =
-        runT { K with Δ := Δ' } ρ' φ tl (hintM { K with Δ := Δ' } ρ' fh) a s₀
+      -- RESTATED (lead81, RULING-81-CTOR's instance at an unchecked run): not where the checker hands no hint to an
+      -- embedded `⋆` or sealed program, which the reference types BY its hint (`hintTested`): there the reference's run
+      -- at the declared type is not its run at none (`⋆` at no hint fails), and the field's step comes from the
+      -- embedded-value inversion and the constructor's own assumed success instead
+      ((fh.isSome ∨ ∀ w, a = .val w → w.hintTested = false) →
+        ∀ (tl : Bool) (s₀ : SState), runT K ρ φ tl (fieldHintR K d c i rh msol (mres.map (·.1)) a) a s₀ =
+          runT { K with Δ := Δ' } ρ' φ tl (hintM { K with Δ := Δ' } ρ' fh) a s₀)
 
 /-- **F4. `CtorSolG`: the parameters solved after a field** (MIXED). The checker's `ctorSolStep` (a decision:
 `inferFrom`, then `unifyParams`) keeps the state, and, where field `i`'s value means the reference's result and its
