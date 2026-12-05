@@ -275,4 +275,129 @@ def CtorFieldKindT : Prop :=
     Runs (ctorTail m true want ty c h d pts evs sol tys ws.length) stE b (v, T?) st' →
     ∀ (j : Nat) (w : Value), ws[j]? = some w → w.isBorrow = true → fieldTermRef d c j = true
 
+
+/-! ## The derivation (lead81, task 3 (d); docs/31 D420)
+
+`stepCtor_unerased`: `EvalSimK` at a constructor the table reads as no proof, from the six facts and the induction
+hypothesis at each field's run. Its pieces:
+- `evalCore_ctor`: `evalCore` at a constructor is `evalCtor` (one fuel down);
+- `RefFields`: the reference's field runs one by one, at the hints `runFields` hands them, without its label test;
+- `runFields_of_ref` (L2): `runFields` from `RefFields` and the label test at each field;
+- `ctorLoop_sim` (L1): along `CtorLoop`, the induction hypothesis at each field's run (at the checker's hint, which
+  `CtorHintG` makes the reference's), the alignment extended by `CtorSolG`;
+- `ctor_coreG`: `CoreSimK` at the constructor, from `CtorRunG`, `CtorHeadG`, L1, `CtorFieldKindT` (typed), L2,
+  `CtorTailG`. -/
+
+/-- `evalCore` at a constructor runs `evalCtor` one fuel down, from the same state (`tick` and the reads before the
+match keep it). -/
+theorem runs_evalCore_ctor {m : Nat} {typed : Bool} {ty : String} {c : Nat} {h : Hint} {pts as : List Term}
+    {hint given : Option Value} {st st' : MState} {bh : Nat} {r : Value × Option Value}
+    (hr : Runs (Ochr.evalCore (m + 1) typed (.ctor ty c h pts as) hint given) st bh r st') :
+    ∃ b, Runs (Ochr.evalCtor m typed ty c h pts as hint) st b r st' := by
+  unfold Ochr.evalCore at hr
+  obtain ⟨b₁, hr⟩ := Machine.Runs.tick_bind hr
+  obtain ⟨w, s₁, b₂, hw, hr⟩ := Runs.bind_inv (Machine.runs_get_bind.mp hr)
+  obtain ⟨-, rfl⟩ := Machine.runs_wanted_inv hw
+  exact ⟨_, hr⟩
+
+/-- The reference's field runs from field `i` on, each at the hint `runFields` hands it, the parameters solved
+from each result's type; without `runFields`'s label test (a field not declared a borrow takes no labelled value),
+which `runFields_of_ref` adds back. -/
+inductive RefFields (K : RunCtx) (ρ : Assignment) (φ : Future) (d : IndDecl) (c : Nat) (rh : Option Rec) :
+    Nat → List (Option Sem) → List Sem → List Term → SState → List Res → List (Option Sem) → SState → Prop
+  | nil {i : Nat} {msol : List (Option Sem)} {earlier : List Sem} {s : SState} :
+      RefFields K ρ φ d c rh i msol earlier [] s [] msol s
+  | cons {i : Nat} {msol msolF : List (Option Sem)} {earlier : List Sem} {a : Term} {as : List Term}
+      {s s₁ sF : SState} {r : Res} {rs : List Res} {FT : Term} :
+      fieldTerm d c i = some FT →
+      runT K ρ φ false (fieldHintR K d c i rh msol earlier a) a s = some (r, s₁) →
+      RefFields K ρ φ d c rh (i + 1) (unifyTyS K.dm d.params.length FT r.2 msol) (earlier ++ [r.1]) as s₁ rs msolF sF →
+      RefFields K ρ φ d c rh i msol earlier (a :: as) s (r :: rs) msolF sF
+
+/-- **L2**: `runFields` (at no statement position: a data constructor's fields) from the field runs and the label test
+at each. -/
+theorem runFields_of_ref {K : RunCtx} {ρ : Assignment} {φ : Future} {d : IndDecl} {c : Nat} {rh : Option Rec} :
+    ∀ {i : Nat} {msol msolF : List (Option Sem)} {earlier : List Sem} {as : List Term} {s sF : SState} {rs : List Res},
+    RefFields K ρ φ d c rh i msol earlier as s rs msolF sF →
+    (∀ (j : Nat) (r : Res), rs[j]? = some r → r.2.label = none ∨ fieldTermRef d c (i + j) = true) →
+    runFields K ρ φ false d c i rh msol earlier as s = some ((rs.map (·.1), msolF), sF) := by
+  sorry
+
+/-- **F7. `EvalExitFlagsG`: a run of `eval` ends with the one-shot flags clear** (CHECKER alone; row Q07 at every
+recorded run's exit): no tail position and no reading handed down are left over for the next sub-run of the run around
+it (`evalAt` clears both on entry, and every sub-run that sets them is the one that consumes them). -/
+def EvalExitFlagsG : Prop :=
+  ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (st st' : MState) (bh : Nat)
+    (r : Value × Option Value),
+    Runs (Ochr.eval n typed t hint given) st bh r st' → st'.tailNext = false ∧ st'.tailDecl = none
+
+/-- What every term of the fields satisfies at the constructor's entry (the parts of `EvalAt`'s entry conditions the
+constructor's own give each field). -/
+def FieldsOk (K : RunCtx) (ρ : Assignment) (φ : Future) (st : MState) (as : List Term) : Prop :=
+  ∀ a ∈ as, a.valsOk (Strict.ValsP K ρ φ) ∧ a.absBelow st.absTy.size ∧ a.EmbTyped K ρ st ∧
+    a.valsOk (EmbOk K.Γ) ∧ a.hasHolePrim = false
+
+/-- **L1. Along `CtorLoop`**: the induction hypothesis at each field's run, at the checker's hint, which `CtorHintG`
+makes the reference's (outside the excluded case, D419: an embedded `⋆` or sealed program handed no hint at an
+untyped run); the alignment extended by `CtorSolG`; the reference's field runs (`RefFields`) at the constructor's own
+context `K, ρ₀` (by `runT_congrA`: the fields name only the entry's unknowns). -/
+theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) {K : RunCtx} {φ : Future} {m : Nat}
+    (ih : IH K φ (m + 1)) {ρ₀ : Assignment} {π₀ : Nat → Nat} {st₀ : MState} {typed wantFields : Bool}
+    {d : IndDecl} {c : Nat} :
+    ∀ {i : Nat} {sol solF : Array (Option Value)} {ws0 wsF : List Value} {tys tysF : List (Option Value)}
+      {as : List Term} {st stF : MState},
+    CtorLoop m typed false wantFields d c i sol ws0 tys as st solF wsF tysF stF →
+    ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (s : SState) (rh : Option Rec) (msol : List (Option Sem))
+      (mres : List Res),
+    ws0.length = i → tys.length = i → UcEntry K typed st₀ → DecTab K.D stF →
+    Ext K ρ₀ π₀ st₀ st ρ Δ π → SeamAt { K with Δ := Δ } ρ φ π st s → st.tailNext = false → st.tailDecl = none →
+    CtorAlign { K with Δ := Δ } ρ (fun l => φ (π l)) d sol ws0 rh msol mres → TopTempsAre st ws0 →
+    (∀ (j : Nat) (w T : Value), ws0[j]? = some w → tys[j]? = some (some T) → w.KindOf (some T)) →
+    FieldsOk K ρ₀ φ st₀ as →
+    (typed = false → ∀ a ∈ as, ∀ w, a = .val w → w.hintTested = false) →
+    (typed = false → (runFields K ρ₀ φ false d c i rh msol (mres.map (·.1)) as s).isSome) →
+    ∃ (ΔF : Nat → TyS) (ρF : Assignment) (πF : Nat → Nat) (rs : List Res) (msolF : List (Option Sem)) (sF : SState),
+      RefFields K ρ₀ φ d c rh i msol (mres.map (·.1)) as s rs msolF sF ∧
+      Ext K ρ₀ π₀ st₀ stF ρF ΔF πF ∧ SeamAt { K with Δ := ΔF } ρF φ πF stF sF ∧ stF.tailNext = false ∧
+      stF.tailDecl = none ∧ CtorAlign { K with Δ := ΔF } ρF (fun l => φ (πF l)) d solF wsF rh msolF (mres ++ rs) ∧
+      TopTempsAre stF wsF ∧ Kept st stF ∧ hintM { K with Δ := ΔF } ρF stF.goal = hintM { K with Δ := Δ } ρ st.goal ∧
+      (∀ (j : Nat) (w T : Value), wsF[j]? = some w → tysF[j]? = some (some T) → w.KindOf (some T)) ∧
+      (∀ (j : Nat) (r : Res), rs[j]? = some r → ∀ w, wsF[i + j]? = some w → r.2.label = (Value.heldLabel w).map πF) := by
+  sorry
+
+/-- **The constructor's core** (`CoreSimK` at `.ctor`, unerased: the table's flags `(false, false)`), from F1 to F7 and
+the induction hypothesis, outside the excluded case of D419. -/
+theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : CtorSolG) (hT : CtorTailG)
+    (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) {K : RunCtx} {φ : Future} {ρ : Assignment} {m : Nat}
+    {ty : String} {c : Nat} {h : Hint} {pts as : List Term} (ih : IH K φ (m + 1)) :
+    CoreSimK K ρ φ (m + 1) (.ctor ty c h pts as)
+      (fun st => 0 < st.env.size ∧ ∀ w, Term.val w ∈ as → w.hintTested = false) := by
+  sorry
+
+/-- **The step for a constructor application, unerased** (`StepCtor` at a constructor the table reads as neither `.any`
+nor a proof, whose fields embed no `⋆` or sealed program: D419's excluded case aside). ASSUMES the seven facts F1 to
+F7 and the induction hypothesis. -/
+theorem stepCtor_unerased (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : CtorSolG) (hT : CtorTailG)
+    (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) {K : RunCtx} {φ : Future} :
+    ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (ty : String) (c : Nat) (h : Hint) (pts as : List Term),
+      EvalSimK { K with Δ := Δ } ρ φ n (.ctor ty c h pts as)
+        (fun st => 0 < st.env.size ∧ (∀ w, Term.val w ∈ as → w.hintTested = false) ∧
+          K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as) ≠ .any ∧
+          (K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as)).isProof = false) := by
+  intro n ih Δ ρ ty c h pts as
+  by_cases hn : n < 3
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh hr
+    exact absurd hr (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
+  have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.ctor ty c h pts as)
+      (fun st => 0 < st.env.size ∧ (∀ w, Term.val w ∈ as → w.hintTested = false) ∧
+        K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as) ≠ .any ∧
+        (K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as)).isProof = false) :=
+    fun st st' typed hint v T? s π hue hP => ctor_coreG (K := { K with Δ := Δ }) hR hHd hH hSo hT hFK hEF
+      (fun k hk Δ' ρ' => ih k (by omega) Δ' ρ') st st' typed hint v T? s π hue ⟨hP.1, hP.2.1⟩
+  exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
+    (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1, ha.2.1,
+      by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2⟩)
+    (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2.2) hc'
+
 end Ochr.Meaning.Steps.Form.Master

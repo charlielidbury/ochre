@@ -3421,6 +3421,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         let bad := match v, T? with | .borrow .., some T => !(T matches .tRef _) | _, _ => false
         tab := noteC tab "F02 EvalAt's kind (R3): a run returns a borrow at a type that is no borrow type" bad
           (clsOf pg "own") w (exs s!"{clip v.pp 80} : {T?.map (clip ·.pp 80)}")
+      -- Q07 (EvalExitFlagsG, lead81): a run of `eval` ends with the one-shot flags clear
+      if p.own.isSome && !(inv && pEB) then
+        tab := noteC tab "Q07 EvalExitFlagsG: a run of eval ends with tailNext false and no reading handed down"
+          (b.tailNext || b.tailDecl.isSome) (clsOf pg "own") w (exs s!"tailNext {b.tailNext}, tailDecl {b.tailDecl.isSome}")
       if (p.t matches .call ..) && p.own == some false && p.st.wantTy && p.st.deferCallTy && T?.isNone && !(inv && pEB) then
         let ok := match b.callTyLater with | some (.tPi _ (.pi ..) _, _) => true | _ => false
         tab := noteC tab "F03 LaterPiG: an untyped deferred call returning no type records a Π written as one" (!ok)
