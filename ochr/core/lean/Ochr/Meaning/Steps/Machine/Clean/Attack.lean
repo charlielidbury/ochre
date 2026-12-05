@@ -1,6 +1,5 @@
 import Ochr.Meaning.Steps.CleanAttack
 import Ochr.Meaning.Steps.MachineClean
-import Ochr.Meaning.Steps.Machine.Clean.Lend
 
 /-!
 # Attacks on `MachineClean`'s fields before each is proved (mc1, 2026-11-30)

@@ -474,9 +474,9 @@ variable {K : RunCtx} {φ : Future}
 
 /-- A world's refinement keeps cleanliness at parameters clean at the snapshot (from `MachineClean`). -/
 theorem indRefine_clean (hcl : MachineClean) {m : Nat} {d : IndDecl} {ps : List Value} {σ n : Nat}
-    (hps : ∀ w ∈ ps, TyClean n w) (hσ : σ < n) :
+    (hps : ∀ w ∈ ps, TyClean n w ∧ w.isRefV = false) (hσ : σ < n) :
     ∀ (c : Nat) (A : MState), n ≤ A.absTy.size → CleanIn A (indRefine m d ps σ c) :=
-  fun c A hA => cleanIn_bind (hcl.ctorRefinement m d ps c A fun w hw => (hps w hw).mono hA) fun r s₁ hs h =>
+  fun c A hA => cleanIn_bind (hcl.ctorRefinement m d ps c A fun w hw => ⟨(hps w hw).1.mono hA, (hps w hw).2⟩) fun r s₁ hs h =>
     cleanIn_bind (hcl.refine m σ r s₁ (by have := hs.le; omega) h.1 h.2) fun _ s₂ _ _ => cleanIn_pure r fun _ _ => trivial
 
 /-- The scrutinee's access keeps cleanliness (from `MachineClean`). -/

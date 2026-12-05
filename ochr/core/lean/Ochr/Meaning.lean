@@ -387,6 +387,7 @@ import Ochr.Meaning.Steps.Machine.Clean.Door
 import Ochr.Meaning.Steps.Machine.Clean.Gen
 import Ochr.Meaning.Steps.Machine.Clean.EvalType
 import Ochr.Meaning.Steps.Machine.Clean.Tactic
+import Ochr.Meaning.Steps.Machine.Clean.Lend
 import Ochr.Meaning.Steps.MatchAttack
 import Ochr.Meaning.Steps.MasterMatch
 import Ochr.Meaning.Steps.MatchRead

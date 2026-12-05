@@ -800,6 +800,29 @@ The generator must produce `dropValue` and `argHint` with exactly these pre/post
 
 **Budget** (measured this life): the merge ~70k (one 20-minute whole build, then repairs at 5 sites); each restatement found and built ~15k to 25k; the doors' proofs ~25k (the mutual induction compiled first time, ~120 lines); the 21-field attack with the sweep ~40k. Whole default build: ~3 minutes when only the Clean files change, ~20 minutes when `Machine.lean` changes. A fresh agent: read this section, docs/31 D326 to D335, `CleanDefs.lean`, `MachineClean.lean`, `Machine/Clean/` by outline; be changing Lean by 100k.
 
+### mc3 (2026-12-05/06): findings F1 to F5, the doors for `&`, `lendV` proved (branch `spine-mc3`; RULING-mc3-1 to -3)
+
+**Findings** (guards: `Clean/Attack.lean`, namespace `CleanAtk.MC3`): a borrow type lands at a `&`-sensitive position
+through a door the core does not test; accepted programs never get there only because of the SURFACE (D48 (2) at
+`checkDef`, and the parser reading `&X` in a term position as a borrow of a place `X`). F1 a sealed program's re-run
+(`substEnv`, `refine` false); F2 a refinement record that is a borrow type (`renormAll` false; FIXED in "clean",
+a066dd94a); F3 `mkEqM` (`eval` false, even from the empty state); F4 `ctorRefinement` at a borrow-type parameter
+(FIXED by proof, RULING-mc3-3: `ctorRefinement`/`etaInPlace` ask, `scrutType` gives, "no parameter is a borrow
+type"); F5 untyped `D(&A)` and untyped constructor parameters.
+
+**The doors for the checker agent (D163 proposed; `origin/spine` b4c5073d8's checker; each a TAG test)**:
+
+| Door | File:line | Test (err "internal: …" when true) | Guard | Surface programs tried (all rejected) |
+|---|---|---|---|---|
+| (i) a re-run's result | `Machine.lean:1229`, `nfSealed`'s `\| some v => pure v` | `v.isRefV` | `CleanAtk.MC3` (F1: `st1`, `T0`) | `def F1 (b : Nat) : Type := match b { Z => &Nat, S _ => Nat }` ("(surface) Nat is not a place"); `F1T(&Nat, n)` as a parameter's type (same) |
+| (ii) a re-run's result, the WALK (kept apart) | same line | `v.hasLoanOrMark` | `nfOut` guards (a borrow of the run's local is rejected at its drop) | none (no surface term produces it) |
+| `Eq` | `Machine.lean:2587`, `mkEqM`'s `else pure (.tEq A a b)` | `A.isRefV \|\| a.isRefV \|\| b.isRefV` | F3 (`evOut … (.eq (.sort 1) (.ref .nat) .nat)`, `stx`) | `def F3 : Prop := Eq(Type, &Nat, Nat)`, `F3T(&Nat)` with `F3T (T : Type) : Prop := Eq(Type, T, Nat)` ("(surface) Nat is not a place") |
+| a data type's / a constructor's given parameters, untyped | `Machine.lean:3267`, `evalParams`, after `let (v, T) ← inStatement (eval fuel' typed a)` (ONE place covers both callers, `evalTInd` 3255 and the constructor's given parameters 3304; today's test is `checkParams`' `noBorrowParam` at 3282, typed only) | `v.isRefV` | F5 (`dB`, `stB`) | `def F5 : Type := Box(&Nat)`, `def F5C (x : &Nat) : Box(&Nat) := MkBox(x)` ([D48]) |
+| (by proof, no test) `ctorRefinement`'s parameters | `Machine.lean:4087` | none: `scrutType` reads them from a clean `D(ps)` | F4 | `def F4 (x : Box(&Nat)) : Nat := match x { MkBox(y) => 0 }` ([D48]) |
+
+**Proved**: `cleanInA_lendV` (`Clean/Lend.lean`, assumes nothing). Every atom test false at the atoms `lendV` builds
+(`LendStable`) stays false; "clean" is four such tests (`ValClean.of_stable`).
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed

@@ -121,16 +121,21 @@ structure MachineClean : Prop where
   guarded in `Machine/Clean/Attack.lean`; its callers pass a place's content or a value found in the goal, clean). -/
   generalizeNeutral : ∀ (n : Nat) (p : Place) (v : Value) (A : MState), ValClean A.absTy.size v →
     CleanIn A (Ochr.generalizeNeutral n p v) (fun σ s' => σ < s'.absTy.size)
-  /-- The scrutinee's declaration and parameters: the parameters clean types. -/
+  /-- The scrutinee's declaration and parameters: the parameters clean types, none a borrow type (mc3, RULING-mc3-3
+  (F4): they are the parameters of a clean type `D(ps)`, where a borrow type is misplaced). -/
   scrutType : ∀ (n : Nat) (p : Place) (ty : String) (A : MState),
-    CleanIn A (Ochr.scrutType n p ty) (fun r s' => ∀ w ∈ r.2, TyClean s'.absTy.size w)
-  /-- A constructor's refinement at clean parameters: a clean value, not a borrow type. -/
-  ctorRefinement : ∀ (n : Nat) (d : IndDecl) (ps : List Value) (c : Nat) (A : MState), (∀ w ∈ ps, TyClean A.absTy.size w) →
+    CleanIn A (Ochr.scrutType n p ty) (fun r s' => ∀ w ∈ r.2, TyClean s'.absTy.size w ∧ w.isRefV = false)
+  /-- A constructor's refinement at clean parameters, none a borrow type: a clean value, not a borrow type. "None a
+  borrow type" added by mc3 (RULING-mc3-3 (F4), docs/31): as first stated the parameters were asked clean TYPES only, and
+  at `[&Nat]` the refinement recorded `&Nat` as a parameter, a misplaced `&` (`Machine/Clean/Attack.lean`,
+  `CleanAtk.MC3`); its callers pass `scrutType`'s parameters. -/
+  ctorRefinement : ∀ (n : Nat) (d : IndDecl) (ps : List Value) (c : Nat) (A : MState),
+    (∀ w ∈ ps, TyClean A.absTy.size w ∧ w.isRefV = false) →
     CleanIn A (Ochr.ctorRefinement n d ps c) (fun r s' => TyClean s'.absTy.size r ∧ r.isRefV = false)
-  /-- An unknown below the counter refined in place to its one constructor, at clean parameters. `σ < A.absTy.size`
-  added by mc2 (docs/31 D334; as `refine`: the records `etaRefs` and `refs` took `σ1000`). -/
+  /-- An unknown below the counter refined in place to its one constructor, at clean parameters, none a borrow type
+  (mc3, RULING-mc3-3 (F4), as `ctorRefinement`). `σ < A.absTy.size` added by mc2 (docs/31 D334; as `refine`: the records `etaRefs` and `refs` took `σ1000`). -/
   etaInPlace : ∀ (n σ : Nat) (d : IndDecl) (ps : List Value) (A : MState), σ < A.absTy.size →
-    (∀ w ∈ ps, TyClean A.absTy.size w) → CleanIn A (Ochr.etaInPlace n σ d ps)
+    (∀ w ∈ ps, TyClean A.absTy.size w ∧ w.isRefV = false) → CleanIn A (Ochr.etaInPlace n σ d ps)
   wholeReturned : ∀ (v : Value) (A : MState), CleanIn A (Ochr.wholeReturned v)
   bodyReturns : ∀ (n : Nat) (what : String) (v T : Value) (lent : List Place) (lw : String) (A : MState),
     ValClean A.absTy.size v → TyClean A.absTy.size T → CleanIn A (Ochr.bodyReturns n what v T lent lw)
