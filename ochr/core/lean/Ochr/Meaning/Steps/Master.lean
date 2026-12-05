@@ -568,6 +568,37 @@ def TypedKeptG : Prop :=
   (∀ m p ty, KeepsTyped (Ochr.scrutType m p ty)) ∧
   (∀ m σ d ps, KeepsTyped (Ochr.etaInPlace m σ d ps))
 
+/-! ### The constructor's two seams that run between its sub-runs (lead81, `Steps/MasterCtor.lean`; moved here at the
+landing, lead82, so that their typedness clauses are `OldTyKeptM`'s) -/
+
+/-- Seam 1: `evalCtor`'s lines before the field loop. Returns the declaration, the parameters known before the
+fields, and the written parameters' values. -/
+def ctorHead (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts as : List Term)
+    (hint : Option Value) : M (IndDecl × Array (Option Value) × Array Value × Bool × Bool) := do
+  let d ← Ochr.lookupInd ty
+  if d.declaring then err (d.declaringMsg s!"the constructor {h.name}")
+  if d.abstract && (← Ochr.atRuntime) then
+    err s!"[K3] the constructor {h.name} of the abstract type {ty} at runtime, outside model code (an `implemented by` body, or a function taking or returning an unsized value)"
+  let some (_, fields) := d.ctors[c]? | err s!"{ty} has no constructor {c}"
+  if fields.length != as.length then err s!"{h.name} takes {fields.length} fields, given {as.length}"
+  let np := d.params.length
+  if !pts.isEmpty && pts.length != np then err s!"{h.name} takes {np} parameters, given {pts.length}"
+  let (evs, etys) ← Ochr.evalParams fuel ty pts typed
+  if typed && !pts.isEmpty then Ochr.checkParams fuel d ty evs etys
+  let hint ← if pts.isEmpty then Ochr.forceHint fuel hint else pure hint
+  let sol : Array (Option Value) := if !pts.isEmpty then evs.map some else match hint with
+    | some (.tInd m ps) => if m == ty && ps.length == np then (ps.map some).toArray else Array.replicate np none
+    | _ => Array.replicate np none
+  let stmtC ← Ochr.ctorIsProof ty
+  let want ← Ochr.wanted
+  pure (d, sol, evs, stmtC, want)
+
+/-- Seam 2: field `i`'s hint (`evalCtor`'s `fh`): its declared type at the known parameters and the earlier fields'
+values, on a private copy, where `Ochr.argTakesHint` says the field takes one. -/
+def ctorHintRun (fuel : Nat) (typed : Bool) (d : IndDecl) (sol : Array (Option Value)) (c i : Nat)
+    (earlier : List Value) (a : Term) : M (Option Value) := do
+  if ← Ochr.argTakesHint fuel typed false a then Ochr.fieldTypeAt fuel d sol c i earlier else pure none
+
 /-- **Four of `TypedKeptG`'s seven clauses rest on a fact about the checker alone** (lead76, docs/31 D391): `dropValue`,
 the two scrutinee accesses and `scrutType` leave the old entries of the table as they are (`OldTyKeptM`, CHECKER,
 swept: `lake exe sweep --typed`), so their clauses are `keepsTyped_of_keepsOldTy`. -/
@@ -575,7 +606,14 @@ def OldTyKeptM : Prop :=
   (∀ n v T?, KeepsOldTy (Ochr.dropValue n v T?)) ∧
   (∀ m p, KeepsOldTy (do Ochr.natScrutinee m p; Ochr.accessPath m p; Ochr.accessNeutralHead m p)) ∧
   (∀ m p ty, KeepsOldTy (do Ochr.abstractMatchCheck p ty; Ochr.accessPath m p; Ochr.accessNeutralHead m p)) ∧
-  (∀ m p ty, KeepsOldTy (Ochr.scrutType m p ty))
+  (∀ m p ty, KeepsOldTy (Ochr.scrutType m p ty)) ∧
+  -- lead81, RULING-81-L1 (rows Q08, Q09, gating; Q08b, Q09b report a new unknown an old entry names): the constructor's
+  -- prefix and a field's private hint computation (a private copy's exit keeps the new entries and restores the rest);
+  -- `CtorOldTyKeptM` beside this fact until the landing (lead82)
+  (∀ (m : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts as : List Term) (hint : Option Value),
+    KeepsOldTy (ctorHead m typed ty c h pts as hint)) ∧
+  (∀ (m : Nat) (typed : Bool) (d : IndDecl) (sol : Array (Option Value)) (c i : Nat) (earlier : List Value)
+    (a : Term), KeepsOldTy (ctorHintRun m typed d sol c i earlier a))
 
 /-- `TypedKeptG` from the checker-alone `OldTyKeptM` and the three clauses that rewrite old entries (`eval`,
 `generalizeNeutral`, `etaInPlace`: a recorded substitution). PROVED. -/
@@ -583,7 +621,7 @@ theorem typedKeptG_of (hO : OldTyKeptM) (hE : ∀ n typed u hint given, KeepsTyp
     (hG : ∀ m p v, KeepsTyped (Ochr.generalizeNeutral m p v)) (hEt : ∀ m σ d ps, KeepsTyped (Ochr.etaInPlace m σ d ps)) :
     TypedKeptG :=
   ⟨hE, fun n v T? => keepsTyped_of_keepsOldTy (hO.1 n v T?), fun m p => keepsTyped_of_keepsOldTy (hO.2.1 m p),
-    fun m p ty => keepsTyped_of_keepsOldTy (hO.2.2.1 m p ty), hG, fun m p ty => keepsTyped_of_keepsOldTy (hO.2.2.2 m p ty),
+    fun m p ty => keepsTyped_of_keepsOldTy (hO.2.2.1 m p ty), hG, fun m p ty => keepsTyped_of_keepsOldTy (hO.2.2.2.1 m p ty),
     hEt⟩
 
 /-- **The evaluation step at fuel `n`, for one term**: from a state in the plain mode at any erased depth

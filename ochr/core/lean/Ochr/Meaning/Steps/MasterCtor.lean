@@ -32,33 +32,8 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
 /-! ## The checker's seams, as `M` programs that are `evalCtor`'s own lines -/
 
-/-- Seam 1: `evalCtor`'s lines before the field loop. Returns the declaration, the parameters known before the
-fields, and the written parameters' values. -/
-def ctorHead (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts as : List Term)
-    (hint : Option Value) : M (IndDecl × Array (Option Value) × Array Value × Bool × Bool) := do
-  let d ← Ochr.lookupInd ty
-  if d.declaring then err (d.declaringMsg s!"the constructor {h.name}")
-  if d.abstract && (← Ochr.atRuntime) then
-    err s!"[K3] the constructor {h.name} of the abstract type {ty} at runtime, outside model code (an `implemented by` body, or a function taking or returning an unsized value)"
-  let some (_, fields) := d.ctors[c]? | err s!"{ty} has no constructor {c}"
-  if fields.length != as.length then err s!"{h.name} takes {fields.length} fields, given {as.length}"
-  let np := d.params.length
-  if !pts.isEmpty && pts.length != np then err s!"{h.name} takes {np} parameters, given {pts.length}"
-  let (evs, etys) ← Ochr.evalParams fuel ty pts typed
-  if typed && !pts.isEmpty then Ochr.checkParams fuel d ty evs etys
-  let hint ← if pts.isEmpty then Ochr.forceHint fuel hint else pure hint
-  let sol : Array (Option Value) := if !pts.isEmpty then evs.map some else match hint with
-    | some (.tInd m ps) => if m == ty && ps.length == np then (ps.map some).toArray else Array.replicate np none
-    | _ => Array.replicate np none
-  let stmtC ← Ochr.ctorIsProof ty
-  let want ← Ochr.wanted
-  pure (d, sol, evs, stmtC, want)
-
-/-- Seam 2: field `i`'s hint (`evalCtor`'s `fh`): its declared type at the known parameters and the earlier fields'
-values, on a private copy, where `Ochr.argTakesHint` says the field takes one. -/
-def ctorHintRun (fuel : Nat) (typed : Bool) (d : IndDecl) (sol : Array (Option Value)) (c i : Nat)
-    (earlier : List Value) (a : Term) : M (Option Value) := do
-  if ← Ochr.argTakesHint fuel typed false a then Ochr.fieldTypeAt fuel d sol c i earlier else pure none
+-- Seams 1 and 2 (`ctorHead`, `ctorHintRun`) are in `Master.lean`, beside `OldTyKeptM`, whose two clauses about them
+-- were `CtorOldTyKeptM` here until the landing (lead82).
 
 /-- Seam 3's second half: the parameters solved from the field's returned type (`evalCtor`'s `sol` update; D105). -/
 def ctorSolStep (fuel : Nat) (np : Nat) (FT : Term) (T : Option Value) (sol : Array (Option Value)) :
@@ -368,26 +343,14 @@ def EvalExitFlagsG : Prop :=
     (r : Value × Option Value),
     Runs (Ochr.eval n typed t hint given) st bh r st' → st'.tailNext = false ∧ st'.tailDecl = none
 
-/-- **F8. `CtorOldTyKeptM`: two more clauses of the typedness fact, by the function that ran** (CHECKER alone; RULING-81-L1,
-docs/31 D390/D391's phrasing: `OldTyKeptM`'s kind; rows Q08 and Q09, gating, with Q08b/Q09b reporting a new unknown an
-old entry names): the constructor's prefix (`ctorHead`) and a field's private hint computation (`ctorHintRun`) leave the
-OLD entries of the table of unknowns' types as they are (a private copy's exit keeps the new entries and restores the
-rest). Kept beside `OldTyKeptM` rather than inside it so that the spine's `Master.lean` is not rebuilt; to fold into it
-at the merge. -/
-def CtorOldTyKeptM : Prop :=
-  (∀ (m : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts as : List Term) (hint : Option Value),
-    KeepsOldTy (ctorHead m typed ty c h pts as hint)) ∧
-  (∀ (m : Nat) (typed : Bool) (d : IndDecl) (sol : Array (Option Value)) (c i : Nat) (earlier : List Value)
-    (a : Term), KeepsOldTy (ctorHintRun m typed d sol c i earlier a))
-
 /-- **The two typedness clauses, DERIVED** (as `TypedKeptG`'s four derived clauses are: `keepsTyped_of_keepsOldTy`). -/
-theorem ctorTypedKept_of (h : CtorOldTyKeptM) :
+theorem ctorTypedKept_of (h : OldTyKeptM) :
     (∀ (m : Nat) (typed : Bool) (ty : String) (c : Nat) (hh : Hint) (pts as : List Term) (hint : Option Value),
       KeepsTyped (ctorHead m typed ty c hh pts as hint)) ∧
     (∀ (m : Nat) (typed : Bool) (d : IndDecl) (sol : Array (Option Value)) (c i : Nat) (earlier : List Value)
       (a : Term), KeepsTyped (ctorHintRun m typed d sol c i earlier a)) :=
-  ⟨fun m typed ty c hh pts as hint => keepsTyped_of_keepsOldTy (h.1 m typed ty c hh pts as hint),
-   fun m typed d sol c i earlier a => keepsTyped_of_keepsOldTy (h.2 m typed d sol c i earlier a)⟩
+  ⟨fun m typed ty c hh pts as hint => keepsTyped_of_keepsOldTy (h.2.2.2.2.1 m typed ty c hh pts as hint),
+   fun m typed d sol c i earlier a => keepsTyped_of_keepsOldTy (h.2.2.2.2.2 m typed d sol c i earlier a)⟩
 
 /-- **F9. `EvalKeepsTempsG`: a run of `eval` keeps the temporaries below it, in number, place, label and meaning**
 (MIXED; RESTATED on RULING-82-F9, docs/31 D421; row Q11, gating: its checker shadow, the frame's count exact and each
@@ -652,7 +615,7 @@ theorem getElem?_append_one {α : Type _} {l : List α} {x y : α} {j : Nat} (h 
       rw [e] at h; simp at h; exact ⟨by omega, h.symm⟩
     · rw [List.getElem?_eq_none (by simp; omega)] at h; cases h
 
-/-- **L1. Along `CtorLoop`** (lead82: no `sorry`; it assumes F3, F4, F7, F8, F9, `EvalTypedTyG`, `TypedKeptG` and
+/-- **L1. Along `CtorLoop`** (lead82: no `sorry`; it assumes F3, F4, F7, F8 (`OldTyKeptM`), F9, `EvalTypedTyG`, `TypedKeptG` and
 `MachineClean` as hypotheses): the induction hypothesis at each field's run, at the checker's hint, which `CtorHintG`
 makes the reference's (outside the excluded case, D419: an embedded `⋆` or sealed program handed no hint); the
 alignment extended by `CtorSolG`; the reference's field runs (`RefFields`) at the constructor's own context `K, ρ₀`
@@ -661,7 +624,7 @@ runs RETURNED (`ws0`, what each hint is computed from: in the alignment, moved a
 under `EarlierBound`), and the earlier fields AS THE STACK HOLDS THEM (`ts0`, which a later field's run may rewrite by
 a recorded substitution: `StackOk`, carried by `EvalKeepsTempsG`); the value is built from the second. -/
 theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG)
-    (hTK : TypedKeptG) (hOT : CtorOldTyKeptM) (hKT : EvalKeepsTempsG) (hcl : MachineClean) {K : RunCtx}
+    (hTK : TypedKeptG) (hOT : OldTyKeptM) (hKT : EvalKeepsTempsG) (hcl : MachineClean) {K : RunCtx}
     (hc : Strict.FundCtx K) {φ : Future} {m : Nat}
     (ih : IH K φ (m + 1)) {ρ₀ : Assignment} {π₀ : Nat → Nat} {st₀ : MState} {typed wantFields : Bool}
     {d : IndDecl} {c : Nat} :
@@ -1002,7 +965,7 @@ set_option maxHeartbeats 1000000 in
 /-- **The constructor's core** (`CoreSimK` at `.ctor`, unerased: the table's flags `(false, false)`), from F1 to F7 and
 the induction hypothesis, outside the excluded case of D419. -/
 theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : CtorSolG) (hT : CtorTailG)
-    (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG) (hTK : TypedKeptG) (hOT : CtorOldTyKeptM)
+    (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG) (hTK : TypedKeptG) (hOT : OldTyKeptM)
     (hKT : EvalKeepsTempsG) (hcl : MachineClean) {K : RunCtx} (hc : Strict.FundCtx K) {φ : Future} {ρ : Assignment}
     {m : Nat} {ty : String} {c : Nat} {h : Hint} {pts as : List Term} (ih : IH K φ (m + 1)) :
     CoreSimK K ρ φ (m + 1) (.ctor ty c h pts as)
@@ -1105,7 +1068,7 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
 nor a proof, whose fields embed no `⋆` or sealed program: D419's excluded case aside). ASSUMES the seven facts F1 to
 F7 and the induction hypothesis. -/
 theorem stepCtor_unerased (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : CtorSolG) (hT : CtorTailG)
-    (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG) (hTK : TypedKeptG) (hOT : CtorOldTyKeptM)
+    (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG) (hTK : TypedKeptG) (hOT : OldTyKeptM)
     (hKT : EvalKeepsTempsG) (hcl : MachineClean) {K : RunCtx} (hc : Strict.FundCtx K) {φ : Future} :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (ty : String) (c : Nat) (h : Hint) (pts as : List Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.ctor ty c h pts as)

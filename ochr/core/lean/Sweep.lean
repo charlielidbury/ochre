@@ -3445,12 +3445,12 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                 if fv matches .proof then
                   tab := noteC tab "Q06 (report) an unchecked constructor's field holding ⋆" true
                     s!"hint {c.hg.1.isSome} | field {former c.t}" w (exs s!"field {clip (c.t.pp []) 60}")
-          -- Q08, Q09 (CtorOldTyKeptM, RULING-81-L1): the prefix and each field's private hint computation, re-run from the
+          -- Q08, Q09 (OldTyKeptM's two constructor clauses, until the landing CtorOldTyKeptM; RULING-81-L1): the prefix and each field's private hint computation, re-run from the
           -- recorded states (deterministic), leave the OLD entries of the table of unknowns' types as they are (and Q08b/Q09b,
           -- reports: a new unknown an old entry names, unreferenced)
           if let some ((d, sol₀, _), sF) := runT' (ctorHeadE 1000 (p.own == some true) cty cc ch pts as p.hg.1) p.st then
             let (chH, _, unH) := oldEntries p.st sF
-            tab := noteC tab "Q08 CtorOldTyKeptM (ctorHead): the constructor's prefix leaves the old entries of the unknowns' types"
+            tab := noteC tab "Q08 OldTyKeptM (ctorHead): the constructor's prefix leaves the old entries of the unknowns' types"
               (!chH.isEmpty) (clsOf pg "own") w (exs s!"changed {chH.take 4}")
             tab := noteC tab "Q08b (report) ctorHead: a new unknown an old entry names, unreferenced" (!unH.isEmpty)
               (clsOf pg "own") w (exs s!"{unH.take 4}")
@@ -3471,7 +3471,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             for ((c, cex), j) in fieldRuns.toList.zipIdx do
               if let some (hv, sH) := runT' (ctorHintRunE 1000 (p.own == some true) d solI cc j earlier c.t) stI then
                 let (chI, _, unI) := oldEntries stI sH
-                tab := noteC tab "Q09 CtorOldTyKeptM (ctorHintRun): a field's private hint computation leaves the old entries of the unknowns' types"
+                tab := noteC tab "Q09 OldTyKeptM (ctorHintRun): a field's private hint computation leaves the old entries of the unknowns' types"
                   (!chI.isEmpty) (clsOf pg "own") w (exs s!"field {j}: changed {chI.take 4}")
                 tab := noteC tab "Q09b (report) ctorHintRun: a new unknown an old entry names, unreferenced" (!unI.isEmpty)
                   (clsOf pg "own") w (exs s!"field {j}: {unI.take 4}")
