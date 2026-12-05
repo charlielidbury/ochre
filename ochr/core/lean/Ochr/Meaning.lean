@@ -388,6 +388,8 @@ import Ochr.Meaning.Steps.Machine.Clean.Gen
 import Ochr.Meaning.Steps.Machine.Clean.EvalType
 import Ochr.Meaning.Steps.Machine.Clean.Tactic
 import Ochr.Meaning.Steps.Machine.Clean.Lend
+import Ochr.Meaning.Steps.Machine.Clean.Atoms
+import Ochr.Meaning.Steps.Machine.Clean.Subst
 import Ochr.Meaning.Steps.MatchAttack
 import Ochr.Meaning.Steps.MasterMatch
 import Ochr.Meaning.Steps.MatchRead

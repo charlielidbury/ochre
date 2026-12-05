@@ -810,6 +810,12 @@ a066dd94a); F3 `mkEqM` (`eval` false, even from the empty state); F4 `ctorRefine
 (FIXED by proof, RULING-mc3-3: `ctorRefinement`/`etaInPlace` ask, `scrutType` gives, "no parameter is a borrow
 type"); F5 untyped `D(&A)` and untyped constructor parameters.
 
+**Two surface mechanisms the core was leaning on** (RULING-mc3-4 note 1): D48 (2) at `checkDef` (`&` only at the top of a
+declared type: rejects `Box(&Nat)`, `[D48]`), AND the parser reading `&X` in a TERM position as a borrow of a place `X`
+(rejects `match b { Z => &Nat, … }`, `Eq(Type, &Nat, Nat)`, `F(&Nat)`: "(surface) Nat is not a place"); the decision
+entry should name both. On `&` in place: it rests on my grep audit of constructions, not yet on a proof; the induction is
+what confirms it.
+
 **The doors for the checker agent (D163 proposed; `origin/spine` b4c5073d8's checker; each a TAG test)**:
 
 | Door | File:line | Test (err "internal: …" when true) | Guard | Surface programs tried (all rejected) |
