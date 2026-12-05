@@ -15,12 +15,27 @@
   - `CtorHintG` was found FALSE as first stated at an embedded `⋆` handed no hint at an untyped run, and restated (D419);
   - `stepCtor_unerased` PROVED from `ctor_coreG`, which is ASSEMBLED.
 
-**State of the six unproved lemmas (RULING-81-D), at lead81's stop:** ALL SIX STILL OPEN.
-- L1 `ctorLoop_sim`: statement fixed. Two of its needs are now in place:
-  - the typedness across the prefix and the hint computation is `CtorOldTyKeptM` (checker; rows Q08/Q09), with the two `KeepsTyped` clauses DERIVED (`ctorTypedKept_of`); L1 still has to take them, with `TypedKeptG` for the field runs;
-  - the table's alignment at each field's end is `ctorLoop_grows`, PROVED.
-  - BLOCKED at the alignment across a field run's extension (reported, RULING pending). `CtorSolG` needs the alignment and the field's meaning at ONE context: the field run's extension. Moving `CtorAlign` there needs every aligned value to name only old unknowns. The earlier fields' values are temporaries, so (WF6) bounds them. The checker's known PARAMETERS (`sol`: written or the hint's, or solved from field types) are held only in `evalCtor`'s local array, and nothing carries their bound.
-  - Smallest change: `CtorAlign` gains a counter `n` and the clause "every known parameter value names only unknowns below `n`". F2 concludes it at the prefix's exit; F4 at the field's exit, from the returned type being clean (`MachineClean.eval`'s postcondition) or the swept clean-type rows.
+**State of the six unproved lemmas (RULING-81-D), at lead81's stop (`spine-lead81-ctor` 9bc868943 and on): NONE OF THE SIX IS CLOSED.**
+- **L1 `ctorLoop_sim`**: the proof is UNDER WAY.
+  - Since RULING-81-L1/L1b, the statement takes `TypedKeptG`, `CtorOldTyKeptM` (two clauses DERIVED: `ctorTypedKept_of`), the fields' typedness at the CURRENT state, and `UcEntry` at the current state. `CtorAlign` carries the state and the bound on known parameters (row Q10).
+  - The `nil` case is PROVED.
+  - `cons` case, step (1): `CtorHintG` applied (valsOk at the current context by `valsCongrA`).
+  - `cons` case, step (2): the induction hypothesis APPLIED at the field's run from `{ sH with wantTy := wantFields }`. Every entry condition is supplied, except two named sub-goals:
+    - `hokA`: the reference's run of the field at the checker's hint succeeds, where untyped. Invert `runFields` at the head as `refFields_labels` does (the first field's run at `fieldHintR` from `hok`); move it from `K, ρ₀` to `{K with Δ}, ρ` by `runT_congrA` (agreement as `hagA`, at `ρ`); then `heqH`, whose guard is `hexcl` where untyped and no hint;
+    - `hembA'`: typedness across the hint's run: `(ctorTypedKept_of hOT).2 … (hseam.1) hHr heH (hseamH.1) (het a _)`, then `of_absTy rfl`.
+  - **NEXT STEP** (the final `sorry` of the `cons` case, after `obtain ⟨hOut, hKeptA, hKindA⟩`):
+    1. Open `hOut` (`OutL`: `ρ'' Δ'' π'' r s'`, the run `hx`, meaning, agreement, label, `Pre`/`Rel` at `s₁.withTempT w T`).
+    2. Write the lemma `CtorAlign.ext`, which moves `halH` from `(ΔH, ρH, πH, sH)` to `(Δ'', ρ'', π'', s₁)`: `meanV_congrA`/`meanParams_congrA` with the label congruence (`meanV_congr`). The bound clause covers the known parameters; the earlier fields are temporaries of `sH`, which (WF6) bounds.
+    3. Apply `CtorSolG` (F4): gives `s₂ = s₁` and the alignment at field `i+1`.
+    4. The flags at `s₂.withTempT w T` by `EvalExitFlagsG` on `hE'`.
+    5. The rest's typedness across the field's run by `hTK.1`.
+    6. `TopTempsAre (s₂.withTempT w T) (ws0 ++ [w])`: it needs the field's run to KEEP the temporaries it started over. No fact or lemma says so yet; Q01's temporaries clause is its checker shadow, at every covered run. That is likely a lemma about `eval`, or one more checker fact: CHECK FIRST.
+    7. The kinds by `hKindA`, `hTT`.
+    8. Apply `ihL` to the rest.
+    9. Assemble: `RefFields.cons` (the run `hx` moved back to `K, ρ₀` by `runT_congrA` and `heqH`); `Ext` by `trans`; `Kept` by `trans` (`hkeptH`, `hKeptA`, the push keeps frames and readings); the label of field `i` from `hOut`'s label clause, the others from `ihL`.
+- **`ctor_coreG`**: its call of L1 has two named sub-goals:
+  - `Pre` at the prefix's exit: `hseam₁.1` at `{K with Δ := Δ₁}`;
+  - the fields' unknowns are the constructor's: `Term.anyAtom` at `.ctor`.
 - G1 `runT_ctor_inv`, G2 `runT_ctor_of`: not started (unfold `runT` at `.ctor`; `erasedIf (false, false)` is `stmtIf false`, the run itself).
 - G3 `fieldsOk_of_ctor`: not started (`valsOk`/`absBelow`/`EmbTyped`/`EvalClean.vals`/`hasHolePrim` of `.ctor` split into the fields'). L1's `FieldsOk` premise should be moved to the CURRENT context and state (`valsCongrA`, `absBelow_mono`, the typedness clauses), so G3 is asked at the entry only.
 - G4 `decTab_ctorTail`, G6 `ctorTail_grows`: not started (the `GrowsIn` API as in `grows_ctorHintRun`; the value's shape from `ctorTail`'s two returns).
