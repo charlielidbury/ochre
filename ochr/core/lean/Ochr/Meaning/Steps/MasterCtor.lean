@@ -481,7 +481,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
     -- (1) the hint, `CtorHintG`: under an extension, the entry conditions, the alignment, a clean hint
     obtain ⟨ρH, ΔH, πH, heH, hseamH, hkeptH, hgoalH, htnH, htdH, httH, halH, hhbH, hgcH, heqH⟩ :=
       hH { K with Δ := Δ } ρ φ π m typed d sol c i ws0 a st sH s bH fh rh msol mres hseam hal
-        (sorry /- valsOk at the current context: `valsCongrA` from `hvA`, the agreement `he.agree` on `habA` -/)
+        (valsCongrA K Δ ρ₀ ρ φ a (fun σ hσ => let ⟨e1, e2⟩ := he.agree σ (habA σ hσ); ⟨e1.symm, e2.symm⟩) hvA)
         (absBelow_mono habA he.abs) hHr
     -- (2) the induction hypothesis at the field's run, from `s₀` (the hint's exit with the flag `demand` writes)
     have hE' := runs_stmtArgIf_false hE
