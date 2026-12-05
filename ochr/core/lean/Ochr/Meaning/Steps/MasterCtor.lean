@@ -439,13 +439,51 @@ theorem decTab_ctorTail {D : Decisions} {m : Nat} {typed want : Bool} {ty : Stri
     (hD : DecTab D st') (ht : Runs (ctorTail m typed want ty c h d pts evs sol tys k) stE b r st') : DecTab D stE := by
   sorry
 
+/-- The label test passes at every field of a `runFields` that succeeds. -/
+theorem refFields_labels {K : RunCtx} {ρ : Assignment} {φ : Future} {d : IndDecl} {c : Nat} {rh : Option Rec}
+    {i : Nat} {msol msolF : List (Option Sem)} {earlier : List Sem} {as : List Term} {s sF : SState} {rs : List Res}
+    (hrf : RefFields K ρ φ d c rh i msol earlier as s rs msolF sF)
+    (hok : (runFields K ρ φ false d c i rh msol earlier as s).isSome) :
+    ∀ (j : Nat) (r : Res), rs[j]? = some r → r.2.label = none ∨ fieldTermRef d c (i + j) = true := by
+  induction hrf with
+  | nil => intro j r hj; simp at hj
+  | @cons i msol msolF earlier a as s s₁ sF r rs FT hFT hr hrest ih =>
+    simp only [fieldHintR, hFT] at hr
+    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT] at hok
+    split at hok
+    · rename_i a' s' heq
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hr.symm.trans heq))
+      by_cases hc : (r.2.label.isSome && !fieldTermRef d c i) = true
+      · rw [if_pos hc] at hok; cases hok
+      · rw [if_neg hc] at hok
+        have ih' := ih (by
+          revert hok
+          generalize runFields K ρ φ false d c (i + 1) rh _ _ as s₁ = o
+          intro hok; cases o <;> simp_all)
+        intro j r' hj
+        cases j with
+        | zero =>
+          simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
+          subst hj
+          cases hl : r.2.label with
+          | none => exact .inl rfl
+          | some l =>
+            right; rw [hl] at hc
+            cases hf : fieldTermRef d c i
+            · rw [hf] at hc; exact absurd rfl hc
+            · simpa using hf
+        | succ j =>
+          have := ih' j r' (by simpa using hj)
+          rwa [show i + (j + 1) = i + 1 + j by omega]
+    · cases hok
+
 /-- G5 (L2 at an untyped run: the reference's own success passes every label test, so `runFields` is the field runs). -/
 theorem runFields_of_ref' {K : RunCtx} {ρ : Assignment} {φ : Future} {d : IndDecl} {c : Nat} {rh : Option Rec}
     {i : Nat} {msol msolF : List (Option Sem)} {earlier : List Sem} {as : List Term} {s sF : SState} {rs : List Res}
     (hrf : RefFields K ρ φ d c rh i msol earlier as s rs msolF sF)
     (hok : (runFields K ρ φ false d c i rh msol earlier as s).isSome) :
-    runFields K ρ φ false d c i rh msol earlier as s = some ((rs.map (·.1), msolF), sF) := by
-  sorry
+    runFields K ρ φ false d c i rh msol earlier as s = some ((rs.map (·.1), msolF), sF) :=
+  runFields_of_ref hrf (refFields_labels hrf hok)
 
 /-- G6 (the tail only grows the counters) and G7 (its value is the constructor of the fields). -/
 theorem ctorTail_grows {m : Nat} {typed want : Bool} {ty : String} {c : Nat} {h : Hint} {d : IndDecl}
