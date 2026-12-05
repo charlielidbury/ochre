@@ -387,6 +387,24 @@ theorem ctorTypedKept_of (h : CtorOldTyKeptM) :
   ⟨fun m typed ty c hh pts as hint => keepsTyped_of_keepsOldTy (h.1 m typed ty c hh pts as hint),
    fun m typed d sol c i earlier a => keepsTyped_of_keepsOldTy (h.2 m typed d sol c i earlier a)⟩
 
+/-- **F9. `EvalKeepsTempsG`: a run of `eval` keeps the temporaries it started over, up to its own refinements**
+(CHECKER alone; RULING-81-STOP; row Q11; STATED, not used yet: L1's `TopTempsAre` step needs it). The top frame's
+temporaries present at the start are there at the end, in number and in place; each is the same value, or differs only
+at unknowns the run refined (a NEW record in `refs` or `etaRefs`: a persistent refinement, e.g. an η-refinement in place,
+substitutes through every value of Ω, the earlier fields' temporaries included). So "kept" is NOT equality in general,
+only up to that substitution; L1's `TopTempsAre` must then speak of the earlier fields' values AS REWRITTEN, with their
+meanings unchanged under the extension (a refinement is sound under the assignment), which is what the reference's side
+needs. At every covered constructor run the equality form holds (Q01: the built value's fields are the values the field
+runs returned). -/
+def EvalKeepsTempsG : Prop :=
+  ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (st st' : MState) (bh : Nat)
+    (r : Value × Option Value) (fr : Frame),
+    Runs (Ochr.eval n typed t hint given) st bh r st' → st.env[st.env.size - 1]? = some fr →
+    ∃ fr', st'.env[st'.env.size - 1]? = some fr' ∧ fr.temps.size ≤ fr'.temps.size ∧
+      ∀ (j : Nat) (w : Value), fr.temps[j]? = some w →
+        fr'.temps[j]? = some w ∨ ∃ (w' : Value) (σ : Nat), fr'.temps[j]? = some w' ∧ w.hasAbs σ = true ∧
+          ((∃ r', (σ, r') ∈ st'.refs ∧ (σ, r') ∉ st.refs) ∨ (∃ r', (σ, r') ∈ st'.etaRefs ∧ (σ, r') ∉ st.etaRefs))
+
 /-- What every term of the fields satisfies at the constructor's entry (the parts of `EvalAt`'s entry conditions the
 constructor's own give each field). -/
 def FieldsOk (K : RunCtx) (ρ : Assignment) (φ : Future) (st : MState) (as : List Term) : Prop :=

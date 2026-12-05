@@ -3397,6 +3397,22 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           let bad := !order || !temps || !prefixEnv || !valOk || !exitTemps
           tab := noteC tab "Q01 CtorRunG (checker side): evalCtor's seams: fields in order over the earlier fields as temporaries, Ω kept by the prefix, the value and type built from them, temporaries popped"
             bad (clsOf pg "own") w (exs s!"order {order} temps {temps} prefixEnv {prefixEnv} value {valOk} exitTemps {exitTemps}: {clip v.pp 80} : {T?.map (clip ·.pp 60)}")
+          -- Q11 (EvalKeepsTempsG, RULING-81-STOP): at each field's run, the earlier fields' temporaries it started over are at
+          -- its exit the same values, or differ only at unknowns the run refined (new `refs`/`etaRefs` records); the
+          -- report row counts the second kind (equality fails)
+          for ((c, cex), j) in fieldRuns.toList.zipIdx do
+            if let some (some _, bx) := cex then
+              let before := match c.st.env[c.st.env.size - 1]? with | some fr => fr.temps.toList | none => []
+              let after := match bx.env[bx.env.size - 1]? with | some fr => fr.temps.toList | none => []
+              let newRef (σ : Nat) : Bool := (bx.refs.any (·.1 == σ) && !c.st.refs.any (·.1 == σ)) ||
+                (bx.etaRefs.any (·.1 == σ) && !c.st.etaRefs.any (·.1 == σ))
+              let badK := before.length > after.length || (before.zip after).any fun (x, y) =>
+                !(x == y) && !((List.range bx.absTy.size).any fun σ => x.hasAbs σ && newRef σ)
+              let changed := (before.zip after).any fun (x, y) => !(x == y)
+              tab := noteC tab "Q11 EvalKeepsTempsG: a field's run keeps the temporaries it started over, up to its own refinements"
+                badK (clsOf pg "own") w (exs s!"field {j}")
+              tab := noteC tab "Q11b (report) a field's run changed a temporary it started over (by a refinement)" changed
+                (clsOf pg "own") w (exs s!"field {j}")
           -- Q02: the hint each field run is handed (CtorFieldHintG's checker side): where present, a clean TYPE below
           -- the counter at the field's entry
           for (c, _) in fieldRuns do
