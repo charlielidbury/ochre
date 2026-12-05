@@ -385,6 +385,50 @@ def FieldsOk (K : RunCtx) (ρ : Assignment) (φ : Future) (st : MState) (as : Li
   ∀ a ∈ as, a.valsOk (Strict.ValsP K ρ φ) ∧ a.absBelow st.absTy.size ∧ a.EmbTyped K ρ st ∧
     a.valsOk (EmbOk K.Γ) ∧ a.hasHolePrim = false
 
+/-- A field of a data constructor is no statement position: `stmtArgIf` at `false` is the run itself. -/
+theorem runs_stmtArgIf_false {m : Nat} {a : Term} {x : M (Value × Option Value)} {st st' : MState} {b : Nat}
+    {r : Value × Option Value} (h : Runs (Ochr.stmtArgIf m false a x) st b r st') : Runs x st b r st' := by
+  simpa [Ochr.stmtArgIf] using h
+
+theorem grows_ctorHintRun (m : Nat) (typed : Bool) (d : IndDecl) (sol : Array (Option Value)) (c i : Nat)
+    (earlier : List Value) (a : Term) : GrowsM (ctorHintRun m typed d sol c i earlier a) :=
+  Machine.growsM_of_growsIn fun _ => by
+    unfold ctorHintRun
+    exact Machine.growsIn_bind (Machine.growsIn_argTakesHint _ _ _ _) fun b => by
+      cases b
+      · exact Machine.growsIn_pure _
+      · exact (Machine.machineGrows m).fieldTypeAt d sol c i earlier
+
+theorem grows_ctorSolStep (m np : Nat) (FT : Term) (T : Option Value) (sol : Array (Option Value)) :
+    GrowsM (ctorSolStep m np FT T sol) :=
+  Machine.growsM_of_growsIn fun _ => by
+    unfold ctorSolStep
+    split
+    · split
+      · exact Machine.growsIn_bind (Machine.growsIn_inferFrom _ _) fun _ => Machine.growsIn_pure _
+      · exact Machine.growsIn_pure _
+    · exact Machine.growsIn_pure _
+
+/-- **The field loop only grows the tables** (what aligns the table at each field's end, from its alignment at the
+loop's end, `DecTab.back`). -/
+theorem ctorLoop_grows {m : Nat} {typed wantFields : Bool} {d : IndDecl} {c : Nat} :
+    ∀ {i : Nat} {sol solF : Array (Option Value)} {ws0 wsF : List Value} {tys tysF : List (Option Value)}
+      {as : List Term} {st stF : MState},
+    CtorLoop m typed false wantFields d c i sol ws0 tys as st solF wsF tysF stF → TablesGrow st stF := by
+  intro i sol solF ws0 wsF tys tysF as st stF hl
+  induction hl with
+  | nil => exact TablesGrow.refl _
+  | @cons i sol sol' solF ws0 wsF tys tysF a as st sH s₁ s₂ stF fh w T FT bH b₁ b₂ hFT hH hE hS hrest ih =>
+    have g₁ : TablesGrow st sH := hH.grows (grows_ctorHintRun _ _ _ _ _ _ _ _)
+    have g₂ : TablesGrow sH { sH with wantTy := wantFields } := ⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl,
+      Nat.le_refl _, Nat.le_refl _⟩
+    have g₃ : TablesGrow { sH with wantTy := wantFields } s₁ :=
+      (runs_stmtArgIf_false hE).grows (grows_eval _ _ _ _)
+    have g₄ : TablesGrow s₁ s₂ := hS.grows (grows_ctorSolStep _ _ _ _ _)
+    have g₅ : TablesGrow s₂ (s₂.withTempT w T) := ⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _,
+      Nat.le_refl _⟩
+    exact g₁.trans (g₂.trans (g₃.trans (g₄.trans (g₅.trans ih))))
+
 /-- **L1. Along `CtorLoop`**: the induction hypothesis at each field's run, at the checker's hint, which `CtorHintG`
 makes the reference's (outside the excluded case, D419: an embedded `⋆` or sealed program handed no hint at an
 untyped run); the alignment extended by `CtorSolG`; the reference's field runs (`RefFields`) at the constructor's own
