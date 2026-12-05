@@ -1,6 +1,6 @@
 # Lead handoff (seventy-ninth lead, lead79, 2026-12-02; seventy-eighth lead, lead78, 2026-12-02; seventy-seventh lead, lead77, 2026-12-02; seventy-sixth lead, lead76, 2026-12-02; seventy-fifth lead, lead75, 2026-12-02; seventy-fourth lead, lead74, 2026-12-02; seventy-third lead, lead73, 2026-12-02; seventy-second lead, lead72, 2026-12-02; seventy-first lead, lead71, 2026-12-01; seventieth lead, lead70, 2026-12-01; sixty-ninth lead, lead69, 2026-12-01; sixty-eighth lead, lead68, 2026-12-01; sixty-seventh lead, lead67, 2026-12-01; sixty-sixth lead, lead66, 2026-12-01; sixty-fifth lead, lead65, 2026-12-01; sixty-fourth lead, lead64, 2026-12-01; sixty-third lead, lead63, 2026-12-01; sixty-second lead, lead62, 2026-12-01; sixty-first lead, lead61, 2026-11-30; sixtieth lead, lead60, 2026-11-30; fifty-ninth lead, lead59, 2026-11-30; fifty-eighth lead, lead58, 2026-11-30; fifty-seventh lead, lead57, 2026-11-30; fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
 
-## EIGHTY-FIRST LEAD (lead81, 2026-12-03; `spine-lead81` on `spine-lead80` 2d2e2c450; side branches `spine-lead81-e3`, `-e5`; RULING-81-E2, -T1, -MAP) — IN PROGRESS
+## EIGHTY-FIRST LEAD (lead81, 2026-12-03 to 05; `spine-lead81` on `spine-lead80` 2d2e2c450; side branches `spine-lead81-e3`, `-e5`, `-ctor`; RULING-81-E2, -T1, -MAP, -CTOR, -F3)
 
 **Done** (docs/31 D413 to D417):
 - (e3) needed no clause: `OccursLiveG` PROVED from `Pre` by (WF1) and (L′) (D413).
@@ -8,6 +8,26 @@
 - (e5): the clause's first half DERIVED (`rootReadInd_of`) from four pieces; `DeclOfIndDeclaredG` stated, with the premise the attempt showed it lacked (D415).
 - `eval_reads` PROVED: the inversion of `eval`'s reading pre-pass, in the computed case (D416).
 - The map of the 32 steps: row Z00 and `Scratch/map81.py` (D417). Five uninventoried facts were added to OPEN.md.
+- Task 3, the constructor application (D418 to D420; `Steps/MasterCtor.lean` on `spine-lead81-ctor`):
+  - measured (rows Q00 to Q07);
+  - cut at four seams (`ctorHead`, `ctorHintRun`, `ctorSolStep`, `ctorTail`; the loop `CtorLoop`);
+  - a bundle of 7 facts plus `EvalTypedTyG`, instantiated at a checked (`DepFields.One1`) and an unchecked (`Functions.HLemFieldP`) run;
+  - `CtorHintG` was found FALSE as first stated at an embedded `⋆` handed no hint at an untyped run, and restated (D419);
+  - `stepCtor_unerased` PROVED from `ctor_coreG`, which is ASSEMBLED.
+
+**FOR THE SUCCESSOR (task 3's holes, in this order).**
+1. **L1 `ctorLoop_sim`**: the induction along `CtorLoop`. Per field:
+   - `CtorHintG` at the hint;
+   - the hypothesis (`ih k _ Δ ρ`, `.1 K.uc a`) at the field's run, from `{ sH with wantTy := … }`. That state is Kern-equal to `sH`; ModeR, the flags, `Pre`/`Rel` by `of_kern`;
+   - the reference's run moved to the constructor's own context by `runT_congrA` (`Ext.agree` and the fields' `absBelow` at the entry; the `let` core's `hagree` is the model);
+   - `EvalExitFlagsG` for the flags after the run;
+   - `CtorSolG` for the alignment;
+   - `Machine.runs_pushTemp_inv`'s `withTempT` for the push: `Pre`/`Rel` at `s₁.withTempT w T` are the hypothesis's `Out`;
+   - `DecTab` at each field's end from the end's by `DecTab.back` along the loop's growth.
+2. **G1 and G2**: unfold `runT` at `.ctor`: `SM.erasedIf (false, false)` is `SM.stmtIf false`, the run itself.
+3. **G3**: `valsOk`, `absBelow`, `EmbTyped` and `EvalClean.vals` of `.ctor` split into the fields'.
+4. **G4 and G6**: `GrowsM` of `ctorTail` (`grows_step`: `topTemps`, `popTemps`, `noBorrowParam`, `fieldTypesOf`, `expectTy`); the value's shape from `ctorTail`'s two returns.
+5. **The erased 1,904**: the erased wrapper at a constructor (D420's last paragraph).
 
 **LISTED, NOT DONE (RULING-81-MAP item 2; the orchestrator rules on the first):**
 1. **The handed-down reading.** A `let` or `;` hands its body the reading it computed (`tailDecl`), so the body's own run computes none, and `eval_reads` says nothing there. `LetTailDeclStartG`'s consumers need the procedure's reading of the body to SUCCEED at the body's start scope. Two forms:
