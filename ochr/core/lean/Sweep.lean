@@ -3372,6 +3372,14 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             if let some H := c.hg.1 then
               tab := noteC tab "Q02 CtorFieldHintG (checker side): a field's hint is a clean type below the counter"
                 (!tyCleanE c.st.absTy.size H) (clsOf pg "own") w (exs s!"hint {clip H.pp 80}")
+          -- Q06 (report): an unchecked constructor run with a field whose value is the proof token, and whether that field
+          -- was handed a hint (the seam where a field is not hint-independent)
+          if p.own == some false then
+            for (c, cex) in fieldRuns do
+              if let some (some (fv, _), _) := cex then
+                if fv matches .proof then
+                  tab := noteC tab "Q06 (report) an unchecked constructor's field holding ⋆" true
+                    s!"hint {c.hg.1.isSome} | field {former c.t}" w (exs s!"field {clip (c.t.pp []) 60}")
           -- Q04 (CtorFieldKindT): at a typed run, a field value that is a borrow sits at a field declared a borrow type
           if p.own == some true then
             if let some d := b.inds.find? (·.name == cty) then

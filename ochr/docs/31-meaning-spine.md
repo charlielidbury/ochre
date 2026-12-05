@@ -6506,3 +6506,23 @@ No member is false at One1. The members most likely false in general, and why:
 - F4's lean: Q05.
 
 Next, (d): the derivation, by induction along `CtorLoop`, applying the induction hypothesis at each field run.
+
+### D419. The constructor bundle at an UNCHECKED run (`Functions.HLemFieldP`); `CtorHintG` FALSE as first stated at an embedded hint-tested field handed no hint, and restated (eighty-first lead, 2026-12-05; `spine-lead81-ctor`; RULING-81-CTOR)
+
+**The instance.** `HLemFieldP(n) := GLemFieldP(n)`, whose body `let X = lem(n); let w = MkWP[n](X); 3` runs in place, unchecked, at depth 1. `inductive WP (n : Nat) := MkWP(p : Eq(Nat, n, n))` is a data constructor with a PROOF field. Row Q06 (report) lists every unchecked covered constructor run with a field holding `⋆`. There are 2 in the whole suite, `HLemFieldP` and `HSeqLemFieldP`, both with the field a PLACE (`X`), handed no hint.
+- F2: the parameter is written, so `rh = some (recOf WP ⟦n⟧)`. A number's or an unknown's meaning does not depend on the type it is read at, so `meanParams` agrees with `runParams`'s `⟦n⟧`. The reference's success is the constructor's assumed success.
+- F3: a place takes no hint on either side (`argTakesHint` false; `argHinted` false). The reference's field hint is `err`, the run at it is the run at the checker's none, and the induction hypothesis applies at the field's run (the read of the proof binding `X`).
+- F4: the parameter is written, so nothing is solved.
+- F5 (untyped): `v = MkWP[n](⋆)`. The reference's `ctorOut` gives `ctorR WP r 0 [⋆]`, whose strict test is the constructor's assumed success. `meanV v` is that, and X08 holds.
+- F6: vacuous.
+
+The bundle holds there.
+
+**But `CtorHintG` as first stated is FALSE in general**, found by asking which field forms the reference types BY the hint. At an untyped run the checker hands an embedded value no hint: `argTakesHint` → `readsHint`, whose `.val` case is `typeRead`, false for a field. The reference hands every `argHinted` field (an embedded value included) the declared type, and its `.val` clause TESTS `⋆` and runs a sealed program AT the hint (`Value.hintTested`, the eleventh change). So at `MkWP[n](⋆)` built by an unchecked run, the reference's run of the field at `Eq(Nat, n, n)` succeeds, and at no hint fails. The equation "the reference's run at its hint is its run at the checker's" is false there. No covered run reaches the case (Q06: the only `⋆` fields at unchecked runs are places), but the fact was claimed of every state.
+
+**Restated (the smallest).** `CtorHintG`'s equation is now asked only where the checker hands a hint, or where the field is no embedded `⋆` or sealed program. At the excluded field:
+- the induction hypothesis is NOT applicable: its untyped entry asks the reference's run at the checker's hint (none) to succeed, and `⋆` at no hint fails;
+- the field's step comes instead from the checker's inversion of an embedded value (`ValInvG`: the run returns the value and keeps the kernel) and from the constructor's own assumed success (the reference's `runFields` at the declared type);
+- what the step concludes there is the embedded-value step's content with the reference's hint in place of the checker's: the value `⋆` (or the sealed program) means the reference's result at the declared type, and the invariant holds with it pushed (`InvPushProofG` at `⋆`; the sealed kind of `ValKindsG`).
+
+The derivation treats the excluded case so. It is the same seam as the token met at two expected types at an unchecked call.
