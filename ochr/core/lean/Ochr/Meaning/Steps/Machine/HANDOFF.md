@@ -829,6 +829,32 @@ what confirms it.
 **Proved**: `cleanInA_lendV` (`Clean/Lend.lean`, assumes nothing). Every atom test false at the atoms `lendV` builds
 (`LendStable`) stays false; "clean" is four such tests (`ValClean.of_stable`).
 
+**The leaves after RULING-mc3-4 (commits 3c332253 to caf0c750; all in `Clean/`, standard axioms, no `sorry`):**
+- `Atoms.lean`: "clean" constructor by constructor (`valClean_iff`, `anyAtom_exists`, `tyClean_iff`, `termClean_iff`,
+  the value and term shape lemmas, `SensOk` = clean where a type is read). PROVED, assumes nothing.
+- `Subst.lean`: the fields `FSubstV`, `FSubstT`, `FNfSealed`, `FMkEqM` (the role table's overrides: `SubstOk`,
+  `SubstVPost`); the door clauses `NfSealedNotRef` (i), `NfSealedNoLoan` (ii), `MkEqSidesNotRef`, `EvalParamsNotRef`
+  (named, NOT proved; D163 proposed). `substV_step`, `substT_step`: PROVED from their callees' fields (no clause at this
+  level: the re-run's door is `nfSealed`'s field, the `Eq` door `mkEqM`'s).
+- `Neutral.lean`: `expandRefsF_clean`, `cleanInA_canonNeutral` PROVED from F2's clause of "clean" (no door clause);
+  `nfSealed_step` PROVED from `eval`'s field at the fuel below (`FEval`) and the clauses (i), (ii); `renormV_step`,
+  `renormT_step` PROVED from their callees' fields.
+- Which clause each uses: the misplaced-`&` clause at a re-run's result uses only (i) (`nfSealed_step`, through
+  `FNfSealed`'s `r.isRefV = false`); "no loan where a type is read" at a re-run's result uses only (ii) (the same field's
+  last conjunct), at EVERY sensitive position a re-run fills (a constructor value's recorded parameter in Ω, and also a
+  type's parameter when the type is re-run outside `withErased`, e.g. `evalMatch`'s `expected.mapM (substV …)`); the
+  record expansion uses neither (F2).
+- OPEN: `mkEqM`'s step (needs `conv`'s and `fieldTypesOf`'s fields; `fieldTypesOf`'s role must return clean TYPES, an
+  override; the final `Eq` uses `MkEqSidesNotRef`); `mapState` and through it `substEnv`, `refine`, `renormAll`,
+  `endBorrow`, `lendEnv` (needs the state-write lemmas: `setAt`, `modifyFrame` of a binding's type/deferred type,
+  `absTy.set!`, the goal; and see the temporaries' stored types below).
+- OBSTACLE (ruling asked): `mapState … true` applies `f` (`substV`, `renormV`) to every temporary's stored type
+  (`Frame.tempTys`, D104), which "clean" does not constrain (`StClean` reads `env.erase`). `f` re-runs sealed programs, and
+  `eval`'s field asks a clean text; so `substEnv … true`/`refine`/`renormAll` cannot be proved as stated without either
+  "clean" asking the temporaries' stored types clean (and `pushTemp` asking its type clean), or the checker not
+  rewriting them (they are never read), or a proof that an untyped erased re-run of ANY closed text leaves the clean parts
+  of the state as they were. No counterexample built.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
