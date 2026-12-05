@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.CleanAttack
 import Ochr.Meaning.Steps.MachineClean
+import Ochr.Meaning.Steps.Machine.Clean.Lend
 
 /-!
 # Attacks on `MachineClean`'s fields before each is proved (mc1, 2026-11-30)
@@ -554,3 +555,62 @@ def st2 : MState := { st2c with refs := [(0, .tRef .tNat)] }
   fails (outSt (Ochr.renormAll 100) st2 100000) == ["bind.ty"]
 
 end Ochr.Meaning.Steps.CleanAtk.MC3
+
+/-! ## mc3: more `&`-sensitive doors with no test (2026-12-06; FINDING F3 to F5)
+
+The same family as (F1): a borrow type lands at a `&`-sensitive position, through a door the checker does not test,
+from a clean state and a clean term; accepted programs never reach it only because of D48 (2)'s syntactic check.
+**(F3)** `mkEqM` (every `Eq` the checker builds): `eval` of `Eq(Type, &Nat, Nat)` from the EMPTY state, typed or not,
+returns `Eq(Type, &Nat, Nat)`; so does `Eq(Type, x, Nat)` at a binding `x` holding the value `&Nat`. `MachineClean.eval`
+FALSE as stated. **(F4)** `ctorRefinement` at parameters `[&Nat]` (clean TYPES, its precondition) returns `MkB` recording
+`&Nat`: its postcondition `TyClean r` FALSE. **(F5)** untyped `D(&Nat)` (`evalTInd`: `noBorrowParam` only when typed) and
+untyped `MkB` with the given parameter `&Nat`: `MachineClean.eval` FALSE again (typed: rejected). -/
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC3
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails tyC)
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
+
+/-- `B (A : Type)` with one constructor `MkB` and no field. -/
+def dB : IndDecl := { name := "B", params := [(⟨"A"⟩, .sort 1)], ctors := [("MkB", [])] }
+def stB : MState := { inds := [dB] }
+def bx : Binding := { hint := ⟨"x"⟩, ty := some (.sort 1), val := .tRef .tNat }
+def fx : Frame := { binds := #[bx] }
+/-- One binding `x : Type` holding the value `&Nat`. Clean. -/
+def stx : MState := { env := #[fx] }
+
+/-- The value of `eval` (typed or not), if the run succeeds. -/
+def evOut (typed : Bool) (t : Term) (st : MState) : Option Value :=
+  if isOk (Ochr.eval 100 typed t none none) st 100000 then some (outVal (Ochr.eval 100 typed t none none) st 100000).1
+  else none
+
+-- (F3) `Eq(Type, &Nat, Nat)` from the empty state, typed and untyped; `Eq(Type, x, Nat)` at `stx`
+#guard [true, false].all fun ty =>
+  ((evOut ty (.eq (.sort 1) (.ref .nat) .nat) {}).map (·.refMisplaced)) == some true &&
+  ((evOut ty (.eq (.sort 1) (.place (.var 0)) .nat) stx).map (·.refMisplaced)) == some true
+#guard fails stx == []
+-- (F4) `ctorRefinement` at the clean type `&Nat` as a parameter
+#guard tyC 0 (.tRef .tNat) && isOk (Ochr.ctorRefinement 100 dB [.tRef .tNat] 0) {} 100000 &&
+  (outVal (Ochr.ctorRefinement 100 dB [.tRef .tNat] 0) {} 100000).refMisplaced
+-- (F5) untyped `B(&Nat)` and untyped `MkB` at the given parameter `&Nat`; typed, both rejected
+#guard fails stB == [] &&
+  ((evOut false (.tind "B" [.ref .nat]) stB).map (·.refMisplaced)) == some true &&
+  ((evOut false (.ctor "B" 0 ⟨"MkB"⟩ [.ref .nat] []) stB).map (·.refMisplaced)) == some true &&
+  evOut true (.tind "B" [.ref .nat]) stB == none && evOut true (.ctor "B" 0 ⟨"MkB"⟩ [.ref .nat] []) stB == none
+
+/-! (ii)'s probe (RULING-mc3-2): a sealed program's run that tries to return a borrow of its own local is rejected at the
+drop of the local (`[Drop] x dies while a value in flight borrows it`), and one that reads the local back returns it
+loan-free: the evidence that "an empty-state run of a hole-free text returns no loan" is true where runs go. -/
+
+def nfOut (t : Term) : Option Value :=
+  let st : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other] }
+  if isOk (Ochr.nfSealed 100 t) st 100000 then some (outVal (Ochr.nfSealed 100 t) st 100000) else none
+
+#guard nfOut (.letIn ⟨"x"⟩ .zero (.borrow (.var 0))) == none
+#guard nfOut (.letIn ⟨"x"⟩ .zero (.letIn ⟨"r"⟩ (.borrow (.var 0)) (.succ (.place (.var 0))))) == none
+#guard (nfOut (.letIn ⟨"x"⟩ .zero (.letIn ⟨"r"⟩ (.borrow (.var 0)) (.place (.var 1))))).map
+  (·.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false) == some false
+
+end Ochr.Meaning.Steps.CleanAtk.MC3
+
