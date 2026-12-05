@@ -358,6 +358,27 @@ def EvalExitFlagsG : Prop :=
     (r : Value × Option Value),
     Runs (Ochr.eval n typed t hint given) st bh r st' → st'.tailNext = false ∧ st'.tailDecl = none
 
+/-- **F8. `CtorOldTyKeptM`: two more clauses of the typedness fact, by the function that ran** (CHECKER alone; RULING-81-L1,
+docs/31 D390/D391's phrasing: `OldTyKeptM`'s kind; rows Q08 and Q09, gating, with Q08b/Q09b reporting a new unknown an
+old entry names): the constructor's prefix (`ctorHead`) and a field's private hint computation (`ctorHintRun`) leave the
+OLD entries of the table of unknowns' types as they are (a private copy's exit keeps the new entries and restores the
+rest). Kept beside `OldTyKeptM` rather than inside it so that the spine's `Master.lean` is not rebuilt; to fold into it
+at the merge. -/
+def CtorOldTyKeptM : Prop :=
+  (∀ (m : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts as : List Term) (hint : Option Value),
+    KeepsOldTy (ctorHead m typed ty c h pts as hint)) ∧
+  (∀ (m : Nat) (typed : Bool) (d : IndDecl) (sol : Array (Option Value)) (c i : Nat) (earlier : List Value)
+    (a : Term), KeepsOldTy (ctorHintRun m typed d sol c i earlier a))
+
+/-- **The two typedness clauses, DERIVED** (as `TypedKeptG`'s four derived clauses are: `keepsTyped_of_keepsOldTy`). -/
+theorem ctorTypedKept_of (h : CtorOldTyKeptM) :
+    (∀ (m : Nat) (typed : Bool) (ty : String) (c : Nat) (hh : Hint) (pts as : List Term) (hint : Option Value),
+      KeepsTyped (ctorHead m typed ty c hh pts as hint)) ∧
+    (∀ (m : Nat) (typed : Bool) (d : IndDecl) (sol : Array (Option Value)) (c i : Nat) (earlier : List Value)
+      (a : Term), KeepsTyped (ctorHintRun m typed d sol c i earlier a)) :=
+  ⟨fun m typed ty c hh pts as hint => keepsTyped_of_keepsOldTy (h.1 m typed ty c hh pts as hint),
+   fun m typed d sol c i earlier a => keepsTyped_of_keepsOldTy (h.2 m typed d sol c i earlier a)⟩
+
 /-- What every term of the fields satisfies at the constructor's entry (the parts of `EvalAt`'s entry conditions the
 constructor's own give each field). -/
 def FieldsOk (K : RunCtx) (ρ : Assignment) (φ : Future) (st : MState) (as : List Term) : Prop :=
