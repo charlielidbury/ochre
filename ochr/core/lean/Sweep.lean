@@ -3565,6 +3565,20 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         let dS := (runT' (withLive true (declOf 1000 false [] [] p.t)) (scopeStateE p.st (topReadingsE p.st))).map (·.1)
         tab := noteC tab "F12p (report) (e5): an unchecked run's reading at its start scope fails" dS.isNone
           (clsOf pg "own") w (exs s!"start-scope reading {dS.map declStr}, state reading {d.map declStr}")
+      -- Q13 (lead82, step 4: `DeclOfScopeG`, the fact the `let`'s derivation rests on): at the run's start scope `sc`,
+      -- split as `p ++ s` (the first one and two readings as the parameters), the procedure's reading of the term with
+      -- the scope parameter `p` at the state whose top frame is `s` is its reading with no parameter at `sc` (both
+      -- failing, or both succeeding with the same answer)
+      if p.own.isSome && !(inv && pEB) && !(p.t matches .val _) then
+        let sc := topReadingsE p.st
+        for k in [1, 2] do
+          if k ≤ sc.length then
+            let pP := sc.take k
+            let sS := sc.drop k
+            let d1 := (runT' (withLive true (declOf 1000 false pP (pP.map fun _ => "_") p.t)) (scopeStateE p.st sS)).map (·.1)
+            let d2 := (runT' (withLive true (declOf 1000 false [] [] p.t)) (scopeStateE p.st sc)).map (·.1)
+            tab := noteC tab "Q13 DeclOfScopeG: reading with a parameter scope is reading at the extended scope"
+              (d1 != d2) (clsOf pg "own") w (exs s!"params {k}: {d1.map declStr} against {d2.map declStr}")
       -- Q12 (lead82, step 4: `ReadsAt`, the entry condition of `EvalAt` where a reading is handed down; and
       -- `ArmPrefixInvG`'s new conclusion at an arm's body): where the run is handed a reading (`tailDecl = some d` at its
       -- entry, by an enclosing `let`, `;` or an arm's lets), the procedure's reading of the term at the start's scope
