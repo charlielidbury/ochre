@@ -1015,6 +1015,11 @@ functions: fnClass, genericValue, isPropV, absAt, typeClass, kindOf, sortOf, par
 mutual block, which this induction does not cover: they need their own (small) induction or Keep facts; absAt allocates
 an unknown), forceHint, staticJoin (jdMoves), checkTail and eval (the location wrappers), convVal (blocked by the second
 door: `valType?`'s result, `indValType?`), endTopLoan (the step's term keeps metavariables).
+THE LOCATION WRAPPERS (tried, not landed): `unfold locatedCore; clean_walk` times out at 200,000 heartbeats even
+alone (the walk's anchor closer tries every hypothesis pair on each of locatedCore's `set`s): prove `locatedCore` by
+hand (get; `set` of the read state's location fields: `OnAnchorC.of_eqs`; `atLoc` (a tryCatch around the body);
+`noteStateAt` (log writes); a restore of the location fields), then `located` and `locatedTail` from it, each with
+the body at every anchor above and a CMono postcondition, as `cleanInA_noteValue`.
 RULING-mc4-4/-5 notes. (1) The erased run's SECOND clause (an erased run returns no loan): MachineClean ALREADY states
 it, as its own field `evalErased : EvalErasedFree` (mc2, D333; `MachineClean.evalErased`); what is missing is in the
 GENERATED hypothesis only: `MachineCleanIH`'s value-returning fields (eval's first) need the conjunct
