@@ -130,7 +130,24 @@ STATED by lead81 in `TableFacts.lean` with the parameters' names `"_"`, RESTATED
 parameters' length, which the procedure's `.letIn` clause hands (`h.name :: ns`): the names are read only by error
 messages; row Q13): the procedure's reading of `t` with the scope parameter `p` at the state whose top frame is `s`
 succeeds exactly where, and with the answer, its reading with no parameter at the state whose top frame is `p` over
-`s`. -/
+`s`.
+
+**The induction, how far it got (lead82, bounded; LEFT STATED: it is large).** The statement to induct on is the
+generalisation over the whole mutual block of `Decide.lean` (`declOf`, `placeDecl`, `typeDecl`, `typeFnDecl`, `typePos`,
+`telescope`, `declSort`, `callDecl`, `fieldAt`, … the 17 components `Slice.DecideKeep` lists): every call made with a scope
+`X ++ p` at the frame `s` and the live mode on runs as the same call with the scope `X` at the frame `p ++ s`, and every
+call made with the live mode off runs alike on both sides (it reads no frame). Read case by case:
+- the one clause that reads the frame, `placeDecl`'s `.var i`: below `X` both read `X`; between, the left reads `p` from
+  the scope and the right `p` from the frame (`liveDecl`, the frame's bindings are `scopeState`'s); beyond, both read
+  `s` from the frame; outside the frame, both `.other`;
+- the binders extend the scope at the front (`.letIn`, `telescope`): `(b :: X) ++ p = b :: (X ++ p)`;
+- every `withLive false` block (`fieldDecl`, `valueDecl`, `valTypeDecl`, `inferablePos`, `typeFnDecl`'s tail) starts
+  from a FRESH scope (`[]`, a telescope of a declaration, a closure's recorded readings) and reads no frame;
+- the two `withLive true` readers at scope `[]` (`stmtArgInPlace`, `jErased`) are called by the machine, not inside the
+  block.
+So no clause breaks the generalisation; what is missing is the relational simulation itself (two computations with
+DIFFERENT scope arguments, a new frame like `DecideScope.DecideSim`'s, which relates states only), a proof of the size of
+`decideSim`'s over the same block. Not started in Lean. -/
 def DeclOfScopeG : Prop :=
   ∀ (st : MState) (p s : List DeclInfo) (ns : List String) (t : Term) (d : DeclInfo), ns.length = p.length →
     ((∃ fuel b st', Runs (withLive true (Ochr.declOf fuel false p ns t)) (scopeState st s) b d st') ↔
