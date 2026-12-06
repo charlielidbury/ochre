@@ -60,6 +60,8 @@ A measure that answers "how far is it" better than "3 of 32 steps proved". The p
 
 After the constructor application's step was derived and landed (6 December; the proof line at `64354676`, rebuilt by the orchestrator; the suite's count is 125,202 with new probe programs): proved 8.0% (unchanged); cleanly derived 6.6% (was 2.5%); derived with an untested or false fact 54.6% (unchanged); stated only 30.8% (was 34.9%).
 
+After the reading handed down by an enclosing `let` or `;` was made an entry condition and the false `let`-reading fact deleted (6 December; the proof line at `efdc4214`, rebuilt by the orchestrator, whose own run regenerated these figures): proved 8.0%; cleanly derived 10.2%; the `let` (4,437 runs) is no longer under a false fact: it now rests on one unproved fact about the decision procedure alone (reading a term with extra parameters in scope is reading it at the extended scope), swept at 2,511,673 recorded scopes with no failure.
+
 One correction in the proof's favour that the script does not make: it counts the step for an embedded value whole (29,725 runs) in the third row, although at an unknown, a number and `()` (13,970 of those runs) that step is proved from one swept fact about the checker. Counted by kind, the second row would be about 13.7% and the third about 43.5%.
 
 | Step (form of term) | Covered runs | Status |
@@ -73,7 +75,7 @@ One correction in the proof's favour that the script does not make: it counts th
 | `S(…)` | 5,281 | derived from 5 facts, 2 untested |
 | any other form at the end of a body | 5,231 | PROVED |
 | a data type applied to its parameters | 4,695 | STATED ONLY |
-| a `let`, not last in a body | 4,469 | derived from 10 facts, 1 of them false where the right-hand side's own reading fails (being restated) |
+| a `let`, not last in a body | 4,469 | derived, none of its facts untested or false since 6 December: the false reading fact is deleted; it rests on one unproved fact about the decision procedure alone, swept |
 | a type annotation | 4,421 | STATED ONLY |
 | `Z` | 3,775 | PROVED |
 | a `let` at the end of a body | 2,576 | STATED ONLY |
