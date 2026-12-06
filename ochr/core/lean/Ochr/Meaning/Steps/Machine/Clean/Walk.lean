@@ -242,7 +242,9 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
         let h ← Term.exprToSyntax d.toExpr
         let ok ← (do
           setGoals [g]
-          evalTactic (← `(tactic| refine TermClean.mono ($ofSub $h ?_) ?_))
+          evalTactic (← `(tactic| first
+            | refine TermClean.mono ($ofSub $h ?_) ?_
+            | refine ValClean.mono (termClean_val.1 ($ofSub (u := Term.val _) $h ?_)) ?_))
           let gs ← getGoals
           if gs.length != 2 then throwError "of_sub"
           setGoals [gs[0]!]

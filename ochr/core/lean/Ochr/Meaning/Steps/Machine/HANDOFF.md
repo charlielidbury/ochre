@@ -1020,6 +1020,17 @@ alone (the walk's anchor closer tries every hypothesis pair on each of locatedCo
 hand (get; `set` of the read state's location fields: `OnAnchorC.of_eqs`; `atLoc` (a tryCatch around the body);
 `noteStateAt` (log writes); a restore of the location fields), then `located` and `locatedTail` from it, each with
 the body at every anchor above and a CMono postcondition, as `cleanInA_noteValue`.
+FINAL STATE OF THIS LIFE (3c561b844 + the last commit): 33 of 120 (23 untouched, 10 by hand steps by name); count
+(b) none. FIRST THING FOR THE NEXT AGENT on the hypothesis (RULING-mc4-7): add the erased run's second clause to the
+GENERATED hypothesis (`cgen.py`, `FEval`: value-returning fields gain `0 < s'.erasedDepth → NoLoan r`; MachineClean
+unchanged, its `evalErased` a projection); evalTInd waits on it. What blocks the rest, by kind: 27 time out (the big
+functions); Decide.lean's own block (fnClass, genericValue, isPropV, absAt, typeClass, kindOf, sortOf, paramFlags,
+jdMoves) is outside this induction (stmtCallee, fieldsGeneric, staticJoin wait on it); the second door (`valType?` via
+`indValType?`: convVal); the location wrappers (located, locatedCore, locatedTail: eval, checkTail; the hand route
+above); forceHint (a value inside a clean hint's sealed program: the term-part closer now also proves `ValClean v` from
+a clean term holding `.val v`, but the hint's cleanliness reaches it only through `OptTyClean` → `TyClean (sealed …)`:
+check the instantiation and decomposition order on it); bodyReturns (a value read in a loop over `lent`); endTopLoan
+(its proof term keeps metavariables: an unassigned postcondition inside a binder); the rest from `Clean/Try/`'s log.
 RULING-mc4-4/-5 notes. (1) The erased run's SECOND clause (an erased run returns no loan): MachineClean ALREADY states
 it, as its own field `evalErased : EvalErasedFree` (mc2, D333; `MachineClean.evalErased`); what is missing is in the
 GENERATED hypothesis only: `MachineCleanIH`'s value-returning fields (eval's first) need the conjunct
