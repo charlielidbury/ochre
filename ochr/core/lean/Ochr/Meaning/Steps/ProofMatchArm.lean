@@ -177,7 +177,10 @@ def ArmPrefixInvG : Prop :=
     Runs (Ochr.eval n true (armLets ls body) none given) st bh (v, some A) st' →
     ∃ (m : Nat) (stB stB' : MState) (bB : Nat) (vB : Value), m < n ∧
       Kern { st with env := pushArmE st.env ls } stB ∧ ModeR stB ∧ stB.tailNext = false ∧
-      (stB.tailDecl = none ∨ stB.tailDecl = some (D.declOf (DecideScope.topReadings stB) body)) ∧ DecTab D stB' ∧
+      -- lead82, RULING-82-READS: a fact that hands a reading down says the reading is a SUCCESSFUL one (the procedure's
+      -- reading of the body succeeds at the body's start scope, `Master.ReadsAt`; `EvalAt`'s entry condition); row Q12
+      (stB.tailDecl = none ∨
+        (stB.tailDecl = some (D.declOf (DecideScope.topReadings stB) body) ∧ Master.ReadsAt stB body)) ∧ DecTab D stB' ∧
       Runs (Ochr.eval m true body none given) stB bB (vB, some A) stB'
 
 end Ochr.Meaning.Steps.Form.Erased

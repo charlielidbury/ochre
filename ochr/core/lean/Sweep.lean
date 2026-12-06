@@ -3565,6 +3565,15 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         let dS := (runT' (withLive true (declOf 1000 false [] [] p.t)) (scopeStateE p.st (topReadingsE p.st))).map (·.1)
         tab := noteC tab "F12p (report) (e5): an unchecked run's reading at its start scope fails" dS.isNone
           (clsOf pg "own") w (exs s!"start-scope reading {dS.map declStr}, state reading {d.map declStr}")
+      -- Q12 (lead82, step 4: `ReadsAt`, the entry condition of `EvalAt` where a reading is handed down; and
+      -- `ArmPrefixInvG`'s new conclusion at an arm's body): where the run is handed a reading (`tailDecl = some d` at its
+      -- entry, by an enclosing `let`, `;` or an arm's lets), the procedure's reading of the term at the start's scope
+      -- SUCCEEDS, with the reading handed down
+      if let some dH := p.st.tailDecl then
+        if p.own.isSome && !(inv && pEB) then
+          let dS := (runT' (withLive true (declOf 1000 false [] [] p.t)) (scopeStateE p.st (topReadingsE p.st))).map (·.1)
+          tab := noteC tab "Q12 ReadsAt: a reading handed down is the procedure's successful reading at the run's start scope"
+            (dS != some dH) (clsOf pg "own") w (exs s!"handed {declStr dH}, start-scope reading {dS.map declStr}")
       if p.own.isSome then
         let (ch, _, un) := oldEntries p.st (withFlight b (some (v, T?)))
         tab := noteC tab "F10 KeepsTyped (eval)'s shadow: a new unknown an old entry names, unreferenced at the end" (!un.isEmpty)

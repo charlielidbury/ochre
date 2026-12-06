@@ -142,7 +142,7 @@ Columns:
 | 87 | `ProofMatchRunG` | ProofMatchDerive.lean | MIXED | proofMatchStepG_of | none (checker clauses guarded at the exit) | K01: 18 runs, 0 at gated runs (3 outside: rejected definitions' private copies, OpenAttacks.T1-T3) |  |
 | 88 | `AscribeProofMatchRunG` | ProofMatchDerive.lean | MIXED | ascribeProofMatchStepG_of | none | |  |
 | 89 | `ArmFieldTyG` | ProofMatchArm.lean | MIXED | both proof-match routes | none | |  |
-| 90 | `ArmPrefixInvG` | ProofMatchArm.lean | CHECKER | both proof-match routes | satisfied at 12 arm bodies (guarded) | |  |
+| 90 | `ArmPrefixInvG` | ProofMatchArm.lean | CHECKER | both proof-match routes | satisfied at 12 arm bodies (guarded); RESTATED (lead82, RULING-82-READS, D423): it hands the arm's body a reading (through the arm's lets) and now also concludes that reading SUCCEEDS at the body's start scope (`ReadsAt`): a fact that hands a reading down must say the reading is a successful one, since `EvalAt` asks it of a handed-down reading | Q12 (every run handed a reading, the arm's body included): gating, 0 in 162 on five blocks (whole check: D423) | the arm's lets read the body at the extended scope as the procedure does |
 | 91 | `ArmPushPreG` | ProofMatchDerive.lean | MIXED | both proof-match routes | read true | |  |
 | 92 | `ArmConvG` | ProofMatchDerive.lean | MIXED | both proof-match routes | read true (open at code) | |  |
 | 93 | `ErasedResTrueG` | ProofMatchDerive.lean | MODEL | both proof-match routes | read true | |  |
