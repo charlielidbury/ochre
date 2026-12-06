@@ -242,7 +242,7 @@ theorem eval_of_coreKT {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalIn
     EvalSimK K ρ φ (n + 2) t P := by
   intro st st' typed hint v T? s π hue hPs _ hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, hty₀, h₀, hk₁, hm₁⟩ :=
-    hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 htd h
+    hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 (htd.imp id And.left) h
   obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hPs) hty₀ (hm.of_modeEq hm₀)
     (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
     (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)

@@ -345,7 +345,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
       (hetc'.sub (fun σ hσ => by simp only [Term.anyAtom]; exact arms_get_anyAtom hget (hat σ hσ)))
   -- THE INDUCTION HYPOTHESIS at the witness's arm, as written, after its prefix
   obtain ⟨hO, -⟩ := (ih mB (Nat.lt_trans hmB hmn) Δc ρc).1 K₀.uc arm' stB stB' true none vB (some A) sB π (UcEntry.of_none huc) hmB'
-    (fun _ => htnB) hneB htdB hpB hrtB hrelB hSB hvarm habB
+    (fun _ => htnB) hneB (htdB.imp id fun e => ⟨e, sorry /- MEASURE-FACT-1: ArmPrefixInvG concludes the old disjunct; it would conclude the reading's success too -/⟩) hpB hrtB hrelB hSB hvarm habB
     hetArm (hintBelow_none _) hecB hnhB (fun e => by cases e) hDB (some E) (hgc.mono hszB) bB hrunB
   obtain ⟨ρa, Δa, πa, ra, sa, hea, hxa, -, haga, -, hpa, -, -, -⟩ := hO
   -- the arm's type is TRUE at the induction hypothesis's assignment

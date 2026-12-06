@@ -160,8 +160,10 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) 
     · exact hS₁
   -- the step for `w`, at the extended context
   have hKW : Kept st stW := (hK₁.trans hK₄).trans (Kept.of_kern hkW hmeW)
-  have htdW' : stW.tailDecl = none ∨ stW.tailDecl = some (K.D.declOf (DecideScope.topReadings stW) w) :=
-    .inr (by rw [htdW, hcd, hKW.top, hST])
+  have htdW' : stW.tailDecl = none ∨
+      (stW.tailDecl = some (K.D.declOf (DecideScope.topReadings stW) w) ∧ ReadsAt stW w) :=
+    .inr ⟨by rw [htdW, hcd.1, hKW.top, hST], sorry /- MEASURE-REAL-2: the tail's reading succeeds at the body's start
+      (from the `;`'s, `hcd.2`, by the procedure's `.seq` clause, across `u`'s run: the tables grew) -/⟩
   have habW : st.absTy.size ≤ stW.absTy.size := by
     rw [← hkW.absTy]; exact Nat.le_trans he₁.abs hga
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by

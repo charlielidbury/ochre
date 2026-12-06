@@ -989,8 +989,9 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
     rw [hth]; exact id
   -- the step for `w`, at the extended context
   have hKW : Kept st stW := (hK₁.trans hK₄).trans (Kept.of_kern hkW hmeW)
-  have htdW' : stW.tailDecl = none ∨ stW.tailDecl = some (K.D.declOf (DecideScope.topReadings stW) w) :=
-    .inr (by rw [htdW, hcd, hKW.top, hST])
+  have htdW' : stW.tailDecl = none ∨ 
+      (stW.tailDecl = some (K.D.declOf (DecideScope.topReadings stW) w) ∧ ReadsAt stW w) :=
+    .inr ⟨by rw [htdW, hcd.1, hKW.top, hST], sorry /- MEASURE-REAL-U1: the handed-down reading succeeds at the sub-run's start -/⟩
   have habW : st.absTy.size ≤ stW.absTy.size := by
     rw [← hkW.absTy]; exact Nat.le_trans he₁.abs hga
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by
@@ -1125,8 +1126,9 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG) (h
     ⟨_, Array.getElem?_eq_getElem (by omega : st₁.env.size - 1 < st₁.env.size)⟩
   have htopB : DecideScope.topReadings stB = du :: DecideScope.topReadings st := by
     rw [← ColumnC.topReadings_kern hkB, ColumnC.topReadings_pushBindE hfr₁, htop₁, ColumnC.topReadings_kern hk₀.symm]
-  have htdB' : stB.tailDecl = none ∨ stB.tailDecl = some (K.D.declOf (DecideScope.topReadings stB) w) :=
-    .inr (by rw [htdB, hcd, htopB, hLT, hdu])
+  have htdB' : stB.tailDecl = none ∨ 
+      (stB.tailDecl = some (K.D.declOf (DecideScope.topReadings stB) w) ∧ ReadsAt stB w) :=
+    .inr ⟨by rw [htdB, hcd.1, htopB, hLT, hdu], sorry /- MEASURE-REAL-U2: the handed-down reading succeeds at the sub-run's start -/⟩
   have habB : st.absTy.size ≤ stB.absTy.size := by
     have := he₁.abs; rw [← hkB.absTy]; rw [← hk₀.absTy] at this; exact this
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by
@@ -1318,8 +1320,9 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hLP : Machine.La
     ⟨_, Array.getElem?_eq_getElem (by omega : st₁.env.size - 1 < st₁.env.size)⟩
   have htopB : DecideScope.topReadings stB = du :: DecideScope.topReadings st := by
     rw [← ColumnC.topReadings_kern hkB, topReadings_setLazyTop, ColumnC.topReadings_pushBindE hfr₁, htop₁, ColumnC.topReadings_kern hk₀.symm]
-  have htdB' : stB.tailDecl = none ∨ stB.tailDecl = some (K.D.declOf (DecideScope.topReadings stB) w) :=
-    .inr (by rw [htdB, hcd, htopB, hLT, hdu])
+  have htdB' : stB.tailDecl = none ∨ 
+      (stB.tailDecl = some (K.D.declOf (DecideScope.topReadings stB) w) ∧ ReadsAt stB w) :=
+    .inr ⟨by rw [htdB, hcd.1, htopB, hLT, hdu], sorry /- MEASURE-REAL-U3: the handed-down reading succeeds at the sub-run's start -/⟩
   have habB : st.absTy.size ≤ stB.absTy.size := by
     have := he₁.abs; rw [← hkB.absTy]; rw [← hk₀.absTy] at this; exact this
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by

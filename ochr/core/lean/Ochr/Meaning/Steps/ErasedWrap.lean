@@ -330,7 +330,7 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hPB : ProofBindG)
   have hQ' : (K.D.flags (DecideScope.topReadings st) (.place (.var x))).2 = true := by
     rw [← scopeOf_rel hr]; exact hQ
   obtain ⟨fr, b, hfr, hx, hb, rfl, hdp, hnb, hkept, hgoal, hcase⟩ :=
-    hE1 n typed x hint st st' bh v T? K.D hm hD hne htd hQ' h
+    hE1 n typed x hint st st' bh v T? K.D hm hD hne (htd.imp id And.left) hQ' h
   have hb' : st.env[st.env.size - 1]?.bind (·.binds[fr.binds.size - 1 - x]?) = some b := by
     rw [hfr]; exact hb
   -- E2: the invariant's clause (P⋆) gives `⋆` or `⊥`; E1's run is not at `⊥`

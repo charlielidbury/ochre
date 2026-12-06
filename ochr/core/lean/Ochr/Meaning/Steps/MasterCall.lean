@@ -164,7 +164,7 @@ def EvalAtIf (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
   ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat),
     UcEntry K typed st → Q s → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
-    (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
+    (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false → (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
@@ -262,7 +262,7 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
   · exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, h₀, hk₁, hm₁, -, -, -, -⟩ :=
-    hE (m + 1) typed (.const g) as hd hint st st' bh v T? K.D hm hD htd hP.2 h
+    hE (m + 1) typed (.const g) as hd hint st st' bh v T? K.D hm hD (htd.imp id And.left) hP.2 h
   -- a call does not read the given type (D157)
   rw [GivenFree.call] at h₀
   have hD₁ : DecTab K.D st₁ := DecTab.of_kern hk₁.symm hD

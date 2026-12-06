@@ -273,7 +273,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
   · exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, h₀, hk₁, hm₁, -, -, -, -⟩ :=
-    hE (m + 1) typed (.place p) as hd hint st st' bh v T? K.D hm hD htd hP.2 h
+    hE (m + 1) typed (.place p) as hd hint st st' bh v T? K.D hm hD (htd.imp id And.left) hP.2 h
   rw [GivenFree.call] at h₀
   have hD₁ : DecTab K.D st₁ := DecTab.of_kern hk₁.symm hD
   obtain ⟨m', stc, st₂, fv, fT, ru, ws, tys, cf, bh'', hlt, -, -, hkc, htnc, hlen, hrun, hk₂, hm₂, hcpc,

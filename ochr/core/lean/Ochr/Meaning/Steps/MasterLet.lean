@@ -361,8 +361,10 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG)
     ⟨_, Array.getElem?_eq_getElem (by omega : st₁.env.size - 1 < st₁.env.size)⟩
   have htopB : DecideScope.topReadings stB = du :: DecideScope.topReadings st := by
     rw [← ColumnC.topReadings_kern hkB, ColumnC.topReadings_pushBindE hfr₁, htop₁, ColumnC.topReadings_kern hk₀.symm]
-  have htdB' : stB.tailDecl = none ∨ stB.tailDecl = some (K.D.declOf (DecideScope.topReadings stB) w) :=
-    .inr (by rw [htdB, hcd, htopB, hLT, hdu])
+  have htdB' : stB.tailDecl = none ∨
+      (stB.tailDecl = some (K.D.declOf (DecideScope.topReadings stB) w) ∧ ReadsAt stB w) :=
+    .inr ⟨by rw [htdB, hcd.1, htopB, hLT, hdu], sorry /- MEASURE-REAL-1: the body's reading succeeds at the extended
+      scope (from the `let`'s, `hcd.2`, by the procedure's `.letIn` clause and `DeclOfScopeG`) -/⟩
   have habB : st.absTy.size ≤ stB.absTy.size := by
     have := he₁.abs; rw [← hkB.absTy]; rw [← hk₀.absTy] at this; exact this
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by
