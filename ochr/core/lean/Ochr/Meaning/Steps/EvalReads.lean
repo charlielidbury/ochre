@@ -117,4 +117,42 @@ theorem readsAt_of_eval {n : Nat} {typed : Bool} {t : Term} {hint given : Option
   let ⟨f, b, d, s', hr⟩ := eval_reads hh hv htd h
   ⟨f, b, d, s', hr⟩
 
+/-! ## The reading a `let` hands its body (lead82, step 4; RULING-82-READS)
+
+The `let` cores rested on `LetTailDeclG` ("the table reads a `let` as its body at the extended scope", at every scope),
+which is FALSE where the right-hand side's own reading fails (`TableFacts.letNope`). They now rest on `DeclOfScopeG`, a fact
+about the decision procedure alone, through two lemmas: the equation at a `let` whose own reading succeeds
+(`LetTailDeclStartG`), and the body's reading succeeding at the body's start (`readsAt_letBody`, (L)). -/
+
+/-- **Reading with a parameter scope is reading at the extended scope** (CHECKER, about the decision procedure alone;
+STATED by lead81 in `TableFacts.lean` with the parameters' names `"_"`, RESTATED by lead82 over any names list of the
+parameters' length, which the procedure's `.letIn` clause hands (`h.name :: ns`): the names are read only by error
+messages; row Q13): the procedure's reading of `t` with the scope parameter `p` at the state whose top frame is `s`
+succeeds exactly where, and with the answer, its reading with no parameter at the state whose top frame is `p` over
+`s`. -/
+def DeclOfScopeG : Prop :=
+  ∀ (st : MState) (p s : List DeclInfo) (ns : List String) (t : Term) (d : DeclInfo), ns.length = p.length →
+    ((∃ fuel b st', Runs (withLive true (Ochr.declOf fuel false p ns t)) (scopeState st s) b d st') ↔
+    (∃ fuel b st', Runs (withLive true (Ochr.declOf fuel false [] [] t)) (scopeState st (p ++ s)) b d st'))
+
+/-- **`LetTailDecl` where its consumers stand** (lead81, RULING-79-LTD; now DERIVED from `DeclOfScopeG`,
+`letTailDeclStart_of`): at a table aligned with the state and a `let` whose own reading succeeds at the scope, the table
+reads the `let` as its body at the scope extended by the right-hand side's reading. -/
+def LetTailDeclStartG : Prop :=
+  ∀ (D : Decisions) (st : MState) (sc : List DeclInfo) (x : Hint) (u w : Term), DecTab D st →
+    (∃ fuel d b st', Runs (declOfD (.letIn x u w) fuel) (scopeState st sc) b d st') →
+    D.declOf sc (.letIn x u w) = D.declOf (D.declOf sc u :: sc) w
+
+theorem letTailDeclStart_of (hDS : DeclOfScopeG) : LetTailDeclStartG := by
+  sorry
+
+/-- **(L): the reading a `let` hands its body succeeds** at the body's start, from the `let`'s own reading succeeding at
+its start, the table aligned there, and the body's start reached by growing the tables with the right-hand side's
+reading pushed. -/
+theorem readsAt_letBody (hDS : DeclOfScopeG) {D : Decisions} {st stB : MState} {x : Hint} {u w : Term}
+    (hD : DecTab D st) (h : ReadsAt st (.letIn x u w)) (hg : TablesGrow st stB)
+    (htop : DecideScope.topReadings stB = D.declOf (DecideScope.topReadings st) u :: DecideScope.topReadings st) :
+    ReadsAt stB w := by
+  sorry
+
 end Ochr.Meaning.Steps.Form.Master

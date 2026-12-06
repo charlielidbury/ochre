@@ -306,7 +306,7 @@ variable {K : RunCtx} {φ : Future}
 
 /-- **A typed, unerased `let`, at `evalCore`, in general.** From the induction hypothesis at the fuel of the
 `let`'s `eval` and the facts above. -/
-theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG)
+theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
     (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size) (· = true) := by
   intro st st' typed hint v T? s π hue hne hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl _ hD given hgc bh h
@@ -361,10 +361,20 @@ theorem letIn_core (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG)
     ⟨_, Array.getElem?_eq_getElem (by omega : st₁.env.size - 1 < st₁.env.size)⟩
   have htopB : DecideScope.topReadings stB = du :: DecideScope.topReadings st := by
     rw [← ColumnC.topReadings_kern hkB, ColumnC.topReadings_pushBindE hfr₁, htop₁, ColumnC.topReadings_kern hk₀.symm]
+  -- the table aligned at the `let`'s start (back along `u`'s run, then the kernel)
+  have hDst : DecTab K.D st := DecTab.of_kern hk₀.symm (hD₁.back (hru.grows (grows_eval _ _ _ _)))
+  -- the tables only grow from the `let`'s start to the body's (`u`'s run; the push writes the frame only)
+  have hgB : TablesGrow st stB := (Machine.TablesGrow.of_kern hk₀).trans ((hru.grows (grows_eval _ _ _ _)).trans
+    ((⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩ :
+      TablesGrow st₁ { st₁ with env := Env.pushBindE st₁.env x T₀ v₀ p du }).trans (Machine.TablesGrow.of_kern hkB)))
   have htdB' : stB.tailDecl = none ∨
       (stB.tailDecl = some (K.D.declOf (DecideScope.topReadings stB) w) ∧ ReadsAt stB w) :=
-    .inr ⟨by rw [htdB, hcd.1, htopB, hLT, hdu], sorry /- MEASURE-REAL-1: the body's reading succeeds at the extended
-      scope (from the `let`'s, `hcd.2`, by the procedure's `.letIn` clause and `DeclOfScopeG`) -/⟩
+    -- RULING-82-READS: the equation at a `let` whose own reading succeeded (`hcd.2`), and the body's reading's success
+    -- (L), both from `DeclOfScopeG` (the old `LetTailDecl` at every scope was FALSE where `u`'s reading fails)
+    .inr ⟨by
+        rw [htdB, hcd.1, htopB, letTailDeclStart_of hDS K.D st _ x u w hDst
+          (let ⟨f, b, d, s', hr⟩ := hcd.2; ⟨f, d, b, s', hr⟩), hdu],
+      readsAt_letBody hDS hDst hcd.2 hgB (by rw [htopB, hdu])⟩
   have habB : st.absTy.size ≤ stB.absTy.size := by
     have := he₁.abs; rw [← hkB.absTy]; rw [← hk₀.absTy] at this; exact this
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by
@@ -434,7 +444,7 @@ unerased), with what the run keeps (`EvalSimK`). ASSUMES 4 facts: `LetTailDecl` 
 `LetPushG` and `LetDropG` (each part checker, part model); and `Strict.FundCtx K` of the context; and, since lead55
 (docs/31 D312), `MachineClean` (applied to the right-hand side's run: its returned type, stored by the push, is clean, and
 so is the state the body starts from). -/
-theorem stepLetIn_typed (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG)
+theorem stepLetIn_typed (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
     (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
@@ -448,7 +458,7 @@ theorem stepLetIn_typed (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = true) :=
-    fun st st' typed hint v T? s π hue hP => letIn_core (K := { K with Δ := Δ }) hLT hPu hDr hTK hVC hFT hcl ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hue hP => letIn_core (K := { K with Δ := Δ }) hDS hPu hDr hTK hVC hFT hcl ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hue hP.1.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,

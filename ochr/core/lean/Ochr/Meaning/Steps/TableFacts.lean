@@ -74,23 +74,7 @@ back along the run's growth of the tables, as `MasterSeq` does at a sub-run's en
 succeeding at the start's scope. At such a table the two sides are the procedure's answers at that scope, and the claim is
 the procedure's own `.letIn` clause read at an extended scope, which needs `DeclOfScopeG`. -/
 
-/-- **`LetTailDecl` where its consumers stand** (the named fact replacing `LetTailDeclG`; STATED, not derived: needs
-`DeclOfScopeG`; its consumers NOT YET re-pointed: they hold the start's alignment by `DecTab.back`, but the `let`'s own
-reading succeeding at the start is an inversion of `eval`'s pre-pass where no reading is handed down, and of the
-parent's where one is, not yet stated). -/
-def LetTailDeclStartG : Prop :=
-  ∀ (D : Decisions) (st : MState) (sc : List DeclInfo) (x : Hint) (u w : Term), DecTab D st →
-    (∃ fuel d b st', Runs (declOfD (.letIn x u w) fuel) (scopeState st sc) b d st') →
-    D.declOf sc (.letIn x u w) = D.declOf (D.declOf sc u :: sc) w
-
-/-- **Reading with a parameter scope is reading at the extended scope** (UNPROVED: an induction over the decision
-procedure; what `LetTailDeclStartG` needs): the procedure's reading of `t` with the scope parameter `p` at the state
-whose top frame is `s` succeeds exactly where, and with the answer, its reading with no parameter at the state whose top
-frame is `p` over `s`. -/
-def DeclOfScopeG : Prop :=
-  ∀ (st : MState) (p s : List DeclInfo) (t : Term) (d : DeclInfo),
-    (∃ fuel b st', Runs (withLive true (Ochr.declOf fuel false p (p.map fun _ => "_") t)) (scopeState st s) b d st') ↔
-    (∃ fuel b st', Runs (withLive true (Ochr.declOf fuel false [] [] t)) (scopeState st (p ++ s)) b d st')
+-- `LetTailDeclStartG` and `DeclOfScopeG` moved to `Steps/EvalReads.lean` (lead82, step 4), where the `let` cores use them.
 
 /-! ## `PlaceDeclRootTablesG` from one computation -/
 
