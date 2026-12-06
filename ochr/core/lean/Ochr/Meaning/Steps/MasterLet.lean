@@ -13,7 +13,7 @@ fragment-specific piece replaced by a general named fact, each stated here at th
 
 * `ValsCongrA` (a fact about the model, NEW): the embedded values' condition moves to an extension of the
   assignment and `Δ` that agrees at the term's unknowns (the body is checked at the extension);
-* `LetTailDecl` (a fact about the table, NEW): the table reads a `let` as its body in the scope extended by
+* `DeclOfScopeG` (since lead82; until then `LetTailDecl`, DELETED, FALSE where `u`'s reading fails): the table reads a `let` as its body in the scope extended by
   the right-hand side's reading, as the checker's `declOf` does (`Decide.lean`'s `.letIn` clause): what makes
   the reading the `let` hands its tail the table's reading of the tail, the hypothesis's entry condition;
 * `LetPushG` (the push, NEW; the invariant's part is the checker's, the relation's the model's): moving the
@@ -43,17 +43,10 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
 /-! ## The facts the general step assumes -/
 
-/-- **The table reads a `let` as its body in the extended scope** (a fact about the table, NEW): as the
-checker's `declOf` does. Where the checker's `declOf` of the `let` succeeds this is `DecTab` at its two
-sub-runs; the fuel-free table can differ only at a scope where it fails, where no `eval` of the `let`
-succeeds either. -/
-def LetTailDecl (D : Decisions) : Prop :=
-  ∀ (sc : List DeclInfo) (x : Hint) (u w : Term), D.declOf sc (.letIn x u w) = D.declOf (D.declOf sc u :: sc) w
-
-/-- **`LetTailDecl` at the decision procedure's tables** (the named fact; lead79, RULING-79-B1, docs/31 D404): stated at every
-`D`, `LetTailDecl` was false at an arbitrary table, while the top asked the steps at every context; its consumers take it at
-`K.D`, which the top's premise `ProgTable K` makes one of these (`OfTables.at`). -/
-def LetTailDeclG : Prop := OfTables LetTailDecl
+-- `LetTailDecl` / `LetTailDeclG` ("the table reads a `let` as its body in the extended scope", at every scope) are
+-- DELETED (lead82, RULING-82-READS, docs/31 D423): FALSE where the right-hand side's own reading fails
+-- (`TableFacts.letNope`). The `let` cores take `DeclOfScopeG` (`EvalReads.lean`), and the equation at a `let` whose own
+-- reading succeeded (`letTailDeclStart_of`, PROVED from it) with the body's reading's success (`readsAt_letBody`).
 
 /-- **A value fits a reading at every place under its binding** (lead27, docs/31 D185): the invariant's two shape clauses,
 (V) (`ShapeFacts.fits`: a place the table reads as an inductive of `Γ` holds one of its constructors or a stand-in) and
@@ -237,7 +230,7 @@ def stLL : MState := { env := #[{ binds := #[{ hint := ⟨"z"⟩, ty := some .tU
 #guard let st' := outSt (Ochr.eval 100 true bodyLL none) stLL 100000
   !st'.copying && !st'.inPlace && !st'.headEval && st'.erasedDepth == 0
 
--- `LetTailDecl` at the checker's `declOf`: `let y = (); #1` read in the scope `[.other]` is `#1` read in
+-- the `let`'s clause at the checker's `declOf` (the old `LetTailDecl`'s instance): `let y = (); #1` read in the scope `[.other]` is `#1` read in
 -- `[.unit, .other]` (`.other`), and `let y = (); #0` is `.unit`
 #guard outVal (withLive true (Ochr.declOf 100 false [] [] (.letIn ⟨"y"⟩ .tt (.place (.var 1)))))
     (scopeState stLL [.other]) 100000 ==
@@ -444,7 +437,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
 /-- **The step for a typed `let` the table reads as decided data, in general**: from the induction
 hypothesis, at every fuel, `Δ` and assignment, for every right-hand side and body, `EvalSim` (`EvalAt` for typed
 runs from a state with a frame where the table reads the `let` as neither `.any` nor a proof, so it leaves it
-unerased), with what the run keeps (`EvalSimK`). ASSUMES 4 facts: `LetTailDecl` (table), `ValsCongrA` (model),
+unerased), with what the run keeps (`EvalSimK`). ASSUMES 4 facts: `DeclOfScopeG` (the decision procedure; until lead82 `LetTailDecl`, DELETED), `ValsCongrA` (model),
 `LetPushG` and `LetDropG` (each part checker, part model); and `Strict.FundCtx K` of the context; and, since lead55
 (docs/31 D312), `MachineClean` (applied to the right-hand side's run: its returned type, stored by the push, is clean, and
 so is the state the body starts from). -/

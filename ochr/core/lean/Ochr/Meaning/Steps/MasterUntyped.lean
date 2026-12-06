@@ -18,7 +18,7 @@ extension of the assignment, and is moved back by `runT_congrA` with `hintM_cong
   `ValsCongrA`) and `FundCtx`;
 * `letInvDUn` (PROVED: `letInvD`'s proof at an untyped run, the right-hand side not a call);
 * `letIn_coreU` / `stepLetIn_untyped`, at every tail flag, the right-hand side not a call: ASSUMES the typed step's
-  four (`LetTailDecl`, `LetPushG`, `LetDropG`, `ValsCongrA`) and `FundCtx`;
+  four (`DeclOfScopeG`, `LetPushG`, `LetDropG`, `ValsCongrA`) and `FundCtx`;
 * `stepSeq_unerased`, `stepLetIn_unerased`: typed or untyped, the same facts;
 * a call's right-hand side may have its type deferred (`lazyTy`, D82): its inversion `LetCallInvU` (checker) is PROVED
   (`letCallInvU`, restated at D183 to say the record the binding reads is the one the call's run ends with);
@@ -1401,7 +1401,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   exact letDrop_eval hLD rw'
 
 /-- **The step for an untyped `let` whose right-hand side is not a call, the table reading it as decided data, in
-general, at every tail flag**, with what the run keeps (docs/31 D180). ASSUMES 4 facts: `LetTailDecl` (table),
+general, at every tail flag**, with what the run keeps (docs/31 D180). ASSUMES 4 facts: `DeclOfScopeG` (the decision procedure; until lead82 `LetTailDecl`, DELETED),
 `LetPushG`, `LetDropG` (each part checker, part model), `ValsCongrA` (model); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). The inversion
 (`Machine.letInvDUn`) is proved; D124's fact at this site (`HintSites.UntypedLetTailNoHint`, proved) is no longer
 used: the restated inversion carries it. -/
@@ -1448,7 +1448,7 @@ theorem stepSeq_unerased (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : Typed
     (stepSeq_untyped hST hDV hTK hVC hcl hc n ih Δ ρ u w)
 
 /-- **The step for `let x = u; w`, typed, or untyped with `u` not a call, at every tail flag, where the table reads
-it as decided data** (docs/31 D180): `stepLetIn_typed` with `stepLetIn_untyped`. ASSUMES 4 facts: `LetTailDecl`
+it as decided data** (docs/31 D180): `stepLetIn_typed` with `stepLetIn_untyped`. ASSUMES 4 facts: `DeclOfScopeG`
 (table), `LetPushG`, `LetDropG` (mixed), `ValsCongrA` (model); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). What `StepLetIn` lacks beyond
 it: the untyped `let` of a call (its deferred type, D180) and the erased wrapper (D158). -/
 theorem stepLetIn_unerased (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK : TypedKeptG) (hVC : ValsCongrA)
@@ -1461,7 +1461,7 @@ theorem stepLetIn_unerased (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG
     (stepLetIn_untyped hDS hPu hDr hTK hVC hDF hcl hc n ih Δ ρ x u w hnc)
 
 /-- **The step for an untyped `let` whose right-hand side is a call, in general, at every tail flag** (docs/31 D183).
-ASSUMES 5 facts: `LetTailDecl` (table), `LetPushG`, `LetLazyPushG`, `LetDropG` (mixed), `ValsCongrA` (model); and
+ASSUMES 5 facts: `DeclOfScopeG` (the decision procedure; until lead82 `LetTailDecl`, DELETED), `LetPushG`, `LetLazyPushG`, `LetDropG` (mixed), `ValsCongrA` (model); and
 `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). The inversion (`Machine.letCallInvU`) is proved; the deferred type's meaning is the call's own
 conclusion (`OutL`). -/
 theorem stepLetIn_untypedCall (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
@@ -1488,7 +1488,7 @@ theorem stepLetIn_untypedCall (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machi
 
 /-- **The step for every `let x = u; w`, typed or untyped, at every tail flag, where the table reads it as decided
 data** (docs/31 D183): `stepLetIn_typed`, `stepLetIn_untyped` and `stepLetIn_untypedCall`. ASSUMES 7 facts (lead27,
-D185, added the two fits): `LetTailDecl` (table), `LetPushG`, `LetLazyPushG`, `LetDropG` (mixed), `ValsCongrA`
+D185, added the two fits): `DeclOfScopeG` (the decision procedure; until lead82 `LetTailDecl`, DELETED), `LetPushG`, `LetLazyPushG`, `LetDropG` (mixed), `ValsCongrA`
 (model), `EvalFitsT` (checker), `DeepFitG` (the deep fit's five named facts, docs/31 D397; it replaced `EvalFitsU`); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean).
 What `StepLetIn` lacks beyond it is the erased wrapper (D158). -/
 theorem stepLetIn_unerasedAll (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
