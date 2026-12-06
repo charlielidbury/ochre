@@ -33,8 +33,18 @@ def closeAnchorC (g : MVarId) : TacticM Unit := g.withContext do
     let h ← Term.exprToSyntax d.toExpr
     for stx in [← `(tactic| exact OnAnchorC.trans $h (OnAnchorC.of_eqs ($h).clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)),
                 ← `(tactic| exact OnAnchorC.of_eqs ($h).clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl),
+                ← `(tactic| exact $(mkIdent `Ochr.Meaning.Steps.Form.Master.OnAnchorC.withEnv) $h (by assumption)),
                 ← `(tactic| exact $h)] do
       let ok ← (do setGoals [g]; evalTactic stx; pure true) <|> pure false
+      if ok then return
+    -- the environment replaced by a start environment clean at the anchor (`popBody`)
+    for d2 in ← getLCtx do
+      if d2.isImplementationDetail then continue
+      let h2 ← Term.exprToSyntax d2.toExpr
+      let ok ← (do
+        setGoals [g]
+        evalTactic (← `(tactic| exact $(mkIdent `Ochr.Meaning.Steps.Form.Master.OnAnchorC.withEnv) $h ($h2 _ rfl)))
+        pure true) <|> pure false
       if ok then return
   throwError "no anchor"
 

@@ -1007,6 +1007,14 @@ fields, `atLoc`, `noteStateAt`), then `evalAt`'s field. Single-goal stuck steps 
 bodyReturns, stmtCallee (fnClass), forceHint, staticJoin (jdMoves), funType? (absType's post), popBody (an anchor),
 checkTail (locatedTail), convVal, fieldsGeneric (genericValue), endTopLoan (the step's term keeps metavariables).
 TRAP (RULING-mc4-6): the count is only as good as the build upstream of the step files: `run.sh` stops at a failure there (`gen/count.py` refuses such a log; a broken walk once made all 120 look closed).
+COUNTS since: 32 (35bc04199: weakening a callee's postcondition to the goal's had never elaborated, `refine CleanInA.post'
+?_ ?_` cannot name the implicit P: `apply CleanInA.post'`; + funType?), 33 (+ popBody: `OnAnchorC.withEnv`, the
+environment replaced by a start environment clean at the anchor, paired by the anchor closer with the hypothesis
+`∀ env, start = some env → StClean …`). Single-goal steps left: bodyReturns, stmtCallee and fieldsGeneric (DECIDE
+functions: fnClass, genericValue, isPropV, absAt, typeClass, kindOf, sortOf, paramFlags live in Decide.lean's own
+mutual block, which this induction does not cover: they need their own (small) induction or Keep facts; absAt allocates
+an unknown), forceHint, staticJoin (jdMoves), checkTail and eval (the location wrappers), convVal (blocked by the second
+door: `valType?`'s result, `indValType?`), endTopLoan (the step's term keeps metavariables).
 RULING-mc4-4/-5 notes. (1) The erased run's SECOND clause (an erased run returns no loan): MachineClean ALREADY states
 it, as its own field `evalErased : EvalErasedFree` (mc2, D333; `MachineClean.evalErased`); what is missing is in the
 GENERATED hypothesis only: `MachineCleanIH`'s value-returning fields (eval's first) need the conjunct

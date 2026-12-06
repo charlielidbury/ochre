@@ -25,6 +25,11 @@ theorem OnAnchorC.setEnv {B s : MState} (h : OnAnchorC B s) {E : Env}
   ⟨⟨h.grows.globals, h.grows.inds, h.grows.size, h.grows.old, h.grows.nextAbs, h.grows.nextLoan⟩, h.le, h.anchorClean,
     by have h' := StClean.of_env h.clean hE; unfold StClean CounterAligned at h' ⊢; exact h', h.erased⟩
 
+/-- The environment replaced by one clean at the anchor (an erased body's start environment, `popBody`). -/
+theorem OnAnchorC.withEnv {B s : MState} {E : Env} (h : OnAnchorC B s) (hE : StClean { B with env := E }) :
+    OnAnchorC B { s with env := E } :=
+  h.setEnv fun fr hf => Or.inr ((hE.frame (st := { B with env := E }) hf).mono h.le)
+
 @[cleanA] theorem cleanInA_pushFrame (fr : Frame) (hfr : FrClean A.absTy.size fr) : CleanInA A (pushFrame fr) := by
   unfold pushFrame
   refine cleanInA_modify fun s hs => hs.setEnv fun f hf => ?_

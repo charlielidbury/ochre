@@ -30,6 +30,12 @@ theorem cstep_popFrame (ih : MachineCleanIH nf) :
   unfold Ochr.popFrame; clean_walk ih
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_popBody (ih : MachineCleanIH nf) :
+    ∀ (start : Option Env) (v : Value) (T : Option Value) (site : String), ∀ A : MState, ValClean A.absTy.size v → OptTyClean A.absTy.size T → (∀ env, start = some env → StClean { A with env := env }) → CleanInA A (Ochr.popBody (nf + 1) start v T site) (fun r s' => ValClean s'.absTy.size r) := by
+  intro start v T site
+  unfold Ochr.popBody; clean_walk ih
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_placeType (ih : MachineCleanIH nf) :
     ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.placeType (nf + 1) p) := by
   intro p
