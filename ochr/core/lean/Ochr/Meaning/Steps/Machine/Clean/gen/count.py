@@ -2,6 +2,10 @@
 Writes Clean/gen/closed.txt (the steps that close)."""
 import re, glob, sys, collections
 log = open(sys.argv[1]).read()
+# a failure upstream of the step files (the walk, the IH) is not a count: stop, closed.txt untouched
+up = [m for m in re.findall(r'error: (Ochr/\S+?\.lean):', log) if '/Clean/Try/Step' not in m]
+if up:
+    print('UPSTREAM FAILURE, no count:', sorted(set(up))); sys.exit(1)
 base = 'Ochr/Meaning/Steps/Machine/Clean/'
 ths = {}
 for f in sorted(glob.glob(base + 'Try/Step*.lean')):

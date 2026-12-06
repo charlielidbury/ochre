@@ -9,7 +9,7 @@ LOG=${TMPDIR:-/tmp}/clean_try.log
 (cd $D && rm -f Clean/Try/Step*.lean Clean/Step*.lean && python3 Clean/gen/lgen.py && python3 Clean/gen/cgen.py)
 T=$(cd $D/Clean/Try && ls Step*.lean | sed "s/\.lean//; s/^/$M.Try./" | tr '\n' ' ')
 taskset -c 0-13 lake build $M.IH $T > $LOG 2>&1 || true
-python3 $D/Clean/gen/count.py $LOG | head -2
+python3 $D/Clean/gen/count.py $LOG > $LOG.count; head -2 $LOG.count
 (cd $D && python3 Clean/gen/cgen.py --closed)
 S=$(cd $D/Clean && ls Step*.lean | sed "s/\.lean//; s/^/$M./" | tr '\n' ' ')
 taskset -c 0-13 lake build $S

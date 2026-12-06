@@ -230,8 +230,15 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
         let h ← Term.exprToSyntax d.toExpr
         let ok ← (do
           setGoals [g]
-          evalTactic (← `(tactic| exact TermClean.mono ($ofSub $h (fun P hP => by
-            simp [Term.anyAtom, Term.anyAtomList, Term.anyAtomArms, hP])) (by clean_facts; omega)))
+          evalTactic (← `(tactic| refine TermClean.mono ($ofSub $h ?_) ?_))
+          let gs ← getGoals
+          if gs.length != 2 then throwError "of_sub"
+          setGoals [gs[0]!]
+          evalTactic (← `(tactic| (intro P hP; simp [Term.anyAtom, Term.anyAtomList, Term.anyAtomArms, hP])))
+          if !(← getGoals).isEmpty then throwError "of_sub: open"
+          setGoals [gs[1]!]
+          evalTactic (← `(tactic| clean_facts))
+          evalTactic (← `(tactic| omega))
           pure true) <|> pure false
         if ok then return true
       pure false
@@ -252,7 +259,8 @@ partial def cleanGo (ih? : Option Name) : TacticM Unit := do
   for g in gs do
     if ← g.isAssigned then continue
     setGoals [g]
-    let ok ← (do cleanStep ih?; pure true) <|> pure false
+    -- no error recovery: a failing alternative must fail, not become `sorry`
+    let ok ← (do withoutRecover (Term.withoutErrToSorry (cleanStep ih?)); pure true) <|> pure false
     if ok then
       cleanGo ih?
       out := out ++ (← getGoals)
