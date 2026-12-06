@@ -991,7 +991,10 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
   have hKW : Kept st stW := (hK₁.trans hK₄).trans (Kept.of_kern hkW hmeW)
   have htdW' : stW.tailDecl = none ∨ 
       (stW.tailDecl = some (K.D.declOf (DecideScope.topReadings stW) w) ∧ ReadsAt stW w) :=
-    .inr ⟨by rw [htdW, hcd.1, hKW.top, hST], sorry /- MEASURE-REAL-U1: the handed-down reading succeeds at the sub-run's start -/⟩
+    .inr ⟨by rw [htdW, hcd.1, hKW.top, hST],
+      -- (S), as at the typed `;`
+      ReadsAt.grow ((hru.grows (grows_eval _ _ _ _)).trans ((hdv.grows (Machine.grows_dropValue _ _ _)).trans
+        (Machine.TablesGrow.of_kern hkW))) hKW.top hcd.2.seq⟩
   have habW : st.absTy.size ≤ stW.absTy.size := by
     rw [← hkW.absTy]; exact Nat.le_trans he₁.abs hga
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by

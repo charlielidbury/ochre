@@ -162,8 +162,11 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) 
   have hKW : Kept st stW := (hK₁.trans hK₄).trans (Kept.of_kern hkW hmeW)
   have htdW' : stW.tailDecl = none ∨
       (stW.tailDecl = some (K.D.declOf (DecideScope.topReadings stW) w) ∧ ReadsAt stW w) :=
-    .inr ⟨by rw [htdW, hcd.1, hKW.top, hST], sorry /- MEASURE-REAL-2: the tail's reading succeeds at the body's start
-      (from the `;`'s, `hcd.2`, by the procedure's `.seq` clause, across `u`'s run: the tables grew) -/⟩
+    .inr ⟨by rw [htdW, hcd.1, hKW.top, hST],
+      -- (S): the `;`'s own reading succeeded at its start; the procedure reads `u; w` as `w`; `u`'s run and the
+      -- discard only grew the tables, at the same top readings
+      ReadsAt.grow ((hru.grows (grows_eval _ _ _ _)).trans ((hdv.grows (Machine.grows_dropValue _ _ _)).trans
+        (Machine.TablesGrow.of_kern hkW))) hKW.top hcd.2.seq⟩
   have habW : st.absTy.size ≤ stW.absTy.size := by
     rw [← hkW.absTy]; exact Nat.le_trans he₁.abs hga
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by

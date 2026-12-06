@@ -20,18 +20,7 @@ namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps
 
-theorem declOf_seq_succ (f : Nat) (u w : Term) :
-    Ochr.declOf (f + 1) false [] [] (.seq u w) = Ochr.declOf f false [] [] w := by
-  rw [Ochr.declOf]; simp only [Bool.false_eq_true, ↓reduceIte, pure_bind]
-
-/-- The decision procedure's reading fails at fuel 0. -/
-theorem declOf_zero_fails (t : Term) (st : MState) (b : Nat) (a : DeclInfo) (st' : MState) :
-    ¬ Runs (withLive true (Ochr.declOf 0 false [] [] t)) st b a st' := by
-  intro h
-  obtain ⟨b₁, s₁, L, left, log, h⟩ := Machine.Runs.withLive_inv h
-  unfold Ochr.declOf at h
-  simp only [runMachineL_exhausted] at h
-  cases h
+-- `declOf_seq_succ`, `declOf_zero_fails` moved to `Steps/EvalReads.lean` (lead82, step 4).
 
 /-- The fuel-free reading depends on a decision only through the answers at which it succeeds. -/
 theorem readDecisionFF_congr {α : Type} {st : MState} {d : α} {x y : Nat → M α}

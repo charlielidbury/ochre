@@ -69,6 +69,47 @@ theorem eval_reads {n : Nat} {typed : Bool} {t : Term} {hint given : Option Valu
   unfold LocsEq at hla; rw [← hla]; exact ⟨rfl, rfl, rfl, rfl, fun i => rfl⟩
 
 
+theorem declOf_seq_succ (f : Nat) (u w : Term) :
+    Ochr.declOf (f + 1) false [] [] (.seq u w) = Ochr.declOf f false [] [] w := by
+  rw [Ochr.declOf]; simp only [Bool.false_eq_true, ↓reduceIte, pure_bind]
+
+private theorem runs_withLive_inv' {α : Type} {lv : Bool} {x : M α} {st st' : MState} {b : Nat} {a : α}
+    (h : Runs (withLive lv x) st b a st') : ∃ b₁ s₁, Runs x { st with liveScope := lv } b₁ a s₁ := by
+  unfold withLive at h
+  peel h
+  obtain ⟨r, s₁, b₁, hx, h2⟩ := Runs.bind_inv h
+  replace hx := Machine.Runs.onFail_inv hx
+  peel h2
+  obtain ⟨rfl, -⟩ := runs_pure_inv h2
+  exact ⟨_, _, hx⟩
+
+/-- The decision procedure's reading fails at fuel 0. -/
+theorem declOf_zero_fails (t : Term) (st : MState) (b : Nat) (a : DeclInfo) (st' : MState) :
+    ¬ Runs (withLive true (Ochr.declOf 0 false [] [] t)) st b a st' := by
+  intro h
+  obtain ⟨b₁, s₁, L, left, log, h⟩ := runs_withLive_inv' h
+  unfold Ochr.declOf at h
+  simp only [runMachineL_exhausted] at h
+  cases h
+
+/-- **(S): the reading a `;` hands its tail** (lead82, step 4): the procedure reads `u; w` as `w` one fuel down, so where
+the `;`'s reading succeeds, its tail's does at the same scope. -/
+theorem ReadsAt.seq {st : MState} {u w : Term} (h : ReadsAt st (.seq u w)) : ReadsAt st w := by
+  obtain ⟨f, b, d, s', hr⟩ := h
+  cases f with
+  | zero => exact absurd hr (declOf_zero_fails _ _ _ _ _)
+  | succ f => exact ⟨f, b, d, s', by rw [declOf_seq_succ] at hr; exact hr⟩
+
+/-- **A successful reading stays successful as the tables grow** (the one-way simulation of the decisions' block,
+`Machine.decideFwd`, PROVED; what `DecTab.back` rests on), at the same top readings. -/
+theorem ReadsAt.grow {st st' : MState} {t : Term} (hg : TablesGrow st st')
+    (htop : DecideScope.topReadings st' = DecideScope.topReadings st) (h : ReadsAt st t) : ReadsAt st' t := by
+  obtain ⟨f, b, d, s', hr⟩ := h
+  refine ⟨f, b, d, scopeState st' (DecideScope.topReadings st'), ?_⟩
+  rw [htop]
+  exact Machine.runs_fwd ((Machine.fwd_withLive_true ((Machine.decideFwd f).declOf false [] [] t)).2 _ _
+    (Machine.envTab_scopeState hg _)) hr
+
 /-- `eval_reads` as `ReadsAt`. -/
 theorem readsAt_of_eval {n : Nat} {typed : Bool} {t : Term} {hint given : Option Value} {st st' : MState} {bh : Nat}
     {r : Value × Option Value} (hh : st.headEval = false) (hv : ∀ w, t ≠ .val w) (htd : st.tailDecl = none)
