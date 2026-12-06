@@ -16,43 +16,128 @@ recorded type) the value had no loan and was not a borrow type, and so the resul
 loan is unchanged by a loan's fill; a refinement's replacement has no loan and is not a borrow type; what a re-run returns
 there is the door's: (i) not a borrow type, (ii) no loan.
 
-**The named clauses** (each the content of ONE test of the checker, D163 proposed, RULING-mc3-1 to -3; NOT proved; when
-the test lands each is proved by unfolding): `NfSealedNotRef` (i), `NfSealedNoLoan` (ii, the walk, kept apart),
-`MkEqSidesNotRef`, `EvalParamsNotRef`.
+**The door clauses** (each the content of ONE test of the checker, D163, main 6eba343f5): theorems below, or (the
+re-run's two) inside `nfSealed_step`.
 -/
 
 namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.Steps.Machine
 
-/-! ## The door clauses (named, not proved) -/
+/-! ## The door clauses (D163, main 6eba343f5: theorems, by unfolding the checker's tests; mc4)
 
-/-- **(i)** (D163 proposed: `nfSealed`'s `| some v => pure v`, Machine.lean:1229, tests `v.isRefV`): a successful re-run
-from a clean state returns no borrow type. Its stuck branch returns the program itself or a record's expansion, not a
-borrow type by `StClean`'s records (RULING-mc3-1 (F2)); the unfolding proof covers it when the test lands. -/
-def NfSealedNotRef : Prop :=
-  ∀ (n : Nat) (t : Term) (s : MState) (b : Nat) (r : Value) (s' : MState), StClean s →
-    Runs (Ochr.nfSealed n t) s b r s' → r.isRefV = false
+mc3 named four clauses here as hypotheses standing for tests the checker did not have. D163 landed them; two are proved
+below as facts about every run (`mkEqM_sides_notRef`, `evalParams_notRef`, from what the computation can return:
+`RetK`). The re-run's two (`nfSealed`: not a borrow type, no loan) are proved INSIDE `nfSealed_step` (`Neutral.lean`)
+from `eval`'s field alone: its stuck branch reads a record of the state after the run, clean by the anchor, so they are
+not facts about runs from a clean start by unfolding alone, and the standalone clauses are deleted. -/
 
-/-- **(ii)** (the WALK, kept apart, RULING-mc3-2: `v.hasLoanOrMark` at the same line): a successful re-run from a clean
-state of a text holding no loan returns no loan or mark. Either the checker's test, or a fact about runs (an empty-state
-run of a hole-free text). -/
-def NfSealedNoLoan : Prop :=
-  ∀ (n : Nat) (t : Term) (s : MState) (b : Nat) (r : Value) (s' : MState), StClean s → t.anyAtom loanAtom = false →
-    Runs (Ochr.nfSealed n t) s b r s' → NoLoan r
+/-- The checker's test `v matches .tRef _` (its shared matcher, `nfSealed.match_3`) false: not a borrow type. -/
+theorem isRefV_of_match {v : Value} (h : nfSealed.match_3 (fun _ => Bool) v (fun _ => true) (fun _ => false) = false) :
+    v.isRefV = false := by
+  revert h; cases v <;> intro h <;> first | rfl | cases h
 
-/-- (D163 proposed: `mkEqM`'s `else pure (.tEq A a b)`, Machine.lean:2587, tests `A.isRefV || a.isRefV || b.isRefV`): an
-equation `mkEqM` returns has no borrow type as its type or a side. -/
-def MkEqSidesNotRef : Prop :=
-  ∀ (n : Nat) (A a b : Value) (s : MState) (bb : Nat) (X Y Z : Value) (s' : MState),
-    Runs (Ochr.mkEqM n A a b) s bb (.tEq X Y Z) s' → X.isRefV = false ∧ Y.isRefV = false ∧ Z.isRefV = false
+theorem RetK.err_bind {α β : Type} {m : String} {k : α → M β} {P : β → Prop} : RetK (err m >>= k) P :=
+  RetK.bind_of (Q := fun _ => False) RetK.err' fun _ h => h.elim
 
-/-- (D163 proposed: `evalParams`, Machine.lean:3267, tests `v.isRefV` of each parameter, typed or not): no parameter of a
-data type or a constructor the core evaluates is a borrow type. -/
-def EvalParamsNotRef : Prop :=
-  ∀ (n : Nat) (nm : String) (as : List Term) (typed : Bool) (s : MState) (b : Nat)
-    (r : Array Value × Array (Option Value)) (s' : MState),
-    Runs (Ochr.evalParams n nm as typed) s b r s' → ∀ v ∈ r.1.toList, v.isRefV = false
+theorem RetK.mapM_all {γ δ : Type} {f : γ → M δ} {P : δ → Prop} (hf : ∀ a, RetK (f a) P) :
+    ∀ xs : List γ, RetK (xs.mapM f) (fun bs => ∀ b ∈ bs, P b)
+  | [] => RetK.pure' (by simp)
+  | a :: as => by
+    rw [List.mapM_cons]
+    exact RetK.bind_of (hf a) fun b hb => RetK.bind_of (RetK.mapM_all hf as) fun bs hbs =>
+      RetK.pure' fun y hy => (List.mem_cons.1 hy).elim (fun e => e ▸ hb) (hbs y)
+
+theorem RetK.forIn_list {γ β : Type} {I : β → Prop} {f : γ → β → M (ForInStep β)}
+    (hf : ∀ a b, I b → RetK (f a b) (fun r => I r.value)) : ∀ (xs : List γ) (b : β), I b → RetK (forIn xs b f) I
+  | [], _, hb => RetK.pure' hb
+  | a :: as, b, hb => by
+    rw [List.forIn_cons]
+    refine RetK.bind_of (hf a b hb) fun r hr => ?_
+    cases r with
+    | done b' => exact RetK.pure' hr
+    | yield b' => exact RetK.forIn_list hf as b' hr
+
+/-- An `Eq` with no borrow type as its type or a side (anything else: no constraint). -/
+def EqSidesOk : Value → Prop
+  | .tEq X Y Z => X.isRefV = false ∧ Y.isRefV = false ∧ Z.isRefV = false
+  | _ => True
+
+theorem eqSidesOk_mkAnd {p q : Value} (hp : EqSidesOk p) (hq : EqSidesOk q) : EqSidesOk (mkAnd p q) := by
+  unfold mkAnd; split <;> first | assumption | trivial
+
+theorem eqSidesOk_andList : ∀ {es : List Value}, (∀ e ∈ es, EqSidesOk e) → EqSidesOk (andList es)
+  | [], _ => trivial
+  | [e], h => h e (by simp)
+  | e :: e' :: es, h => by
+    simp only [andList]
+    exact eqSidesOk_mkAnd (h e (by simp)) (eqSidesOk_andList fun x hx => h x (List.mem_cons_of_mem _ hx))
+
+/-- **`mkEqM` returns no `Eq` with a borrow type as its type or a side** (D163's test at its last line; the other exits
+return `⊤`, `⊥`, a recursive call's equation, or `andList` of recursive calls' equations). -/
+theorem retK_mkEqM : ∀ (n : Nat) (A a b : Value), RetK (Ochr.mkEqM n A a b) EqSidesOk
+  | 0, _, _, _ => by unfold Ochr.mkEqM; exact RetK.exhausted'
+  | n + 1, A, a, b => by
+    unfold Ochr.mkEqM
+    -- the last line (a join point) generalised first, with its door's message and test: zeta-reduced, it is copied to
+    -- every exit (as in `Conv/RefineEq.lean`'s `mkEqOK_step`)
+    generalize (s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) has a borrow type as its type or a side (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)" : String) = msg
+    generalize hcb : (nfSealed.match_3 (fun _ => Bool) A (fun _ => true) (fun _ => false) ||
+      nfSealed.match_3 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
+      nfSealed.match_3 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb
+    generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
+        have jp := fun (_ : PUnit) => (pure (A.tEq a b) : M Value)
+        if cb = true then (do let r ← err msg; jp r) else jp PUnit.unit) = K
+    have hKr : ∀ u, RetK (K u) EqSidesOk := by
+      subst hK; intro u; dsimp only
+      split
+      · exact RetK.pure' trivial
+      split
+      · exact RetK.err_bind
+      rename_i h
+      rw [← hcb] at h
+      simp only [Bool.not_eq_true, Bool.or_eq_false_iff] at h
+      exact RetK.pure' ⟨isRefV_of_match h.1.1, isRefV_of_match h.1.2, isRefV_of_match h.2⟩
+    clear hK
+    simp only
+    repeat' first
+      | exact RetK.err'
+      | exact RetK.exhausted'
+      | exact RetK.err_bind
+      | exact hKr _
+      | exact RetK.pure' trivial
+      | exact retK_mkEqM n _ _ _
+      | exact RetK.bind_of (RetK.mapM_all (fun x => by obtain ⟨T, v, w⟩ := x; exact retK_mkEqM n T v w) _)
+          fun eqs heqs => RetK.pure' (eqSidesOk_andList heqs)
+      | refine RetK.bind' fun _ => ?_
+      | split
+
+/-- **No parameter `evalParams` returns is a borrow type** (D163's test after each parameter's evaluation, every run). -/
+theorem retK_evalParams (n : Nat) (nm : String) (as : List Term) (typed : Bool) :
+    RetK (Ochr.evalParams n nm as typed) (fun r => ∀ v ∈ r.1.toList, v.isRefV = false) := by
+  cases n with
+  | zero => unfold Ochr.evalParams; exact RetK.exhausted'
+  | succ n =>
+    unfold Ochr.evalParams
+    simp only
+    refine RetK.bind_of (RetK.forIn_list
+      (I := fun (r : Array Value × Array (Option Value)) => ∀ v ∈ r.1.toList, v.isRefV = false) ?_ as _ ?_)
+      fun r hr => RetK.pure' hr
+    rotate_left
+    · simp
+    intro x acc hacc
+    repeat' first
+      | exact RetK.err'
+      | exact RetK.err_bind
+      | (refine RetK.pure' fun v hv => ?_
+         simp only [ForInStep.value, Array.toList_push, List.mem_append, List.mem_singleton] at hv
+         rcases hv with hv | rfl
+         · exact hacc v hv
+         · -- the door's test was false (`split` went in by the matcher: `∀ A, v ≠ &A`)
+           generalize (‹Value × Option Value›).fst = w at *
+           cases w <;> simp_all [Value.isRefV])
+      | refine RetK.bind' fun _ => ?_
+      | split
 
 /-! ## The fields -/
 

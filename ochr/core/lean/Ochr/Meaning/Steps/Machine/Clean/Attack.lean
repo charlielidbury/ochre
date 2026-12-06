@@ -632,3 +632,35 @@ def nfOut (t : Term) : Option Value :=
 
 end Ochr.Meaning.Steps.CleanAtk.MC3
 
+
+/-! ## mc4: the inferred parameters of an unchecked constructor (2026-12-06; FINDING F6)
+
+D163 tests a constructor's GIVEN parameters (`evalParams`) in every run, and its INFERRED ones only in a checked run
+(`noBorrowParam`, `evalCtor`'s typed tail). An UNCHECKED run with no parameter written solves them from the fields'
+computed types (`unifyParams` over `inferFrom FT`) or the hint, and records them in the value (D88). A field's computed
+type is a clean TYPE, which may be a borrow type at its top (`x : &Nat`), so the parameter solved from a field typed by the
+bare parameter is `&Nat`, at a `&`-sensitive position: `MachineClean.eval` FALSE as stated, from a clean state, at a clean
+term (the checker agent's raised position, D163 "Raised and not changed"). Typed: rejected (`noBorrowParam`). -/
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC4
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails)
+open Ochr.Meaning.Steps.CleanAtk.MC1 (bindOf)
+
+/-- `Box (A : Type) := MkBox(a : A)`. -/
+def boxD : IndDecl := { name := "Box", params := [(⟨"A"⟩, .sort 1)], ctors := [("MkBox", [("a", .place (.var 0))])] }
+/-- `n ↦ loan_1` (`Nat`), `x ↦ borrow_1 0` (`&Nat`): clean. -/
+def stI : MState :=
+  { inds := [boxD], env := #[{ binds := #[bindOf "n" .tNat (.loan 1), bindOf "x" (.tRef .tNat) (.borrow 1 .zero)] }],
+    nextLoan := 2 }
+def mkBoxX (typed : Bool) : M (Value × Option Value) :=
+  Ochr.eval 100 typed (.ctor "Box" 0 ⟨"MkBox"⟩ [] [.place (.var 0)]) none none
+
+-- (F6) untyped `MkBox(x)`: the value records the inferred parameter `&Nat` (a misplaced `&`); typed: `noBorrowParam`
+#guard fails stI == [] &&
+  (match (runMachine (mkBoxX false) stI 100000).1 with | .ok (v, _) _ => v.refMisplaced | _ => false) &&
+  (match (runMachine (mkBoxX true) stI 100000).1 with
+   | .fail (.error m _) => m.startsWith "Box at &Nat: no borrows inside data" | _ => false)
+
+end Ochr.Meaning.Steps.CleanAtk.MC4

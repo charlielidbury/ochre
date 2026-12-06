@@ -198,50 +198,22 @@ theorem cleanInA_forIn_range {A : MState} {β : Type} (r : Std.Legacy.Range) (b 
   rw [Std.Legacy.Range.forIn_eq_forIn_range']
   exact cleanInA_forIn_list _ _ fun a _ b => hb a b
 
-/-! ## The temporaries' stored types (RULING-mc3-5) -/
+/-! ## The types' walk (`mapState … true`)
 
-/-- `Ochr.mapState` as the D163 batch changes it (RULING-mc3-5): the same walk, WITHOUT the temporaries' stored types
-(`Frame.tempTys`, D104, read by nothing). Copied from `Env.lean`'s `mapState` with its `.temp` branch removed. -/
-def mapStateNoTemps (f : Value → M Value) (types : Bool) : M Unit := do
-  for p in allPos (← get).env do
-    setAt p (← f (← getAt p))
-    if types then
-      if let .bind fi i := p then
-        if let some T := (← get).env[fi]!.binds[i]!.ty then
-          let T' ← withErased (f T)
-          modifyFrame fi fun fr => { fr with binds := fr.binds.modify i ({ · with ty := some T' }) }
-        if let some (P, ws, j) := (← get).env[fi]!.binds[i]!.lazyTy then
-          let P' ← withErased (f P)
-          let ws' ← withErased (ws.mapM f)
-          modifyFrame fi fun fr => { fr with binds := fr.binds.modify i ({ · with lazyTy := some (P', ws', j) }) }
-  if types then
-    withErased do
-      let n := (← get).absTy.size
-      for i in [0:n] do
-        let T' ← f (← get).absTy[i]!
-        modify fun s => { s with absTy := s.absTy.set! i T' }
-      if let some g := (← get).goal then
-        let g' ← f g
-        modify fun s => { s with goal := some g' }
+Since D163 (main 6eba343f5, merged by mc4) `Ochr.mapState` walks Ω's values, its bindings' stored (and deferred) types,
+the unknowns' types and the goal, and NOT the temporaries' stored types (`Frame.tempTys`, read by nothing), which
+"clean" does not constrain (`StClean` reads `env.erase`). Before D163 it re-ran its function there too, and mc3 stated
+the steps below against a copy without that branch under a hypothesis (`MapStateNoTemps`, RULING-mc3-5); the copy is
+now the checker's own text, and the hypothesis is gone. -/
 
-/-- **HYPOTHESIS, FALSE OF THE CHECKER AS IT STANDS** (RULING-mc3-5): `mapState` rewrites no temporary's stored type.
-Today's `Ochr.mapState` (`Env.lean`, its `if let .temp fi i := p` branch, lines 709 to 712 at b4c5073d8) re-runs its
-function on every temporary's stored type, which "clean" does not constrain (`StClean` reads `env.erase`, so states with
-the same kernel are clean alike); the function re-runs sealed programs, and `eval`'s field asks a clean text, so
-`substEnv … true`, `refine` and `renormAll` cannot be proved clean against today's code. The checker change in the
-D163 batch removes that branch; this is then proved by unfolding (`rfl`). It is here only so the steps can be stated
-now; nothing may be concluded from it about today's checker. -/
-def MapStateNoTemps : Prop := ∀ (f : Value → M Value) (types : Bool), Ochr.mapState f types = mapStateNoTemps f types
-
-/-- **`mapStateNoTemps`** (the changed checker's `mapState`): a function keeping values clean, and types clean, keeps the
-state clean. -/
-theorem cleanInA_mapStateNoTemps {f : Value → M Value} {types : Bool} {A : MState}
+/-- **`mapState`** (with or without types): a function keeping values clean, and types clean, keeps the state clean. -/
+theorem cleanInA_mapState {f : Value → M Value} {types : Bool} {A : MState}
     (hf : ∀ v B, A.absTy.size ≤ B.absTy.size → ValClean B.absTy.size v →
       CleanInA B (f v) (fun w s => ValClean s.absTy.size w))
     (hfT : ∀ T B, A.absTy.size ≤ B.absTy.size → TyClean B.absTy.size T →
       CleanInA B (f T) (fun w s => TyClean s.absTy.size w)) :
-    CleanInA A (mapStateNoTemps f types) := by
-  unfold mapStateNoTemps
+    CleanInA A (Ochr.mapState f types) := by
+  unfold Ochr.mapState
   refine cleanInA_get_bind fun s hs => ?_
   refine cleanInA_bind' (cleanInA_forIn_list _ _ fun p _ b => ?_) fun _ => ?_
   · refine cleanInA_bind (cleanInA_getAt p) fun v s₁ hs₁ hv => ?_
@@ -313,7 +285,7 @@ theorem cleanInA_mapStateNoTemps {f : Value → M Value} {types : Bool} {A : MSt
         · exact cleanInA_pure _ fun _ _ => trivial
     · exact cleanInA_pure _ fun _ _ => trivial
 
-/-! ## `substEnv … true`, `renormAll`, `refine` as steps, under `MapStateNoTemps` (false of today's checker) -/
+/-! ## `substEnv … true`, `renormAll`, `refine` as steps (from their callees' fields) -/
 
 /-- `substEnv … true`'s field at fuel `n` (as `MachineClean.substEnv` at `types = true`). -/
 def FSubstEnvT (n : Nat) : Prop :=
@@ -322,20 +294,18 @@ def FSubstEnvT (n : Nat) : Prop :=
 /-- `renormAll`'s field at fuel `n`. -/
 def FRenormAll (n : Nat) : Prop := ∀ A : MState, CleanInA A (Ochr.renormAll n)
 
-theorem substEnvT_step {n : Nat} (hV : FSubstV n) (hM : MapStateNoTemps) : FSubstEnvT (n + 1) := by
+theorem substEnvT_step {n : Nat} (hV : FSubstV n) : FSubstEnvT (n + 1) := by
   intro x r A hr hnr
   have hx : SubstOk A.absTy.size x r := ⟨hr.1, Or.inl ⟨hr, hnr⟩⟩
   unfold Ochr.substEnv
-  rw [hM]
-  exact cleanInA_mapStateNoTemps (fun v B hB hv => (hV x r v B (hx.mono hB) hv).post' fun w s h => h.1)
+  exact cleanInA_mapState (fun v B hB hv => (hV x r v B (hx.mono hB) hv).post' fun w s h => h.1)
     fun T B hB hT => (hV x r T B (hx.mono hB) hT.1).post' fun w s h =>
       tyClean_iff.2 ⟨h.1, h.2.1 (tyClean_iff.1 hT).2⟩
 
-theorem renormAll_step {n : Nat} (hR : FRenormV n) (hM : MapStateNoTemps) : FRenormAll (n + 1) := by
+theorem renormAll_step {n : Nat} (hR : FRenormV n) : FRenormAll (n + 1) := by
   intro A
   unfold Ochr.renormAll
-  rw [hM]
-  exact cleanInA_mapStateNoTemps (fun v B _ hv => (hR v B hv).post' fun w s h => h.1)
+  exact cleanInA_mapState (fun v B _ hv => (hR v B hv).post' fun w s h => h.1)
     fun T B _ hT => (hR T B hT.1).post' fun w s h => tyClean_iff.2 ⟨h.1, h.2.1 (tyClean_iff.1 hT).2⟩
 
 theorem StClean.pushRef {st : MState} (h : StClean st) {σ : Nat} {r : Value} (hσ : σ < st.absTy.size)

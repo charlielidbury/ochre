@@ -142,16 +142,22 @@ theorem cleanInA_fire {A : MState} (r : Rule) (msg : Unit → String) :
     | (refine cleanInA_bind' ?_ fun _ => ?_)
     | split)
 
-/-- **`nfSealed`'s step**: from `eval`'s field at the fuel below and the two door clauses. -/
-theorem nfSealed_step {n : Nat} (hev : FEval n) (hi : NfSealedNotRef) (hii : NfSealedNoLoan) : FNfSealed (n + 1) := by
+/-- The checker's D163 walk is the loan test of "clean" (`NoLoan`): the same atoms. -/
+theorem hasLoanOrMark_eq (v : Value) : v.hasLoanOrMark = v.anyAtom loanAtom := by
+  unfold Value.hasLoanOrMark; congr 1
+
+/-- **`nfSealed`'s step**, from `eval`'s field at the fuel below ALONE. A re-run's result is not a borrow type and holds no
+loan: D163's two tests at `| some v` (main 6eba343f5: `v matches .tRef _`, `v.hasLoanOrMark`, each an INTERNAL error);
+the stuck branch's expansion by a record of the state AFTER the run (`canonNeutral`), clean there by the anchor (F2's
+clause), which is why these are not standalone facts about runs from a clean start (mc3's `NfSealedNotRef`,
+`NfSealedNoLoan`, deleted by mc4): the state the records are read in is the one `eval`'s field keeps clean. -/
+theorem nfSealed_step {n : Nat} (hev : FEval n) : FNfSealed (n + 1) := by
   intro t A ht
-  refine ((CleanInA.and_runs (R := fun r => r.isRefV = false) ?_ fun s b r s' hs h => hi _ t s b r s' hs h).and_runs
-    (R := fun r => t.anyAtom loanAtom = false → NoLoan r) fun s b r s' hs h hl => hii _ t s b r s' hs hl h).post'
-    fun r s h => ⟨h.1.1, h.1.2, h.2⟩
   unfold Ochr.nfSealed
   simp only
   split
-  · exact cleanInA_bind (cleanInA_fire _ _) fun _ s₁ hs₁ _ => cleanInA_pure _ fun s hs => valClean_sealed.2 (ht.mono (hs₁.trans hs).le)
+  · exact cleanInA_bind (cleanInA_fire _ _) fun _ s₁ hs₁ _ => cleanInA_pure _ fun s hs =>
+      ⟨valClean_sealed.2 (ht.mono (hs₁.trans hs).le), rfl, noLoan_sealed.2⟩
   refine cleanInA_get_bind fun saved hsv => ?_
   split
   · exact cleanInA_exhausted _
@@ -165,7 +171,7 @@ theorem nfSealed_step {n : Nat} (hev : FEval n) (hi : NfSealedNotRef) (hii : NfS
     unfold StClean CounterAligned at h ⊢
     exact h
   case rest =>
-    refine cleanInA_bind (Q := fun v s => ValClean s.absTy.size v)
+    refine cleanInA_bind
       (cleanInA_catchStuck (Q := fun (r : Option Value) s => ∀ v, r = some v → ValClean s.absTy.size v)
         (cleanInA_bind (hev false t none none s₁ (ht.mono (Nat.le_trans hsv.le hs₁.le)) (optTyClean_none _) (optTyClean_none _))
           fun p s₂ hs₂ hp => ?ret) fun _ => cleanInA_pure _ fun _ _ v hv => by cases hv) fun r s₃ hs₃ hr => ?k
@@ -179,18 +185,20 @@ theorem nfSealed_step {n : Nat} (hev : FEval n) (hi : NfSealedNotRef) (hii : NfS
       refine cleanInA_bind hres fun _ s₄ hs₄ _ => ?_
       cases r with
       | some v =>
-        -- D163's two door tests (a borrow type; a loan or mark): each an error, else the value
-        have hp : CleanInA s₄ (pure v : M Value) fun v s => ValClean s.absTy.size v :=
-          cleanInA_pure _ fun s hs => (hr v rfl).mono (hs₄.trans hs).le
-        simp only
+        -- D163's two door tests (a borrow type; a loan or mark): each an INTERNAL error, else the value
+        have herr : ∀ (m : String) (k : PUnit → M Value) (Q : Value → MState → Prop), CleanInA s₄ (err m >>= k) Q :=
+          fun m k Q => cleanInA_bind (P := fun _ _ => False) (cleanInA_err m) fun _ _ _ h => h.elim
+        dsimp only []
         repeat' first
-          | exact hp
-          | exact cleanInA_bind' (P := fun _ _ => True) (cleanInA_err _) fun _ => hp
-          | refine cleanInA_bind' (P := fun _ _ => True) (cleanInA_err _) fun _ => ?_
+          | exact herr _ _ _
           | split
+        all_goals refine cleanInA_pure _ fun s hs => ⟨(hr v rfl).mono (hs₄.trans hs).le, ?_, fun _ => ?_⟩
+        all_goals first
+          | (unfold NoLoan; rw [← hasLoanOrMark_eq]; simpa using ‹¬ v.hasLoanOrMark = true›)
+          | (cases v <;> simp_all [Value.isRefV])
       | none =>
         exact (cleanInA_canonNeutral (valClean_sealed.2 (ht.mono (Nat.le_trans (Nat.le_trans (Nat.le_trans hsv.le hs₁.le)
-          hs₃.le) hs₄.le)))).post' fun r s h => h.1
+          hs₃.le) hs₄.le)))).post' fun r s h => ⟨h.1, h.2.2 rfl, fun hl => h.2.1 (noLoan_sealed.2 hl)⟩
 
 
 /-! ## `renormV`'s and `renormT`'s steps: the re-normalisation (the same walk as the substitution, no replacement) -/
