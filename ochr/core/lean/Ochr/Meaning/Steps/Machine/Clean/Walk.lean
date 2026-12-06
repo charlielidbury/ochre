@@ -184,7 +184,7 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
           if (getStructureFields (← getEnv) S).contains fld then
             let proj := mkIdent (ih ++ fld)
             -- the field's own postcondition, or weakened to the goal's (a side goal)
-            evalTactic (← `(tactic| first | apply $proj | (refine CleanInA.post' ?_ ?_; apply $proj)))
+            evalTactic (← `(tactic| first | apply $proj | (apply CleanInA.post'; apply $proj)))
             return
     for lem in cleanALemmas (← getEnv) f do
       let ok ← (do
@@ -196,7 +196,7 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
       let ok ← (do
         let l := mkIdent lem
         setGoals [g]
-        evalTactic (← `(tactic| (refine CleanInA.post' ?_ ?_; apply $l)))
+        evalTactic (← `(tactic| (apply CleanInA.post'; apply $l)))
         pure true) <|> pure false
       if ok then return
     let ok ← (do replaceMainGoal (← applyCleanHyp g); pure true) <|> pure false

@@ -1006,6 +1006,7 @@ STILL OPEN AROUND `eval`'s STEP (the walk reaches it): `located` (its `locatedCo
 fields, `atLoc`, `noteStateAt`), then `evalAt`'s field. Single-goal stuck steps (from `gen/count.py`'s listing):
 bodyReturns, stmtCallee (fnClass), forceHint, staticJoin (jdMoves), funType? (absType's post), popBody (an anchor),
 checkTail (locatedTail), convVal, fieldsGeneric (genericValue), endTopLoan (the step's term keeps metavariables).
+TRAP (RULING-mc4-6): the count is only as good as the build upstream of the step files: `run.sh` stops at a failure there (`gen/count.py` refuses such a log; a broken walk once made all 120 look closed).
 RULING-mc4-4/-5 notes. (1) The erased run's SECOND clause (an erased run returns no loan): MachineClean ALREADY states
 it, as its own field `evalErased : EvalErasedFree` (mc2, D333; `MachineClean.evalErased`); what is missing is in the
 GENERATED hypothesis only: `MachineCleanIH`'s value-returning fields (eval's first) need the conjunct

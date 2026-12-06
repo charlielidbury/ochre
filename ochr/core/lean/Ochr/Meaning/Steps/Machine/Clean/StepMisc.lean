@@ -8,4 +8,10 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
 variable {nf : Nat}
 
+set_option maxHeartbeats 1000000 in
+theorem cstep_funType? (ih : MachineCleanIH nf) :
+    ∀ (fv : Value) (fT : Option Value), ∀ S₀ : MState, ValClean S₀.absTy.size fv → OptTyClean S₀.absTy.size fT → CleanInA S₀ (Ochr.funType? (nf + 1) fv fT) := by
+  intro fv fT
+  unfold Ochr.funType?; clean_walk ih
+
 end Ochr.Meaning.Steps.Form.Master
