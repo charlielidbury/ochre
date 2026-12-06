@@ -1151,8 +1151,8 @@ A borrow type stands only at the top of a declared type (D48), and no surface te
 core tests it itself where a computed value lands in a position a borrow type may not hold, each
 an internal error. Pinned here on hand-built states (the proof lane's `CleanAtk.MC3`), each of
 which returned the misplaced borrow type before D163: a sealed program's re-run, alone and
-under a refinement (`substV`, `substEnv`, `refine`); an equation, typed and not; a data type's
-and a constructor's given parameters, typed and not. -/
+under a refinement (`substV`, `substEnv`, `refine`), and a re-run returning a mark; an equation,
+typed and not; a data type's and a constructor's given parameters, typed and not. -/
 
 namespace Ochr.Units
 
@@ -1182,6 +1182,14 @@ def d163Param : String :=
 #guard errAt (Ochr.substV 100 (.abs 0) .zero (.tRef bdSp)) bdSt0 == some d163Seal
 #guard errAt (Ochr.substEnv 100 (.abs 0) .zero true) bdSt1 == some d163Seal
 #guard errAt (Ochr.refine 100 0 .zero) bdSt1 == some d163Seal
+-- ... and a re-run's value holds no loan and no mark (its text has no hole and it starts from an
+-- empty state, so every borrow it makes ends inside it): a mark embedded in the text, returned
+#guard errAt (Ochr.nfSealed 100 (.val (.gloan 3 .zero))) bdSt0 ==
+  some s!"INTERNAL [Seal] a sealed program's re-run computed lent_3 0, which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
+-- ... where runs go, the borrow of the run's own local ends at the local's drop, or the run
+-- reads the local back with no loan
+#guard (errAt (Ochr.nfSealed 100 (.letIn ⟨"x"⟩ .zero (.borrow (.var 0)))) bdSt0).map (·.startsWith "[Drop] x dies") == some true
+#guard (okAt (Ochr.nfSealed 100 (.letIn ⟨"x"⟩ .zero (.letIn ⟨"r"⟩ (.borrow (.var 0)) (.place (.var 1))))) bdSt0).map (·.1) == some .zero
 -- ... controls: a re-run computing a type that is not a borrow type; the refinement to `S(σ1)`
 #guard (okAt (Ochr.nfSealed 100 .nat) bdSt0).map (·.1) == some .tNat
 #guard (okAt (Ochr.substV 100 (.abs 0) (.succ (.abs 0)) (.tRef bdSp)) bdSt0).map (·.1) == some (.tRef .tNat)

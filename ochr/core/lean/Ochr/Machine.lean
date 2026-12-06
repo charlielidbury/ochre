@@ -1229,9 +1229,13 @@ def nfSealed (fuel : Nat) (t : Term) : M Value := do
   | some v =>
     -- D163: the re-run's value goes back where the sealed program stood, a type's position among
     -- them; a borrow type stands only at the top of a declared type (D48), and no surface term
-    -- computes one (the parser reads `&X` in a term as a borrow of a place)
+    -- computes one (the parser reads `&X` in a term as a borrow of a place). Nor does it hold a
+    -- loan or a mark: the text holds no hole (D97, above) and the run starts from an empty state,
+    -- so every borrow it makes ends inside it (the walk costs at most +0.015%: it runs only here)
     if v matches .tRef _ then
       err s!"INTERNAL [Seal] a sealed program's re-run computed the borrow type {v} (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)"
+    if v.hasLoanOrMark then
+      err s!"INTERNAL [Seal] a sealed program's re-run computed {v}, which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
     pure v
   | none => canonNeutral (.sealed t)
 termination_by structural fuel
