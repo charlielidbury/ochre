@@ -299,6 +299,11 @@ theorem eval_clean (hcl : MachineClean) {m : Nat} {typed : Bool} {u : Term} {hin
   let ⟨h₁, h₂, h₃, h₄⟩ := (hcl.eval m typed u hint none st₀ hu hh (optTyClean_none _)).run hs hr
   ⟨h₁.clean, h₂, h₃, h₄⟩
 
+/-- The tables grow from a state to one whose environment alone was replaced and which is then the kernel of another. -/
+theorem TablesGrow.of_kern_env {a b : MState} {E : Env} (hk : Kern { a with env := E } b) : TablesGrow a b :=
+  (⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩ : TablesGrow a { a with env := E }).trans
+    (Machine.TablesGrow.of_kern hk)
+
 /-! ## The step -/
 
 section
@@ -365,8 +370,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have hDst : DecTab K.D st := DecTab.of_kern hk₀.symm (hD₁.back (hru.grows (grows_eval _ _ _ _)))
   -- the tables only grow from the `let`'s start to the body's (`u`'s run; the push writes the frame only)
   have hgB : TablesGrow st stB := (Machine.TablesGrow.of_kern hk₀).trans ((hru.grows (grows_eval _ _ _ _)).trans
-    ((⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩ :
-      TablesGrow st₁ { st₁ with env := Env.pushBindE st₁.env x T₀ v₀ p du }).trans (Machine.TablesGrow.of_kern hkB)))
+    (TablesGrow.of_kern_env hkB))
   have htdB' : stB.tailDecl = none ∨
       (stB.tailDecl = some (K.D.declOf (DecideScope.topReadings stB) w) ∧ ReadsAt stB w) :=
     -- RULING-82-READS: the equation at a `let` whose own reading succeeded (`hcd.2`), and the body's reading's success

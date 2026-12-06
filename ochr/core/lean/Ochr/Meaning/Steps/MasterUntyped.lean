@@ -1058,7 +1058,7 @@ theorem stepSeq_untyped (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedK
 
 /-- **An untyped, unerased `let` whose right-hand side is not a call, at `evalCore`, in general, at every tail
 flag** (docs/31 D180; as `seq_coreU`). -/
-theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG) (hTK : TypedKeptG)
+theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term}
     (hnc : ∀ f as hd, u ≠ .call f as hd) (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size ∧ st.deferCallTy = false) (· = false) := by
@@ -1129,9 +1129,16 @@ theorem letIn_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG) (h
     ⟨_, Array.getElem?_eq_getElem (by omega : st₁.env.size - 1 < st₁.env.size)⟩
   have htopB : DecideScope.topReadings stB = du :: DecideScope.topReadings st := by
     rw [← ColumnC.topReadings_kern hkB, ColumnC.topReadings_pushBindE hfr₁, htop₁, ColumnC.topReadings_kern hk₀.symm]
-  have htdB' : stB.tailDecl = none ∨ 
+  have hDst : DecTab K.D st := DecTab.of_kern hk₀.symm (hD₁.back (hru.grows (grows_eval _ _ _ _)))
+  have hgB : TablesGrow st stB := (Machine.TablesGrow.of_kern hk₀).trans ((hru.grows (grows_eval _ _ _ _)).trans
+    (TablesGrow.of_kern_env hkB))
+  have htdB' : stB.tailDecl = none ∨
       (stB.tailDecl = some (K.D.declOf (DecideScope.topReadings stB) w) ∧ ReadsAt stB w) :=
-    .inr ⟨by rw [htdB, hcd.1, htopB, hLT, hdu], sorry /- MEASURE-REAL-U2: the handed-down reading succeeds at the sub-run's start -/⟩
+    -- RULING-82-READS, as at the typed `let`
+    .inr ⟨by
+        rw [htdB, hcd.1, htopB, letTailDeclStart_of hDS K.D st _ x _ w hDst
+          (let ⟨f, b, d, s', hr⟩ := hcd.2; ⟨f, d, b, s', hr⟩), hdu],
+      readsAt_letBody hDS hDst hcd.2 hgB (by rw [htopB, hdu])⟩
   have habB : st.absTy.size ≤ stB.absTy.size := by
     have := he₁.abs; rw [← hkB.absTy]; rw [← hk₀.absTy] at this; exact this
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by
@@ -1223,7 +1230,7 @@ theorem topReadings_setLazyTop (st : MState) (E : Env) (lz : Option (Value × Li
 (lead26, docs/31 D183): `letIn_coreU` with the deferral; the binding is pushed at the call's type (`LetPushG`) or,
 where the call came back with none, at the pair it recorded (`LetLazyPushG`), whose meaning is the reference's result
 type by the call's own conclusion (`OutL`'s `LaterOk`, the lead's ruling on D180). -/
-theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
+theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {f : Term} {as : List Term}
     {hd : Bool} {w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x (.call f as hd) w) (fun st => 0 < st.env.size ∧ st.deferCallTy = false) (· = false) := by
@@ -1323,9 +1330,16 @@ theorem letCall_coreU (hLT : LetTailDecl K.D) (hPu : LetPushG) (hLP : Machine.La
     ⟨_, Array.getElem?_eq_getElem (by omega : st₁.env.size - 1 < st₁.env.size)⟩
   have htopB : DecideScope.topReadings stB = du :: DecideScope.topReadings st := by
     rw [← ColumnC.topReadings_kern hkB, topReadings_setLazyTop, ColumnC.topReadings_pushBindE hfr₁, htop₁, ColumnC.topReadings_kern hk₀.symm]
-  have htdB' : stB.tailDecl = none ∨ 
+  have hDst : DecTab K.D st := DecTab.of_kern hk₀.symm (hD₁.back (hru.grows (grows_eval _ _ _ _)))
+  have hgB : TablesGrow st stB := (Machine.TablesGrow.of_kern hk₀).trans ((hru.grows (grows_eval _ _ _ _)).trans
+    (TablesGrow.of_kern_env hkB))
+  have htdB' : stB.tailDecl = none ∨
       (stB.tailDecl = some (K.D.declOf (DecideScope.topReadings stB) w) ∧ ReadsAt stB w) :=
-    .inr ⟨by rw [htdB, hcd.1, htopB, hLT, hdu], sorry /- MEASURE-REAL-U3: the handed-down reading succeeds at the sub-run's start -/⟩
+    -- RULING-82-READS, as at the typed `let`
+    .inr ⟨by
+        rw [htdB, hcd.1, htopB, letTailDeclStart_of hDS K.D st _ x _ w hDst
+          (let ⟨f, b, d, s', hr⟩ := hcd.2; ⟨f, d, b, s', hr⟩), hdu],
+      readsAt_letBody hDS hDst hcd.2 hgB (by rw [htopB, hdu])⟩
   have habB : st.absTy.size ≤ stB.absTy.size := by
     have := he₁.abs; rw [← hkB.absTy]; rw [← hk₀.absTy] at this; exact this
   have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by
@@ -1391,7 +1405,7 @@ general, at every tail flag**, with what the run keeps (docs/31 D180). ASSUMES 4
 `LetPushG`, `LetDropG` (each part checker, part model), `ValsCongrA` (model); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). The inversion
 (`Machine.letInvDUn`) is proved; D124's fact at this site (`HintSites.UntypedLetTailNoHint`, proved) is no longer
 used: the restated inversion carries it. -/
-theorem stepLetIn_untyped (hLT : LetTailDecl K.D) (hPu : LetPushG)
+theorem stepLetIn_untyped (hDS : DeclOfScopeG) (hPu : LetPushG)
     (hDr : LetDropG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term), (∀ f as hd, u ≠ .call f as hd) →
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
@@ -1406,7 +1420,7 @@ theorem stepLetIn_untyped (hLT : LetTailDecl K.D) (hPu : LetPushG)
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = false) :=
-    fun st st' typed hint v T? s π hue hP => letIn_coreU (K := { K with Δ := Δ }) hLT hPu hDr hTK hVC (hDF.withΔ Δ) hcl ⟨hc.globals, hc.sorts⟩
+    fun st st' typed hint v T? s π hue hP => letIn_coreU (K := { K with Δ := Δ }) hDS hPu hDr hTK hVC (hDF.withΔ Δ) hcl ⟨hc.globals, hc.sorts⟩
       hnc ih st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
@@ -1437,20 +1451,20 @@ theorem stepSeq_unerased (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : Typed
 it as decided data** (docs/31 D180): `stepLetIn_typed` with `stepLetIn_untyped`. ASSUMES 4 facts: `LetTailDecl`
 (table), `LetPushG`, `LetDropG` (mixed), `ValsCongrA` (model); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). What `StepLetIn` lacks beyond
 it: the untyped `let` of a call (its deferred type, D180) and the erased wrapper (D158). -/
-theorem stepLetIn_unerased (hLT : LetTailDecl K.D) (hPu : LetPushG) (hDr : LetDropG) (hTK : TypedKeptG) (hVC : ValsCongrA)
+theorem stepLetIn_unerased (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK : TypedKeptG) (hVC : ValsCongrA)
     (hFT : EvalFitsT) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term), (∀ f as hd, u ≠ .call f as hd) →
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) :=
-  fun n ih Δ ρ x u w hnc => evalSimK_of_typed_untyped (stepLetIn_typed hLT hPu hDr hTK hVC hFT hcl hc n ih Δ ρ x u w)
-    (stepLetIn_untyped hLT hPu hDr hTK hVC hDF hcl hc n ih Δ ρ x u w hnc)
+  fun n ih Δ ρ x u w hnc => evalSimK_of_typed_untyped (stepLetIn_typed hDS hPu hDr hTK hVC hFT hcl hc n ih Δ ρ x u w)
+    (stepLetIn_untyped hDS hPu hDr hTK hVC hDF hcl hc n ih Δ ρ x u w hnc)
 
 /-- **The step for an untyped `let` whose right-hand side is a call, in general, at every tail flag** (docs/31 D183).
 ASSUMES 5 facts: `LetTailDecl` (table), `LetPushG`, `LetLazyPushG`, `LetDropG` (mixed), `ValsCongrA` (model); and
 `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). The inversion (`Machine.letCallInvU`) is proved; the deferred type's meaning is the call's own
 conclusion (`OutL`). -/
-theorem stepLetIn_untypedCall (hLT : LetTailDecl K.D) (hPu : LetPushG) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
+theorem stepLetIn_untypedCall (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (f : Term) (as : List Term) (hd : Bool) (w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x (.call f as hd) w)
@@ -1465,7 +1479,7 @@ theorem stepLetIn_untypedCall (hLT : LetTailDecl K.D) (hPu : LetPushG) (hLP : Ma
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x (.call f as hd) w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x (.call f as hd) w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x (.call f as hd) w)).isProof = false) (· = false) :=
-    fun st st' typed hint v T? s π hue hP => letCall_coreU (K := { K with Δ := Δ }) hLT hPu hLP hPL hDr hTK hVC (hDF.withΔ Δ)
+    fun st st' typed hint v T? s π hue hP => letCall_coreU (K := { K with Δ := Δ }) hDS hPu hLP hPL hDr hTK hVC (hDF.withΔ Δ)
       hcl ⟨hc.globals, hc.sorts⟩ ih st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
@@ -1477,7 +1491,7 @@ data** (docs/31 D183): `stepLetIn_typed`, `stepLetIn_untyped` and `stepLetIn_unt
 D185, added the two fits): `LetTailDecl` (table), `LetPushG`, `LetLazyPushG`, `LetDropG` (mixed), `ValsCongrA`
 (model), `EvalFitsT` (checker), `DeepFitG` (the deep fit's five named facts, docs/31 D397; it replaced `EvalFitsU`); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean).
 What `StepLetIn` lacks beyond it is the erased wrapper (D158). -/
-theorem stepLetIn_unerasedAll (hLT : LetTailDecl K.D) (hPu : LetPushG) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
+theorem stepLetIn_unerasedAll (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hFT : EvalFitsT) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
@@ -1486,9 +1500,9 @@ theorem stepLetIn_unerasedAll (hLT : LetTailDecl K.D) (hPu : LetPushG) (hLP : Ma
   intro n ih Δ ρ x u w
   by_cases hcall : ∃ f as hd, u = .call f as hd
   · obtain ⟨f, as, hd, rfl⟩ := hcall
-    exact evalSimK_of_typed_untyped (stepLetIn_typed hLT hPu hDr hTK hVC hFT hcl hc n ih Δ ρ x _ w)
-      (stepLetIn_untypedCall hLT hPu hLP hPL hDr hTK hVC hDF hcl hc n ih Δ ρ x f as hd w)
-  · exact stepLetIn_unerased hLT hPu hDr hTK hVC hFT hDF hcl hc n ih Δ ρ x u w (fun f as hd e => hcall ⟨f, as, hd, e⟩)
+    exact evalSimK_of_typed_untyped (stepLetIn_typed hDS hPu hDr hTK hVC hFT hcl hc n ih Δ ρ x _ w)
+      (stepLetIn_untypedCall hDS hPu hLP hPL hDr hTK hVC hDF hcl hc n ih Δ ρ x f as hd w)
+  · exact stepLetIn_unerased hDS hPu hDr hTK hVC hFT hDF hcl hc n ih Δ ρ x u w (fun f as hd e => hcall ⟨f, as, hd, e⟩)
 
 end
 
