@@ -14,6 +14,12 @@ theorem cstep_endBorrow (ih : MachineCleanIH nf) :
   fun l A => endBorrow_step ih.repackCheck (fun l r B hr => ih.substEnv (.loan l) r false B hr (fun h => by cases h) (fun _ => ⟨l, rfl⟩)) l A
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_repackAt (ih : MachineCleanIH nf) :
+    ∀ (p : Place) (T : Value) (what : String), ∀ S₀ : MState, TyClean S₀.absTy.size T → CleanInA S₀ (Ochr.repackAt (nf + 1) p T what) := by
+  intro p T what
+  unfold Ochr.repackAt; clean_walk ih
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_endAll (ih : MachineCleanIH nf) :
     ∀ S₀ : MState, CleanInA S₀ (Ochr.endAll (nf + 1)) := by
   unfold Ochr.endAll; clean_walk ih

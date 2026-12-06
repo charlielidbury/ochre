@@ -13,4 +13,10 @@ theorem cstep_mkEqM (ih : MachineCleanIH nf) :
     FMkEqM (nf + 1) :=
   mkEqM_step ih.mkEqM ih.conv ih.fieldTypesOf
 
+set_option maxHeartbeats 1000000 in
+theorem cstep_expectTy (ih : MachineCleanIH nf) :
+    ∀ (what : String) (T : Option Value) (A : Value), ∀ S₀ : MState, OptTyClean S₀.absTy.size T → TyClean S₀.absTy.size A → CleanInA S₀ (Ochr.expectTy (nf + 1) what T A) := by
+  intro what T A
+  unfold Ochr.expectTy; clean_walk ih
+
 end Ochr.Meaning.Steps.Form.Master

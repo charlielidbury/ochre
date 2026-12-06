@@ -48,6 +48,36 @@ def applyCleanHyp (g : MVarId) : MetaM (List MVarId) := g.withContext do
     if let some gs := r then return gs
   throwError "no hypothesis"
 
+/-- Instantiate every hypothesis `h : ∀ v, some x = some v → Q v` (an optional value's or type's cleanliness, once the
+option is known to be `some x`) at `x`, as a new hypothesis `Q x`. -/
+def cleanInst (g : MVarId) : TacticM MVarId := g.withContext do
+  let mut g := g
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let e ← observing? (do
+      let r ← Term.elabTerm (← `($(← Term.exprToSyntax d.toExpr) _ rfl)) none
+      Term.synthesizeSyntheticMVarsNoPostponing
+      let r ← instantiateMVars r
+      if r.hasExprMVar then throwError "mvar"
+      pure r)
+    if let some r := e then
+      let (_, g') ← (← g.assert `hinst (← inferType r) r).intro1P
+      g := g'
+    -- `h : ∀ x ∈ l, P x` at every `m : a ∈ l` in context
+    for d2 in ← getLCtx do
+      if d2.isImplementationDetail then continue
+      if !(← instantiateMVars d2.type).consumeMData.isAppOfArity ``Membership.mem 5 then continue
+      let e2 ← observing? (do
+        let r ← Term.elabTerm (← `($(← Term.exprToSyntax d.toExpr) _ $(← Term.exprToSyntax d2.toExpr))) none
+        Term.synthesizeSyntheticMVarsNoPostponing
+        let r ← instantiateMVars r
+        if r.hasExprMVar then throwError "mvar"
+        pure r)
+      if let some r := e2 then
+        let (_, g') ← (← g.assert `hmem (← inferType r) r).intro1P
+        g := g'
+  pure g
+
 /-- One step of the walk on the main goal. Throws if no rule applies. -/
 def cleanStep (ih? : Option Name) : TacticM Unit := do
   let g ← getMainGoal
@@ -121,7 +151,18 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
       pure true) <|> pure false
     if ok then return
     throwError "clean_step: no rule for {f}"
-  | _ => evalTactic (← `(tactic| first | clean_go | contradiction))
+  | _ =>
+    let popB := mkIdent `Ochr.Meaning.Steps.Form.Master.FrClean.popBind
+    let ok ← (do evalTactic (← `(tactic| first
+      | clean_go
+      | contradiction
+      | exact tyClean_bot'.1
+      | exact FrClean.default _
+      | exact $popB (by assumption))); pure true) <|> pure false
+    if ok then return
+    let g' ← cleanInst g
+    setGoals [g']
+    evalTactic (← `(tactic| clean_go))
 
 /-- The walk to the end: every goal is walked until no rule applies. -/
 partial def cleanGo (ih? : Option Name) : TacticM Unit := do

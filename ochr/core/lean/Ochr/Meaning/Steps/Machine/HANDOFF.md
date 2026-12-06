@@ -951,15 +951,32 @@ MachineClean fields their statements (CleanIn → CleanInA, the fuel binder drop
 REGENERATE AND COUNT (from `ochr/core/lean`): `sh Ochr/Meaning/Steps/Machine/Clean/gen/run.sh` (every step into
 `Clean/Try/` (not root-imported, built by name), the count by `gen/count.py` into `gen/closed.txt`, then the closing steps
 alone into `Clean/Step*.lean` by `cgen.py --closed`, built). The hand steps are plugged by name in `cgen.py`'s `HAND`.
-COUNT after the first pass (2026-12-06): 21 of 120 close: 12 untouched (endAll, accessPath, funType, blockEntry,
-natScrutinee, endLoansOfTopBind, endLoansOfTopTemp, placeType, natPlace, projIn, projStep, valType), 9 by hand steps by
-name (substV, substT, nfSealed, mkEqM, renormV, renormT, renormAll, refine, endBorrow); count (b): none yet.
-What blocks the 99: loops that accumulate values (forIn in 26 steps), 27 leaves (`gen/lgen.drop`), side goals about
-values built by pure functions (~770 instances), continuation preconditions (`KeepsCleanFrom`, 20), "not a borrow type"
-at callers (22), 5 timeouts (evalCore, evalCtor, callFn, observe, evalType).
-NEXT, in order: (1) invariant combinators for the loops (forIn over lists/arrays/ranges with an accumulator invariant
-that the walk can guess from the postcondition); (2) the value-lemma layer for `clean_go` (constructors of clean parts,
-a followed path, records); re-run and count after each; the big functions by hand are for a successor.
+COUNTS (2026-12-06; `sh Clean/gen/run.sh`): first pass 21; + the leaf layer (`WalkLemmas2.lean`: bindings, frames, a
+place's content; read-only leaves by `Slice.Keep`) 25; + the value closers (hypotheses `∀ v, some x = some v → Q v` and
+`∀ x ∈ l, P x` instantiated before `clean_go`; the empty frame, `⊥`, a popped binding) 27 → 29 of 120 close: 20 untouched
+by the walk (endAll, accessPath, accessNeutralHead, funType, repackAt, expectTy, blockEntry, entryAccess, natScrutinee,
+dropTopBind, endLoansOfTopBind, endLoansOfTopTemp, popFrame, placeType, natPlace, projIn, projMatch, projStep, valType,
+fieldTypes), 9 by hand steps by name (substV, substT, nfSealed, mkEqM, renormV, renormT, renormAll, refine, endBorrow).
+Count (b) (functions that build a `&`-sensitive position and close WITHOUT a door clause): none yet (the closed ones that
+build one are the hand steps, which use D163's doors).
+WHAT BLOCKS THE 91 (from `Clean/Try/`'s build log, `gen/count.py`'s listing): 27 TIME OUT at 1,000,000 heartbeats (the
+big functions, which the walk now enters further: evalCore, evalCtor, callFn, evalCall, runBodyCore, closeCall, evalAt,
+evalMatch*, closeBlock, etaPlace, movedPlace, openWrite, readPlace, assignPlace, dropValue, observe, idType, checkTailAt,
+checkFix, bindDataFields, evalType, capture, convFnRun, dropAtJoin: by hand, or the walk made cheaper: a successor);
+the rest stop at (a) leaves with no lemma or whose lemma has no postcondition the caller needs (`lookupGlobal` → a clean
+global `GDefClean`; `fnClass`, `paramFlags`, `typeClass`, `fieldIsLeaf`, `fieldIsProof`, `freshLoan`, `takeCallTemps`,
+`callArgPos`, `jdMoves`, `placeDecl`, `isPropV`, `logEffect` with its postcondition, `setPlace` (needs `ValClean.updAt`:
+a write along a place's path is at a position that is not `&`-sensitive)); (b) decomposition: a side goal about a
+COMPONENT of a value or term whose whole is clean (`TermClean c` from `ty = tPi cs (pi hs ds c) rd` of a clean global;
+`ValClean w` of a field): needs a closer that rewrites the hypothesis by the equation the split produced and opens it
+with `valClean_tPi`/`termClean_iff`/`valClean_ind`; (c) loop accumulators (`evalParams`' `vs`, `fieldTele`): the loops
+apply (`cleanInA_forIn_list`, fixed anchor, no invariant), but a postcondition over the accumulator needs an invariant
+form (`RetK.forIn_list`'s shape, `Clean/Subst.lean`, in the CleanInA form: anchor-general body with `I acc` in and out);
+(d) continuations (`KeepsCleanFrom`, CleanIn form: bridge to CleanInA in `applyCleanHyp`); (e) post weakenings the walk
+tries in the wrong order (`freshAbsR`'s `r < size` to `ValClean (abs r)`).
+NEXT, in order: (c) the loop invariant combinator; (b) the decomposition closer; (a) the leaves above (each small);
+re-run `sh Clean/gen/run.sh` after each. The 27 timeouts last.
+
 
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 

@@ -9,6 +9,11 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 variable {nf : Nat}
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_dropTopBind (ih : MachineCleanIH nf) :
+    ∀ A : MState, CleanInA A (Ochr.dropTopBind (nf + 1)) := by
+  unfold Ochr.dropTopBind; clean_walk ih
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_endLoansOfTopBind (ih : MachineCleanIH nf) :
     ∀ (f : Nat), ∀ S₀ : MState, CleanInA S₀ (Ochr.endLoansOfTopBind (nf + 1) f) := by
   intro f

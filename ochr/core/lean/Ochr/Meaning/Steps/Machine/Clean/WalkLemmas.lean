@@ -128,6 +128,14 @@ attribute [cleanA] cleanInA_forIn_list cleanInA_forIn_array cleanInA_forIn_range
     ((hx { { s with privateDepth := s.privateDepth + 1 } with erasedDepth := s.erasedDepth + 1 } hs.le).cleanIn.at
       hs.clean))
 
+theorem FrClean.empty (n : Nat) : FrClean n ({} : Frame) := FrClean.default n
+
+theorem FrClean.popBind {n : Nat} {fr : Frame} (h : FrClean n fr) :
+    FrClean n { fr with binds := fr.binds.pop } := by
+  refine ⟨h.1, fun b hb => h.2 b ?_⟩
+  simp only [Array.toList_pop] at hb
+  exact (List.dropLast_sublist _).subset hb
+
 end
 
 end Ochr.Meaning.Steps.Form.Master

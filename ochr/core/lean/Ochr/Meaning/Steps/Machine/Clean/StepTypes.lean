@@ -14,4 +14,10 @@ theorem cstep_valType (ih : MachineCleanIH nf) :
   intro v
   unfold Ochr.valType; clean_walk ih
 
+set_option maxHeartbeats 1000000 in
+theorem cstep_fieldTypes (ih : MachineCleanIH nf) :
+    ∀ (d : IndDecl) (ps : List Value) (c : Nat), ∀ S₀ : MState, (∀ w ∈ ps, TyClean S₀.absTy.size w) → CleanInA S₀ (Ochr.fieldTypes (nf + 1) d ps c) := by
+  intro d ps c
+  unfold Ochr.fieldTypes; clean_walk ih
+
 end Ochr.Meaning.Steps.Form.Master
