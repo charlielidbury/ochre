@@ -78,6 +78,37 @@ def cleanInst (g : MVarId) : TacticM MVarId := g.withContext do
         g := g'
   pure g
 
+/-- Split every conjunction among the hypotheses (repeatedly). -/
+partial def splitAnds (g : MVarId) : TacticM MVarId := g.withContext do
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    if (← whnfR (← instantiateMVars d.type)).isAppOfArity ``And 2 then
+      let gs ← g.cases d.fvarId
+      if h : gs.size = 1 then return ← splitAnds gs[0].mvarId
+  pure g
+
+/-- Decompose the hypotheses that say a constructor application is clean into its parts' cleanliness (a copy of each,
+opened by the constructor lemmas of "clean"), then split the conjunctions. -/
+def cleanDecomp (g : MVarId) : TacticM MVarId := g.withContext do
+  let mut g := g
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let ty := (← instantiateMVars d.type).consumeMData
+    let some c := ty.getAppFn.constName? | continue
+    if !(c == ``ValClean || c == ``TyClean || c == ``SensOk) then continue
+    let v := ty.appArg!.consumeMData
+    let some vc := v.getAppFn.constName? | continue
+    if !(vc.getPrefix == ``Value) then continue
+    setGoals [g]
+    let h ← Term.exprToSyntax d.toExpr
+    let ok ← (do
+      evalTactic (← `(tactic| have hdec := $h; simp only [valClean_ind, valClean_tInd, valClean_tEq, valClean_tRef,
+        valClean_succ, valClean_borrow, valClean_gloan, valClean_sealed, valClean_clo, valClean_tPi, sensOk_iff,
+        tyClean_iff, noLoan_ind, noLoan_tInd] at hdec))
+      pure true) <|> pure false
+    if ok then g ← getMainGoal
+  splitAnds g
+
 /-- One step of the walk on the main goal. Throws if no rule applies. -/
 def cleanStep (ih? : Option Name) : TacticM Unit := do
   let g ← getMainGoal
@@ -162,7 +193,20 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
     if ok then return
     let g' ← cleanInst g
     setGoals [g']
-    evalTactic (← `(tactic| clean_go))
+    let ok ← (do evalTactic (← `(tactic| clean_go)); pure true) <|> pure false
+    if ok then return
+    -- a part of a clean term; a part of a clean value (decomposed)
+    let ofSub := mkIdent `Ochr.Meaning.Steps.Form.Master.TermClean.of_sub
+    let ok ← (do
+      setGoals [g']
+      evalTactic (← `(tactic| exact TermClean.mono ($ofSub (by assumption) (fun P hP => by
+        simp [Term.anyAtom, Term.anyAtomList, Term.anyAtomArms, hP])) (by clean_facts; omega)))
+      pure true) <|> pure false
+    if ok then return
+    let g'' ← cleanDecomp g'
+    let g'' ← cleanInst g''
+    setGoals [g'']
+    evalTactic (← `(tactic| first | clean_go | exact tyClean_iff.2 ⟨by clean_go, by assumption⟩))
 
 /-- The walk to the end: every goal is walked until no rule applies. -/
 partial def cleanGo (ih? : Option Name) : TacticM Unit := do

@@ -20,6 +20,12 @@ theorem cstep_expectTy (ih : MachineCleanIH nf) :
   unfold Ochr.expectTy; clean_walk ih
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_jMotiveAt (ih : MachineCleanIH nf) :
+    ∀ (A : Term) (P : Term) (av : Value), ∀ S₀ : MState, TermClean S₀.absTy.size A → TermClean S₀.absTy.size P → ValClean S₀.absTy.size av → CleanInA S₀ (Ochr.jMotiveAt (nf + 1) A P av) (fun r s' => ValClean s'.absTy.size r) := by
+  intro A P av
+  unfold Ochr.jMotiveAt; clean_walk ih
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_evalParams (ih : MachineCleanIH nf) :
     FEvalParams (nf + 1) :=
   evalParams_step ih.eval

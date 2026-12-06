@@ -983,7 +983,16 @@ are clean and none a borrow type (D163's test in the body), their types clean), 
 role table now asks clean terms of a `List Term` parameter (`TermClean*`). COUNT 30 (evalParams by hand step).
 Still stuck on loops: `evalTInd` (its `D(ps)` needs the parameters loan-free too: eval's SECOND clause (an erased run
 returns no loan), not in the IH yet), `fieldTele` (a telescope: its `val` continuation and the bindings it pushes).
-NEXT, in order: (c) the loop invariant combinator (done for lists; arrays/ranges by `Array.forIn_toList`); (b) the decomposition closer; (a) the leaves above (each small);
+THE DECOMPOSITION CLOSER (`Clean/Walk.lean`, after `clean_go` and the instantiation fail): a part of a clean term by
+`TermClean.of_sub` (`Clean/Loops.lean`: every atom of `u` an atom of the clean `t`, by `simp [Term.anyAtom, …]`); a part
+of a clean value by decomposing copies of the hypotheses `ValClean/TyClean/SensOk n (C …)` with the constructor lemmas
+(`valClean_ind`, `_tInd`, `_tEq`, `_tRef`, `_succ`, `_borrow`, `_gloan`, `_sealed`, `_clo`, `_tPi`, `sensOk_iff`,
+`tyClean_iff`, `noLoan_ind/_tInd`), splitting the conjunctions, instantiating the memberships. COUNT 31 (+ jMotiveAt).
+Its limit: it takes the FIRST `TermClean` hypothesis for a term part (no search over the others), and it does not
+rewrite by the equations `split` leaves (`heq : g.ty = Value.tPi …`), so a part of a value reached through such an
+equation (a global's type from `lookupGlobal`, which also has no postcondition yet) stays open.
+NEXT, in order: (a) the leaves above (`lookupGlobal` with a clean global, `setPlace` with `ValClean.updAt`, then the
+read-only ones); the closer searching all hypotheses and rewriting by `heq`s;
 re-run `sh Clean/gen/run.sh` after each. The 27 timeouts last.
 
 

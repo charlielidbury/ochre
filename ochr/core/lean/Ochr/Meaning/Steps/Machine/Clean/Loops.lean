@@ -75,3 +75,21 @@ theorem evalParams_step {n : Nat} (hev : FEval n) : FEvalParams (n + 1) := by
       | split
 
 end Ochr.Meaning.Steps.Form.Master
+
+/-! ## Decomposition: a part of a clean term is clean -/
+
+namespace Ochr.Meaning.Steps.Form.Master
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
+
+/-- A term whose every atom is an atom of a clean term is clean (a sub-term). -/
+theorem TermClean.of_sub {n : Nat} {t u : Term} (h : TermClean n t)
+    (hs : ∀ P, u.anyAtom P = true → t.anyAtom P = true) : TermClean n u := by
+  rw [termClean_iff] at h ⊢
+  have k : ∀ P, t.anyAtom P = false → u.anyAtom P = false := fun P ht => by
+    cases e : u.anyAtom P
+    · rfl
+    · rw [hs P e] at ht; cases ht
+  exact ⟨fun σ hσ => k _ (h.1 σ hσ), k _ h.2.1, k _ h.2.2.1, k _ h.2.2.2⟩
+
+end Ochr.Meaning.Steps.Form.Master
