@@ -393,6 +393,7 @@ import Ochr.Meaning.Steps.Machine.Clean.Atoms
 import Ochr.Meaning.Steps.Machine.Clean.Subst
 import Ochr.Meaning.Steps.Machine.Clean.Neutral
 import Ochr.Meaning.Steps.Machine.Clean.State
+import Ochr.Meaning.Steps.Machine.Clean.MkEq
 import Ochr.Meaning.Steps.MatchAttack
 import Ochr.Meaning.Steps.MasterMatch
 import Ochr.Meaning.Steps.MatchRead
