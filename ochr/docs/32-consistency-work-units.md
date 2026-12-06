@@ -58,6 +58,8 @@ A measure that answers "how far is it" better than "3 of 32 steps proved". The p
 | derived, but with at least one named fact untested, false as stated, or not yet in the inventory | 68,391 | 54.6% |
 | stated only, nothing derived | 43,624 | 34.9% |
 
+After the constructor application's step was derived and landed (6 December; the proof line at `64354676`, rebuilt by the orchestrator; the suite's count is 125,202 with new probe programs): proved 8.0% (unchanged); cleanly derived 6.6% (was 2.5%); derived with an untested or false fact 54.6% (unchanged); stated only 30.8% (was 34.9%).
+
 One correction in the proof's favour that the script does not make: it counts the step for an embedded value whole (29,725 runs) in the third row, although at an unknown, a number and `()` (13,970 of those runs) that step is proved from one swept fact about the checker. Counted by kind, the second row would be about 13.7% and the third about 43.5%.
 
 | Step (form of term) | Covered runs | Status |
@@ -65,7 +67,7 @@ One correction in the proof's favour that the script does not make: it counts th
 | an embedded value | 29,725 | derived: proved from one swept fact at an unknown, a number, `()` (13,970 runs); assumed kind by kind at a constructor value, a type, a sealed program, the proof token, a closure, a global |
 | a read of a place | 19,854 | the plain read (18,539): derived from 7 facts, 1 untested, 3 not yet inventoried; the read of a proof variable (882): derived from 5, none untested; projections and erased reads below a variable (433): stated only |
 | a call | 11,861 | head a global (5,834) or a place (1,766): derived from 3 facts each, 2 untested; other heads and erased calls (4,261): stated only |
-| a constructor application | 7,016 | STATED ONLY (being derived now) |
+| a constructor application | 7,016 | the unerased case (5,112 runs): DERIVED from 12 named facts, none untested or false (5 swept, 5 satisfied at programs with their checker side swept, 1 derived, 1 read), landed 6 December; the erased case (1,904): stated only (not a wrapper: a second instance of the same proof, each field on a private copy) |
 | taking a borrow | 6,633 | STATED ONLY |
 | a match on data, not last in a body | 5,743 | STATED ONLY |
 | `S(…)` | 5,281 | derived from 5 facts, 2 untested |
