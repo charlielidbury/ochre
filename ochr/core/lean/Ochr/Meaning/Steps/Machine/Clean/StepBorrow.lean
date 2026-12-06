@@ -24,4 +24,10 @@ theorem cstep_accessPath (ih : MachineCleanIH nf) :
   intro p
   unfold Ochr.accessPath; clean_walk ih
 
+set_option maxHeartbeats 1000000 in
+theorem cstep_accessNeutralHead (ih : MachineCleanIH nf) :
+    ∀ (p : Place), ∀ A : MState, CleanInA A (Ochr.accessNeutralHead (nf + 1) p) := by
+  intro p
+  unfold Ochr.accessNeutralHead; clean_walk ih
+
 end Ochr.Meaning.Steps.Form.Master

@@ -1,1 +1,1 @@
-endBorrow endAll accessPath funType mkEqM blockEntry refine natScrutinee renormAll renormV renormT endLoansOfTopBind endLoansOfTopTemp placeType natPlace projIn projStep substV substT nfSealed valType
+endBorrow endAll accessPath accessNeutralHead funType mkEqM blockEntry entryAccess refine natScrutinee renormAll renormV renormT endLoansOfTopBind endLoansOfTopTemp popFrame placeType natPlace projIn projMatch projStep substV substT nfSealed valType

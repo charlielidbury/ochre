@@ -14,4 +14,10 @@ theorem cstep_blockEntry (ih : MachineCleanIH nf) :
   intro mt
   unfold Ochr.blockEntry; clean_walk ih
 
+set_option maxHeartbeats 1000000 in
+theorem cstep_entryAccess (ih : MachineCleanIH nf) :
+    ∀ (capsS : Array (Place × Nat)), ∀ S₀ : MState, CleanInA S₀ (Ochr.entryAccess (nf + 1) capsS) := by
+  intro capsS
+  unfold Ochr.entryAccess; clean_walk ih
+
 end Ochr.Meaning.Steps.Form.Master

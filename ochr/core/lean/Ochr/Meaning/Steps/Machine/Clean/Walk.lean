@@ -113,6 +113,13 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
       if ok then return
     let ok ← (do replaceMainGoal (← applyCleanHyp g); pure true) <|> pure false
     if ok then return
+    -- a read-only leaf: it keeps the state (`Slice.Keep`, by `keep_go` after unfolding), its result unconstrained
+    let ok ← (do
+      setGoals [g]
+      let fi := mkIdent f
+      evalTactic (← `(tactic| set_option maxHeartbeats 20000 in (refine cleanInA_of_keep ?_ (fun _ _ _ => trivial); unfold $fi:ident; keep_go; done)))
+      pure true) <|> pure false
+    if ok then return
     throwError "clean_step: no rule for {f}"
   | _ => evalTactic (← `(tactic| first | clean_go | contradiction))
 
@@ -143,7 +150,10 @@ def assignTrue (g : MVarId) : MetaM Bool := do
 
 def cleanWalk (ih? : Option Name) : TacticM Unit := do
   cleanGo ih?
-  setGoals (← (← getGoals).filterM fun g => do pure !(← assignTrue g))
+  let gs ← getGoals
+  setGoals (← gs.filterM fun g => do pure !(← assignTrue g))
+  -- the goals whose postcondition just became `True`
+  if (← getGoals).length < gs.length then cleanGo ih?
 
 elab "clean_walk" : tactic => cleanWalk none
 elab "clean_walk" ppSpace colGt ih:ident : tactic => cleanWalk (some ih.getId)

@@ -20,6 +20,11 @@ theorem cstep_endLoansOfTopTemp (ih : MachineCleanIH nf) :
   unfold Ochr.endLoansOfTopTemp; clean_walk ih
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_popFrame (ih : MachineCleanIH nf) :
+    ∀ S₀ : MState, CleanInA S₀ (Ochr.popFrame (nf + 1)) := by
+  unfold Ochr.popFrame; clean_walk ih
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_placeType (ih : MachineCleanIH nf) :
     ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.placeType (nf + 1) p) := by
   intro p
@@ -36,6 +41,12 @@ theorem cstep_projIn (ih : MachineCleanIH nf) :
     ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.projIn (nf + 1) p) := by
   intro p
   unfold Ochr.projIn; clean_walk ih
+
+set_option maxHeartbeats 1000000 in
+theorem cstep_projMatch (ih : MachineCleanIH nf) :
+    ∀ (q : Place) (i : Nat), ∀ S₀ : MState, CleanInA S₀ (Ochr.projMatch (nf + 1) q i) := by
+  intro q i
+  unfold Ochr.projMatch; clean_walk ih
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_projStep (ih : MachineCleanIH nf) :
