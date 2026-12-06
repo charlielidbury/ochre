@@ -2,7 +2,16 @@
 
 ## EIGHTY-SECOND LEAD (lead82, 2026-12-06; `spine-lead82-ctor` on `spine-lead81-ctor` 7e8413d15; RULING-82-F9)
 
-**Done so far:** the ninth fact found FALSE as first stated and exhibited (`TempsAttacks.G1`/`G3`, `SweepProbes.lean`), restated as a MIXED fact in the shape L1 consumes, rows Q11 and Q01's value clause restated (docs/31 D421).
+**Done** (docs/31 D421, D422):
+- The ninth fact (`EvalKeepsTempsG`) found FALSE as first stated and exhibited (`TempsAttacks.G1`/`G3`, `SweepProbes.lean`); restated as a MIXED fact in the shape L1 consumes; rows Q11 and Q01's value clause restated (RULING-82-F9). Its two conditions met: instantiated at `G1`; the borrow case covered by the checker's rejections (`RB`, `B1` to `B4`, D106).
+- `CtorAlign`'s bound clause restated over every loan a meaning reads (`hasLoanM`, closures' recorded readings included), row Q10 likewise (RULING-82-ALIGN).
+- L1 (`ctorLoop_sim`) PROVED from its hypotheses, with two lists: the returned values in the alignment (`EarlierBound`, `CtorAlign.ext`), the stack values for the meanings (`StackOk`, moved by `bounds_of_values` across the hint's run and by F9 across the field's).
+- G1 to G4, G6 closed (`grows_ctorTail` new); `ctor_coreG`'s two sub-goals closed. `MasterCtor.lean` has no `sorry`.
+- The landing: `CtorOldTyKeptM` folded into `OldTyKeptM` (the seams `ctorHead`, `ctorHintRun` moved into `Master.lean`); rebased onto `origin/spine` edc490a93; default target green, 132 `sorry` warnings, none added.
+
+**The constructor step, unerased, now:** `stepCtor_unerased` assumes F1 to F9 (`CtorRunG`, `CtorHeadG`, `CtorHintG`, `CtorSolG`, `CtorTailG`, `CtorFieldKindT`, `EvalExitFlagsG`, `OldTyKeptM`, `EvalKeepsTempsG`), `EvalTypedTyG`, `TypedKeptG`, `MachineClean` and the context's goodness; nothing else. Their statuses: OPEN.md section 11.
+
+**The erased constructor (1,904 covered runs; 1,860 of them CHECKED) is NOT a wrapper** (read, step 3): `evalAt` runs `evalCtor` on a private copy (`inStatement`) with `stmtC = ctorIsProof = true`, each field on its own copy (`stmtArgIf true`); the reference's `erasedIf` asks its INNER run to succeed and give `•`, and at a checked run the wrapper's conclusion asks the checker's type (`ty(ps)`, a proposition) to mean the true one, i.e. that the constructor inhabits it: the inner derivation at statement fields, not only the copy's restore and `⋆` pushed. The 44 unchecked ones are a wrapper (the reference's success is the entry condition; the truth is not owed at a boundary).
 
 **TO DECIDE (deferred by RULING-82-F9, to where the call's argument loop is derived):** the uniform endpoint for temporaries held across later sub-runs (constructor fields, call arguments). (U1): `Kept`, the general statement's conclusion, carries the start's temporaries in number and place, each with its label and meaning under the extension (every step proves it). (U2): the reference keeps its pending fields and arguments in its own state, so that the relation covers them position by position. Today the relation compares no temporary that holds no borrow (`SimEq`: meanings and holders at non-temporary positions only; borrow-holding temporaries matched by label, not by position; `skelAt`: bindings only), and the reference's state has temporaries only for parked borrows (`pushTempShaped`); its pending fields and arguments live in `runFields`'/`runArgs`' lists. The definitions are nearer to (U1). (U2) reverses the deliberate drop of the positional reading of temporaries (`Regress/StaleTemp.lean`). Full note: docs/31 D421.
 

@@ -6428,7 +6428,7 @@ Old form: `GlobalsOk` said nothing of a global's stored type's shape. Sweep row 
 | 22 | ascribe | 4,421 | unerased 3,933; erased 488 | STATED ONLY |
 | 23 | prim (not at a tail) | 2,280 | | STATED ONLY |
 | 24 | tind | 4,695 | | STATED ONLY |
-| 25 | ctor | 7,016 | unerased 5,112 (checked 2,573, unchecked 2,539); erased 1,904 | STATED ONLY (since D420: unerased ASSEMBLED from 8 named facts, with six lemmas unproved, on `spine-lead81-ctor`) |
+| 25 | ctor | 7,016 | unerased 5,112 (checked 2,573, unchecked 2,539); erased 1,904 | unerased: DERIVED from 12 named facts, no `sorry` beneath it (D422); erased: STATED ONLY (not a wrapper at a checked run, D422) |
 | 26 | matchInd (not at a tail) | 5,743 | | STATED ONLY |
 | 27 | let at a tail | 2,576 | | STATED ONLY |
 | 28 | seq at a tail | 411 | | STATED ONLY |
@@ -6596,3 +6596,59 @@ None is untested, and none is false as now stated.
 - Every step already concludes `Rel` at its end, so the split steps' account of bindings under a recorded substitution would serve temporaries too.
 - (U2), the reference keeping pending fields and arguments in its own state, goes against a deliberate design. It would make `runFields` and `runArgs` push every pending value (re-proving `Strict.fund_all`'s clauses for them) and restore a positional clause for exactly those temporaries: a third kind of temporary on the reference's side beside the parked and the stale borrow.
 - To be decided where the call's argument loop is derived (`CallHeadArgsG`: arguments held as temporaries across later arguments' runs, the same seam), and measured once there.
+
+### D422. The constructor application, unerased: DERIVED, with nothing beneath it unproved, from 12 named facts; the landing (eighty-second lead, 2026-12-06; `spine-lead82-ctor` on `origin/spine` edc490a93; RULING-82-F9, -ALIGN, -L1, -SIX)
+
+**What is proved.** `stepCtor_unerased` (`Steps/MasterCtor.lean`) has no `sorry` beneath it: `#print axioms` shows only `propext`, `Classical.choice`, `Quot.sound`. It is `EvalSimK` at every constructor the table reads as neither `.any` nor a proof, whose fields embed no `⋆` or sealed program (D419's excluded case, met at no covered run, Q06). Its pieces, all PROVED from their hypotheses:
+- the loop lemma L1 (`ctorLoop_sim`): the induction along the field loop, the induction hypothesis at each field's run;
+- the reference's `.ctor` clause inverted and assembled (G1, G2);
+- the fields' entry conditions from the constructor's (G3);
+- the tail only grows the tables and builds a constructor (G4, G6; `grows_ctorTail`);
+- L2, G5 and `refFields_labels` (lead81).
+
+**How L1 is carried: two lists** (RULING-82-F9).
+- The values the field runs RETURNED are what each hint is computed from. They stay in the alignment (`CtorAlign`) and move across each extension by `CtorAlign.ext`, under a carried bound (`EarlierBound`: their unknowns and every loan their meaning reads are below the counters). The bound is carried because these values may have left Ω.
+- The earlier fields AS THE STACK HOLDS THEM (`StackOk`: the top temporaries, each meaning the reference's result with its label renamed) are what the value is built from. They cross the hint's private run by congruence, since the invariant bounds Ω's values (`bounds_of_values`, PROVED from WF6 and `Pre.labels`). They cross the field's run by F9.
+- `ctor_coreG` instantiates `CtorTailG` and `CtorFieldKindT` at the stack list, and rebuilds the alignment there (`CtorAlign.restack`).
+
+**One restatement made while proving** (RULING-82-ALIGN). `CtorAlign`'s bound on the known parameters was over `Value.loans`, which skips closures' and Π-closures' recorded readings. A value's meaning reads those, so the alignment did not move across a change of label renaming. It is now over every loan a meaning reads (`hasLoanM`). Row Q10 checks the same.
+
+**The landing.**
+- `CtorOldTyKeptM` is folded into `OldTyKeptM` (its two clauses appended; the seams `ctorHead` and `ctorHintRun` moved into `Master.lean` beside it).
+- `ctor_coreG` and `stepCtor_unerased` take `EvalKeepsTempsG`, `MachineClean` and `Strict.FundCtx K`, as the `let`'s core does.
+- Rebased onto `origin/spine` edc490a93. The default target is green: 132 `sorry` warnings, none added (none in `MasterCtor.lean`).
+
+**The whole check** (`lake exe sweep --evalat --private`, `sweep82e`): 189 blocks, 6,653 verdicts as expected, 1,591,298 recorded runs, EXIT 0, no violation at a gated run. The bundle's rows: 
+- Q01 0 in 5,115; Q02 0 in 842; Q03 0 in 5,115; Q05 0 in 287; Q07 0 in 1,518,361; Q08 0 in 5,102; Q09 0 in 4,422; Q10 0 in 4,422 and 0 in 5,102; Q11 0 in 4,448;
+- Q11b: 2 rewritten temporaries, both at `TempsAttacks`;
+- F13 (`EvalTypedTyG`) 0 in 623,551; X08 and X11 0 at gated runs (1,321,851 tested);
+- Q04 is reached by no successful run.
+lead81's two whole runs, folded in: Q07 0 in 1,518,278; Q08 0 in 5,099; Q09 0 in 4,416; Q10 (with the old loans clause) 0 in 4,416 and 0 in 5,099..
+
+**What the step assumes: 12 named facts.**
+| Fact | Kind | Status (one word) | Evidence |
+|---|---|---|---|
+| F1 `CtorRunG` | CHECKER | swept | Q01, gating |
+| F2 `CtorHeadG` | MIXED | at programs | DepFields.One1, Functions.HLemFieldP; its checker side gated (Q01's prefix clause, Q10, E05) |
+| F3 `CtorHintG` | MIXED | at programs | the same two; Q02 gated |
+| F4 `CtorSolG` | MIXED | at programs | DepFields.One1; its lean Q05 gated |
+| F5 `CtorTailG` | MIXED | at programs | DepFields.One1, Functions.HLemFieldP; Q03, X08 gated |
+| F6 `CtorFieldKindT` | CHECKER | read | true by reading the tail's code (`conv` relates `&A` only to a borrow type; borrow-typed fields rejected at the declaration); its row can be reached by no successful run |
+| F7 `EvalExitFlagsG` | CHECKER | swept | Q07, gating |
+| F8 `OldTyKeptM` (its two constructor clauses) | CHECKER | swept | Q08, Q09 gating; the rest `--typed-deep` |
+| F9 `EvalKeepsTempsG` | MIXED | at programs | instantiated at `TempsAttacks.G1` (D421); Q11 gated |
+| `EvalTypedTyG` | CHECKER | swept | F13, gating |
+| `TypedKeptG` | MIXED | derived | from `OldTyKeptM` (swept) and three clauses read true; the step uses its `eval` clause (read true) |
+| `MachineClean` | CHECKER | swept | X11; being proved by the machine lane |
+
+**Share.** The 5,112 covered unerased constructor runs move from "stated only" to "derived from 12 named facts". The map (`Scratch/map81.py`, its constructor case added; re-run on this whole check, 125,202 covered runs, the probes included):
+- under PROVED steps: 8.0%, unchanged;
+- under steps derived from facts none untested or false: 2.5% → 6.6%;
+- under steps derived with some fact untested or false: 54.6%, unchanged;
+- STATED ONLY: 34.9% → 30.8%.
+The constructor step's row reads "derived only in some cases (5,115 of 7,019 runs)". For the map's classifier F2 to F5 and F9 count as swept, by their gating checker-side rows. Two misreadings were fixed: a binder `Hint` was taken for a fact, and `EvalTypedTyG`'s row had no count.
+
+**The erased constructor** (1,904 covered runs: 1,860 checked, 44 unchecked) is NOT a wrapper at a checked run. `evalAt` runs `evalCtor` on a private copy (`inStatement`), with `stmtC = true` and each field on its own copy (`stmtArgIf true`). The wrapper's conclusion asks two things there:
+- the reference's INNER run succeeds and gives `•` (`SM.erasedIf`);
+- at no boundary, the checker's type `ty(ps)`, a proposition, means the true one, i.e. that the constructor inhabits it.
+Both are the inner derivation at statement fields, not only the copy's restore and `⋆` pushed. At the 44 unchecked runs it is a wrapper: the reference's success is the entry condition, and the truth is not owed at a boundary.

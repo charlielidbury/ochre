@@ -38,6 +38,7 @@ CASES = {
     'nat': [('stepNat', 'MasterType.lean', ALL)],
     'zero': [('stepZero', 'MasterLeaf.lean', ALL)],
     'succ': [('stepSucc', 'MasterSucc.lean', lambda c: 'unerased' in c)],
+    'ctor': [('stepCtor_unerased', 'MasterCtor.lean', lambda c: 'unerased' in c)],
     'unit': [('stepUnit', 'MasterType.lean', ALL)],
     'tt': [('stepTt', 'MasterLeaf.lean', ALL)],
     'tMatchNat': [('tStepMatchNat_of', 'MasterMatch.lean', ALL)],
@@ -45,7 +46,7 @@ CASES = {
     'tOther': [('tStepOther_free', 'Machine/TailOther.lean', ALL)],
 }
 # premises of the top's hypothesis on steps, not named facts
-NOT_FACTS = {'Strict.FundCtx', 'Bool', 'RunCtx', 'Future'}
+NOT_FACTS = {'Strict.FundCtx', 'Bool', 'RunCtx', 'Future', 'Hint'}
 
 
 def hyps(thm, f):

@@ -24,6 +24,10 @@ run: 5,112). The checker's run is cut at four seams, and the facts below are sta
    fields (`fieldTypesOf`, `expectTy`); the temporaries popped; the value `C(ps; ws)` and, typed, the type
    `ty(ps)` (Q01, Q03: a constructor of a declared data type with all its parameters, 0 violations).
 Its shape (Q00): 92% of the runs write no parameter; 650 runs hand some field a hint.
+
+**Status (lead82, docs/31 D422):** `stepCtor_unerased` has no `sorry` beneath it. It assumes F1 to F9 (F8 is
+`OldTyKeptM`'s two constructor clauses, in `Master.lean`), `EvalTypedTyG`, `TypedKeptG`, `MachineClean` and the
+context's goodness (`Strict.FundCtx`); their statuses are in OPEN.md, section 11.
 -/
 
 namespace Ochr.Meaning.Steps.Form.Master
