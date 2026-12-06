@@ -1006,6 +1006,16 @@ STILL OPEN AROUND `eval`'s STEP (the walk reaches it): `located` (its `locatedCo
 fields, `atLoc`, `noteStateAt`), then `evalAt`'s field. Single-goal stuck steps (from `gen/count.py`'s listing):
 bodyReturns, stmtCallee (fnClass), forceHint, staticJoin (jdMoves), funType? (absType's post), popBody (an anchor),
 checkTail (locatedTail), convVal, fieldsGeneric (genericValue), endTopLoan (the step's term keeps metavariables).
+RULING-mc4-4/-5 notes. (1) The erased run's SECOND clause (an erased run returns no loan): MachineClean ALREADY states
+it, as its own field `evalErased : EvalErasedFree` (mc2, D333; `MachineClean.evalErased`); what is missing is in the
+GENERATED hypothesis only: `MachineCleanIH`'s value-returning fields (eval's first) need the conjunct
+`0 < s'.erasedDepth → NoLoan r` (the anchor's `erased` field fixes the flag) and the steps must prove it; adding it
+changes `cgen.py`/`FEval` and every step that returns a value, NOT MachineClean's statement (its `evalErased` becomes a
+projection). `evalTInd` waits on it (a parameter at a sensitive position must hold no loan). (2) A global looked up is
+clean by the STATE's own clause (`StClean`: `∀ g ∈ st.globals, GDefClean st.absTy.size g`), read at the state
+`lookupGlobal` reads (`cleanInA_lookupGlobal`): no new clause of "clean", no MachineClean field. (3) A write along a
+place's path (`setPlace`): `ValClean.updAt` (a place's path goes through a borrow's content, a successor, a constructor
+value's fields and marks, never a `&`-sensitive position), `cleanInA_setPlace` (`Clean/Loops.lean`). Count still 31.
 NEXT, in order: `located`/`locatedTail`/`atLoc`/`noteStateAt` (as `cleanInA_noteValue`: body at every anchor above,
 CMono); the single-goal stuck steps above; `setPlace` with `ValClean.updAt`; then the rest from `Clean/Try/`'s log;
 re-run `sh Clean/gen/run.sh` after each. The 27 timeouts last.

@@ -135,3 +135,71 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
   clean_walk
 
 end Ochr.Meaning.Steps.Form.Master
+
+/-! ## A write along a place's path keeps a clean value clean (`setPlace`)
+
+A place's path goes through a borrow's content, a successor, a constructor value's fields and marks: never a
+`&`-sensitive position (a parameter, `Eq`, under `&`), so a clean value written there leaves the whole clean. -/
+
+namespace Ochr.Meaning.Steps.Form.Master
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
+
+theorem ValClean.updUnderGloans {n : Nat} {k : Value → Option Value}
+    (hk : ∀ w w', ValClean n w → k w = some w' → ValClean n w') {v v' : Value} (hv : ValClean n v)
+    (h : Value.updUnderGloans k v = some v') : ValClean n v' := by
+  revert v'
+  fun_induction Value.updUnderGloans k v <;> intro v' h
+  · rename_i ih
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+    exact valClean_gloan.2 (ih (valClean_gloan.1 hv) hx)
+  · exact hk _ _ hv h
+
+theorem ValClean.fields_set {n : Nat} {fs : List Value} {i : Nat} {w : Value} (hfs : ∀ f ∈ fs, ValClean n f)
+    (hw : ValClean n w) : ∀ f ∈ fs.set i w, ValClean n f := fun f hf => by
+  rcases List.mem_or_eq_of_mem_set hf with hf | rfl
+  · exact hfs f hf
+  · exact hw
+
+theorem ValClean.updAt {n : Nat} {f : Value → Value} (hf : ∀ w, ValClean n w → ValClean n (f w)) :
+    ∀ (ss : List Step) {v v' : Value}, ValClean n v → v.updAt f ss = some v' → ValClean n v'
+  | [], v, v', hv, h => by
+    simp only [Value.updAt, Option.some.injEq] at h; subst h; exact hf v hv
+  | s :: ss, v, v', hv, h => by
+    simp only [Value.updAt] at h
+    refine ValClean.updUnderGloans (fun w w' hw hw' => ?_) hv h
+    split at hw'
+    · obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hw'
+      exact valClean_borrow.2 (ValClean.updAt hf ss (valClean_borrow.1 hw) hx)
+    · obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hw'
+      exact valClean_succ.2 (ValClean.updAt hf ss (valClean_succ.1 hw) hx)
+    · split at hw'
+      · rename_i v0 hv0
+        obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hw'
+        have h2 := valClean_ind.1 hw
+        exact valClean_ind.2 ⟨h2.1, ValClean.fields_set h2.2
+          (ValClean.updAt hf ss (h2.2 v0 (List.mem_of_getElem? hv0)) hx)⟩
+      · cases hw'
+    · split at hw'
+      · rename_i v0 hv0
+        obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hw'
+        have h2 := valClean_ind.1 hw
+        have hv0c : ValClean n v0 := by
+          split at hv0
+          · exact h2.2 _ (List.mem_of_getElem? hv0)
+          · cases hv0
+        exact valClean_ind.2 ⟨h2.1, ValClean.fields_set h2.2 (ValClean.updAt hf ss hv0c hx)⟩
+      · cases hw'
+    · cases hw'
+
+@[cleanA] theorem cleanInA_setPlace {A : MState} (p : Place) (new : Value) (hn : ValClean A.absTy.size new) :
+    CleanInA A (setPlace p new) := by
+  unfold setPlace
+  refine cleanInA_bind (cleanInA_leaf_varPos _) fun pos s₁ hs₁ _ => ?_
+  refine cleanInA_bind (cleanInA_getAt pos) fun v s₂ hs₂ hv => ?_
+  split
+  · rename_i v' hv'
+    exact cleanInA_setAt pos (ValClean.updAt (fun _ _ => hn.mono (by clean_facts; omega)) _ hv hv')
+  · exact cleanInA_bind_err
+
+end Ochr.Meaning.Steps.Form.Master
