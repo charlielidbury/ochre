@@ -900,6 +900,35 @@ lands, the corresponding guard flips (the run is rejected): update it to the rej
   where.
 - On `&` in place: it rests on my grep audit of constructions, not yet on a proof; the induction is what confirms it.
 
+### mc4 (2026-12-06): main's D163 merged; the door hypotheses gone; F6 (branch `spine-mc4`; RULING-mc4-1)
+
+**The merge** (53a402287: origin/main c5718e29d, a docs-only descendant of 6eba343f5, into spine efdc42140; no textual
+conflict; ~60k). Forced: `Conv/RefineEq.lean` (`mkEqOK_step`: `mkEqM`'s last line now carries the door test; the join
+points zeta-copied it to every exit and `split` exceeded simp's step bound: generalise the message, the test (named
+through the checker's shared matcher `nfSealed.match_3`: `generalize` matches up to instances only) and the whole last
+line as a join point `K` right after the unfold; the same trick in `retK_mkEqM`); `Clean/Neutral.lean` (the re-run's two
+tests); the guards that pinned the old behaviour (`CleanAtk.MC3` F1/F3/F5, `MC1`'s [End] guards, `CleanAttack.lean`'s
+D311 guard) flipped to the INTERNAL errors, each with a RECORD line of main before D163. The generated
+`machineGrows`/`machineKeeps` closed the new failing branches untouched (no regeneration). Nothing relied on `mapState`
+rewriting a temporary's stored type (every Runs-level use is `types = false`). Default target green, 6344 verdicts, 132
+`sorry` warnings. For a future merge: the whole default build is ~10 minutes after a `Machine.lean` change here (warm
+cache); `lake exe sweep --evalat --private` ~75 minutes at one core (nohup, poll by pid).
+
+**Task 1** (9776642f8): `MapStateNoTemps` and mc3's copy deleted (`cleanInA_mapState` is on `Ochr.mapState`); the
+equation's and the parameters' clauses are theorems of every successful run (`retK_mkEqM`, `retK_evalParams`, RetK
+facts, `Clean/Subst.lean`); the re-run's two are proved INSIDE `nfSealed_step` from `FEval n` alone (its stuck branch
+expands a record of the state AFTER the run, clean only by `eval`'s field: not a standalone fact by unfolding).
+
+**The doors table for the next checker batch (D164 proposed; lines at 53a402287's checker).**
+
+| Door | File:line | Test (INTERNAL error when true) | Stand-in / guard |
+|---|---|---|---|
+| an unchecked constructor's INFERRED parameters (F6) | `Machine.lean:3369`, `evalCtor`'s `if !typed then` tail, after `let ps := if pts.isEmpty && sol.all (·.isSome) then sol.toList.filterMap id else evs.toList` (the returned type at 3365 reads the same `sol`) | `pts.isEmpty && ps.any (· matches .tRef _)` | `EvalCtorInferredNotRef` (`Clean/Subst.lean`), `CleanAtk.MC4` (`MkBox(x)`, `x : &Nat`) |
+| a constructor value's type, its parameters solved from its fields' value types | `Machine.lean:2145`, `indValType?`'s `pure ((sol.toList.mapM id).map fun ps => .tInd t ps)` (from `valType?` at a value recording no parameters, 1979) | `ps.any (· matches .tRef _)` (a field may hold a borrow) | no clause yet (`valType?` is a leaf not yet proved); `CleanAtk.MC4` (`valType?` of `MkBox(borrow_1 0)` is `Box(&Nat)`) |
+
+A data type's parameters are never solved (`evalTInd` → `evalParams`, D163). `EvalCtorInferredNotRef` is the ONE
+named stand-in; the constructor's step and `eval`'s field are to be proved from it.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed

@@ -664,3 +664,19 @@ def mkBoxX (typed : Bool) : M (Value × Option Value) :=
    | .fail (.error m _) => m.startsWith "Box at &Nat: no borrows inside data" | _ => false)
 
 end Ochr.Meaning.Steps.CleanAtk.MC4
+
+/-! (F6, the same position elsewhere, RULING-mc4-1) The only other place the checker SOLVES parameters rather than
+evaluating given ones is `indValType?` (Machine.lean:2134, reached from `valType?` at a constructor value that recorded
+no parameters, D89): it solves them from the fields' VALUE types, and a field may hold a borrow, so `valType?` of the
+clean value `MkBox(borrow_1 0)` (no parameters recorded) returns `Box(&Nat)`. A data TYPE's parameters are never solved
+(`evalTInd` evaluates the written ones through `evalParams`, tested by D163). -/
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC4
+
+open Ochr Ochr.Meaning Ochr.Test
+
+#guard !(Value.ind "Box" 0 ⟨"MkBox"⟩ [] [.borrow 1 .zero]).refMisplaced &&
+  (match (runMachine (Ochr.valType? 100 (.ind "Box" 0 ⟨"MkBox"⟩ [] [.borrow 1 .zero])) stI 100000).1 with
+   | .ok (some T) _ => T.refMisplaced | _ => false)
+
+end Ochr.Meaning.Steps.CleanAtk.MC4

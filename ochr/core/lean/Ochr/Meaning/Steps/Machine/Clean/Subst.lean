@@ -139,6 +139,25 @@ theorem retK_evalParams (n : Nat) (nm : String) (as : List Term) (typed : Bool) 
       | refine RetK.bind' fun _ => ?_
       | split
 
+/-! ## A stand-in for a checker test not yet made (FINDING F6, RULING-mc4-1) -/
+
+/-- **STAND-IN for a checker test, proposed as D164; FALSE of the checker as it stands** (FINDING F6, RULING-mc4-1; guard
+`CleanAtk.MC4` in `Clean/Attack.lean` is the record): a successful UNCHECKED constructor run with no parameter written
+records no borrow type as an inferred parameter, in the value or in the type it returns. The test it stands for, in
+`evalCtor`'s untyped tail (`if !typed then`, Machine.lean:3369 at merge 53a402287), after
+`let ps := if pts.isEmpty && sol.all (·.isSome) then sol.toList.filterMap id else evs.toList`: an INTERNAL error if
+`pts.isEmpty && ps.any (· matches .tRef _)`; the returned type's parameters (line 3365) are the same `sol`. Today the
+parameters are solved from the fields' computed types (`unifyParams` over `inferFrom FT`), a clean TYPE may be a borrow
+type at its top, and only a checked run tests them (`noBorrowParam`). When the test lands this is proved by unfolding,
+as `retK_evalParams`. It is here so that the constructor's step and `eval`'s field can be proved from it; nothing may
+be concluded from it about today's checker. -/
+def EvalCtorInferredNotRef : Prop :=
+  ∀ (n : Nat) (ty : String) (c : Nat) (h : Hint) (as : List Term) (hint : Option Value) (s : MState) (b : Nat)
+    (r : Value × Option Value) (s' : MState),
+    Runs (Ochr.evalCtor n false ty c h [] as hint) s b r s' →
+    (∀ ty' c' h' ps ws, r.1 = .ind ty' c' h' ps ws → ∀ p ∈ ps, p.isRefV = false) ∧
+    (∀ ty' ps, r.2 = some (.tInd ty' ps) → ∀ p ∈ ps, p.isRefV = false)
+
 /-! ## The fields -/
 
 /-- The substitution's side condition at counter `n`. -/
