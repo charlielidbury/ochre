@@ -259,6 +259,79 @@ ochr FnBorrows uses Bools, Nats, Words, Boxes {
 }
 
 
+/-! ## No computation brings a borrow type to a door (D163)
+
+D48 (2) keeps `&` at the top of declared types, and the parser reads `&X` in a term as a borrow
+of the place `X`; between them no surface term computes a borrow type. The core also tests it
+itself, at the doors where a computed value lands in a position a borrow type may not hold: a
+sealed program's re-run (its value goes back where the program stood), an equation's type and
+sides, and a data type's or a constructor's parameters (every run, checked or not). Those tests
+are internal errors, pinned on hand-built states in `Units.lean` (`BorrowDoors`): no program
+reaches them. These are the attempts from the surface, each rejected before it gets there, with
+the mechanism that rejects it. -/
+
+ochr BorrowDoors uses Nats, Boxes {
+  -- a re-run: a type function returning a borrow type in one arm (the parser), or given one
+  reject def RetRef (b : Nat) : Type := match b { Z => &Nat, S _ => Nat }
+  def NatOrUnit (b : Nat) : Type := match b { Z => Nat, S _ => Unit }
+  reject def RetRefArg (n : Nat) (x : NatOrUnit(&Nat)) : Nat := 0
+  def TyOr (X : Type) (b : Nat) : Type := match b { Z => X, S _ => Nat }
+  reject def TyOrRef (n : Nat) (y : TyOr(&Nat, n)) : Nat := 0
+  -- ... a stuck type under a declared `&`, refined: the re-run computes `Nat`, under the `&`
+  def RefStuck (n : Nat) (x : &NatOrUnit(n)) : Nat := match n { Z => clone(*x), S _ => 0 }
+  def RefStuckAt (y : Nat) : Nat := (let z = 0; RefStuck(z, &y))
+  -- `Eq`: at a borrow type (D48 (2)), a borrow type as a side (the parser), through a parameter
+  reject def EqSide : Prop := Eq(Type, &Nat, Nat)
+  reject def EqSide2 : Prop := Eq(Type, Nat, &Nat)
+  def EqNat (T : Type) : Prop := Eq(Type, T, Nat)
+  reject def EqArg : Prop := EqNat(&Nat)
+  reject def EqAt (x : &Nat) : Prop := Eq(&Nat, x, x)
+  reject def EqAtTy (x : &Nat) : Eq(&Nat, x, x) := refl
+  -- ... an equation between the contents of borrows is not one
+  def EqThrough (x : &Nat) (y : &Nat) : Prop := Eq(Nat, *x, *y)
+  -- parameters: a data type's, through a type function, a generic function's, a constructor's
+  -- given, inferred, annotated, a Π-type's or a λ's domain, a match's refinement
+  reject def BoxRef : Type := Box(&Nat)
+  def BoxOf (X : Type) : Type := Box(X)
+  reject def BoxOfRef : Type := BoxOf(&Nat)
+  def IdX (X : Type) (x : X) : X := x
+  reject def IdRef (y : &Nat) : &Nat := IdX(&Nat, y)
+  def Wrap (X : Type) (y : X) : Box(X) := MkBox(y)
+  reject def WrapRef (x : &Nat) : Nat := (let b = Wrap(&Nat, x); 0)
+  reject def MkRef (x : &Nat) : Box(&Nat) := MkBox(x)
+  reject def MkRefInf (x : &Nat) : Nat := (let b = MkBox(x); 0)
+  reject def MkRefGiven (x : &Nat) : Nat := (let b = MkBox[&Nat](x); 0)
+  reject def MkRefLet (x : &Nat) : Nat := (let b : Box(&Nat) = MkBox(x); 0)
+  reject def MkRefAsc (x : &Nat) : Nat := (let b = (MkBox(x) : Box(&Nat)); 0)
+  reject def PiDom (f : Π(x : Box(&Nat)). Nat) : Nat := 0
+  reject def LamDom : Nat := (let f = (λ(b : Box(&Nat)) : Nat => 0); 0)
+  reject def Refine (x : Box(&Nat)) : Nat := match x { MkBox(y) => 0 }
+  -- ... a function type over a borrow is data, so it may be a parameter
+  def BoxPi : Type := Box(Π(x : &Nat). Nat)
+}
+
+#guard (run "BorrowDoors" BorrowDoors).rejectedWith [
+  ("RetRef", "(surface) Nat is not a place (not a local variable)"),
+  ("RetRefArg", "(surface) Nat is not a place (not a local variable)"),
+  ("TyOrRef", "(surface) Nat is not a place (not a local variable)"),
+  ("EqSide", "(surface) Nat is not a place (not a local variable)"),
+  ("EqSide2", "(surface) Nat is not a place (not a local variable)"),
+  ("EqArg", "(surface) Nat is not a place (not a local variable)"),
+  ("EqAt", "[D48] EqAt: & appears only as the whole declared type of a parameter, result or annotated term, never inside a type or produced by computation"),
+  ("EqAtTy", "[D48] EqAtTy: & appears only as the whole declared type"),
+  ("BoxRef", "[D48] BoxRef: & appears only as the whole declared type"),
+  ("BoxOfRef", "(surface) Nat is not a place (not a local variable)"),
+  ("IdRef", "(surface) Nat is not a place (not a local variable)"),
+  ("WrapRef", "(surface) Nat is not a place (not a local variable)"),
+  ("MkRef", "[D48] MkRef: & appears only as the whole declared type"),
+  ("MkRefInf", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
+  ("MkRefGiven", "[D48] MkRefGiven: & appears only as the whole declared type"),
+  ("MkRefLet", "[D48] MkRefLet: & appears only as the whole declared type"),
+  ("MkRefAsc", "[D48] MkRefAsc: & appears only as the whole declared type"),
+  ("PiDom", "[D48] PiDom: & appears only as the whole declared type"),
+  ("LamDom", "[D48] LamDom: & appears only as the whole declared type"),
+  ("Refine", "[D48] Refine: & appears only as the whole declared type")]
+
 /-! ## Abstract and unsized types (K2, K3)
 
 A library may keep a type's representation to itself. The constructors of an `abstract`

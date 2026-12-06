@@ -50,7 +50,9 @@ structure Frame where
   type of the position it is headed for), `none` where it had none (an untyped run that computed
   none). The checker never reads it (`tyAt` of a temporary is `none`): it is kept so that every
   value the machine holds has a stored type, as a binding has, and the invariant of the
-  consistency proof is a predicate on the checker's state alone. -/
+  consistency proof is a predicate on the checker's state alone. D163: a refinement does not
+  reach it (`mapState` walks Ω's values and its bindings' types only), so it is the type as
+  pushed. -/
   tempTys : Array (Option Value) := #[]
 deriving Inhabited
 
@@ -672,9 +674,10 @@ def valAt (env : Env) : Pos → Value
   | .temp f i => env[f]!.temps[i]!
 
 /-- Apply `f` to every value position of the state, in one fixed order: each value of Ω and,
-with `types`, the stored type of its binding or temporary (D104) right after it; then, with
-`types`, the type of every abstract value and the goal. Types are values used as types, so they
-run erased.
+with `types`, the stored type of its binding (and a deferred one's inputs, D82) right after it;
+then, with `types`, the type of every abstract value and the goal. Types are values used as
+types, so they run erased. A temporary's stored type (D104) is not walked (D163): nothing reads
+it, and walking it re-ran sealed programs in a type no one checks.
 
 This is the one place that says what a change to the state must reach. A refinement
 (`substEnv` with `types`), the fill of a loan (`substEnv` without: types hold no live loan)
@@ -695,11 +698,6 @@ def mapState (f : Value → M Value) (types : Bool) : M Unit := do
           let P' ← withErased (f P)
           let ws' ← withErased (ws.mapM f)
           modifyFrame fi fun fr => { fr with binds := fr.binds.modify i ({ · with lazyTy := some (P', ws', j) }) }
-      -- D104: a temporary's stored type, as a binding's (never read, but kept as Ω's are)
-      if let .temp fi i := p then
-        if let some (some T) := (← get).env[fi]!.tempTys[i]? then
-          let T' ← withErased (f T)
-          modifyFrame fi fun fr => { fr with tempTys := fr.tempTys.set! i (some T') }
   if types then
     withErased do
       let n := (← get).absTy.size

@@ -1143,3 +1143,60 @@ def fitClo : Value := .clo [] (.fix ⟨"g"⟩ [⟨"x"⟩] [.nat] (.tind "True" [
 #guard (fitAt .other .proof).startsWith "INTERNAL [D159] f is bound to ⋆, which does not fit its declared reading other (the token ⋆"
 
 end Ochr.Units
+
+/-! ## The core's doors for a borrow type (D163)
+
+A borrow type stands only at the top of a declared type (D48), and no surface term computes one
+(`BorrowTypes.lean`, `BorrowDoors`: every attempt is rejected by D48 (2) or by the parser). The
+core tests it itself where a computed value lands in a position a borrow type may not hold, each
+an internal error. Pinned here on hand-built states (the proof lane's `CleanAtk.MC3`), each of
+which returned the misplaced borrow type before D163: a sealed program's re-run, alone and
+under a refinement (`substV`, `substEnv`, `refine`); an equation, typed and not; a data type's
+and a constructor's given parameters, typed and not. -/
+
+namespace Ochr.Units
+
+/-- `⌈let x = σ0; match x { Z => &Nat, S _ => Nat }⌉`, under `&`: a type whose sealed program's
+re-run, once `σ0 := 0`, computes `&Nat`. -/
+def bdSp : Value := .sealed (.letIn ⟨"x"⟩ (.val (.abs 0)) (.matchNat (.var 0) (.ref .nat) .nat))
+def bdSt0 : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other] }
+/-- One binding `y : &⌈…⌉`. -/
+def bdSt1 : MState := { bdSt0 with env := #[{ binds := #[{ hint := ⟨"y"⟩, ty := some (.tRef bdSp), val := .unit }] }] }
+/-- `B (A : Type) := MkB`. -/
+def bdB : IndDecl := { name := "B", params := [(⟨"A"⟩, .sort 1)], ctors := [("MkB", [])] }
+def bdStB : MState := { inds := [bdB] }
+/-- One binding `x : Type` holding the value `&Nat`. -/
+def bdStx : MState := { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := some (.sort 1), val := .tRef .tNat }] }] }
+def bdEval (typed : Bool) (t : Term) : M Value := do let (v, _) ← Ochr.eval 100 typed t none none; pure v
+
+def d163 : String := "(D163: the core tests its own doors; "
+def d163Seal : String :=
+  s!"INTERNAL [Seal] a sealed program's re-run computed the borrow type &Nat {d163}a borrow type stands only at the top of a declared type; please report)"
+def d163Eq (a b : String) : String :=
+  s!"INTERNAL [Eq] the equation Eq(Type, {a}, {b}) has a borrow type as its type or a side {d163}a borrow type stands only at the top of a declared type; please report)"
+def d163Param : String :=
+  s!"INTERNAL [Param] the parameter &Nat of B is a borrow type {d163}no borrows inside data; please report)"
+
+-- a re-run: directly, and when a refinement reaches the sealed program (a binding's type)
+#guard errAt (Ochr.nfSealed 100 (.ref .nat)) bdSt0 == some d163Seal
+#guard errAt (Ochr.substV 100 (.abs 0) .zero (.tRef bdSp)) bdSt0 == some d163Seal
+#guard errAt (Ochr.substEnv 100 (.abs 0) .zero true) bdSt1 == some d163Seal
+#guard errAt (Ochr.refine 100 0 .zero) bdSt1 == some d163Seal
+-- ... controls: a re-run computing a type that is not a borrow type; the refinement to `S(σ1)`
+#guard (okAt (Ochr.nfSealed 100 .nat) bdSt0).map (·.1) == some .tNat
+#guard (okAt (Ochr.substV 100 (.abs 0) (.succ (.abs 0)) (.tRef bdSp)) bdSt0).map (·.1) == some (.tRef .tNat)
+-- an equation, typed and not: `&Nat` written, and read from a binding
+#guard [true, false].all fun ty =>
+  errAt (bdEval ty (.eq (.sort 1) (.ref .nat) .nat)) {} == some (d163Eq "&Nat" "Nat") &&
+  errAt (bdEval ty (.eq (.sort 1) (.place (.var 0)) .nat)) bdStx == some (d163Eq "&Nat" "Nat") &&
+  errAt (bdEval ty (.eq (.sort 1) .nat (.ref .nat))) {} == some (d163Eq "Nat" "&Nat")
+-- ... control: an equation that stays (between an unknown and a number) reaches the same line
+#guard (okAt (bdEval false (.eq .nat (.val (.abs 0)) .zero)) bdSt0).map (·.1) == some (.tEq .tNat (.abs 0) .zero)
+-- a data type's and a constructor's given parameters, typed and not
+#guard [true, false].all fun ty =>
+  errAt (bdEval ty (.tind "B" [.ref .nat])) bdStB == some d163Param &&
+  errAt (bdEval ty (.ctor "B" 0 ⟨"MkB"⟩ [.ref .nat] [])) bdStB == some d163Param
+-- ... control: at `Nat`
+#guard [true, false].all fun ty => (okAt (bdEval ty (.tind "B" [.nat])) bdStB).map (·.1) == some (.tInd "B" [.tNat])
+
+end Ochr.Units
