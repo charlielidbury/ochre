@@ -996,8 +996,18 @@ Since (count still 31): `lookupGlobal` returns a clean global (`cleanInA_lookupG
 leaves (`heq : g.ty = Value.tPi …`), and tries every `TermClean` hypothesis for a term part; `Functor.map`
 (`cleanInA_map`) registered. These moved several steps further without closing one (sealedResultType? now stops at
 `evalType`'s postcondition, bindTy? at a `tPi`'s cleanliness from its parts).
-NEXT, in order: `setPlace` with `ValClean.updAt`; the read-only leaves with postconditions; then the steps one by one
-from `Clean/Try/`'s build log (`gen/count.py` lists each one's first open goal);
+Then (count still 31, 5e77b1e8e and after): each walk step runs without error recovery (an alternative whose nested
+proof fails is abandoned, not turned into `sorry`: before this, a failed `by` inside an `exact` left an error in the step);
+the term-part closer as explicit steps; `gen/count.py` refuses a log with an error upstream of the step files (a failed
+walk build once made every step look closed: run.sh now stops there, closed.txt untouched); an anchor read by `get` is
+closed for a `set` of it with fields "clean" does not read; a monotone postcondition `Q r s` from `Q r s₁` (CMono);
+`noteLoc` and `noteValue` (the editor's note around eval: `cleanInA_noteValue`, `Clean/Loops.lean`).
+STILL OPEN AROUND `eval`'s STEP (the walk reaches it): `located` (its `locatedCore`: a `set` of the read state's location
+fields, `atLoc`, `noteStateAt`), then `evalAt`'s field. Single-goal stuck steps (from `gen/count.py`'s listing):
+bodyReturns, stmtCallee (fnClass), forceHint, staticJoin (jdMoves), funType? (absType's post), popBody (an anchor),
+checkTail (locatedTail), convVal, fieldsGeneric (genericValue), endTopLoan (the step's term keeps metavariables).
+NEXT, in order: `located`/`locatedTail`/`atLoc`/`noteStateAt` (as `cleanInA_noteValue`: body at every anchor above,
+CMono); the single-goal stuck steps above; `setPlace` with `ValClean.updAt`; then the rest from `Clean/Try/`'s log;
 re-run `sh Clean/gen/run.sh` after each. The 27 timeouts last.
 
 

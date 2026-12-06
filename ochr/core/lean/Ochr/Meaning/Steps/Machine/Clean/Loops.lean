@@ -117,3 +117,21 @@ theorem GDefClean.mono' {n n' : Nat} {g : GDef} (h : GDefClean n g) (hn : n ≤ 
   · exact cleanInA_err _
 
 end Ochr.Meaning.Steps.Form.Master
+
+/-! ## The location wrappers (the editor's notes: the log and the location fields, which "clean" does not read) -/
+
+namespace Ochr.Meaning.Steps.Form.Master
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
+
+@[cleanA] theorem cleanInA_noteLoc {A : MState} (l : Option Loc) (n : Note) : CleanInA A (noteLoc l n) := by
+  unfold noteLoc; clean_walk
+
+@[cleanA] theorem cleanInA_noteValue {A : MState} (t : Term) {x : M (Value × Option Value)}
+    {Q : Value × Option Value → MState → Prop} (hQ : CMono Q)
+    (hx : ∀ B, A.absTy.size ≤ B.absTy.size → CleanInA B x Q) : CleanInA A (noteValue t x) Q := by
+  unfold noteValue
+  refine cleanInA_bind (hx A (Nat.le_refl _)) fun r s₁ hs₁ hr => ?_
+  clean_walk
+
+end Ochr.Meaning.Steps.Form.Master

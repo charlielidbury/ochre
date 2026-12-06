@@ -32,6 +32,7 @@ def closeAnchorC (g : MVarId) : TacticM Unit := g.withContext do
     if !ty.consumeMData.isAppOfArity ``OnAnchorC 2 then continue
     let h ← Term.exprToSyntax d.toExpr
     for stx in [← `(tactic| exact OnAnchorC.trans $h (OnAnchorC.of_eqs ($h).clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)),
+                ← `(tactic| exact OnAnchorC.of_eqs ($h).clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl),
                 ← `(tactic| exact $h)] do
       let ok ← (do setGoals [g]; evalTactic stx; pure true) <|> pure false
       if ok then return
@@ -215,7 +216,8 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
       | contradiction
       | exact tyClean_bot'.1
       | exact FrClean.default _
-      | exact $popB (by assumption))); pure true) <|> pure false
+      | exact $popB (by assumption)
+      | (refine ‹CMono _› _ _ _ ?_ ‹_›; clean_facts; omega))); pure true) <|> pure false
     if ok then return
     let g' ← cleanInst g
     setGoals [g']
