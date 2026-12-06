@@ -88,6 +88,31 @@ theorem FrClean.pushBind {n : Nat} {fr : Frame} {b : Binding} (h : FrClean n fr)
       cleanInA_pure _ fun s hs => hvc.mono (by clean_facts; omega)
   · exact cleanInA_err _
 
+@[cleanA] theorem cleanInA_onFail {α : Type} {x : M α} {c : M Unit} {Q : α → MState → Prop}
+    (hx : ∀ B, A.absTy.size ≤ B.absTy.size → CleanInA B x Q) : CleanInA A (onFail x c) Q :=
+  cleanInA_iff.2 (CleanIn.of_at fun s hs => cleanAt_onFail ((hx s hs.le).cleanIn.at hs.clean))
+
+/-- **`withLive`**: the body at the state with the flag set; the flag's writes keep the anchor and the counter. -/
+@[cleanA] theorem cleanInA_withLive {α : Type} (b : Bool) {x : M α} {Q : α → MState → Prop} (hQ : CMono Q)
+    (hx : ∀ B, A.absTy.size ≤ B.absTy.size → CleanInA B x Q) : CleanInA A (withLive b x) Q := by
+  unfold withLive
+  refine cleanInA_get_bind fun s₀ hs₀ => ?_
+  refine cleanInA_bind (cleanInA_modify fun s hs =>
+    OnAnchorC.trans hs (OnAnchorC.of_eqs hs.clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)) fun _ s₁ hs₁ _ => ?_
+  refine cleanInA_bind (cleanInA_onFail fun B hB => hx B (by clean_facts; omega)) fun r s₂ hs₂ hr => ?_
+  refine cleanInA_bind (cleanInA_modify fun s hs =>
+    OnAnchorC.trans hs (OnAnchorC.of_eqs hs.clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)) fun _ s₃ hs₃ _ => ?_
+  exact cleanInA_pure _ fun s hs => hQ _ _ _ (by clean_facts; omega) hr
+
+/-- An unknown's type in a clean state is a clean type. -/
+@[cleanA] theorem cleanInA_absType (σ : Nat) : CleanInA A (absType σ) (fun T s => TyClean s.absTy.size T) := by
+  unfold absType
+  refine cleanInA_get_bind fun s hs => ?_
+  split
+  · rename_i T hT
+    exact cleanInA_pure _ fun s' hs' => (hs.clean.2.1 T (Array.mem_toList_iff.2 (Array.mem_of_getElem? hT))).mono hs'.le
+  · exact cleanInA_err _
+
 end
 
 end Ochr.Meaning.Steps.Form.Master
