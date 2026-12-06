@@ -23,6 +23,20 @@ attribute [cleanA] cleanInA_withErased cleanInA_fire cleanInA_lookupInd cleanInA
 attribute [cleanA] cleanInA_lendV cleanInA_lendEnv cleanInA_canonNeutral cleanInA_mapState
 attribute [cleanA] cleanInA_pure
 
+/-- Close `OnAnchorC A t` from a hypothesis `OnAnchorC A s` when `t` is `s` written at fields "clean" does not read (a
+flag, the log), or at a place with a clean value. -/
+def closeAnchorC (g : MVarId) : TacticM Unit := g.withContext do
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let ty ← instantiateMVars d.type
+    if !ty.consumeMData.isAppOfArity ``OnAnchorC 2 then continue
+    let h ← Term.exprToSyntax d.toExpr
+    for stx in [← `(tactic| exact OnAnchorC.trans $h (OnAnchorC.of_eqs ($h).clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)),
+                ← `(tactic| exact $h)] do
+      let ok ← (do setGoals [g]; evalTactic stx; pure true) <|> pure false
+      if ok then return
+  throwError "no anchor"
+
 /-- Apply the first local hypothesis whose conclusion is a `CleanInA` goal's (a continuation's). -/
 def applyCleanHyp (g : MVarId) : MetaM (List MVarId) := g.withContext do
   for d in ← getLCtx do
@@ -46,6 +60,7 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
   match t.getAppFn.constName? with
   | some ``And => evalTactic (← `(tactic| constructor))
   | some ``True => evalTactic (← `(tactic| trivial))
+  | some ``OnAnchorC => closeAnchorC g; setGoals []
   | some ``CleanInA =>
     let args := t.getAppArgs
     let x := args[2]!.consumeMData
@@ -78,17 +93,26 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
           let fld := f.componentsRev.head!
           if (getStructureFields (← getEnv) S).contains fld then
             let proj := mkIdent (ih ++ fld)
-            evalTactic (← `(tactic| apply $proj))
+            -- the field's own postcondition, or weakened to the goal's (a side goal)
+            evalTactic (← `(tactic| first | apply $proj | (refine CleanInA.post' ?_ ?_; apply $proj)))
             return
     for lem in cleanALemmas (← getEnv) f do
       let ok ← (do
         let gs ← g.apply (← mkConstWithFreshMVarLevels lem)
         replaceMainGoal gs; pure true) <|> pure false
       if ok then return
+    -- a lemma whose postcondition is weaker-stated: weaken to the goal's
+    for lem in cleanALemmas (← getEnv) f do
+      let ok ← (do
+        let l := mkIdent lem
+        setGoals [g]
+        evalTactic (← `(tactic| (refine CleanInA.post' ?_ ?_; apply $l)))
+        pure true) <|> pure false
+      if ok then return
     let ok ← (do replaceMainGoal (← applyCleanHyp g); pure true) <|> pure false
     if ok then return
     throwError "clean_step: no rule for {f}"
-  | _ => evalTactic (← `(tactic| clean_go))
+  | _ => evalTactic (← `(tactic| first | clean_go | contradiction))
 
 /-- The walk to the end: every goal is walked until no rule applies. -/
 partial def cleanGo (ih? : Option Name) : TacticM Unit := do
@@ -105,7 +129,21 @@ partial def cleanGo (ih? : Option Name) : TacticM Unit := do
       out := out.push g
   setGoals out.toList
 
-elab "clean_walk" : tactic => cleanGo none
-elab "clean_walk" ppSpace colGt ih:ident : tactic => cleanGo (some ih.getId)
+/-- A postcondition left unassigned (a callee whose lemma fixes none) is `True`. -/
+def assignTrue (g : MVarId) : MetaM Bool := do
+  if ← g.isAssigned then return true
+  let ty ← whnfR (← instantiateMVars (← g.getType))
+  let ok ← forallTelescope ty fun xs b => do
+    if b.isProp && b.isSort then
+      g.assign (← mkLambdaFVars xs (mkConst ``True)); pure true
+    else pure false
+  pure ok
+
+def cleanWalk (ih? : Option Name) : TacticM Unit := do
+  cleanGo ih?
+  setGoals (← (← getGoals).filterM fun g => do pure !(← assignTrue g))
+
+elab "clean_walk" : tactic => cleanWalk none
+elab "clean_walk" ppSpace colGt ih:ident : tactic => cleanWalk (some ih.getId)
 
 end Ochr.Meaning.Steps.Form.Master
