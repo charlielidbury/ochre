@@ -974,7 +974,16 @@ apply (`cleanInA_forIn_list`, fixed anchor, no invariant), but a postcondition o
 form (`RetK.forIn_list`'s shape, `Clean/Subst.lean`, in the CleanInA form: anchor-general body with `I acc` in and out);
 (d) continuations (`KeepsCleanFrom`, CleanIn form: bridge to CleanInA in `applyCleanHyp`); (e) post weakenings the walk
 tries in the wrong order (`freshAbsR`'s `r < size` to `ValClean (abs r)`).
-NEXT, in order: (c) the loop invariant combinator; (b) the decomposition closer; (a) the leaves above (each small);
+THE LOOP RULE (RULING-mc4-3, `Clean/Loops.lean`): `cleanInA_forIn_list_inv (hI : CMono I) xs b A (hb : I b A)
+(hbody : ∀ a ∈ xs, ∀ acc B, A.absTy.size ≤ B.absTy.size → I acc B → CleanInA B (body a acc) (fun r s => I r.value s)) :
+CleanInA A (forIn xs b body) I`: a monotone invariant of the accumulator, true at the anchor, kept by every iteration from
+any anchor above. The walk cannot guess `I` (in a bind the loop's postcondition is a fresh metavariable), so it is used in
+hand steps: `evalParams_step : FEval n → FEvalParams (n + 1)` (`FEvalParams`: at clean parameter terms the parameters
+are clean and none a borrow type (D163's test in the body), their types clean), plugged by name (`cgen.py` HAND). The
+role table now asks clean terms of a `List Term` parameter (`TermClean*`). COUNT 30 (evalParams by hand step).
+Still stuck on loops: `evalTInd` (its `D(ps)` needs the parameters loan-free too: eval's SECOND clause (an erased run
+returns no loan), not in the IH yet), `fieldTele` (a telescope: its `val` continuation and the bindings it pushes).
+NEXT, in order: (c) the loop invariant combinator (done for lists; arrays/ranges by `Array.forIn_toList`); (b) the decomposition closer; (a) the leaves above (each small);
 re-run `sh Clean/gen/run.sh` after each. The 27 timeouts last.
 
 

@@ -54,6 +54,7 @@ def prole(fn, n, ty):
     if ty == 'Value': return 'TyClean' if n in TYPE_NAMES else 'ValClean'
     if ty == 'Option Value': return 'OptTyClean' if n in TYPE_NAMES else 'OptValClean'
     if ty in ('List Value', 'Array Value'): return 'TyClean*' if n == 'ps' else 'ValClean*'
+    if ty == 'List Term': return 'TermClean*'   # mc4: clean terms in (evalParams' callers: a data type's, a constructor's)
     if ty == 'Nat' and n == 'σ': return 'Below'
     return None
 

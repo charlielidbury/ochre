@@ -19,4 +19,9 @@ theorem cstep_expectTy (ih : MachineCleanIH nf) :
   intro what T A
   unfold Ochr.expectTy; clean_walk ih
 
+set_option maxHeartbeats 1000000 in
+theorem cstep_evalParams (ih : MachineCleanIH nf) :
+    FEvalParams (nf + 1) :=
+  evalParams_step ih.eval
+
 end Ochr.Meaning.Steps.Form.Master

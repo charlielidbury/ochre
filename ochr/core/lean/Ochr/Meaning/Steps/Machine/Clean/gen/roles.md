@@ -53,23 +53,23 @@
 | `convPi` | P: TyClean, Q: ValClean | — |  |
 | `convT` | t: TermClean, u: TermClean | — |  |
 | `convFn` | f: ValClean, g: ValClean | — |  |
-| `convFnRun` | f: ValClean, g: ValClean, pf: ValClean, cs: ValClean*, c: TermClean | — |  |
+| `convFnRun` | f: ValClean, g: ValClean, pf: ValClean, cs: ValClean*, ds: TermClean*, c: TermClean | — |  |
 | `mkEqM` | A: TyClean, a: ValClean, b: ValClean | ValClean |  |
 | `rewriteGoal` | h: TermClean, G: TyClean | ValClean |  |
 | `expectTy` | T: OptTyClean, A: TyClean | — |  |
-| `eval` | t: TermClean, hint: OptTyClean | ValClean×OptTyClean+callTyLater | field: matches |
-| `evalAt` | t: TermClean, hint: OptTyClean | ValClean×OptTyClean |  |
+| `eval` | t: TermClean, hint: OptTyClean, given: OptValClean | ValClean×OptTyClean+callTyLater | MISMATCH field pre={'t': 'TermClean', 'hint': 'OptTyClean', 'given': 'OptTyClean'} post=ValClean×OptTyClean+callTyLater |
+| `evalAt` | t: TermClean, hint: OptTyClean, given: OptValClean | ValClean×OptTyClean |  |
 | `jMotiveAt` | A: TermClean, P: TermClean, av: ValClean | ValClean |  |
-| `evalCore` | t: TermClean, hint: OptTyClean | ValClean×OptTyClean |  |
+| `evalCore` | t: TermClean, hint: OptTyClean, given: OptValClean | ValClean×OptTyClean |  |
 | `unknownLent` | — | — |  |
 | `lentProofAssign` | u: TermClean | — |  |
 | `lentLeafCheck` | Tv: OptValClean | — |  |
-| `evalTInd` | — | ValClean×OptTyClean |  |
-| `evalParams` | — | — |  |
+| `evalTInd` | as: TermClean* | ValClean×OptTyClean |  |
+| `evalParams` | as: TermClean* | — |  |
 | `checkParams` | vs: ValClean* | — |  |
-| `evalCtor` | hint: OptTyClean | ValClean×OptTyClean |  |
+| `evalCtor` | pts: TermClean*, as: TermClean*, hint: OptTyClean | ValClean×OptTyClean |  |
 | `stmtCallee` | fv: ValClean, fT: OptTyClean | — |  |
-| `evalCall` | f: TermClean | ValClean×OptTyClean |  |
+| `evalCall` | f: TermClean, as: TermClean* | ValClean×OptTyClean |  |
 | `argHint` | fv: ValClean, fT: OptTyClean, ws: ValClean* | OptTyClean | field: matches |
 | `funType` | fv: ValClean, fT: OptTyClean | — |  |
 | `callType` | piTy: ValClean, ws: ValClean* | TyClean |  |
@@ -78,7 +78,7 @@
 | `paramTypes` | piTy: ValClean, ws: ValClean* | — |  |
 | `endBorrowArgs` | — | — |  |
 | `runBody` | fv: ValClean, cs: ValClean*, t: TermClean, ws: ValClean*, B: OptValClean | ValClean |  |
-| `runBodyCore` | fv: ValClean, cs: ValClean*, t: TermClean, ws: ValClean*, B: OptValClean, c: TermClean, body: TermClean | ValClean |  |
+| `runBodyCore` | fv: ValClean, cs: ValClean*, t: TermClean, ws: ValClean*, B: OptValClean, ds: TermClean*, c: TermClean, body: TermClean | ValClean |  |
 | `callFn` | fT: OptTyClean, resTy: OptValClean | ValClean×OptTyClean |  |
 | `closeCall` | — | ValClean |  |
 | `refine` | σ: Below, r: TyClean+notRef | — | field: matches |
@@ -90,11 +90,11 @@
 | `renormT` | t: TermClean | TermClean |  |
 | `splitThenClose` | z: TermClean, s: TermClean, σ: Below, expected: OptTyClean | ValClean×OptTyClean |  |
 | `splitArmsThenClose` | mt: TermClean, σ: Below, expected: OptTyClean | ValClean×OptTyClean |  |
-| `ctorRefinement` | ps: TyClean* | TyClean+notRef | field: matches |
+| `ctorRefinement` | ps: TyClean* | TyClean+notRef | MISMATCH field pre={} post=TyClean+notRef |
 | `scrutType` | — | params TyClean* | field: matches |
 | `evalMatchByType` | expected: OptTyClean | ValClean×OptTyClean |  |
 | `evalMatchInd` | expected: OptTyClean | ValClean×OptTyClean |  |
-| `etaInPlace` | σ: Below, ps: TyClean* | ValClean | field: matches, its postcondition dropped (ValClean) |
+| `etaInPlace` | σ: Below, ps: TyClean* | ValClean | MISMATCH field pre={'σ': 'Below'} post=None |
 | `etaPlace` | — | — |  |
 | `movedPlace` | — | — |  |
 | `staticJoin` | mt: TermClean | — |  |
