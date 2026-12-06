@@ -395,6 +395,9 @@ import Ochr.Meaning.Steps.Machine.Clean.Neutral
 import Ochr.Meaning.Steps.Machine.Clean.State
 import Ochr.Meaning.Steps.Machine.Clean.MkEq
 import Ochr.Meaning.Steps.Machine.Clean.End
+import Ochr.Meaning.Steps.Machine.Clean.Attr
+import Ochr.Meaning.Steps.Machine.Clean.Walk
+import Ochr.Meaning.Steps.Machine.Clean.IH
 import Ochr.Meaning.Steps.MatchAttack
 import Ochr.Meaning.Steps.MasterMatch
 import Ochr.Meaning.Steps.MatchRead

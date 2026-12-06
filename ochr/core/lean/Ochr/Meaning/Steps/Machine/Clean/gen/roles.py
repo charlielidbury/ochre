@@ -187,4 +187,4 @@ def main():
         if 'MISMATCH' in r or 'not found' in r: print(r)
     sys.exit(1 if bad else 0)
 
-main()
+if __name__ == "__main__": main()
