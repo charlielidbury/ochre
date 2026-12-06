@@ -122,10 +122,12 @@ namespace Ochr.Meaning.Steps.CleanAtk
 
 open Ochr.Meaning.Steps.TabInvAtk (recorded block)
 
-open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal) in
+-- RECORD: before D163 (main 6d77d98ad) this `substV` returned `Eq(&Nat, 0, 0)` (`refMisplaced`); since D163 (main
+-- 6eba343f5, merged by mc4) `mkEqM`'s last line stops it with its INTERNAL `[Eq]` error. The side condition stays.
 #guard (Value.tEq (.abs 0) (.abs 1) .zero).refMisplaced == false &&
-  isOk (Ochr.substV 100 (.abs 0) (.tRef .tNat) (.tEq (.abs 0) (.abs 1) .zero)) {} 100000 &&
-  (outVal (Ochr.substV 100 (.abs 0) (.tRef .tNat) (.tEq (.abs 0) (.abs 1) .zero)) {} 100000).refMisplaced
+  (match (runMachine (Ochr.substV 100 (.abs 0) (.tRef .tNat) (.tEq (.abs 0) (.abs 1) .zero)) {} 100000).1 with
+   | .fail (.error m _) => m.startsWith "INTERNAL [Eq]"
+   | _ => false)
 
 /-- Every recorded refinement is not a borrow type. -/
 def refsNotRef (st : MState) : Bool :=

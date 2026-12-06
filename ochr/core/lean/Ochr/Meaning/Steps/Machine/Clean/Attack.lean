@@ -172,12 +172,17 @@ def refsOk (st : MState) : Bool :=
 -- clause: a loan under `Eq`); ending the borrow breaks the old form
 #guard refsOk stE && refsOk stD && (fails stE) == ["omega.vals"] && (fails stD) == ["omega.vals"]
 #guard (Value.tEq .tNat (.loan 1) .zero).loanMisplaced && !(Value.tEq .tNat (.abs 1) .zero).loanMisplaced
-#guard isOk (Ochr.endBorrow 1000 1) stE 100000 && !refsOk (outSt (Ochr.endBorrow 1000 1) stE 100000)
-#guard isOk (Ochr.accessInside 1000 (.var 1)) stE 100000 && !refsOk (outSt (Ochr.accessInside 1000 (.var 1)) stE 100000)
--- `MachineClean.dropValue` as first stated, at a clean value and no type, from a state clean in the old form: ends with
--- a misplaced `&`
-#guard isOk (Ochr.dropValue 1000 (.borrow 1 (.tRef .tNat)) none) stD 100000 &&
-  !refsOk (outSt (Ochr.dropValue 1000 (.borrow 1 (.tRef .tNat)) none) stD 100000)
+/-- The run stops at `mkEqM`'s D163 door (its INTERNAL `[Eq]` error). -/
+def eqDoorAt {α : Type} (x : M α) (st : MState) : Bool :=
+  match (runMachine x st 100000).1 with
+  | .fail (.error m _) => m.startsWith "INTERNAL [Eq]"
+  | _ => false
+
+-- RECORD: before D163 (main 6d77d98ad) `endBorrow`, `accessInside` (at `stE`) and `MachineClean.dropValue` as first
+-- stated (at `stD`, a clean value, no type) succeeded and left `Eq(Nat, &Nat, 0)`, a misplaced `&` (`!refsOk`); since
+-- D163 (main 6eba343f5, merged by mc4) each stops at `mkEqM`'s door when the substitution rebuilds the equation
+#guard eqDoorAt (Ochr.endBorrow 1000 1) stE && eqDoorAt (Ochr.accessInside 1000 (.var 1)) stE
+#guard eqDoorAt (Ochr.dropValue 1000 (.borrow 1 (.tRef .tNat)) none) stD
 
 -- the third clause at every recorded state of the probes (`CleanAttack` checks it, through `valC`, at the 47 blocks' and
 -- its own probes' states)
@@ -532,13 +537,24 @@ def f1 : Frame := { binds := #[b1] }
 /-- σ0 : Nat, one binding `y : &⌈…⌉`. Clean. -/
 def st1 : MState := { st0 with env := #[f1] }
 
--- (F1) `T0` is a clean type; `substV σ0 := 0` returns `&(&Nat)`
-#guard tyC 1 T0 && !T0.refMisplaced && isOk (Ochr.substV 100 (.abs 0) .zero T0) st0 100000 &&
-  (outVal (Ochr.substV 100 (.abs 0) .zero T0) st0 100000).refMisplaced
--- (F1) `MachineClean.substEnv` (types, a clean non-borrow replacement) and `MachineClean.refine` (σ0 < 1) FALSE at `st1`
-#guard fails st1 == [] && isOk (Ochr.substEnv 100 (.abs 0) .zero true) st1 100000 &&
-  fails (outSt (Ochr.substEnv 100 (.abs 0) .zero true) st1 100000) == ["bind.ty"]
-#guard isOk (Ochr.refine 100 0 .zero) st1 100000 && fails (outSt (Ochr.refine 100 0 .zero) st1 100000) == ["bind.ty"]
+/-- The error a run of `x` from `st` ends with, if it fails (as `Ochr.Units.errAt` on main). -/
+def errOf {α : Type} (x : M α) (st : MState) : Option String :=
+  match (runMachine x st 100000).1 with
+  | .fail (.error m _) => some m
+  | _ => none
+
+/-- The run fails with an INTERNAL error of D163's door `tag` (`"[Seal]"`, `"[Eq]"`, `"[Param]"`). -/
+def internalAt {α : Type} (tag : String) (x : M α) (st : MState) : Bool :=
+  ((errOf x st).map (·.startsWith s!"INTERNAL {tag}")) == some true
+
+/-! RECORD of the checker BEFORE D163 (main 6d77d98ad and earlier; spine efdc42140): at these states `substV σ0 := 0`
+returned `&(&Nat)` (`refMisplaced`), and `substEnv … true` and `refine` succeeded leaving `fails … == ["bind.ty"]`
+(F1: `MachineClean.substEnv`, `.refine` false). SINCE D163 (main 6eba343f5, merged into the proof line by mc4) each run
+is `nfSealed`'s INTERNAL `[Seal]` error; the same states are pinned on main in `Examples/Units.lean`, section D163. -/
+-- (F1) `T0` is a clean type; `substV σ0 := 0`, `substEnv … true` and `refine` now stop at the re-run's door
+#guard tyC 1 T0 && !T0.refMisplaced && internalAt "[Seal]" (Ochr.substV 100 (.abs 0) .zero T0) st0
+#guard fails st1 == [] && internalAt "[Seal]" (Ochr.substEnv 100 (.abs 0) .zero true) st1
+#guard internalAt "[Seal]" (Ochr.refine 100 0 .zero) st1
 
 /-- `⌈let x = σ1; match x { Z => Nat, S _ => Nat }⌉`, stuck on σ1, recorded as σ0, σ0 refined to `&Nat`. -/
 def sq : Value := .sealed (.letIn ⟨"x"⟩ (.val (.abs 1)) (.matchNat (.var 0) .nat .nat))
@@ -584,19 +600,22 @@ def evOut (typed : Bool) (t : Term) (st : MState) : Option Value :=
   if isOk (Ochr.eval 100 typed t none none) st 100000 then some (outVal (Ochr.eval 100 typed t none none) st 100000).1
   else none
 
+/-! RECORD of the checker BEFORE D163 (main 6d77d98ad): (F3) both equations below were returned as built
+(`refMisplaced`), typed and untyped; (F5) untyped `B(&Nat)` and `MkB[&Nat]` were built (typed: `noBorrowParam`).
+SINCE D163 (main 6eba343f5) each is an INTERNAL error at `mkEqM`'s last line (`[Eq]`) or `evalParams` (`[Param]`), in
+every run; pinned on main in `Examples/Units.lean`, section D163. -/
 -- (F3) `Eq(Type, &Nat, Nat)` from the empty state, typed and untyped; `Eq(Type, x, Nat)` at `stx`
 #guard [true, false].all fun ty =>
-  ((evOut ty (.eq (.sort 1) (.ref .nat) .nat) {}).map (·.refMisplaced)) == some true &&
-  ((evOut ty (.eq (.sort 1) (.place (.var 0)) .nat) stx).map (·.refMisplaced)) == some true
+  internalAt "[Eq]" (do let (v, _) ← Ochr.eval 100 ty (.eq (.sort 1) (.ref .nat) .nat) none none; pure v) {} &&
+  internalAt "[Eq]" (do let (v, _) ← Ochr.eval 100 ty (.eq (.sort 1) (.place (.var 0)) .nat) none none; pure v) stx
 #guard fails stx == []
 -- (F4) `ctorRefinement` at the clean type `&Nat` as a parameter
 #guard tyC 0 (.tRef .tNat) && isOk (Ochr.ctorRefinement 100 dB [.tRef .tNat] 0) {} 100000 &&
   (outVal (Ochr.ctorRefinement 100 dB [.tRef .tNat] 0) {} 100000).refMisplaced
--- (F5) untyped `B(&Nat)` and untyped `MkB` at the given parameter `&Nat`; typed, both rejected
-#guard fails stB == [] &&
-  ((evOut false (.tind "B" [.ref .nat]) stB).map (·.refMisplaced)) == some true &&
-  ((evOut false (.ctor "B" 0 ⟨"MkB"⟩ [.ref .nat] []) stB).map (·.refMisplaced)) == some true &&
-  evOut true (.tind "B" [.ref .nat]) stB == none && evOut true (.ctor "B" 0 ⟨"MkB"⟩ [.ref .nat] []) stB == none
+-- (F5) `B(&Nat)` and `MkB` at the given parameter `&Nat`, untyped and typed: the parameters' door
+#guard fails stB == [] && [true, false].all fun ty =>
+  internalAt "[Param]" (Ochr.eval 100 ty (.tind "B" [.ref .nat]) none none) stB &&
+  internalAt "[Param]" (Ochr.eval 100 ty (.ctor "B" 0 ⟨"MkB"⟩ [.ref .nat] []) none none) stB
 
 /-! (ii)'s probe (RULING-mc3-2): a sealed program's run that tries to return a borrow of its own local is rejected at the
 drop of the local (`[Drop] x dies while a value in flight borrows it`), and one that reads the local back returns it

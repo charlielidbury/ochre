@@ -178,7 +178,16 @@ theorem nfSealed_step {n : Nat} (hev : FEval n) (hi : NfSealedNotRef) (hii : NfS
         cleanAt_restoreKeep hs.clean hsv.clean h.grows h.le h.erased.symm)
       refine cleanInA_bind hres fun _ s₄ hs₄ _ => ?_
       cases r with
-      | some v => exact cleanInA_pure _ fun s hs => (hr v rfl).mono (hs₄.trans hs).le
+      | some v =>
+        -- D163's two door tests (a borrow type; a loan or mark): each an error, else the value
+        have hp : CleanInA s₄ (pure v : M Value) fun v s => ValClean s.absTy.size v :=
+          cleanInA_pure _ fun s hs => (hr v rfl).mono (hs₄.trans hs).le
+        simp only
+        repeat' first
+          | exact hp
+          | exact cleanInA_bind' (P := fun _ _ => True) (cleanInA_err _) fun _ => hp
+          | refine cleanInA_bind' (P := fun _ _ => True) (cleanInA_err _) fun _ => ?_
+          | split
       | none =>
         exact (cleanInA_canonNeutral (valClean_sealed.2 (ht.mono (Nat.le_trans (Nat.le_trans (Nat.le_trans hsv.le hs₁.le)
           hs₃.le) hs₄.le)))).post' fun r s h => h.1

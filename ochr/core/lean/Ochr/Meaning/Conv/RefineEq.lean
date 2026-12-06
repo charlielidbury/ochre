@@ -118,13 +118,30 @@ def MkEqOK (fuel : Nat) : Prop :=
 theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 1) := by
   intro st₀ st st' A a b P bh hr h
   unfold Ochr.mkEqM at h
-  have fin : ∀ s₁ s₂ b₁ Q, R.rel st₀ s₁ →
-      Runs (if distinctCtors a b = true then pure vFalse else pure (A.tEq a b) : M Value) s₁ b₁ Q s₂ →
+  -- D163's door at the last line, generalised (its test `cb`, its message `msg`): zeta-reducing the join points
+  -- duplicates the last line at every exit, and with the test spelled out `split` exceeds `simp`'s step bound
+  generalize (s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) has a borrow type as its type or a side (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)" : String) = msg at h
+  -- (the test `v matches .tRef _` is the checker's shared matcher `nfSealed.match_3`; `generalize` matches up to
+  -- instances only, so it is named)
+  generalize (nfSealed.match_3 (fun _ => Bool) A (fun _ => true) (fun _ => false) ||
+    nfSealed.match_3 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
+    nfSealed.match_3 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb at h
+  -- the last line (its join point, `K`), generalised too: zeta-reduced, it is copied to every exit
+  generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
+      have jp := fun (_ : PUnit) => (pure (A.tEq a b) : M Value)
+      if cb = true then (do let r ← err msg; jp r) else jp PUnit.unit) = K at h
+  -- since D163 (main 6eba343f5) the equation that stays passes the door test for a borrow type first
+  have fin : ∀ (u : PUnit) s₁ s₂ b₁ Q, R.rel st₀ s₁ → Runs (K u) s₁ b₁ Q s₂ →
       R.rel st₀ s₂ ∧ EqTo Syn.machine (machPremisesR R.rel st₀) st₀.globals st₀.inds A a b Q := by
-    intro s₁ s₂ b₁ Q hr1 h1
+    intro u s₁ s₂ b₁ Q hr1 h1
+    subst hK
+    simp only at h1
     split at h1
     · obtain ⟨rfl, rfl⟩ := runs_pure_inv h1; exact ⟨hr1, .disj (by assumption)⟩
-    · obtain ⟨rfl, rfl⟩ := runs_pure_inv h1; exact ⟨hr1, .stuck⟩
+    · split at h1
+      · obtain ⟨_, _, _, h2, _⟩ := Runs.bind_inv h1; exact (runs_err_false h2).elim
+      · obtain ⟨rfl, rfl⟩ := runs_pure_inv h1; exact ⟨hr1, .stuck⟩
+  clear hK
   have convOK := (allOK R (fun _ => True) n (fun _ _ => trivial)).1
   split at h
   · rename_i hbot
@@ -164,8 +181,7 @@ theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 
                       let eqs ← List.mapM (fun x => mkEqM n x.fst x.2.fst x.2.snd)
                         ((List.map (fun x => x.snd) Ts).zip (fs.zip gs))
                       pure (andList eqs)
-                    else if distinctCtors (Value.ind t c hh ps fs) (Value.ind t c hh' qs gs) = true then pure vFalse
-                    else pure (A.tEq (Value.ind t c hh ps fs) (Value.ind t c hh' qs gs)) : M Value) s₃ b₃ Q s₄ →
+                    else K PUnit.unit : M Value) s₃ b₃ Q s₄ →
                 R.rel st₀ s₄ ∧ EqTo Syn.machine (machPremisesR R.rel st₀) st₀.globals st₀.inds A
                   (Value.ind t c hh ps fs) (Value.ind t c hh' qs gs) Q := by
               intro s₃ s₄ b₃ Q r3 hidx h5
@@ -181,7 +197,7 @@ theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 
                   (R.rel st₀) (fun x => mkEqM n x.fst x.2.fst x.2.snd)
                   (fun T v w _ _ _ _ hr' hm => ih st₀ _ _ _ _ _ _ _ hr' hm) _ fs gs hTl' hlen r5 h8
                 exact ⟨r6, .inj hargs hdd hlen hidx ⟨_, _, _, _, _, r3, h6, rfl⟩ hTl' dl⟩
-              · exact fin _ _ _ _ r5 h7
+              · exact fin _ _ _ _ _ r5 h7
             split at h4
             · rename_i hdep
               obtain ⟨bl, s3, b3, h5, h6⟩ := Runs.bind_inv h4
@@ -204,7 +220,7 @@ theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 
                 have e := runs_fire_inv h7; subst e
                 split at h8
                 · simp_all
-                · exact fin _ _ _ _ r3 h8
+                · exact fin _ _ _ _ _ r3 h8
               · rename_i hbl
                 simp only [Bool.not_eq_true] at hbl
                 subst hbl
@@ -217,9 +233,9 @@ theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 
               obtain ⟨rfl, rfl⟩ := runs_pure_inv h5
               simp only [Bool.false_eq_true, Bool.not_false, reduceIte] at h6
               exact hX _ _ _ _ r1 (fun h => absurd h hdep) h6
-          · exact fin _ _ _ _ r1 h2
-        · exact fin _ _ _ _ r1 h2
-      · exact fin _ _ _ _ r1 h2
+          · exact fin _ _ _ _ _ r1 h2
+        · exact fin _ _ _ _ _ r1 h2
+      · exact fin _ _ _ _ _ r1 h2
 
 theorem mkEqOK_all (hk : EqKept R) : ∀ n, MkEqOK R n
   | 0 => by
