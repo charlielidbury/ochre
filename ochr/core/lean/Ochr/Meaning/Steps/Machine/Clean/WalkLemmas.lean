@@ -113,6 +113,21 @@ theorem FrClean.pushBind {n : Nat} {fr : Frame} {b : Binding} (h : FrClean n fr)
     exact cleanInA_pure _ fun s' hs' => (hs.clean.2.1 T (Array.mem_toList_iff.2 (Array.mem_of_getElem? hT))).mono hs'.le
   · exact cleanInA_err _
 
+attribute [cleanA] cleanInA_forIn_list cleanInA_forIn_array cleanInA_forIn_range
+
+/-- **`privately`**: the body at every anchor above (the private flag is not read by "clean"). -/
+@[cleanA] theorem cleanInA_privately {α : Type} {x : M α} {Q : α → MState → Prop} (hQ : CMono Q)
+    (hx : ∀ B, A.absTy.size ≤ B.absTy.size → CleanInA B x Q) : CleanInA A (privately x) Q :=
+  cleanInA_iff.2 (CleanIn.of_at fun s hs => cleanAt_privately hs.clean hQ
+    ((hx { s with privateDepth := s.privateDepth + 1 } hs.le).cleanIn.at hs.clean))
+
+/-- **`inStatement`**: the body at every anchor above (erased and private). -/
+@[cleanA] theorem cleanInA_inStatement {α : Type} {x : M α} {Q : α → MState → Prop} (hQ : CMono Q)
+    (hx : ∀ B, A.absTy.size ≤ B.absTy.size → CleanInA B x Q) : CleanInA A (inStatement x) Q :=
+  cleanInA_iff.2 (CleanIn.of_at fun s hs => cleanAt_inStatement hs.clean hQ
+    ((hx { { s with privateDepth := s.privateDepth + 1 } with erasedDepth := s.erasedDepth + 1 } hs.le).cleanIn.at
+      hs.clean))
+
 end
 
 end Ochr.Meaning.Steps.Form.Master
