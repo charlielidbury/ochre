@@ -400,6 +400,17 @@ import Ochr.Meaning.Steps.Machine.Clean.Walk
 import Ochr.Meaning.Steps.Machine.Clean.WalkLemmas
 import Ochr.Meaning.Steps.Machine.Clean.Leaves
 import Ochr.Meaning.Steps.Machine.Clean.IH
+import Ochr.Meaning.Steps.Machine.Clean.StepTail
+import Ochr.Meaning.Steps.Machine.Clean.StepMisc
+import Ochr.Meaning.Steps.Machine.Clean.StepConv
+import Ochr.Meaning.Steps.Machine.Clean.StepTypes
+import Ochr.Meaning.Steps.Machine.Clean.StepSubst
+import Ochr.Meaning.Steps.Machine.Clean.StepPlace
+import Ochr.Meaning.Steps.Machine.Clean.StepMatch
+import Ochr.Meaning.Steps.Machine.Clean.StepJoin
+import Ochr.Meaning.Steps.Machine.Clean.StepEval
+import Ochr.Meaning.Steps.Machine.Clean.StepCall
+import Ochr.Meaning.Steps.Machine.Clean.StepBorrow
 import Ochr.Meaning.Steps.MatchAttack
 import Ochr.Meaning.Steps.MasterMatch
 import Ochr.Meaning.Steps.MatchRead
