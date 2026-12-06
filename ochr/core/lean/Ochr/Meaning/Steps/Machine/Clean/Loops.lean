@@ -93,3 +93,27 @@ theorem TermClean.of_sub {n : Nat} {t u : Term} (h : TermClean n t)
   exact ⟨fun σ hσ => k _ (h.1 σ hσ), k _ h.2.1, k _ h.2.2.1, k _ h.2.2.2⟩
 
 end Ochr.Meaning.Steps.Form.Master
+
+/-! ## A global read from a clean state -/
+
+namespace Ochr.Meaning.Steps.Form.Master
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
+
+attribute [cleanA] cleanInA_map
+
+theorem GDefClean.mono' {n n' : Nat} {g : GDef} (h : GDefClean n g) (hn : n ≤ n') : GDefClean n' g :=
+  ⟨h.1.mono hn, h.2.1.mono hn, fun σ T hm => ⟨Nat.lt_of_lt_of_le (h.2.2 σ T hm).1 hn, (h.2.2 σ T hm).2.mono hn⟩⟩
+
+/-- A global read from a clean state is clean (its type a clean type: what `GDefClean` says). -/
+@[cleanA] theorem cleanInA_lookupGlobal {A : MState} (n : String) :
+    CleanInA A (lookupGlobal n) (fun g s => TyClean s.absTy.size g.ty ∧ GDefClean s.absTy.size g) := by
+  unfold lookupGlobal
+  refine cleanInA_get_bind fun s hs => ?_
+  split
+  · rename_i g hg
+    have hgc : GDefClean s.absTy.size g := hs.clean.2.2.2.2.2.2.1 g (List.mem_of_find?_eq_some hg)
+    exact cleanInA_pure _ fun s' hs' => ⟨(hgc.mono' hs'.le).1, hgc.mono' hs'.le⟩
+  · exact cleanInA_err _
+
+end Ochr.Meaning.Steps.Form.Master

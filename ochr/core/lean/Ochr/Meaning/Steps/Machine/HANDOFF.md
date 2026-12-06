@@ -991,8 +991,13 @@ of a clean value by decomposing copies of the hypotheses `ValClean/TyClean/SensO
 Its limit: it takes the FIRST `TermClean` hypothesis for a term part (no search over the others), and it does not
 rewrite by the equations `split` leaves (`heq : g.ty = Value.tPi …`), so a part of a value reached through such an
 equation (a global's type from `lookupGlobal`, which also has no postcondition yet) stays open.
-NEXT, in order: (a) the leaves above (`lookupGlobal` with a clean global, `setPlace` with `ValClean.updAt`, then the
-read-only ones); the closer searching all hypotheses and rewriting by `heq`s;
+Since (count still 31): `lookupGlobal` returns a clean global (`cleanInA_lookupGlobal`: its type a clean type and
+`GDefClean`); the closer splits conjunctions first, rewrites copies of the clean hypotheses by the equations `split`
+leaves (`heq : g.ty = Value.tPi …`), and tries every `TermClean` hypothesis for a term part; `Functor.map`
+(`cleanInA_map`) registered. These moved several steps further without closing one (sealedResultType? now stops at
+`evalType`'s postcondition, bindTy? at a `tPi`'s cleanliness from its parts).
+NEXT, in order: `setPlace` with `ValClean.updAt`; the read-only leaves with postconditions; then the steps one by one
+from `Clean/Try/`'s build log (`gen/count.py` lists each one's first open goal);
 re-run `sh Clean/gen/run.sh` after each. The 27 timeouts last.
 
 
