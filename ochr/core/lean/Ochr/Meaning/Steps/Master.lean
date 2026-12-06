@@ -4,6 +4,7 @@ import Ochr.Meaning.Steps.ColumnC
 import Ochr.Meaning.Steps.CleanDefs
 import Ochr.Meaning.Steps.GivenFree
 import Ochr.Meaning.DecisionsFF
+import Ochr.Meaning.Steps.EvalReads
 
 /-!
 # The master induction of (II): the general step, by term former (lead22, 2026-11-22; docs/31 D150)
@@ -638,7 +639,7 @@ def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
   ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat),
     UcEntry K typed st → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
-    (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
+    (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
@@ -786,7 +787,8 @@ def CoreSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
   ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat),
     UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.curTail = false) → st.tailNext = false → st.tailDecl = none →
-    st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) → Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s →
+    (st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t) → Pre K ρ st → RecTie K ρ st →
+    Rel K ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
@@ -803,7 +805,7 @@ def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
   ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat),
     UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.tailNext = false) →
-    (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
+    (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
@@ -842,8 +844,13 @@ theorem eval_of_coreK {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInv
     EvalSimK K ρ φ (n + 2) t P TY := by
   intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, h₀, hk₁, hm₁, hdf₀⟩ :=
-    hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 htd h
-  obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀)
+    hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 (htd.imp id And.left) h
+  -- the procedure's reading succeeds at the start: computed by the pre-pass (`eval_reads`) or handed down (`EvalAt`)
+  have hrd : ReadsAt st₀ t := ReadsAt.of_kern hk₀ (by
+    rcases htd with h' | h'
+    · exact readsAt_of_eval hm.headEval ht h' h
+    · exact h'.2)
+  obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ ⟨hcd₀, hrd⟩ (hp.of_kern hk₀)
     (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
     (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
     (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀
