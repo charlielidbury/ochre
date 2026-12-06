@@ -13,6 +13,7 @@ moved here from `TableFacts.lean`) gives it where none is (the pre-pass computes
 namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
+open Ochr.Meaning.DecideScope (runAll)
 
 /-- **The decision procedure's reading of `t` succeeds at the scope of `st`'s top readings.** -/
 def ReadsAt (st : MState) (t : Term) : Prop :=
@@ -143,8 +144,73 @@ def LetTailDeclStartG : Prop :=
     (∃ fuel d b st', Runs (declOfD (.letIn x u w) fuel) (scopeState st sc) b d st') →
     D.declOf sc (.letIn x u w) = D.declOf (D.declOf sc u :: sc) w
 
+private theorem runAll_get_bind'' {α : Type} {k : MState → M α} {s : MState} {f : Fuel} {l : Array LogEntry} :
+    runAll (get >>= k) s f l = runAll (k s) s f l := rfl
+
+/-- `withLive b x` from the run of `x` with the mode set. -/
+private theorem runAll_withLive_of {α : Type} {b : Bool} {x : M α} {s : MState} {f : Fuel} {l : Array LogEntry}
+    {a : α} {t : MState} {f' : Fuel} {l' : Array LogEntry}
+    (h : runAll x { s with liveScope := b } f l = ((.ok (.ok (a, t)), f'), l')) :
+    runAll (withLive b x) s f l = ((.ok (.ok (a, { t with liveScope := s.liveScope })), f'), l') := by
+  unfold withLive
+  rw [runAll_get_bind'']
+  simp only [DecideScope.runAll_bind, Slice.runAll_modify]
+  rw [Machine.runAll_onFail_of_ok h]
+  rfl
+
+/-- The run of `x` with the mode set, from that of `withLive b x`. -/
+private theorem runAll_withLive_inv' {α : Type} {b : Bool} {x : M α} {s : MState} {f : Fuel} {l : Array LogEntry}
+    {a : α} {s' : MState} {f' : Fuel} {l' : Array LogEntry}
+    (e : runAll (withLive b x) s f l = ((.ok (.ok (a, s')), f'), l')) :
+    ∃ t f₁ l₁, runAll x { s with liveScope := b } f l = ((.ok (.ok (a, t)), f₁), l₁) := by
+  unfold withLive at e
+  rw [runAll_get_bind''] at e
+  simp only [DecideScope.runAll_bind, Slice.runAll_modify] at e
+  rcases e₀ : runAll (onFail x (modify fun s₀ => { s₀ with liveScope := s.liveScope })) { s with liveScope := b } f l
+    with ⟨⟨e₁ | e₁ | ⟨r, t₁⟩, f₁⟩, l₁⟩
+  · rw [e₀] at e; cases e
+  · rw [e₀] at e; cases e
+  · rw [e₀] at e
+    change ((Except.ok (Except.ok (r, { t₁ with liveScope := s.liveScope })), f₁), l₁) =
+      ((Except.ok (Except.ok (a, s')), f'), l') at e
+    simp only [Prod.mk.injEq, Except.ok.injEq] at e
+    obtain ⟨⟨⟨rfl, -⟩, -⟩, -⟩ := e
+    exact ⟨t₁, f₁, l₁, Machine.runAll_onFail_ok e₀⟩
+
+/-- **The procedure's `.letIn` clause, taken apart**: a successful reading of `let x = u; w` (under `withLive true`) is
+the reading of `u` and, from the same state (the decisions keep the state, `Slice.decideKeep`), the reading of `w` with
+the scope parameter `[du]`. -/
+theorem letIn_reads_inv {S S' : MState} {k b : Nat} {x : Hint} {u w : Term} {d : DeclInfo}
+    (h : Runs (withLive true (Ochr.declOf (k + 1) false [] [] (.letIn x u w))) S b d S') :
+    ∃ du : DeclInfo, (∃ b₁ s₁, Runs (withLive true (Ochr.declOf k false [] [] u)) S b₁ du s₁) ∧
+      (∃ b₂ s₂, Runs (withLive true (Ochr.declOf k false [du] [x.name] w)) S b₂ d s₂) := by
+  obtain ⟨L, f', l', e⟩ := Machine.runs_runAll h
+  obtain ⟨t, f₁, l₁, e₁⟩ := runAll_withLive_inv' e
+  rw [Ochr.declOf] at e₁
+  change runAll (Ochr.declOf k false [] [] u >>= fun d' => Ochr.declOf k false [d'] [x.name] w) _ _ _ = _ at e₁
+  rw [DecideScope.runAll_bind] at e₁
+  rcases eu : runAll (Ochr.declOf k false [] [] u) { S with liveScope := true } ⟨b⟩ L with
+    ⟨⟨e₂ | e₂ | ⟨du, t₂⟩, f₂⟩, l₂⟩
+  · rw [eu] at e₁; cases e₁
+  · rw [eu] at e₁; cases e₁
+  · rw [eu] at e₁
+    have hk : t₂ = { S with liveScope := true } :=
+      ((Slice.decideKeep k).2.2.2.2.2.2.2.2.1 false [] [] u) _ _ _ _ _ _ _ eu
+    subst hk
+    exact ⟨du, ⟨b, _, Machine.runs_of_runAll (runAll_withLive_of eu)⟩,
+      ⟨f₂.left, _, Machine.runs_of_runAll (runAll_withLive_of e₁)⟩⟩
+
 theorem letTailDeclStart_of (hDS : DeclOfScopeG) : LetTailDeclStartG := by
-  sorry
+  intro D st sc x u w hD ⟨fuel, d, b, st', hr⟩
+  have h1 : D.declOf sc (.letIn x u w) = d := hD.declOf fuel sc _ d b st' hr
+  cases fuel with
+  | zero => exact absurd hr (declOf_zero_fails _ _ _ _ _)
+  | succ k =>
+    obtain ⟨du, ⟨b₁, s₁, hu⟩, ⟨b₂, s₂, hw⟩⟩ := letIn_reads_inv hr
+    have h2 : D.declOf sc u = du := hD.declOf k sc u du b₁ s₁ hu
+    obtain ⟨f₃, b₃, s₃, h₃⟩ := (hDS st [du] sc [x.name] w d rfl).1 ⟨k, b₂, s₂, hw⟩
+    have h4 : D.declOf (du :: sc) w = d := hD.declOf f₃ (du :: sc) w d b₃ s₃ h₃
+    rw [h1, h2, h4]
 
 /-- **(L): the reading a `let` hands its body succeeds** at the body's start, from the `let`'s own reading succeeding at
 its start, the table aligned there, and the body's start reached by growing the tables with the right-hand side's
@@ -153,6 +219,16 @@ theorem readsAt_letBody (hDS : DeclOfScopeG) {D : Decisions} {st stB : MState} {
     (hD : DecTab D st) (h : ReadsAt st (.letIn x u w)) (hg : TablesGrow st stB)
     (htop : DecideScope.topReadings stB = D.declOf (DecideScope.topReadings st) u :: DecideScope.topReadings st) :
     ReadsAt stB w := by
-  sorry
+  obtain ⟨f, b, d, s', hr⟩ := h
+  cases f with
+  | zero => exact absurd hr (declOf_zero_fails _ _ _ _ _)
+  | succ k =>
+    obtain ⟨du, ⟨b₁, s₁, hu⟩, ⟨b₂, s₂, hw⟩⟩ := letIn_reads_inv hr
+    have h2 : D.declOf (DecideScope.topReadings st) u = du := hD.declOf k _ u du b₁ s₁ hu
+    obtain ⟨f₃, b₃, s₃, h₃⟩ := (hDS st [du] (DecideScope.topReadings st) [x.name] w d rfl).1 ⟨k, b₂, s₂, hw⟩
+    refine ⟨f₃, b₃, d, scopeState stB (DecideScope.topReadings stB), ?_⟩
+    rw [htop, h2]
+    exact Machine.runs_fwd ((Machine.fwd_withLive_true ((Machine.decideFwd f₃).declOf false [] [] w)).2 _ _
+      (Machine.envTab_scopeState hg _)) h₃
 
 end Ochr.Meaning.Steps.Form.Master
