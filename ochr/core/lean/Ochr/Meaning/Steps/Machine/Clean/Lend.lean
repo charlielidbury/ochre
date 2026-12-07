@@ -174,7 +174,8 @@ theorem lendStable_rd : LendStable rdAtom :=
   ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
     fun _ _ => rfl, fun _ _ _ _ _ _ => rfl⟩
 
-theorem loanMisplaced_eq (v : Value) : v.loanMisplaced = (v.anyAtom sensLoanAtom || v.anyAtom rdAtom) := rfl
+theorem loanMisplaced_eq (v : Value) :
+    v.loanMisplaced = (v.anyAtom sensLoanAtom || v.anyAtom rdAtom || v.anyAtom typePartAtom) := rfl
 
 /-- **"Clean" is kept by any change that keeps every `LendStable` atom test false.** -/
 theorem ValClean.of_stable {n : Nat} {v r : Value} (hv : ValClean n v)
@@ -192,7 +193,8 @@ theorem ValClean.of_stable {n : Nat} {v r : Value} (hv : ValClean n v)
   · rw [refMisplaced_eq_refAtom] at *; exact h _ lendStable_ref hr
   · rw [loanMisplaced_eq] at *
     simp only [Bool.or_eq_false_iff] at *
-    exact ⟨h _ lendStable_sensLoan hl.1, h _ lendStable_rd hl.2⟩
+    exact ⟨⟨h _ lendStable_sensLoan hl.1.1, h _ lendStable_rd hl.1.2⟩, by sorry⟩ -- MEASURE (mc5, REAL): `typePartAtom` is not
+    -- `LendStable` (lending rewrites captures): needs "lending creates no loan or mark where none was"
 
 /-- **The leaf `lendV`**: from a clean state grown from `A`, at a value clean at `A`'s counter, the state is kept clean
 (it is not changed) and the result is clean. -/

@@ -58,14 +58,26 @@ def _root_.Ochr.Value.rdAny (P : Value → Bool) (v : Value) : Bool := v.anyAtom
   | .clo _ _ rd | .tPi _ _ rd => rd.any fun e => P e.2
   | _ => false
 
+/-- **The TYPE PART of a closure or a Π-type, anywhere inside a value** (mc5, FINDING F8, RULING-mc5-5): its captures,
+its parameter types and codomain (a closure's code `fix`'s domains and codomain; a Π-type's whole code) and its recorded
+types; NOT a closure's body (code, run only by a call). `P` is asked of every atom there. `valType?` builds a closure's
+type from exactly these, so a loan or a mark here would be a loan in a TYPE. -/
+def _root_.Ochr.Value.typePartAny (P : Value → Bool) (v : Value) : Bool := v.anyAtom fun
+  | .clo cs (.fix _ _ ds c _ _) rd => Value.anyAtomList P cs || Term.anyAtomList P ds || c.anyAtom P || Value.anyAtomRd P rd
+  | .clo cs _ rd => Value.anyAtomList P cs || Value.anyAtomRd P rd
+  | .tPi cs t rd => Value.anyAtomList P cs || t.anyAtom P || Value.anyAtomRd P rd
+  | _ => false
+
 /-- **A loan or a mark where a TYPE is held inside a value**: at a `&`-sensitive position (mc1, docs/31 D329, the ruling
 (R-a): where a type is read, no loan sits; "clean" was not inductive without it: [End] substitutes a borrow's content,
 whatever it is, where its loan was), or anywhere in a declared type a closure or Π-type records for its captures (mc2,
 docs/31 D333: D156's access test reads `Value.loans`, which does not walk those types, so an erased read of a closure
 whose recorded type held a loan would pass the test and return the loan; `capture` records only stored types, clean
-TYPES, so every recorded type the checker makes is loan-free). -/
+TYPES, so every recorded type the checker makes is loan-free), or anywhere in a closure's or Π-type's TYPE PART (mc5,
+FINDING F8, RULING-mc5-5: `valType?` builds a closure's type from its captures and code; the builders test it, proposed
+D167, carried as the stand-in `FixPiTypePartOk`). -/
 def _root_.Ochr.Value.loanMisplaced (v : Value) : Bool :=
-  v.sensAny (·.anyAtom loanAtom) || v.rdAny (·.anyAtom loanAtom)
+  v.sensAny (·.anyAtom loanAtom) || v.rdAny (·.anyAtom loanAtom) || v.typePartAny loanAtom
 
 /-- No misplaced `&` and no loan or mark at a `&`-sensitive position: the part of `ValClean` that does not read the
 counter (D329: the second half added). -/
@@ -185,6 +197,15 @@ def sensLoanAtom : Value → Bool
   | .tEq A a b => A.anyAtom loanAtom || a.anyAtom loanAtom || b.anyAtom loanAtom
   | _ => false
 
+/-- `RefOk`'s third loan atom (`Value.typePartAny`'s at `loanAtom`, mc5, F8): a closure or Π-type whose TYPE PART
+(captures, parameter types and codomain, recorded types) holds a loan or a mark. -/
+def typePartAtom : Value → Bool
+  | .clo cs (.fix _ _ ds c _ _) rd =>
+    Value.anyAtomList loanAtom cs || Term.anyAtomList loanAtom ds || c.anyAtom loanAtom || Value.anyAtomRd loanAtom rd
+  | .clo cs _ rd => Value.anyAtomList loanAtom cs || Value.anyAtomRd loanAtom rd
+  | .tPi cs t rd => Value.anyAtomList loanAtom cs || t.anyAtom loanAtom || Value.anyAtomRd loanAtom rd
+  | _ => false
+
 theorem anyAtomRd_eq_any (P : Value → Bool) : ∀ (rd : List (DeclInfo × Value)),
     Value.anyAtomRd P rd = rd.any fun e => e.2.anyAtom P
   | [] => by simp [Value.anyAtomRd]
@@ -209,6 +230,127 @@ theorem anyAtom_false_of {P Q : Value → Bool} (h : ∀ a, P a = true → Q a =
   cases hp : v.anyAtom P
   · rfl
   · rw [Value.anyAtom_mono h v hp] at hq; cases hq
+
+/-! ## An atom of an atom is an atom (mc5, F8: `typePartAny` asks a predicate of atoms inside a closure's parts) -/
+
+mutual
+theorem _root_.Ochr.Value.anyAtom_bind {P Q : Value → Bool} (h : ∀ a, P a = true → a.anyAtom Q = true) :
+    ∀ (v : Value), v.anyAtom P = true → v.anyAtom Q = true
+  | v, hv => by
+    cases v with
+    | succ w | tRef w | borrow _ w | gloan _ w | sealed w | tInd _ w =>
+      simp only [Value.anyAtom, Bool.or_eq_true_iff] at hv
+      rcases hv with hv | hv
+      · exact h _ hv
+      · simp only [Value.anyAtom, Bool.or_eq_true_iff]
+        first
+          | exact .inr (Value.anyAtom_bind h _ hv)
+          | exact .inr (Term.anyAtom_bind h _ hv)
+          | exact .inr (Value.anyAtomList_bind h _ hv)
+    | tEq A a b =>
+      simp only [Value.anyAtom, Bool.or_eq_true_iff] at hv
+      rcases hv with hv | (hv | hv) | hv
+      · exact h _ hv
+      all_goals simp only [Value.anyAtom, Bool.or_eq_true_iff]
+      · exact .inr (.inl (.inl (Value.anyAtom_bind h _ hv)))
+      · exact .inr (.inl (.inr (Value.anyAtom_bind h _ hv)))
+      · exact .inr (.inr (Value.anyAtom_bind h _ hv))
+    | clo cs t rd | tPi cs t rd =>
+      simp only [Value.anyAtom, Bool.or_eq_true_iff] at hv
+      rcases hv with hv | (hv | hv) | hv
+      · exact h _ hv
+      all_goals simp only [Value.anyAtom, Bool.or_eq_true_iff]
+      · exact .inr (.inl (.inl (Value.anyAtomList_bind h _ hv)))
+      · exact .inr (.inl (.inr (Term.anyAtom_bind h _ hv)))
+      · exact .inr (.inr (Value.anyAtomRd_bind h _ hv))
+    | ind _ _ _ ps fs =>
+      simp only [Value.anyAtom, Bool.or_eq_true_iff] at hv
+      rcases hv with hv | hv | hv
+      · exact h _ hv
+      all_goals simp only [Value.anyAtom, Bool.or_eq_true_iff]
+      · exact .inr (.inl (Value.anyAtomList_bind h _ hv))
+      · exact .inr (.inr (Value.anyAtomList_bind h _ hv))
+    | zero | unit | gfn _ | loan _ | bot | abs _ | proof | tNat | tUnit | sort _ =>
+      simp only [Value.anyAtom, Bool.or_eq_true_iff, Bool.or_false] at hv
+      exact h _ hv
+
+theorem _root_.Ochr.Value.anyAtomList_bind {P Q : Value → Bool} (h : ∀ a, P a = true → a.anyAtom Q = true) :
+    ∀ (vs : List Value), Value.anyAtomList P vs = true → Value.anyAtomList Q vs = true
+  | [], hv => by simp [Value.anyAtomList] at hv
+  | v :: vs, hv => by
+    simp only [Value.anyAtomList, Bool.or_eq_true_iff] at hv ⊢
+    rcases hv with hv | hv
+    · exact .inl (Value.anyAtom_bind h v hv)
+    · exact .inr (Value.anyAtomList_bind h vs hv)
+
+theorem _root_.Ochr.Value.anyAtomRd_bind {P Q : Value → Bool} (h : ∀ a, P a = true → a.anyAtom Q = true) :
+    ∀ (rd : List (DeclInfo × Value)), Value.anyAtomRd P rd = true → Value.anyAtomRd Q rd = true
+  | [], hv => by simp [Value.anyAtomRd] at hv
+  | (_, v) :: rd, hv => by
+    simp only [Value.anyAtomRd, Bool.or_eq_true_iff] at hv ⊢
+    rcases hv with hv | hv
+    · exact .inl (Value.anyAtom_bind h v hv)
+    · exact .inr (Value.anyAtomRd_bind h rd hv)
+
+theorem _root_.Ochr.Term.anyAtom_bind {P Q : Value → Bool} (h : ∀ a, P a = true → a.anyAtom Q = true) :
+    ∀ (t : Term), t.anyAtom P = true → t.anyAtom Q = true
+  | t, ht => by
+    cases t <;> simp only [Term.anyAtom, Bool.or_eq_true_iff] at ht ⊢ <;> (try exact absurd ht Bool.false_ne_true)
+    all_goals first
+      | exact Value.anyAtom_bind h _ ht
+      | exact Term.anyAtom_bind h _ ht
+      | exact Term.anyAtomList_bind h _ ht
+      | exact Term.anyAtomArms_bind h _ ht
+      | (rcases ht with ht | ht
+         · exact .inl (Term.anyAtom_bind h _ ht)
+         · exact .inr (Term.anyAtom_bind h _ ht))
+      | (rcases ht with ht | ht
+         · exact .inl (Term.anyAtomList_bind h _ ht)
+         · exact .inr (Term.anyAtom_bind h _ ht))
+      | (rcases ht with ht | ht
+         · exact .inl (Term.anyAtom_bind h _ ht)
+         · exact .inr (Term.anyAtomList_bind h _ ht))
+      | (rcases ht with ht | ht
+         · exact .inl (Term.anyAtomList_bind h _ ht)
+         · exact .inr (Term.anyAtomList_bind h _ ht))
+      | (rcases ht with (ht | ht) | ht
+         · exact .inl (.inl (Term.anyAtom_bind h _ ht))
+         · exact .inl (.inr (Term.anyAtom_bind h _ ht))
+         · exact .inr (Term.anyAtom_bind h _ ht))
+      | (rcases ht with (ht | ht) | ht
+         · exact .inl (.inl (Term.anyAtomList_bind h _ ht))
+         · exact .inl (.inr (Term.anyAtom_bind h _ ht))
+         · exact .inr (Term.anyAtom_bind h _ ht))
+
+theorem _root_.Ochr.Term.anyAtomList_bind {P Q : Value → Bool} (h : ∀ a, P a = true → a.anyAtom Q = true) :
+    ∀ (ts : List Term), Term.anyAtomList P ts = true → Term.anyAtomList Q ts = true
+  | [], ht => by simp [Term.anyAtomList] at ht
+  | t :: ts, ht => by
+    simp only [Term.anyAtomList, Bool.or_eq_true_iff] at ht ⊢
+    rcases ht with ht | ht
+    · exact .inl (Term.anyAtom_bind h t ht)
+    · exact .inr (Term.anyAtomList_bind h ts ht)
+
+theorem _root_.Ochr.Term.anyAtomArms_bind {P Q : Value → Bool} (h : ∀ a, P a = true → a.anyAtom Q = true) :
+    ∀ (as : List (Hint × Term)), Term.anyAtomArms P as = true → Term.anyAtomArms Q as = true
+  | [], ht => by simp [Term.anyAtomArms] at ht
+  | (_, t) :: as, ht => by
+    simp only [Term.anyAtomArms, Bool.or_eq_true_iff] at ht ⊢
+    rcases ht with ht | ht
+    · exact .inl (Term.anyAtom_bind h t ht)
+    · exact .inr (Term.anyAtomArms_bind h as ht)
+end
+
+/-- No atom anywhere satisfies `P`, so none inside a closure's or Π-type's type part does. -/
+theorem typePartAny_false_of {P : Value → Bool} {v : Value} (h : v.anyAtom P = false) : v.typePartAny P = false := by
+  refine Bool.eq_false_iff.2 fun hv => ?_
+  have h2 := Value.anyAtom_bind (Q := P) (fun a ha => ?_) v hv
+  · rw [h] at h2; exact Bool.false_ne_true h2
+  · split at ha <;> simp only [Value.anyAtom, Term.anyAtom, Bool.or_eq_true_iff, or_assoc, Bool.false_eq_true] at ha ⊢
+    all_goals first
+      | (rcases ha with ha | ha | ha | ha <;> simp [ha])
+      | (rcases ha with ha | ha | ha <;> simp [ha])
+      | (rcases ha with ha | ha <;> simp [ha])
 
 section
 variable {Γ : List IndDecl} {v : Value} (h : EmbOk Γ v)
@@ -266,7 +408,9 @@ theorem EmbOk.refOk : RefOk v := by
     anyAtom_false_of (fun a ha => by
       have : rdAtom a = true := by cases a <;> simp_all [rdAtom]
       simp [embBad, this]) h
-  simp [Value.loanMisplaced, h1, h2]
+  have h3 : v.typePartAny loanAtom = false :=
+    typePartAny_false_of (anyAtom_false_of (fun a ha => by cases a <;> simp_all [loanAtom, embBad, labelAtom]) h)
+  simp [Value.loanMisplaced, h1, h2, h3]
 
 end
 
