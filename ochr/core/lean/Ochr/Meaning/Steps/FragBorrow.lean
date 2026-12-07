@@ -386,7 +386,7 @@ theorem sitesNext_fval {st : MState} (hv : ∀ q ∈ allPos st.env, FVal (valAt 
 /-- **The tail of `&x`**, shared by `x` a number and `x` lent: after a quiet stretch (`st₁`) and the
 access (the checker's environment `E₂`, the reference's state `s₂`, related), `x` (a binding stored at
 `Nat` holding the number `c`) is lent at the counter on both sides (`rel_lendG`). -/
-theorem lend_out (hILG : InvLendG) (hPL : PlaceLocal K.D) (hInv : ∀ sc p, K.D.invalidated sc p = [])
+theorem lend_out (hILG : InvLendG) (hPL : PlaceLocal K.D) (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D.invalidated sc p = [])
     {st st₁ st' : MState} {E₂ : Env} {s s₂ : SState} {π : Nat → Nat} {tl : Bool} {hint : Option Value}
     {i f j : Nat} {c : Value}
     (hp : Pre K ρ st) (hq : Quiet st st₁) (hr₂ : Rel K ρ φ π { st₁ with env := E₂ } s₂)
@@ -423,8 +423,8 @@ theorem lend_out (hILG : InvLendG) (hPL : PlaceLocal K.D) (hInv : ∀ sc p, K.D.
     rw [hst]
     simp only
     have hi : invalidate K φ (.var i) (lendState s₂ (.bind f j) (.el0 Nat m)) = lendState s₂ (.bind f j) (.el0 Nat m) := by
-      unfold invalidate; rw [hInv]; rfl
-    rw [hi, if_pos ⟨by unfold InvalidateOk; rw [hInv]; trivial, lentOk_var i _⟩]
+      unfold invalidate; rw [hInv] <;> rfl
+    rw [hi, if_pos ⟨by unfold InvalidateOk; rw [hInv] <;> trivial, lentOk_var i _⟩]
   -- the relation after
   obtain ⟨fr, hfr⟩ : ∃ fr, E₂[E₂.size - 1]? = some fr := ⟨_, Array.getElem?_eq_getElem (by omega)⟩
   have hR := rel_lendG (st := { st₁ with env := E₂ }) hp.ctx.noLabel hr₂ hS₂ hlab₂
@@ -522,7 +522,7 @@ and `lent_access`, then the lend), or was moved (`BorrowBotInv`: the run fails).
 `BorrowNumInv`, `BorrowLentInv`, `BorrowBotInv`, `InvEnd`, `InvLendG` and of the table `PlaceLocal`,
 an empty invalidation. -/
 theorem borF_core (hB : BorrowNumInv) (hBL : BorrowLentInv) (hBB : BorrowBotInv) (hIE : InvEnd) (hILG : InvLendG)
-    (hPL : PlaceLocal K.D) (hInv : ∀ sc p, K.D.invalidated sc p = []) {n i : Nat} {Γ : List FT}
+    (hPL : PlaceLocal K.D) (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D.invalidated sc p = []) {n i : Nat} {Γ : List FT}
     (hi : Γ[i]? = some .nat) : CoreSim K ρ φ (n + 1) (.borrow (.var i)) (FSt Γ) (· = true) := by
   intro st st' typed hint v T? s π hP hty hm htn htd hcd hp hr hS hv hab hnh hfl hok hD bh h
   subst hty

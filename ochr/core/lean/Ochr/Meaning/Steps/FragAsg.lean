@@ -41,7 +41,7 @@ theorem placeTy_root {s s₁ : SState} {i : Nat} {pos : Pos} (hres : resolve s (
 /-- **The tail of `x := u`**, shared by the three cases: after `u`'s step (to `st₁`, related to `s₁`), a
 quiet stretch (`st₂`) and the access of `x` (the checker's environment `E₂`, the reference's state
 `s₁'`, related; `x` holding an inert value there), the write of `u`'s number at `x` on both sides. -/
-theorem write_out (hI : InvSteps) (hInv : ∀ sc p, K.D.invalidated sc p = []) {st st₀ st₁ st₂ st' : MState}
+theorem write_out (hI : InvSteps) (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D.invalidated sc p = []) {st st₀ st₁ st₂ st' : MState}
     {E₂ : Env} {s s₁ s₁' : SState} {π π₁ : Nat → Nat} {ρ₁ : Assignment} {Δ₁ : Nat → TyS} {tl : Bool}
     {hint : Option Value} {i f j k : Nat} {u : Term} {ru : Res} {v₀ : Value} {T₀ : Option Value}
     (hhint : ∀ (T : TyS) (s : SState), runT K ρ φ false T u s = runT K ρ φ false (.plain TyM.err) u s)
@@ -72,9 +72,9 @@ theorem write_out (hI : InvSteps) (hInv : ∀ sc p, K.D.invalidated sc p = []) {
       some ((.el0 Unit (), .plain TyM.unit), s₁'.setAt (.bind f j) (fun _ => ru.1)) := by
     rw [hrul]; exact assignAt_root hres₁ hshS hacc hsh₁' _
   have hinvs : invalidate K φ (.var i) (s₁'.setAt (.bind f j) (fun _ => ru.1)) = s₁'.setAt (.bind f j) (fun _ => ru.1) := by
-    unfold invalidate; rw [hInv]; rfl
+    unfold invalidate; rw [hInv] <;> rfl
   have hinvok : InvalidateOk K φ (.var i) (s₁'.setAt (.bind f j) (fun _ => ru.1)) := by
-    unfold InvalidateOk; rw [hInv]; trivial
+    unfold InvalidateOk; rw [hInv] <;> trivial
   have hxa : runT K ρ φ tl (hintM K ρ hint) (.assign (.var i) u) s =
       some ((.el0 Unit (), .plain TyM.unit), s₁'.setAt (.bind f j) (fun _ => ru.1)) := by
     rw [runT_assign _ _ _ _ s hfl]
@@ -105,7 +105,7 @@ the step for `u`; then, at `u`'s end, `x` holds a number or `⊥` (nothing ends:
 `AssignVarInv`, `FragRun`, `FragDec`, `InvSteps`, `InvEnd`, `InvSetBotNum`, `PlaceLocal` and an
 empty invalidation. -/
 theorem asgF_core (hAV : AssignVarInv) (hR : FragRun K.D) (hdec : FragDec K.D) (hI : InvSteps) (hIE : InvEnd)
-    (hISB : InvSetBotNum) (hPL : PlaceLocal K.D) (hInv : ∀ sc p, K.D.invalidated sc p = []) (hc : Strict.FundCtx K)
+    (hISB : InvSetBotNum) (hPL : PlaceLocal K.D) (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D.invalidated sc p = []) (hc : Strict.FundCtx K)
     {Γ : List FT} {i : Nat} {u : Term} (hi : Γ[i]? = some .nat) (hu : FTy Γ u .nat) {m : Nat}
     (ihu : EvalSim K ρ φ m u (FSt Γ) (· = true)) :
     CoreSim K ρ φ (m + 1) (.assign (.var i) u) (FSt Γ) (· = true) := by
@@ -235,7 +235,7 @@ borrows; `y`'s state is read at `u`'s end from the fragment's invariant (`FStT.u
 entry's (the column's `u` left Ω unchanged; the fragment's may end or move). Assumes
 `AssignDerefInvF`, `FragRun`, `FragDec`, `InvSteps`, `PlaceLocal`, an empty invalidation. -/
 theorem asgDF_core (hAD : AssignDerefInvF) (hR : FragRun K.D) (hdec : FragDec K.D) (hI : InvSteps)
-    (hPL : PlaceLocal K.D) (hInv : ∀ sc p, K.D.invalidated sc p = []) (hc : Strict.FundCtx K)
+    (hPL : PlaceLocal K.D) (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D.invalidated sc p = []) (hc : Strict.FundCtx K)
     {Γ : List FT} {i : Nat} {u : Term} (hi : Γ[i]? = some .ref) (hu : FTy Γ u .nat) {m : Nat}
     (ihu : EvalSim K ρ φ m u (FSt Γ) (· = true)) :
     CoreSim K ρ φ (m + 1) (.assign (.deref (.var i)) u) (FSt Γ) (· = true) := by
@@ -318,9 +318,9 @@ theorem asgDF_core (hAD : AssignDerefInvF) (hR : FragRun K.D) (hdec : FragDec K.
     unfold assignAt; rw [hres]; simp only [List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, if_false]
     rw [hacc, hsc, hrul]
   have hinvs : invalidate K φ (.deref (.var i)) (s₁.setAt (.bind f j) g) = s₁.setAt (.bind f j) g := by
-    unfold invalidate; rw [hInv]; rfl
+    unfold invalidate; rw [hInv] <;> rfl
   have hinvok : InvalidateOk K φ (.deref (.var i)) (s₁.setAt (.bind f j) g) := by
-    unfold InvalidateOk; rw [hInv]; trivial
+    unfold InvalidateOk; rw [hInv] <;> trivial
   have hlent : lentOk K φ (.deref (.var i)) (s₁.setAt (.bind f j) g) := by
     unfold lentOk; rw [resolve_setAt, hres]
     exact .inr (.inl rfl)

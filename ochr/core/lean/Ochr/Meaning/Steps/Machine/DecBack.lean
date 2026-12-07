@@ -401,6 +401,21 @@ theorem decideFwd : ∀ n, DecideFwd n
   | 0 => decideFwd_zero
   | n + 1 => decideFwd_succ n (decideFwd n)
 
+/-- `fieldIsLeaf` simulates forward to larger tables (lead83). -/
+theorem fwd_fieldIsLeaf (fuel : Nat) (d : IndDecl) (c i : Nat) : Fwd LiveLe (fieldIsLeaf fuel d c i) := by
+  unfold fieldIsLeaf; fwd_go
+  all_goals first
+    | exact fwd_fieldTermIsProp _ _
+    | exact (decideFwd _).typeDecl _ _ _ _ _ _
+    | exact (decideFwd _).telescope _ _ _ _ _
+
+/-- **D112's invalidation simulates forward to larger tables** (lead83, RULING-83-1). -/
+theorem fwd_invalidatedM (fuel : Nat) (p : Place) : Fwd LiveLe (invalidatedM fuel p) := by
+  unfold invalidatedM; fwd_go
+  all_goals first
+    | exact fwd_fieldTermIsProp _ _
+    | exact fwd_fieldIsLeaf _ _ _ _
+
 /-! ## D84's join set and [Id-typestate]'s -/
 
 set_option hygiene false in
@@ -527,6 +542,8 @@ theorem decTab_back {D : Decisions} {st st' : MState} (hd : Steps.DecTab D st') 
     (runs_fwd ((fwd_withLive_true (fwd_typeState fuel t)).2 _ _ (envTab_scopeState hg sc)) h)
   typeDecl := fun fuel sc T d b _ h => hd.typeDecl fuel sc T d b _
     (runs_fwd ((fwd_withLive_true ((decideFwd fuel).typeDecl false [] [] T [] [])).2 _ _ (envTab_scopeState hg sc)) h)
+  invalidated := fun fuel sc p xs b _ h => hd.invalidated fuel sc p xs b _
+    (runs_fwd ((fwd_withLive_true (fwd_invalidatedM fuel p)).2 _ _ (envTab_scopeState hg sc)) h)
 
 /-! ## The decisions at a checker state are the table's at its own readings -/
 

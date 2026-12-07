@@ -8,6 +8,7 @@ import Ochr.Meaning.CallRef
 import Ochr.Machine
 import Ochr.Check
 import Ochr.Meaning.DataModel.Faithful
+import Ochr.Meaning.Invalidated
 
 /-!
 # The step statements (milestone 3), centralised
@@ -476,6 +477,12 @@ structure DecTab (D : Decisions) (st : MState) : Prop where
     D.rePointed sc t = ts.repointed
   typeDecl : ∀ fuel sc T d b st', Runs (withLive true (Ochr.typeDecl fuel false [] [] T)) (scopeState st sc) b d st' →
     D.typeDecl sc T = d
+  /-- D112's invalidation (RULING-83-1, lead83; main's D165): the places a write or a borrow of `p` invalidates, the
+  decision `invalidatedM` (`Meaning/Invalidated.lean`) read as `joinMoves` reads `jdMoves`. As the table stood (no
+  clause, the chain's decisions at `Decisions.invalidated`'s default `[]`) the reference invalidated nothing where the
+  checker's `openWrite` does, and the borrow step was FALSE at `DependentFields.LentIndexEnded` (`Regress/NoInvalidate`). -/
+  invalidated : ∀ fuel sc p xs b st', Runs (withLive true (Ochr.invalidatedM fuel p)) (scopeState st sc) b xs st' →
+    D.invalidated sc p = xs.map (·.1)
 
 /-- `DecTab` and the block's captures, which read values: the decisions are the checker's at `st`.
 Split (the slice, 2026-11-20, main's fixed decision table): `DecTab` reads only the tables, so it
@@ -745,6 +752,28 @@ theorem jdMoves_sim (fuel : Nat) (t : Term) (entry : List Place) :
     DecideScope.Sim DecideScope.EnvRel (withLive true (Ochr.jdMoves fuel [] [] t entry)) :=
   DecideScope.sim_withLive _ ((DecideScope.jdSim fuel).1 _ _ _ _)
 
+section
+open DecideScope in
+/-- `fieldIsLeaf` reads only what the other decisions read (lead83). -/
+theorem sim_fieldIsLeaf (fuel : Nat) (d : IndDecl) (c i : Nat) :
+    DecideScope.Sim DecideScope.EnvRel (Ochr.fieldIsLeaf fuel d c i) := by
+  unfold Ochr.fieldIsLeaf; sim_go
+  all_goals first
+    | exact sim_fieldTermIsProp _ _
+    | exact (decideSim _).2.2.2.2.2.2.2.2.2.1 _ _ _ _ _ _
+    | exact (decideSim _).2.2.2.2.2.2.2.2.2.2.2.2.1 _ _ _ _ _
+
+open DecideScope in
+/-- **D112's invalidation reads only what the other decisions read** (lead83, RULING-83-1). -/
+theorem invalidatedM_sim (fuel : Nat) (p : Place) :
+    DecideScope.Sim DecideScope.EnvRel (withLive true (Ochr.invalidatedM fuel p)) := by
+  refine DecideScope.sim_withLive _ ?_
+  unfold Ochr.invalidatedM; sim_go
+  all_goals first
+    | exact sim_fieldTermIsProp _ _
+    | exact sim_fieldIsLeaf _ _ _ _
+end
+
 /-- [Id-typestate]'s re-pointed set likewise (PROVED, `DecideScope.sim_typeState`). -/
 theorem typeState_sim (fuel : Nat) (t : Term) :
     DecideScope.Sim DecideScope.EnvRel (withLive true (Ochr.typeState fuel t)) :=
@@ -815,6 +844,9 @@ theorem DecAligned.of_core {D : Decisions} {st st' : MState} (hd : DecAligned D 
     obtain ⟨_, hr'⟩ := runs_envRel (DecideScope.sim_withLive _ ((DecideScope.decideSim fuel).2.2.2.2.2.2.2.2.2.1 _ _ _ _ _ _))
       (envRel_scope_of_core h sc) hr
     exact hd.typeDecl fuel sc T d b _ hr'
+  invalidated fuel sc p xs b st₁ hr := by
+    obtain ⟨_, hr'⟩ := runs_envRel (invalidatedM_sim fuel p) (envRel_scope_of_core h sc) hr
+    exact hd.invalidated fuel sc p xs b _ hr'
   blockCaps := hbc
 
 /-- The decisions stay across what only the move log and the refinements change (`DecAligned.of_core`

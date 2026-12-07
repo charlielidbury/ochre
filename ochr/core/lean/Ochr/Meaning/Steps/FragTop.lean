@@ -103,7 +103,7 @@ structure FragOpen (D : Decisions) : Prop where
 (`EvalInv`, `ZeroInv`, `SuccInv`, `VarNumInv`, `InvSteps`, `LetInv`, `DropNoopInv`, `SeqInv`,
 `BorrowNumInv`) and the table's (`PlaceLocal`, the empty invalidation). -/
 theorem FragOpen.facts {D : Decisions} (ho : FragOpen D) (hPL : PlaceLocal D)
-    (hNI : ∀ sc p, D.invalidated sc p = []) : FragFacts D :=
+    (hNI : ∀ sc p, p.fieldPrefixes = [] → D.invalidated sc p = []) : FragFacts D :=
   ⟨Machine.evalInvR, Machine.zeroInv, succInv, Machine.varNumInv, ho.varLent, ho.varBot, ho.invEnd, Machine.invSteps,
     ho.low, ho.dec, ho.run, hPL, letInv, Machine.dropNoopInv, ho.dropBor, ho.dropLent, ho.popUnit, ho.bindUnit,
     Machine.seqInv, Machine.borrowNumInv, ho.borLent, ho.borBot, ho.lendG, hNI, ho.seqBor, ho.popBot, ho.asgVar,
@@ -119,7 +119,7 @@ theorem frag_run_ff (dm : DataModel) (ρ : Assignment) (φ : Future) {t : Term} 
     ∃ r s', runT (KC dm (checkerDecisionsFF st')) ρ φ st.tailNext (hintM (KC dm (checkerDecisionsFF st')) ρ hint) t
         (SM' (KC dm (checkerDecisionsFF st')) ρ stC) = some (r, s') ∧
       T? = some A.ty ∧ r.2.m = A.tyM ∧ r.1 ∈ₛ[dm.read] r.2.m :=
-  frag_run (ho.facts (Machine.placeLocal_ff st' _) (fun _ _ => rfl)) dm ρ φ hty hk hm htd
+  frag_run (ho.facts (Machine.placeLocal_ff st' _) (fun _ _ hp => checkerDecisionsFF_invalidated_nil _ _ hp)) dm ρ φ hty hk hm htd
     (decTab_ff st' _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st')) h
 
 /-! ## The two columns' programs are fragment terms -/
