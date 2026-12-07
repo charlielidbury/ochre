@@ -76,6 +76,39 @@ theorem evalParams_step {n : Nat} (hev : FEval n) : FEvalParams (n + 1) := by
            · exact hp.2.1.mono hs.le)
       | split
 
+/-- `Type`/`Prop`/a universe: a clean TYPE. -/
+theorem tyClean_sort (n l : Nat) : TyClean n (.sort l) :=
+  ⟨⟨fun σ h => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h,
+    ⟨by simp [Value.refMisplaced, Value.anyAtom],
+      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
+
+/-- **`evalTInd`'s step** (mc5, job 2): `D(ps)`, its parameters from `evalParams`: clean, no borrow type (D163's test),
+no loan (evaluated in a statement position: `eval`'s second clause), so each `SensOk`; its type a universe. From the
+parameters' field (`FEvalParams`) and `checkParams`' field (a checked run's test of the parameters, clean values in). -/
+theorem evalTInd_step {nf : Nat} (hP : FEvalParams nf)
+    (hC : ∀ (d : IndDecl) (n : String) (vs : Array Value) (tys : Array (Option Value)), ∀ S₀ : MState,
+      (∀ w ∈ vs.toList, ValClean S₀.absTy.size w) → CleanInA S₀ (Ochr.checkParams nf d n vs tys)) :
+    ∀ (typed : Bool) (n : String) (as : List Term), ∀ S₀ : MState, (∀ a ∈ as, TermClean S₀.absTy.size a) →
+      CleanInA S₀ (Ochr.evalTInd (nf + 1) typed n as)
+        (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2) := by
+  intro typed n as A has
+  unfold Ochr.evalTInd
+  simp only
+  refine cleanInA_bind (cleanInA_lookupInd n) fun d s₁ hs₁ _ => ?_
+  split
+  · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
+  refine cleanInA_bind (hP n as typed s₁ fun a ha => (has a ha).mono hs₁.le) fun r s₂ hs₂ hr => ?_
+  obtain ⟨vs, tys⟩ := r
+  have hfin : ∀ s : MState, s₂.absTy.size ≤ s.absTy.size →
+      ValClean s.absTy.size (Value.tInd n vs.toList) ∧ OptTyClean s.absTy.size (some (Value.sort d.sort)) := fun s hs =>
+    ⟨valClean_tInd.2 fun p hp => ⟨(hr.1 p hp).1.mono hs, (hr.1 p hp).2.1, (hr.1 p hp).2.2⟩,
+      fun T hT => by cases hT; exact tyClean_sort _ _⟩
+  dsimp only
+  split
+  · exact cleanInA_bind (hC d n vs tys s₂ fun w hw => (hr.1 w hw).1) fun _ s₃ hs₃ _ =>
+      cleanInA_pure _ fun s hs => hfin s (Nat.le_trans hs₃.le hs.le)
+  · exact cleanInA_pure _ fun s hs => hfin s hs.le
+
 end Ochr.Meaning.Steps.Form.Master
 
 /-! ## Decomposition: a part of a clean term is clean -/

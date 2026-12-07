@@ -26,6 +26,11 @@ theorem cstep_jMotiveAt (ih : MachineCleanIH nf) :
   unfold Ochr.jMotiveAt; clean_walk ih
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_evalTInd (ih : MachineCleanIH nf) :
+    ∀ (typed : Bool) (n : String) (as : List Term), ∀ S₀ : MState, (∀ a ∈ as, TermClean S₀.absTy.size a) → CleanInA S₀ (Ochr.evalTInd (nf + 1) typed n as) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2) :=
+  evalTInd_step ih.evalParams ih.checkParams
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_evalParams (ih : MachineCleanIH nf) :
     FEvalParams (nf + 1) :=
   evalParams_step ih.eval
