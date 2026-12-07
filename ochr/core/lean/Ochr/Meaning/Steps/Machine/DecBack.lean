@@ -410,8 +410,8 @@ theorem fwd_fieldIsLeaf (fuel : Nat) (d : IndDecl) (c i : Nat) : Fwd LiveLe (fie
     | exact (decideFwd _).telescope _ _ _ _ _
 
 /-- **D112's invalidation simulates forward to larger tables** (lead83, RULING-83-1). -/
-theorem fwd_invalidatedM (fuel : Nat) (p : Place) : Fwd LiveLe (invalidatedM fuel p) := by
-  unfold invalidatedM; fwd_go
+theorem fwd_invalidatedM (fuel : Nat) (p : Place) : Fwd LiveLe (invalidated fuel p) := by
+  unfold invalidated; fwd_go
   all_goals first
     | exact fwd_fieldTermIsProp _ _
     | exact fwd_fieldIsLeaf _ _ _ _

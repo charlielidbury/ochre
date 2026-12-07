@@ -98,7 +98,7 @@ theorem chainDecisions_inv (fuel : Nat) (st : MState) :
   split at hx
   · rename_i hs
     obtain ⟨f, b, st', hr⟩ := hs.choose_spec
-    obtain ⟨b₁, s₁, hr'⟩ := Steps.runs_withLive_inv (x := Ochr.invalidatedM f p) hr
+    obtain ⟨b₁, s₁, hr'⟩ := Steps.runs_withLive_inv (x := Ochr.invalidated f p) hr
     exact Steps.invalidatedM_root hr' x hx
   · cases hx
 

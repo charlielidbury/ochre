@@ -4,13 +4,12 @@ import Ochr.Meaning.DecisionsFF
 /-!
 # D112's invalidation: the decision's shape, and `openWrite` as a loop over it (lead83, RULING-83-1)
 
-The decision `invalidatedM` (`Meaning/Invalidated.lean`, main's D165 proposed) is what the table reads
+The decision `invalidated` (`Meaning/Invalidated.lean`, main's D165 proposed) is what the table reads
 (`DecTab.invalidated`, `checkerDecisionsFF`). Here:
 * `invalidatedM_root`: every place it gives is a field of a prefix of the written place, so it shares its root
   (what frame locality asks of the decisions, `DecLocal.inv`). PROVED.
-* `OpenWriteFoldG` (CHECKER, STATED; row `I01` of `lake exe sweep --evalat`): `openWrite`'s successful run is the loop
-  over the decision's answer (`openWriteFold`). True by unfolding once D165 lands (`openWrite` is then that loop); until
-  then it says that evaluating the two decisions up front agrees with evaluating them between the writes.
+* `openWriteFoldG` (PROVED by unfolding since main's D165): `openWrite`'s successful run is the loop over the decision's
+  answer (`openWriteFold`).
 -/
 
 namespace Ochr.Meaning.Steps
@@ -63,8 +62,8 @@ theorem fieldPrefixes_root : ∀ (p q : Place) (g : FieldRef), (q, g) ∈ p.fiel
 /-- **Every place the invalidation decision gives is a field of a prefix of the written place**, so it shares its
 root (`DecLocal.inv` at the chain's table). PROVED. -/
 theorem invalidatedM_root {fuel : Nat} {p : Place} {st st' : MState} {b : Nat} {xs : List (Place × Bool × FieldRef)}
-    (h : Runs (Ochr.invalidatedM fuel p) st b xs st') : ∀ x ∈ xs, x.1.root = p.root := by
-  unfold Ochr.invalidatedM at h
+    (h : Runs (Ochr.invalidated fuel p) st b xs st') : ∀ x ∈ xs, x.1.root = p.root := by
+  unfold Ochr.invalidated at h
   dsimp only at h
   obtain ⟨s, s₀, b₀, hg, h⟩ := Runs.bind_inv h
   obtain ⟨rfl, rfl⟩ := runs_get_inv hg
@@ -101,8 +100,8 @@ theorem invalidatedM_root {fuel : Nat} {p : Place} {st st' : MState} {b : Nat} {
 
 /-- A place with no field step invalidates nothing (a write or a borrow of a variable, or through `*`). PROVED. -/
 theorem invalidatedM_nil {fuel : Nat} {p : Place} (hp : p.fieldPrefixes = []) {st st' : MState} {b : Nat}
-    {xs : List (Place × Bool × FieldRef)} (h : Runs (Ochr.invalidatedM fuel p) st b xs st') : xs = [] := by
-  unfold Ochr.invalidatedM at h
+    {xs : List (Place × Bool × FieldRef)} (h : Runs (Ochr.invalidated fuel p) st b xs st') : xs = [] := by
+  unfold Ochr.invalidated at h
   dsimp only at h
   obtain ⟨s, s₀, b₀, hg, h⟩ := Runs.bind_inv h
   obtain ⟨rfl, rfl⟩ := runs_get_inv hg
@@ -123,23 +122,20 @@ theorem checkerDecisionsFF_invalidated_nil (st : MState) (bc : List DeclInfo →
   split
   · rename_i hs
     obtain ⟨f, b, st', hr⟩ := hs.choose_spec
-    obtain ⟨b₁, s₁, hr'⟩ := runs_withLive_inv (x := Ochr.invalidatedM f p) hr
+    obtain ⟨b₁, s₁, hr'⟩ := runs_withLive_inv (x := Ochr.invalidated f p) hr
     rw [invalidatedM_nil hp hr']; rfl
   · rfl
 
-/-- **`openWrite` is the loop over the invalidation decision's answer** (CHECKER; STATED, RULING-83-1 (b); rows `I01`
-(a borrow, at the state `openWrite` runs from), `I02` (a write, the state rebuilt from the value's run), `I03` (a match's
-entry, the places its arms borrow or write) of `lake exe sweep --evalat`): a successful run of `openWrite` at fuel
-`n + 1` is the decision's run as the table reads it (`withLive true`, which leaves the state) and then `openWriteFold`
-over its answer, from the same state. True by unfolding once main's D165 makes `openWrite` that loop; until then it says
-that the two decisions, evaluated for every candidate up front, answer as they do between the writes. Leans on (not in
-its hypotheses): the two decisions (`fieldTermIsProp`, `fieldIsLeaf`) read only the tables and the field types'
-own telescope (never the frames, so not the live mode), and the writes between them (`accessInside`, `setPlace`)
-change no table. Not to be proved before D165 (the ruling). -/
-def OpenWriteFoldG : Prop :=
-  ∀ (n : Nat) (p : Place) (st st' : MState) (b : Nat) (u : Unit),
-    Runs (Ochr.openWrite (n + 1) p) st b u st' →
-    ∃ (xs : List (Place × Bool × FieldRef)) (b₁ b₂ : Nat),
-      Runs (withLive true (Ochr.invalidatedM n p)) st b₁ xs st ∧ Runs (Ochr.openWriteFold n xs) st b₂ () st'
+/-- **`openWrite` is the loop over the invalidation decision's answer** (lead83; PROVED by unfolding since main's D165,
+RULING-83-4: until then a named CHECKER fact, `OpenWriteFoldG`, swept by rows I01 to I03, which are kept as a
+regression of the sweep's mirror): a successful run of `openWrite` at fuel `n + 1` is the decision's run as the table reads
+it (`withLive true`) and then `openWriteFold` over its answer. -/
+theorem openWriteFoldG (n : Nat) (p : Place) {st st' : MState} {b : Nat} {u : Unit}
+    (h : Runs (Ochr.openWrite (n + 1) p) st b u st') :
+    ∃ (xs : List (Place × Bool × FieldRef)) (st₁ : MState) (b₁ b₂ : Nat),
+      Runs (withLive true (Ochr.invalidated n p)) st b₁ xs st₁ ∧ Runs (Ochr.openWriteFold n xs) st₁ b₂ () st' := by
+  unfold Ochr.openWrite at h
+  obtain ⟨xs, st₁, b₁, hd, hl⟩ := Runs.bind_inv h
+  exact ⟨xs, st₁, b, b₁, hd, hl⟩
 
 end Ochr.Meaning.Steps

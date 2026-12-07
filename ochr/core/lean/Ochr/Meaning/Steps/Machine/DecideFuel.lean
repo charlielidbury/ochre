@@ -367,11 +367,11 @@ theorem fuelLe_fieldIsLeaf (n : Nat) (d : IndDecl) (c i : Nat) :
       | exact (decideFuelLe m).typeDecl _ _ _ _ _ _
 
 /-- D112's invalidation at `n` is `FuelLe` at `n + 1` (lead83, RULING-83-1). -/
-theorem fuelLe_invalidatedM (n : Nat) (p : Place) : FuelLe (invalidatedM n p) (invalidatedM (n + 1) p) := by
-  unfold invalidatedM; fuel_go
+theorem fuelLe_invalidatedM (n : Nat) (p : Place) : FuelLe (invalidated n p) (invalidated (n + 1) p) := by
+  unfold invalidated; fuel_go
   all_goals exact fuelLe_fieldIsLeaf _ _ _ _
 
-theorem fuelAgree_invalidated (p : Place) : FuelAgree (fun n => withLive true (Ochr.invalidatedM n p)) :=
+theorem fuelAgree_invalidated (p : Place) : FuelAgree (fun n => withLive true (Ochr.invalidated n p)) :=
   fuelAgree_of_step fun n => fuelLe_withLive _ (fuelLe_invalidatedM n p)
 
 open Ochr.Meaning.Steps in

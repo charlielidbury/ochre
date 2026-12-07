@@ -478,10 +478,10 @@ structure DecTab (D : Decisions) (st : MState) : Prop where
   typeDecl : ∀ fuel sc T d b st', Runs (withLive true (Ochr.typeDecl fuel false [] [] T)) (scopeState st sc) b d st' →
     D.typeDecl sc T = d
   /-- D112's invalidation (RULING-83-1, lead83; main's D165): the places a write or a borrow of `p` invalidates, the
-  decision `invalidatedM` (`Meaning/Invalidated.lean`) read as `joinMoves` reads `jdMoves`. As the table stood (no
+  decision `invalidated` (`Meaning/Invalidated.lean`) read as `joinMoves` reads `jdMoves`. As the table stood (no
   clause, the chain's decisions at `Decisions.invalidated`'s default `[]`) the reference invalidated nothing where the
   checker's `openWrite` does, and the borrow step was FALSE at `DependentFields.LentIndexEnded` (`Regress/NoInvalidate`). -/
-  invalidated : ∀ fuel sc p xs b st', Runs (withLive true (Ochr.invalidatedM fuel p)) (scopeState st sc) b xs st' →
+  invalidated : ∀ fuel sc p xs b st', Runs (withLive true (Ochr.invalidated fuel p)) (scopeState st sc) b xs st' →
     D.invalidated sc p = xs.map (·.1)
 
 /-- `DecTab` and the block's captures, which read values: the decisions are the checker's at `st`.
@@ -766,9 +766,9 @@ theorem sim_fieldIsLeaf (fuel : Nat) (d : IndDecl) (c i : Nat) :
 open DecideScope in
 /-- **D112's invalidation reads only what the other decisions read** (lead83, RULING-83-1). -/
 theorem invalidatedM_sim (fuel : Nat) (p : Place) :
-    DecideScope.Sim DecideScope.EnvRel (withLive true (Ochr.invalidatedM fuel p)) := by
+    DecideScope.Sim DecideScope.EnvRel (withLive true (Ochr.invalidated fuel p)) := by
   refine DecideScope.sim_withLive _ ?_
-  unfold Ochr.invalidatedM; sim_go
+  unfold Ochr.invalidated; sim_go
   all_goals first
     | exact sim_fieldTermIsProp _ _
     | exact sim_fieldIsLeaf _ _ _ _

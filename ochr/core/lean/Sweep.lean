@@ -3343,14 +3343,14 @@ def borLendE (p : Place) : M Value := do
     pure (.borrow l v)
 
 /-- lead83 (RULING-83-1 (b), `OpenWriteFoldG`): at a state, `openWrite (n + 1) p` against the invalidation decision
-`invalidatedM n p` (read as the table reads it, `withLive true`) followed by the loop over its answer
+`invalidated n p` (read as the table reads it, `withLive true`) followed by the loop over its answer
 (`openWriteFold n`). `none` where `openWrite` fails (the fact says nothing there); else whether the two end alike (the
 whole kernel and Omega), the answer's length, and whether `openWrite` changed Omega. -/
 def owAgreeE (n : Nat) (p : Place) (st : MState) : Option (Bool × Nat × Bool) :=
   match runT' (openWrite (n + 1) p) st with
   | none => none
   | some (_, sa) =>
-    let xs := (runT' (withLive true (invalidatedM n p)) st).map (·.1)
+    let xs := (runT' (withLive true (invalidated n p)) st).map (·.1)
     let ok := match xs with
       | some xs => match runT' (openWriteFold n xs) st with
         | some (_, sb) => kernEq sa sb && sa.liveScope == st.liveScope
@@ -3376,7 +3376,7 @@ of the decision's answer that exists, (BO01) no live label reached on its path a
 holds no loan and no mark; (BO03) after `openWrite` it holds `⊥`, and the labels `openWrite` ended are exactly those
 reached inside the existing leaves at the start. `none` where `openWrite` or the decision fails. -/
 def openLeansE (n : Nat) (p : Place) (st : MState) : Option (Bool × Bool × Bool × Nat) := do  -- the count + 1000 where BO04
-  let (xs, _) ← runT' (withLive true (invalidatedM n p)) st
+  let (xs, _) ← runT' (withLive true (invalidated n p)) st
   let (_, sO) ← runT' (openWrite (n + 1) p) st
   let pos ← (runT' (varPos p.steps.1) st).map (·.1)
   let ex := xs.filter fun (q, _, _) => ((runT' (content? q) st).bind (·.1)).isSome
@@ -3405,7 +3405,7 @@ def selfDescE : Value → Bool
 decision did not invalidate holds a value typed by its content (`selfDescE`). `none` where a run fails; else whether it
 holds and how many such siblings exist. -/
 def coverE (n : Nat) (p : Place) (st : MState) : Option (Bool × Nat) := do
-  let (xs, _) ← runT' (withLive true (invalidatedM n p)) st
+  let (xs, _) ← runT' (withLive true (invalidated n p)) st
   let (_, sO) ← runT' (openWrite (n + 1) p) st
   let sibs : List Place := p.fieldPrefixes.flatMap fun (q, g) =>
     match st.inds.find? (·.name == g.ty) with

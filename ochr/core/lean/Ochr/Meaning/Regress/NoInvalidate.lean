@@ -19,7 +19,7 @@ and its `lentOk` at a field path (`StateOk`) then fails at the typed future `0 �
 
 The pin, so that the table can never silently invalidate nothing again:
 * the checker invalidates `c.x` there (`#guard`, from the state recorded at a hole where the borrow runs);
-* the decision the table reads (`invalidatedM`, at the scope state, as `DecTab.invalidated` and the chain read it)
+* the decision the table reads (`invalidated`, at the scope state, as `DecTab.invalidated` and the chain read it)
   answers `[c.x]` there, a leaf (`#guard`);
 * the chain's `invalidated` IS that decision's fuel-free reading (`chain_invalidated_reads`, by `rfl`: breaks if the
   field goes back to its default), so at that state it answers `[c.x]` (`readDecisionFF_of_runs`, `decide_fuel_agree'`).
@@ -67,10 +67,10 @@ def px : Place := .field fx (.var 0)
 
 -- **The decision the table reads answers `[c.x]`, a leaf**, at the scope state of the hole's readings (as
 -- `DecTab.invalidated` and `checkerDecisionsFF` read it), and at the hole's own state (as `openWrite` runs it).
-#guard match (runMachine (withLive true (Ochr.invalidatedM 100000 pb))
+#guard match (runMachine (withLive true (Ochr.invalidated 100000 pb))
     (scopeState stL (DecideScope.topReadings stL)) 1000000).1 with
   | .ok [(q, true, g)] _ => q == px && g.idx == 0 | _ => false
-#guard match (runMachine (withLive true (Ochr.invalidatedM 100000 pb)) stL 1000000).1 with
+#guard match (runMachine (withLive true (Ochr.invalidated 100000 pb)) stL 1000000).1 with
   | .ok [(q, true, _)] _ => q == px | _ => false
 
 /-- **The chain's `invalidated` is the decision's fuel-free reading** (breaks by `rfl` if the field goes back to the
@@ -82,7 +82,7 @@ theorem chain_invalidated_reads (fuel : Nat) (st : MState) (sc : List DeclInfo) 
 /-- So wherever the decision succeeds, the chain's table gives its answer's places. -/
 theorem chain_invalidated_of_runs (fuel : Nat) (st : MState) (sc : List DeclInfo) (p : Place) {f b : Nat}
     {xs : List (Place × Bool × FieldRef)} {st' : MState}
-    (h : Runs (withLive true (Ochr.invalidatedM f p)) (scopeState st sc) b xs st') :
+    (h : Runs (withLive true (Ochr.invalidated f p)) (scopeState st sc) b xs st') :
     (chainDecisions fuel st).invalidated sc p = xs.map (·.1) :=
   (decTab_ff st _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st)).invalidated f sc p xs b st' h
 

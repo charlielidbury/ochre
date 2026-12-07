@@ -61,7 +61,7 @@ def typeStateD (t : Term) (f : Nat) : M Ochr.TypeState := withLive true (Ochr.ty
 def typeDeclD (T : Term) (f : Nat) : M DeclInfo := withLive true (Ochr.typeDecl f false [] [] T)
 /-- D112's invalidation (lead83, RULING-83-1): the places a write or a borrow of `p` invalidates, with the leaf flag and
 the index field. -/
-def invalidatedD (p : Place) (f : Nat) : M (List (Place × Bool × FieldRef)) := withLive true (Ochr.invalidatedM f p)
+def invalidatedD (p : Place) (f : Nat) : M (List (Place × Bool × FieldRef)) := withLive true (Ochr.invalidated f p)
 
 /-- **The decision procedures' answers do not depend on the fuel at which they succeed** (machine
 alone; for the machine-only lane; a guess, not proved): at every state, for every decision `DecTab`

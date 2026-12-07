@@ -14,8 +14,8 @@ direct place; the seams re-run from the entry reproduce every one, A01):
 2. the access of `p`: `accessPath; accessInside` (the shared core, `AccessG`, ends a borrow at 40 covered runs);
 3. the lend, `borrowPlace` after its access: the content (not `⊥`, no borrow, nothing moved out of it), a fresh label,
    `loan_l` written at the place; then the borrow pushed as a temporary;
-4. D112's invalidation, `openWrite` (writes at 17 covered runs): the loop over the decision `invalidatedM`'s answer
-   (`OpenWriteFoldG`), against the reference's `invalidate` with its tests `InvalidateOk` and `lentOk`;
+4. D112's invalidation, `openWrite` (writes at 17 covered runs): the loop over the decision `invalidated`'s answer
+   (`openWriteFoldG`, PROVED), against the reference's `invalidate` with its tests `InvalidateOk` and `lentOk`;
 5. the pop.
 
 The reference (`runT`'s `.borrow` clause, `ColumnBorrow.runT_borrow`): `strictS` (the content a member) of the guarded
@@ -23,7 +23,7 @@ The reference (`runT`'s `.borrow` clause, `ColumnBorrow.runT_borrow`): `strictS`
 then `invalidate`, then `InvalidateOk ∧ lentOk` (at a field path `lentOk` is `StateOk`).
 
 The bundle, one fact per seam: `BorrowInvD` (CHECKER: the inversion), `PlaceTypeG` and `AccessG` (MIXED, the read's),
-`BorrowLendG` (MIXED: the lend), `OpenWriteFoldG` (CHECKER, `Steps/Invalidate.lean`) and `OpenStepG` (MIXED: the open,
+`BorrowLendG` (MIXED: the lend), `openWriteFoldG` (PROVED, `Steps/Invalidate.lean`) and `OpenStepG` (MIXED: the open,
 one fact for its three callers, the borrow, the write, [Entry]'s `&` capture), `LentOkG` (MIXED: the reference's test
 after a borrow at a field path).
 -/
@@ -36,7 +36,8 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 unfolding; rows A01, BC01): no projection to run as a match, the type part (as the read's, `placeTyPart`: D66's tests keep the
 state, [Repack]'s `what` reaches only its messages), the access, the content (not `⊥`, no borrow, nothing moved out),
 `loan_l` written at the place at the counter `l`, the borrow `borrow_l w` pushed (its type unread), `openWrite`, and the
-pop of that same borrow: the value is `borrow_l w` at the place's type made a borrow type. From a state whose labels
+pop of that same borrow: the value is `borrow_l w` at the place's type made a borrow type by `refTy` (main's D166, so the
+place's type is no borrow type at its top: for free from a successful run). From a state whose labels
 are below the counter (`Inv`'s (WF6)): as first written, from ANY state, it was false in a private copy (where ending a
 borrow held by a value in flight is allowed, D106) at a state already holding `loan_l` in an invalidated leaf: `openWrite`
 would end the pushed borrow and the pop would not return it (read, lead83). -/
@@ -54,7 +55,8 @@ def BorrowInvD : Prop :=
       Kern { stA with env := Env.setAtE stA.env pos E, nextLoan := stA.nextLoan + 1 } stB ∧ stB.typing = stA.typing ∧
       Kept stA (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) ∧
       Runs (Ochr.openWrite m p) (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) b₃ () stO ∧
-      v = .borrow stA.nextLoan w ∧ T? = T.map .tRef ∧ Kern (st'.withTempT v T?) stO ∧ Kept stO st' ∧ TablesGrow stA st'
+      v = .borrow stA.nextLoan w ∧ T? = T.map .tRef ∧ Kern (st'.withTempT v T?) stO ∧ Kept stO st' ∧ TablesGrow stA st' ∧
+      (∀ A, T = some A → ∀ B, A ≠ .tRef B)
 
 /-- **The lend** (mixed; STATED; row BL01): at the checker's state after the access, related to the reference's
 state after its own access of `p` (`AccessG`'s conclusion), where the content `w` is whole by the checker's tests, the
@@ -81,7 +83,7 @@ def BorrowLendG : Prop :=
       Rel K ρ φ π' (stB.withTempT (.borrow stA.nextLoan w) none) s₁ ∧ Strict.SStruct K.dm s₁
 
 /-- **D112's open, one step for its three callers** (mixed; STATED; rows I01 to I03 for its checker half
-`OpenWriteFoldG`, BO01 to BO03 for the rest): from related states, `openWrite` of `p` against the reference's
+`openWriteFoldG` (PROVED), BO01 to BO03 for the rest): from related states, `openWrite` of `p` against the reference's
 `invalidate` of `p` (each place the table's `invalidated` gives accessed, path and content, and moved where it exists):
 the strict ends of those accesses pass (`InvalidateOk`: concluded in a typed run, an entry condition in an untyped one)
 and the states after are related, under an extension. What the reference does and the checker does not: it accesses
@@ -89,7 +91,7 @@ every invalidated place, path and content, where the checker accesses only a lea
 in its hypotheses): no live loan on the path of an invalidated place (the caller's access of `p` ended those on its
 prefix's path, and the caller's write or lend put none there; row O01), and a proof field's content holding no loan and
 no mark (row BO02); with the table's `invalidated` being the decision's answer (`DecTab.invalidated`) and `openWrite`
-being the loop over it (`OpenWriteFoldG`). -/
+being the loop over it (`openWriteFoldG`, PROVED). -/
 def OpenStepG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState) (s : SState) (p : Place) (n b : Nat),
     ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SStruct K.dm s → DecTab K.D st' →
@@ -104,7 +106,7 @@ def OpenStepG : Prop :=
 strict `borrowPlace` of `p` and the invalidation the table gives (the checker's, `DecTab` at a related checker state), the
 lender stays an open member of its type at every typed future (`lentOk`: at a field path `StateOk`). Leans on (not in
 its hypotheses): D112's coverage, that every field whose declared type reads the index field written through is
-invalidated (`invalidatedM`) or is a tree, typed by its content (`readTy`'s by-content case); and that the data model
+invalidated (`invalidated`) or is a tree, typed by its content (`readTy`'s by-content case); and that the data model
 reads a field at its declared type (`DataFaithful`). -/
 def LentOkG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) (s s₁ : SState) (p : Place) (r : Res),
@@ -189,7 +191,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
   intro st st' typed hint v T? s π hue hP hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ _ hfl hok hD _ _ bh h
   have hDst : DecTab K.D st := DecTab.back hD (Machine.grows_evalCore _ _ _ _ st bh _ st' h)
   obtain ⟨n, T, st₁, stA, stB, stO, pos, w, E, b₁, b₂, b₃, rfl, hT, hacc, hpos₁, hposA, hfol, hnb, hnbr, hhole, hE,
-    hkB, htyB, hKP, hopen, rfl, rfl, hkO, hKO, hgA⟩ := hBI m typed p hint st st' bh v T? hdir hp.labels h
+    hkB, htyB, hKP, hopen, rfl, rfl, hkO, hKO, hgA, -⟩ := hBI m typed p hint st st' bh v T? hdir hp.labels h
   have hflP : K.D.flags (scopeOf s) (.place p) = (false, false) := by rw [scopeOf_rel hr]; exact hP.2
   obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁, -⟩ :=
     hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T hflP hm hP.1 hp hr hS hT
@@ -280,7 +282,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
 as no proof and the place as decided data** (lead83), with what the run keeps, the returned value's kind and the reading
 handed down (`EvalSimK`'s entry conditions). ASSUMES 7 named facts: `EvalInvDT` (checker; PROVED,
 `Machine.evalInvDT`), `BorrowInvD` (checker; its prefix PROVED), `PlaceTypeG`, `AccessG`, `BorrowLendG`, `OpenStepG`
-(with `OpenWriteFoldG` beneath it, checker), `LentOkG` (mixed); and the globals label-free (`FundCtx`). It uses no
+(with `openWriteFoldG`, PROVED, beneath it), `LentOkG` (mixed); and the globals label-free (`FundCtx`). It uses no
 induction hypothesis (a borrow has no sub-run). -/
 theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG)
     (hOS : OpenStepG) (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none) :

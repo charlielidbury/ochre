@@ -29,9 +29,12 @@ theorem runs_evalCore_borrow {m : Nat} {typed : Bool} {p : Place} {hint given : 
             err s!"[D66] &{← ppPlace p}: its type {T} is not in Type₀ (only runtime types are borrowed: never a proposition, Prop, a universe, or a type not known to be in Type₀)"
           repackAt m p T "borrowed whole"
         let b ← Ochr.borrowPlace m p
-        pushTemp b (T.map .tRef) "borrow"
+        let R ← match T with
+          | some A => some <$> refTy A
+          | none => pure none
+        pushTemp b R "borrow"
         openWrite m p
-        pure (← popTemp, T.map .tRef)) := by
+        pure (← popTemp, R)) := by
   unfold Ochr.evalCore at h
   obtain ⟨b₁, h⟩ := Runs.tick_bind h
   obtain ⟨want, s₁, b₂, hw, h⟩ := Runs.bind_inv (runs_get_bind.mp h)
