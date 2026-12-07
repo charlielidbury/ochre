@@ -3196,3 +3196,67 @@ ochr DepVec uses ArrayLemmas, Options {
   ("PushLenTwo", "the body of PushLenTwo has type ⊤, but the goal is Eq(Word, σ3, Succ(σ3))"),
   ("VGetNoInv", "argument 3 (h) has type ⊤, expected ⌈IsSome("),
   ("VGetP", "[Repack] a borrow of it ends, but it is open: field hp of MkVecP: it holds ⊥")]
+
+/-! ## Which places a write invalidates is a decision (D165)
+
+A write or borrow through an index field invalidates the proof and leaf fields whose types mention
+it (D64, D112). Which fields those are is decided from the declarations alone
+(`Decide.invalidated`); the machine then acts on each in order where the place exists (`openWrite`:
+a lent leaf is accessed first, its borrows ending). Before D165 the machine decided field by field
+between its writes, so an access could fall between two decisions. Here a write invalidates TWO
+sibling fields, the first a leaf that is lent: two leaves, written through the index or through a
+borrow of it, with the pattern's names or others, checked and run in place; and a leaf then a proof
+field. Every verdict, message and `[Access]`/`[Open]` trace line is as on main before D165
+(pinned below, in order: the lent leaf's access, then each field). -/
+
+ochr InvalidatesTwo uses Nats {
+  inductive Bit := B0 | B1
+  def Payload (b : Bit) : Type := match b { B0 => Nat, B1 => Unit, }
+  -- two leaf fields; the first is lent when the index is written
+  inductive Two := MkTwo(b : Bit, x : Payload(b), y : Payload(b))
+  def TwoLeaves (p : &Two) : Unit := match *p { MkTwo(b, x, y) => match b { B0 => (let r = &x; *r := 5; b := B1; x := (); y := ()), B1 => (), }, }
+  def TwoRenamed (p : &Two) : Unit := match *p { MkTwo(tag, p1, p2) => match tag { B0 => (let r = &p1; *r := 5; tag := B1; p1 := (); p2 := ()), B1 => (), }, }
+  reject def TwoLentAfter (p : &Two) : Unit := match *p { MkTwo(b, x, y) => match b { B0 => (let r = &x; b := B1; *r := 5; x := (); y := ()), B1 => (), }, }
+  reject def TwoReadSecond (p : &Two) : Nat := match *p { MkTwo(b, x, y) => match b { B0 => (let r = &x; b := B1; let z = y; x := (); 0), B1 => 0, }, }
+  -- ... through a borrow of the index: ended before the leaves are assigned, or not
+  def TwoBorrowIdx (p : &Two) : Unit := match *p { MkTwo(b, x, y) => match b { B0 => (let s = &x; *s := 5; (let r = &b; *r := B1; ()); x := (); y := ()), B1 => (), }, }
+  reject def TwoBorrowIdxLent (p : &Two) : Unit := match *p { MkTwo(b, x, y) => match b { B0 => (let s = &x; let r = &b; *r := B1; x := (); y := ()), B1 => (), }, }
+  -- ... run in place
+  def TwoLeavesRuns : Eq(Bit, (let t = MkTwo(B0, 3, 4); TwoLeaves(&t); match t { MkTwo(b, x, y) => b, }), B1) := refl
+  def TwoRenamedRuns : Eq(Bit, (let t = MkTwo(B0, 3, 4); TwoRenamed(&t); match t { MkTwo(b, x, y) => b, }), B1) := refl
+  def TwoBorrowIdxRuns : Eq(Bit, (let t = MkTwo(B0, 3, 4); TwoBorrowIdx(&t); match t { MkTwo(b, x, y) => b, }), B1) := refl
+  -- a lent leaf, then a proof field
+  inductive LP := MkLP(b : Bit, x : Payload(b), h : Eq(Bit, b, b))
+  def LeafProof (p : &LP) : Unit := match *p { MkLP(b, x, h) => match b { B0 => (let r = &x; *r := 5; b := B1; x := (); h := refl), B1 => (), }, }
+  reject def LeafProofLentAfter (p : &LP) : Unit := match *p { MkLP(b, x, h) => match b { B0 => (let r = &x; b := B1; *r := 5; x := (); h := refl), B1 => (), }, }
+  reject def LeafProofRead (p : &LP) : Eq(Bit, B1, B1) := match *p { MkLP(b, x, h) => match b { B0 => (let r = &x; b := B1; x := (); h), B1 => refl, }, }
+  def LeafProofRuns : Eq(Bit, (let t = MkLP(B0, 3, refl); LeafProof(&t); match t { MkLP(b, x, h) => b, }), B1) := refl
+}
+
+#guard (run "InvalidatesTwo" InvalidatesTwo).rejectedWith [
+  ("TwoLentAfter", "no such place *r: its path does not exist in ⊥"),
+  ("TwoReadSecond", "[Read] (*p).y was moved out or its borrow ended (reading ⊥)"),
+  ("TwoBorrowIdxLent", "the value assigned to x (while part of its value is lent, what the borrow holds unknown: [Open]) has type Unit, expected ⌈Payload(σ4)⌉"),
+  ("LeafProofLentAfter", "no such place *r: its path does not exist in ⊥"),
+  ("LeafProofRead", "[Open] (*p).h is a proof field invalidated by a write to a field its type mentions: assign it a new proof first")]
+
+/-- A row's `[Access]` and `[Open]` lines of the derivation, in order, unindented. -/
+def invalidationLines (r : Ochr.Test.Report) (n : String) : List String :=
+  match r.rows.find? (·.name == n) with
+  | some row => row.trace.toList.filterMap fun
+    | .line s => let t := s.trimAsciiStart.toString
+      if t.startsWith "[Access]" || t.startsWith "[Open]" then some t else none
+    | _ => none
+  | none => ["no row " ++ n]
+
+-- the lent leaf's access, then the two fields, in declaration order, on every path
+#guard
+  let r := run "InvalidatesTwo" InvalidatesTwo { derivation := true }
+  let acc := "[Access] loans [1] inside loan_1"
+  let open1 (k f : String) := s!"[Open] a write through b invalidates the {k} field {f}"
+  ["TwoLeaves", "TwoRenamed", "TwoLentAfter", "TwoReadSecond", "TwoBorrowIdx", "TwoLeavesRuns",
+    "TwoRenamedRuns", "TwoBorrowIdxRuns"].all (invalidationLines r · == [acc, open1 "leaf" "x", open1 "leaf" "y"]) &&
+  invalidationLines r "TwoBorrowIdxLent" == [acc, open1 "leaf" "x", open1 "leaf" "y",
+    "[Open] the leaf field x is assigned while borrows [2] lend part of its value: checked with what they hold unknown"] &&
+  ["LeafProof", "LeafProofLentAfter", "LeafProofRead", "LeafProofRuns"].all
+    (invalidationLines r · == [acc, open1 "leaf" "x", open1 "proof" "h"])

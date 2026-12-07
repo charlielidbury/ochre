@@ -284,13 +284,6 @@ def strictSubtermsList : List Value → List Value
 termination_by structural fs => fs
 end
 
-/-- The field steps of a place, each with the place it is a field of (innermost first): what a
-write or borrow through the place passes through ([Open], `openWrite`). -/
-def Place.fieldPrefixes : Place → List (Place × FieldRef)
-  | .field g q => (q, g) :: Place.fieldPrefixes q
-  | .deref q | .proj _ q => Place.fieldPrefixes q
-  | .var _ => []
-
 /-- K2/K3: this point runs at runtime: not in an erased term, and not in model code (an
 `implemented by` body or a model function's, which never runs at runtime). -/
 def atRuntime : M Bool := do
@@ -1481,22 +1474,18 @@ apart at the repack) and the LEAF fields (D112, `Decide.fieldIsLeaf`: a number, 
 a function does not say which instance of the field's type it was written at, and the set model
 reads a leaf at its field's declared type). They become `⊥` until assigned again; an assignment
 is checked against the telescope at the current contents. A leaf that is lent is accessed first
-([Access]: its borrows end), as a write to it would be. -/
+([Access]: its borrows end), as a write to it would be.
+
+D165: WHICH fields are invalidated is a decision, `Decide.invalidated`, read from the declarations
+alone (in the live mode, as every decision call); this function acts on its answer, in its order,
+at each listed place that exists. -/
 def openWrite (fuel : Nat) (p : Place) : M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  for (q, g) in p.fieldPrefixes do
-    let some d := (← get).inds.find? (·.name == g.ty) | continue
-    unless (d.indexFields g.ctor).contains g.idx do continue
-    for ((fname, FT), j) in ((d.ctors[g.ctor]!).2).zipIdx do
-      if j != g.idx && (d.fieldRefs g.ctor FT).contains g.idx then
-        let proof ← fieldTermIsProp d FT
-        let leaf ← if proof then pure false else fieldIsLeaf fuel' d g.ctor j
-        if proof || leaf then
-          let fp := Place.field ⟨g.ty, g.ctor, j, fname⟩ q
-          if (← content? fp).isSome then
-            if leaf then accessInside fuel' fp
-            fire .Open fun _ => s!"a write through {g.name} invalidates the {if proof then "proof" else "leaf"} field {fname}"
-            setPlace fp .bot
+  for (fp, leaf, g) in ← withLive true (invalidated fuel' p) do
+    if (← content? fp).isSome then
+      if leaf then accessInside fuel' fp
+      fire .Open fun _ => s!"a write through {g.name} invalidates the {if leaf then "leaf" else "proof"} field {fp.lastFieldName}"
+      setPlace fp .bot
 termination_by structural fuel
 
 /-- [Access] for matching (v1.5, D29): a loan anywhere inside a neutral at the head of
