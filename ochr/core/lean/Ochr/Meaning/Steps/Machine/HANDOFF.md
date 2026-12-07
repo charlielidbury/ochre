@@ -1140,6 +1140,28 @@ INTERNAL `[Ref-type]`, RECORD line of main before D166). The generated machineGr
 with the two leaves registered (no regeneration). Default target green, 787 jobs, 6406 verdicts, 132 `sorry`.
 
 
+**FINDING F8 and the doors for the next checker batch (RULING-mc5-4/-5; proposed D167; lines on main 95116c589).**
+F8 (eea009d1c): `valType?`'s closure arm returns `.tPi cs (.pi hs ds c) rd` from the closure's own captures and code, and
+"clean" did not ask them loan-free: `MachineClean.eval` FALSE at the clean embedded closure `clo [loan_1] (fix f (x : Nat) :
+Nat := x) []` (its type holds `loan_1`). Repair (ruled): a clause of "clean", a closure's or Π-type's TYPE PART (captures,
+parameter types, codomain, recorded types; not the body) holds no loan and no mark; and ONE checker assertion where that
+type part is built, since two builders were false (392d89f27): (F8a) `capture` lets a DEAD loan or mark (borrow not in Ω)
+into the captures (it tests a borrow and `⊥` at the top only; `readPlace` asserts D111, `capture` does not); (F8b) an
+untyped `fix`/`pi` copies its code unevaluated, so a loan embedded in a domain lands in the type.
+
+| Door | File:line (main) | The type part there | Test (INTERNAL error when true) | Stand-in / guard |
+|---|---|---|---|---|
+| the Π-type former (`evalCore`'s `.pi` arm) | `Machine.lean:2951–2952`: `let (cs, t', rd, _) ← inStatement (capture fuel' t)`; `let T := Value.tPi cs t' rd` | all of `T`: the captures `cs`, the code `t'` (`.pi hs ds c` relocated: the parameter types and the codomain), the recorded types `rd` | after 2952, before `if !typed then return`: `T.hasLoanOrMark` | `FixPiTypePartOk` (`Clean/Subst.lean`); guard F8b's `pi` form not built (F8b is at `fix`) |
+| the closure former (`evalCore`'s `.fix` arm) | `Machine.lean:2966` `capture`; 2969 `let v := Value.clo cs t' rd`; 2970–2972 `let T := match t' with \| .fix _ _ ds' c' _ _ => Value.tPi cs (.pi hs ds' c') rd \| _ => Value.tPi cs (.pi hs ds c) rd` | `T`: the captures, the parameter types `ds'` and codomain `c'` of the captured code, the recorded types (the body excluded: it is in `v`, not in `T`) | after 2972, before `if typed then checkFix`: `T.hasLoanOrMark` | `FixPiTypePartOk`; guards F8a (`x ↦ loan_5`, `x ↦ lent_5 0`), F8b (`fix f (y : ⌜loan_1⌝) : Nat := 0`) |
+
+THE PREDICATE, in the checker's own functions: `Value.hasLoanOrMark` (`Basic.lean:523`, D156's: `anyAtom` of `.loan _ |
+.gloan _ _`). On `T = .tPi cs t rd` it walks the captures as VALUES (`Value.anyAtomList`), the domain and codomain CODE of
+the untyped copy as TERMS (`Term.anyAtom` over `.pi _ ds c`: every embedded `.val`, `Term.anyAtomList` over `ds`), the
+recorded types (`Value.anyAtomRd`); marks included (`.gloan`), and inside every sealed program, closure and Π-type nested
+in them. After the change F8a and F8b (built through the arms) see INTERNAL [Capture], typed and untyped (in a typed run it
+fires before `checkFix`'s D111 [Read] / D156 [Val], which they hit today). F8 itself (an EMBEDDED closure, not built by the
+arms) is excluded by the clause of "clean" (its value is no longer clean), not by the test.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
