@@ -773,4 +773,16 @@ def capsHold (x : M (Value × Option Value)) (st : MState) : Bool :=
   | .ok (_, some T) _ => !tyC 0 T | _ => false) &&
   internalAt "[Val]" (Ochr.eval 100 true (.fix ⟨"f"⟩ [⟨"y"⟩] [.val (.loan 1)] .nat none .zero) none none) st0
 
+/-! (F9, mc5, 2026-12-08) `sealedType?` (D97) reads a type off a sealed program's TEXT when the text holds a loan (a fill
+is not run): a cell's ascribed type `(u : T)`, a bound value's type, or the head's declared codomain. Nothing tests the
+type read off the text, and "clean" asks of a term's embedded values only `RefOk` (no term position is `&`-sensitive),
+so the clean value `⌈let c = (0 : ⌜loan_1⌝); peek(c)⌉` has the "type" `loan_1`: `valType?` returns it, and `eval` of
+that embedded value (typed and untyped, a type wanted) returns it: not a clean TYPE. `MachineClean.eval` FALSE as stated.
+In a reachable fill the cell's type is the declared type [Close] wrote (a stored type: a clean TYPE). -/
+def txF9 : Term := .letIn ⟨"c"⟩ (.ascribe (.val .zero) (.val (.loan 1))) (.prim "peek" [.place (.var 0)])
+#guard Ochr.Meaning.Steps.CleanAtk.valC 0 (.sealed txF9) && fails st0 == [] &&
+  (match (runMachine (Ochr.valType? 100 (.sealed txF9)) st0 100000).1 with
+   | .ok (some T) _ => T == .loan 1 && !tyC 0 T | _ => false) &&
+  [true, false].all fun ty => tyOut (Ochr.eval 100 ty (.val (.sealed txF9)) none none) st0 == some (some (.loan 1), false)
+
 end Ochr.Meaning.Steps.CleanAtk.MC5

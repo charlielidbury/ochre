@@ -310,4 +310,164 @@ theorem valTypeQ_step {nf : Nat}
          | exact OptTyClean.some' (tyClean_indType (hv.mono (‹OnAnchorC _ _›).le))
        done)
 
+/-! ## The type of a constructor value recording no parameters (mc5: `indValType?`, D164's second door) -/
+
+theorem keep_inferablePos (fuel : Nat) (d : IndDecl) (i : Nat) : Slice.Keep (inferablePos fuel d i) := by
+  unfold inferablePos
+  apply Slice.keep_withLive
+  cases fuel with
+  | zero => exact Slice.keep_exhausted _
+  | succ n =>
+    simp only
+    split
+    · exact Slice.keep_pure _
+    · exact Slice.keep_pure _
+    · exact Slice.keep_bind ((Slice.decideKeep n).2.2.2.2.2.2.2.2.2.2.2.2.1 _ _ _ _ _) fun ⟨_, _, _⟩ =>
+        Slice.keep_bind ((Slice.decideKeep n).2.2.2.2.2.2.2.2.2.2.2.1 _ _ _ _) fun _ => Slice.keep_pure _
+
+theorem keep_inferFrom : ∀ (fuel : Nat) (FT : Term), Slice.Keep (inferFrom fuel FT)
+  | 0, _ => by unfold inferFrom; exact Slice.keep_exhausted _
+  | n + 1, FT => by
+    unfold inferFrom; simp only
+    split
+    · exact Slice.keep_bind (Slice.keep_lookupInd _) fun d =>
+        Slice.keep_bind (Slice.keep_forIn _ _ fun a b => Slice.keep_bind (keep_inferablePos n _ _) fun c => by
+          split
+          · exact Slice.keep_bind (keep_inferFrom n _) fun _ => Slice.keep_pure _
+          · exact Slice.keep_bind (Slice.keep_pure _) fun _ => Slice.keep_pure _) fun _ => Slice.keep_pure _
+    · exact Slice.keep_pure _
+
+/-- Every solved parameter a clean TYPE. -/
+def SolOk (n : Nat) (sol : Array (Option Value)) : Prop := ∀ x ∈ sol.toList, ∀ y, x = some y → TyClean n y
+
+theorem tyClean_tInd_args {n : Nat} {m : String} {vs : List Value} (h : TyClean n (.tInd m vs)) :
+    ∀ v ∈ vs, TyClean n v := fun v hv =>
+  have hs := valClean_tInd.1 (tyClean_iff.1 h).1 v hv
+  tyClean_iff.2 ⟨hs.1, hs.2.2⟩
+
+/-- **`unifyParams` fills an entry only with `T` or a parameter of a data type inside `T`**: from a clean TYPE, every
+entry it adds is a clean TYPE. -/
+theorem solOk_unifyParams {n np : Nat} (FT : Term) (T : Value) (sol : Array (Option Value)) :
+    TyClean n T → SolOk n sol → SolOk n (unifyParams np FT T sol) := by
+  induction FT, T, sol using unifyParams.induct np
+    (motive_2 := fun as vs sol => (∀ v ∈ vs, TyClean n v) → SolOk n sol → SolOk n (unifyParamsList np as vs sol)) with
+  | case1 T sol j hc =>
+    intro hT hs x hx y hy
+    unfold unifyParams at hx; rw [if_pos hc] at hx
+    simp only [Array.set!_eq_setIfInBounds, Array.toList_setIfInBounds] at hx
+    rcases List.mem_or_eq_of_mem_set hx with hx | hx
+    · exact hs x hx y hy
+    · subst hx; cases hy; exact hT
+  | case2 T sol j hc => intro _ hs; unfold unifyParams; rw [if_neg hc]; exact hs
+  | case3 sol m as m' vs hc ih =>
+    intro hT hs; unfold unifyParams; rw [if_pos hc]; exact ih (tyClean_tInd_args hT) hs
+  | case4 sol m as m' vs hc => intro _ hs; unfold unifyParams; rw [if_neg hc]; exact hs
+  | case5 t T sol h1 h2 =>
+    intro _ hs
+    unfold unifyParams; split
+    · exact absurd rfl (h1 _)
+    · exact absurd rfl (h2 _ _ _ _ rfl)
+    · exact hs
+  | case6 a as v vs sol ih1 ih2 =>
+    rename_i hvs hs; unfold unifyParamsList
+    exact ih2 (fun w hw => hvs w (List.mem_cons_of_mem _ hw)) (ih1 (hvs v (by simp)) hs)
+  | case7 t x sol h =>
+    rename_i hvs hs; unfold unifyParamsList; split
+    · exact absurd rfl (h _ _ _ _ rfl)
+    · exact hs
+
+theorem mem_of_mapM_id {α : Type} : ∀ {l : List (Option α)} {ps : List α}, l.mapM id = some ps → ∀ p ∈ ps, some p ∈ l
+  | [], ps, h => by simp at h; subst h; simp
+  | none :: l, ps, h => by simp [List.mapM_cons] at h
+  | some a :: l, ps, h => by
+    cases hl : l.mapM id with
+    | none => simp [List.mapM_cons, hl] at h
+    | some bs =>
+      simp [List.mapM_cons, hl] at h
+      subst h
+      intro p hp
+      rcases List.mem_cons.1 hp with rfl | hp
+      · simp
+      · exact List.mem_cons_of_mem _ (mem_of_mapM_id hl p hp)
+
+theorem notRef_of_find {f : Value → Bool} (hf : ∀ v, f v = false → v.isRefV = false) {ps : List Value}
+    (h : ∀ T, ps.find? f = some T → False) : ∀ p ∈ ps, p.isRefV = false := by
+  have hn : ps.find? f = none := by
+    cases e : ps.find? f with
+    | none => rfl
+    | some T => exact (h T e).elim
+  intro p hp
+  exact hf p (Bool.eq_false_iff.2 (List.find?_eq_none.1 hn p hp))
+
+set_option maxHeartbeats 1000000 in
+/-- **`indValType?`'s step** (mc5): the type of a constructor value recording no parameters is a clean TYPE: its
+parameters are solved (`unifyParams`) from its fields' types, clean TYPES by `valType?`'s field, so every solved entry is
+one (`solOk_unifyParams`), and none is a borrow type (D164's test). -/
+theorem indValTypeQ_step {nf : Nat}
+    (hV : ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v →
+      CleanInA S₀ (Ochr.valType? nf v) (fun r s' => OptTyClean s'.absTy.size r)) :
+    ∀ (t : String) (c : Nat) (fs : List Value), ∀ S₀ : MState, (∀ w ∈ fs, ValClean S₀.absTy.size w) →
+      CleanInA S₀ (Ochr.indValType? (nf + 1) t c fs) (fun r s' => OptTyClean s'.absTy.size r) := by
+  intro t c fs A hfs
+  unfold Ochr.indValType?
+  simp only
+  refine cleanInA_bind (cleanInA_lookupInd t) fun d s₁ hs₁ _ => ?_
+  split
+  · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
+  split
+  · exact cleanInA_pure _ fun s hs =>
+      OptTyClean.some' (tyClean_iff.2 ⟨valClean_tInd.2 (by simp), noLoan_tInd.2 (by simp)⟩)
+  split
+  · rename_i fields _
+    refine cleanInA_bind (cleanInA_forIn_list_inv
+      (I := fun (acc : Option (Option Value) × Array (Option Value)) s =>
+        (∀ o, acc.1 = some o → OptTyClean s.absTy.size o) ∧ SolOk s.absTy.size acc.2)
+      ?mono (fs.zip fields) _ s₁ ?init ?body) fun acc s₂ hs₂ hacc => ?fin
+    case mono =>
+      intro r s s' h hq
+      exact ⟨fun o ho => (hq.1 o ho).mono h, fun x hx y hy => (hq.2 x hx y hy).mono h⟩
+    case init =>
+      dsimp only
+      refine ⟨fun o ho => by simp at ho, fun x hx y hy => ?_⟩
+      simp only [Array.toList_replicate, List.mem_replicate] at hx
+      rw [hx.2] at hy; cases hy
+    case body =>
+      intro x hx acc B hB hacc
+      have hx1 : ValClean B.absTy.size x.1 := (hfs x.1 (List.of_mem_zip hx).1).mono (Nat.le_trans hs₁.le hB)
+      refine cleanInA_bind (hV _ _ hx1) fun T? s₃ hs₃ hT => ?_
+      split
+      · rename_i T
+        refine cleanInA_bind (cleanInA_of_keep (Q := fun _ _ => True) (keep_inferFrom _ _) fun _ _ _ => trivial)
+          fun FT' s₄ hs₄ _ => cleanInA_pure _ fun s hs => ?_
+        simp only [ForInStep.value]
+        exact ⟨fun o ho => by simp at ho,
+          solOk_unifyParams _ _ _ ((hT T rfl).mono (Nat.le_trans hs₄.le hs.le))
+            fun y hy z hz => (hacc.2 y hy z hz).mono (Nat.le_trans hs₃.le (Nat.le_trans hs₄.le hs.le))⟩
+      · refine cleanInA_pure _ fun s hs => ?_
+        simp only [ForInStep.value]
+        exact ⟨fun o ho => by simp at ho; subst ho; exact optTyClean_none _,
+          fun y hy z hz => (hacc.2 y hy z hz).mono (Nat.le_trans hs₃.le hs.le)⟩
+    case fin =>
+      split
+      · rename_i r hr
+        exact cleanInA_pure _ fun s hs => (hacc.1 r hr).mono hs.le
+      · split
+        · rename_i ps hps
+          have hcl : ∀ p ∈ ps, TyClean s₂.absTy.size p := fun p hp => hacc.2 _ (mem_of_mapM_id hps p hp) p rfl
+          split
+          · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
+          · rename_i hfind
+            have hnr := notRef_of_find (fun v hv => by cases v <;> first | rfl | cases hv) hfind
+            refine cleanInA_pure _ fun s hs => ?_
+            rw [hps]
+            exact OptTyClean.some' (tyClean_iff.2
+              ⟨valClean_tInd.2 fun p hp => ⟨(tyClean_iff.1 ((hcl p hp).mono hs.le)).1, hnr p hp,
+                (tyClean_iff.1 (hcl p hp)).2⟩, noLoan_tInd.2 fun p hp => (tyClean_iff.1 (hcl p hp)).2⟩)
+        · rename_i hnone
+          refine cleanInA_pure _ fun s hs => ?_
+          cases e : List.mapM id acc.snd.toList with
+          | none => exact optTyClean_none _
+          | some ps => exact (hnone ps e).elim
+  · exact cleanInA_err _
+
 end Ochr.Meaning.Steps.Form.Master
