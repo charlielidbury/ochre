@@ -1252,3 +1252,48 @@ def d164 : String := "(D164: the core tests its own doors; no borrows inside dat
 #guard (okAt (Ochr.valType? 100 (sdVal .zero)) sdSt).map (·.1) == some (some (.tInd "Box" [.tNat]))
 
 end Ochr.Units
+
+/-! ## A borrow type is built by one tested constructor (D166)
+
+The checker's monadic code builds a borrow type `&T` only through `refTy`, an internal error when
+`T` is itself a borrow type. Before D166 two lines built one over a computed type untested
+(`valType?`'s borrow arm; the unchecked `&p`), and a stuck match's capture by reference a third.
+Pinned here on the proof lane's states (`CleanAtk.MC5`, its finding F7), from which before D166
+the embedded value `borrow_2 (borrow_1 0)` was typed `&(&Nat)`, typed or not; the unchecked `&x`
+at `x : &Nat` holding an unknown returned `borrow_0 σ0 : &(&Nat)`; and `valType?` of `borrow_1 σ0`
+there returned `&(&Nat)`. No program reaches any of them (`BorrowTypes.lean`, `BorrowOfBorrow`). -/
+
+namespace Ochr.Units
+
+/-- The empty state, a type wanted. -/
+def rtSt0 : MState := { wantTy := true }
+/-- `x ↦ σ0`, `x : &Nat`, `σ0 : &Nat` (an unknown of a borrow type, as a generic body's parameter
+`r : &X`), a type wanted. -/
+def rtSt2 : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := some (.tRef .tNat), val := .abs 0 }] }],
+    absTy := #[.tRef .tNat], nextAbs := 1, absDecl := #[.other], wantTy := true }
+/-- `x ↦ 0`, `x : Nat`, a type wanted. -/
+def rtStN : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := some .tNat, val := .zero }] }], wantTy := true }
+
+def d166 : String :=
+  "&Nat, the type a borrow type is being built over, is a borrow type (D166: a borrow type is built by one tested constructor; no borrow of a borrow; please report)"
+
+-- (F7a) the embedded value `borrow_2 (borrow_1 0)`, typed and untyped: `valType?`'s borrow arm
+#guard [true, false].all fun ty =>
+  errAt (Ochr.eval 100 ty (.val (.borrow 2 (.borrow 1 .zero))) none none) rtSt0 == some s!"INTERNAL [Ref-type] {d166}"
+-- (F7b) unchecked `&x` at `x : &Nat` holding an unknown; checked, the user's error, first
+#guard errAt (Ochr.eval 100 false (.borrow (.var 0)) none none) rtSt2 == some s!"INTERNAL [Ref-type] {d166}"
+#guard errAt (Ochr.eval 100 true (.borrow (.var 0)) none none) rtSt2 == some "&x: a borrow of a borrow-typed place"
+-- (F7c) `valType?` of `borrow_1 σ0`
+#guard errAt (Ochr.valType? 100 (.borrow 1 (.abs 0))) rtSt2 == some s!"INTERNAL [Ref-type] {d166}"
+-- the type former `&A` over a borrow type: its own user's error, first
+#guard [true, false].all fun ty =>
+  errAt (Ochr.eval 100 ty (.ref (.ref .nat)) none none) {} == some "&A needs A borrow-free (RULES §1)"
+-- ... controls: a borrow's type over `Nat`, from a value, from `&x` (both modes) and the type former
+#guard (okAt (Ochr.valType? 100 (.borrow 1 .zero)) {}).map (·.1) == some (some (.tRef .tNat))
+#guard [true, false].all fun ty =>
+  (okAt (Ochr.eval 100 ty (.borrow (.var 0)) none none) rtStN).map (·.1.2) == some (some (.tRef .tNat)) &&
+  (okAt (Ochr.eval 100 ty (.ref .nat) none none) {}).map (·.1) == some (.tRef .tNat, some (.sort 1))
+
+end Ochr.Units

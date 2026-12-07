@@ -388,6 +388,78 @@ ochr BorrowDoorsSolved uses Nats, Boxes {
   ("ProjBox", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
   ("NestBox", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)")]
 
+/-! ## A borrow of a borrow type (D166)
+
+The checker builds a borrow type in one function, `refTy`, which tests that what it borrows is not
+itself a borrow type (an internal error: no borrow of a borrow, D48). Before D166 the test stood
+where a borrow is made in a checked run (`&p` of a borrow-typed place) and at the type former
+`&A`; a body run in place, a re-run or a stuck match's capture by reference built `&T` untested.
+These are the attempts from the surface to reach those: a borrow of a borrow-typed parameter or
+local in a body a call runs in place, in a stuck match in a type (closed off, re-run), in a sealed
+program in a declared type, and in a stuck match's arm (captured by reference); and a generic
+function that borrows its `X`-typed parameter, with every way found to make `X` a borrow type.
+Each is rejected before it is run unchecked: the borrow of a borrow-typed place by the checked
+run's own test, `&Nat` as an argument by the parser, a borrow of a type variable by D66, `&` inside
+a type by D48 (2). Controls: the generic function's instances at `Nat` and at a function type
+returning a borrow (a function type, not a borrow type). -/
+
+ochr BorrowOfBorrow uses Nats {
+  def NatOrUnit (b : Nat) : Type := match b { Z => Nat, S _ => Unit }
+  def Id1 (x : &Nat) : &Nat := x
+  -- a borrow of a borrow-typed parameter or local, in a body a call runs in place
+  reject def RefParam (x : &Nat) : Nat := (let r = &x; 0)
+  reject def RefParamAt : Nat := (let y = 0; RefParam(&y))
+  reject def RefLocal (y : Nat) : Nat := (let x = &y; let r = &x; 0)
+  reject def RefReturned (y : Nat) : Nat := (let q = Id1(&y); let r = &q; 0)
+  -- ... in a closed-off block's re-run (a type function's stuck match; a sealed program in a declared type)
+  reject def RefSealTy (n : Nat) (x : &Nat) : Type := match n { Z => (let r = &x; Nat), S _ => Unit }
+  reject def RefSealDecl (x : &Nat) (n : Nat) (y : NatOrUnit((let r = &x; n))) : Nat := 0
+  -- ... in a stuck match's arm (a capture by reference)
+  reject def RefArm (n : Nat) (x : &Nat) : Nat := match n { Z => (let r = &x; 0), S _ => 0 }
+  reject def RefArmLocal (n : Nat) (y : Nat) : Nat := (let x = &y; match n { Z => (let r = &x; 0), S _ => 0 })
+  -- a generic function borrowing its X-typed parameter, and its instances
+  def GenRef (X : Type) (y : X) : Nat := (let r = &y; 0)
+  def GenRefNat (z : Nat) : Nat := GenRef(Nat, z)
+  def GenRefNatRuns : Eq(Nat, GenRefNat(3), 0) := refl
+  reject def GenRefAt (z : Nat) : Nat := GenRef(&Nat, &z)
+  def Pass (Y : Type) (w : Y) : Nat := GenRef(Y, w)
+  reject def PassAt (z : Nat) : Nat := Pass(&Nat, &z)
+  def IdT (A : Type) : Type := A
+  reject def GenRefIdT (z : Nat) : Nat := GenRef(IdT(&Nat), &z)
+  reject def GenRefTyVar (Y : Type) (w : Y) : Nat := GenRef(&Y, &w)
+  reject def GenRefLetTy (z : Nat) : Nat := (let T = Nat; GenRef(&T, &z))
+  reject def RefTyC : Type := &Nat
+  reject def GenRefC (z : Nat) : Nat := GenRef(RefTyC, &z)
+  reject def RefOrNat (b : Nat) : Type := match b { Z => &Nat, S _ => Nat }
+  reject def GenRefFn (z : Nat) : Nat := GenRef(RefOrNat(0), &z)
+  reject def GenRefRef (X : Type) (y : &X) : Nat := (let r = &y; 0)
+  -- ... control: at a function type returning a borrow, which is not a borrow type
+  def GenRefPi (f : Π(z : &Nat). &Nat) : Nat := GenRef(Π(z : &Nat). &Nat, f)
+  -- the type former over a borrow type
+  reject def RefRef (x : &(&Nat)) : Nat := 0
+}
+
+#guard (run "BorrowOfBorrow" BorrowOfBorrow).rejectedWith [
+  ("RefParam", "&x: a borrow of a borrow-typed place"),
+  ("RefParamAt", "unknown constant RefParam"),
+  ("RefLocal", "&x: a borrow of a borrow-typed place"),
+  ("RefReturned", "&q: a borrow of a borrow-typed place"),
+  ("RefSealTy", "&x: a borrow of a borrow-typed place"),
+  ("RefSealDecl", "&x: a borrow of a borrow-typed place"),
+  ("RefArm", "&x: a borrow of a borrow-typed place"),
+  ("RefArmLocal", "&x: a borrow of a borrow-typed place"),
+  ("GenRefAt", "(surface) Nat is not a place (not a local variable)"),
+  ("PassAt", "(surface) Nat is not a place (not a local variable)"),
+  ("GenRefIdT", "(surface) Nat is not a place (not a local variable)"),
+  ("GenRefTyVar", "[D66] &Y: its type Type is not in Type₀"),
+  ("GenRefLetTy", "[D66] &T: its type Type is not in Type₀"),
+  ("RefTyC", "(surface) Nat is not a place (not a local variable)"),
+  ("GenRefC", "unknown constant RefTyC"),
+  ("RefOrNat", "(surface) Nat is not a place (not a local variable)"),
+  ("GenRefFn", "unknown constant RefOrNat"),
+  ("GenRefRef", "&y: a borrow of a borrow-typed place"),
+  ("RefRef", "[D48] RefRef: & appears only as the whole declared type")]
+
 /-! ## Abstract and unsized types (K2, K3)
 
 A library may keep a type's representation to itself. The constructors of an `abstract`
