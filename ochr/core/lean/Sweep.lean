@@ -3358,6 +3358,37 @@ def owAgreeE (n : Nat) (p : Place) (st : MState) : Option (Bool × Nat × Bool) 
       | none => false
     some (ok, (xs.map (·.length)).getD 0, envSigE sa.env != envSigE st.env)
 
+/-- lead83: the live labels reached at position `pos` and path `steps`: by a site on the path strictly above the place
+(`path`), or by `dataHit` (on the path, at the place or inside its content). -/
+def reachedE (env : Env) (pos : Pos) (steps : List Step) (pathOnly : Bool) : List Nat :=
+  ((liveSites env).filterMap fun (l, x) =>
+    let hit := if pathOnly then (pathKey x.path).isPrefixOf (pathKey steps) && x.path.length < steps.length
+      else (pathKey x.path).isPrefixOf (pathKey steps) || (pathKey steps).isPrefixOf (pathKey x.path)
+    if x.pos == pos && hit then some l else none).eraseDups
+
+/-- lead83: the live labels reached INSIDE a place's content (a site at it or below). -/
+def reachedInsideE (env : Env) (pos : Pos) (steps : List Step) : List Nat :=
+  ((liveSites env).filterMap fun (l, x) =>
+    if x.pos == pos && (pathKey steps).isPrefixOf (pathKey x.path) then some l else none).eraseDups
+
+/-- lead83, `OpenStepG`'s checker-side leans (rows BO01 to BO03), at a state `openWrite (n + 1) p` runs from: for each place
+of the decision's answer that exists, (BO01) no live label reached on its path above it; (BO02) a proof field's content
+holds no loan and no mark; (BO03) after `openWrite` it holds `⊥`, and the labels `openWrite` ended are exactly those
+reached inside the existing leaves at the start. `none` where `openWrite` or the decision fails. -/
+def openLeansE (n : Nat) (p : Place) (st : MState) : Option (Bool × Bool × Bool × Nat) := do
+  let (xs, _) ← runT' (withLive true (invalidatedM n p)) st
+  let (_, sO) ← runT' (openWrite (n + 1) p) st
+  let pos ← (runT' (varPos p.steps.1) st).map (·.1)
+  let ex := xs.filter fun (q, _, _) => ((runT' (content? q) st).bind (·.1)).isSome
+  let o1 := ex.all fun (q, _, _) => (reachedE st.env pos q.steps.2 true).isEmpty
+  let o2 := ex.all fun (q, leaf, _) => leaf || match (runT' (content? q) st).bind (·.1) with
+    | some v => v.loans.isEmpty | none => true
+  let botAfter := ex.all fun (q, _, _) => ((runT' (content? q) sO).bind (·.1)) == some .bot
+  let ended := (liveLabels st.env).filter (!(liveLabels sO.env).contains ·)
+  let expect := (ex.filter (·.2.1)).flatMap (fun (q, _, _) => reachedInsideE st.env pos q.steps.2) |>.eraseDups
+  let o3 := botAfter && ended.all expect.contains && expect.all ended.contains
+  pure (o1, o2, o3, ex.length)
+
 /-- lead83: the places a term borrows or writes, anywhere in it (to a bounded depth). -/
 def writePlacesE : Nat → Term → List Place
   | 0, _ => []
@@ -3613,6 +3644,43 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                     (clsOf pg "own") w (exs s!"places {k}, wrote {wrote}")
                   tab := noteC tab "I01b (report) at a borrow: the decision's answer non-empty / openWrite wrote" (k > 0 || wrote)
                     s!"{ownStr p.own} | places {k} | wrote {wrote}" w (exs "")
+              -- lead83, RULING-83-2: the bundle's checker-side rows at the borrow, each with its coverage of the runs where
+              -- the access ends a borrow and where the invalidation writes (C01)
+              let eA := !(liveLabels st1.env).all (liveLabels stI.env).contains
+              let oW := match runT' (do pushTemp bv (T1.map .tRef) "borrow"; openWrite n bp) stB with
+                | some (_, sx) => envSigE sx.env != envSigE (match runT' (pushTemp bv (T1.map .tRef) "borrow") stB with
+                    | some (_, y) => y.env | none => sx.env)
+                | none => false
+              let cov (f : String) (t : Std.HashMap String CStat) := noteC t "BC01 (report) the bundle's rows at a borrow: access ended a borrow / open wrote" true
+                s!"{f} | access ended {eA} | open wrote {oW}" w (exs "")
+              tab := cov "A01 BorrowInvD" tab
+              if let some (pos, _) := runT' (varPos bp.steps.1) st1 then
+                -- AG1 (AccessG's checker side): every live label reached at the place at the start is ended, and none is
+                -- reached at the end (the fixpoint)
+                let r0 := reachedE st1.env pos bp.steps.2 false
+                let ok := r0.all (!(liveLabels stI.env).contains ·) && (reachedE stI.env pos bp.steps.2 false).isEmpty
+                tab := noteC tab "AG1 AccessG (checker side): the access ends every borrow reached at the place, and leaves none reached"
+                  (!ok) (clsOf pg "own") w (exs s!"reached at start {r0}, live after {liveLabels stI.env}")
+                tab := cov "AG1 AccessG" tab
+                -- L01 (BorrowLendG's checker side): the content lent holds no live loan (and none at all in an erased
+                -- position), and after the lend and the push the new label is lent at the place alone, one plain site
+                let l := stI.nextLoan
+                let cv := match bv with | .borrow _ c => c | c => c
+                let sitesOk := match runT' (pushTemp bv (T1.map .tRef) "borrow") stB with
+                  | some (_, sP) => (envSitesOf sP.env l).map (fun x => (x.pos, pathKey x.path, x.fill)) == [(pos, pathKey bp.steps.2, false)]
+                  | none => false
+                let ok := (liveIn stI.env cv.loans).isEmpty && (stI.erasedDepth == 0 || cv.loans.isEmpty) && sitesOk &&
+                  bv == .borrow l cv
+                tab := noteC tab "BL01 BorrowLendG (checker side): the content lent holds no live loan; the new label is lent at the place alone"
+                  (!ok) (clsOf pg "own") w (exs s!"sites {sitesOk}, loans {cv.loans}")
+                tab := cov "BL01 BorrowLendG" tab
+              if let some (_, stPush) := runT' (pushTemp bv (T1.map .tRef) "borrow") stB then
+                tab := cov "I01 OpenWriteFoldG" tab
+                if let some (o1, o2, o3, k) := openLeansE (n - 1) bp stPush then
+                  tab := noteC tab "BO01 OpenStepG's lean: no live label on the path of an invalidated place" (!o1) (clsOf pg "own") w (exs s!"at a borrow, {k} places")
+                  tab := noteC tab "BO02 OpenStepG's lean: an invalidated proof field holds no loan and no mark" (!o2) (clsOf pg "own") w (exs s!"at a borrow, {k} places")
+                  tab := noteC tab "BO03 OpenStepG (checker side): openWrite moves out the existing invalidated places, ending exactly the borrows reached inside its leaves" (!o3) (clsOf pg "own") w (exs s!"at a borrow, {k} places")
+                  tab := cov "BO01-BO03 OpenStepG" tab
               match runT' (do pushTemp bv (T1.map .tRef) "borrow"; openWrite n bp; popTemp) stB with
               | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "push/open/pop fails")
               | some (vF, stF) =>
@@ -3645,6 +3713,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                     | none => false
                   tab := noteC tab "I02r (report) at a write: the rebuilt state's openWrite is not the recorded exit" (!rebuilt)
                     s!"{ownStr p.own} | {pathShapeE ap.steps.2}" w (exs "")
+                  if let some (o1, o2, o3, k) := openLeansE 999 ap stW then
+                    tab := noteC tab "BO01 OpenStepG's lean: no live label on the path of an invalidated place" (!o1) (clsOf pg "own") w (exs s!"at a write, {k} places")
+                    tab := noteC tab "BO02 OpenStepG's lean: an invalidated proof field holds no loan and no mark" (!o2) (clsOf pg "own") w (exs s!"at a write, {k} places")
+                    tab := noteC tab "BO03 OpenStepG (checker side): openWrite moves out the existing invalidated places, ending exactly the borrows reached inside its leaves" (!o3) (clsOf pg "own") w (exs s!"at a write, {k} places")
                   if let some (ok, kk, wrote) := owAgreeE 999 ap stW then
                     tab := noteC tab "I02 OpenWriteFoldG (at a write): openWrite is the loop over the invalidation decision's answer" (!ok)
                       (clsOf pg "own") w (exs s!"places {kk}, wrote {wrote}, rebuilt {rebuilt}")
@@ -3655,6 +3727,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     if pg && p.own.isSome && (p.t matches .matchNat .. || p.t matches .matchInd ..) then
       for q in (writePlacesE 40 p.t).eraseDups do
         if !q.fieldPrefixes.isEmpty then
+          if let some (o1, o2, o3, k) := openLeansE 999 q p.st then
+            tab := noteC tab "BO01 OpenStepG's lean: no live label on the path of an invalidated place" (!o1) (clsOf pg "own") w (exs s!"at a match's entry, {k} places")
+            tab := noteC tab "BO02 OpenStepG's lean: an invalidated proof field holds no loan and no mark" (!o2) (clsOf pg "own") w (exs s!"at a match's entry, {k} places")
+            tab := noteC tab "BO03 OpenStepG (checker side): openWrite moves out the existing invalidated places, ending exactly the borrows reached inside its leaves" (!o3) (clsOf pg "own") w (exs s!"at a match's entry, {k} places")
           if let some (ok, kk, wrote) := owAgreeE 999 q p.st then
             tab := noteC tab "I03 OpenWriteFoldG (at a match's entry, its arms' written places): openWrite is the loop over the invalidation decision's answer" (!ok)
               (clsOf pg "own") w (exs s!"place {q.steps.2.length} steps, places {kk}, wrote {wrote}")

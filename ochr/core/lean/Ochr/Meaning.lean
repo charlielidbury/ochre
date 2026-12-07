@@ -88,6 +88,7 @@ import Ochr.Meaning.Regress.TailJoin
 import Ochr.Meaning.Regress.RefsPathCond
 import Ochr.Meaning.Regress.FreshBound
 import Ochr.Meaning.Regress.EntryCheck
+import Ochr.Meaning.Regress.NoInvalidate
 import Ochr.Meaning.Regress.OneCtorEntry
 import Ochr.Meaning.Regress.TwoFills
 import Ochr.Meaning.Regress.ReRootExists
