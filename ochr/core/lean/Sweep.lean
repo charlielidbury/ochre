@@ -3310,6 +3310,43 @@ def placeDirectE : Place → Bool
   | .field _ q => placeDirectE q
   | .proj _ _ => false
 
+/-- lead83: `evalAt`'s prefix as a function of the entry state: the one-shot flags it reads and clears, the typing flag,
+the reading (handed down or computed), before `evalCore` runs. -/
+def coreEntryE (st : MState) (typed : Bool) (t : Term) : MState :=
+  let d? := if !st.headEval && !(t matches .val _) then
+      (match st.tailDecl with | some d => some d | none => declOfAt st t) else none
+  { st with headEval := false, tailDecl := none, wantTy := false, wantHere := typed || st.wantTy,
+            deferCallTy := false, deferHere := st.deferCallTy, callTyLater := none,
+            tailNext := false, curTail := st.tailNext, curDecl := d?, typing := typed }
+
+/-- lead83: the borrow's type part, `evalCore`'s `.borrow` clause up to `borrowPlace` (the type, D66's tests, [Repack]). -/
+def borTyPartE (n : Nat) (typed want : Bool) (p : Place) : M (Option Value) := do
+  let T ← if typed then some <$> placeType n p else if want then placeType? n p else pure none
+  if typed then if let some T := T then
+    if T.typeHasRef then err "borrow of a borrow-typed place"
+    if !(← isBorrowable n T) then err "D66"
+    repackAt n p T "borrowed whole"
+  pure T
+
+/-- lead83: `borrowPlace` after its access: the content, its tests, the fresh label, the loan written. -/
+def borLendE (p : Place) : M Value := do
+  let v ← content p
+  match v with
+  | .bot => err "borrowing ⊥"
+  | .borrow _ _ => err "a borrow of a borrow"
+  | _ =>
+    if v.hasHole then err "partly moved"
+    logEffect p "borrows"
+    let l ← freshLoan
+    setPlace p (.loan l)
+    pure (.borrow l v)
+
+/-- lead83: the shape of a place's path. -/
+def pathShapeE (ss : List Step) : String :=
+  if ss.isEmpty then "root" else if ss == [.deref] then "*root"
+  else if ss.all (· matches .deref) then "derefs only"
+  else if ss.any (· matches .deref) then "fields and derefs" else "fields only"
+
 /-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
 start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
 place's shape, the call's head, the `let`'s right-hand side. -/
@@ -3517,6 +3554,54 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               (!ok) (clsOf pg "own") w (exs s!"{clip v.pp 80}")
           | _ => pure ()
     -- the run's own facts (not at a seam)
+    -- lead83, task 1 (a): the borrow `&p` at every covered run, cut at the seams of `evalCore`'s `.borrow` clause by
+    -- re-running the checker's own functions from the recorded entry (deterministic): the type part, the access (path,
+    -- inside), the lend (`borrowPlace` after its access), the push, D112's invalidation (`openWrite`), the pop
+    if pg && p.own.isSome then
+      if let .borrow bp := p.t then
+        let typed := p.own == some true
+        let erS := match declOfAt p.st p.t with | some d => if d.isProof then "erased" else "unerased" | none => "no reading"
+        let shape := if placeDirectE bp then (match bp with | .var _ => "var" | _ => "below a var") else "projection"
+        tab := noteC tab "A00 (report) borrow: covered runs by class (flags of &p, of p)" true
+          s!"{ownStr p.own} | {erS} | {shape} | flags& {flagsAt p.st p.t} | flags p {flagsAt p.st (.place bp)} | erased depth {decide (p.st.erasedDepth > 0)} | want {p.st.wantTy}" w (exs "")
+        if let some (some (v, T?), b) := pex? then
+          if placeDirectE bp then
+            let stC := coreEntryE p.st typed p.t
+            let n := 1000
+            let a01 := "A01 BorrowInvD (checker side): the borrow's seams re-run from the entry reproduce the recorded run"
+            match runT' (borTyPartE n typed stC.wantHere bp) stC with
+            | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "the type part fails")
+            | some (T1, st1) =>
+              let ended (a c : MState) := (liveLabels a.env).filter (!(liveLabels c.env).contains ·)
+              tab := noteC tab "A02 (report) borrow: the type part's effect" true
+                s!"{ownStr p.own} | Ω {if envSigE st1.env == envSigE stC.env then "same" else "changed"} | unknowns +{st1.absTy.size - stC.absTy.size} | ended {(ended stC st1).length} | T {T1.isSome}" w (exs "")
+              match runT' (accessPath n bp) st1 with
+              | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "accessPath fails")
+              | some (_, stP) =>
+              match runT' (accessInside n bp) stP with
+              | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "accessInside fails")
+              | some (_, stI) =>
+              match runT' (borLendE bp) stI with
+              | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "the lend fails")
+              | some (bv, stB) =>
+              match runT' (do pushTemp bv (T1.map .tRef) "borrow"; openWrite n bp; popTemp) stB with
+              | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "push/open/pop fails")
+              | some (vF, stF) =>
+                let same := vF == v && T1.map .tRef == T? && envSigE stF.env == envSigE b.env &&
+                  stF.nextLoan == b.nextLoan && stF.absTy.size == b.absTy.size
+                tab := noteC tab a01 (!same) (clsOf pg "own") w
+                  (exs s!"value {vF == v} type {T1.map .tRef == T?} Ω {envSigE stF.env == envSigE b.env} loans {stF.nextLoan == b.nextLoan} unknowns {stF.absTy.size == b.absTy.size}")
+                let eP := ended st1 stP
+                let eI := ended stP stI
+                let eO := ended stB stF
+                tab := noteC tab "A03 (report) borrow: borrows ended, by phase (path, inside, D112's open)" true
+                  s!"{ownStr p.own} | path {eP.length} | inside {eI.length} | open {eO.length} | Ω by the access {if envSigE stI.env == envSigE st1.env then "same" else "changed"} | unknowns by the access +{stI.absTy.size - st1.absTy.size}"
+                  w (exs s!"path {eP} inside {eI} open {eO}; live at entry {liveLabels stC.env}")
+                let cv := match bv with | .borrow _ c => c | c => c
+                tab := noteC tab "A04 (report) borrow: the path and the content lent" true
+                  s!"{ownStr p.own} | {pathShapeE bp.steps.2} | {valKind cv none}" w (exs "")
+                tab := noteC tab "A05 (report) borrow: D112's invalidation (openWrite) changed Ω" (envSigE stF.env != envSigE stB.env)
+                  s!"{ownStr p.own} | {pathShapeE bp.steps.2}" w (exs s!"ended {eO}; changed {((posVals stB.env).filter (fun (q, x) => !(posVals stF.env).contains (q, x))).map (fun (q, x) => s!"{posName stB.env q}: {clip x.pp 60} -> {((posVals stF.env).find? (fun (y : Pos × Value) => y.1 == q)).map (fun (y : Pos × Value) => clip y.2.pp 60)}")}")
     if inv && !pEB && (p.t matches .nat || p.t matches .unit) then
       let vs := invViolsE (withFlight p.st (some (.tNat, none))) ++ invViolsE (withFlight p.st (some (.tUnit, none)))
       tab := noteC tab "F01 InvPushType: Inv after pushing Nat or Unit at a state meeting Inv" (!vs.isEmpty)
