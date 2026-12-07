@@ -1186,6 +1186,50 @@ like: a merge, a change under `Ochr/*.lean`, a rebase), `free -g` must show 20 G
 `T` itself or parameters of a `.tInd` inside `T`, so every entry is TyClean; D164's test gives not-a-borrow), then
 `sealedType?`'s; then job 3: evalCore by hand, arm by arm (its fix and pi arms from `FixPiNoLoan`), evalCtor, callFn.
 
+**THE TABLE OF TYPE SOURCES (RULING-mc5-10; "a type holds no loan and no mark"; lines on main 95116c589).** Produced by
+`python3 Clean/gen/typesources.py` (from `Steps/Machine`: the generated hypothesis's fields whose postcondition is about a
+type, closed/stuck, and the checker's lines that store a type in the state; proof-line numbers, main = proof-line − 1
+after 2652) and the exits of each stuck function (`return`/`pure` lines in its range). Sources, by kind: ERASED = evaluated
+in an erased position (`evalType`, `inStatement`: D156's tests and eval's second clause, `FEval`); STORED = a stored type
+read back (`StClean`: bindings' types, `absTy`, goal, globals' types `GDefClean`); BUILT = built from values; TEXT = read off
+a term's text; CONST = a constant type.
+CLOSED (checked by their proofs): valType? (and `indValType?`, proved, `indValTypeQ_step`, to plug in), valType, evalTInd,
+evalParams, mkEqM (`FMkEqM`: TyClean sides → `SensOk` result), substV, substT, nfSealed, renormV, renormT, renormAll,
+placeType, funType?, fieldTypes, convVal, jMotiveAt.
+| Function (stuck) | Exit (main) | The type | Source → why no loan |
+|---|---|---|---|
+| evalCore `.place`/`&p` | 2797–2818 | `placeType(?) p`; `refTy T` | STORED (binding's type) / D166 over it |
+| evalCore `.const` | 2926 | `g.ty` | STORED (`GDefClean`) |
+| evalCore `.val` | 2939–2945 | the hint; `valType?`/`valType` of the value | precondition / BUILT: valType? (closed; its sealed arm is F9) |
+| evalCore `.pi`, `.fix` | 2952–2974 | the Π-type built from captures and code | BUILT: F8's clause, the stand-in `FixPiNoLoan` (D167) |
+| evalCore constants, `.ref`, `.eq`, `.id`, `.sort`, `.succ` | 2946–3025 | `Nat`, `()`, universes, `vTrue` | CONST |
+| evalCore `.cong`, `symm`, `trans` | 3004–3121 | `mkEqM` of the sides | BUILT by mkEqM (FMkEqM: TyClean sides). symm/trans: sides of the proofs' types (TyClean). cong: `f` applied to the sides: to check in the arm (job 3) |
+| evalCore `rewrite`/goal, `absOf G`, ascriptions | 3133–3202 | the goal; `evalType A` | STORED (goal) / ERASED |
+| evalCore J | 3052–3099 | the motive at `b` (`jMotiveAt`, closed) | ERASED |
+| sealedType? | 2022 | `T` of a cell `(u : T)` in the text | **TEXT: DOOR (F9)** |
+| sealedType? | 2023, 2026, 2028, 2035 | valType? of a bound value; the head's codomain (`sealedResultType?`: `evalType`, 4003/4014); the typed run's type | BUILT (valType?) / ERASED / eval's field |
+| fieldTypeAt, fieldTypesOf, depFieldType | 2124; 1773 | a declared field type at the parameters and earlier fields | ERASED (`evalType`) — depFieldType's role post is ValClean only: strengthen to TyClean (hypothesis side) |
+| placeType? | 1743–1775 | content of a stored `&T`; `Nat`; a field's type | STORED / CONST / ERASED |
+| argHint, funType? | 3493–3515 | a domain of the head's Π-type at earlier args; `fT`; a global's type; a closure's Π-type | ERASED / given / STORED / F8 |
+| evalCall, callFn, callType, declCallType | 3437, 3742–3830 | the codomain at the arguments | ERASED (declCallType evaluates it) |
+| evalMatch*, splitThenClose, splitArmsThenClose, joinDrop, joinEnds, closeBlock | 4105–4939 | the given type; an arm's type; the block's | precondition / an arm's eval (field) |
+| scrutType, ctorRefinement, etaInPlace | 4163; 4120 | a stored type's parameters; fresh unknowns | STORED / fresh |
+| evalCtor | 3392, 3406 | `D(ps)`, `ps` solved from field types | BUILT from eval's types (TyClean) + D164/noBorrowParam |
+STORES: a binding's type (2071, 2133: evaluated declared types, ERASED; 2417/2518/5321: the content `T` of an evaluated
+`&T` domain, ERASED), lazy types and the deferred call (2892, 3701, 3756: `(piTy, ws)`), refinements (3926), η records
+(4336), generalisation records (3986, 5094), the goal (5154, 5368: rewriteGoal; the codomain, ERASED), unknowns' types
+(`absAt`/`freshAbsR`: domains of evaluated types, `Nat`, field types: ERASED or CONST).
+**DOORS (for the checker brief):** ONE: `sealedType?`'s read-off-text branch, Machine.lean:2022,
+`| some (.ascribe (.val _) (.val T)) => return some T`: INTERNAL when `T.hasLoanOrMark` (F9; D156's principle at the
+builder). No other door found.
+**NOT DOORS, but the hypothesis or the statement must say it (for the successor):** (a) the deferred call `(piTy, ws)`
+(3756): `MachineClean.eval` asks `TyClean` of each `w ∈ ws` (callTyLater), while `StClean` asks only `ValClean` of a lazy
+type's `ws` (they are argument VALUES; a value may hold a loan at a non-sensitive position): either the field is too
+strong (weaken to ValClean, as StClean) or an argument read is loan-free by access (to show): NOT exhibited, check first;
+(b) generalisation records `(n, σ)` (3986, 5094): `StClean` asks `TyClean n` but `generalizeNeutral`'s precondition asks
+only `ValClean n` of the neutral: its loan-freeness must come from the access before the match (D111/[Access]); not
+exhibited; (c) `depFieldType`'s role post ValClean → TyClean; (d) cong's sides (`f` applied) must be TyClean for FMkEqM.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
