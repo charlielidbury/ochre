@@ -127,4 +127,19 @@ theorem checkerDecisionsFF_invalidated_nil (st : MState) (bc : List DeclInfo →
     rw [invalidatedM_nil hp hr']; rfl
   · rfl
 
+/-- **`openWrite` is the loop over the invalidation decision's answer** (CHECKER; STATED, RULING-83-1 (b); rows `I01`
+(a borrow, at the state `openWrite` runs from), `I02` (a write, the state rebuilt from the value's run), `I03` (a match's
+entry, the places its arms borrow or write) of `lake exe sweep --evalat`): a successful run of `openWrite` at fuel
+`n + 1` is the decision's run as the table reads it (`withLive true`, which leaves the state) and then `openWriteFold`
+over its answer, from the same state. True by unfolding once main's D165 makes `openWrite` that loop; until then it says
+that the two decisions, evaluated for every candidate up front, answer as they do between the writes. Leans on (not in
+its hypotheses): the two decisions (`fieldTermIsProp`, `fieldIsLeaf`) read only the tables and the field types'
+own telescope (never the frames, so not the live mode), and the writes between them (`accessInside`, `setPlace`)
+change no table. Not to be proved before D165 (the ruling). -/
+def OpenWriteFoldG : Prop :=
+  ∀ (n : Nat) (p : Place) (st st' : MState) (b : Nat) (u : Unit),
+    Runs (Ochr.openWrite (n + 1) p) st b u st' →
+    ∃ (xs : List (Place × Bool × FieldRef)) (b₁ b₂ : Nat),
+      Runs (withLive true (Ochr.invalidatedM n p)) st b₁ xs st ∧ Runs (Ochr.openWriteFold n xs) st b₂ () st'
+
 end Ochr.Meaning.Steps

@@ -1,4 +1,5 @@
 import Ochr.Examples.Registry
+import Ochr.Meaning.Invalidated
 import SweepProbes
 
 /-!
@@ -3341,6 +3342,27 @@ def borLendE (p : Place) : M Value := do
     setPlace p (.loan l)
     pure (.borrow l v)
 
+/-- lead83 (RULING-83-1 (b), `OpenWriteFoldG`): at a state, `openWrite (n + 1) p` against the invalidation decision
+`invalidatedM n p` (read as the table reads it, `withLive true`) followed by the loop over its answer
+(`openWriteFold n`). `none` where `openWrite` fails (the fact says nothing there); else whether the two end alike (the
+whole kernel and Omega), the answer's length, and whether `openWrite` changed Omega. -/
+def owAgreeE (n : Nat) (p : Place) (st : MState) : Option (Bool × Nat × Bool) :=
+  match runT' (openWrite (n + 1) p) st with
+  | none => none
+  | some (_, sa) =>
+    let xs := (runT' (withLive true (invalidatedM n p)) st).map (·.1)
+    let ok := match xs with
+      | some xs => match runT' (openWriteFold n xs) st with
+        | some (_, sb) => kernEq sa sb && sa.liveScope == st.liveScope
+        | none => false
+      | none => false
+    some (ok, (xs.map (·.length)).getD 0, envSigE sa.env != envSigE st.env)
+
+/-- lead83: the places a term borrows or writes, anywhere in it (to a bounded depth). -/
+def writePlacesE : Nat → Term → List Place
+  | 0, _ => []
+  | n + 1, t => (match t with | .borrow q | .assign q _ => [q] | _ => []) ++ t.children.flatMap (writePlacesE n)
+
 /-- lead83: the shape of a place's path. -/
 def pathShapeE (ss : List Step) : String :=
   if ss.isEmpty then "root" else if ss == [.deref] then "*root"
@@ -3584,6 +3606,13 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               match runT' (borLendE bp) stI with
               | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "the lend fails")
               | some (bv, stB) =>
+              -- I01 (OpenWriteFoldG, RULING-83-1 (b)): at the state openWrite runs from (the borrow pushed)
+              if let some (_, stPush) := runT' (pushTemp bv (T1.map .tRef) "borrow") stB then
+                if let some (ok, k, wrote) := owAgreeE (n - 1) bp stPush then
+                  tab := noteC tab "I01 OpenWriteFoldG (at a borrow): openWrite is the loop over the invalidation decision's answer" (!ok)
+                    (clsOf pg "own") w (exs s!"places {k}, wrote {wrote}")
+                  tab := noteC tab "I01b (report) at a borrow: the decision's answer non-empty / openWrite wrote" (k > 0 || wrote)
+                    s!"{ownStr p.own} | places {k} | wrote {wrote}" w (exs "")
               match runT' (do pushTemp bv (T1.map .tRef) "borrow"; openWrite n bp; popTemp) stB with
               | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "push/open/pop fails")
               | some (vF, stF) =>
@@ -3602,6 +3631,35 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   s!"{ownStr p.own} | {pathShapeE bp.steps.2} | {valKind cv none}" w (exs "")
                 tab := noteC tab "A05 (report) borrow: D112's invalidation (openWrite) changed Ω" (envSigE stF.env != envSigE stB.env)
                   s!"{ownStr p.own} | {pathShapeE bp.steps.2}" w (exs s!"ended {eO}; changed {((posVals stB.env).filter (fun (q, x) => !(posVals stF.env).contains (q, x))).map (fun (q, x) => s!"{posName stB.env q}: {clip x.pp 60} -> {((posVals stF.env).find? (fun (y : Pos × Value) => y.1 == q)).map (fun (y : Pos × Value) => clip y.2.pp 60)}")}")
+    -- I02 (OpenWriteFoldG at a write, RULING-83-1 (b)): the state `openWrite` runs from, rebuilt from the value's run
+    -- (its recorded exit, the value pushed, `assignPlace`); I02r reports where the rebuilt run is not the recorded one
+    if pg && p.own.isSome then
+      if let .assign ap u := p.t then
+        if let some (some _, b) := pex? then
+          for k in ks do
+            if let some (c, some (some (wv, wT), sV)) := byId.get? k then
+              if c.t == u && c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth then
+                if let some (_, stW) := runT' (do pushTemp wv wT "assignPlace"; assignPlace 1000 ap) sV then
+                  let rebuilt := match runT' (openWrite 1000 ap) stW with
+                    | some (_, sx) => envSigE sx.env == envSigE b.env
+                    | none => false
+                  tab := noteC tab "I02r (report) at a write: the rebuilt state's openWrite is not the recorded exit" (!rebuilt)
+                    s!"{ownStr p.own} | {pathShapeE ap.steps.2}" w (exs "")
+                  if let some (ok, kk, wrote) := owAgreeE 999 ap stW then
+                    tab := noteC tab "I02 OpenWriteFoldG (at a write): openWrite is the loop over the invalidation decision's answer" (!ok)
+                      (clsOf pg "own") w (exs s!"places {kk}, wrote {wrote}, rebuilt {rebuilt}")
+                    tab := noteC tab "I02b (report) at a write: the decision's answer non-empty / openWrite wrote" (kk > 0 || wrote)
+                      s!"{ownStr p.own} | places {kk} | wrote {wrote} | rebuilt {rebuilt}" w (exs "")
+    -- I03 (OpenWriteFoldG at the places a match's arms borrow or write, at its entry: where [Entry]'s capture by `&`
+    -- invalidates, and every reachable state the fact is claimed of)
+    if pg && p.own.isSome && (p.t matches .matchNat .. || p.t matches .matchInd ..) then
+      for q in (writePlacesE 40 p.t).eraseDups do
+        if !q.fieldPrefixes.isEmpty then
+          if let some (ok, kk, wrote) := owAgreeE 999 q p.st then
+            tab := noteC tab "I03 OpenWriteFoldG (at a match's entry, its arms' written places): openWrite is the loop over the invalidation decision's answer" (!ok)
+              (clsOf pg "own") w (exs s!"place {q.steps.2.length} steps, places {kk}, wrote {wrote}")
+            tab := noteC tab "I03b (report) at a match's entry: the decision's answer non-empty / openWrite wrote" (kk > 0 || wrote)
+              s!"{ownStr p.own} | places {kk} | wrote {wrote}" w (exs "")
     if inv && !pEB && (p.t matches .nat || p.t matches .unit) then
       let vs := invViolsE (withFlight p.st (some (.tNat, none))) ++ invViolsE (withFlight p.st (some (.tUnit, none)))
       tab := noteC tab "F01 InvPushType: Inv after pushing Nat or Unit at a state meeting Inv" (!vs.isEmpty)
