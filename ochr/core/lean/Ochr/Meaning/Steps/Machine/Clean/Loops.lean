@@ -34,15 +34,17 @@ theorem cleanInA_forIn_list_inv {γ β : Type} {I : β → MState → Prop} (hI 
 def FEvalParams (n : Nat) : Prop :=
   ∀ (nm : String) (as : List Term) (typed : Bool) (A : MState), (∀ a ∈ as, TermClean A.absTy.size a) →
     CleanInA A (Ochr.evalParams n nm as typed) (fun r s =>
-      (∀ v ∈ r.1.toList, ValClean s.absTy.size v ∧ v.isRefV = false) ∧ ∀ T ∈ r.2.toList, OptTyClean s.absTy.size T)
+      (∀ v ∈ r.1.toList, ValClean s.absTy.size v ∧ v.isRefV = false ∧ NoLoan v) ∧ ∀ T ∈ r.2.toList, OptTyClean s.absTy.size T)
 
-/-- **`evalParams`' step**, from `eval`'s field alone: the loop's invariant is the field's postcondition. -/
+/-- **`evalParams`' step**, from `eval`'s field alone: the loop's invariant is the field's postcondition. Each parameter is
+evaluated in a statement position (`inStatement`: the erased flag raised), so `eval`'s second clause makes it loan-free
+(mc5, job 2). -/
 theorem evalParams_step {n : Nat} (hev : FEval n) : FEvalParams (n + 1) := by
   intro nm as typed A has
   unfold Ochr.evalParams
   simp only
   refine cleanInA_bind (cleanInA_forIn_list_inv (I := fun (r : Array Value × Array (Option Value)) s =>
-      (∀ v ∈ r.1.toList, ValClean s.absTy.size v ∧ v.isRefV = false) ∧ ∀ T ∈ r.2.toList, OptTyClean s.absTy.size T)
+      (∀ v ∈ r.1.toList, ValClean s.absTy.size v ∧ v.isRefV = false ∧ NoLoan v) ∧ ∀ T ∈ r.2.toList, OptTyClean s.absTy.size T)
       ?mono as _ A ?init ?body) fun r s₁ hs₁ hr => cleanInA_pure _ fun s hs =>
         ⟨fun v hv => ⟨(hr.1 v hv).1.mono hs.le, (hr.1 v hv).2⟩, fun T hT => (hr.2 T hT).mono hs.le⟩
   case mono =>
@@ -51,12 +53,12 @@ theorem evalParams_step {n : Nat} (hev : FEval n) : FEvalParams (n + 1) := by
   case init => simp
   case body =>
     intro a ha acc B hB hacc
-    refine cleanInA_bind (cleanInA_inStatement
-      (Q := fun (p : Value × Option Value) s => ValClean s.absTy.size p.1 ∧ OptTyClean s.absTy.size p.2)
-      (fun _ _ _ h hq => ⟨hq.1.mono h, hq.2.mono h⟩)
-      fun B' hB' => (hev typed a none none B' ((has a ha).mono (Nat.le_trans hB hB')) (optTyClean_none _)
-        (optTyClean_none _)).post' fun r s h => ⟨h.1, h.2.1⟩) fun p s₂ hs₂ hp => ?_
-    have hacc2 : (∀ v ∈ acc.1.toList, ValClean s₂.absTy.size v ∧ v.isRefV = false) ∧
+    refine cleanInA_bind (cleanInA_inStatement'
+      (Q := fun (p : Value × Option Value) s => ValClean s.absTy.size p.1 ∧ OptTyClean s.absTy.size p.2 ∧ NoLoan p.1)
+      (fun _ _ _ h hq => ⟨hq.1.mono h, hq.2.1.mono h, hq.2.2⟩)
+      fun B' hB' he => (hev typed a none none B' ((has a ha).mono (Nat.le_trans hB hB')) (optTyClean_none _)
+        (optTyClean_none _)).post' fun r s h => ⟨h.1, h.2.1, h.2.2.2 he⟩) fun p s₂ hs₂ hp => ?_
+    have hacc2 : (∀ v ∈ acc.1.toList, ValClean s₂.absTy.size v ∧ v.isRefV = false ∧ NoLoan v) ∧
         ∀ T ∈ acc.2.toList, OptTyClean s₂.absTy.size T :=
       ⟨fun v hv => ⟨(hacc.1 v hv).1.mono hs₂.le, (hacc.1 v hv).2⟩, fun T hT => (hacc.2 T hT).mono hs₂.le⟩
     repeat' first
@@ -65,13 +67,13 @@ theorem evalParams_step {n : Nat} (hev : FEval n) : FEvalParams (n + 1) := by
          · simp only [ForInStep.value, Array.toList_push, List.mem_append, List.mem_singleton] at hv
            rcases hv with hv | rfl
            · exact ⟨(hacc2.1 v hv).1.mono hs.le, (hacc2.1 v hv).2⟩
-           · refine ⟨hp.1.mono hs.le, ?_⟩
+           · refine ⟨hp.1.mono hs.le, ?_, hp.2.2⟩
              generalize (‹Value × Option Value›).fst = w at *
              cases w <;> simp_all [Value.isRefV]
          · simp only [ForInStep.value, Array.toList_push, List.mem_append, List.mem_singleton] at hT
            rcases hT with hT | rfl
            · exact (hacc2.2 T hT).mono hs.le
-           · exact hp.2.mono hs.le)
+           · exact hp.2.1.mono hs.le)
       | split
 
 end Ochr.Meaning.Steps.Form.Master

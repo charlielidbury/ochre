@@ -128,6 +128,13 @@ attribute [cleanA] cleanInA_forIn_list cleanInA_forIn_array cleanInA_forIn_range
     ((hx { { s with privateDepth := s.privateDepth + 1 } with erasedDepth := s.erasedDepth + 1 } hs.le).cleanIn.at
       hs.clean))
 
+/-- `inStatement`, its body anchored where the erased flag is raised (mc5, job 2: `eval`'s second clause applies inside). -/
+theorem cleanInA_inStatement' {α : Type} {x : M α} {Q : α → MState → Prop} (hQ : CMono Q)
+    (hx : ∀ B, A.absTy.size ≤ B.absTy.size → 0 < B.erasedDepth → CleanInA B x Q) : CleanInA A (inStatement x) Q :=
+  cleanInA_iff.2 (CleanIn.of_at fun s hs => cleanAt_inStatement hs.clean hQ
+    ((hx { { s with privateDepth := s.privateDepth + 1 } with erasedDepth := s.erasedDepth + 1 } hs.le
+      (Nat.succ_pos _)).cleanIn.at hs.clean))
+
 theorem FrClean.empty (n : Nat) : FrClean n ({} : Frame) := FrClean.default n
 
 theorem FrClean.popBind {n : Nat} {fr : Frame} (h : FrClean n fr) :
