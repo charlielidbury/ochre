@@ -748,4 +748,26 @@ def clL : Value := .clo [.loan 1] (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none (
 #guard (match (runMachine (Ochr.valType? 100 clL) st0 100000).1 with
   | .ok (some T) _ => !tyC 0 T | _ => false)
 
+/-! (F8's builders attacked, RULING-mc5-4) The clause "a closure or Π-type holds no loan or mark" at its builders, from
+clean states. FALSE at two: (F8a) `capture` (the evaluator's `fix`/`pi` arms) takes the captured place's content after
+the access, which ends the LIVE borrows inside it, but tests only a borrow and `⊥` at its top: a DEAD loan or mark (its
+borrow not in Ω) passes into the captures (`readPlace` asserts D111 at a read; `capture` does not); the typed run fails
+later, reading the capture in the body (`INTERNAL [Read]`, D111) or moving it ([D53]). (F8b) an untyped `fix`/`pi` copies
+its code unevaluated, so a loan embedded in a domain lands in the closure's code and its TYPE `Π(y : loan_1). Nat`
+(typed: D156's `INTERNAL [Val]`, the domain evaluated in an erased position). The LIVE ones are ended by the access:
+a loan, a mark or a sealed program's loan inside a field all come out as the content (`MkBox(0)`). -/
+def stX (v : Value) : MState := { env := #[{ binds := #[bindOf "x" .tNat v] }], nextLoan := 6, wantTy := true }
+def fx2 : Term := .fix ⟨"f"⟩ [⟨"y"⟩] [.nat] .nat none (.place (.var 2))
+def capsHold (x : M (Value × Option Value)) (st : MState) : Bool :=
+  match (runMachine x st 100000).1 with
+  | .ok (.clo cs _ _, some T) _ => cs.any (·.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false) && !tyC 0 T
+  | _ => false
+-- (F8a) a dead loan, a dead mark: captured as they are (untyped); clean states
+#guard [Value.loan 5, .gloan 5 .zero].all fun v => fails (stX v) == [] && capsHold (Ochr.eval 100 false fx2 none none) (stX v)
+#guard internalAt "[Read]" (Ochr.eval 100 true fx2 none none) (stX (.loan 5))
+-- (F8b) a loan in a domain: the closure's code and type hold it (untyped); typed: D156
+#guard (match (runMachine (Ochr.eval 100 false (.fix ⟨"f"⟩ [⟨"y"⟩] [.val (.loan 1)] .nat none .zero) none none) st0 100000).1 with
+  | .ok (_, some T) _ => !tyC 0 T | _ => false) &&
+  internalAt "[Val]" (Ochr.eval 100 true (.fix ⟨"f"⟩ [⟨"y"⟩] [.val (.loan 1)] .nat none .zero) none none) st0
+
 end Ochr.Meaning.Steps.CleanAtk.MC5
