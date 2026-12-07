@@ -160,6 +160,11 @@ theorem readPlace_of_strictBorrow {p : Place} {s s₁ : SState} {r : Res}
     · cases h
   · cases h
 
+theorem borrowPlace_withΔ (Δ : Nat → TyS) (p : Place) : borrowPlace { K with Δ := Δ } φ p = borrowPlace K φ p := rfl
+theorem invalidate_withΔ (Δ : Nat → TyS) (p : Place) : invalidate { K with Δ := Δ } φ p = invalidate K φ p := rfl
+theorem invalidateOk_withΔ (Δ : Nat → TyS) (p : Place) (s : SState) :
+    InvalidateOk { K with Δ := Δ } φ p s = InvalidateOk K φ p s := rfl
+
 theorem strictS_congr {R : DataRead} {x y : SM (Sem × TyS)} {s : SState} (h : x s = y s) :
     SM.strictS R x s = SM.strictS R y s := by
   unfold SM.strictS; rw [h]
@@ -220,7 +225,81 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
         obtain ⟨r, s₁, hs, -⟩ := hokU (by rw [← hty, ← hty₁, ← hty₂]; exact e)
         show (SM.strictS K.dm.read (borrowPlace K φ p) s).isSome
         rw [← strictS_congr hguard, hs]; rfl)
-  sorry
+  rw [borrowPlace_withΔ] at hbor
+  -- the open
+  have hkP : Kern (stB.withTempT (.borrow stA.nextLoan w) none) (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) :=
+    kern_withTempT_none _ _ _
+  have hDO : DecTab K.D stO := DecTab.of_kern hkO (DecTab.back hD (Machine.tablesGrow_of_eq rfl rfl rfl rfl rfl))
+  have hstrS : SM.strictS K.dm.read (SM.guarded (ContentOk K φ p) (borrowPlace K φ p)) s = some (r, s₁) := by
+    rw [strictS_congr hguard]; exact hbor
+  have hIOu : (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)).typing = false →
+      InvalidateOk { K with Δ := Δ₂ } φ p s₁ := fun e => by
+    obtain ⟨r', s₁', hs, hio, -⟩ := hokU (by rw [← hty, ← hty₁, ← hty₂, ← htyB]; exact e)
+    rw [hstrS] at hs; cases hs; exact hio
+  have hKPs : Kept st (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) := (hK₁.trans hK₂).trans hKP
+  obtain ⟨hIO, ρ₄, Δ₄, π₄, he₄, hK₄, hty₄, hg₄, hp₄, hr₄⟩ :=
+    hOS { K with Δ := Δ₂ } ρ₂ φ πL (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) stO s₁ p n b₃
+      (hm.of_modeEq hKPs.mode) (by rw [hKPs.size]; exact hP.1)
+      (Pre.of_kern hkP hpL) (Rel.of_kern hkP hrL) hstruct hDO hIOu hopen
+  rw [invalidateOk_withΔ] at hIO
+  rw [invalidate_withΔ] at hr₄
+  have hlent : lentOk K φ p (invalidate K φ p s₁) := hLO K ρ φ π st s s₁ p r hS hp hr hDst hbor hIO
+  -- the extension
+  have heL : Ext { K with Δ := Δ₂ } ρ₂ π₂ stA (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) ρ₂ Δ₂ πL :=
+    ⟨by show stA.absTy.size ≤ stB.absTy.size; rw [← hkB.absTy]; exact Nat.le_refl _,
+     by show stA.nextLoan ≤ stB.nextLoan; rw [← hkB.nextLoan]; exact Nat.le_succ _,
+     fun _ _ => ⟨rfl, rfl⟩, hπL⟩
+  have heT : Ext K ρ π st stO ρ₄ Δ₄ π₄ := ((he₁.trans he₂).trans heL).trans he₄
+  have heT' : Ext K ρ π st st' ρ₄ Δ₄ π₄ := heT.congr rfl rfl hkO.absTy.symm hkO.nextLoan.symm
+  -- the value's bounds, for its meaning across the open's extension
+  have hszB : 0 < stB.env.size := by
+    have := hKP.size; rw [size_withTempT] at this; rw [this, hK₂.size, hK₁.size]; exact hP.1
+  obtain ⟨hbσ, hbl, -⟩ := bounds_of_values hpL (mem_values_withTempT hszB (.borrow stA.nextLoan w) none)
+  refine ⟨⟨ρ₄, Δ₄, π₄, r, invalidate K φ p s₁, heT', ?_, ?_, ?_, ?_, Pre.of_kern hkO.symm hp₄,
+    Rel.of_kern hkO.symm hr₄, ?_⟩, ?_, ?_⟩
+  · rw [hx, hstrS]; exact if_pos ⟨hIO, hlent⟩
+  · rw [meanV_of_ext (K := { K with Δ := Δ₂ }) he₄ hK (fun σ h => hbσ σ h) (fun l h => hbl l h) r.2]; exact hmeanL
+  · intro T' hT' _
+    cases T with
+    | none => cases hT'
+    | some T₀ =>
+      cases hT'
+      obtain ⟨s'', hrp⟩ := readPlace_of_strictBorrow hbor
+      have h₁ := hag₁ T₀ rfl true _ _ hrp
+      have heA : Ext { K with Δ := Δ₁ } ρ₁ π₁ st₁ stO ρ₄ Δ₄ π₄ := (he₂.trans heL).trans he₄
+      exact strAgree_tRef (strAgree_of_m (strAgree_congrA (K := { K with Δ := Δ₁ }) (n := st₁.absTy.size)
+        (fun T e => by cases e; exact hb₁ T₀ rfl) heA.agree h₁) rfl)
+  · rw [hlabL]; show some (πL stA.nextLoan) = some (π₄ stA.nextLoan)
+    rw [he₄.ren stA.nextLoan (by show stA.nextLoan < stB.nextLoan; rw [← hkB.nextLoan]; exact Nat.lt_succ_self _)]
+  · refine goal_kept hp heT' ?_
+    exact hkO.goal.trans (hg₄.trans (hkB.goal.symm.trans (hg₂.trans hg₁)))
+  · exact hKPs.trans (hK₄.trans hKO)
+  · intro T' hT' l c _; cases T <;> cases hT'; exact ⟨_, rfl⟩
+
+/-- **The step for a borrow of a direct place, typed or untyped, at every tail flag, where the table reads the borrow
+as no proof and the place as decided data** (lead83), with what the run keeps, the returned value's kind and the reading
+handed down (`EvalSimK`'s entry conditions). ASSUMES 7 named facts: `EvalInvDT` (checker; PROVED,
+`Machine.evalInvDT`), `BorrowInvD` (checker; its prefix PROVED), `PlaceTypeG`, `AccessG`, `BorrowLendG`, `OpenStepG`
+(with `OpenWriteFoldG` beneath it, checker), `LentOkG` (mixed); and the globals label-free (`FundCtx`). It uses no
+induction hypothesis (a borrow has no sub-run). -/
+theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG)
+    (hOS : OpenStepG) (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none) :
+    ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
+      EvalSimK { K with Δ := Δ } ρ φ n (.borrow p)
+        (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false) ∧
+          K.D.declOf (DecideScope.topReadings st) (.borrow p) ≠ .any ∧
+          (K.D.declOf (DecideScope.topReadings st) (.borrow p)).isProof = false) := by
+  intro n _ Δ ρ p hdir
+  by_cases hn : n < 3
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+    exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
+  exact eval_of_coreKT (K := { K with Δ := Δ }) hET
+    (fun a b hk ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
+      by rw [← ColumnC.topReadings_kern hk]; exact ha.2.1, by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2⟩)
+    (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2.2)
+    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO hK hdir
+      st st' typed hint v T? s π hue ⟨hP.1, hP.2.1⟩)
 
 end
 
