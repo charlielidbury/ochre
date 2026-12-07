@@ -92,6 +92,21 @@ theorem OnAnchorC.withEnv {B s : MState} {E : Env} (h : OnAnchorC B s) (hE : StC
     · exact cleanInA_pure _ fun s hs => hwc.mono (by clean_facts; omega)
   · exact cleanInA_bind_err
 
+/-- **The borrow type's one constructor (D166, merged by mc5)**: at a clean TYPE it returns a clean TYPE, `&T` with `T` no
+borrow type (its test), and writes nothing. -/
+@[cleanA] theorem cleanInA_refTy {T : Value} (hT : TyClean A.absTy.size T) :
+    CleanInA A (Ochr.refTy T) (fun R s => TyClean s.absTy.size R) := by
+  unfold Ochr.refTy
+  split <;> simp only [↓reduceIte]
+  · exact cleanInA_bind (cleanInA_err (Q := fun _ _ => False) _) fun _ _ _ h => h.elim
+  · rename_i hm
+    refine cleanInA_pure _ fun s hs => ?_
+    have hT' := hT.mono hs.le
+    have hnr : T.isRefV = false := by cases T <;> first | rfl | exact absurd rfl (hm _)
+    have hnl : NoLoan T := (tyClean_iff.1 hT').2
+    exact tyClean_iff.2 ⟨valClean_tRef.2 ⟨(tyClean_iff.1 hT').1, hnr, hnl⟩,
+      by simpa [NoLoan, Value.anyAtom, loanAtom] using hnl⟩
+
 end
 
 end Ochr.Meaning.Steps.Form.Master

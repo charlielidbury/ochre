@@ -73,9 +73,23 @@ theorem eqSidesOk_andList : ∀ {es : List Value}, (∀ e ∈ es, EqSidesOk e) �
     simp only [andList]
     exact eqSidesOk_mkAnd (h e (by simp)) (eqSidesOk_andList fun x hx => h x (List.mem_cons_of_mem _ hx))
 
-/-- **`mkEqM` returns no `Eq` with a borrow type as its type or a side** (D163's test at its last line; the other exits
+/-- What `mkEqM` returns (mc5, the table's `mkAnd` row): no `Eq` with a borrow type as its type or a side, and no borrow
+type itself (its exits are `True`, `False`, an `Eq`, an `And` of those). -/
+abbrev EqOk (r : Value) : Prop := EqSidesOk r ∧ r.isRefV = false
+
+theorem isRefV_mkAnd {p q : Value} (hp : p.isRefV = false) (hq : q.isRefV = false) : (mkAnd p q).isRefV = false := by
+  unfold mkAnd; split <;> first | assumption | rfl
+
+theorem isRefV_andList : ∀ {es : List Value}, (∀ e ∈ es, e.isRefV = false) → (andList es).isRefV = false
+  | [], _ => rfl
+  | [e], h => h e (by simp)
+  | e :: e' :: es, h => by
+    simp only [andList]
+    exact isRefV_mkAnd (h e (by simp)) (isRefV_andList fun x hx => h x (List.mem_cons_of_mem _ hx))
+
+/-- **`mkEqM` returns no `Eq` with a borrow type as its type or a side, and no borrow type** (D163's test at its last line; the other exits
 return `⊤`, `⊥`, a recursive call's equation, or `andList` of recursive calls' equations). -/
-theorem retK_mkEqM : ∀ (n : Nat) (A a b : Value), RetK (Ochr.mkEqM n A a b) EqSidesOk
+theorem retK_mkEqM : ∀ (n : Nat) (A a b : Value), RetK (Ochr.mkEqM n A a b) EqOk
   | 0, _, _, _ => by unfold Ochr.mkEqM; exact RetK.exhausted'
   | n + 1, A, a, b => by
     unfold Ochr.mkEqM
@@ -88,16 +102,16 @@ theorem retK_mkEqM : ∀ (n : Nat) (A a b : Value), RetK (Ochr.mkEqM n A a b) Eq
     generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
         have jp := fun (_ : PUnit) => (pure (A.tEq a b) : M Value)
         if cb = true then (do let r ← err msg; jp r) else jp PUnit.unit) = K
-    have hKr : ∀ u, RetK (K u) EqSidesOk := by
+    have hKr : ∀ u, RetK (K u) EqOk := by
       subst hK; intro u; dsimp only
       split
-      · exact RetK.pure' trivial
+      · exact RetK.pure' ⟨trivial, rfl⟩
       split
       · exact RetK.err_bind
       rename_i h
       rw [← hcb] at h
       simp only [Bool.not_eq_true, Bool.or_eq_false_iff] at h
-      exact RetK.pure' ⟨isRefV_of_match h.1.1, isRefV_of_match h.1.2, isRefV_of_match h.2⟩
+      exact RetK.pure' ⟨⟨isRefV_of_match h.1.1, isRefV_of_match h.1.2, isRefV_of_match h.2⟩, rfl⟩
     clear hK
     simp only
     repeat' first
@@ -105,10 +119,11 @@ theorem retK_mkEqM : ∀ (n : Nat) (A a b : Value), RetK (Ochr.mkEqM n A a b) Eq
       | exact RetK.exhausted'
       | exact RetK.err_bind
       | exact hKr _
-      | exact RetK.pure' trivial
+      | exact RetK.pure' ⟨trivial, rfl⟩
       | exact retK_mkEqM n _ _ _
       | exact RetK.bind_of (RetK.mapM_all (fun x => by obtain ⟨T, v, w⟩ := x; exact retK_mkEqM n T v w) _)
-          fun eqs heqs => RetK.pure' (eqSidesOk_andList heqs)
+          fun eqs (heqs : ∀ e ∈ eqs, EqOk e) => RetK.pure' ⟨eqSidesOk_andList fun e he => (heqs e he).1,
+            isRefV_andList fun e he => (heqs e he).2⟩
       | refine RetK.bind' fun _ => ?_
       | split
 
@@ -202,6 +217,14 @@ theorem retK_evalCtor_inferred (n : Nat) (ty : String) (c : Nat) (h : Hint) (as 
       | refine RetK.bind' fun _ => ?_
       | refine RetK.ite' ?_ ?_
       | split
+
+/-- **The borrow type's one constructor returns `&T` with `T` no borrow type** (D166's test; by unfolding). -/
+theorem retK_refTy (T : Value) : RetK (Ochr.refTy T) (fun R => R = .tRef T ∧ T.isRefV = false) := by
+  unfold Ochr.refTy
+  split <;> simp only [↓reduceIte]
+  · exact RetK.err_bind
+  · rename_i hm
+    exact RetK.pure' ⟨rfl, by cases T <;> first | rfl | exact absurd rfl (hm _)⟩
 
 /-! ## The fields -/
 
