@@ -687,3 +687,47 @@ by mc5) it is an INTERNAL error at `indValType?`'s last line (`[Val-type]`). -/
   internalAt "[Val-type]" (Ochr.valType? 100 (.ind "Box" 0 ⟨"MkBox"⟩ [] [.borrow 1 .zero])) stI
 
 end Ochr.Meaning.Steps.CleanAtk.MC4
+
+
+/-! ## mc5: a borrow type built over a borrow type (2026-12-07; FINDING F7)
+
+"&&T is outside the core" (WF8, D48 (2)) is tested where a borrow is MADE: `borrowPlace` refuses a place whose content
+is a borrow VALUE at its top (`[Borrow] a borrow of a borrow`), and a checked `&p` refuses a borrow-TYPED place (the
+user's error). Two lines BUILD a borrow type over a computed type with no test: `valType?`'s borrow arm
+(`(← valType? fuel' w).map .tRef`: a borrow's content whose type is a borrow type, e.g. a borrow of a borrow, or a borrow
+of an unknown of a borrow type) and the unchecked `&p` (`T.map .tRef` with `T := placeType? p`, the place's stored type).
+A clean term or state reaches each, and `MachineClean.eval`'s returned type is then `&(&Nat)`, not a clean TYPE
+(`refMisplaced`): FALSE as stated. `eval` reaches the first through an embedded value's type (typed or not, where a type
+is wanted). -/
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC5
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails tyC)
+open Ochr.Meaning.Steps.CleanAtk.MC1 (bindOf)
+
+/-- The returned type of a successful run, and whether it is a clean TYPE at the state it ends in. -/
+def tyOut (x : M (Value × Option Value)) (st : MState) : Option (Option Value × Bool) :=
+  match (runMachine x st 100000).1 with
+  | .ok (_, T) s => some (T, T.all (tyC s.absTy.size))
+  | _ => none
+
+/-- The empty state, a type wanted. Clean. -/
+def st0 : MState := { wantTy := true }
+/-- `x ↦ σ0`, `x : &Nat`, `σ0 : &Nat` (an unknown of a borrow type, as a generic body's parameter `r : &X`). Clean. -/
+def st2 : MState :=
+  { env := #[{ binds := #[bindOf "x" (.tRef .tNat) (.abs 0)] }], absTy := #[.tRef .tNat], nextAbs := 1,
+    absDecl := #[.other], wantTy := true }
+
+-- (F7a) the clean embedded value `borrow_2 (borrow_1 0)`, typed and untyped: its type is `&(&Nat)`
+#guard fails st0 == [] && [true, false].all fun ty =>
+  tyOut (Ochr.eval 100 ty (.val (.borrow 2 (.borrow 1 .zero))) none none) st0 == some (some (.tRef (.tRef .tNat)), false)
+-- (F7b) unchecked `&x` at `x : &Nat` holding an unknown: `borrow_0 σ0 : &(&Nat)`; checked: the user's error
+#guard fails st2 == [] &&
+  tyOut (Ochr.eval 100 false (.borrow (.var 0)) none none) st2 == some (some (.tRef (.tRef .tNat)), false) &&
+  tyOut (Ochr.eval 100 true (.borrow (.var 0)) none none) st2 == none
+-- (F7c) `valType?` of the clean value `borrow_1 σ0` at `st2`: `&(&Nat)`
+#guard (match (runMachine (Ochr.valType? 100 (.borrow 1 (.abs 0))) st2 100000).1 with
+  | .ok (some T) _ => T == .tRef (.tRef .tNat) && !tyC 1 T | _ => false)
+
+end Ochr.Meaning.Steps.CleanAtk.MC5
