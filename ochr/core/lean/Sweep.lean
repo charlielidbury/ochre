@@ -3375,7 +3375,7 @@ def reachedInsideE (env : Env) (pos : Pos) (steps : List Step) : List Nat :=
 of the decision's answer that exists, (BO01) no live label reached on its path above it; (BO02) a proof field's content
 holds no loan and no mark; (BO03) after `openWrite` it holds `⊥`, and the labels `openWrite` ended are exactly those
 reached inside the existing leaves at the start. `none` where `openWrite` or the decision fails. -/
-def openLeansE (n : Nat) (p : Place) (st : MState) : Option (Bool × Bool × Bool × Nat) := do
+def openLeansE (n : Nat) (p : Place) (st : MState) : Option (Bool × Bool × Bool × Nat) := do  -- the count + 1000 where BO04
   let (xs, _) ← runT' (withLive true (invalidatedM n p)) st
   let (_, sO) ← runT' (openWrite (n + 1) p) st
   let pos ← (runT' (varPos p.steps.1) st).map (·.1)
@@ -3387,7 +3387,11 @@ def openLeansE (n : Nat) (p : Place) (st : MState) : Option (Bool × Bool × Boo
   let ended := (liveLabels st.env).filter (!(liveLabels sO.env).contains ·)
   let expect := (ex.filter (·.2.1)).flatMap (fun (q, _, _) => reachedInsideE st.env pos q.steps.2) |>.eraseDups
   let o3 := botAfter && ended.all expect.contains && expect.all ended.contains
-  pure (o1, o2, o3, ex.length)
+  -- BO04 (report): an existing invalidated place reached through `*` whose constructor's declaration has more than one
+  -- constructor (where the reference's write of `moved` may not be defined at every typed future)
+  let multi := ex.any fun (q, _, g) => q.steps.2.any (· matches .deref) &&
+    match st.inds.find? (·.name == g.ty) with | some d => d.ctors.length > 1 | none => false
+  pure (o1, o2, o3, if multi then 1000 + ex.length else ex.length)
 
 /-- lead83: the places a term borrows or writes, anywhere in it (to a bounded depth). -/
 def writePlacesE : Nat → Term → List Place
@@ -3680,6 +3684,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   tab := noteC tab "BO01 OpenStepG's lean: no live label on the path of an invalidated place" (!o1) (clsOf pg "own") w (exs s!"at a borrow, {k} places")
                   tab := noteC tab "BO02 OpenStepG's lean: an invalidated proof field holds no loan and no mark" (!o2) (clsOf pg "own") w (exs s!"at a borrow, {k} places")
                   tab := noteC tab "BO03 OpenStepG (checker side): openWrite moves out the existing invalidated places, ending exactly the borrows reached inside its leaves" (!o3) (clsOf pg "own") w (exs s!"at a borrow, {k} places")
+                  tab := noteC tab "BO04 (report) an invalidated place reached through * of a declaration with several constructors" (k ≥ 1000) s!"{ownStr p.own} | at a borrow" w (exs "")
                   tab := cov "BO01-BO03 OpenStepG" tab
               match runT' (do pushTemp bv (T1.map .tRef) "borrow"; openWrite n bp; popTemp) stB with
               | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "push/open/pop fails")
@@ -3717,6 +3722,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                     tab := noteC tab "BO01 OpenStepG's lean: no live label on the path of an invalidated place" (!o1) (clsOf pg "own") w (exs s!"at a write, {k} places")
                     tab := noteC tab "BO02 OpenStepG's lean: an invalidated proof field holds no loan and no mark" (!o2) (clsOf pg "own") w (exs s!"at a write, {k} places")
                     tab := noteC tab "BO03 OpenStepG (checker side): openWrite moves out the existing invalidated places, ending exactly the borrows reached inside its leaves" (!o3) (clsOf pg "own") w (exs s!"at a write, {k} places")
+                    tab := noteC tab "BO04 (report) an invalidated place reached through * of a declaration with several constructors" (k ≥ 1000) s!"{ownStr p.own} | at a write" w (exs "")
                   if let some (ok, kk, wrote) := owAgreeE 999 ap stW then
                     tab := noteC tab "I02 OpenWriteFoldG (at a write): openWrite is the loop over the invalidation decision's answer" (!ok)
                       (clsOf pg "own") w (exs s!"places {kk}, wrote {wrote}, rebuilt {rebuilt}")
@@ -3731,6 +3737,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             tab := noteC tab "BO01 OpenStepG's lean: no live label on the path of an invalidated place" (!o1) (clsOf pg "own") w (exs s!"at a match's entry, {k} places")
             tab := noteC tab "BO02 OpenStepG's lean: an invalidated proof field holds no loan and no mark" (!o2) (clsOf pg "own") w (exs s!"at a match's entry, {k} places")
             tab := noteC tab "BO03 OpenStepG (checker side): openWrite moves out the existing invalidated places, ending exactly the borrows reached inside its leaves" (!o3) (clsOf pg "own") w (exs s!"at a match's entry, {k} places")
+            tab := noteC tab "BO04 (report) an invalidated place reached through * of a declaration with several constructors" (k ≥ 1000) s!"{ownStr p.own} | at a match's entry" w (exs "")
           if let some (ok, kk, wrote) := owAgreeE 999 q p.st then
             tab := noteC tab "I03 OpenWriteFoldG (at a match's entry, its arms' written places): openWrite is the loop over the invalidation decision's answer" (!ok)
               (clsOf pg "own") w (exs s!"place {q.steps.2.length} steps, places {kk}, wrote {wrote}")
