@@ -1046,6 +1046,87 @@ CMono); the single-goal stuck steps above; `setPlace` with `ValClean.updAt`; the
 re-run `sh Clean/gen/run.sh` after each. The 27 timeouts last.
 
 
+### mc5 (2026-12-07): main's D164 merged; the stand-in a theorem; F7; the complete table of borrow-sensitive construction sites (branch `spine-mc5`; RULING-mc5-1)
+
+**The merge** (c4760ce42: origin/main e13bd4053, a docs-only descendant of 51bc56e0e, into spine efb7dbc97; no textual
+conflict). Forced: `Steps/MasterCtor.lean` (`ctorTail`, the mirror of evalCtor's tail, gains D164's test verbatim;
+`ctorTail_grows` through its exits; `CtorRunG` is a stated fact, so nothing proved became a hypothesis);
+`Clean/Attack.lean` (`CleanAtk.MC4` flipped to INTERNAL [Ctor]/[Val-type], RECORD lines). machineGrows/machineKeeps
+closed the new branches untouched. Default target green, 787 jobs, 6362 verdicts, 132 `sorry`.
+**The stand-in** (d3da71b7c): `retK_evalCtor_inferred` (`Clean/Subst.lean`), by unfolding (a RetK walk: `bind'`, `ite'`,
+`split`, `err`/`exhausted` exits; one `pure` reached, closed by `ctorInferredOk_of_find`); `EvalCtorInferredNotRef` deleted.
+**FINDING F7** (78e0aa542, guards `CleanAtk.MC5`): `MachineClean.eval` FALSE where a borrow type is built over a borrow
+type (`valType?`'s borrow arm; the unchecked `&p`). RULING-mc5-1: repaired BY CONSTRUCTION (one monadic constructor for a
+borrow type at every site), and the doors listed BY ENUMERATION, the table below.
+
+**THE TABLE: every construction site of a borrow-type-sensitive position** (RULING-mc5-1 (B); read-only audit of main
+51bc56e0e's checker; LINES AS ON MAIN: on the proof line, `Machine.lean` lines after 2652 are +1).
+The positions, FROM THE PREDICATES (`CleanDefs.lean`): `Value.refMisplaced` (= `sensAny isRefV`, read by `RefOk`, hence
+`ValClean`, `TyClean`, `TermClean`'s embedded values, every clause of `StClean`): the content of `.tRef A`; the parameters
+of `.tInd n ps`; the recorded parameters of `.ind t c h ps fs`; the three parts of `.tEq A a b`; anywhere inside a value.
+`StClean`'s records: a refinement `(σ, r) ∈ refs` and an η record `(σ, r) ∈ etaRefs` have `r.isRefV = false`. (`rdAny`
+and `loanMisplaced` are about loans, not borrow types; Term formers `.ref`/`.tind`/`.ctor`/`.eq` are syntax, not a
+position of "clean": their evaluation is the site.)
+THE GREP (closed under it; re-run from `ochr/core/lean`): `python3 Ochr/Meaning/Steps/Machine/Clean/gen/sites.py`
+(every occurrence of `.tRef`/`.tInd`/`.tEq`/`.ind` or `Value.tRef`/`…` in `Ochr/*.lean`, comments and strings out, match
+arms before `=>`, `matches`, `let`-patterns out; and every `refs :=`/`etaRefs :=`), cross-checked by the raw
+`grep -n "tRef\|tInd\|tEq\|\.ind\b\|refs\b\|etaRefs" Ochr/{Machine,Basic,Env,Obs,Decide,Catch,Run,Located,Loc}.lean`.
+Excluded as not a Value former: `Decide.lean` 390/582/624/805 (`DeclInfo.ind`/`.ref`), `Surface.lean` 727 (an `IndDecl`),
+`Check.lean` 232 (a declaration). Not checker code: `StabilityFootprint.lean` 242–248 (theorem probes), `Stability.lean`
+112 / `StabilityFootprint.lean` 153 / `Obs.lean` 277 / `Check.lean` 661, 665 / `Syntax.lean` 119 / `Basic.lean` 623 /
+`Machine.lean` 1051, 1235, 1281, 1391, 2021, 2150, 2606, 3292, 3382, 4196, 4417, 4648, 4815, 4841, 5314, 5326 (patterns
+and tests: they read, they build nothing); 4151 (an error message); 4934–5022 (`observe`'s local `refs`, not the state's).
+
+| Former | File:line (main) | Expression | Status |
+|---|---|---|---|
+| `&` | Machine 1978 | `valType?`: `.borrow _ w => (← valType? w).map .tRef` | **DOOR** (F7c: `borrow_1 σ0`, `σ0 : &Nat`; F7a through `eval` of `.val (borrow_2 (borrow_1 0))`) |
+| `&` | Machine 2808, 2810 | `eval` `&p`: `pushTemp b (T.map .tRef)`, `pure (…, T.map .tRef)`, `T := placeType(?) p` | TESTED (user's error `T.typeHasRef`, 2799) in CHECKED runs only; **DOOR** unchecked (F7b: `x : &Nat` holding `σ0`) |
+| `&` | Machine 3016 | type former `&A`: `pure (.tRef A', …)` | TESTED at the site, every run (user's error `A'.typeHasRef`, 3012) |
+| `&` | Machine 4872 | `closeBlock`: `rd.push (DeclInfo.ref dq, Value.tRef T)` at a by-reference capture, `T := placeType q` | **DOOR** (not exhibited; see the capture modes below) |
+| `&` | Machine 4890 | `closeBlock`: `doms.push (.tRef T)` at a by-reference capture | **DOOR** (same place, same cases) |
+| `&` | Machine 1150 | `substV`: `.tRef A => .tRef (← substV x r A)` | PURE REBUILD: `substV_step` (`FSubstV`: `SubstOk` gives `r.isRefV = false` into types; a loan, the other case, never sits at a sensitive position) |
+| `&` | Machine 4035 | `renormV`: `.tRef A => .tRef (← renormV A)` | PURE REBUILD: `renormV_step` (proved, hand step) |
+| `D(ps)` | Machine 319 | `unsizedCheck`: `some (Value.tInd t ps)` from a value's `ps` | SAFE: read only (a test, 322–324), never stored; and `ps` a clean value's recorded parameters |
+| `D(ps)` | Machine 1979 | `valType?`: `.ind t c _ ps fs` (ps ≠ []) `=> some (.tInd t ps)` | SAFE BY A LOCAL FACT: `ps` are a clean value's recorded parameters (a sensitive position of `v`): `valClean_ind`, proved |
+| `D(ps)` | Machine 2138 | `indValType?`: `some (.tInd t [])` | SAFE: no parameter |
+| `D(ps)` | Machine 2152 | `indValType?`: `.tInd t ps`, `ps` solved | TESTED (D164 INTERNAL [Val-type], every run) |
+| `D(ps)` | Machine 3277 | `evalTInd`: `.tInd n vs.toList`, `vs` from `evalParams` | TESTED (D163 INTERNAL [Param], every run): `retK_evalParams`, proved |
+| `D(ps)` | Machine 3371 | `evalCtor` unchecked `T := … Value.tInd ty (sol.filterMap id)` | TESTED: D164 [Ctor] when none written (`retK_evalCtor_inferred`, proved); when written `sol = evs.map some`, never updated (the loop updates only if some is `none`): D163 [Param] |
+| `D(ps)` | Machine 3398 | `evalCtor` checked `.tInd ty ps.toList` | TESTED (user's error `noBorrowParam` per parameter, checked runs; it is the checked branch) |
+| `D(ps)` | Machine 3100, 3109 | `some (.tInd "False" [])` | SAFE: no parameter |
+| `D(ps)` | Machine 1149 | `substV`: `.tInd n as => .tInd n (← as.mapM (substV x r))` | PURE REBUILD: `substV_step` |
+| `D(ps)` | Machine 4034 | `renormV`: `.tInd n as` | PURE REBUILD: `renormV_step` |
+| `D(ps)` | Basic 20, 21, 56 | `vTrue`, `vFalse`, `andList [] = True` | SAFE: no parameter |
+| `D(ps)` | Basic 30 | `mkAnd p q = .tInd "And" [p, q]` (and `unitTop` 34, `andList` 58) | SAFE BY A LOCAL FACT: every caller passes `mkEqM`'s results (Machine 2601, 5030; `mkEqM`'s exits are `True`, `False`, an `Eq`, an `And` of those), never a borrow type. NOT PROVED on the lane: `retK_mkEqM` gives `EqSidesOk`, to be strengthened by `isRefV = false` of the result (one line per exit) |
+| `C(ps; fs)` | Machine 3384 | `evalCtor` unchecked `.ind ty c h ps ws` | TESTED (D164 [Ctor] none written: proved; D163 [Param] written) |
+| `C(ps; fs)` | Machine 3397 | `evalCtor` checked `.ind ty c h ps.toList ws` | TESTED (`noBorrowParam`, user's error, checked runs) |
+| `C(ps; fs)` | Machine 4121 | `ctorRefinement`: `.ind d.name c ⟨cn⟩ ps fs` | SAFE BY A LOCAL FACT (a precondition every caller visibly meets): every caller's `ps` are the parameters of a clean data type `D(ps)` read from a type (`scrutType` 4287, 5240; `oneCtor (absType σ)` 4364; `.tInd n ps` from a place's or unknown's type 4405, 5128), so not borrow types. NOT PROVED: the role table gives `ctorRefinement`/`etaInPlace`/`scrutType` only `TyClean*` on `ps`; it must add `isRefV = false` (the IH field, not a checker change) |
+| `C(ps; fs)` | Machine 241, 506, 1004, 1320 | `expandRefsF`, `lendV`, `resolveLoans`, `lentUnknown`: `.ind t c h ps (← fs.mapM …)` | PURE REBUILD, `ps` KEPT (only the fields, not a sensitive position, change) |
+| `C(ps; fs)` | Machine 1151 | `substV`: `.ind t c h (← ps.mapM (substV …)) …` | PURE REBUILD: `substV_step` |
+| `C(ps; fs)` | Machine 4032 | `renormV`: `.ind ty c h (← ps.mapM renormV) …` | PURE REBUILD: `renormV_step` |
+| `C(ps; fs)` | Obs 119, 123 | `Value.updAt`: `.ind t c h ps (fs.set i v')` | PURE REBUILD, `ps` KEPT: `ValClean.updAt` (proved) |
+| `Eq` | Machine 2608 | `mkEqM`: `pure (.tEq A a b)` | TESTED (D163 INTERNAL [Eq], every run): `retK_mkEqM`, proved. (No other `.tEq` application exists: `substV`/`renormV` rebuild an equation through `mkEqM`) |
+| refinement record | Machine 3917 | `refine`: `refs := (σ, r) :: s.refs` | SAFE BY A LOCAL FACT: every caller's `r` is `0`, `S σ'` (5120, 5125, 5181, 5186), a `ctorRefinement` result or an η record (`.ind …`: 4099, 4329, 5134, 5252): never a borrow type at its top. On the lane `refine`'s field assumes it (`TyClean+notRef`); callers' steps not closed |
+| η record | Machine 4327 | `etaInPlace`: `etaRefs := (σ, r) :: s.etaRefs`, `r ← ctorRefinement …` | SAFE BY A LOCAL FACT: `r` is `.ind …` (as 4121) |
+| records | Env 359; Check 201 | a restore copies a clean state's `etaRefs`; a reset to `[]` | SAFE (copy / empty) |
+
+**The capture modes (the orchestrator's question).** `blockCaptures` (4620; the modes at 4644–4653), called by `closeBlock` (4746), captures a whole BORROW-TYPED variable
+(`isBorrowVar`: its value a borrow or its stored type `&…`) by MOVE (mode 2) only where the arm READS or ASSIGNS it
+(`k == .read || k == .assign`), or where it is moved; where an arm BORROWS it (`k == .borrow`, the term `&x`) the mode is
+1, BY REFERENCE: so 4872 records `&T` with `T = &…` and 4890 pushes the domain `&(&…)`. So the move-in at 4648/4815/4841
+is NOT every case: the borrow of a whole borrow-typed variable is the exception. A checked arm rejects that `&x` itself
+(2799, the user's error) before `closeBlock` reaches 4866–4890 (the arms run at 4767–4784, recording `ends`); an UNCHECKED arm passes it (F7b), so the
+door is reached exactly by an unchecked stuck match whose arm borrows a whole borrow-typed variable (not exhibited: my
+probe's unchecked stuck match `match b { T => &x, F => &x }` at `b ↦ σ0 : B2`, `x ↦ σ1 : &Nat` ended in the stuck outcome
+before closing off, outside a closing context). A NON-whole place captured by reference is a field (never a borrow,
+D152) or a dereference `*r` (`r : &T` clean, so `T` is no borrow type): safe by those facts. Every binding has a stored
+type (D82; `observe`'s INTERNAL at 5019), so `isBorrowVar` sees every borrow-typed variable.
+**Summary**: DOORS: 1978, 2808/2810 (unchecked), 4872, 4890 (the orchestrator's five, confirmed; 3016 is tested at its
+site in every run). No other door. Two lane obligations the table exposes (not checker changes): `mkEqM` returns no
+borrow type (strengthen `retK_mkEqM`); `ctorRefinement`'s/`etaInPlace`'s/`scrutType`'s parameters not borrow types (the
+role table's `TyClean*` on `ps` gains `isRefV = false`).
+
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
