@@ -735,4 +735,17 @@ the checked `&x` still fails with the user's error. -/
 -- (F7c)
 #guard internalAt "[Ref-type]" (Ochr.valType? 100 (.borrow 1 (.abs 0))) st2
 
+/-! (F8, mc5, 2026-12-07) A closure's TYPE is built from its captures: `valType?`'s closure arm returns
+`.tPi cs (.pi hs ds c) rd` with the closure's own captures `cs`. "Clean" (`ValClean`) does not ask a closure's captures to
+be loan-free (they are not a `&`-sensitive position, and D333's clause covers only the recorded types `rd`), so the clean
+value `clo [loan_1] (fix f (x : Nat) : Nat := x) []` has the type `Π(x : Nat). Nat where κ1 = loan_1`, which holds a loan:
+not a clean TYPE (`TyClean` asks no loan). `MachineClean.eval` is FALSE as stated: from the empty state, at the clean term
+`.val` of that closure, typed and untyped, a type is returned holding a loan. -/
+def clL : Value := .clo [.loan 1] (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none (.place (.var 0))) []
+#guard Ochr.Meaning.Steps.CleanAtk.valC 0 clL && fails st0 == [] && [true, false].all fun ty =>
+  match tyOut (Ochr.eval 100 ty (.val clL) none none) st0 with
+  | some (some T, false) => (T matches .tPi ..) | _ => false
+#guard (match (runMachine (Ochr.valType? 100 clL) st0 100000).1 with
+  | .ok (some T) _ => !tyC 0 T | _ => false)
+
 end Ochr.Meaning.Steps.CleanAtk.MC5
