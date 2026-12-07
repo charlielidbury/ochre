@@ -21,6 +21,7 @@ HAND = {  # function -> (field type at fuel F, step proof at nf + 1 from ih)
  'repackCheck': ('FRepackCheck F', None),
  'evalParams': ('FEvalParams F', 'evalParams_step ih.eval'),
  'evalTInd': (None, 'evalTInd_step ih.evalParams ih.checkParams'),   # mc5, job 2
+ 'valType?': (None, 'valTypeQ_step ih.valType? ih.indValType? ih.sealedType?'),   # mc5, job 1
 }
 
 def keeps_fields():

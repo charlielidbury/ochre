@@ -87,6 +87,8 @@ OVERRIDE = {
     ('wholeReturned', 'v'): 'NONE',           # a test: reads only
     ('pushTemp', 'T'): 'NONE',                # a temporary's stored type is not read (D104)
     ('joinCont', '→'): 'KeepsLift',
+    # mc5 (job 1, F8): the type of a value is a clean TYPE (D164's and D166's tests; F8's clause at a closure)
+    ('valType?', '→'): 'OptTyClean', ('indValType?', '→'): 'OptTyClean', ('sealedType?', '→'): 'OptTyClean',
 }
 
 FIELD_PAT = [  # MachineClean hypothesis text -> role

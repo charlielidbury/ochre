@@ -9,6 +9,11 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 variable {nf : Nat}
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_valType? (ih : MachineCleanIH nf) :
+    ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → CleanInA S₀ (Ochr.valType? (nf + 1) v) (fun r s' => OptTyClean s'.absTy.size r) :=
+  valTypeQ_step ih.valType? ih.indValType? ih.sealedType?
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_funType? (ih : MachineCleanIH nf) :
     ∀ (fv : Value) (fT : Option Value), ∀ S₀ : MState, ValClean S₀.absTy.size fv → OptTyClean S₀.absTy.size fT → CleanInA S₀ (Ochr.funType? (nf + 1) fv fT) := by
   intro fv fT

@@ -238,4 +238,76 @@ theorem ValClean.updAt {n : Nat} {f : Value → Value} (hf : ∀ w, ValClean n w
     exact cleanInA_setAt pos (ValClean.updAt (fun _ _ => hn.mono (by clean_facts; omega)) _ hv hv')
   · exact cleanInA_bind_err
 
+/-! ## The type of a value (mc5: `valType?`'s postcondition, a clean TYPE) -/
+
+theorem tyClean_tUnit' {n : Nat} : TyClean n .tUnit :=
+  tyClean_iff.2 ⟨valClean_iff.2 (by simp [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, BEq.beq, Value.beq]),
+    by simp [NoLoan, Value.anyAtom, loanAtom]⟩
+
+/-- A clean closure's type is a clean TYPE (F8's clause: its captures and code hold no loan). -/
+theorem tyClean_cloType {n : Nat} {cs : List Value} {f : Hint} {hs : List Hint} {ds : List Term} {c : Term}
+    {d : Option Nat} {b : Term} {rd : List (DeclInfo × Value)} (h : ValClean n (.clo cs (.fix f hs ds c d b) rd)) :
+    TyClean n (.tPi cs (.pi hs ds c) rd) := by
+  obtain ⟨hcs, ht, hrd, hrdl, hcsl, htl⟩ := valClean_clo.1 h
+  have hsub : ∀ P, (Term.pi hs ds c).anyAtom P = true → (Term.fix f hs ds c d b).anyAtom P = true := by
+    intro P hP; simp only [Term.anyAtom, Bool.or_eq_true_iff] at hP ⊢; rcases hP with hP | hP <;> simp [hP]
+  have hpl : (Term.pi hs ds c).anyAtom loanAtom = false := by
+    cases e : (Term.pi hs ds c).anyAtom loanAtom
+    · rfl
+    · rw [hsub _ e] at htl; cases htl
+  exact tyClean_iff.2 ⟨valClean_tPi.2 ⟨hcs, ht.of_sub hsub, hrd, hrdl, hcsl, hpl⟩, noLoan_tPi.2 ⟨hcsl, hpl, hrdl⟩⟩
+
+/-- A clean constructor value recording its parameters has a clean TYPE. -/
+theorem tyClean_indType {n : Nat} {t : String} {c : Nat} {h : Hint} {ps fs : List Value}
+    (hv : ValClean n (.ind t c h ps fs)) : TyClean n (.tInd t ps) := by
+  have hps := (valClean_ind.1 hv).1
+  exact tyClean_iff.2 ⟨valClean_tInd.2 hps, noLoan_tInd.2 fun p hp => (hps p hp).2.2⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **`valType?`'s step** (mc5, job 1): the type of a clean value is a clean TYPE. -/
+theorem valTypeQ_step {nf : Nat}
+    (hV : ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v →
+      CleanInA S₀ (Ochr.valType? nf v) (fun r s' => OptTyClean s'.absTy.size r))
+    (hI : ∀ (t : String) (c : Nat) (fs : List Value), ∀ S₀ : MState, (∀ w ∈ fs, ValClean S₀.absTy.size w) →
+      CleanInA S₀ (Ochr.indValType? nf t c fs) (fun r s' => OptTyClean s'.absTy.size r))
+    (hS : ∀ (t : Term), ∀ S₀ : MState, TermClean S₀.absTy.size t →
+      CleanInA S₀ (Ochr.sealedType? nf t) (fun r s' => OptTyClean s'.absTy.size r)) :
+    ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v →
+      CleanInA S₀ (Ochr.valType? (nf + 1) v) (fun r s' => OptTyClean s'.absTy.size r) := by
+  intro v A hv
+  have hmono : CMono (fun (r : Option Value) (s' : MState) => OptTyClean s'.absTy.size r) :=
+    fun _ _ _ h hq => hq.mono h
+  unfold Ochr.valType?
+  simp only
+  split
+  all_goals first
+    | -- a borrow: the content's type, through the tested constructor (D166)
+      (refine cleanInA_bind (hV _ _ (valClean_borrow.1 hv)) fun T? s₁ hs₁ hT => ?_
+       split
+       · exact cleanInA_map _ hmono ((cleanInA_refTy (hT _ rfl)).post' fun R s h => OptTyClean.some' h)
+       · exact cleanInA_pure _ fun _ _ => optTyClean_none _)
+    | -- a global: its declared type, clean by the state's own clause
+      (exact cleanInA_bind (cleanInA_lookupGlobal _) fun g s₁ hs₁ hg =>
+        cleanInA_pure _ fun s hs => OptTyClean.some' (hg.1.mono hs.le))
+    | -- a live loan: its borrow's content, a part of a clean state's value
+      (refine cleanInA_get_bind fun s0 hs0 => ?_
+       try dsimp only
+       split
+       · rename_i c rest heq
+         obtain ⟨p, -, hb⟩ := Option.bind_eq_some_iff.1 heq
+         exact hV _ _ (valClean_takeBorrow (hs0.clean.valAt_clean p) hb).1
+       · exact cleanInA_pure _ fun _ _ => optTyClean_none _)
+    | (clean_walk
+       all_goals first
+         | exact OptTyClean.some' tyClean_tNat'
+         | exact OptTyClean.some' tyClean_tUnit'
+         | exact cleanInA_map _ hmono ((cleanInA_absType _).post' fun T s h => OptTyClean.some' h)
+         | exact cleanInA_of_keep ((Slice.decideKeep nf).2.2.2.2.2.2.1 _) fun a s _ => tyClean_sort _ _
+         | exact hS _ _ (valClean_sealed.1 hv)
+         | exact hI _ _ _ _ (valClean_ind.1 hv).2
+         | exact hV _ _ (valClean_gloan.1 hv)
+         | exact OptTyClean.some' (tyClean_cloType (hv.mono (‹OnAnchorC _ _›).le))
+         | exact OptTyClean.some' (tyClean_indType (hv.mono (‹OnAnchorC _ _›).le))
+       done)
+
 end Ochr.Meaning.Steps.Form.Master

@@ -1162,6 +1162,30 @@ in them. After the change F8a and F8b (built through the arms) see INTERNAL [Cap
 fires before `checkFix`'s D111 [Read] / D156 [Val], which they hit today). F8 itself (an EMBEDDED closure, not built by the
 arms) is excluded by the clause of "clean" (its value is no longer clean), not by the test.
 
+**F8 adopted (RULING-mc5-7, wording (b); 7c9608e27).** "Clean" now says a closure or Π-type holds no loan and no mark
+ANYWHERE (captures, code with the body, recorded types): `Value.closAny`, `closAtom` (CleanDefs), `loanMisplaced`'s third
+disjunct. The builders are the evaluator's fix and pi arms, carried by the ONE stand-in `FixPiNoLoan` (Clean/Subst.lean;
+proposed D167: `v.hasLoanOrMark` after the fix arm's `let T`, `T.hasLoanOrMark` after the pi arm's; a theorem by unfolding
+when they land; not yet used: the arms are evalCore's, job 3). Re-proved: `EmbOk.refOk` (`Value.anyAtom_bind`, an atom of an
+atom is an atom), lending (`lendAt_loan`, `lendAt_clos`: `closAtom` is not LendStable; `ValClean.of_stable` takes the
+non-stable atom as a hypothesis, discharged at `cleanInA_lendV`), `valClean_clo`/`_tPi` (statements gain captures' and
+code's loan-freeness), `substV_step`/`renormV_step` closure cases. Sweep.lean's mirror extended.
+**Job 1 done.** `retK_evalCtor_inferred` (the stand-in for D164 deleted), `retK_refTy`, `cleanInA_refTy` (@[cleanA]),
+`retK_mkEqM` → `EqOk` (no borrow type), `tyClean_cloType`, `tyClean_indType`, `valTypeQ_step` (hand, Clean/Loops.lean;
+HAND in cgen: its arms by hand where the walk loses a postcondition: a borrow's content type through `refTy`, a global's
+type, a live loan's content (`valClean_takeBorrow`); the rest by the walk); `convVal` then closes by the walk. The roles
+give `valType?`, `indValType?`, `sealedType?` the post `OptTyClean`. The table's "safe by a local fact" rows: proved, or
+stated as fields (ctorRefinement/etaInPlace/scrutType's `ps`, refine's `r`), discharged when those steps close.
+**Job 2 done.** `FEval` carries the erased run's second clause (`0 < A.erasedDepth → r.1` loan-free);
+`cleanInA_inStatement'`; `FEvalParams` gives loan-free parameters; `evalTInd_step` (hand). The clause is on eval's field
+only: add it to other value-returning fields when eval's step needs them (job 3), not before.
+**Shop rule (RULING-mc5-7):** before a build that compiles the generated whole-checker modules (Keeps/StepCall and the
+like: a merge, a change under `Ochr/*.lean`, a rebase), `free -g` must show 20 GB or more available; else wait. Narrow
+`Clean/` targets are not concerned.
+**NEXT (in order):** `indValType?`'s step (the loop with an early `return none`; a lemma that `unifyParams` fills only
+`T` itself or parameters of a `.tInd` inside `T`, so every entry is TyClean; D164's test gives not-a-borrow), then
+`sealedType?`'s; then job 3: evalCore by hand, arm by arm (its fix and pi arms from `FixPiNoLoan`), evalCtor, callFn.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
