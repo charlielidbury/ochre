@@ -355,6 +355,25 @@ theorem fuelAgree_typeDecl (T : Term) : FuelAgree (fun n => withLive true (Ochr.
 theorem fuelAgree_typeState (t : Term) : FuelAgree (fun n => withLive true (Ochr.typeState n t)) :=
   fuelAgree_of_step fun n => fuelLe_withLive _ (fuelLe_typeState _ _)
 
+/-- `fieldIsLeaf` at `n` is `FuelLe` at `n + 1` (lead83). -/
+theorem fuelLe_fieldIsLeaf (n : Nat) (d : IndDecl) (c i : Nat) :
+    FuelLe (fieldIsLeaf n d c i) (fieldIsLeaf (n + 1) d c i) := by
+  cases n with
+  | zero => unfold fieldIsLeaf; fuel_go
+  | succ m =>
+    unfold fieldIsLeaf; (try dsimp only); fuel_go
+    all_goals first
+      | exact (decideFuelLe m).telescope _ _ _ _ _
+      | exact (decideFuelLe m).typeDecl _ _ _ _ _ _
+
+/-- D112's invalidation at `n` is `FuelLe` at `n + 1` (lead83, RULING-83-1). -/
+theorem fuelLe_invalidatedM (n : Nat) (p : Place) : FuelLe (invalidatedM n p) (invalidatedM (n + 1) p) := by
+  unfold invalidatedM; fuel_go
+  all_goals exact fuelLe_fieldIsLeaf _ _ _ _
+
+theorem fuelAgree_invalidated (p : Place) : FuelAgree (fun n => withLive true (Ochr.invalidatedM n p)) :=
+  fuelAgree_of_step fun n => fuelLe_withLive _ (fuelLe_invalidatedM n p)
+
 open Ochr.Meaning.Steps in
 /-- `DecisionsFF.decide_fuel_agree` in the form that file states it (`SucceedsAt`: some fuel, some
 budget), for any family whose successes agree across fuels (`FuelAgree` here). `DecisionsFF.lean`

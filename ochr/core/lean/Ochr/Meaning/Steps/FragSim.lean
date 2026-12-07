@@ -40,7 +40,7 @@ structure FragFacts (D : Decisions) : Prop where
   borBot : BorrowBotInv
   lendG : InvLendG
   /-- D112's invalidation is empty (the fuel-free table's, by definition) -/
-  noInv : ∀ sc p, D.invalidated sc p = []
+  noInv : ∀ sc p, p.fieldPrefixes = [] → D.invalidated sc p = []
   seqBor : SeqBorInv
   popBot : InvPopBot
   asgVar : AssignVarInv

@@ -59,6 +59,9 @@ def piSortD (t : Term) (f : Nat) : M Nat := withLive true (Ochr.sortOf f (.tPi [
 def joinMovesD (entry : List Place) (t : Term) (f : Nat) : M (List Place) := withLive true (Ochr.jdMoves f [] [] t entry)
 def typeStateD (t : Term) (f : Nat) : M Ochr.TypeState := withLive true (Ochr.typeState f t)
 def typeDeclD (T : Term) (f : Nat) : M DeclInfo := withLive true (Ochr.typeDecl f false [] [] T)
+/-- D112's invalidation (lead83, RULING-83-1): the places a write or a borrow of `p` invalidates, with the leaf flag and
+the index field. -/
+def invalidatedD (p : Place) (f : Nat) : M (List (Place × Bool × FieldRef)) := withLive true (Ochr.invalidatedM f p)
 
 /-- **The decision procedures' answers do not depend on the fuel at which they succeed** (machine
 alone; for the machine-only lane; a guess, not proved): at every state, for every decision `DecTab`
@@ -67,7 +70,7 @@ def DecideFuelAgree (st : MState) : Prop :=
   (∀ t, FuelAgree (flagsD t) st) ∧ (∀ p, FuelAgree (placeDeclD p) st) ∧ (∀ t, FuelAgree (declOfD t) st) ∧
   (∀ r, FuelAgree (copyD r) st) ∧ (∀ t, FuelAgree (piSortD t) st) ∧
   (∀ entry t, FuelAgree (joinMovesD entry t) st) ∧ (∀ t, FuelAgree (typeStateD t) st) ∧
-  (∀ T, FuelAgree (typeDeclD T) st)
+  (∀ T, FuelAgree (typeDeclD T) st) ∧ (∀ p, FuelAgree (invalidatedD p) st)
 
 theorem decide_fuel_agree (st : MState) : DecideFuelAgree st := by
   sorry
@@ -88,6 +91,8 @@ noncomputable def checkerDecisionsFF (st : MState)
   rePointed sc t := (readDecisionFF (scopeState st sc) ({} : Ochr.TypeState) (typeStateD t)).repointed
   typeDecl sc T := readDecisionFF (scopeState st sc) .other (typeDeclD T)
   blockCaps := bc
+  -- D112's invalidation (lead83, RULING-83-1): until then the default `[]`, so the reference invalidated nothing
+  invalidated sc p := (readDecisionFF (scopeState st sc) [] (invalidatedD p)).map (·.1)
   -- `Machine.evalMatchByType`'s `largeElim` of the scrutinee's declaration (docs/31 D229; no fuel)
   subsingleton n := readDecisionFF st true (fun _ => do Ochr.largeElim (← lookupInd n))
 
@@ -105,7 +110,10 @@ theorem decTab_ff (st : MState) (bc : List DeclInfo → List Place → Term → 
   rePointed fuel sc t ts b st' h := by
     show (readDecisionFF (scopeState st sc) ({} : Ochr.TypeState) (typeStateD t)).repointed = ts.repointed
     rw [readDecisionFF_of_runs ((hag sc).2.2.2.2.2.2.1 t) (f := fuel) h]
-  typeDecl fuel sc T d b st' h := readDecisionFF_of_runs ((hag sc).2.2.2.2.2.2.2 T) (f := fuel) h
+  typeDecl fuel sc T d b st' h := readDecisionFF_of_runs ((hag sc).2.2.2.2.2.2.2.1 T) (f := fuel) h
+  invalidated fuel sc p xs b st' h := by
+    show (readDecisionFF (scopeState st sc) [] (invalidatedD p)).map _ = _
+    rw [readDecisionFF_of_runs ((hag sc).2.2.2.2.2.2.2.2 p) (f := fuel) h]
 
 /-- **The decisions the top-level chain instantiates** (docs/31 D84): fuel-free, with D90's [Entry]
 captures read statically at the program's fuel until their clause leaves `CtxOk` for the [Entry]

@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.ColumnBSim
 import Ochr.Meaning.Steps.ColumnCFF
 import Ochr.Meaning.Steps.Machine.InvShape
+import Ochr.Meaning.Steps.Invalidate
 
 /-!
 # `def B : Nat := (let x = S(Z); let y = &x; *y := Z; x)`, with the machine lane's theorems (lead9)
@@ -33,7 +34,7 @@ theorem column_B_ff (hA : AssignDerefInv) (hVE : VarEndInv) (hSq : SeqInv) (hI :
         bodyB (SM' (KC dm (checkerDecisionsFF st')) ρ stC) = some (r, s') ∧
       r.1 = .el0 Nat 0 ∧ r.1 ∈ₛ[dm.read] TyM.nat ∧ r.2.m = TyM.nat :=
   column_B Machine.evalInvR Machine.zeroInv succInv Machine.borrowNumInv hA hVE hSq letInv Machine.dropNoopInv hI
-    Machine.decBack (grows_eval _ _ _ _) dm _ hPL (fun _ _ => rfl) ρ φ hk hm htd
+    Machine.decBack (grows_eval _ _ _ _) dm _ hPL (fun _ _ hp => checkerDecisionsFF_invalidated_nil _ _ hp) ρ φ hk hm htd
     (decTab_ff st' _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st')) h
 
 end Ochr.Meaning.Steps.Form.ColumnB

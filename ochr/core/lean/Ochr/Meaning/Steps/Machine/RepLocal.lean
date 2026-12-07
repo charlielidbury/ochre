@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.Machine.JoinLocal
+import Ochr.Meaning.Steps.Invalidate
 
 /-!
 # `DecLocal.rep` and `DecLocal.inv`, proved (exists12)
@@ -197,11 +198,19 @@ theorem decLocal_rep_ff (st : MState) (bc : List DeclInfo → List Place → Ter
     exact (RetP.withLive' (live := true) (typeState_rep f t)).run hr q hq
   · cases hq
 
-/-- **`DecLocal.inv` at the fuel-free decisions, PROVED**: they invalidate nothing. -/
+/-- **`DecLocal.inv` at the fuel-free decisions, PROVED**: each invalidated place is a field of a prefix of the written
+one (`invalidatedM_root`; lead83, RULING-83-1: until then they invalidated nothing). -/
 theorem decLocal_inv_ff (st : MState) (bc : List DeclInfo → List Place → Term → List Place × List (Place × Nat)) :
     ∀ sc p q, q ∈ (checkerDecisionsFF st bc).invalidated sc p → q.root = p.root := by
   intro sc p q hq
-  cases hq
+  simp only [checkerDecisionsFF, readDecisionFF, List.mem_map] at hq
+  obtain ⟨x, hx, rfl⟩ := hq
+  split at hx
+  · rename_i hs
+    obtain ⟨f, b, st', hr⟩ := hs.choose_spec
+    obtain ⟨b₁, s₁, hr'⟩ := runs_withLive_inv (x := Ochr.invalidatedM f p) hr
+    exact invalidatedM_root hr' x hx
+  · cases hx
 
 theorem decLocal_rep_chain (fuel : Nat) (st : MState) :
     ∀ sc t q, q ∈ (chainDecisions fuel st).rePointed sc t → q.root ∈ t.freeVars :=

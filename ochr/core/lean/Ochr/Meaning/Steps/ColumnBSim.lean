@@ -46,7 +46,7 @@ theorem fundCtx_ext (hc : Strict.FundCtx K) (Δ' : Nat → TyS) : Strict.FundCtx
 /-- The read of `x` that ends `y`, and the write through `y`, at any extension. -/
 theorem sim_write_read (hE : EvalInv) (hZ : ZeroInv) (hA : AssignDerefInv) (hVE : VarEndInv) (hI : InvSteps)
     (hPL : PlaceLocal K.D) (hc : Strict.FundCtx K) (hd : DecTab K.D stC)
-    (hInv : ∀ sc p, K.D.invalidated sc p = []) (g : Nat) (Δ' : Nat → TyS) (ρ' : Assignment) :
+    (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D.invalidated sc p = []) (g : Nat) (Δ' : Nat → TyS) (ρ' : Assignment) :
     EvalSim { K with Δ := Δ' } ρ' φ (g + 6) (.place (.var 1)) (PXY .zero) (· = true) ∧
       EvalSim { K with Δ := Δ' } ρ' φ (g + 6) writeB (PXY (.succ .zero)) (· = true) := by
   refine ⟨?_, ?_⟩
@@ -66,12 +66,12 @@ theorem sim_write_read (hE : EvalInv) (hZ : ZeroInv) (hA : AssignDerefInv) (hVE 
           obtain ⟨rfl, rfl, hk, -⟩ := run_zero hE hZ hm hD (by rw [hP.readings]; exact flags_Zy hd)
             (by rw [hP.readings, declOf_Zy hd]; exact duC_ok) htd h
           exact ⟨.zero, hk.env, fun T e => by cases e; rfl⟩)
-        (fun sc => hInv sc _))
+        (fun sc => hInv sc _ rfl))
 
 /-- The sequence `*y := Z; x`, at any extension. -/
 theorem sim_seq (hE : EvalInv) (hZ : ZeroInv) (hA : AssignDerefInv) (hVE : VarEndInv) (hSq : SeqInv)
     (hI : InvSteps) (hPL : PlaceLocal K.D) (hc : Strict.FundCtx K) (hd : DecTab K.D stC)
-    (hInv : ∀ sc p, K.D.invalidated sc p = []) (g : Nat) (Δ' : Nat → TyS) (ρ' : Assignment) :
+    (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D.invalidated sc p = []) (g : Nat) (Δ' : Nat → TyS) (ρ' : Assignment) :
     EvalSim { K with Δ := Δ' } ρ' φ (g + 9) seqB (PXY (.succ .zero)) (· = true) :=
   eval_of_core hE (fun a b h ha => ha.kern h) (fun _ e => by cases e) (fun _ _ _ e => by cases e)
     (fun st hst => by rw [hst.readings, declOf_seq hd]; exact duC_ok)
@@ -89,17 +89,17 @@ theorem sim_seq (hE : EvalInv) (hZ : ZeroInv) (hA : AssignDerefInv) (hVE : VarEn
 
 /-- `&x`, at any extension. -/
 theorem sim_bor (hE : EvalInv) (hB : BorrowNumInv) (hI : InvSteps) (hd : DecTab K.D stC)
-    (hInv : ∀ sc p, K.D.invalidated sc p = []) (g : Nat) (Δ' : Nat → TyS) (ρ' : Assignment) :
+    (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D.invalidated sc p = []) (g : Nat) (Δ' : Nat → TyS) (ρ' : Assignment) :
     EvalSim { K with Δ := Δ' } ρ' φ (g + 9) (.borrow (.var 0)) PX (· = true) :=
   eval_of_core hE (fun a b h ha => ha.kern h) (fun _ e => by cases e) (fun _ _ _ e => by cases e)
     (fun st hst => by rw [hst.readings, declOf_bor hd]; exact duY_ok)
     (borrow_core (K := { K with Δ := Δ' }) (ρ := ρ') (φ := φ) hB hI (n := g + 6) (i := 0)
-      (fun _ h => h.borrowPre) (fun sc => hInv sc _))
+      (fun _ h => h.borrowPre) (fun sc => hInv sc _ rfl))
 
 /-- The inner `let y = &x; *y := Z; x`, at any extension. -/
 theorem sim_inner (hE : EvalInv) (hZ : ZeroInv) (hB : BorrowNumInv) (hA : AssignDerefInv) (hVE : VarEndInv)
     (hSq : SeqInv) (hL : LetInv) (hDN : DropNoopInv) (hI : InvSteps) (hPL : PlaceLocal K.D)
-    (hc : Strict.FundCtx K) (hd : DecTab K.D stC) (hInv : ∀ sc p, K.D.invalidated sc p = []) (g : Nat)
+    (hc : Strict.FundCtx K) (hd : DecTab K.D stC) (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D.invalidated sc p = []) (g : Nat)
     (Δ' : Nat → TyS) (ρ' : Assignment) :
     EvalSim { K with Δ := Δ' } ρ' φ (g + 12) innerB PX (· = true) :=
   eval_of_core hE (fun a b h ha => ha.kern h) (fun _ e => by cases e) (fun _ _ _ e => by cases e)
@@ -136,7 +136,7 @@ from the machine facts, the state-level lemmas, the table aligned at `stC` and l
 with D112's invalidation empty. -/
 theorem sim_bodyB (hE : EvalInv) (hZ : ZeroInv) (hS : SuccInv) (hB : BorrowNumInv) (hA : AssignDerefInv)
     (hVE : VarEndInv) (hSq : SeqInv) (hL : LetInv) (hDN : DropNoopInv) (hI : InvSteps) (hPL : PlaceLocal K.D)
-    (hc : Strict.FundCtx K) (hd : DecTab K.D stC) (hInv : ∀ sc p, K.D.invalidated sc p = []) (g : Nat) :
+    (hc : Strict.FundCtx K) (hd : DecTab K.D stC) (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D.invalidated sc p = []) (g : Nat) :
     EvalSim K ρ φ (g + 15) bodyB P0 (· = true) := by
   have hz : EvalSim K ρ φ (g + 9) .zero P0 :=
     eval_of_core hE (fun a b h ha => ha.kern h) (fun _ e => by cases e) (fun _ _ _ e => by cases e)
@@ -193,7 +193,7 @@ type `Nat`. Assumed: facts about the checker alone (`FormMachine.lean`), the tab
 theorem column_B (hE : EvalInv) (hZ : ZeroInv) (hS : SuccInv) (hB : BorrowNumInv) (hA : AssignDerefInv)
     (hVE : VarEndInv) (hSq : SeqInv) (hL : LetInv) (hDN : DropNoopInv) (hI : InvSteps) (hback : DecBack)
     {g : Nat} (hgrow : GrowsM (Ochr.eval (g + 15) true bodyB (some .tNat))) (dm : DataModel) (D : Decisions)
-    (hPL : PlaceLocal D) (hInv : ∀ sc p, D.invalidated sc p = []) (ρ : Assignment) (φ : Future)
+    (hPL : PlaceLocal D) (hInv : ∀ sc p, p.fieldPrefixes = [] → D.invalidated sc p = []) (ρ : Assignment) (φ : Future)
     {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value} (hk : Kern stC st) (hm : Mode st)
     (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval (g + 15) true bodyB (some .tNat)) st bh (v, T?) st') :

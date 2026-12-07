@@ -1,5 +1,6 @@
 import Ochr.Meaning.DataModel.Exists.FrameLocal.Setup
 import Ochr.Meaning.DataModel.Exists.Step2
+import Ochr.Meaning.Steps.Invalidate
 
 /-!
 # Frame locality's obligation on the checker, node by node (exists4)
@@ -86,11 +87,20 @@ theorem decAt_of_hasDecNode {D : Decisions} {t : Term} (h : t.hasDecNode = false
 def IndDecl.noDecNodes (d : IndDecl) : Bool :=
   d.params.all (fun p => !p.2.hasDecNode) && d.ctors.all fun c => c.2.all fun f => !f.2.hasDecNode
 
-/-- The chain's decisions invalidate nothing (`Decisions.invalidated`'s default), so `DecLocal.inv`
-holds of them outright. -/
+/-- **The chain's invalidated places share the written place's root** (`DecLocal.inv`; lead83, RULING-83-1: until then
+the chain invalidated nothing, `Decisions.invalidated`'s default, and this held outright): each is a field of a
+prefix of the place (`invalidatedM_root`). -/
 theorem chainDecisions_inv (fuel : Nat) (st : MState) :
     ∀ sc p q, q ∈ (chainDecisions fuel st).invalidated sc p → q.root = p.root := by
-  intro sc p q h; simp [chainDecisions, checkerDecisionsFF] at h
+  intro sc p q h
+  simp only [chainDecisions, checkerDecisionsFF, readDecisionFF, List.mem_map] at h
+  obtain ⟨x, hx, rfl⟩ := h
+  split at hx
+  · rename_i hs
+    obtain ⟨f, b, st', hr⟩ := hs.choose_spec
+    obtain ⟨b₁, s₁, hr'⟩ := Steps.runs_withLive_inv (x := Ochr.invalidatedM f p) hr
+    exact Steps.invalidatedM_root hr' x hx
+  · cases hx
 
 /- `Step2.lean`'s declarations (the library, `Bool`, `List`, `Rose`, `TF`, `Ev`, `Q`): no field or
 parameter type has a match, a `J` or an `Id`, so frame locality asks nothing of the decision table

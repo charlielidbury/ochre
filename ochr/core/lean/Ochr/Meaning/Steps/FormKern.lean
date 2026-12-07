@@ -126,6 +126,9 @@ theorem DecTab.of_core {D : Decisions} {st st' : MState} (hd : DecTab D st) (h :
     obtain ⟨_, hr'⟩ := runs_envRel (DecideScope.sim_withLive _ ((DecideScope.decideSim fuel).2.2.2.2.2.2.2.2.2.1 _ _ _ _ _ _))
       (envRel_scope_of_core h sc) hr
     exact hd.typeDecl fuel sc T d b _ hr'
+  invalidated fuel sc p xs b st₁ hr := by
+    obtain ⟨_, hr'⟩ := runs_envRel (invalidatedM_sim fuel p) (envRel_scope_of_core h sc) hr
+    exact hd.invalidated fuel sc p xs b _ hr'
 
 /-- **The decisions read only the kernel.** -/
 theorem DecTab.of_kern {D : Decisions} {st st' : MState} (h : Kern st st') (hd : DecTab D st) : DecTab D st' :=

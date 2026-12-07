@@ -138,7 +138,7 @@ theorem oneMore (dm : DataModel) (hX : dm.covers declX) (ρ : Assignment) (φ : 
         (hintM (KCw dm (checkerDecisionsFF st') [declX]) ρ hint) t (SM' (KCw dm (checkerDecisionsFF st') [declX]) ρ stC)
           = some (r, s') ∧
       T? = some A.ty ∧ r.2.m = A.tyM ∧ r.1 ∈ₛ[dm.read] r.2.m :=
-  frag_run_wide ((Machine.fragOpen_ff st').facts (Machine.placeLocal_ff st' _) (fun _ _ => rfl)) dm [declX]
+  frag_run_wide ((Machine.fragOpen_ff st').facts (Machine.placeLocal_ff st' _) (fun _ _ hp => checkerDecisionsFF_invalidated_nil _ _ hp)) dm [declX]
     (fun d hd => by simp only [List.mem_singleton] at hd; subst hd; exact hX)
     (fun d hd => by simp only [List.mem_singleton] at hd; subst hd; decide) ρ φ hty hk hm htd
     (decTab_ff st' _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st')) h

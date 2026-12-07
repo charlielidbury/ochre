@@ -23,6 +23,7 @@ theorem decide_fuel_agree' (st : MState) : DecideFuelAgree st :=
     fun t => fuelAgreeFF_of (fuelAgree_declOf t) st, fun r => fuelAgreeFF_of (fuelAgree_copy r) st,
     fun t => fuelAgreeFF_of (fuelAgree_piSort t) st,
     fun entry t => fuelAgreeFF_of (fuelAgree_joinMoves entry t) st,
-    fun t => fuelAgreeFF_of (fuelAgree_typeState t) st, fun T => fuelAgreeFF_of (fuelAgree_typeDecl T) st⟩
+    fun t => fuelAgreeFF_of (fuelAgree_typeState t) st, fun T => fuelAgreeFF_of (fuelAgree_typeDecl T) st,
+    fun p => fuelAgreeFF_of (fuelAgree_invalidated p) st⟩
 
 end Ochr.Meaning.Steps.Machine
