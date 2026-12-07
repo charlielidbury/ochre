@@ -681,9 +681,33 @@ ochr TempsAttacks uses Nats {
   reject def B4 : Nat := (let x = S(Z); let p = MkQ2(&x, match x { Z => Z, S _ => Z }); Z)
 }
 
+-- ## `OpenAttacks83` (lead83, RULING-83-3): D112's invalidation where the bundle's rows did not reach. (1) `LentOkG` at a
+-- TREE sibling (the dependent sibling a constructor value, not invalidated: typed by its content); (2) `OpenStepG` at an
+-- invalidated field reached through `*` of a declaration with SEVERAL constructors (row BO04): the index borrowed, the index
+-- written, the sibling a lent leaf, a proof sibling
+ochr OpenAttacks83 uses Nats {
+  inductive Void : Type
+  inductive Bit := B0 | B1
+  def NV (b : Bit) : Type := match b { B0 => Nat, B1 => Void, }
+  inductive Opt := None | Some(n : Nat)
+  def W (b : Bit) : Type := match b { B0 => Opt, B1 => Void, }
+  inductive DW := MkDW(b : Bit, x : W(b))
+  def TreeSib : Nat := (let c = MkDW(B0, Some(3)); match c { MkDW(b, x) => ((let r = &b; *r := B0; ()); match x { None => 0, Some(n) => clone(n), }), })
+  def TreeSibW : Nat := (let c = MkDW(B0, Some(3)); match c { MkDW(b, x) => (b := B0; match x { None => 0, Some(n) => clone(n), }), })
+  inductive T2 := MkA(b : Bit, x : NV(b)) | MkB(u : Nat)
+  def M1 (p : &T2) : Unit := match *p { MkA(b, x) => ((let r = &b; *r := B0; ()); x := 4; ()), MkB(u) => (), }
+  def M2 (p : &T2) : Unit := match *p { MkA(b, x) => (b := B0; x := 4; ()), MkB(u) => (), }
+  def M3 (p : &T2) : Unit := match *p { MkA(b, x) => (let q = &x; (let r = &b; *r := B0; ()); x := 4; ()), MkB(u) => (), }
+  inductive T3 := MkP(b : Bit, h : Eq(Bit, b, B0)) | MkQ(u : Nat)
+  def M4 (p : &T3) : Unit := match *p { MkP(b, h) => ((let r = &b; *r := B0; ()); h := refl; ()), MkQ(u) => (), }
+  def RunM1 : Unit := (let t = MkA(B0, 3); M1(&t))
+  def RunM4 : Unit := (let t = MkP(B0, refl); M4(&t))
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks)]
+
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83)]
 
 end Sweep

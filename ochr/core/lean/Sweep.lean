@@ -3393,6 +3393,31 @@ def openLeansE (n : Nat) (p : Place) (st : MState) : Option (Bool × Bool × Boo
     match st.inds.find? (·.name == g.ty) with | some d => d.ctors.length > 1 | none => false
   pure (o1, o2, o3, if multi then 1000 + ex.length else ex.length)
 
+/-- lead83: a value typed by its content (a constructor value of a declaration, or what may stand anywhere: `⊥`, an
+unknown, a sealed program, a loan, a mark over one). -/
+def selfDescE : Value → Bool
+  | .ind .. | .bot | .abs _ | .sealed _ | .loan _ => true
+  | .gloan _ w => selfDescE w
+  | _ => false
+
+/-- lead83, RULING-83-3, `LentOkG`'s lean (D112's coverage, checker side; row LK01): after `openWrite (n + 1) p` from
+`st`, every sibling (of a field step of `p` through an index field) whose declared type mentions that index and that the
+decision did not invalidate holds a value typed by its content (`selfDescE`). `none` where a run fails; else whether it
+holds and how many such siblings exist. -/
+def coverE (n : Nat) (p : Place) (st : MState) : Option (Bool × Nat) := do
+  let (xs, _) ← runT' (withLive true (invalidatedM n p)) st
+  let (_, sO) ← runT' (openWrite (n + 1) p) st
+  let sibs : List Place := p.fieldPrefixes.flatMap fun (q, g) =>
+    match st.inds.find? (·.name == g.ty) with
+    | some d => if !(d.indexFields g.ctor).contains g.idx then [] else
+        (((d.ctors[g.ctor]?.map (·.2)).getD []).zipIdx).filterMap fun ((fname, FT), j) =>
+          if j != g.idx && (d.fieldRefs g.ctor FT).contains g.idx then some (Place.field ⟨g.ty, g.ctor, j, fname⟩ q) else none
+    | none => []
+  let rest := sibs.filter fun q => !xs.any (·.1 == q)
+  let ok := rest.all fun q => match (runT' (content? q) sO).bind (·.1) with
+    | some v => selfDescE v | none => true
+  pure (ok, rest.length)
+
 /-- lead83: the places a term borrows or writes, anywhere in it (to a bounded depth). -/
 def writePlacesE : Nat → Term → List Place
   | 0, _ => []
@@ -3685,6 +3710,9 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   tab := noteC tab "BO02 OpenStepG's lean: an invalidated proof field holds no loan and no mark" (!o2) (clsOf pg "own") w (exs s!"at a borrow, {k} places")
                   tab := noteC tab "BO03 OpenStepG (checker side): openWrite moves out the existing invalidated places, ending exactly the borrows reached inside its leaves" (!o3) (clsOf pg "own") w (exs s!"at a borrow, {k} places")
                   tab := noteC tab "BO04 (report) an invalidated place reached through * of a declaration with several constructors" (k ≥ 1000) s!"{ownStr p.own} | at a borrow" w (exs "")
+                  if let some (okc, kc) := coverE (n - 1) bp stPush then
+                    tab := noteC tab "LK01 LentOkG's lean (D112's coverage, checker side): a dependent sibling not invalidated holds a value typed by its content" (!okc) (clsOf pg "own") w (exs s!"{kc} siblings")
+                    tab := noteC tab "LK01b (report) a dependent sibling not invalidated exists" (kc > 0) s!"{ownStr p.own}" w (exs "")
                   tab := cov "BO01-BO03 OpenStepG" tab
               match runT' (do pushTemp bv (T1.map .tRef) "borrow"; openWrite n bp; popTemp) stB with
               | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "push/open/pop fails")
@@ -3723,6 +3751,9 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                     tab := noteC tab "BO02 OpenStepG's lean: an invalidated proof field holds no loan and no mark" (!o2) (clsOf pg "own") w (exs s!"at a write, {k} places")
                     tab := noteC tab "BO03 OpenStepG (checker side): openWrite moves out the existing invalidated places, ending exactly the borrows reached inside its leaves" (!o3) (clsOf pg "own") w (exs s!"at a write, {k} places")
                     tab := noteC tab "BO04 (report) an invalidated place reached through * of a declaration with several constructors" (k ≥ 1000) s!"{ownStr p.own} | at a write" w (exs "")
+                    if let some (okc, kc) := coverE 999 ap stW then
+                      tab := noteC tab "LK01 LentOkG's lean (D112's coverage, checker side): a dependent sibling not invalidated holds a value typed by its content" (!okc) (clsOf pg "own") w (exs s!"{kc} siblings")
+                      tab := noteC tab "LK01b (report) a dependent sibling not invalidated exists" (kc > 0) s!"{ownStr p.own}" w (exs "")
                   if let some (ok, kk, wrote) := owAgreeE 999 ap stW then
                     tab := noteC tab "I02 OpenWriteFoldG (at a write): openWrite is the loop over the invalidation decision's answer" (!ok)
                       (clsOf pg "own") w (exs s!"places {kk}, wrote {wrote}, rebuilt {rebuilt}")
@@ -3738,6 +3769,9 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             tab := noteC tab "BO02 OpenStepG's lean: an invalidated proof field holds no loan and no mark" (!o2) (clsOf pg "own") w (exs s!"at a match's entry, {k} places")
             tab := noteC tab "BO03 OpenStepG (checker side): openWrite moves out the existing invalidated places, ending exactly the borrows reached inside its leaves" (!o3) (clsOf pg "own") w (exs s!"at a match's entry, {k} places")
             tab := noteC tab "BO04 (report) an invalidated place reached through * of a declaration with several constructors" (k ≥ 1000) s!"{ownStr p.own} | at a match's entry" w (exs "")
+            if let some (okc, kc) := coverE 999 q p.st then
+              tab := noteC tab "LK01 LentOkG's lean (D112's coverage, checker side): a dependent sibling not invalidated holds a value typed by its content" (!okc) (clsOf pg "own") w (exs s!"{kc} siblings")
+              tab := noteC tab "LK01b (report) a dependent sibling not invalidated exists" (kc > 0) s!"{ownStr p.own}" w (exs "")
           if let some (ok, kk, wrote) := owAgreeE 999 q p.st then
             tab := noteC tab "I03 OpenWriteFoldG (at a match's entry, its arms' written places): openWrite is the loop over the invalidation decision's answer" (!ok)
               (clsOf pg "own") w (exs s!"place {q.steps.2.length} steps, places {kk}, wrote {wrote}")
