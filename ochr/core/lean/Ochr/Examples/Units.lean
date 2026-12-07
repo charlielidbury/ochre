@@ -1208,3 +1208,47 @@ def d163Param : String :=
 #guard [true, false].all fun ty => (okAt (bdEval ty (.tind "B" [.nat])) bdStB).map (·.1) == some (.tInd "B" [.tNat])
 
 end Ochr.Units
+
+/-! ## The doors where a constructor's parameters are solved (D164)
+
+D163 tests a constructor's WRITTEN parameters in every run. Where none is written, they are
+SOLVED: an unchecked run of a constructor application records the parameters it solves from its
+fields' types or the type the context requires (a checked run tests them, `noBorrowParam`, the
+user's error), and the type of a value that records none is solved from its fields' values' types
+(`indValType?`, from `valType?`). Each is an internal error when a solved parameter is a borrow
+type. Pinned here on the proof lane's state (`CleanAtk.MC4`), from which, before D164, the
+untyped `MkBox(x)` returned `MkBox[&Nat](borrow_1 0)` and `valType?` of `MkBox(borrow_1 0)`
+returned `Box(&Nat)`; no program reaches either (`BorrowTypes.lean`, `BorrowDoorsSolved`). -/
+
+namespace Ochr.Units
+
+/-- `Box (A : Type) := MkBox(a : A)`. -/
+def sdBox : IndDecl := { name := "Box", params := [(⟨"A"⟩, .sort 1)], ctors := [("MkBox", [("a", .place (.var 0))])] }
+/-- `n ↦ loan_1 : Nat`, `x ↦ borrow_1 0 : &Nat`, `m ↦ 0 : Nat`, with `Box` and `B` (`bdB`). -/
+def sdSt : MState :=
+  { inds := [sdBox, bdB], nextLoan := 2,
+    env := #[{ binds := #[{ hint := ⟨"n"⟩, ty := some .tNat, val := .loan 1 },
+                          { hint := ⟨"x"⟩, ty := some (.tRef .tNat), val := .borrow 1 .zero },
+                          { hint := ⟨"m"⟩, ty := some .tNat, val := .zero }] }] }
+def sdCtor (typed : Bool) (i : Nat) : M (Value × Option Value) :=
+  Ochr.eval 100 typed (.ctor "Box" 0 ⟨"MkBox"⟩ [] [.place (.var i)]) none none
+def sdVal (f : Value) : Value := .ind "Box" 0 ⟨"MkBox"⟩ [] [f]
+
+def d164 : String := "(D164: the core tests its own doors; no borrows inside data; please report)"
+
+-- an unchecked run's solved parameters: from a field's type (`MkBox(x)`, `x` is `.var 1`), from the type the
+-- context requires (`MkB`, hinted `B(&Nat)`); typed, `noBorrowParam` (the user's error) as before
+#guard errAt (sdCtor false 1) sdSt ==
+  some s!"INTERNAL [Ctor] the parameter &Nat of Box, solved for MkBox from its fields' types or the type the context requires, is a borrow type {d164}"
+#guard errAt (Ochr.eval 100 false (.ctor "B" 0 ⟨"MkB"⟩ [] []) (some (.tInd "B" [.tRef .tNat])) none) sdSt ==
+  some s!"INTERNAL [Ctor] the parameter &Nat of B, solved for MkB from its fields' types or the type the context requires, is a borrow type {d164}"
+#guard (errAt (sdCtor true 1) sdSt).map (·.startsWith "Box at &Nat: no borrows inside data") == some true
+-- ... control: `MkBox(m)` at `Nat`, the value records the parameter it solved (no type is wanted)
+#guard (okAt (sdCtor false 0) sdSt).map (·.1) == some (.ind "Box" 0 ⟨"MkBox"⟩ [.tNat] [.zero], none)
+-- a value's type solved from its fields' values' types: a field holding a borrow
+#guard errAt (Ochr.valType? 100 (sdVal (.borrow 1 .zero))) sdSt ==
+  some s!"INTERNAL [Val-type] the parameter &Nat of Box, solved from the types of a value's fields, is a borrow type {d164}"
+-- ... control: a field holding a number
+#guard (okAt (Ochr.valType? 100 (sdVal .zero)) sdSt).map (·.1) == some (some (.tInd "Box" [.tNat]))
+
+end Ochr.Units

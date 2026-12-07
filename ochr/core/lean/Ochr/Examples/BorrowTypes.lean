@@ -332,6 +332,62 @@ ochr BorrowDoors uses Nats, Boxes {
   ("LamDom", "[D48] LamDom: & appears only as the whole declared type"),
   ("Refine", "[D48] Refine: & appears only as the whole declared type")]
 
+/-! ## The doors where a constructor's parameters are solved (D164)
+
+With no parameter written, a constructor application's parameters are SOLVED, from its fields'
+types or the type the context requires, and recorded in the value; and the type of a value that
+records none is solved from its fields' values' types (`indValType?`). A checked run tests what it
+solves (`noBorrowParam`, the user's error); the core also tests both itself, each an internal
+error, pinned on hand-built states in `Units.lean` (D164). These are the attempts from the surface:
+a constructor applied to a borrow with no parameter written, in a body a call runs in place, in a
+stuck match's arm (closed off, re-run once refined), in a type function and in a declared type;
+the type the context requires naming a borrow type; and a constructor value holding a borrow whose
+type is then asked for (a `let` without annotation, a match on it, a projection, nested). Each is
+rejected before it reaches either test: by `noBorrowParam` at the solved parameter, by D48 (2), or
+by the parser. -/
+
+ochr BorrowDoorsSolved uses Nats, Boxes {
+  inductive Ph (A : Type) := MkPh
+  def NatOrUnit (b : Nat) : Type := match b { Z => Nat, S _ => Unit }
+  -- an unchecked run's solved parameters: run in place, at a generic function's instance
+  reject def BoxIn (x : &Nat) : Nat := (let b = MkBox(x); 0)
+  def BoxGen (X : Type) (y : X) : Nat := (let b = MkBox(y); 0)
+  def BoxGenNat (y : Nat) : Nat := BoxGen(Nat, y)
+  reject def BoxGenRef (X : Type) (y : X) : Nat := (let b = MkBox(&y); 0)
+  reject def BoxGenAt (y : Nat) : Nat := BoxGen(&Nat, &y)
+  -- ... re-run: a stuck match's arm, a type function's (a borrow of its own local), a declared type
+  reject def SealBox (n : Nat) (x : &Nat) : Nat := match n { Z => (let b = MkBox(x); 0), S _ => 0 }
+  reject def SealLocal (n : Nat) : Type := match n { Z => (let y = 0; let b = MkBox(&y); Nat), S _ => Unit }
+  reject def SealTy (x : &Nat) (n : Nat) (y : NatOrUnit((let b = MkBox(x); n))) : Nat := 0
+  -- ... a type function
+  reject def TyBox (x : &Nat) : Type := (let b = MkBox(x); Nat)
+  reject def TyBoxM (n : Nat) (x : &Nat) : Type := match n { Z => (let b = MkBox(x); Nat), S _ => Unit }
+  -- ... the parameters from the type the context requires
+  reject def PhRef : Nat := (let p : Ph(&Nat) = MkPh; 0)
+  -- a constructor value holding a borrow, its type asked for
+  reject def LetBox (y : Nat) : Nat := (let b = MkBox(&y); 0)
+  reject def MatchBox (x : &Nat) : Nat := match MkBox(x) { MkBox(z) => 0 }
+  reject def ProjBox (x : &Nat) : Nat := (let r = MkBox(x).0; 0)
+  reject def NestBox (x : &Nat) : Nat := (let b = MkBox(MkBox(x)); 0)
+  -- ... control: a value's solved type at `Nat`
+  def BoxNat (y : Nat) : Nat := (let b = MkBox(y); match b { MkBox(z) => z })
+}
+
+#guard (run "BorrowDoorsSolved" BorrowDoorsSolved).rejectedWith [
+  ("BoxIn", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
+  ("BoxGenRef", "Box at &σ0: no borrows inside data (a parameter may not be a borrow type)"),
+  ("BoxGenAt", "(surface) Nat is not a place (not a local variable)"),
+  ("SealBox", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
+  ("SealLocal", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
+  ("SealTy", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
+  ("TyBox", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
+  ("TyBoxM", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
+  ("PhRef", "[D48] PhRef: & appears only as the whole declared type"),
+  ("LetBox", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
+  ("MatchBox", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
+  ("ProjBox", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)"),
+  ("NestBox", "Box at &Nat: no borrows inside data (a parameter may not be a borrow type)")]
+
 /-! ## Abstract and unsized types (K2, K3)
 
 A library may keep a type's representation to itself. The constructors of an `abstract`

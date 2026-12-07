@@ -647,6 +647,7 @@ namespace Ochr.Meaning.Steps.CleanAtk.MC4
 open Ochr Ochr.Meaning Ochr.Test
 open Ochr.Meaning.Steps.CleanAtk (fails)
 open Ochr.Meaning.Steps.CleanAtk.MC1 (bindOf)
+open Ochr.Meaning.Steps.CleanAtk.MC3 (internalAt)
 
 /-- `Box (A : Type) := MkBox(a : A)`. -/
 def boxD : IndDecl := { name := "Box", params := [(⟨"A"⟩, .sort 1)], ctors := [("MkBox", [("a", .place (.var 0))])] }
@@ -657,9 +658,12 @@ def stI : MState :=
 def mkBoxX (typed : Bool) : M (Value × Option Value) :=
   Ochr.eval 100 typed (.ctor "Box" 0 ⟨"MkBox"⟩ [] [.place (.var 0)]) none none
 
--- (F6) untyped `MkBox(x)`: the value records the inferred parameter `&Nat` (a misplaced `&`); typed: `noBorrowParam`
-#guard fails stI == [] &&
-  (match (runMachine (mkBoxX false) stI 100000).1 with | .ok (v, _) _ => v.refMisplaced | _ => false) &&
+/-! RECORD of the checker BEFORE D164 (main 6eba343f5 to 9e0791507; spine efb7dbc97): untyped `MkBox(x)` returned
+`MkBox(borrow_1 0)` recording the inferred parameter `&Nat` (a misplaced `&`, `refMisplaced`). SINCE D164 (main
+51bc56e0e, merged by mc5) it is an INTERNAL error at `evalCtor`'s unchecked tail (`[Ctor]`); pinned on main in
+`Examples/Units.lean`, section D164. Typed: `noBorrowParam`, unchanged. -/
+-- (F6) untyped `MkBox(x)`: the door's internal error; typed: `noBorrowParam`
+#guard fails stI == [] && internalAt "[Ctor]" (mkBoxX false) stI &&
   (match (runMachine (mkBoxX true) stI 100000).1 with
    | .fail (.error m _) => m.startsWith "Box at &Nat: no borrows inside data" | _ => false)
 
@@ -674,9 +678,12 @@ clean value `MkBox(borrow_1 0)` (no parameters recorded) returns `Box(&Nat)`. A 
 namespace Ochr.Meaning.Steps.CleanAtk.MC4
 
 open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk.MC3 (internalAt)
 
+/-! RECORD of the checker BEFORE D164 (main 6eba343f5 to 9e0791507; spine efb7dbc97): `valType?` of the clean value
+`MkBox(borrow_1 0)` (no parameters recorded) returned `Box(&Nat)` (`refMisplaced`). SINCE D164 (main 51bc56e0e, merged
+by mc5) it is an INTERNAL error at `indValType?`'s last line (`[Val-type]`). -/
 #guard !(Value.ind "Box" 0 ⟨"MkBox"⟩ [] [.borrow 1 .zero]).refMisplaced &&
-  (match (runMachine (Ochr.valType? 100 (.ind "Box" 0 ⟨"MkBox"⟩ [] [.borrow 1 .zero])) stI 100000).1 with
-   | .ok (some T) _ => T.refMisplaced | _ => false)
+  internalAt "[Val-type]" (Ochr.valType? 100 (.ind "Box" 0 ⟨"MkBox"⟩ [] [.borrow 1 .zero])) stI
 
 end Ochr.Meaning.Steps.CleanAtk.MC4

@@ -57,6 +57,11 @@ def ctorTail (fuel : Nat) (typed want : Bool) (ty : String) (c : Nat) (h : Hint)
     let ws ← Ochr.popTemps k
     let T := if want && sol.all (·.isSome) then some (Value.tInd ty (sol.toList.filterMap id)) else none
     let ps := if pts.isEmpty && sol.all (·.isSome) then sol.toList.filterMap id else evs.toList
+    -- D164 (the checker's line, merged by mc5): with none written, a solved parameter that is a borrow type is an
+    -- internal error before anything built from `sol` is returned
+    if pts.isEmpty then
+      if let some p := ps.find? (· matches .tRef _) then
+        err s!"INTERNAL [Ctor] the parameter {p} of {ty}, solved for {h.name} from its fields' types or the type the context requires, is a borrow type (D164: the core tests its own doors; no borrows inside data; please report)"
     return (.ind ty c h ps ws.toList, T)
   let mut ps := #[]
   for (s, (ph, _)) in sol.toList.zip d.params do
@@ -956,7 +961,13 @@ theorem ctorTail_grows {m : Nat} {typed want : Bool} {ty : String} {c : Nat} {h 
     simp only [Bool.not_false] at ht
     rw [if_pos trivial] at ht
     obtain ⟨_, s2, b2, -, ht⟩ := Runs.bind_inv ht
-    exact ⟨_, _, (Prod.mk.inj (runs_pure_inv ht).1).1⟩
+    -- D164's test (merged by mc5): every exit that returns returns the same value
+    split at ht
+    · split at ht
+      · obtain ⟨_, s3, b3, -, ht⟩ := Runs.bind_inv ht
+        exact ⟨_, _, (Prod.mk.inj (runs_pure_inv ht).1).1⟩
+      · exact ⟨_, _, (Prod.mk.inj (runs_pure_inv ht).1).1⟩
+    · exact ⟨_, _, (Prod.mk.inj (runs_pure_inv ht).1).1⟩
   | true =>
     simp only [Bool.not_true, Bool.false_eq_true, if_false] at ht
     obtain ⟨_, s2, b2, -, ht⟩ := Runs.bind_inv ht

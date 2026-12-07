@@ -2142,6 +2142,13 @@ def indValType? (fuel : Nat) (t : String) (c : Nat) (fs : List Value) : M (Optio
     let some T ← valType? fuel' v | return none
     -- D105: only where the parameters are inferred from it, as `evalCtor` infers them
     sol := unifyParams d.params.length (← inferFrom fuel' FT) T sol
+  -- D164: the parameters SOLVED from the fields' value types are the type's; a field may hold a
+  -- borrow, but a parameter is never a borrow type (no borrows inside data, D48). A value that
+  -- records no parameters is built where none were solved (`evalCtor`'s unchecked run, which
+  -- tests what it records), so one here is the checker's fault
+  if let some ps := sol.toList.mapM id then
+    if let some p := ps.find? (· matches .tRef _) then
+      err s!"INTERNAL [Val-type] the parameter {p} of {t}, solved from the types of a value's fields, is a borrow type (D164: the core tests its own doors; no borrows inside data; please report)"
   pure ((sol.toList.mapM id).map fun ps => .tInd t ps)
 termination_by structural fuel
 
@@ -3367,6 +3374,14 @@ def evalCtor (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts
     -- its fields do not determine them (a proof field, a phantom parameter, no fields) the
     -- context's declared type does (D89: the hint, as typing has it)
     let ps := if pts.isEmpty && sol.all (·.isSome) then sol.toList.filterMap id else evs.toList
+    -- D164: with none written, the parameters are SOLVED (from the fields' types or the hint) and
+    -- recorded, in the value and in its type `T`; a parameter is never a borrow type. A checked
+    -- run tests them below (`noBorrowParam`, the user's error); an unchecked run (a body run in
+    -- place, a re-run) runs text a checked run has seen, so one here is the checker's fault, as
+    -- at a written parameter (`evalParams`, D163)
+    if pts.isEmpty then
+      if let some p := ps.find? (· matches .tRef _) then
+        err s!"INTERNAL [Ctor] the parameter {p} of {ty}, solved for {h.name} from its fields' types or the type the context requires, is a borrow type (D164: the core tests its own doors; no borrows inside data; please report)"
     return (if proof then .proof else .ind ty c h ps ws.toList, T)
   let mut ps := #[]
   for ((s, (ph, _)), k) in (sol.toList.zip d.params).zipIdx do
