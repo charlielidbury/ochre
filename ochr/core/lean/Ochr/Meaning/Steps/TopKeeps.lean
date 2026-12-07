@@ -127,7 +127,7 @@ theorem cleanIn_discard {A : MState} {α : Type} {x : M α} {P : α → MState �
 theorem tyClean_bot (n : Nat) : TyClean n .bot :=
   ⟨⟨fun σ h => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h,
     ⟨by simp [Value.refMisplaced, Value.anyAtom],
-      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
+      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
 
 /-- **The `let`'s continuation keeps cleanliness where the given one does**: PROVED from `MachineClean`. -/
 theorem letTailContClean (hcl : MachineClean) : LetTailContClean := by

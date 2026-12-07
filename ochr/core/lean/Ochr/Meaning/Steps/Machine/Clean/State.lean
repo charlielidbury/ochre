@@ -12,7 +12,7 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.S
 theorem toList_modify {α : Type} (a : Array α) (i : Nat) (g : α → α) : (a.modify i g).toList = a.toList.modify i g := by
   simp
 
-theorem valClean_default (n : Nat) : ValClean n (default : Value) := valClean_leaf rfl rfl rfl rfl
+theorem valClean_default (n : Nat) : ValClean n (default : Value) := valClean_leaf rfl rfl rfl rfl rfl
 
 theorem FrClean.default (n : Nat) : FrClean n (default : Frame) := by
   show FrClean n ⟨#[], #[], #[]⟩; exact ⟨by simp, by simp⟩

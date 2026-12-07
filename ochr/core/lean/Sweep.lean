@@ -1605,7 +1605,8 @@ def typesHeld (st : MState) : List (String × Value) :=
   (st.neutrals.map fun (m, _) => ("a generalisation record", m)) ++
   (st.globals.map fun g => (s!"a global's type", g.ty))
 
-/-- A loan or mark at a `&`-sensitive position, or in a recorded capture type (`Value.loanMisplaced`, CleanDefs). -/
+/-- A loan or mark at a `&`-sensitive position, in a recorded capture type, or anywhere inside a closure or Π-type
+(`Value.loanMisplaced`, CleanDefs). -/
 def loanMisplacedS (v : Value) : Bool :=
   v.anyAtom (fun
     | .tRef A => A.anyAtom isLoanAtom
@@ -1613,7 +1614,12 @@ def loanMisplacedS (v : Value) : Bool :=
     | .ind _ _ _ ps _ => ps.any (·.anyAtom isLoanAtom)
     | .tEq A a b => A.anyAtom isLoanAtom || a.anyAtom isLoanAtom || b.anyAtom isLoanAtom
     | _ => false) ||
-  v.anyAtom (fun | .clo _ _ rd | .tPi _ _ rd => rd.any (·.2.anyAtom isLoanAtom) | _ => false)
+  v.anyAtom (fun | .clo _ _ rd | .tPi _ _ rd => rd.any (·.2.anyAtom isLoanAtom) | _ => false) ||
+  -- mc5, F8 (RULING-mc5-7): a closure or Π-type holds no loan or mark anywhere (`Value.closAny`, CleanDefs)
+  v.anyAtom (fun
+    | .clo cs t rd | .tPi cs t rd =>
+      cs.any (·.anyAtom isLoanAtom) || t.anyAtom isLoanAtom || rd.any (·.2.anyAtom isLoanAtom)
+    | _ => false)
 
 /-- The per-value tests of `Form.Inv` at one embedded value (the kinds the report groups by). -/
 def evTests (st : MState) (w : Value) : List String :=

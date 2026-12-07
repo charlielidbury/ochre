@@ -80,7 +80,8 @@ theorem evalParams_step {n : Nat} (hev : FEval n) : FEvalParams (n + 1) := by
 theorem tyClean_sort (n l : Nat) : TyClean n (.sort l) :=
   ⟨⟨fun σ h => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h,
     ⟨by simp [Value.refMisplaced, Value.anyAtom],
-      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
+      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩⟩,
+    fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
 
 /-- **`evalTInd`'s step** (mc5, job 2): `D(ps)`, its parameters from `evalParams`: clean, no borrow type (D163's test),
 no loan (evaluated in a statement position: `eval`'s second clause), so each `SensOk`; its type a universe. From the
@@ -125,7 +126,7 @@ theorem TermClean.of_sub {n : Nat} {t u : Term} (h : TermClean n t)
     cases e : u.anyAtom P
     · rfl
     · rw [hs P e] at ht; cases ht
-  exact ⟨fun σ hσ => k _ (h.1 σ hσ), k _ h.2.1, k _ h.2.2.1, k _ h.2.2.2⟩
+  exact ⟨fun σ hσ => k _ (h.1 σ hσ), k _ h.2.1, k _ h.2.2.1, k _ h.2.2.2.1, k _ h.2.2.2.2⟩
 
 end Ochr.Meaning.Steps.Form.Master
 

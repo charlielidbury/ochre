@@ -276,9 +276,9 @@ theorem ValClean.follow {n : Nat} {ss : List Step} {v u : Value} (h : ValClean n
   obtain ⟨h1, h2, h3⟩ := h
   refine ⟨fun σ hσ => h1 σ (anyAtom_of_follow ss v u hf hσ), ?_, ?_⟩
   · exact anyAtom_follow_false hf h2
-  · unfold Value.loanMisplaced Value.sensAny Value.rdAny at h3 ⊢
+  · unfold Value.loanMisplaced Value.sensAny Value.rdAny Value.closAny at h3 ⊢
     simp only [Bool.or_eq_false_iff] at h3 ⊢
-    exact ⟨anyAtom_follow_false hf h3.1, anyAtom_follow_false hf h3.2⟩
+    exact ⟨⟨anyAtom_follow_false hf h3.1.1, anyAtom_follow_false hf h3.1.2⟩, anyAtom_follow_false hf h3.2⟩
 
 /-- **A place's content in a clean state is clean** (PROVED, assumes nothing): the content is a sub-value of a binding's
 value of the top frame (`ckContent`), and every binding's value is clean (`StClean`). What `generalizeNeutral`'s

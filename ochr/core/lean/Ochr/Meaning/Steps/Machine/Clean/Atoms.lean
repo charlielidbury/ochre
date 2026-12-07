@@ -23,17 +23,18 @@ def SensOk (n : Nat) (v : Value) : Prop := ValClean n v ∧ v.isRefV = false ∧
 
 theorem valClean_iff {n : Nat} {v : Value} : ValClean n v ↔
     ((∀ σ, n ≤ σ → v.anyAtom (· == .abs σ) = false) ∧ v.anyAtom refAtom = false ∧ v.anyAtom sensLoanAtom = false ∧
-      v.anyAtom rdAtom = false) := by
+      v.anyAtom rdAtom = false ∧ v.anyAtom closAtom = false) := by
   unfold ValClean RefOk
-  rw [refMisplaced_eq_refAtom, loanMisplaced_eq, Bool.or_eq_false_iff]
+  rw [refMisplaced_eq_refAtom, loanMisplaced_eq]
+  simp only [Bool.or_eq_false_iff]
   constructor
-  · rintro ⟨ha, hr, hs, hd⟩
-    refine ⟨fun σ hσ => ?_, hr, hs, hd⟩
+  · rintro ⟨ha, hr, ⟨hs, hd⟩, hc⟩
+    refine ⟨fun σ hσ => ?_, hr, hs, hd, hc⟩
     cases e : v.anyAtom (· == .abs σ)
     · rfl
     · exact absurd (ha σ e) (Nat.not_lt.2 hσ)
-  · rintro ⟨ha, hr, hs, hd⟩
-    refine ⟨fun σ hσ => Nat.lt_of_not_le fun hle => ?_, hr, hs, hd⟩
+  · rintro ⟨ha, hr, hs, hd, hc⟩
+    refine ⟨fun σ hσ => Nat.lt_of_not_le fun hle => ?_, hr, ⟨hs, hd⟩, hc⟩
     have := ha σ hle
     simp only [Value.hasAbs] at hσ
     rw [this] at hσ; cases hσ
@@ -194,21 +195,21 @@ section
 variable {n : Nat}
 
 theorem valClean_succ {w : Value} : ValClean n (.succ w) ↔ ValClean n w := by
-  simp only [valClean_iff, Value.anyAtom, refAtom, sensLoanAtom, rdAtom, Bool.false_or]
+  simp only [valClean_iff, Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or]
   simp [BEq.beq, Value.beq]
 
 theorem valClean_borrow {l : Nat} {w : Value} : ValClean n (.borrow l w) ↔ ValClean n w := by
-  simp only [valClean_iff, Value.anyAtom, refAtom, sensLoanAtom, rdAtom, Bool.false_or]
+  simp only [valClean_iff, Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or]
   simp [BEq.beq, Value.beq]
 
 theorem valClean_gloan {l : Nat} {w : Value} : ValClean n (.gloan l w) ↔ ValClean n w := by
-  simp only [valClean_iff, Value.anyAtom, refAtom, sensLoanAtom, rdAtom, Bool.false_or]
+  simp only [valClean_iff, Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or]
   simp [BEq.beq, Value.beq]
 
 theorem sensOk_iff {v : Value} : SensOk n v ↔ ValClean n v ∧ v.isRefV = false ∧ v.anyAtom loanAtom = false := Iff.rfl
 
 theorem valClean_tRef {A : Value} : ValClean n (.tRef A) ↔ SensOk n A := by
-  simp only [sensOk_iff, NoLoan, valClean_iff, Value.anyAtom, refAtom, sensLoanAtom, rdAtom]
+  simp only [sensOk_iff, NoLoan, valClean_iff, Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom]
   simp [BEq.beq, Value.beq]
   constructor <;> intro h <;> simp_all
 
@@ -217,12 +218,12 @@ end
 /-! ## A term is clean when every value it embeds is -/
 
 theorem refOk_iff {v : Value} : RefOk v ↔
-    (v.anyAtom refAtom = false ∧ v.anyAtom sensLoanAtom = false ∧ v.anyAtom rdAtom = false) := by
-  unfold RefOk; rw [refMisplaced_eq_refAtom, loanMisplaced_eq, Bool.or_eq_false_iff]
+    (v.anyAtom refAtom = false ∧ v.anyAtom sensLoanAtom = false ∧ v.anyAtom rdAtom = false ∧ v.anyAtom closAtom = false) := by
+  unfold RefOk; rw [refMisplaced_eq_refAtom, loanMisplaced_eq]; simp only [Bool.or_eq_false_iff, and_assoc]
 
 /-- The three counter-free atom tests of a term at once. -/
 def TermRefOk (t : Term) : Prop :=
-  t.anyAtom refAtom = false ∧ t.anyAtom sensLoanAtom = false ∧ t.anyAtom rdAtom = false
+  t.anyAtom refAtom = false ∧ t.anyAtom sensLoanAtom = false ∧ t.anyAtom rdAtom = false ∧ t.anyAtom closAtom = false
 
 mutual
 theorem valsOk_refOk_iff : ∀ (t : Term), t.valsOk RefOk ↔ TermRefOk t
@@ -263,7 +264,7 @@ theorem valsOk_refOk_iff : ∀ (t : Term), t.valsOk RefOk ↔ TermRefOk t
 
 theorem valsOkList_refOk_iff : ∀ (ts : List Term), Term.valsOkList RefOk ts ↔
     (Term.anyAtomList refAtom ts = false ∧ Term.anyAtomList sensLoanAtom ts = false ∧
-      Term.anyAtomList rdAtom ts = false)
+      Term.anyAtomList rdAtom ts = false ∧ Term.anyAtomList closAtom ts = false)
   | [] => by simp [Term.valsOkList, Term.anyAtomList]
   | t :: ts => by
     have := valsOk_refOk_iff t; have := valsOkList_refOk_iff ts
@@ -272,7 +273,7 @@ theorem valsOkList_refOk_iff : ∀ (ts : List Term), Term.valsOkList RefOk ts �
 
 theorem valsOkArms_refOk_iff : ∀ (as : List (Hint × Term)), Term.valsOkArms RefOk as ↔
     (Term.anyAtomArms refAtom as = false ∧ Term.anyAtomArms sensLoanAtom as = false ∧
-      Term.anyAtomArms rdAtom as = false)
+      Term.anyAtomArms rdAtom as = false ∧ Term.anyAtomArms closAtom as = false)
   | [] => by simp [Term.valsOkArms, Term.anyAtomArms]
   | (_, t) :: ts => by
     have := valsOk_refOk_iff t; have := valsOkArms_refOk_iff ts
@@ -282,7 +283,7 @@ end
 
 theorem termClean_iff {n : Nat} {t : Term} : TermClean n t ↔
     ((∀ σ, n ≤ σ → t.anyAtom (· == .abs σ) = false) ∧ t.anyAtom refAtom = false ∧ t.anyAtom sensLoanAtom = false ∧
-      t.anyAtom rdAtom = false) := by
+      t.anyAtom rdAtom = false ∧ t.anyAtom closAtom = false) := by
   unfold TermClean Term.absBelow
   rw [valsOk_refOk_iff, TermRefOk]
   constructor
@@ -303,17 +304,14 @@ variable {n : Nat}
 /-- The four atom tests of a list, as "every element clean". -/
 theorem valCleanList_iff : ∀ {ps : List Value}, (∀ p ∈ ps, ValClean n p) ↔
     ((∀ σ, n ≤ σ → Value.anyAtomList (· == .abs σ) ps = false) ∧ Value.anyAtomList refAtom ps = false ∧
-      Value.anyAtomList sensLoanAtom ps = false ∧ Value.anyAtomList rdAtom ps = false)
+      Value.anyAtomList sensLoanAtom ps = false ∧ Value.anyAtomList rdAtom ps = false ∧
+      Value.anyAtomList closAtom ps = false)
   | [] => by simp [Value.anyAtomList]
   | p :: ps => by
     have ih := valCleanList_iff (ps := ps)
     rw [List.forall_mem_cons, ih, valClean_iff]
     simp only [Value.anyAtomList, Bool.or_eq_false_iff]
-    constructor
-    · rintro ⟨⟨a1, a2, a3, a4⟩, b1, b2, b3, b4⟩
-      exact ⟨fun σ h => ⟨a1 σ h, b1 σ h⟩, ⟨a2, b2⟩, ⟨a3, b3⟩, ⟨a4, b4⟩⟩
-    · rintro ⟨h1, ⟨a2, b2⟩, ⟨a3, b3⟩, ⟨a4, b4⟩⟩
-      exact ⟨⟨fun σ h => (h1 σ h).1, a2, a3, a4⟩, fun σ h => (h1 σ h).2, b2, b3, b4⟩
+    constructor <;> intro h <;> simp_all [imp_and, forall_and]
 
 theorem sensOkList_iff {ps : List Value} : (∀ p ∈ ps, SensOk n p) ↔
     ((∀ p ∈ ps, ValClean n p) ∧ ps.any Value.isRefV = false ∧ ps.any (·.anyAtom loanAtom) = false) := by
@@ -324,22 +322,16 @@ theorem sensOkList_iff {ps : List Value} : (∀ p ∈ ps, SensOk n p) ↔
 
 theorem valClean_tInd {k : String} {ps : List Value} : ValClean n (.tInd k ps) ↔ ∀ p ∈ ps, SensOk n p := by
   rw [sensOkList_iff, valCleanList_iff, valClean_iff]
-  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, Bool.false_or, Bool.or_eq_false_iff]
+  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or, Bool.or_eq_false_iff]
   simp only [BEq.beq, Value.beq, Bool.false_or, true_and]
-  constructor
-  · rintro ⟨h1, ⟨h2, h3⟩, ⟨h4, h5⟩, h6⟩; exact ⟨⟨h1, h3, h5, h6⟩, h2, h4⟩
-  · rintro ⟨⟨h1, h3, h5, h6⟩, h2, h4⟩; exact ⟨h1, ⟨h2, h3⟩, ⟨h4, h5⟩, h6⟩
+  constructor <;> intro h <;> simp_all [imp_and, forall_and]
 
 theorem valClean_ind {ty : String} {c : Nat} {h : Hint} {ps fs : List Value} :
     ValClean n (.ind ty c h ps fs) ↔ (∀ p ∈ ps, SensOk n p) ∧ ∀ f ∈ fs, ValClean n f := by
   rw [sensOkList_iff, valCleanList_iff, valCleanList_iff, valClean_iff]
-  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, Bool.false_or, Bool.or_eq_false_iff]
+  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or, Bool.or_eq_false_iff]
   simp only [BEq.beq, Value.beq, Bool.false_or, Bool.or_eq_false_iff, true_and]
-  constructor
-  · rintro ⟨h1, ⟨h2, h3, h3'⟩, ⟨h4, h5, h5'⟩, h6, h6'⟩
-    exact ⟨⟨⟨fun σ hσ => (h1 σ hσ).1, h3, h5, h6⟩, h2, h4⟩, fun σ hσ => (h1 σ hσ).2, h3', h5', h6'⟩
-  · rintro ⟨⟨⟨h1, h3, h5, h6⟩, h2, h4⟩, h1', h3', h5', h6'⟩
-    exact ⟨fun σ hσ => ⟨h1 σ hσ, h1' σ hσ⟩, ⟨h2, h3, h3'⟩, ⟨h4, h5, h5'⟩, h6, h6'⟩
+  constructor <;> intro h <;> simp_all [imp_and, forall_and]
 
 end
 
@@ -348,64 +340,61 @@ variable {n : Nat}
 
 theorem valCleanRd_iff : ∀ {rd : List (DeclInfo × Value)}, (∀ e ∈ rd, ValClean n e.2) ↔
     ((∀ σ, n ≤ σ → Value.anyAtomRd (· == .abs σ) rd = false) ∧ Value.anyAtomRd refAtom rd = false ∧
-      Value.anyAtomRd sensLoanAtom rd = false ∧ Value.anyAtomRd rdAtom rd = false)
+      Value.anyAtomRd sensLoanAtom rd = false ∧ Value.anyAtomRd rdAtom rd = false ∧
+      Value.anyAtomRd closAtom rd = false)
   | [] => by simp [Value.anyAtomRd]
   | (d, p) :: ps => by
     have ih := valCleanRd_iff (rd := ps)
     rw [List.forall_mem_cons, ih, valClean_iff]
     simp only [Value.anyAtomRd, Bool.or_eq_false_iff]
-    constructor
-    · rintro ⟨⟨a1, a2, a3, a4⟩, b1, b2, b3, b4⟩
-      exact ⟨fun σ h => ⟨a1 σ h, b1 σ h⟩, ⟨a2, b2⟩, ⟨a3, b3⟩, ⟨a4, b4⟩⟩
-    · rintro ⟨h1, ⟨a2, b2⟩, ⟨a3, b3⟩, ⟨a4, b4⟩⟩
-      exact ⟨⟨fun σ h => (h1 σ h).1, a2, a3, a4⟩, fun σ h => (h1 σ h).2, b2, b3, b4⟩
+    constructor <;> intro h <;> simp_all [imp_and, forall_and]
 
 theorem rdNoLoan_iff {rd : List (DeclInfo × Value)} :
     (rd.any fun e => e.2.anyAtom loanAtom) = false ↔ ∀ e ∈ rd, NoLoan e.2 := by
   simp [List.any_eq_false, NoLoan]
 
 theorem valClean_tEq {A a b : Value} : ValClean n (.tEq A a b) ↔ SensOk n A ∧ SensOk n a ∧ SensOk n b := by
-  simp only [SensOk, NoLoan, valClean_iff, Value.anyAtom, refAtom, sensLoanAtom, rdAtom, Bool.false_or,
+  simp only [SensOk, NoLoan, valClean_iff, Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or,
     Bool.or_eq_false_iff]
   simp only [BEq.beq, Value.beq, Bool.false_or, Bool.or_eq_false_iff, true_and, imp_and, forall_and]
   constructor <;> intro h <;> simp_all
 
 theorem valClean_clo {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)} :
     ValClean n (.clo cs t rd) ↔ (∀ c ∈ cs, ValClean n c) ∧ TermClean n t ∧ (∀ e ∈ rd, ValClean n e.2) ∧
-      ∀ e ∈ rd, NoLoan e.2 := by
+      (∀ e ∈ rd, NoLoan e.2) ∧ (∀ c ∈ cs, NoLoan c) ∧ t.anyAtom loanAtom = false := by
   rw [valCleanList_iff, termClean_iff, valCleanRd_iff, ← rdNoLoan_iff, valClean_iff]
-  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, Bool.false_or, Bool.or_eq_false_iff]
+  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or, Bool.or_eq_false_iff]
   simp only [BEq.beq, Value.beq, Bool.false_or, Bool.or_eq_false_iff, true_and, imp_and, forall_and,
-    List.any_eq_false, Bool.not_eq_true, Prod.forall]
-  constructor <;> intro h
-  · refine ⟨⟨fun x hx => h.1.1.1 x hx, h.2.1.1.1, h.2.2.1.1.1, h.2.2.2.2.1.1⟩,
-      ⟨fun x hx => h.1.1.2 x hx, h.2.1.1.2, h.2.2.1.1.2, h.2.2.2.2.1.2⟩,
-      ⟨fun x hx => h.1.2 x hx, h.2.1.2, h.2.2.1.2, h.2.2.2.2.2⟩, h.2.2.2.1⟩
-  · exact ⟨⟨⟨h.1.1, h.2.1.1⟩, h.2.2.1.1⟩, ⟨⟨h.1.2.1, h.2.1.2.1⟩, h.2.2.1.2.1⟩,
-      ⟨⟨h.1.2.2.1, h.2.1.2.2.1⟩, h.2.2.1.2.2.1⟩, h.2.2.2, ⟨h.1.2.2.2, h.2.1.2.2.2⟩, h.2.2.1.2.2.2⟩
+    List.any_eq_false, Bool.not_eq_true, Prod.forall, NoLoan, anyAtomList_false_iff, anyAtomRd_eq_any]
+  simp only [and_assoc]
+  constructor
+  · rintro ⟨a1, a2, a3, b1, b2, b3, c1, c2, c3, d0, d1, d2, d3, e1, e2, e3, f1, f2, f3⟩
+    exact ⟨a1, b1, c1, d1, f1, a2, b2, c2, d2, f2, a3, b3, c3, d3, f3, d0, e1, e2⟩
+  · rintro ⟨a1, b1, c1, d1, f1, a2, b2, c2, d2, f2, a3, b3, c3, d3, f3, d0, e1, e2⟩
+    exact ⟨a1, a2, a3, b1, b2, b3, c1, c2, c3, d0, d1, d2, d3, e1, e2, d0, f1, f2, f3⟩
 
 theorem valClean_tPi {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)} :
     ValClean n (.tPi cs t rd) ↔ (∀ c ∈ cs, ValClean n c) ∧ TermClean n t ∧ (∀ e ∈ rd, ValClean n e.2) ∧
-      ∀ e ∈ rd, NoLoan e.2 := by
+      (∀ e ∈ rd, NoLoan e.2) ∧ (∀ c ∈ cs, NoLoan c) ∧ t.anyAtom loanAtom = false := by
   rw [valCleanList_iff, termClean_iff, valCleanRd_iff, ← rdNoLoan_iff, valClean_iff]
-  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, Bool.false_or, Bool.or_eq_false_iff]
+  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or, Bool.or_eq_false_iff]
   simp only [BEq.beq, Value.beq, Bool.false_or, Bool.or_eq_false_iff, true_and, imp_and, forall_and,
-    List.any_eq_false, Bool.not_eq_true, Prod.forall]
-  constructor <;> intro h
-  · refine ⟨⟨fun x hx => h.1.1.1 x hx, h.2.1.1.1, h.2.2.1.1.1, h.2.2.2.2.1.1⟩,
-      ⟨fun x hx => h.1.1.2 x hx, h.2.1.1.2, h.2.2.1.1.2, h.2.2.2.2.1.2⟩,
-      ⟨fun x hx => h.1.2 x hx, h.2.1.2, h.2.2.1.2, h.2.2.2.2.2⟩, h.2.2.2.1⟩
-  · exact ⟨⟨⟨h.1.1, h.2.1.1⟩, h.2.2.1.1⟩, ⟨⟨h.1.2.1, h.2.1.2.1⟩, h.2.2.1.2.1⟩,
-      ⟨⟨h.1.2.2.1, h.2.1.2.2.1⟩, h.2.2.1.2.2.1⟩, h.2.2.2, ⟨h.1.2.2.2, h.2.1.2.2.2⟩, h.2.2.1.2.2.2⟩
+    List.any_eq_false, Bool.not_eq_true, Prod.forall, NoLoan, anyAtomList_false_iff, anyAtomRd_eq_any]
+  simp only [and_assoc]
+  constructor
+  · rintro ⟨a1, a2, a3, b1, b2, b3, c1, c2, c3, d0, d1, d2, d3, e1, e2, e3, f1, f2, f3⟩
+    exact ⟨a1, b1, c1, d1, f1, a2, b2, c2, d2, f2, a3, b3, c3, d3, f3, d0, e1, e2⟩
+  · rintro ⟨a1, b1, c1, d1, f1, a2, b2, c2, d2, f2, a3, b3, c3, d3, f3, d0, e1, e2⟩
+    exact ⟨a1, a2, a3, b1, b2, b3, c1, c2, c3, d0, d1, d2, d3, e1, e2, d0, f1, f2, f3⟩
 
 theorem valClean_sealed {t : Term} : ValClean n (.sealed t) ↔ TermClean n t := by
   rw [termClean_iff, valClean_iff]
-  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, Bool.false_or]
+  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or]
   simp only [BEq.beq, Value.beq, Bool.false_or]
 
 theorem valClean_abs {σ : Nat} : ValClean n (.abs σ) ↔ σ < n := by
   rw [valClean_iff]
-  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, Bool.or_false, and_true]
+  simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.or_false, and_true]
   simp only [BEq.beq, Value.beq]
   constructor
   · intro h; exact Nat.lt_of_not_le fun hle => by simpa using h σ hle
@@ -413,9 +402,9 @@ theorem valClean_abs {σ : Nat} : ValClean n (.abs σ) ↔ σ < n := by
 
 /-- A value with no parts other than labels and names is clean (`⋆`, `⊥`, `0`, `()`, a loan, a sort, …). -/
 theorem valClean_leaf {v : Value} (hv : v.anyAtom (fun a => match a with | .abs _ => true | _ => false) = false)
-    (hr : v.anyAtom refAtom = false) (hs : v.anyAtom sensLoanAtom = false) (hd : v.anyAtom rdAtom = false) :
-    ValClean n v :=
-  valClean_iff.2 ⟨fun σ _ => anyAtom_false_of (fun a ha => by cases a <;> simp_all [BEq.beq, Value.beq]) hv, hr, hs, hd⟩
+    (hr : v.anyAtom refAtom = false) (hs : v.anyAtom sensLoanAtom = false) (hd : v.anyAtom rdAtom = false)
+    (hc : v.anyAtom closAtom = false) : ValClean n v :=
+  valClean_iff.2 ⟨fun σ _ => anyAtom_false_of (fun a ha => by cases a <;> simp_all [BEq.beq, Value.beq]) hv, hr, hs, hd, hc⟩
 
 end
 
@@ -426,7 +415,8 @@ variable {n : Nat}
 
 theorem termCleanList_iff : ∀ {ts : List Term}, (∀ t ∈ ts, TermClean n t) ↔
     ((∀ σ, n ≤ σ → Term.anyAtomList (· == .abs σ) ts = false) ∧ Term.anyAtomList refAtom ts = false ∧
-      Term.anyAtomList sensLoanAtom ts = false ∧ Term.anyAtomList rdAtom ts = false)
+      Term.anyAtomList sensLoanAtom ts = false ∧ Term.anyAtomList rdAtom ts = false ∧
+      Term.anyAtomList closAtom ts = false)
   | [] => by simp [Term.anyAtomList]
   | t :: ts => by
     have ih := termCleanList_iff (ts := ts)
@@ -436,7 +426,8 @@ theorem termCleanList_iff : ∀ {ts : List Term}, (∀ t ∈ ts, TermClean n t) 
 
 theorem termCleanArms_iff : ∀ {as : List (Hint × Term)}, (∀ a ∈ as, TermClean n a.2) ↔
     ((∀ σ, n ≤ σ → Term.anyAtomArms (· == .abs σ) as = false) ∧ Term.anyAtomArms refAtom as = false ∧
-      Term.anyAtomArms sensLoanAtom as = false ∧ Term.anyAtomArms rdAtom as = false)
+      Term.anyAtomArms sensLoanAtom as = false ∧ Term.anyAtomArms rdAtom as = false ∧
+      Term.anyAtomArms closAtom as = false)
   | [] => by simp [Term.anyAtomArms]
   | (h, t) :: ts => by
     have ih := termCleanArms_iff (as := ts)

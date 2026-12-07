@@ -226,6 +226,23 @@ theorem retK_refTy (T : Value) : RetK (Ochr.refTy T) (fun R => R = .tRef T ∧ T
   · rename_i hm
     exact RetK.pure' ⟨rfl, by cases T <;> first | rfl | exact absurd rfl (hm _)⟩
 
+/-! ## A stand-in for a checker test not yet made (FINDING F8, RULING-mc5-7; proposed D167) -/
+
+/-- **STAND-IN for a checker test, proposed as D167; FALSE of the checker as it stands** (FINDING F8; guards F8a, F8b in
+`CleanAtk.MC5`; RULING-mc5-7, wording (b)): a successful run of the evaluator's closure former (`evalCore`'s `.fix` arm)
+returns a value holding no loan and no mark (the closure: its captures, its code with the body, its recorded types), and
+a type holding none; of its Π-type former (`.pi` arm), a Π-type holding none. The tests it stands for (main 95116c589):
+`if v.hasLoanOrMark then err …` after `let T := …` in the fix arm (Machine.lean 2972; `T` is built from `v`'s captures,
+code and recorded types), `if T.hasLoanOrMark then err …` after `let T := Value.tPi cs t' rd` in the pi arm (2952). When
+they land this is proved by unfolding, as `retK_evalCtor_inferred`; nothing may be concluded from it about today's checker
+(F8a, F8b are counterexamples). -/
+def FixPiNoLoan : Prop :=
+  ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (s : MState) (b : Nat) (r : Value × Option Value)
+    (s' : MState),
+    ((∃ f hs ds c d body, t = .fix f hs ds c d body) ∨ (∃ hs ds c, t = .pi hs ds c)) →
+    Runs (Ochr.evalCore n typed t hint given) s b r s' →
+    r.1.hasLoanOrMark = false ∧ ∀ T, r.2 = some T → T.hasLoanOrMark = false
+
 /-! ## The fields -/
 
 /-- The substitution's side condition at counter `n`. -/
@@ -421,7 +438,9 @@ theorem substV_step {n : Nat} (hV : FSubstV n) (hT : FSubstT n) (hN : FNfSealed 
     exact (hN t' s₁ ht'.1).post' fun w s hw =>
       ⟨hw.1, fun hL => hw.2.2 (ht'.2 (noLoan_sealed.1 hL)), fun _ _ => hw.2.1⟩
   case isFalse.isFalse.clo cs t rd =>
-    obtain ⟨hcs, ht, hrd, hrdl⟩ := valClean_clo.1 hv
+    obtain ⟨hcs, ht, hrd, hrdl, hcsl, htl⟩ := valClean_clo.1 hv
+    -- F8's clause (mc5): a clean closure / Π-type holds no loan anywhere
+    have hL0 : NoLoan (.clo cs t rd) := noLoan_clo.2 ⟨hcsl, htl, hrdl⟩
     refine cleanInA_bind (cleanInA_mapM_mono
       (R := fun (e : DeclInfo × Value) (B : MState) => SubstOk B.absTy.size x r ∧ ValClean B.absTy.size e.2 ∧ NoLoan e.2)
       (S := fun (e : DeclInfo × Value) (s : MState) => ValClean s.absTy.size e.2 ∧ NoLoan e.2)
@@ -437,11 +456,14 @@ theorem substV_step {n : Nat} (hV : FSubstV n) (hT : FSubstT n) (hN : FNfSealed 
       refine cleanInA_bind (hT x r t s₂ (hx.mono (hs₁.trans hs₂).le) (ht.mono (hs₁.trans hs₂).le))
         fun t' s₃ hs₃ ht' => cleanInA_pure _ fun s hs => ?_
       refine ⟨valClean_clo.2 ⟨fun c hc => (hcs' c hc).1.mono (hs₃.trans hs).le, ht'.1.mono hs.le,
-        fun e he => (hrd' e he).1.mono ((hs₂.trans hs₃).trans hs).le, fun e he => (hrd' e he).2⟩,
+        fun e he => (hrd' e he).1.mono ((hs₂.trans hs₃).trans hs).le, fun e he => (hrd' e he).2,
+        fun c hc => (hcs' c hc).2 hL0, ht'.2 htl⟩,
         fun hL => noLoan_clo.2 ⟨fun c hc => (hcs' c hc).2 hL, ht'.2 (noLoan_clo.1 hL).2.1,
           fun e he => (hrd' e he).2⟩, fun _ _ => rfl⟩
   case isFalse.isFalse.tPi cs t rd =>
-    obtain ⟨hcs, ht, hrd, hrdl⟩ := valClean_tPi.1 hv
+    obtain ⟨hcs, ht, hrd, hrdl, hcsl, htl⟩ := valClean_tPi.1 hv
+    -- F8's clause (mc5): a clean closure / Π-type holds no loan anywhere
+    have hL0 : NoLoan (.tPi cs t rd) := noLoan_tPi.2 ⟨hcsl, htl, hrdl⟩
     refine cleanInA_bind (cleanInA_mapM_mono
       (R := fun (e : DeclInfo × Value) (B : MState) => SubstOk B.absTy.size x r ∧ ValClean B.absTy.size e.2 ∧ NoLoan e.2)
       (S := fun (e : DeclInfo × Value) (s : MState) => ValClean s.absTy.size e.2 ∧ NoLoan e.2)
@@ -457,7 +479,8 @@ theorem substV_step {n : Nat} (hV : FSubstV n) (hT : FSubstT n) (hN : FNfSealed 
       refine cleanInA_bind (hT x r t s₂ (hx.mono (hs₁.trans hs₂).le) (ht.mono (hs₁.trans hs₂).le))
         fun t' s₃ hs₃ ht' => cleanInA_pure _ fun s hs => ?_
       refine ⟨valClean_tPi.2 ⟨fun c hc => (hcs' c hc).1.mono (hs₃.trans hs).le, ht'.1.mono hs.le,
-        fun e he => (hrd' e he).1.mono ((hs₂.trans hs₃).trans hs).le, fun e he => (hrd' e he).2⟩,
+        fun e he => (hrd' e he).1.mono ((hs₂.trans hs₃).trans hs).le, fun e he => (hrd' e he).2,
+        fun c hc => (hcs' c hc).2 hL0, ht'.2 htl⟩,
         fun hL => noLoan_tPi.2 ⟨fun c hc => (hcs' c hc).2 hL, ht'.2 (noLoan_tPi.1 hL).2.1,
           fun e he => (hrd' e he).2⟩, fun _ _ => rfl⟩
 

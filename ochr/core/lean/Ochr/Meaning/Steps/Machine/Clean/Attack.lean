@@ -271,7 +271,8 @@ def piB : Value := outVal (Ochr.evalType 1000 (.pi [⟨"y"⟩] [.nat] (.eq .nat 
 #guard (fails doorSt0).isEmpty && fillA.hasLoan 2 && (piCap .zero).hasLoan 2 && (piCap .zero matches .tPi [_] _ _)
 -- since D156 the comparison of the two Π-types whose capture holds the dead hole is itself rejected (its domains are
 -- evaluated reading the capture in an erased position)
-#guard valC doorSt.absTy.size (piCap .zero) && !tyC doorSt.absTy.size (piCap .zero) &&
+-- (since F8's clause, mc5: a Π-type whose CAPTURE holds a loan is not clean; the comparison is still rejected by D156)
+#guard !valC doorSt.absTy.size (piCap .zero) && !tyC doorSt.absTy.size (piCap .zero) &&
   byD156 (Ochr.conv 1000 (piCap .zero) (piCap (.succ .zero))) doorSt
 #guard (piA matches .tPi ..) && tyC doorSt.absTy.size piA && isOk (Ochr.conv 1000 piA piB) doorSt 100000 &&
   (fails (outSt (Ochr.conv 1000 piA piB) doorSt 100000)).isEmpty
@@ -742,7 +743,9 @@ value `clo [loan_1] (fix f (x : Nat) : Nat := x) []` has the type `Π(x : Nat). 
 not a clean TYPE (`TyClean` asks no loan). `MachineClean.eval` is FALSE as stated: from the empty state, at the clean term
 `.val` of that closure, typed and untyped, a type is returned holding a loan. -/
 def clL : Value := .clo [.loan 1] (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none (.place (.var 0))) []
-#guard Ochr.Meaning.Steps.CleanAtk.valC 0 clL && fails st0 == [] && [true, false].all fun ty =>
+-- RECORD before F8's clause (mc5, side branch spine-mc5-f8): `clL` was clean and the guard below held with `valC 0 clL`;
+-- since the clause `clL` is NOT clean (a loan in a closure's capture), so F8's state is excluded by "clean"
+#guard !Ochr.Meaning.Steps.CleanAtk.valC 0 clL && fails st0 == [] && [true, false].all fun ty =>
   match tyOut (Ochr.eval 100 ty (.val clL) none none) st0 with
   | some (some T, false) => (T matches .tPi ..) | _ => false
 #guard (match (runMachine (Ochr.valType? 100 clL) st0 100000).1 with

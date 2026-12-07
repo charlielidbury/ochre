@@ -301,7 +301,9 @@ theorem renormV_step {n : Nat} (hV : FRenormV n) (hT : FRenormT n) (hN : FNfSeal
     exact (cleanInA_canonNeutral hw.1).post' fun w' s h =>
       ⟨h.1, fun hL => h.2.1 (hw.2.2 (ht'.2 (noLoan_sealed.1 hL))), fun _ _ => h.2.2 hw.2.1⟩
   case isFalse.clo cs t rd =>
-    obtain ⟨hcs, ht, hrd, hrdl⟩ := valClean_clo.1 hv
+    obtain ⟨hcs, ht, hrd, hrdl, hcsl, htl⟩ := valClean_clo.1 hv
+    -- F8's clause (mc5): a clean closure / Π-type holds no loan anywhere
+    have hL0 : NoLoan (.clo cs t rd) := noLoan_clo.2 ⟨hcsl, htl, hrdl⟩
     refine cleanInA_bind (cleanInA_mapM_mono
       (R := fun (e : DeclInfo × Value) (B : MState) => ValClean B.absTy.size e.2 ∧ NoLoan e.2)
       (S := fun (e : DeclInfo × Value) (s : MState) => ValClean s.absTy.size e.2 ∧ NoLoan e.2)
@@ -317,11 +319,14 @@ theorem renormV_step {n : Nat} (hV : FRenormV n) (hT : FRenormT n) (hN : FNfSeal
       refine cleanInA_bind (hT t s₂ (ht.mono (hs₁.trans hs₂).le))
         fun t' s₃ hs₃ ht' => cleanInA_pure _ fun s hs => ?_
       refine ⟨valClean_clo.2 ⟨fun c hc => (hcs' c hc).1.mono (hs₃.trans hs).le, ht'.1.mono hs.le,
-        fun e he => (hrd' e he).1.mono ((hs₂.trans hs₃).trans hs).le, fun e he => (hrd' e he).2⟩,
+        fun e he => (hrd' e he).1.mono ((hs₂.trans hs₃).trans hs).le, fun e he => (hrd' e he).2,
+        fun c hc => (hcs' c hc).2 hL0, ht'.2 htl⟩,
         fun hL => noLoan_clo.2 ⟨fun c hc => (hcs' c hc).2 hL, ht'.2 (noLoan_clo.1 hL).2.1,
           fun e he => (hrd' e he).2⟩, fun _ _ => rfl⟩
   case isFalse.tPi cs t rd =>
-    obtain ⟨hcs, ht, hrd, hrdl⟩ := valClean_tPi.1 hv
+    obtain ⟨hcs, ht, hrd, hrdl, hcsl, htl⟩ := valClean_tPi.1 hv
+    -- F8's clause (mc5): a clean closure / Π-type holds no loan anywhere
+    have hL0 : NoLoan (.tPi cs t rd) := noLoan_tPi.2 ⟨hcsl, htl, hrdl⟩
     refine cleanInA_bind (cleanInA_mapM_mono
       (R := fun (e : DeclInfo × Value) (B : MState) => ValClean B.absTy.size e.2 ∧ NoLoan e.2)
       (S := fun (e : DeclInfo × Value) (s : MState) => ValClean s.absTy.size e.2 ∧ NoLoan e.2)
@@ -337,7 +342,8 @@ theorem renormV_step {n : Nat} (hV : FRenormV n) (hT : FRenormT n) (hN : FNfSeal
       refine cleanInA_bind (hT t s₂ (ht.mono (hs₁.trans hs₂).le))
         fun t' s₃ hs₃ ht' => cleanInA_pure _ fun s hs => ?_
       refine ⟨valClean_tPi.2 ⟨fun c hc => (hcs' c hc).1.mono (hs₃.trans hs).le, ht'.1.mono hs.le,
-        fun e he => (hrd' e he).1.mono ((hs₂.trans hs₃).trans hs).le, fun e he => (hrd' e he).2⟩,
+        fun e he => (hrd' e he).1.mono ((hs₂.trans hs₃).trans hs).le, fun e he => (hrd' e he).2,
+        fun c hc => (hcs' c hc).2 hL0, ht'.2 htl⟩,
         fun hL => noLoan_tPi.2 ⟨fun c hc => (hcs' c hc).2 hL, ht'.2 (noLoan_tPi.1 hL).2.1,
           fun e he => (hrd' e he).2⟩, fun _ _ => rfl⟩
 

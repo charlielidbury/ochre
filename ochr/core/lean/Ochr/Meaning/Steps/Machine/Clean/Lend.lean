@@ -156,6 +156,167 @@ theorem lendAt (P : Value → Bool) (hP : LendStable P) : ∀ n, LendAt P n := b
         | refine cleanInA_bind (hA _ _ (by simp_all)) fun _ _ _ _ => ?_))
       all_goals (apply hpure; simp_all [Term.anyAtom])
 
+/-- **Lending creates no loan or mark where none was** (mc5, F8: the clause "a closure holds no loan" is kept by lending,
+which rewrites captures): `lendV`/`lendT` of a loan-free value or term is loan-free (a loan or mark in the result comes
+from one in the argument: a mark is put over a loan, a hole renamed, a mark's fill re-marked). -/
+theorem lendAt_loan : ∀ n, LendAt loanAtom n := by
+  intro n
+  induction n with
+  | zero => exact ⟨fun _ _ _ _ => by unfold Ochr.lendV; exact cleanInA_exhausted _,
+      fun _ _ _ _ => by unfold Ochr.lendT; exact cleanInA_exhausted _⟩
+  | succ n ih =>
+    refine ⟨fun op v B hv => ?_, fun op t B ht => ?_⟩
+    · have hpure : ∀ {B : MState} (w : Value), w.anyAtom loanAtom = false →
+          CleanInA B (pure w : M Value) (fun r _ => r.anyAtom loanAtom = false) :=
+        fun w hw => cleanInA_pure _ fun _ _ => hw
+      have hV := ih.1
+      have hT := ih.2
+      have hL : ∀ (cs : List Value) B, Value.anyAtomList loanAtom cs = false →
+          CleanInA B (cs.mapM (lendV n op)) (fun r _ => Value.anyAtomList loanAtom r = false) := fun cs B h =>
+        (cleanInA_mapM_all (fun a B ha => hV op a B ha) cs B (anyAtomList_false_iff.1 h)).post'
+          fun _ _ hr => anyAtomList_false_iff.2 hr
+      unfold Ochr.lendV
+      rcases op with ⟨l, g⟩ | ⟨l, to⟩ | ⟨l, g⟩ <;> simp only <;> split
+      all_goals first | exact hpure v hv | skip
+      all_goals (cases v <;> simp only)
+      all_goals first | exact hpure _ hv | skip
+      all_goals simp only [Value.anyAtom, loanAtom, Bool.or_eq_false_iff] at hv
+      all_goals (try (simp at hv; done))
+      -- one sub-value, rebuilt under a loan-free constructor (a mark's `if` split first)
+      all_goals (try split) <;> first
+        | (apply hpure; simp [Value.anyAtom, loanAtom, hv.2]; done)
+        | (refine cleanInA_bind (hV _ _ _ hv.2) fun w' _ _ hw' => ?_
+           (try split) <;> (apply hpure; (try split) <;>
+             simp [Value.anyAtom, loanAtom, hw']); done)
+        | (refine cleanInA_bind (hT _ _ _ hv.2) fun t' _ _ ht' => ?_
+           apply hpure; simp only [Value.anyAtom, loanAtom, ht', Bool.or_false]; done)
+        | (refine cleanInA_bind (hL _ _ hv.2.1.1) fun cs' _ _ hcs' => cleanInA_bind (hT _ _ _ hv.2.1.2) fun t' _ _ ht' => ?_
+           apply hpure
+           first
+             | simp only [Value.anyAtom, loanAtom, hcs', ht', hv.2.2, Bool.or_false]
+             | simp only [Value.anyAtom, loanAtom, hcs', ht', hv.2.2, Bool.or_false]
+           done)
+        | (refine cleanInA_bind (hL _ _ hv.2.2) fun fs' _ _ hfs' => ?_
+           apply hpure; simp only [Value.anyAtom, loanAtom, hv.2.1, hfs', Bool.or_false]; done)
+    · have hpure : ∀ {B : MState} (w : Term), w.anyAtom loanAtom = false →
+          CleanInA B (pure w : M Term) (fun r _ => r.anyAtom loanAtom = false) :=
+        fun w hw => cleanInA_pure _ fun _ _ => hw
+      have hV := ih.1
+      have hT := ih.2
+      have hLT : ∀ (ts : List Term) B, Term.anyAtomList loanAtom ts = false →
+          CleanInA B (ts.mapM (lendT n op)) (fun r _ => Term.anyAtomList loanAtom r = false) := fun ts B h =>
+        (cleanInA_mapM_all (fun a B ha => hT op a B ha) ts B (Term.anyAtomList_false_iff.1 h)).post'
+          fun _ _ hr => Term.anyAtomList_false_iff.2 hr
+      have hA : ∀ (as : List (Hint × Term)) B, Term.anyAtomArms loanAtom as = false →
+          CleanInA B (as.mapM fun (x : Hint × Term) => do pure (x.1, ← lendT n op x.2))
+            (fun r _ => Term.anyAtomArms loanAtom r = false) := fun as B h =>
+        (cleanInA_mapM_all (R := fun x : Hint × Term => x.2.anyAtom loanAtom = false)
+          (S := fun x : Hint × Term => x.2.anyAtom loanAtom = false)
+          (fun a B ha => cleanInA_bind (hT op a.2 B ha) fun r _ _ hr => cleanInA_pure _ fun _ _ => hr)
+          as B (Term.anyAtomArms_false_iff.1 h)).post' fun _ _ hr => Term.anyAtomArms_false_iff.2 hr
+      unfold Ochr.lendT
+      cases t <;> simp only <;> simp only [Term.anyAtom, Bool.or_eq_false_iff] at ht
+      all_goals first | (apply hpure; simp_all [Term.anyAtom]; done) | skip
+      all_goals (repeat (first
+        | refine cleanInA_bind (hV _ _ _ (by simp_all)) fun _ _ _ _ => ?_
+        | refine cleanInA_bind (hT _ _ _ (by simp_all)) fun _ _ _ _ => ?_
+        | refine cleanInA_bind (hLT _ _ (by simp_all)) fun _ _ _ _ => ?_
+        | refine cleanInA_bind (hA _ _ (by simp_all)) fun _ _ _ _ => ?_))
+      all_goals (apply hpure; simp_all [Term.anyAtom])
+
+/-- Two facts about one run are one fact about it (the monad is deterministic). -/
+theorem cleanInA_and' {A : MState} {α : Type} {x : M α} {P Q : α → MState → Prop} (h1 : CleanInA A x P)
+    (h2 : CleanInA A x Q) : CleanInA A x (fun r s => P r s ∧ Q r s) := fun s f l r s' f' l' hs e =>
+  ⟨(h1 s f l r s' f' l' hs e).1, (h1 s f l r s' f' l' hs e).2, (h2 s f l r s' f' l' hs e).2⟩
+
+/-- `lentTo` puts marks only: a test false at a mark stays false. -/
+theorem lentTo_anyAtom' {P : Value → Bool} (hg : ∀ m w, P (.gloan m w) = false) {w : Value} (hw : w.anyAtom P = false) :
+    ∀ to : List Nat, (lentTo to w).anyAtom P = false
+  | [] => hw
+  | m :: ms => by
+    simp only [lentTo, List.foldr_cons] at *
+    have ih := lentTo_anyAtom' hg hw ms
+    simp only [lentTo] at ih
+    split
+    · exact ih
+    · simp [Value.anyAtom, hg, ih]
+
+/-- **Lending keeps a closure's loan-freeness** (mc5, F8's clause through lending): no closure or Π-type in the result
+holds a loan or a mark where none did in the argument (a closure's rebuilt captures and code are loan-free by
+`lendAt_loan`). -/
+theorem lendAt_clos : ∀ n, LendAt closAtom n := by
+  intro n
+  induction n with
+  | zero => exact ⟨fun _ _ _ _ => by unfold Ochr.lendV; exact cleanInA_exhausted _,
+      fun _ _ _ _ => by unfold Ochr.lendT; exact cleanInA_exhausted _⟩
+  | succ n ih =>
+    refine ⟨fun op v B hv => ?_, fun op t B ht => ?_⟩
+    · have hpure : ∀ {B : MState} (w : Value), w.anyAtom closAtom = false →
+          CleanInA B (pure w : M Value) (fun r _ => r.anyAtom closAtom = false) :=
+        fun w hw => cleanInA_pure _ fun _ _ => hw
+      have hV := ih.1
+      have hT := ih.2
+      have hL : ∀ (cs : List Value) B, Value.anyAtomList closAtom cs = false →
+          CleanInA B (cs.mapM (lendV n op)) (fun r _ => Value.anyAtomList closAtom r = false) := fun cs B h =>
+        (cleanInA_mapM_all (fun a B ha => hV op a B ha) cs B (anyAtomList_false_iff.1 h)).post'
+          fun _ _ hr => anyAtomList_false_iff.2 hr
+      have hLL : ∀ (cs : List Value) B, Value.anyAtomList closAtom cs = false → Value.anyAtomList loanAtom cs = false →
+          CleanInA B (cs.mapM (lendV n op))
+            (fun r _ => Value.anyAtomList closAtom r = false ∧ Value.anyAtomList loanAtom r = false) := fun cs B h h' =>
+        cleanInA_and' (hL cs B h) ((cleanInA_mapM_all (fun a B ha => (lendAt_loan n).1 op a B ha) cs B
+          (anyAtomList_false_iff.1 h')).post' fun _ _ hr => anyAtomList_false_iff.2 hr)
+      have hTL : ∀ (t : Term) B, t.anyAtom closAtom = false → t.anyAtom loanAtom = false →
+          CleanInA B (lendT n op t) (fun r _ => r.anyAtom closAtom = false ∧ r.anyAtom loanAtom = false) :=
+        fun t B h h' => cleanInA_and' (hT op t B h) ((lendAt_loan n).2 op t B h')
+      unfold Ochr.lendV
+      rcases op with ⟨l, g⟩ | ⟨l, to⟩ | ⟨l, g⟩ <;> simp only <;> split
+      all_goals first | exact hpure v hv | skip
+      all_goals (cases v <;> simp only)
+      all_goals first | exact hpure _ hv | skip
+      all_goals simp only [Value.anyAtom, Bool.or_eq_false_iff] at hv
+      -- one sub-value, rebuilt under a loan-free constructor (a mark's `if` split first)
+      all_goals (try split) <;> first
+        | (apply hpure; simp [Value.anyAtom, closAtom, hv.2]; done)
+        | (refine cleanInA_bind (hV _ _ _ hv.2) fun w' _ _ hw' => ?_
+           (try split) <;> (apply hpure; (try split) <;>
+             simp [Value.anyAtom, closAtom, hw', lentTo_anyAtom' (P := closAtom) (fun _ _ => rfl) hw']); done)
+        | (refine cleanInA_bind (hT _ _ _ hv.2) fun t' _ _ ht' => ?_
+           apply hpure; simp only [Value.anyAtom, closAtom, ht', Bool.or_false]; done)
+        | (have hc : closAtom _ = false := hv.1
+           simp only [closAtom, Bool.or_eq_false_iff] at hc
+           refine cleanInA_bind (hLL _ _ hv.2.1.1 hc.1.1) fun cs' _ _ hcs' =>
+             cleanInA_bind (hTL _ _ hv.2.1.2 hc.1.2) fun t' _ _ ht' => ?_
+           apply hpure
+           simp only [Value.anyAtom, closAtom, hcs'.1, hcs'.2, ht'.1, ht'.2, hc.2, hv.2.2, Bool.or_false]
+           done)
+        | (refine cleanInA_bind (hL _ _ hv.2.2) fun fs' _ _ hfs' => ?_
+           apply hpure; simp only [Value.anyAtom, closAtom, hv.2.1, hfs', Bool.or_false]; done)
+    · have hpure : ∀ {B : MState} (w : Term), w.anyAtom closAtom = false →
+          CleanInA B (pure w : M Term) (fun r _ => r.anyAtom closAtom = false) :=
+        fun w hw => cleanInA_pure _ fun _ _ => hw
+      have hV := ih.1
+      have hT := ih.2
+      have hLT : ∀ (ts : List Term) B, Term.anyAtomList closAtom ts = false →
+          CleanInA B (ts.mapM (lendT n op)) (fun r _ => Term.anyAtomList closAtom r = false) := fun ts B h =>
+        (cleanInA_mapM_all (fun a B ha => hT op a B ha) ts B (Term.anyAtomList_false_iff.1 h)).post'
+          fun _ _ hr => Term.anyAtomList_false_iff.2 hr
+      have hA : ∀ (as : List (Hint × Term)) B, Term.anyAtomArms closAtom as = false →
+          CleanInA B (as.mapM fun (x : Hint × Term) => do pure (x.1, ← lendT n op x.2))
+            (fun r _ => Term.anyAtomArms closAtom r = false) := fun as B h =>
+        (cleanInA_mapM_all (R := fun x : Hint × Term => x.2.anyAtom closAtom = false)
+          (S := fun x : Hint × Term => x.2.anyAtom closAtom = false)
+          (fun a B ha => cleanInA_bind (hT op a.2 B ha) fun r _ _ hr => cleanInA_pure _ fun _ _ => hr)
+          as B (Term.anyAtomArms_false_iff.1 h)).post' fun _ _ hr => Term.anyAtomArms_false_iff.2 hr
+      unfold Ochr.lendT
+      cases t <;> simp only <;> simp only [Term.anyAtom, Bool.or_eq_false_iff] at ht
+      all_goals first | (apply hpure; simp_all [Term.anyAtom]; done) | skip
+      all_goals (repeat (first
+        | refine cleanInA_bind (hV _ _ _ (by simp_all)) fun _ _ _ _ => ?_
+        | refine cleanInA_bind (hT _ _ _ (by simp_all)) fun _ _ _ _ => ?_
+        | refine cleanInA_bind (hLT _ _ (by simp_all)) fun _ _ _ _ => ?_
+        | refine cleanInA_bind (hA _ _ (by simp_all)) fun _ _ _ _ => ?_))
+      all_goals (apply hpure; simp_all [Term.anyAtom])
+
 /-! ## "Clean" is four `LendStable` atom tests -/
 
 theorem lendStable_abs (σ : Nat) : LendStable (· == .abs σ) :=
@@ -174,11 +335,13 @@ theorem lendStable_rd : LendStable rdAtom :=
   ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
     fun _ _ => rfl, fun _ _ _ _ _ _ => rfl⟩
 
-theorem loanMisplaced_eq (v : Value) : v.loanMisplaced = (v.anyAtom sensLoanAtom || v.anyAtom rdAtom) := rfl
+theorem loanMisplaced_eq (v : Value) :
+    v.loanMisplaced = (v.anyAtom sensLoanAtom || v.anyAtom rdAtom || v.anyAtom closAtom) := rfl
 
 /-- **"Clean" is kept by any change that keeps every `LendStable` atom test false.** -/
 theorem ValClean.of_stable {n : Nat} {v r : Value} (hv : ValClean n v)
-    (h : ∀ P, LendStable P → v.anyAtom P = false → r.anyAtom P = false) : ValClean n r := by
+    (h : ∀ P, LendStable P → v.anyAtom P = false → r.anyAtom P = false)
+    (hc : v.anyAtom closAtom = false → r.anyAtom closAtom = false) : ValClean n r := by
   obtain ⟨ha, hr, hl⟩ := hv
   refine ⟨fun σ hσ => ?_, ?_, ?_⟩
   · refine Nat.lt_of_not_le fun hle => ?_
@@ -192,7 +355,7 @@ theorem ValClean.of_stable {n : Nat} {v r : Value} (hv : ValClean n v)
   · rw [refMisplaced_eq_refAtom] at *; exact h _ lendStable_ref hr
   · rw [loanMisplaced_eq] at *
     simp only [Bool.or_eq_false_iff] at *
-    exact ⟨h _ lendStable_sensLoan hl.1, h _ lendStable_rd hl.2⟩
+    exact ⟨⟨h _ lendStable_sensLoan hl.1.1, h _ lendStable_rd hl.1.2⟩, hc hl.2⟩
 
 /-- **The leaf `lendV`**: from a clean state grown from `A`, at a value clean at `A`'s counter, the state is kept clean
 (it is not changed) and the result is clean. -/
@@ -202,6 +365,6 @@ theorem cleanInA_lendV (n : Nat) (op : LendOp) {v : Value} {A : MState} (hv : Va
   have key : ∀ P, LendStable P → v.anyAtom P = false → r.anyAtom P = false :=
     fun P hP hvP => ((lendAt P hP n).1 op v A hvP s f l r s' f' l' hs e).2
   have hA := ((lendAt _ lendStable_ref n).1 op v A hv.2.1 s f l r s' f' l' hs e).1
-  exact ⟨hA, (hv.mono hA.le).of_stable key⟩
+  exact ⟨hA, (hv.mono hA.le).of_stable key fun hc => ((lendAt_clos n).1 op v A hc s f l r s' f' l' hs e).2⟩
 
 end Ochr.Meaning.Steps.Form.Master

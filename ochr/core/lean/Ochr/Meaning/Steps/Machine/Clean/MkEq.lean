@@ -46,11 +46,11 @@ theorem sensOk_andList : ∀ {es : List Value}, (∀ e ∈ es, SensOk n e) → S
     exact sensOk_mkAnd (h e (by simp)) (sensOk_andList fun x hx => h x (List.mem_cons_of_mem _ hx))
 
 theorem tyClean_bot' : TyClean n .bot :=
-  tyClean_iff.2 ⟨valClean_iff.2 (by simp [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, BEq.beq, Value.beq]), by simp [NoLoan, Value.anyAtom,
+  tyClean_iff.2 ⟨valClean_iff.2 (by simp [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, BEq.beq, Value.beq]), by simp [NoLoan, Value.anyAtom,
     loanAtom]⟩
 
 theorem tyClean_tNat' : TyClean n .tNat :=
-  tyClean_iff.2 ⟨valClean_iff.2 (by simp [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, BEq.beq, Value.beq]), by simp [NoLoan, Value.anyAtom,
+  tyClean_iff.2 ⟨valClean_iff.2 (by simp [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, BEq.beq, Value.beq]), by simp [NoLoan, Value.anyAtom,
     loanAtom]⟩
 
 theorem TyClean.succ_inv {w : Value} (h : TyClean n (.succ w)) : TyClean n w := by
