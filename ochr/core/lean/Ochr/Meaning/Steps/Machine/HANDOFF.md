@@ -1230,6 +1230,47 @@ strong (weaken to ValClean, as StClean) or an argument read is loan-free by acce
 only `ValClean n` of the neutral: its loan-freeness must come from the access before the match (D111/[Access]); not
 exhibited; (c) `depFieldType`'s role post ValClean → TyClean; (d) cong's sides (`f` applied) must be TyClean for FMkEqM.
 
+**FINAL STATE OF mc5 (for the agent that takes job 3).**
+COUNT: 37 of 120 close (`sh Clean/gen/run.sh`), `indValType?` among them (`indValTypeQ_step`, Clean/Loops.lean,
+from valType?'s field, plugged in cgen's HAND). What blocks the rest, by kind: the large functions the walk times out on (evalCore, evalCtor, callFn,
+evalCall, runBodyCore, closeCall, evalAt, evalMatch*, closeBlock, observe, evalType, ...: by hand); Decide.lean's own
+block (fnClass, genericValue, isPropV, absAt, typeClass, kindOf, sortOf, paramFlags, jdMoves; Keep facts exist in
+Slice/DecideKeep for some: stmtCallee, fieldsGeneric, staticJoin wait on them); the location wrappers (located,
+locatedCore, locatedTail: eval, checkTail); single-goal steps (forceHint, bodyReturns, endTopLoan); loops with
+accumulators (the rule `cleanInA_forIn_list_inv`, as in evalParams_step, indValTypeQ_step).
+FIRST SMALL PIECE: `sealedType?`'s step. It is blocked by F9 until the checker batch D167 lands; carry it meanwhile by ONE
+named stand-in in the checker's terms, as `FixPiNoLoan` (Clean/Subst.lean): "a successful run of `sealedType?`'s
+read-off-text branch returns a type holding no loan and no mark" (the test `if T.hasLoanOrMark then err …` at
+Machine.lean:2022 on main 95116c589). With it the step is: privately; the text-with-a-loan branch (letChain; the
+ascription: the stand-in; a bound value: valType?'s field; the head's codomain: sealedResultType?'s field, evalType,
+erased); else eval's field at the cleared state (env := #[{}], goal := none).
+THE CHECKER BATCH D167 (proposed; the orchestrator dispatches it): (1) the fix arm: `if v.hasLoanOrMark then err …` after
+`let T := …` (Machine.lean 2972, main); (2) the pi arm: `if T.hasLoanOrMark then err …` after `let T := Value.tPi cs t'
+rd` (2952); (3) sealedType?'s read-off-text branch (2022): `T.hasLoanOrMark`. When it lands, `FixPiNoLoan` and the
+sealedType? stand-in become theorems by unfolding (as `retK_evalCtor_inferred` did for D164), and F8a/F8b/F9's guards in
+`CleanAtk.MC5` flip to the INTERNAL errors with RECORD lines (as MC4 at D164).
+evalCore BY HAND, THE ORDER OF ARMS (likeliest false first): (1) `.val` (the embedded value and its type: three findings
+came from here: F7, F8, F9); (2) `.fix`/`.pi` (FixPiNoLoan); (3) `&p` and `.assign` (refTy; places written; D165's
+invalidation); (4) the proof formers cong/symm/trans (cong's sides must be TyClean for FMkEqM: check); (5) J and rewrite
+(the goal; jMotiveAt); (6) `.call` → evalCall → callFn (the deferred call `(piTy, ws)`: item (a) of the type-source
+table: eval's callTyLater clause asks TyClean of argument VALUES, StClean asks ValClean: settle it first); (7) the
+matches (evalMatch*, closeBlock); (8) the constants. TECHNIQUE for a do-block's join points: `extract_lets` them, prove
+each one's CleanInA at every anchor above the base, `clear_value`, then walk (zeta-reducing copies them to every exit);
+for a match on the evaluated term: `split` and handle each arm as its own goal with named closers (see `valTypeQ_step`:
+arms where the walk loses a postcondition by hand, the rest by `clean_walk` and a `first` of named closers; never a
+nested `by` inside an `exact` in a `first`: its failure escapes; `set_option maxHeartbeats 1000000`). eval's step needs
+the ERASED RUN'S SECOND CLAUSE (`0 < A.erasedDepth → r.1` loan-free, now on FEval only) from the fields it returns
+values from: evalAt, evalCore, evalCall, callFn, evalCtor, evalMatch*, closeBlock, joinDrop, joinEnds, popBody (add the
+conjunct to their roles in cgen when eval's step is attempted, and prove it in each: D156's tests at the doors). The
+location wrappers: `locatedCore` by hand first (get; a `set` of the read state's location fields: OnAnchorC.of_eqs;
+`atLoc` a tryCatch around the body; `noteStateAt` log writes; a restore), then `located`, `locatedTail` from it, each
+with the body at every anchor above and a CMono postcondition (as `cleanInA_noteValue`).
+TRAPS: the count is only as good as the build upstream of the step files (`run.sh` stops at a failure there;
+`gen/count.py` refuses such a log); `run.sh` pins cores 0-7; MEMORY: before a build that compiles the generated
+whole-checker modules (Keeps/StepCall and the like: a merge, a change under `Ochr/*.lean`, a rebase), `free -g` must
+show 20 GB or more available, else wait (the box's OOM guard killed a 10 GB Lean process when two such builds coincided);
+narrow `Clean/` targets are fine. A docstring containing `/-` (e.g. "mc5-5/-7") opens a nested comment.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
