@@ -139,24 +139,69 @@ theorem retK_evalParams (n : Nat) (nm : String) (as : List Term) (typed : Bool) 
       | refine RetK.bind' fun _ => ?_
       | split
 
-/-! ## A stand-in for a checker test not yet made (FINDING F6, RULING-mc4-1) -/
+/-! ## The inferred parameters of an unchecked constructor (FINDING F6; D164's first test, merged by mc5) -/
 
-/-- **STAND-IN for a checker test, proposed as D164; FALSE of the checker as it stands** (FINDING F6, RULING-mc4-1; guard
-`CleanAtk.MC4` in `Clean/Attack.lean` is the record): a successful UNCHECKED constructor run with no parameter written
-records no borrow type as an inferred parameter, in the value or in the type it returns. The test it stands for, in
-`evalCtor`'s untyped tail (`if !typed then`, Machine.lean:3369 at merge 53a402287), after
-`let ps := if pts.isEmpty && sol.all (·.isSome) then sol.toList.filterMap id else evs.toList`: an INTERNAL error if
-`pts.isEmpty && ps.any (· matches .tRef _)`; the returned type's parameters (line 3365) are the same `sol`. Today the
-parameters are solved from the fields' computed types (`unifyParams` over `inferFrom FT`), a clean TYPE may be a borrow
-type at its top, and only a checked run tests them (`noBorrowParam`). When the test lands this is proved by unfolding,
-as `retK_evalParams`. It is here so that the constructor's step and `eval`'s field can be proved from it; nothing may
-be concluded from it about today's checker. -/
-def EvalCtorInferredNotRef : Prop :=
-  ∀ (n : Nat) (ty : String) (c : Nat) (h : Hint) (as : List Term) (hint : Option Value) (s : MState) (b : Nat)
-    (r : Value × Option Value) (s' : MState),
-    Runs (Ochr.evalCtor n false ty c h [] as hint) s b r s' →
-    (∀ ty' c' h' ps ws, r.1 = .ind ty' c' h' ps ws → ∀ p ∈ ps, p.isRefV = false) ∧
-    (∀ ty' ps, r.2 = some (.tInd ty' ps) → ∀ p ∈ ps, p.isRefV = false)
+/-- What an unchecked constructor run with no parameter written returns: no borrow type among the parameters it
+records, in the value or in the type it returns. -/
+def CtorInferredOk (r : Value × Option Value) : Prop :=
+  (∀ ty' c' h' ps ws, r.1 = .ind ty' c' h' ps ws → ∀ p ∈ ps, p.isRefV = false) ∧
+  (∀ ty' ps, r.2 = some (.tInd ty' ps) → ∀ p ∈ ps, p.isRefV = false)
+
+/-- The tail's value and type, given D164's test found no borrow type among `ps` (any test `f` false only off borrow
+types: the checker's matcher). -/
+theorem ctorInferredOk_of_find {f : Value → Bool} (hf : ∀ v, f v = false → v.isRefV = false) {proof want : Bool}
+    {sol : Array (Option Value)} {evs : List Value} {ty : String} {c : Nat} {h : Hint} {ws : List Value}
+    (hfind : ∀ T, List.find? f (if (sol.all fun x => x.isSome) = true then List.filterMap id sol.toList else evs) =
+      some T → False) :
+    CtorInferredOk (if proof = true then Value.proof else .ind ty c h
+        (if (sol.all fun x => x.isSome) = true then List.filterMap id sol.toList else evs) ws,
+      if (want && sol.all fun x => x.isSome) = true then some (Value.tInd ty (List.filterMap id sol.toList)) else none) := by
+  have key : ∀ PS : List Value, (∀ T, PS.find? f = some T → False) → ∀ p ∈ PS, p.isRefV = false := by
+    intro PS hP p hp
+    have hn : PS.find? f = none := by
+      cases e : PS.find? f with
+      | none => rfl
+      | some T => exact (hP T e).elim
+    exact hf p (Bool.eq_false_iff.2 (List.find?_eq_none.1 hn p hp))
+  constructor
+  · intro ty' c' h' ps ws' he
+    cases proof
+    · simp only [Bool.false_eq_true, if_false, Value.ind.injEq] at he
+      obtain ⟨-, -, -, rfl, -⟩ := he
+      exact key _ hfind
+    · simp at he
+  · intro ty' ps he
+    by_cases hall : (sol.all fun x => x.isSome) = true
+    · rw [if_pos hall] at hfind
+      simp only [hall, Bool.and_true] at he
+      cases want
+      · simp at he
+      · simp only [if_true, Option.some.injEq, Value.tInd.injEq] at he
+        obtain ⟨-, rfl⟩ := he
+        exact key _ hfind
+    · simp [hall] at he
+
+/-- **An unchecked constructor run with no parameter written records no borrow type as a parameter** (FINDING F6, its
+stand-in `EvalCtorInferredNotRef` deleted): D164's test in `evalCtor`'s unchecked tail (`INTERNAL [Ctor]`), after
+`let ps := if pts.isEmpty && sol.all (·.isSome) then sol.toList.filterMap id else evs.toList`; the returned type's
+parameters are `sol.toList.filterMap id` when `sol` is fully solved, which is then `ps`. By unfolding. -/
+theorem retK_evalCtor_inferred (n : Nat) (ty : String) (c : Nat) (h : Hint) (as : List Term) (hint : Option Value) :
+    RetK (Ochr.evalCtor n false ty c h [] as hint) CtorInferredOk := by
+  cases n with
+  | zero => unfold Ochr.evalCtor; exact RetK.exhausted'
+  | succ n =>
+    unfold Ochr.evalCtor
+    simp only [Bool.not_false, List.isEmpty_nil, if_true, Bool.true_and, Bool.not_true, Bool.false_and,
+      Bool.false_eq_true, if_false, Bool.and_false]
+    repeat' first
+      | exact RetK.err'
+      | exact RetK.exhausted'
+      | exact RetK.err_bind
+      | (rename_i hfind
+         exact RetK.pure' (ctorInferredOk_of_find (fun v hv => by cases v <;> first | rfl | cases hv) hfind))
+      | refine RetK.bind' fun _ => ?_
+      | refine RetK.ite' ?_ ?_
+      | split
 
 /-! ## The fields -/
 
