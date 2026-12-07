@@ -336,6 +336,10 @@ theorem borrowLentInv : BorrowLentInv := by
     subst this
     obtain ⟨bv, s₆, b₇, hbp, h₅⟩ := Runs.bind_inv h₄
     obtain ⟨rfl, X, rfl⟩ := runs_borrowPlace_lent hpos hb hF hbp
+    -- D166 (merged by mc5): the borrow type built once, by the tested constructor
+    obtain ⟨R, s₆', b₆', hR, h₅⟩ := Runs.bind_inv h₅
+    obtain ⟨A', hA', rfl⟩ := Runs.map_inv hR
+    obtain ⟨rfl, rfl⟩ := runs_refTy_inv hA'
     obtain ⟨_, s₇, b₈, hpu, h₆⟩ := Runs.bind_inv h₅
     have := runs_pushTemp_inv hpu
     subst this

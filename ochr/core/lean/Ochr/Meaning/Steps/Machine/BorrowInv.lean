@@ -29,13 +29,39 @@ theorem runs_freshLoan_inv {st st' : MState} {b : Nat} {l : Nat} (h : Runs fresh
   obtain ⟨rfl, rfl⟩ := runs_pure_inv h
   exact ⟨rfl, rfl⟩
 
+/-- D165 (merged by mc5): `Decide.invalidated` at a place with no field step lists nothing, and `withLive` restores the
+live scope: the run leaves the state as it was. -/
+theorem runs_withLive_invalidated_nil {n : Nat} {p : Place} (hp : p.fieldPrefixes = []) {st st' : MState} {b : Nat}
+    {r : List (Place × Bool × FieldRef)} (h : Runs (withLive true (Ochr.invalidated n p)) st b r st') :
+    r = [] ∧ st' = st := by
+  unfold withLive at h
+  peel h
+  obtain ⟨r', s₁, b₁, hx, h2⟩ := Runs.bind_inv h
+  replace hx := Runs.onFail_inv hx
+  unfold Ochr.invalidated at hx
+  simp only [hp, List.mapM_nil] at hx
+  peel hx
+  obtain ⟨rfl, rfl⟩ := runs_pure_inv hx
+  peel h2
+  obtain ⟨rfl, rfl⟩ := runs_pure_inv h2
+  exact ⟨rfl, by cases st; rfl⟩
+
+/-- D166 (merged by mc5): the borrow type's one constructor, where it succeeds, returns `&T` and writes nothing. -/
+theorem runs_refTy_inv {T : Value} {st st' : MState} {b : Nat} {R : Value} (h : Runs (Ochr.refTy T) st b R st') :
+    R = .tRef T ∧ st' = st := by
+  unfold Ochr.refTy at h
+  split at h <;> simp only [↓reduceIte, runs_err_bind] at h
+  exact runs_pure_inv h
+
 theorem runs_openWrite_var {n i : Nat} {st st' : MState} {b : Nat} {u : Unit}
     (h : Runs (openWrite n (.var i)) st b u st') : st' = st := by
   cases n with
   | zero => unfold openWrite at h; simp only [runs_exhausted_iff] at h
   | succ k =>
     unfold openWrite at h
-    simp only [Place.fieldPrefixes, List.forIn_nil] at h
+    obtain ⟨r, s₁, b₁, hi, h⟩ := Runs.bind_inv h
+    obtain ⟨rfl, rfl⟩ := runs_withLive_invalidated_nil rfl hi
+    simp only [List.forIn_nil] at h
     exact (runs_pure_inv h).2
 
 theorem runs_borrowPlace_num {n i f j : Nat} {bd : Binding} {st st' : MState} {b : Nat} {v : Value}
@@ -108,6 +134,10 @@ theorem borrowNumInv : BorrowNumInv := by
     subst this
     obtain ⟨bv, s₆, b₇, hbp, h₅⟩ := Runs.bind_inv h₄
     obtain ⟨rfl, X, rfl⟩ := runs_borrowPlace_num hn hbp
+    -- D166 (merged by mc5): the borrow type built once, by the tested constructor, at `Nat`
+    obtain ⟨R, s₆', b₆', hR, h₅⟩ := Runs.bind_inv h₅
+    obtain ⟨A', hA', rfl⟩ := Runs.map_inv hR
+    obtain ⟨rfl, rfl⟩ := runs_refTy_inv hA'
     -- D115: the new borrow held as a temporary at its type across `openWrite`, then popped
     obtain ⟨_, s₇, b₈, hpu, h₆⟩ := Runs.bind_inv h₅
     have := runs_pushTemp_inv hpu

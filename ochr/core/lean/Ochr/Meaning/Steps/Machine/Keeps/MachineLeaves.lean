@@ -43,6 +43,8 @@ variable {A : MState}
   unfold abstractMatchCheck; keeps_go
 @[keeps] theorem keepsIn_isUnsizedType T : KeepsIn A (isUnsizedType T) := by unfold isUnsizedType; keeps_go
 @[keeps] theorem keepsIn_unsizedCheck p v w : KeepsIn A (unsizedCheck p v w) := by unfold unsizedCheck; keeps_go
+-- D166 (merged by mc5): the borrow type's one constructor fails or returns
+@[keeps] theorem keepsIn_refTy T : KeepsIn A (refTy T) := by unfold refTy; keeps_go
 @[keeps] theorem keepsIn_unsizedTermF fuel T seen : KeepsIn A (unsizedTerm.unsizedTermF fuel T seen) := by
   induction fuel generalizing T seen with
   | zero => unfold unsizedTerm.unsizedTermF; keeps_go

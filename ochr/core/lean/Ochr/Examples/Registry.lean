@@ -52,8 +52,8 @@ def programs : List (String × Block) :=
    ("PositivitySelf", PositivitySelf), ("PositivityCurry", PositivityCurry), ("PositivityChain", PositivityChain), ("PositivityTyFn", PositivityTyFn), ("PositivityPropRoute", PositivityPropRoute), ("PositivitySwap", PositivitySwap), ("PositivitySecondHole", PositivitySecondHole), ("PositivityRoutes", PositivityRoutes), ("PositivityDeclaring", PositivityDeclaring), ("PositivityKeep", PositivityKeep), ("PositivityProbesNest", PositivityProbesNest), ("PositivityProbesLarge", PositivityProbesLarge), ("PositivityProbesAdv", PositivityProbesAdv), ("PositivityControls", PositivityControls), ("NestReads", NestReads), ("NestProps", NestProps),
    ("FrozenReadings", FrozenReadings), ("Propositions", Propositions), ("Destructuring", Destructuring),
    ("Subsingletons", Subsingletons), ("ProofMatchAttacks", ProofMatchAttacks), ("ProofMatchGiven", ProofMatchGiven), ("CurrentState", CurrentState), ("Erasure", Erasure),
-   ("ErasureBySyntax", ErasureBySyntax), ("Universes", Universes), ("Sorts", Sorts), ("PiSorts", PiSorts), ("HiddenSorts", HiddenSorts), ("TypesReadAsData", TypesReadAsData), ("BorrowTypes", BorrowTypes), ("BlockRow", BlockRow), ("FnBorrows", FnBorrows), ("BorrowDoors", BorrowDoors), ("BorrowDoorsSolved", BorrowDoorsSolved),
-   ("Abstraction", Abstraction), ("DepFields", DepFields), ("StuckBlocks", StuckBlocks), ("LentIndex", LentIndex), ("ScaffoldLoans", ScaffoldLoans), ("StrongUpdate", StrongUpdate), ("LeafFields", LeafFields), ("MarkedFields", MarkedFields), ("MarkedTableTree1", MarkedTableTree1), ("MarkedTableTree2", MarkedTableTree2), ("MarkedTableLeaf1", MarkedTableLeaf1), ("MarkedTableLeaf2", MarkedTableLeaf2), ("MarkedNested", MarkedNested), ("OpenAttacks", OpenAttacks), ("EarlyEnd", EarlyEnd), ("JBlocks", JBlocks), ("Producers", Producers), ("DirectArm", DirectArm), ("Sugar", Sugar),
+   ("ErasureBySyntax", ErasureBySyntax), ("Universes", Universes), ("Sorts", Sorts), ("PiSorts", PiSorts), ("HiddenSorts", HiddenSorts), ("TypesReadAsData", TypesReadAsData), ("BorrowTypes", BorrowTypes), ("BlockRow", BlockRow), ("FnBorrows", FnBorrows), ("BorrowDoors", BorrowDoors), ("BorrowDoorsSolved", BorrowDoorsSolved), ("BorrowOfBorrow", BorrowOfBorrow),
+   ("Abstraction", Abstraction), ("DepFields", DepFields), ("StuckBlocks", StuckBlocks), ("LentIndex", LentIndex), ("ScaffoldLoans", ScaffoldLoans), ("StrongUpdate", StrongUpdate), ("LeafFields", LeafFields), ("MarkedFields", MarkedFields), ("MarkedTableTree1", MarkedTableTree1), ("MarkedTableTree2", MarkedTableTree2), ("MarkedTableLeaf1", MarkedTableLeaf1), ("MarkedTableLeaf2", MarkedTableLeaf2), ("MarkedNested", MarkedNested), ("OpenAttacks", OpenAttacks), ("InvalidatesTwo", InvalidatesTwo), ("EarlyEnd", EarlyEnd), ("JBlocks", JBlocks), ("Producers", Producers), ("DirectArm", DirectArm), ("Sugar", Sugar),
    ("SugarOwnBool", SugarOwnBool), ("SugarNoBool", SugarNoBool),
    ("FordVec", FordVec), ("FordLe", FordLe), ("FordRel", FordRel), ("FordAttack", FordAttack), ("WrittenSorts", WrittenSorts), ("FieldHeads", FieldHeads), ("ReadableParams", ReadableParams), ("WrittenCodomains", WrittenCodomains), ("ParamReadings", ParamReadings), ("InductiveModel", InductiveModel)]
 
@@ -74,7 +74,7 @@ def reports (cfg : Config := {}) (fuel : Nat := 2000000) : List Report :=
 end Ochr.Registry
 
 /-- The total number of verdict assertions; a truncated example file changes it. -/
-def Ochr.Registry.expectedTotal : Nat := 6362
+def Ochr.Registry.expectedTotal : Nat := 6406
 
 open Ochr.Registry Ochr.Test in
 #guard ((programs ++ caseStudies).map (·.2.decls.length)).foldl (· + ·) 0 == expectedTotal

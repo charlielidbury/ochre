@@ -193,7 +193,9 @@ theorem runs_openWrite_deref {k i : Nat} {st st' : MState} {b : Nat} {u : Unit}
   | zero => unfold openWrite at h; simp only [runs_exhausted_iff] at h
   | succ m =>
     unfold openWrite at h
-    simp only [Place.fieldPrefixes, List.forIn_nil] at h
+    obtain ⟨r, s₁, b₁, hi, h⟩ := Runs.bind_inv h
+    obtain ⟨rfl, rfl⟩ := runs_withLive_invalidated_nil rfl hi
+    simp only [List.forIn_nil] at h
     exact (runs_pure_inv h).2
 
 theorem runs_lentProofAssign_deref {k : Nat} {q : Place} {u : Term} {st st' : MState} {b : Nat}

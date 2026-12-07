@@ -1127,6 +1127,19 @@ borrow type (strengthen `retK_mkEqM`); `ctorRefinement`'s/`etaInPlace`'s/`scrutT
 role table's `TyClean*` on `ps` gains `isRefV = false`).
 
 
+**The merge of D165 and D166** (RULING-mc5-2; origin/main 95116c589, a docs commit over 510a91b9a, into spine 656377933;
+no textual conflict). Forced, outside this lane: `Steps/Machine/BorrowInv.lean` (`runs_withLive_invalidated_nil`: at a
+place with no field step `Decide.invalidated` lists nothing and `withLive` restores the scope; `runs_refTy_inv`;
+`runs_openWrite_var` through the new loop; `borrowNumInv` through `refTy` at `Nat`), `Steps/Machine/AssignDerefInv.lean`
+(`runs_openWrite_deref`, as `_var`), `Steps/Machine/FragEnds.lean` (the lent borrow's inversion through `refTy`), the
+leaves `growsIn_refTy`/`keepsIn_refTy` (`MachineLeaves.lean`, `Keeps/MachineLeaves.lean`) and `growsIn_invalidated`/
+`keepsIn_invalidated` (`DecideLeaves.lean`, `Keeps/DecideLeaves.lean`), `Conv/RefineEq.lean` (the checker's shared
+matcher for `v matches .tRef _` is now `refTy.match_1`, `refTy` being the first definition with it; `nfSealed.match_3` is
+gone). In this lane: `Clean/Subst.lean`, `Clean/MkEq.lean` (the matcher's name), `Clean/Attack.lean` (`CleanAtk.MC5` now
+INTERNAL `[Ref-type]`, RECORD line of main before D166). The generated machineGrows/machineKeeps closed every new branch
+with the two leaves registered (no regeneration). Default target green, 787 jobs, 6406 verdicts, 132 `sorry`.
+
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed

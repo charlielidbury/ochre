@@ -106,9 +106,9 @@ theorem mkEqM_step {n : Nat} (hE : FMkEqM n) (hC : FConv n) (hF : FFieldTypesOf 
   unfold Ochr.mkEqM
   -- the last line (a join point), generalised with its door's message and test (as in `retK_mkEqM`)
   generalize (s!"INTERNAL [Eq] the equation Eq({T}, {a}, {b}) has a borrow type as its type or a side (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)" : String) = msg
-  generalize hcb : (nfSealed.match_3 (fun _ => Bool) T (fun _ => true) (fun _ => false) ||
-    nfSealed.match_3 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
-    nfSealed.match_3 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb
+  generalize hcb : (refTy.match_1 (fun _ => Bool) T (fun _ => true) (fun _ => false) ||
+    refTy.match_1 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
+    refTy.match_1 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb
   generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
       have jp := fun (_ : PUnit) => (pure (T.tEq a b) : M Value)
       if cb = true then (do let r ← err msg; jp r) else jp PUnit.unit) = K

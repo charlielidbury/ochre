@@ -351,6 +351,9 @@ macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_fuelLe
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_fire)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_withErased)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_withLive)
+-- D166: the one monadic constructor of a borrow type
+theorem sigPres_refTy (T : Value) : SigPres (refTy T) := by unfold refTy; sp
+macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_refTy)
 
 theorem sigPres_absReading (σ : Nat) : SigPres (absReading σ) := by unfold absReading; sp
 theorem sigPres_capReadings (cs : List Value) (rd : List (DeclInfo × Value)) : SigPres (capReadings cs rd) := by

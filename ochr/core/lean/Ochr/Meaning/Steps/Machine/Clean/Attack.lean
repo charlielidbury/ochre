@@ -705,6 +705,7 @@ namespace Ochr.Meaning.Steps.CleanAtk.MC5
 open Ochr Ochr.Meaning Ochr.Test
 open Ochr.Meaning.Steps.CleanAtk (fails tyC)
 open Ochr.Meaning.Steps.CleanAtk.MC1 (bindOf)
+open Ochr.Meaning.Steps.CleanAtk.MC3 (internalAt)
 
 /-- The returned type of a successful run, and whether it is a clean TYPE at the state it ends in. -/
 def tyOut (x : M (Value × Option Value)) (st : MState) : Option (Option Value × Bool) :=
@@ -719,15 +720,19 @@ def st2 : MState :=
   { env := #[{ binds := #[bindOf "x" (.tRef .tNat) (.abs 0)] }], absTy := #[.tRef .tNat], nextAbs := 1,
     absDecl := #[.other], wantTy := true }
 
--- (F7a) the clean embedded value `borrow_2 (borrow_1 0)`, typed and untyped: its type is `&(&Nat)`
+/-! RECORD of the checker BEFORE D166 (main 51bc56e0e to 510a91b9a's parent; spine 656377933): (F7a) `eval` of the
+clean embedded value `borrow_2 (borrow_1 0)`, typed and untyped, returned the type `&(&Nat)`; (F7b) the unchecked `&x`
+at `st2` returned `borrow_0 σ0 : &(&Nat)`; (F7c) `valType?` of `borrow_1 σ0` at `st2` returned `&(&Nat)`. SINCE D166
+(main cc3b8d5c3, merged by mc5) each is an INTERNAL error of the borrow type's one constructor `refTy` (`[Ref-type]`);
+the checked `&x` still fails with the user's error. -/
+-- (F7a)
 #guard fails st0 == [] && [true, false].all fun ty =>
-  tyOut (Ochr.eval 100 ty (.val (.borrow 2 (.borrow 1 .zero))) none none) st0 == some (some (.tRef (.tRef .tNat)), false)
--- (F7b) unchecked `&x` at `x : &Nat` holding an unknown: `borrow_0 σ0 : &(&Nat)`; checked: the user's error
-#guard fails st2 == [] &&
-  tyOut (Ochr.eval 100 false (.borrow (.var 0)) none none) st2 == some (some (.tRef (.tRef .tNat)), false) &&
-  tyOut (Ochr.eval 100 true (.borrow (.var 0)) none none) st2 == none
--- (F7c) `valType?` of the clean value `borrow_1 σ0` at `st2`: `&(&Nat)`
-#guard (match (runMachine (Ochr.valType? 100 (.borrow 1 (.abs 0))) st2 100000).1 with
-  | .ok (some T) _ => T == .tRef (.tRef .tNat) && !tyC 1 T | _ => false)
+  internalAt "[Ref-type]" (Ochr.eval 100 ty (.val (.borrow 2 (.borrow 1 .zero))) none none) st0
+-- (F7b)
+#guard fails st2 == [] && internalAt "[Ref-type]" (Ochr.eval 100 false (.borrow (.var 0)) none none) st2 &&
+  tyOut (Ochr.eval 100 true (.borrow (.var 0)) none none) st2 == none &&
+  !internalAt "[Ref-type]" (Ochr.eval 100 true (.borrow (.var 0)) none none) st2
+-- (F7c)
+#guard internalAt "[Ref-type]" (Ochr.valType? 100 (.borrow 1 (.abs 0))) st2
 
 end Ochr.Meaning.Steps.CleanAtk.MC5

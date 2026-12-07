@@ -973,6 +973,43 @@ def declKind (fuel : Nat) (piTy : Value) : M Kind := do
 
 end
 
+/-! ## D165: which places a write invalidates -/
+
+/-- The field steps of a place, each with the place it is a field of (innermost first): what a
+write or borrow through the place passes through ([Open], `openWrite`). -/
+def Place.fieldPrefixes : Place → List (Place × FieldRef)
+  | .field g q => (q, g) :: Place.fieldPrefixes q
+  | .deref q | .proj _ q => Place.fieldPrefixes q
+  | .var _ => []
+
+/-- The name of a place's last field step (the invalidated field's, for the trace line). -/
+def Place.lastFieldName : Place → String
+  | .field f _ => f.name
+  | _ => ""
+
+/-- **The places a write or a borrow of `p` invalidates** (D64 [Open], D112; D165): for each field step `(q, g)` of
+`p` (`Place.fieldPrefixes`, innermost first) whose field `g` is an index field of its constructor, every sibling
+`q.j` (in field order) whose declared type mentions `g` and that is a proof field or a LEAF field (`fieldIsLeaf`). Each
+with whether it is a leaf (else a proof field, which holds `⋆`) and the index field written through (for the trace
+line). From the declarations alone.
+
+D165: a decision, as `jdMoves` is: it reads the tables (`inds`, and through `fieldTermIsProp` and
+`fieldIsLeaf` the inductive declarations and the globals) and never the run. `Machine.openWrite`
+acts on its answer, in its order, reading off the state only whether each place exists. -/
+def invalidated (fuel : Nat) (p : Place) : M (List (Place × Bool × FieldRef)) := do
+  let inds := (← get).inds
+  let per ← p.fieldPrefixes.mapM fun (q, g) => do
+    let some d := inds.find? (·.name == g.ty) | pure []
+    if !(d.indexFields g.ctor).contains g.idx then pure [] else
+    let cands ← ((d.ctors[g.ctor]!).2.zipIdx).mapM fun ((fname, FT), j) => do
+      if j != g.idx && (d.fieldRefs g.ctor FT).contains g.idx then
+        let proof ← fieldTermIsProp d FT
+        let leaf ← if proof then pure false else fieldIsLeaf fuel d g.ctor j
+        pure (if proof || leaf then some (Place.field ⟨g.ty, g.ctor, j, fname⟩ q, leaf, g) else none)
+      else pure none
+    pure (cands.filterMap id)
+  pure per.flatten
+
 /-! ## D105: where a constructor's unwritten parameter is inferred from a field's type -/
 
 /-- D105: parameter `i` of the inductive `d` is a position at which an unwritten parameter of a

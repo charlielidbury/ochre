@@ -42,6 +42,8 @@ variable {G : Tab}
   unfold abstractMatchCheck; grows_go
 @[grows] theorem growsIn_isUnsizedType T : GrowsIn G (isUnsizedType T) := by unfold isUnsizedType; grows_go
 @[grows] theorem growsIn_unsizedCheck p v w : GrowsIn G (unsizedCheck p v w) := by unfold unsizedCheck; grows_go
+-- D166 (merged by mc5): the borrow type's one constructor fails or returns
+@[grows] theorem growsIn_refTy T : GrowsIn G (refTy T) := by unfold refTy; grows_go
 @[grows] theorem growsIn_unsizedTermF fuel T seen : GrowsIn G (unsizedTerm.unsizedTermF fuel T seen) := by
   induction fuel generalizing T seen with
   | zero => unfold unsizedTerm.unsizedTermF; grows_go

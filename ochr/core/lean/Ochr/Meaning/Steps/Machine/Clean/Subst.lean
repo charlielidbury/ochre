@@ -32,8 +32,8 @@ below as facts about every run (`mkEqM_sides_notRef`, `evalParams_notRef`, from 
 from `eval`'s field alone: its stuck branch reads a record of the state after the run, clean by the anchor, so they are
 not facts about runs from a clean start by unfolding alone, and the standalone clauses are deleted. -/
 
-/-- The checker's test `v matches .tRef _` (its shared matcher, `nfSealed.match_3`) false: not a borrow type. -/
-theorem isRefV_of_match {v : Value} (h : nfSealed.match_3 (fun _ => Bool) v (fun _ => true) (fun _ => false) = false) :
+/-- The checker's test `v matches .tRef _` (its shared matcher, `refTy.match_1`) false: not a borrow type. -/
+theorem isRefV_of_match {v : Value} (h : refTy.match_1 (fun _ => Bool) v (fun _ => true) (fun _ => false) = false) :
     v.isRefV = false := by
   revert h; cases v <;> intro h <;> first | rfl | cases h
 
@@ -82,9 +82,9 @@ theorem retK_mkEqM : ∀ (n : Nat) (A a b : Value), RetK (Ochr.mkEqM n A a b) Eq
     -- the last line (a join point) generalised first, with its door's message and test: zeta-reduced, it is copied to
     -- every exit (as in `Conv/RefineEq.lean`'s `mkEqOK_step`)
     generalize (s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) has a borrow type as its type or a side (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)" : String) = msg
-    generalize hcb : (nfSealed.match_3 (fun _ => Bool) A (fun _ => true) (fun _ => false) ||
-      nfSealed.match_3 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
-      nfSealed.match_3 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb
+    generalize hcb : (refTy.match_1 (fun _ => Bool) A (fun _ => true) (fun _ => false) ||
+      refTy.match_1 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
+      refTy.match_1 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb
     generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
         have jp := fun (_ : PUnit) => (pure (A.tEq a b) : M Value)
         if cb = true then (do let r ← err msg; jp r) else jp PUnit.unit) = K

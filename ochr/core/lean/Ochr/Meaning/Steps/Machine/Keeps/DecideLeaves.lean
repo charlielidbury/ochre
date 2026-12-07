@@ -76,6 +76,9 @@ end keep
   | succ n ih => unfold inferFrom; keeps_go
 @[keeps] theorem keepsIn_fieldIsLeaf fuel d c i : KeepsIn A (fieldIsLeaf fuel d c i) := by
   cases fuel <;> (unfold fieldIsLeaf; keeps_go)
+-- D165 (merged by mc5): which fields a write blanks, read from the declarations
+@[keeps] theorem keepsIn_invalidated fuel p : KeepsIn A (invalidated fuel p) := by
+  unfold invalidated; keeps_go
 @[keeps] theorem keepsIn_stmtArgInPlace fuel a : KeepsIn A (stmtArgInPlace fuel a) := by
   unfold stmtArgInPlace; keeps_go
 @[keeps] theorem keepsIn_pushCaps fuel cs rd : KeepsIn A (pushCaps fuel cs rd) := by

@@ -121,11 +121,11 @@ theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 
   -- D163's door at the last line, generalised (its test `cb`, its message `msg`): zeta-reducing the join points
   -- duplicates the last line at every exit, and with the test spelled out `split` exceeds `simp`'s step bound
   generalize (s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) has a borrow type as its type or a side (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)" : String) = msg at h
-  -- (the test `v matches .tRef _` is the checker's shared matcher `nfSealed.match_3`; `generalize` matches up to
+  -- (the test `v matches .tRef _` is the checker's shared matcher `refTy.match_1`; `generalize` matches up to
   -- instances only, so it is named)
-  generalize (nfSealed.match_3 (fun _ => Bool) A (fun _ => true) (fun _ => false) ||
-    nfSealed.match_3 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
-    nfSealed.match_3 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb at h
+  generalize (refTy.match_1 (fun _ => Bool) A (fun _ => true) (fun _ => false) ||
+    refTy.match_1 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
+    refTy.match_1 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb at h
   -- the last line (its join point, `K`), generalised too: zeta-reduced, it is copied to every exit
   generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
       have jp := fun (_ : PUnit) => (pure (A.tEq a b) : M Value)

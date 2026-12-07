@@ -75,6 +75,9 @@ end keep
   | succ n ih => unfold inferFrom; grows_go
 @[grows] theorem growsIn_fieldIsLeaf fuel d c i : GrowsIn G (fieldIsLeaf fuel d c i) := by
   cases fuel <;> (unfold fieldIsLeaf; grows_go)
+-- D165 (merged by mc5): which fields a write blanks, read from the declarations
+@[grows] theorem growsIn_invalidated fuel p : GrowsIn G (invalidated fuel p) := by
+  unfold invalidated; grows_go
 @[grows] theorem growsIn_stmtArgInPlace fuel a : GrowsIn G (stmtArgInPlace fuel a) := by
   unfold stmtArgInPlace; grows_go
 @[grows] theorem growsIn_pushCaps fuel cs rd : GrowsIn G (pushCaps fuel cs rd) := by

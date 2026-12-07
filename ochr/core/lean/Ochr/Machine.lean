@@ -284,13 +284,6 @@ def strictSubtermsList : List Value → List Value
 termination_by structural fs => fs
 end
 
-/-- The field steps of a place, each with the place it is a field of (innermost first): what a
-write or borrow through the place passes through ([Open], `openWrite`). -/
-def Place.fieldPrefixes : Place → List (Place × FieldRef)
-  | .field g q => (q, g) :: Place.fieldPrefixes q
-  | .deref q | .proj _ q => Place.fieldPrefixes q
-  | .var _ => []
-
 /-- K2/K3: this point runs at runtime: not in an erased term, and not in model code (an
 `implemented by` body or a model function's, which never runs at runtime). -/
 def atRuntime : M Bool := do
@@ -1117,6 +1110,20 @@ def callPi (piTy : Value) (n : Nat) :
   if ds.length != n then err s!"arity: {ds.length} parameters, {n} arguments"
   pure (cs, hs, ds, c, rd)
 
+/-- D166: the borrow type `&T`, built by the checker's monadic code only here. A borrow type stands
+only at the top of a declared type (D48), so `T` is never one (no borrow of a borrow): where one is
+made in a checked run, the user's errors test it first (`&p` of a borrow-typed place; the type
+former `&A`, whose `A` holds no borrow type); in an unchecked run, by a body run in place, a
+re-run or a stuck match's capture by reference, `T` comes from text a checked run has seen. So a
+borrow type here is the checker's fault, as at D163's and D164's tests: an internal error. One
+constructor at every site, so a new site cannot forget the test. (The pure rebuilds of a borrow
+type, `| .tRef A => .tRef (f A)` in substitution and renormalisation, are not sites: they rebuild
+one already built, over what is substituted.) -/
+def refTy (T : Value) : M Value := do
+  if T matches .tRef _ then
+    err s!"INTERNAL [Ref-type] {T}, the type a borrow type is being built over, is a borrow type (D166: a borrow type is built by one tested constructor; no borrow of a borrow; please report)"
+  pure (.tRef T)
+
 -- the machine is one `mutual` block, and compiling it (LCNF) outgrew the default heartbeats
 set_option maxHeartbeats 1000000 in
 mutual
@@ -1481,22 +1488,18 @@ apart at the repack) and the LEAF fields (D112, `Decide.fieldIsLeaf`: a number, 
 a function does not say which instance of the field's type it was written at, and the set model
 reads a leaf at its field's declared type). They become `⊥` until assigned again; an assignment
 is checked against the telescope at the current contents. A leaf that is lent is accessed first
-([Access]: its borrows end), as a write to it would be. -/
+([Access]: its borrows end), as a write to it would be.
+
+D165: WHICH fields are invalidated is a decision, `Decide.invalidated`, read from the declarations
+alone (in the live mode, as every decision call); this function acts on its answer, in its order,
+at each listed place that exists. -/
 def openWrite (fuel : Nat) (p : Place) : M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  for (q, g) in p.fieldPrefixes do
-    let some d := (← get).inds.find? (·.name == g.ty) | continue
-    unless (d.indexFields g.ctor).contains g.idx do continue
-    for ((fname, FT), j) in ((d.ctors[g.ctor]!).2).zipIdx do
-      if j != g.idx && (d.fieldRefs g.ctor FT).contains g.idx then
-        let proof ← fieldTermIsProp d FT
-        let leaf ← if proof then pure false else fieldIsLeaf fuel' d g.ctor j
-        if proof || leaf then
-          let fp := Place.field ⟨g.ty, g.ctor, j, fname⟩ q
-          if (← content? fp).isSome then
-            if leaf then accessInside fuel' fp
-            fire .Open fun _ => s!"a write through {g.name} invalidates the {if proof then "proof" else "leaf"} field {fname}"
-            setPlace fp .bot
+  for (fp, leaf, g) in ← withLive true (invalidated fuel' p) do
+    if (← content? fp).isSome then
+      if leaf then accessInside fuel' fp
+      fire .Open fun _ => s!"a write through {g.name} invalidates the {if leaf then "leaf" else "proof"} field {fp.lastFieldName}"
+      setPlace fp .bot
 termination_by structural fuel
 
 /-- [Access] for matching (v1.5, D29): a loan anywhere inside a neutral at the head of
@@ -1975,7 +1978,9 @@ def valType? (fuel : Nat) (v : Value) : M (Option Value) := do
   | .abs σ => some <$> absType σ
   | .gfn n => pure (some (← lookupGlobal n).ty)
   | .clo cs (.fix _ hs ds c _ _) rd => pure (some (.tPi cs (.pi hs ds c) rd))
-  | .borrow _ w => pure ((← valType? fuel' w).map .tRef)
+  | .borrow _ w => match ← valType? fuel' w with   -- D166: by the tested constructor
+    | some A => some <$> refTy A
+    | none => pure none
   | .ind t c _ ps fs => if ps.isEmpty then indValType? fuel' t c fs else pure (some (.tInd t ps))   -- D49 (4)
   | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. =>
     pure (some (.sort (← sortOf fuel' v)))
@@ -2804,11 +2809,15 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
         err s!"[D66] &{← ppPlace p}: its type {T} is not in Type₀ (only runtime types are borrowed: never a proposition, Prop, a universe, or a type not known to be in Type₀)"
       repackAt fuel' p T "borrowed whole"
     let b ← borrowPlace fuel' p
+    -- D166: the borrow's type, built once, by the tested constructor
+    let R ← match T with
+      | some A => some <$> refTy A
+      | none => pure none
     -- D115: the new borrow is held in Ω, a temporary at its type, while the write through an
     -- index field invalidates (`openWrite` accesses the leaf fields its type mentions)
-    pushTemp b (T.map .tRef) "borrow"
+    pushTemp b R "borrow"
     openWrite fuel' p
-    pure (← popTemp, T.map .tRef)
+    pure (← popTemp, R)
   | .assign p u =>
     if typed then
       if let some r ← lentProofAssign fuel' p u then return r
@@ -3014,7 +3023,7 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     -- D66: only `A : Type₀` is borrowed, so `&A : Type₀` cannot make Type₀ impredicative
     if !(← isBorrowable fuel' A') then
       err s!"[D66] &{A'}: {A'} is not in Type₀ (only runtime types are borrowed: never a proposition, Prop, a universe, or a type not known to be in Type₀)"
-    pure (.tRef A', some (.sort 1))
+    pure (← refTy A', some (.sort 1))   -- D166
   | .id A a b => pure (← withErased (idType fuel' typed A a b), some (.sort 0))
   | .prim "J" [A, a, b, P, h, u] =>
     -- J(A, a, b, P, h, t) : P(b) for h : Eq A a b and t : P(a) (endpoints explicit, D23)
@@ -4870,7 +4879,10 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
     -- block's arguments): the block's run reads its parameters as the direct path reads the
     -- places, copy or not, whatever a refinement makes of `T`
     let dq ← withLive true (placeDecl fuel' [] q)
-    rd := rd.push (if mode == 1 then (DeclInfo.ref dq, Value.tRef T) else (dq, T))
+    -- D166: a capture by reference is a parameter of type `&T`, built once, by the tested
+    -- constructor (`R` is `T` in the other modes, where it is not read)
+    let R ← if mode == 1 then refTy T else pure T
+    rd := rd.push (if mode == 1 then (DeclInfo.ref dq, R) else (dq, T))
     repackAt fuel' q T "captured whole by a stuck match"
     -- a captured proof variable stays a proof in the block: its parameter is declared
     -- `: T` with `T : Prop` (v1.7: the same flag on the direct and the block path)
@@ -4888,7 +4900,7 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
       -- type `⌈T(σ)⌉` by its head's declared codomain: reviewer-6's A12)
       if !(← isBorrowable fuel' T) then
         err s!"[D66] a stuck match would borrow {← ppPlace q}, whose type {T} is not known to be in Type₀"
-      doms := doms.push (.tRef T); args := args.push (Term.borrow q)
+      doms := doms.push R; args := args.push (Term.borrow q)
     | _ =>
       -- D53: a place the block only reads is read in place, not consumed
       doms := doms.push T
