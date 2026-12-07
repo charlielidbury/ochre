@@ -3684,7 +3684,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               match runT' (do pushTemp bv (T1.map .tRef) "borrow"; openWrite n bp; popTemp) stB with
               | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "push/open/pop fails")
               | some (vF, stF) =>
-                let same := vF == v && T1.map .tRef == T? && envSigE stF.env == envSigE b.env &&
+                let same := vF == v && vF == bv && T1.map .tRef == T? && envSigE stF.env == envSigE b.env &&
                   stF.nextLoan == b.nextLoan && stF.absTy.size == b.absTy.size
                 tab := noteC tab a01 (!same) (clsOf pg "own") w
                   (exs s!"value {vF == v} type {T1.map .tRef == T?} Ω {envSigE stF.env == envSigE b.env} loans {stF.nextLoan == b.nextLoan} unknowns {stF.absTy.size == b.absTy.size}")

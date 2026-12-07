@@ -34,11 +34,14 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 unfolding; rows A01, BC01): no projection to run as a match, the type part (as the read's, `placeTyPart`: D66's tests keep the
 state, [Repack]'s `what` reaches only its messages), the access, the content (not `⊥`, no borrow, nothing moved out),
 `loan_l` written at the place at the counter `l`, the borrow `borrow_l w` pushed (its type unread), `openWrite`, and the
-pop of that same borrow: the value is `borrow_l w` at the place's type made a borrow type. -/
+pop of that same borrow: the value is `borrow_l w` at the place's type made a borrow type. From a state whose labels
+are below the counter (`Inv`'s (WF6)): as first written, from ANY state, it was false in a private copy (where ending a
+borrow held by a value in flight is allowed, D106) at a state already holding `loan_l` in an invalidated leaf: `openWrite`
+would end the pushed borrow and the pop would not return it (read, lead83). -/
 def BorrowInvD : Prop :=
   ∀ (m : Nat) (typed : Bool) (p : Place) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat)
     (v : Value) (T? : Option Value),
-    p.Direct → Runs (Ochr.evalCore (m + 1) typed (.borrow p) hint given) st bh (v, T?) st' →
+    p.Direct → (∀ l, st.Occurs l → l < st.nextLoan) → Runs (Ochr.evalCore (m + 1) typed (.borrow p) hint given) st bh (v, T?) st' →
     ∃ (n : Nat) (T : Option Value) (st₁ stA stB stO : MState) (pos : Pos) (w E : Value) (b₁ b₂ b₃ : Nat),
       m = n + 1 ∧ Runs (placeTyPart m typed st.wantHere p) st b₁ T st₁ ∧
       Runs (do Ochr.accessPath n p; Ochr.accessInside n p) st₁ b₂ () stA ∧
