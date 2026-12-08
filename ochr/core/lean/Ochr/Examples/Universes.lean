@@ -411,3 +411,203 @@ ochr TypesReadAsData {
   def T1 (A : Type₁) (x : A) : Unit := (let y = x; ())
   def T1a : Unit := T1(Prop, True)
 }
+
+/-! ## A borrow hidden from the reading (D172)
+
+The checker reads a binding's declared type for the decisions about borrows (whether an assignment
+re-points it, for [Id-typestate]; whether a side of `Id` consumes it; the join's moves and grain; the
+static ends), and before D172 a reading could lose the borrow: `y = (p.0)(&w)` with
+`p : Pair((Π(n : &Nat). &Nat), Nat)` read as data, so an `Id` whose left side re-points `y` and whose
+right side does not was accepted (`RB1`; its twin through a parameter `f`, `RBf`, rejected). D172
+tests, at every binding a typed run makes, that the stored type is a borrow type exactly when the
+reading is one, and gives the borrow back to the readers that lost it. Each origin of such a reading,
+with the hole (`RB…`), the way out by annotation (`AB…`), and the program a user writes (`NB…`):
+a field declared at a type parameter (1), a constructor whose type arguments are inferred (2), a call
+of a function whose result type is a type parameter (3), a field of a type a match computes, naming
+two inductives (4), a dependent field whose type function has arms of different kinds (5), a match
+whose arms are borrows or functions returning one whose types read differently (6, 7), and a
+parameter whose function type is written under an ascription (8). (1), (3), (4), (6) and (7) are
+read now; (2), (5) and (8) are rejected by D172 with the way out its message names. Then the uses of a hidden borrow that no
+`let` the user writes binds: written and read through (the checker's own temporary of `*f(ā)`),
+passed as an argument, as a statement's argument, re-pointed to, inside a side of `Id`, as the
+value of a match (stuck and run), and in the arm of a match not in tail position. -/
+
+ochr HiddenBorrows {
+  inductive Bx (A : Type) := MkBx(x : A)
+  inductive By (A : Type) := MkBy(y : A)
+  inductive Bit := B0 | B1
+  def Id1 (n : &Nat) : &Nat := n
+  def IdT (A : Type) (a : A) : A := a
+  def Rd (n : &Nat) : Nat := clone(*n)
+  def Wr (n : &Nat) : Unit := *n := 9
+  def LemW (n : &Nat) : Eq(Nat, 0, 0) := (*n := 7; refl)
+  def S2 (b : Nat) : Type := match b { Z => Bx((Π(n : &Nat). &Nat)), S _ => By((Π(n : &Nat). &Nat)) }
+  def NF (b : Bit) : Type := match b { B0 => Π(n : &Nat). &Nat, B1 => Unit }
+  inductive DF := MkDF(b : Bit, f : NF(b))
+  def BxF (b : Bit) : Type := Bx(NF(b))
+  def G1 (r : &Bx(Bx(Nat))) : &Bx(Bx(Nat)) := r
+  def G2 (r : &Bx(Bx(Nat))) : &Bx((Bx(Nat) : Type)) := r
+  inductive Vd : Type
+  -- the twin: the function a parameter, its reading a borrow's
+  reject def RBf (f : Π(n : &Nat). &Nat) : Unit := (let x = 0; let w = 0; let y = f(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  -- (1) a field declared at a type parameter
+  reject def RB1 (p : Pair((Π(n : &Nat). &Nat), Nat)) : Unit := (let x = 0; let w = 0; let y = (p.0)(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  reject def RB1t (p : Pair((Π(n : &Nat). &Nat), Nat)) : Unit := (let x = 0; let z = 0; let w = 0; let y = (p.0)(&w); let h : Id(Unit, (y := &x; ()), (y := &z; ())) = refl; ())
+  reject def RB1m (p : Bx((Π(n : &Nat). &Nat))) : Unit := (let x = 0; let w = 0; match p { MkBx(g) => (let y = g(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ()) })
+  def AB1 (p : Pair((Π(n : &Nat). &Nat), Nat)) : Nat := (let w = 3; let y : &Nat = (p.0)(&w); *y := 5; w)
+  def AB1r : Eq(Nat, AB1((Id1, 0)), 5) := refl
+  def NB1 (p : Pair((Π(n : &Nat). &Nat), Nat)) : Nat := (let w = 3; let y = (p.0)(&w); *y := 5; w)
+  -- (2) a constructor whose type arguments are inferred: still hidden (D80 reads them as unknown); the
+  -- ways out: the binding annotated (`AB2`), or the parameters written (`RW2`, `NW2`, `AW2`)
+  reject def RB2 (z : Nat) : Unit := (let p = MkBx(Id1); let x = 0; let w = 0; let y = (p.0)(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  reject def RB2p (z : Nat) : Unit := (let p = (Id1, 0); let x = 0; let w = 0; let y = (p.0)(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  def AB2 (z : Nat) : Nat := (let p = MkBx(Id1); let w = 3; let y : &Nat = (p.0)(&w); *y := 5; w)
+  def AB2r : Eq(Nat, AB2(0), 5) := refl
+  -- the way out at (2): the constructor's parameters written (the field then reads through, (1))
+  reject def RW2 (z : Nat) : Unit := (let p = MkBx[(Π(n : &Nat). &Nat)](Id1); let x = 0; let w = 0; let y = (p.0)(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  def NW2 (z : Nat) : Nat := (let p = MkBx[(Π(n : &Nat). &Nat)](Id1); let w = 3; let y = (p.0)(&w); *y := 5; w)
+  def AW2 (z : Nat) : Nat := (let p = MkBx[(Π(n : &Nat). &Nat)](Id1); let w = 3; *((p.0)(&w)) := 5; w)
+  def AW2r : Eq(Nat, AW2(0), 5) := refl
+  reject def NB2 (z : Nat) : Nat := (let p = MkBx(Id1); let w = 3; let y = (p.0)(&w); *y := 5; w)
+  -- (3) a call of a function whose result type is a type parameter
+  reject def RB3 (z : Nat) : Unit := (let g = IdT((Π(n : &Nat). &Nat), Id1); let x = 0; let w = 0; let y = g(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  def AB3 (z : Nat) : Nat := (let g = IdT((Π(n : &Nat). &Nat), Id1); let w = 3; let y : &Nat = g(&w); *y := 5; w)
+  def AB3r : Eq(Nat, AB3(0), 5) := refl
+  def NB3 (z : Nat) : Nat := (let g = IdT((Π(n : &Nat). &Nat), Id1); let w = 3; let y = g(&w); *y := 5; w)
+  def NB3r : Eq(Nat, NB3(0), 5) := refl
+  -- (4) a field of a type a match computes, naming two inductives
+  reject def RB4 (q : S2(0)) : Unit := (let x = 0; let w = 0; let y = (q.0)(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  def AB4 (q : S2(0)) : Nat := (let w = 3; let y : &Nat = (q.0)(&w); *y := 5; w)
+  def AB4r : Eq(Nat, AB4(MkBx(Id1)), 5) := refl
+  def NB4 (q : S2(0)) : Nat := (let w = 3; let y = (q.0)(&w); *y := 5; w)
+  def NB4r : Eq(Nat, NB4(MkBx(Id1)), 5) := refl
+  -- (5) a dependent field whose type function has arms of different kinds: still hidden
+  reject def RB5 (z : Nat) : Unit := (let d = MkDF(B0, Id1); let x = 0; let w = 0; let y = (d.1)(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  reject def RB5b (q : BxF(B0)) : Unit := (let x = 0; let w = 0; let y = (q.0)(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  def AB5 (z : Nat) : Nat := (let d = MkDF(B0, Id1); let w = 3; let y : &Nat = (d.1)(&w); *y := 5; w)
+  def AB5r : Eq(Nat, AB5(0), 5) := refl
+  reject def NB5 (z : Nat) : Nat := (let d = MkDF(B0, Id1); let w = 3; let y = (d.1)(&w); *y := 5; w)
+  -- (6) a match whose arms are borrows whose types read differently
+  reject def RB6 (b : Nat) : Unit := (let q : Bx(Bx(Nat)) = MkBx(MkBx(1)); let r : Bx((Bx(Nat) : Type)) = MkBx(MkBx(2)); let x : Bx(Bx(Nat)) = MkBx(MkBx(3)); let y = match b { Z => &q, S _ => &r }; let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  def NB6 (b : Nat) : Nat := (let q : Bx(Bx(Nat)) = MkBx(MkBx(1)); let r : Bx((Bx(Nat) : Type)) = MkBx(MkBx(2)); let y = match b { Z => &q, S _ => &r }; *y := MkBx(MkBx(5)); 0)
+  -- (7) a match whose arms are functions returning a borrow, whose types read differently
+  reject def RB7 (b : Nat) : Unit := (let x : Bx(Bx(Nat)) = MkBx(MkBx(3)); let w : Bx(Bx(Nat)) = MkBx(MkBx(4)); let g = match b { Z => G1, S _ => G2 }; let y = g(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  def NB7 (b : Nat) : Nat := (let w : Bx(Bx(Nat)) = MkBx(MkBx(4)); let g = match b { Z => G1, S _ => G2 }; let y = g(&w); *y := MkBx(MkBx(5)); 0)
+  -- (8) a parameter whose function type is written under an ascription: still hidden
+  reject def RB8 (f : ((Π(n : &Nat). &Nat) : Type)) : Unit := (let x = 0; let w = 0; let y = f(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  def AB8 (f : ((Π(n : &Nat). &Nat) : Type)) : Nat := (let w = 3; let y : &Nat = f(&w); *y := 5; w)
+  def AB8r : Eq(Nat, AB8(Id1), 5) := refl
+  reject def NB8 (f : ((Π(n : &Nat). &Nat) : Type)) : Nat := (let w = 3; let y = f(&w); *y := 5; w)
+  -- written and read through, not bound: the checker's own temporary of `*f(ā)`
+  def W1 (p : Pair((Π(n : &Nat). &Nat), Nat)) : Nat := (let w = 3; *((p.0)(&w)) := 5; w)
+  reject def W2 (z : Nat) : Nat := (let p = MkBx(Id1); let w = 3; *((p.0)(&w)) := 5; w)
+  def W3 (z : Nat) : Nat := (let w = 3; *(IdT((Π(n : &Nat). &Nat), Id1)(&w)) := 5; w)
+  def W3r : Eq(Nat, W3(0), 5) := refl
+  reject def R2 (z : Nat) : Nat := (let p = MkBx(Id1); let w = 3; clone(*((p.0)(&w))))
+  reject def B2b (z : Nat) : Nat := (let p = MkBx(Id1); let w = 3; let r : &Nat = &*((p.0)(&w)); *r := 5; w)
+  reject def M2m (z : Nat) : Nat := (let p = MkBx(Id1); let w = 3; match *((p.0)(&w)) { Z => 0, S _ => 1 })
+  reject def W8 (f : ((Π(n : &Nat). &Nat) : Type)) : Nat := (let w = 3; *(f(&w)) := 5; w)
+  def W8a (f : ((Π(n : &Nat). &Nat) : Type)) : Nat := (let w = 3; let r : &Nat = f(&w); *r := 5; w)
+  -- a match on a call returning a borrow (the checker's temporary `⋄f(…)`), and its twin
+  reject def MC (z : Nat) : Nat := (let p = MkBx(Id1); let w = 3; match (p.0)(&w) { Z => 0, S _ => 1 })
+  reject def MCf (f : Π(n : &Nat). &Nat) : Nat := (let w = 3; match f(&w) { Z => 0, S _ => 1 })
+  reject def MC8 (f : ((Π(n : &Nat). &Nat) : Type)) : Nat := (let w = 3; match f(&w) { Z => 0, S _ => 1 })
+  -- passed as an argument: the argument's reading (a borrow argument's type demanded; [Close]'s fill)
+  def P2 (z : Nat) : Nat := (let p = MkBx(Id1); let w = 3; Rd((p.0)(&w)))
+  def P2r : Eq(Nat, P2(0), 3) := refl
+  def P2w (z : Nat) : Nat := (let p = MkBx(Id1); let w = 3; Wr((p.0)(&w)); w)
+  def P2wr : Eq(Nat, P2w(0), 9) := refl
+  def P8 (f : ((Π(n : &Nat). &Nat) : Type)) : Nat := (let w = 3; Wr(f(&w)); w)
+  def P8r : Eq(Nat, P8(Id1), 9) := refl
+  def P8i (f : ((Π(n : &Nat). &Nat) : Type)) : Nat := (let w = 3; *(Id1(f(&w))) := 5; w)
+  def P8u (g : Π(n : &Nat). Unit) (f : ((Π(n : &Nat). &Nat) : Type)) : Nat := (let w = 3; g(f(&w)); w)
+  def P8ui : Nat := P8u(Wr, Id1)
+  def P8ur : Eq(Nat, P8u(Wr, Id1), 9) := refl
+  -- a statement's borrow argument (a lemma's, which writes through it)
+  def L2 (z : Nat) : Nat := (let p = MkBx(Id1); let w = 3; let e = LemW((p.0)(&w)); w)
+  def L2r : Eq(Nat, L2(0), 3) := refl
+  def L8 (f : ((Π(n : &Nat). &Nat) : Type)) : Nat := (let w = 3; let e = LemW(f(&w)); w)
+  def L8r : Eq(Nat, L8(Id1), 3) := refl
+  def L8m (f : ((Π(n : &Nat). &Nat) : Type)) (r : &Nat) : Nat := (let e = LemW(f(r)); clone(*r))
+  def L8mf (f : Π(n : &Nat). &Nat) (r : &Nat) : Nat := (let e = LemW(f(r)); clone(*r))
+  -- re-pointed to, on one side of an `Id` and on both
+  reject def I1 (z : Nat) : Unit := (let p = MkBx(Id1); let x = 0; let w = 0; let y = &w; let h : Id(Unit, (y := (p.0)(&x); ()), ()) = refl; ())
+  reject def I8 (f : ((Π(n : &Nat). &Nat) : Type)) : Unit := (let x = 0; let w = 0; let y = &w; let h : Id(Unit, (y := f(&x); ()), ()) = refl; ())
+  reject def I8b (f : ((Π(n : &Nat). &Nat) : Type)) : Unit := (let x = 0; let v = 0; let w = 0; let y = &w; let h : Id(Unit, (y := f(&x); ()), (y := f(&v); ())) = refl; ())
+  -- made and written inside a side of `Id`
+  reject def I3 (z : Nat) : Unit := (let p = MkBx(Id1); let x = 0; let h : Id(Unit, (*((p.0)(&x)) := 5; ()), ()) = refl; ())
+  reject def I4 (f : ((Π(n : &Nat). &Nat) : Type)) : Unit := (let x = 0; let h : Id(Unit, (Wr(f(&x)); ()), ()) = refl; ())
+  -- moved on one side of an `Id`, passed to a call on the other (the type-state's consumed borrows)
+  reject def I5 (f : ((Π(n : &Nat). &Nat) : Type)) : Unit := (let x = 0; let y = f(&x); let h : Id(Unit, (let a = y; ()), (Rd(y); ())) = refl; ())
+  def I5a (f : ((Π(n : &Nat). &Nat) : Type)) : Unit := (let x = 0; let y : &Nat = f(&x); let h : Id(Unit, (let a = y; ()), (Rd(y); ())) = refl; ())
+  -- the value of a match not bound: passed (stuck at the generic check, and run), returned
+  def M1 (b : Nat) (p : Pair((Π(n : &Nat). &Nat), Nat)) (x : Nat) : Nat := (Wr(match b { Z => (p.0)(&x), S _ => (p.0)(&x) }); x)
+  def M1k (p : Pair((Π(n : &Nat). &Nat), Nat)) (x : Nat) : Nat := (let b = 0; Wr(match b { Z => (p.0)(&x), S _ => (p.0)(&x) }); x)
+  def M1kr : Eq(Nat, M1k((Id1, 0), 3), 9) := refl
+  reject def M8 (b : Nat) (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (Wr(match b { Z => f(&x), S _ => f(&x) }); x)
+  def M8a (b : Nat) (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (Wr(match b { Z => (f(&x) : &Nat), S _ => (f(&x) : &Nat) }); x)
+  def M8k (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (let b = 0; Wr(match b { Z => f(&x), S _ => f(&x) }); x)
+  def M8kr : Eq(Nat, M8k(Id1, 3), 9) := refl
+  def M2 (b : Nat) (p : Pair((Π(n : &Nat). &Nat), Nat)) (x : &Nat) : &Nat := match b { Z => (p.0)(x), S _ => (p.0)(x) }
+  def M2l (b : Nat) (p : Pair((Π(n : &Nat). &Nat), Nat)) (x : &Nat) : &Nat := (let r = 0; match b { Z => (p.0)(x), S _ => (p.0)(x) })
+  -- bound by a match's `let` not in tail position, stuck: the static ends
+  def SN (b : Nat) (p : Pair((Π(n : &Nat). &Nat), Nat)) (x : Nat) : Nat := (let r = match b { Z => (p.0)(&x), S _ => (p.0)(&x) }; *r := 5; 0)
+  reject def S8 (b : Nat) (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (let r = match b { Z => f(&x), S _ => f(&x) }; *r := 5; 0)
+  def S8a (b : Nat) (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (let r = match b { Z => (f(&x) : &Nat), S _ => (f(&x) : &Nat) }; *r := 5; 0)
+  reject def S8w (b : Nat) (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (let r : &Nat = match b { Z => f(&x), S _ => f(&x) }; *r := 5; 0)
+  -- in the arm of a match not in tail position (the arm is checked)
+  def K1 (b : Nat) (p : Pair((Π(n : &Nat). &Nat), Nat)) (x : Nat) : Nat := (let r = match b { Z => (let y = (p.0)(&x); *y := 5; 0), S _ => 0 }; x)
+  def K1i : Nat := K1(0, (Id1, 0), 3)
+  reject def K2 (b : Nat) (p : Pair((Π(n : &Nat). &Nat), Nat)) : Unit := (let x = 0; let w = 0; let r = match b { Z => (let y = (p.0)(&w); let h : Id(Unit, (y := &x; ()), ()) = refl; ()), S _ => () }; ())
+  reject def K8 (b : Nat) (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (let r = match b { Z => (let y = f(&x); *y := 5; 0), S _ => 0 }; x)
+  def K8a (b : Nat) (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (let r = match b { Z => (let y : &Nat = f(&x); *y := 5; 0), S _ => 0 }; x)
+  -- the readings the test returns before: `conflict` (never at a binding: D63 at the term, D77 at
+  -- a parameter) and `any` (a match with no arms: agreeing with every type, at the static ends too)
+  reject def C5 (z : Nat) : Unit := (let g : NF(B0) = Id1; ())
+  reject def C5p (g : NF(B0)) : Unit := ()
+  reject def E0 (v : Vd) : Unit := (let x = 0; let w = 0; let y = match v {}; let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  reject def E0a (v : Vd) : Unit := (let x = 0; let w = 0; let y : &Nat = match v {}; let h : Id(Unit, (y := &x; ()), ()) = refl; ())
+  def E0b (v : Vd) : Unit := (let y : &Nat = match v {}; *y := 5)
+}
+
+#guard (run "HiddenBorrows" HiddenBorrows).rejectedWith [
+  ("RBf", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("RB1", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("RB1t", "the ascribed term has type ⊤, expected Eq(Nat, σ4, 0) ∧ Eq(Nat, 0, σ4)"),
+  ("RB1m", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("RB2", "[D172] y is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("RB2p", "[D172] y is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("RB3", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("RB4", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("RB5", "[D172] y is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("RB5b", "[D172] y is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("NB5", "[D172] y is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("RB6", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("RB7", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("RB8", "[D172] y is a borrow (its type &Nat), but its declared type does not read as one: a borrow is hidden from the reading, behind a function whose type it does not see through (a field of a value whose constructor's type parameters are inferred: write them, as in MkBx[(Π(n : &Nat). &Nat)](f); a function type written under an ascription; or one computed by a type function whose arms are not all function types); annotate the binding with its type: let y : &Nat = …"),
+  ("NB8", "[D172] y is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("W8", "[D172] f(…) returns a borrow (its type &Nat), dereferenced here, but its declared type does not read as one: a borrow is hidden from the reading, behind a function whose type it does not see through (a field of a value whose constructor's type parameters are inferred: write them, as in MkBx[(Π(n : &Nat). &Nat)](f); a function type written under an ascription; or one computed by a type function whose arms are not all function types); bind it first with its type: let r : &Nat = f(…); … *r …"),
+  ("MC", "[D172] p.0(…) is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("MCf", "[Match] on ⋄f(…) with `Z`/`S`, but its type &Nat is not Nat"),
+  ("MC8", "[D172] f(…) is a borrow (its type &Nat), but its declared type does not read as one: a borrow is hidden from the reading, behind a function whose type it does not see through (a field of a value whose constructor's type parameters are inferred: write them, as in MkBx[(Π(n : &Nat). &Nat)](f); a function type written under an ascription; or one computed by a type function whose arms are not all function types); bind it first with its type: let r : &Nat = f(…); …"),
+  ("I1", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("I8", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("I8b", "the ascribed term has type ⊤, expected Eq(Nat, ⌈let c1 = 0; let r = σ1(&c1); *r := σ2; c1⌉, 0) ∧ Eq(Nat, 0, ⌈let c1 = 0; let r = σ1(&c1); *r := σ2; c1⌉)"),
+  ("I3", "[D172] p.0(…) returns a borrow (its type &Nat), dereferenced here, but its declared type does not read as one"),
+  ("I4", "the ascribed term has type ⊤, expected Eq(Nat, ⌈let c1 = 0; let r = σ1(&c1); *r := 9; c1⌉, 0)"),
+  ("I5", "[D172] y is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("M8", "[D172] the match is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("S8", "[D172] the match is a borrow (its type &Nat), but its declared type does not read as one: a borrow is hidden from the reading, behind a function whose type it does not see through (a field of a value whose constructor's type parameters are inferred: write them, as in MkBx[(Π(n : &Nat). &Nat)](f); a function type written under an ascription; or one computed by a type function whose arms are not all function types), called in an arm; annotate each arm with its type: (… : &Nat)"),
+  ("S8w", "[D172] the match is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("K2", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("K8", "[D172] y is a borrow (its type &Nat), but its declared type does not read as one"),
+  ("C5", "[D63] the arms of a match in (Id1 : NF(B0)) disagree about being proofs"),
+  ("C5p", "[D77] this binding's type is computed by a type function whose arms are Π-types"),
+  ("E0", "annotate a match with no arms outside tail position"),
+  ("E0a", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("NB2", "[D172] y is a borrow (its type &Nat), but its declared type does not read as one: a borrow is hidden from the reading, behind a function whose type it does not see through (a field of a value whose constructor's type parameters are inferred: write them, as in MkBx[(Π(n : &Nat). &Nat)](f); a function type written under an ascription; or one computed by a type function whose arms are not all function types); annotate the binding with its type: let y : &Nat = …"),
+  ("W2", "[D172] p.0(…) returns a borrow (its type &Nat), dereferenced here, but its declared type does not read as one"),
+  ("R2", "[D172] p.0(…) returns a borrow (its type &Nat), dereferenced here, but its declared type does not read as one"),
+  ("B2b", "[D172] p.0(…) returns a borrow (its type &Nat), dereferenced here, but its declared type does not read as one"),
+  ("M2m", "[D172] p.0(…) returns a borrow (its type &Nat), dereferenced here, but its declared type does not read as one"),
+  ("RW2", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not")]
