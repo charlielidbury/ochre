@@ -3435,6 +3435,62 @@ def pathShapeE (ss : List Step) : String :=
   else if ss.all (· matches .deref) then "derefs only"
   else if ss.any (· matches .deref) then "fields and derefs" else "fields only"
 
+/-- lead84, task 1 (a): the write's prefix, `evalCore`'s `.assign` clause up to the value's run: `lentProofAssign`
+(typed; `some` = the whole write was that branch), the hint, `Tp0`, the strong update's decision, `storable`, `Td0`. -/
+def asgPrefixE (n : Nat) (typed : Bool) (p : Place) (u : Term) :
+    M (Option (Value × Option Value) × Option Value × Option Value × Bool × Bool × Option Value) := do
+  if typed then
+    if let some r ← lentProofAssign n p u then return (some r, none, none, false, false, none)
+  let hint ← if (u matches .ctor .. | .val _) && (typed || (← readsHint n false false u)) then placeType? n p
+    else pure none
+  let Tp0 ← if typed then placeType? n p else pure none
+  let strong ← if typed then strongUpdate p else pure false
+  let storable ← if strong then pure (strongStorable (← withLive true (declOf n false [] [] u))) else pure false
+  let Td0 ← if strong && !storable then some <$> fieldDeclType n p else pure none
+  pure (none, hint, Tp0, strong, storable, Td0)
+
+/-- lead84: the write's check after the push (typed, not a storable strong update): `lentLeafCheck`, else `expectTy`
+against `Td0`, `Tp0` or the place's type. `true` where `lentLeafCheck` took the write. -/
+def asgCheckE (n : Nat) (typed strong storable : Bool) (p : Place) (Tv Tp0 Td0 : Option Value) : M Bool := do
+  if typed && !(strong && storable) then
+    if ← lentLeafCheck n p Tv then return true
+    expectTy n "the assigned value" Tv (← match Td0, Tp0 with
+      | some T, _ | none, some T => pure T
+      | none, none => placeType n p)
+  pure false
+
+/-- lead84: `assignPlace` after its access: the old content, its tests, the old borrow's end, the pop, the write. Returns
+the old content and the value popped. -/
+def asgTailE (n : Nat) (p : Place) : M (Value × Value) := do
+  let old ← content p
+  unsizedCheck p old "assigned"
+  if old.borrowBelowRoot then err "INTERNAL borrow below root"
+  match old with
+  | .borrow l _ =>
+    let o := (← get).obsFrame
+    modify fun s => { s with obsFrame := none }
+    endBorrow n l
+    modify fun s => { s with obsFrame := o }
+  | _ =>
+    if !(liveLoansIn (← get).env old).isEmpty then err "[Drop] overwritten while borrowed"
+  let v' ← popTemp
+  logEffect p "assigns"
+  setPlace p v'
+  pure (old, v')
+
+/-- lead84: a value's kind, for the write's classes. -/
+def asgKindE : Value → String
+  | .borrow .. => "borrow" | .bot => "⊥" | .zero | .succ _ => "number" | .ind .. => "ctor" | .abs _ => "unknown"
+  | .sealed _ => "sealed" | .loan _ => "loan" | .gloan .. => "marked" | .proof => "proof" | .unit => "unit"
+  | _ => "other"
+
+/-- lead84: the place written is an index field (a field some sibling's declared type reads). -/
+def asgIndexE (st : MState) : Place → Bool
+  | .field g _ => match st.inds.find? (·.name == g.ty) with
+    | some d => (d.indexFields g.ctor).contains g.idx
+    | none => false
+  | _ => false
+
 /-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
 start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
 place's shape, the call's head, the `let`'s right-hand side. -/
@@ -3766,6 +3822,84 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                       (clsOf pg "own") w (exs s!"places {kk}, wrote {wrote}, rebuilt {rebuilt}")
                     tab := noteC tab "I02b (report) at a write: the decision's answer non-empty / openWrite wrote" (kk > 0 || wrote)
                       s!"{ownStr p.own} | places {kk} | wrote {wrote} | rebuilt {rebuilt}" w (exs "")
+    -- lead84, task 1 (a): the write through a place at every covered run, cut at the seams of `evalCore`'s `.assign`
+    -- clause, re-running the checker's own functions: the prefix from the recorded entry (up to the value's run), the
+    -- rest from the value's recorded run (its exit: the push, the check, the access, the old content's end or test, the
+    -- pop, the write, D112's invalidation)
+    if pg && p.own.isSome then
+      if let .assign ap u := p.t then
+        let typed := p.own == some true
+        let erS := match declOfAt p.st p.t with | some d => if d.isProof then "erased" else "unerased" | none => "no reading"
+        let shape := if placeDirectE ap then pathShapeE ap.steps.2 else "projection"
+        let a01 := "WA01 AssignInvD (checker side): the write's seams re-run from the entry and the value's run reproduce the recorded run"
+        tab := noteC tab "WA00 (report) write: covered runs by class (flags of the write, of the place)" true
+          s!"{ownStr p.own} | {erS} | {shape} | flags {flagsAt p.st p.t} | flags p {flagsAt p.st (.place ap)} | u {former u} | erased depth {decide (p.st.erasedDepth > 0)}" w (exs "")
+        if let some (some _, b) := pex? then
+          if placeDirectE ap then
+            let stC := coreEntryE p.st typed p.t
+            let n := 1000
+            match runT' (asgPrefixE n typed ap u) stC with
+            | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "the prefix fails")
+            | some ((some _, _, _, _, _, _), stL) =>
+              let same := envSigE stL.env == envSigE b.env && stL.nextLoan == b.nextLoan
+              tab := noteC tab a01 (!same) (clsOf pg "own") w (exs "lentProofAssign")
+              tab := noteC tab "WA02 (report) write: the branch taken (hint / strong update / the check)" true
+                s!"{ownStr p.own} | lentProofAssign | {shape}" w (exs "")
+            | some ((none, hint, Tp0, strong, storable, Td0), stH) =>
+              let kid := ks.toList.findSome? fun k => match byId.get? k with
+                | some (c, some (some (wv, wT), sV)) =>
+                  if c.t == u && c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth then some (c, wv, wT, sV)
+                  else none
+                | _ => none
+              match kid with
+              | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "no record of the value's run")
+              | some (c, wv, wT, sV) =>
+                let entryOk := kernEq stH c.st && c.hg.1 == hint
+                let pfxQuiet := kernEq stH stC
+                match runT' (pushTemp wv wT "assignPlace") sV with
+                | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "the push fails")
+                | some (_, stP0) =>
+                match runT' (asgCheckE n typed strong storable ap wT Tp0 Td0) stP0 with
+                | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "the check fails")
+                | some (leafT, stK) =>
+                match runT' (accessPath n ap) stK with
+                | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "accessPath fails")
+                | some (_, stAP) =>
+                match runT' (accessInside n ap true) stAP with
+                | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "accessInside fails")
+                | some (_, stAI) =>
+                match runT' (asgTailE n ap) stAI with
+                | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "the old content's test, the pop or the write fails")
+                | some ((old, v'), stT) =>
+                match runT' (openWrite n ap) stT with
+                | none => tab := noteC tab a01 true (clsOf pg "own") w (exs "openWrite fails")
+                | some (_, stO) =>
+                  let same := entryOk && envSigE stO.env == envSigE b.env && stO.nextLoan == b.nextLoan &&
+                    stO.absTy.size == b.absTy.size
+                  tab := noteC tab a01 (!same) (clsOf pg "own") w
+                    (exs s!"entry {kernEq stH c.st} hint {c.hg.1 == hint} Ω {envSigE stO.env == envSigE b.env} loans {stO.nextLoan == b.nextLoan} unknowns {stO.absTy.size == b.absTy.size}")
+                  let ended (a c : MState) := (liveLabels a.env).filter (!(liveLabels c.env).contains ·)
+                  let eP := ended stK stAP
+                  let eI := ended stAP stAI
+                  let eE := ended stAI stT
+                  let eO := ended stT stO
+                  let chkQuiet := kernEq stK stP0
+                  let oW := envSigE stO.env != envSigE stT.env
+                  let thruD := ap.steps.2.any (· matches .deref)
+                  let idx := asgIndexE stK ap
+                  tab := noteC tab "WA02 (report) write: the branch taken (hint / strong update / the check)" true
+                    s!"{ownStr p.own} | hint {hint.isSome} (reference hints {u matches .ctor .. | .val _}) | strong {strong} storable {storable} | lent leaf {leafT} | {shape}" w (exs "")
+                  tab := noteC tab "WA03 (report) write: what each phase changes (prefix, check: state; access path, inside, old end, open: borrows ended)" true
+                    s!"{ownStr p.own} | prefix quiet {pfxQuiet} | check quiet {chkQuiet} | path {eP.length} | inside {eI.length} | old end {eE.length} | open {eO.length} wrote {oW}" w (exs "")
+                  tab := noteC tab "WA04 (report) write: the old content and the value written" true
+                    s!"{ownStr p.own} | {shape} | old {asgKindE old} | value {asgKindE wv} | typed value {wT.isSome}" w (exs "")
+                  -- the value waits in flight (a temporary) across the check, the access and the old content's end
+                  tab := noteC tab "WA05 AssignInvD's pop: the value popped is the value the run returned (it waited unchanged)" (v' != wv)
+                    (clsOf pg "own") w (exs s!"returned {clip wv.pp 60}, popped {clip v'.pp 60}")
+                  let hap := !(eP ++ eI ++ eE ++ eO).isEmpty || (old matches .borrow ..) || idx || thruD || leafT || oW || strong
+                  tab := noteC tab "WA06 (report) write: where something happens (ends a borrow / overwrites a borrow / an index field / through * / a lent leaf / the open writes / a strong update)" hap
+                    s!"{ownStr p.own} | ends {!(eP ++ eI ++ eE).isEmpty} | overwrites a borrow {old matches .borrow ..} | index {idx} | through * {thruD} | lent leaf {leafT} | open wrote {oW} | strong {strong}"
+                    w (exs s!"ended path {eP} inside {eI} old {eE} open {eO}")
     -- I03 (OpenWriteFoldG at the places a match's arms borrow or write, at its entry: where [Entry]'s capture by `&`
     -- invalidates, and every reachable state the fact is claimed of)
     if pg && p.own.isSome && (p.t matches .matchNat .. || p.t matches .matchInd ..) then
