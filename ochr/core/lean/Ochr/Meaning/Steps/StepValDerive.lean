@@ -223,11 +223,28 @@ theorem evalAt_val_abs (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
   rw [hσ.2.1]
   simp only [deltaOf, hσT]
 
+/-- The open case at a label: refused by `EmbOk` at the entry, as the closed one (`evalAt_val_label`). PROVED. -/
+theorem evalAtO_val_label {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {w : Value}
+    (hw : (∃ l u, w = .borrow l u) ∨ (∃ l, w = .loan l) ∨ (∃ l u, w = .gloan l u)) : EvalAtO K ρ φ n (.val w) := by
+  intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
+  have he : EmbOk K.Γ w := hec.vals
+  exfalso
+  rcases hw with ⟨l, u, rfl⟩ | ⟨l, rfl⟩ | ⟨l, u, rfl⟩ <;>
+    simp [EmbOk, Value.anyAtom, embBad, labelAtom] at he
+
+/-- The reference's run of an embedded numeral reads no hint, its type included. PROVED. -/
+theorem runT_val_hintEq_num {K : RunCtx} {ρ : Assignment} {φ : Future} {w : Value} (hw : w.Num) (tl : Bool) (H : TyS) :
+    runT K ρ φ tl H (.val w) = runT K ρ φ tl (hintM K ρ none) (.val w) := by
+  funext s; rw [runT_val_def, runT_val_def]; cases hw <;> rfl
+
 /-! ## `StepVal` assembled -/
 
 /-- **The step at the embedded values of one kind** (`P`): a named fact per kind not proved here. -/
 def ValKindG (P : Value → Prop) : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (w : Value), P w → EvalAt K ρ φ n (.val w)
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (w : Value), P w →
+    -- lead85 (the general statement's eleventh change, D427): with its open case (an unchecked run handed no hint, at
+    -- any reference hint)
+    EvalAt K ρ φ n (.val w) ∧ EvalAtO K ρ φ n (.val w)
 
 /-- The kinds left as named facts, by the checker's census of gated runs (docs/31 D399). -/
 def ValKindsG : Prop :=
@@ -253,22 +270,22 @@ theorem stepVal_of (hVI : ValInvG) (hK : ValKindsG) (K : RunCtx) (φ : Future) :
   obtain ⟨hI, hT, hS, hP, hC, hG, hR⟩ := hK
   intro n _ Δ ρ w
   cases w with
-  | zero => exact evalAt_val_num hVI .zero
+  | zero => exact ⟨evalAt_val_num hVI .zero, .of_hintEq (evalAt_val_num hVI .zero) (runT_val_hintEq_num .zero)⟩
   | succ u =>
     by_cases hu : u.Num
-    · exact evalAt_val_num hVI (.succ hu)
+    · exact ⟨evalAt_val_num hVI (.succ hu), .of_hintEq (evalAt_val_num hVI (.succ hu)) (runT_val_hintEq_num (.succ hu))⟩
     · exact hR _ _ _ _ _ (.inl ⟨u, rfl, hu⟩)
-  | unit => exact evalAt_val_unit hVI
-  | abs σ => exact evalAt_val_abs hVI
+  | unit => exact ⟨evalAt_val_unit hVI, .of_hintEq (evalAt_val_unit hVI) (fun _ _ => by funext s; rw [runT_val_def, runT_val_def]; rfl)⟩
+  | abs σ => exact ⟨evalAt_val_abs hVI, .of_hintEq (evalAt_val_abs hVI) (fun _ _ => by funext s; rw [runT_val_def, runT_val_def]; rfl)⟩
   | ind ty c h ps fs => exact hI _ _ _ _ _ ⟨ty, c, h, ps, fs, rfl⟩
   | sealed t => exact hS _ _ _ _ _ ⟨t, rfl⟩
   | proof => exact hP _ _ _ _ _ rfl
   | clo cs t rd => exact hC _ _ _ _ _ ⟨cs, t, rd, rfl⟩
   | gfn g => exact hG _ _ _ _ _ ⟨g, rfl⟩
   | bot => exact hR _ _ _ _ _ (.inr rfl)
-  | borrow l u => exact evalAt_val_label (.inl ⟨l, u, rfl⟩)
-  | loan l => exact evalAt_val_label (.inr (.inl ⟨l, rfl⟩))
-  | gloan l u => exact evalAt_val_label (.inr (.inr ⟨l, u, rfl⟩))
+  | borrow l u => exact ⟨evalAt_val_label (.inl ⟨l, u, rfl⟩), evalAtO_val_label (.inl ⟨l, u, rfl⟩)⟩
+  | loan l => exact ⟨evalAt_val_label (.inr (.inl ⟨l, rfl⟩)), evalAtO_val_label (.inr (.inl ⟨l, rfl⟩))⟩
+  | gloan l u => exact ⟨evalAt_val_label (.inr (.inr ⟨l, u, rfl⟩)), evalAtO_val_label (.inr (.inr ⟨l, u, rfl⟩))⟩
   | tNat | tUnit | tEq | tRef | tPi | sort | tInd => exact hT _ _ _ _ _ rfl
 
 end Ochr.Meaning.Steps.Form.Master
