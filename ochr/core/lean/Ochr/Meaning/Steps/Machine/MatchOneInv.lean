@@ -93,6 +93,26 @@ theorem rml_abstractMatchCheck {p : Place} {ty : String} {st st₁ : MState} {b 
     · cases h
     · cases h
 
+/-- `byTypeMatch` answering `false` read a declaration of the name that is not a proposition. -/
+theorem rml_byTypeMatch_false {ty : String} {arms : List (Hint × Term)} {st st₁ : MState} {b b₁ : Nat}
+    {L L₁ : Array LogEntry}
+    (h : runMachineL (Ochr.byTypeMatch ty arms) st b L = (.ok false st₁, b₁, L₁)) :
+    ∃ d, st.inds.find? (·.name == ty) = some d ∧ d.sort ≠ 0 := by
+  unfold Ochr.byTypeMatch at h
+  split at h
+  · rw [runMachineL_pure] at h
+    simp only [Prod.mk.injEq, Outcome.ok.injEq] at h
+    exact absurd h.1.1 (by decide)
+  · rw [runMachineL_bind] at h
+    rcases e : runMachineL (Ochr.lookupInd ty) st b L with ⟨o, b₂, L₂⟩
+    rw [e] at h
+    rcases o with ⟨d, s₂⟩ | f | m
+    · obtain ⟨-, -, -, hd⟩ := rml_lookupInd e
+      simp only [runMachineL_pure, Prod.mk.injEq, Outcome.ok.injEq] at h
+      exact ⟨d, hd, fun e0 => by simp [e0] at h⟩
+    · cases h
+    · cases h
+
 /-- `ctorArms` (D146) only reads: it hands back the arms themselves, one per constructor. -/
 theorem runs_ctorArms_inv {d : IndDecl} {p : Place} {arms carms : List (Hint × Term)} {st st' : MState} {b : Nat}
     (h : Runs (Ochr.ctorArms d p arms) st b carms st') : carms = arms ∧ st' = st ∧ arms.length = d.ctors.length := by
@@ -121,7 +141,7 @@ theorem runs_matchContent_inv {p : Place} {st st' : MState} {b : Nat} {v : Value
 
 /-- **`MatchOneInvD`, PROVED** (by unfolding `evalMatchInd`; RULING-86-1). -/
 theorem matchOneInvD : Master.MatchOneInvD := by
-  intro n typed p ty arms E tail d st st' b v T? hfind hlen hdir hbt h
+  intro n typed p ty arms E tail st st' b v T? hone hdir hbt h
   unfold Ochr.evalMatchInd at h
   obtain ⟨o, s₁, b₁, hp, h₁⟩ := Runs.bind_inv h
   clear h
@@ -150,6 +170,8 @@ theorem matchOneInvD : Master.MatchOneInvD := by
   subst hs₃ hb₃ hL₃
   have hbt' : bt = false := hbt b₃ s₃ bt ⟨L₃, b₃, L₃, e₃⟩
   subst hbt'
+  obtain ⟨d, hfind, hsort⟩ := rml_byTypeMatch_false e₃
+  have hlen := hone d hfind
   dsimp only at h₂
   simp only [Bool.false_eq_true, if_false] at h₂
   rw [runMachineL_bind] at h₂
@@ -179,7 +201,7 @@ theorem matchOneInvD : Master.MatchOneInvD := by
   clear h₃
   obtain ⟨hs₆, hu⟩ := runs_matchContent_inv hmc
   subst s₆
-  refine ⟨stA, b₃, hacc, ?_⟩
+  refine ⟨d, stA, b₃, hfind, hsort, hlen, hacc, ?_⟩
   have hdA : stA.inds.find? (·.name == ty) = some d := by rw [hgA.inds]; exact hfind
   split at h₄
   · -- a constructor value: its one arm
@@ -257,5 +279,46 @@ theorem matchOneInvD : Master.MatchOneInvD := by
     · unfold Ochr.stuckOn at h₅; exact (throw_false h₅).elim
     · exact .inr ⟨by simpa using htt, _, .inr (.inr ⟨l, rfl⟩), hu⟩
   · exact (runs_err_false h₄).elim
+
+/-- `byTypeMatch` only reads (a `Runs` form). -/
+theorem runs_byTypeMatch_state {ty : String} {arms : List (Hint × Term)} {st st₁ : MState} {b : Nat} {r : Bool}
+    (h : Runs (Ochr.byTypeMatch ty arms) st b r st₁) : st₁ = st := by
+  obtain ⟨L, left, log, h⟩ := h
+  exact (rml_byTypeMatch h).1
+
+/-- **`evalCore`'s `.matchInd` clause, as the run of `evalMatchInd` from the entry state** (CHECKER, PROVED): `tick`
+touches only the budget, the tail flag and `wanted` only read, the match is no place operand; the expected type handed
+the match is, untyped, the hint in tail position and none otherwise (D124), typed, none unless the match is by type. -/
+theorem runs_evalCore_matchInd {m : Nat} {typed : Bool} {p : Place} {ty : String} {arms : List (Hint × Term)}
+    {hint given : Option Value} {st st' : MState} {bh : Nat} {r : Value × Option Value}
+    (hnb : ∀ b' st₁ x, Runs (Ochr.byTypeMatch ty arms) st b' x st₁ → x = false)
+    (h : Runs (Ochr.evalCore (m + 1) typed (.matchInd p ty arms) hint given) st bh r st') :
+    ∃ b, Runs (Ochr.evalMatchInd m typed p ty arms (if typed then none else if st.curTail then hint else none)
+      st.curTail) st b r st' := by
+  unfold Ochr.evalCore at h
+  obtain ⟨b₁, h₁⟩ := Runs.tick_bind h
+  clear h
+  obtain ⟨want, s₁, b₂, hw, h₂⟩ := Runs.bind_inv (runs_get_bind.mp h₁)
+  clear h₁
+  obtain ⟨hw1, hw2⟩ := runs_wanted_inv hw
+  subst hw1 hw2
+  simp only [Term.placeOperand?] at h₂
+  cases typed with
+  | true =>
+    simp only [if_true] at h₂ ⊢
+    obtain ⟨E, s₂, b₃, hE, h₃⟩ := Runs.bind_inv h₂
+    obtain ⟨x, s₄, b₄, hx, hE'⟩ := Runs.bind_inv hE
+    have hs₄ := runs_byTypeMatch_state hx
+    subst hs₄
+    have hx' := hnb _ _ _ hx
+    subst hx'
+    simp only [Bool.false_eq_true, if_false] at hE'
+    obtain ⟨rfl, rfl⟩ := runs_pure_inv hE'
+    exact ⟨b₃, h₃⟩
+  | false =>
+    simp only [Bool.false_eq_true, if_false] at h₂ ⊢
+    obtain ⟨E, s₂, b₃, hE, h₃⟩ := Runs.bind_inv h₂
+    obtain ⟨rfl, rfl⟩ := runs_pure_inv hE
+    exact ⟨b₃, h₃⟩
 
 end Ochr.Meaning.Steps.Machine

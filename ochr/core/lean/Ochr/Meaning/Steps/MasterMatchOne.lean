@@ -57,7 +57,9 @@ def matchOneRefine (fuel : Nat) (p : Place) (ty : String) (arms : List (Hint × 
 holding a constructor value, exactly one arm run at the match's depth, of the one arm). At a declaration with one
 constructor, a direct scrutinee and no match by type: the access for the tag, then either the constructor value's one arm
 (after `scrutType` where typed), or, in a typed run, the content after the access is an unknown or a neutral (untyped, an
-unknown or a neutral is stuck: no successful run).
+unknown or a neutral is stuck: no successful run). The declaration is the state's of that name, read off the
+successful `byTypeMatch` (not a proposition: `sort ≠ 0`), with one constructor by the premise on every declaration of the
+name (lead86, RULING-86-2: the step has `oneCtor K.Γ ty`, of which the state's declarations are a prefix).
 WEAKENED (lead86, RULING-86-1): as lead85 stated it, the second disjunct went on to say the unknown or neutral is refined
 (`matchOneRefine`) and the match run again; that is FALSE at a match whose constructor name is `""`, where `scrutType`
 skips its name test and may read a declaration with several constructors (the checker then splits and closes off). The
@@ -65,11 +67,12 @@ guard `Regress/MatchOneEmptyName.lean` exhibits that state. The re-run is part 3
 the declaration `scrutType` returns, not on a premise about the name. -/
 def MatchOneInvD : Prop :=
   ∀ (n : Nat) (typed : Bool) (p : Place) (ty : String) (arms : List (Hint × Term)) (E : Option Value) (tail : Bool)
-    (d : IndDecl) (st st' : MState) (b : Nat) (v : Value) (T? : Option Value),
-    st.inds.find? (·.name == ty) = some d → d.ctors.length = 1 → p.Direct →
+    (st st' : MState) (b : Nat) (v : Value) (T? : Option Value),
+    (∀ d, st.inds.find? (·.name == ty) = some d → d.ctors.length = 1) → p.Direct →
     (∀ b' st₁ r, Runs (Ochr.byTypeMatch ty arms) st b' r st₁ → r = false) →
     Runs (Ochr.evalMatchInd (n + 1) typed p ty arms E tail) st b (v, T?) st' →
-    ∃ (stA : MState) (bA : Nat),
+    ∃ (d : IndDecl) (stA : MState) (bA : Nat),
+      st.inds.find? (·.name == ty) = some d ∧ d.sort ≠ 0 ∧ d.ctors.length = 1 ∧
       Runs (do Ochr.abstractMatchCheck p ty; Ochr.accessPath n p; Ochr.accessNeutralHead n p) st bA () stA ∧
       ((∃ (c : Nat) (h : Hint) (ps fs : List Value) (stS : MState) (carms : List (Hint × Term)) (h' : Hint) (a : Term)
           (bS b₁ : Nat),

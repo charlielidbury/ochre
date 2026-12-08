@@ -3559,6 +3559,24 @@ def projKindE (st : MState) (q : Place) : String :=
   | some (some _, _) => "projection"
   | _ => "number .0"
 
+/-- lead86: the case the match on an inductive NOT at tail splits on (MI00's path, re-run at the core's entry): one
+constructor or several, and the scrutinee's path ([Proj], by type, else the content after the access). -/
+def matchSubE (st : MState) (typed : Bool) (t : Term) (mq : Place) (mty : String) (marms : List (Hint × Term)) : String :=
+  let stC := coreEntryE st typed t
+  let nC := match st.inds.find? (·.name == mty) with
+    | some d => if d.ctors.length == 1 then "one ctor" else "several" | none => "no decl"
+  let probe : M String := do
+    if (← projIn 1000 mq).isSome then return "[Proj] scrutinee"
+    if ← byTypeMatch mty marms then return "by type (a proof)"
+    accessPath 1000 mq
+    accessNeutralHead 1000 mq
+    let v ← matchContent mq
+    return match v with
+      | .ind .. => "a constructor value" | .abs _ => (if typed then "an unknown (η or split)" else "an unknown (stuck)")
+      | .sealed _ | .loan _ => (if typed then "a neutral (generalised)" else "a neutral (stuck)") | _ => "other"
+  let path := match runT' probe stC with | some (x, _) => x | none => "the probe fails"
+  s!"{nC} | {path}"
+
 /-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
 start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
 place's shape, the call's head, the `let`'s right-hand side. -/
@@ -3573,6 +3591,8 @@ def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
     | .assign q _ => if placeDirectE q then "direct" else projKindE st q
     | .call (.const _) _ _ => "head global" | .call (.place _) _ _ => "head place" | .call .. => "head other"
     | .letIn _ (.call ..) _ => "rhs call" | .letIn .. => "rhs other"
+    -- lead86: the match not at tail by its derivation's case (`stepMatchOne_val`: one constructor, a constructor value)
+    | .matchInd mq mty marms => if own.isNone then "" else matchSubE st (own == some true) t mq mty marms
     | _ => ""
   s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}"
 
