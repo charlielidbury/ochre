@@ -4177,15 +4177,33 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               | _ => none
             if let some (c, T0) := argC.getLast? then
               tab := hoTest tab (clsOf pg "own") w (exs "") "S's argument" c.st u T0 (some .tNat)
-      -- HO00 (lead85, job 1 (a)): an unchecked call's argument handed no hint at an argument form (the reference hands the
-      -- parameter's type; not mirrored here)
-      if let .call _ as _ := p.t then
+      -- HO00 to HO04 (lead85, RULING-85-2): an unchecked call's argument handed no hint at an argument form, where the
+      -- reference hands the parameter's type: mirrored by the TYPED checker's `argHint` (the head's value and type, the
+      -- earlier arguments' values), re-run at the argument's entry. The head and the arguments are the call's sub-runs at
+      -- its depth, in order (an argument of a statement call runs on its own copy, one private level down)
+      if let .call f as _ := p.t then
         if p.own == some false then
-          for k in ks do
-            if let some (c, some (some (_, T0), _)) := byId.get? k then
-              if c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth && as.contains c.t && c.hg.1.isNone &&
-                  (c.t matches .ctor .. | .val _ | .prim "rewrite" _ | .prim "rewriteR" _) then
-                tab := hoTest tab (clsOf pg "own") w (exs "") "a call's argument" c.st c.t T0 none
+          let kidsC := ks.toList.filterMap fun k => match byId.get? k with
+            | some (c, ex) => if c.st.depth == p.st.depth && (c.st.privateDepth == p.st.privateDepth ||
+                c.st.privateDepth == p.st.privateDepth + 1) then some (c, ex) else none
+            | none => none
+          match kidsC.find? (fun (c, _) => c.t == f && c.st.privateDepth == p.st.privateDepth) with
+          | some (hc, some (some (fv, fT), _)) =>
+            let mut j := 0
+            let mut ws0 : Array Value := #[]
+            for (c, ex) in kidsC do
+              if c.id == hc.id then continue
+              if h : j < as.length then
+                if c.t == as[j] then
+                  if c.hg.1.isNone && (c.t matches .ctor .. | .val _ | .prim "rewrite" _ | .prim "rewriteR" _) then
+                    if let some (some (_, T0), _) := ex then
+                      let H? := (runT' (argHint 1000 fv fT ws0) c.st).bind (·.1)
+                      tab := noteC tab "HO04 (report) an unchecked call's argument handed no hint: the parameter's type not computable (argHint, typed, re-run)"
+                        H?.isNone (clsOf pg "own") w (exs s!"argument {j}")
+                      tab := hoTest tab (clsOf pg "own") w (exs s!"argument {j}") "a call's argument" c.st c.t T0 H?
+                  if let some (some (wv, _), _) := ex then ws0 := ws0.push wv
+                  j := j + 1
+          | _ => pure ()
       let _ := b
     if inv && !pEB && modeR p.st then
       let badB := (bindings p.st.env).filter fun (_, _, bd) => bd.decl.isProof && !(bd.val matches .proof)
