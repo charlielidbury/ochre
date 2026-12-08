@@ -3914,6 +3914,43 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                       (clsOf pg "own") w (exs s!"places {kk}, wrote {wrote}, rebuilt {rebuilt}")
                     tab := noteC tab "I02b (report) at a write: the decision's answer non-empty / openWrite wrote" (kk > 0 || wrote)
                       s!"{ownStr p.own} | places {kk} | wrote {wrote} | rebuilt {rebuilt}" w (exs "")
+    -- PJ00, PJ01 (lead85, job 3 (a), reports): a read, borrow or write through a positional projection at every covered run.
+    -- The checker runs it as the one-constructor match `projIn`/`projStep` name (`evalCore`: `evalMatchInd q n [(h, k p')]`);
+    -- the reference resolves `q.i` on the meaning (`Sem.step (.proj i)`). Re-run at the core's entry: the match's path
+    -- (by type on a proof; else the scrutinee's content after the access: a constructor value, an unknown ([Split]), a
+    -- neutral (generalised)), the arm runs recorded, the table's flags of the term against the match's
+    if pg && p.own.isSome then
+      if let some (pl, k) := p.t.placeOperand? then
+        if !placeDirectE pl then
+          let typed := p.own == some true
+          let stC := coreEntryE p.st typed p.t
+          let kindS := match p.t with | .place _ => "read" | .borrow _ => "borrow" | _ => "write"
+          let erS := match declOfAt p.st p.t with | some d => if d.isProof then "erased" else "unerased" | none => "no reading"
+          let probe : M (Option (String × Term × Place)) := do
+            let some st ← projIn 1000 pl | return some ("no [Proj]: a step .0 into a number (its predecessor, D81)", .place pl, pl)
+            let (q, n, h, p') ← projStep 1000 st
+            if ← byTypeMatch n [(h, k p')] then return some ("by type (a proof)", .matchInd q n [(h, k p')], q)
+            accessPath 1000 q
+            accessNeutralHead 1000 q
+            let v ← matchContent q
+            let c := match v with
+              | .ind .. => "a constructor value" | .abs _ => "an unknown ([Split])" | .sealed _ => "a sealed program (neutral)"
+              | .loan _ => "a loan (neutral)" | .proof => "⋆" | _ => "other"
+            return some (c, .matchInd q n [(h, k p')], q)
+          match runT' probe stC with
+          | some (some (c, mt, q), _) =>
+            let arms := ks.toList.filter fun kk => match byId.get? kk with
+              | some (cc, _) => cc.st.depth == p.st.depth && (match mt with | .matchInd _ _ [(_, a)] => cc.t == a | _ => false)
+              | none => false
+            let thruD := q.steps.2.any (· matches .deref)
+            let nested := match pl with | .proj _ q' => !placeDirectE q' | _ => true
+            tab := noteC tab "PJ00 (report) a projection at a covered run: the checker's one-constructor match (kind | run | erased | the scrutinee | q through * | arm runs recorded)" true
+              s!"{kindS} | {ownStr p.own} | {erS} | {c} | * {thruD} | arms {arms.length}" w (exs "")
+            tab := noteC tab "PJ01 (report) a projection: the table's flags of the term differ from the match's (the reference's erasure of k(q.i) against of the match)"
+              (flagsAt p.st p.t != flagsAt p.st mt) s!"{kindS} | {ownStr p.own} | nested {nested}" w (exs s!"{flagsAt p.st p.t} vs {flagsAt p.st mt}")
+          | _ =>
+            tab := noteC tab "PJ00 (report) a projection at a covered run: the checker's one-constructor match (kind | run | erased | the scrutinee | q through * | arm runs recorded)"
+              true s!"{kindS} | {ownStr p.own} | {erS} | the probe fails" w (exs "")
     -- lead84, task 1 (a): the write through a place at every covered run, cut at the seams of `evalCore`'s `.assign`
     -- clause, re-running the checker's own functions: the prefix from the recorded entry (up to the value's run), the
     -- rest from the value's recorded run (its exit: the push, the check, the access, the old content's end or test, the
