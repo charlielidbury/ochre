@@ -3930,6 +3930,12 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                     (clsOf pg "own") w (exs s!"prefix {pfxQ} {kernDiffE stC stH} check {chkQ} {kernDiffE stP0 stK}")
                   tab := noteC tab "WA07b (report) the prefix or the check changes the kernel: which fields" (!(pfxQuiet && chkQuiet))
                     s!"{ownStr p.own} | prefix {kernDiffE stC stH} | check {kernDiffE stP0 stK} | lent leaf {leafT}" w (exs "")
+                  -- WA09 (AssignInvD, lead84): the check keeps the invariant (KeepsInv across the quiet stretch where it makes unknowns)
+                  if inv then
+                    let i0 := invViolsE stP0
+                    let i1 := invViolsE stK
+                    tab := noteC tab "WA09 AssignInvD's check keeps the invariant" (i0.isEmpty && !i1.isEmpty)
+                      (clsOf pg "own") w (exs s!"{i1}")
                   -- HT01 (AssignHintG's checker side): where the checker hands no hint and the reference does (an untyped
                   -- run at a constructor or an embedded value), the term's run reads no hint (`Term.tailHintFree`'s cases
                   -- at a constructor and an embedded value; a sealed program counted as reading it)

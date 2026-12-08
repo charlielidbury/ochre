@@ -72,7 +72,7 @@ noncomputable def asgHintM (K : RunCtx) (φ : Future) (p : Place) (u : Term) (s 
     | none => .plain .err) else .plain .err
 
 /-- **`evalCore` of a write through a direct place, inverted** (a fact about the checker alone; STATED, to prove by
-unfolding; rows WA01, WA05, WA07): no projection to run as a match; the value `()` at `Unit`; either the
+unfolding; rows WA01, WA05, WA07, WA09): no projection to run as a match; the value `()` at `Unit`; either the
 `lentProofAssign` branch (typed: a proof field assigned while part of its value is lent), or the prefix QUIET (`Quiet`:
 the kernel but the counters and the new unknowns' types), the value's run at the prefix's hint, the push, the check QUIET,
 `assignPlace` from there, `openWrite`, the end state. As first written the two stretches kept the KERNEL (`Kern`): false
@@ -92,12 +92,15 @@ def AssignInvD : Prop :=
       st₀.typing = st.typing ∧ st₀.curTail = st.curTail ∧
       Runs (Ochr.eval m typed u hu) st₀ b₁ (v₀, T₀) st₁ ∧
       Runs (asgCheck m typed strong storable p T₀ Tp0 Td0) (st₁.withTempT v₀ T₀) b₂ () stK ∧
-      st₁.typing = st.typing ∧ Quiet (st₁.withTempT v₀ T₀) stK ∧ ModeEq (st₁.withTempT v₀ T₀) stK ∧ stK.typing = st.typing ∧
+      st₁.typing = st.typing ∧ Quiet (st₁.withTempT v₀ T₀) stK ∧ KeepsInv (st₁.withTempT v₀ T₀) stK ∧
+      ModeEq (st₁.withTempT v₀ T₀) stK ∧ stK.typing = st.typing ∧
       Runs (Ochr.assignPlace m p) stK b₃ () stT ∧
       Runs (Ochr.openWrite m p) stT b₄ () st')
 
-/-- **The hint the value runs at** (mixed; STATED; row HT01 for its checker side): where the checker's prefix hands
-`u` the hint `hu`, the reference's run of `u` at the checker's hint (`hintM`, the induction hypothesis's) and at the
+/-- **The prefix, and the hint the value runs at** (mixed; STATED; rows HT01, WA07 and, at the value's run, the per-run
+entry rows (Inv, clean, E11, E14) for its checker side): the prefix (a quiet private computation: `Quiet`, WA07) leaves
+the value's run its entry conditions (the invariant and the assignment, a clean state, the term's unknowns typed, the
+hint below the counter and clean); and where the checker's prefix hands `u` the hint `hu`, the reference's run of `u` at the checker's hint (`hintM`, the induction hypothesis's) and at the
 reference's own (`asgHintM`: the place's content type at a constructor or an embedded value, else none) give the same
 value, label and state wherever the first succeeds, and in an untyped run the first succeeds where the second does (the
 step's entry condition is the second's); and the hint names unknowns below the counter and is clean (the induction
@@ -109,8 +112,10 @@ def AssignHintG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (typed : Bool) (p : Place) (u : Term)
     (st st₀ : MState) (s : SState) (b : Nat) (hu Tp0 Td0 : Option Value) (strong storable : Bool),
     p.Direct → ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    st.typing = typed → Runs (asgPrefix n typed p u) st b (none, hu, Tp0, strong, storable, Td0) st₀ →
-    HintBelow hu st.absTy.size ∧ OptTyClean st.absTy.size hu ∧
+    StClean st → u.absBelow st.absTy.size → u.EmbTyped K ρ st →
+    st.typing = typed → Runs (asgPrefix n typed p u) st b (none, hu, Tp0, strong, storable, Td0) st₀ → Quiet st st₀ →
+    Pre K ρ st₀ ∧ StClean st₀ ∧ u.EmbTyped K ρ st₀ ∧
+    HintBelow hu st₀.absTy.size ∧ OptTyClean st₀.absTy.size hu ∧
     (typed = false → (runT K ρ φ false (asgHintM K φ p u s) u s).isSome → (runT K ρ φ false (hintM K ρ hu) u s).isSome) ∧
     ∀ (r : Res) (s₁ : SState), runT K ρ φ false (hintM K ρ hu) u s = some (r, s₁) →
       ∃ r' : Res, runT K ρ φ false (asgHintM K φ p u s) u s = some (r', s₁) ∧ r'.1 = r.1 ∧ r'.2.label = r.2.label
@@ -118,10 +123,13 @@ def AssignHintG : Prop :=
 /-- **The strict test of the value against the place's type** (mixed; STATED; typed runs: in an untyped one it is the
 reference's success, the entry condition; row MW01 for its checker side): after the value's run (the induction
 hypothesis's conclusion at the run of `u` at the checker's hint) and the checker's check after the push, the reference's
-tests pass: a label only at a root, the value a member of the place's type at the write (`placeTy`, read after the
-right-hand side ran), a label's held type that type. Leans on (not in its hypotheses): conversion is sound (`T₀` means the
-result's type, the check's type means `placeTy`); a strong update of a dependent TREE field (D64, D110: nothing checked)
-writes a constructor of the field's declaration, which the model reads by its content (`Data.readTy`'s `ownTy` case); a
+tests pass: a label only at a root, and, where the write succeeds, the value a member of the place's type AFTER the write
+(`placeTy` at the written state, docs/31 D425, RULING-84-1), a label's held type that type. Leans on (not in its
+hypotheses): conversion is sound (`T₀` means the result's type, the check's type means the place's type before the write,
+which at a root, through `*` (`Strict.placeTy_assignAt_rootDeref`) and at a leaf (`readTy_of_not_dat`) is its type after
+it); a strong update of a dependent TREE field (D64, D110: nothing checked) writes a whole constructor value, which the
+model reads by its own type after the write (`mem_readTy_tree'`: the declarations a data code names are the context's,
+found by their names; no uniqueness of names is needed); a
 leaf at a lent index (D112, `lentLeafCheck`) is checked on a private copy where the lent parts are unknowns of their types,
 which the typed futures range over; a typed borrow is written only at a root (a field's declared type and `*r`'s are never
 borrow types, D48). -/
@@ -139,12 +147,13 @@ def AssignMemG : Prop :=
     Pre { K with Δ := Δ₁ } ρ₁ (st₁.withTempT v₀ T₀) → Rel { K with Δ := Δ₁ } ρ₁ φ π₁ (st₁.withTempT v₀ T₀) s₁ →
     Strict.SGood K.dm K.Γ φ s₁ →
     Runs (asgCheck n true strong storable p T₀ Tp0 Td0) (st₁.withTempT v₀ T₀) b₂ () stK →
-    (r.2.label = none ∨ p.steps.2 = []) ∧ r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧
-      labTyOk s₁ r.2.label (placeTy K φ p s₁).m
+    (r.2.label = none ∨ p.steps.2 = []) ∧
+      ∀ (r₀ : Res) (s₂ : SState), SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ = some (r₀, s₂) →
+        r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m
 
 /-- **The write** (mixed; STATED; the counterpart of `BorrowLendG`; row AW01 for its checker side): from related
 states with the value `v₀` in flight on top (meaning the reference's value `w`, holding the renamed label `lab`, which
-passed the reference's tests), the checker's `assignPlace` (the owned access, the old content's tests, the old borrow's
+passed the reference's label test), the checker's `assignPlace` (the owned access, the old content's tests, the old borrow's
 end at a root or the live-loan test, the pop, the write) against the reference's guarded `assignAt`: its ends pass
 (`AssignOk`: concluded in a typed run, an entry condition in an untyped one), it succeeds, and the states after are
 related under an extension, the reference's structurally good. Leans on (not in its hypotheses): the access ends no
@@ -158,7 +167,7 @@ def AssignWriteG : Prop :=
     p.Direct → ModeR stK → 0 < stB.env.size → Quiet (stB.withTempT v₀ T₀) stK → ModeEq (stB.withTempT v₀ T₀) stK →
     Pre K ρ stK → Rel K ρ φ π stK s → Strict.SGood K.dm K.Γ φ s → DecTab K.D stT →
     meanV K ρ (fun l => φ (π l)) R v₀ = w → R.label = v₀.heldLabel.map π →
-    (R.label = none ∨ p.steps.2 = []) → w ∈ₛ[K.dm.read] (placeTy K φ p s).m → labTyOk s R.label (placeTy K φ p s).m →
+    (R.label = none ∨ p.steps.2 = []) →
     (stK.typing = false → AssignOk K φ p s) →
     Runs (Ochr.assignPlace (n + 1) p) stK b () stT →
     AssignOk K φ p s ∧
@@ -173,13 +182,15 @@ member of the place's type and the invalidation the table gives, every position 
 typed future (`lentOk`: at a field path `StateOk`). Leans on (not in its hypotheses): D112's coverage, that every field
 whose declared type reads the index field written through is invalidated (`invalidated`) or is a tree, typed by its
 content (`readTy`'s by-content case); the data model reads a field at its declared type (`DataFaithful`); the written value
-a member at the place's type at the write, so the write keeps every other position's membership. -/
+a member at the place's type after the write (the clause's own test, D425), so the write keeps every other position's
+membership. -/
 def AssignLentOkG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) (s s₂ : SState) (p : Place) (w : Sem)
     (lab : Option Nat),
     Strict.SGood K.dm K.Γ φ s → Pre K ρ st → Rel K ρ φ π st s → DecTab K.D st →
-    (lab = none ∨ p.steps.2 = []) → w ∈ₛ[K.dm.read] (placeTy K φ p s).m → labTyOk s lab (placeTy K φ p s).m →
+    (lab = none ∨ p.steps.2 = []) →
     SM.guarded (AssignOk K φ p) (assignAt K φ p w lab) s = some ((.el0 Unit (), .plain TyM.unit), s₂) →
+    w ∈ₛ[K.dm.read] (placeTy K φ p s₂).m → labTyOk s lab (placeTy K φ p s₂).m →
     InvalidateOk K φ p s₂ →
     lentOk K φ p (invalidate K φ p s₂)
 
@@ -253,6 +264,16 @@ theorem mem_readTy_tree {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem}
   by_cases hn : D.name = d'.name
   · rw [if_pos hn, ← hD hn]; exact ⟨_, rfl, hw⟩
   · rw [if_neg hn]; unfold DataModel.ownTy; rw [hΓ hn]; exact ⟨_, rfl, hw⟩
+
+/-- **`mem_readTy_tree` from the context's declarations, with no uniqueness of names**: where both the shape's declaration
+and the value's are what the context finds by their names (`Γ.find?` returns the FIRST declaration of a name, so two
+declarations found by one name are one), the test is vacuous at a tree for a whole member of a data type. -/
+theorem mem_readTy_tree' {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {d' : IndDecl} {r₀ : Rec}
+    {D : IndDecl} {R : Rec} {w : Sem}
+    (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub d' r₀) (hw : w ∈ₛ[dm.read] dm.rawTy D R)
+    (hD : Γ.find? (·.name == D.name) = some D) (hd' : Γ.find? (·.name == d'.name) = some d') :
+    ∃ U, dm.readTy Γ d r c i earlier w = some U ∧ w ∈ₛ[dm.read] U :=
+  mem_readTy_tree dm Γ hsh hw (fun e => by rw [e] at hD; exact Option.some.inj (hD.symm.trans hd')) (fun _ => hD)
 
 end
 
