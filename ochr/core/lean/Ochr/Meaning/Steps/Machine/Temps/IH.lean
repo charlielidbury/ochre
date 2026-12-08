@@ -8,7 +8,7 @@ import Ochr.Meaning.Steps.Machine.All
 the block at fuel `nf` has its ROLE at every anchor `(s₀, F₀, P₀)`. The uniform role (most functions): the profile as
 it was. The hand roles: `callFn`, `closeCall`, `endBorrowArgs` take the call's head and `n` arguments off the top frame,
 `runBody(Core)` the head and `ws.size` arguments (off the caller's frame, below the body's), each only above the floor;
-`assignPlace` takes the value assigned (the top temporary, pushed by its caller); `popFrame` removes the top frame; `popBody` removes the top frame of `start`'s Ω (when given) or of the current one.
+`assignPlace` takes the value assigned (the top temporary, pushed by its caller); `popFrame` removes the top frame; `popBody` removes the top frame, of `start`'s Ω when given (an Ω at the same anchor: the body between ran uniformly).
 `checkTail`, `checkTailAt` have NO claim (their continuation pops the body's frame; their only caller, `checkFix`,
 restores the whole state). `substEnv`'s side condition: the target is a loan, or the value substituted holds no loan.
 -/
@@ -16,12 +16,6 @@ restores the whole state). `substEnv`'s side condition: the target is a loan, or
 namespace Ochr.Meaning.Steps.Machine
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.DecideScope
-
-/-- The profile a body's frame is popped from: `start`'s, when given (D142: an erased function's body). -/
-def bodyProf (start : Option Env) (P Pe : List Nat) : List Nat := if start.isSome then Pe else P
-
-/-- An Ω `e` at the anchor `(s₀, F, Pe)` (whatever the records). -/
-def AncEnv (s₀ : MState) (F Pe : List Nat) (e : Env) : Prop := ∀ t : MState, RefsLF t → Anc s₀ F Pe { t with env := e }
 
 @[temps] theorem tin_joinLogged {s₀ : MState} {F₀ P₀ : List Nat} (st : List Place) : TIn s₀ F₀ P₀ F₀ P₀ (joinLogged st) := by
   unfold joinLogged; tin_go
@@ -60,7 +54,7 @@ structure MachineTemps (nf : Nat) : Prop where
   dropValue : ∀ (v : Value) (T : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.dropValue nf v T)
   endLoansOfTopTemp : ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.endLoansOfTopTemp nf)
   popFrame : ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ P₀.dropLast → TIn s₀ F₀ P₀ F₀ P₀.dropLast (Ochr.popFrame nf)
-  popBody : ∀ (start : Option Env) (v : Value) (T : Option Value) (site : String), ∀ (s₀ : MState) (F₀ P₀ Pe : List Nat), (∀ e, start = some e → AncEnv s₀ F₀ Pe e) → PLe F₀ (bodyProf start P₀ Pe).dropLast → TIn s₀ F₀ P₀ F₀ (bodyProf start P₀ Pe).dropLast (Ochr.popBody nf start v T site)
+  popBody : ∀ (start : Option Env) (v : Value) (T : Option Value) (site : String), ∀ (s₀ : MState) (F₀ P₀ : List Nat), (∀ e, start = some e → AncEnv s₀ F₀ P₀ e) → PLe F₀ P₀.dropLast → TIn s₀ F₀ P₀ F₀ P₀.dropLast (Ochr.popBody nf start v T site)
   placeType? : ∀ (p : Place), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.placeType? nf p)
   placeType : ∀ (p : Place), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.placeType nf p)
   natPlace : ∀ (q : Place), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.natPlace nf q)

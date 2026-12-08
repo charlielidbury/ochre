@@ -105,4 +105,95 @@ theorem tstep_unknownLent (ih : MachineTemps nf) :
   unfold Ochr.unknownLent; tin_go ih
   all_goals first | contradiction | rem_close
 
+theorem dropLast_bumpAt (P : List Nat) : (bumpAt (topOf P - 1) 1 P).dropLast = bumpTop 1 P.dropLast := by
+  apply List.ext_getElem?; intro j
+  simp only [bumpAt, bumpTop, topOf, List.getElem?_dropLast, List.getElem?_modify, List.length_modify,
+    List.length_dropLast]
+  by_cases hj : j < P.length - 1
+  · simp only [hj, if_true]
+  · simp [hj]
+
+theorem tstep_popBody (ih : MachineTemps nf) :
+    ∀ (start : Option Env) (v : Value) (T : Option Value) (site : String), ∀ (s₀ : MState) (F₀ P₀ : List Nat),
+    (∀ e, start = some e → AncEnv s₀ F₀ P₀ e) → PLe F₀ P₀.dropLast →
+    TIn s₀ F₀ P₀ F₀ P₀.dropLast (Ochr.popBody (nf + 1) start v T site) := by
+  intro start v T site s₀ F₀ P₀ hstart hF
+  have e := dropLast_bumpAt P₀
+  have key : TIn s₀ F₀ P₀ F₀ P₀.dropLast (do pushTempAt ((← topIdx) - 1) v T site; Ochr.popFrame nf; popTemp) := by
+    refine tin_topIdx_bind (tin_bind (tin_pushTempAt _ _ _ _) fun _ => ?_)
+    refine tin_bind (ih.popFrame _ _ _ (by rw [e]; exact hF.bumpTop 1)) fun _ => ?_
+    rw [e]
+    exact TIn.post_eq (tin_popTemp (by rw [subTop_bumpTop]; exact hF)) rfl (by rw [subTop_bumpTop])
+  unfold Ochr.popBody
+  cases start with
+  | none => exact key
+  | some e' => exact tin_bind (tin_modify fun s hs => hstart e' rfl s hs.2.2.2) fun _ => key
+
+/-- A body's start (`runBodyCore`, D142): `some` of the Ω read, at the anchor. -/
+theorem tin_start_bind {α : Type} {s₀ : MState} {F P F' P' : List Nat} {b : Bool} {k : Option Env → M α}
+    (hk : ∀ start, (∀ e, start = some e → AncEnv s₀ F P e) → TIn s₀ F P F' P' (k start)) :
+    TIn s₀ F P F' P' ((if b = true then (get >>= fun s => pure (some s.env)) else pure none) >>= k) := by
+  refine tin_bind_r (Q := fun start => ∀ e, start = some e → AncEnv s₀ F P e) ?_ hk
+  split
+  · exact tinr_get_bind fun s hs => tinr_pure fun e he t ht => by cases he; exact hs.of_eqs' rfl ht
+  · exact tinr_pure fun e he => by cases he
+
+attribute [temps] tin_start_bind
+
+theorem tinr_err_bind {α β : Type} {s₀ : MState} {F P F' P' : List Nat} {Q : β → Prop} (m : String) (k : α → M β) :
+    TInR s₀ F P F' P' (err m >>= k) Q := by
+  intro s f l a s' f' l' _ h; cases h
+
+theorem getD_subTop {P : List Nat} (hP : P ≠ []) (k : Nat) :
+    (subTop k P).getD (topOf P) 0 = P.getD (topOf P) 0 - k := by
+  have hlt : topOf P < P.length := by unfold topOf; have := List.length_pos_iff.mpr hP; omega
+  simp [subTop, subAt, getD_modify, hlt]
+
+/-- **A call's argument position lies above the floor** (the call's temporaries are taken off above it). -/
+theorem tin_callArgPos_bind {α : Type} {s₀ : MState} {F P F' P' : List Nat} {f n i : Nat} {k : Pos → M α}
+    (hF : PLe F (subTop (n + 1) P)) (hf : f = topOf P)
+    (hk : ∀ f' j, F.getD f' 0 ≤ j → TIn s₀ F P F' P' (k (.temp f' j))) :
+    TIn s₀ F P F' P' (callArgPos f n i >>= k) := by
+  refine tin_bind_r (Q := fun p => ∃ f' j, p = .temp f' j ∧ F.getD f' 0 ≤ j) ?_ fun p ⟨f', j, e, hj⟩ => e ▸ hk f' j hj
+  unfold callArgPos
+  refine tinr_get_bind fun s hs => ?_
+  dsimp only
+  split
+  · first | exact tinr_err_bind _ _ | exact tinr_err _
+  · rename_i hc
+    refine tinr_pure ⟨f, s.env[f]!.temps.size - n + i, rfl, ?_⟩
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Nat.not_lt, Nat.not_le] at hc
+    by_cases hP : P = []
+    · subst hP
+      have h0 : (subTop (n + 1) ([] : List Nat)).length = 0 := by simp [subTop, subAt]
+      have : F = [] := List.eq_nil_of_length_eq_zero (by have := hF.1; omega)
+      subst this; simp
+    · have hlt : f < P.length := by subst hf; unfold topOf; have := List.length_pos_iff.mpr hP; omega
+      have hPf : P.getD f 0 = s.env[f]!.temps.size := by
+        rw [← hs.1, prof_getD]
+        have : f < s.env.size := by rw [← hs.1] at hlt; simpa [prof] using hlt
+        simp [getElem!_def, Array.getElem?_eq_getElem this]
+      have h2 := hF.2 f
+      rw [hf, getD_subTop hP, ← hf] at h2
+      rw [← hPf] at hc ⊢
+      omega
+
+attribute [temps] tin_callArgPos_bind
+
+/-- A call's head and arguments, read in place: `n` arguments. -/
+theorem tin_callTemps_bind {α : Type} {s₀ : MState} {F P F' P' : List Nat} {f n : Nat} {k : Value × Array Value → M α}
+    (hk : ∀ fv ws, ws.size = n → TIn s₀ F P F' P' (k (fv, ws))) : TIn s₀ F P F' P' (callTemps f n >>= k) := by
+  refine tin_bind_r (Q := fun r => r.2.size = n) ?_ fun r hr => hk r.1 r.2 hr
+  unfold callTemps
+  refine tinr_get_bind fun s hs => ?_
+  dsimp only
+  split
+  · first | exact tinr_err_bind _ _ | exact tinr_err _
+  · rename_i hc
+    refine tinr_pure ?_
+    simp only [Bool.not_eq_true, decide_eq_false_iff_not, Nat.not_lt] at hc
+    simp [Array.size_extract]; omega
+
+attribute [temps] tin_callTemps_bind
+
 end Ochr.Meaning.Steps.Machine

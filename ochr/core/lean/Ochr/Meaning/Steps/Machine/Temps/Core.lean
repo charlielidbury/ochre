@@ -89,6 +89,33 @@ theorem Anc.of_eqs {s₀ s s' : MState} {F P : List Nat} (h : Anc s₀ F P s) (e
   obtain ⟨v', h', hs⟩ := h₃ f i v hi hv
   exact ⟨v', by rw [tempAt_of_env e₁]; exact h', hs⟩
 
+/-- The same Ω, other records that hold no loan. -/
+theorem Anc.of_eqs' {s₀ s s' : MState} {F P : List Nat} (h : Anc s₀ F P s) (e₁ : s'.env = s.env) (hr : RefsLF s') :
+    Anc s₀ F P s' := by
+  obtain ⟨h₁, h₂, h₃, -⟩ := h
+  refine ⟨by rw [prof_of_env e₁, h₁], h₂, fun f i v hi hv => ?_, hr⟩
+  obtain ⟨v', h', hs⟩ := h₃ f i v hi hv
+  exact ⟨v', by rw [tempAt_of_env e₁]; exact h', hs⟩
+
+theorem modify_append_lt : ∀ (l₁ l₂ : List Nat) (i : Nat) (f : Nat → Nat), i < l₁.length →
+    (l₁ ++ l₂).modify i f = l₁.modify i f ++ l₂
+  | [], _, _, _, h => absurd h (Nat.not_lt_zero _)
+  | a :: as, l₂, 0, f, _ => by simp [List.modify_zero_cons]
+  | a :: as, l₂, i + 1, f, h => by
+    simp only [List.cons_append, List.modify_succ_cons]
+    rw [modify_append_lt as l₂ i f (by simp at h; omega)]
+
+theorem subAt_concat {P : List Nat} (hP : P ≠ []) (k m : Nat) : subAt (topOf P) k (P ++ [m]) = subTop k P ++ [m] := by
+  have : topOf P < P.length := by
+    unfold topOf; have := List.length_pos_iff.mpr hP; omega
+  exact modify_append_lt P [m] _ _ this
+
+/-- The frame pushed above, the caller's temporaries taken: the profile after the body's frame is popped. -/
+theorem dropLast_subAt_concat (P : List Nat) (k m : Nat) : (subAt (topOf P) k (P ++ [m])).dropLast = subTop k P := by
+  by_cases hP : P = []
+  · subst hP; simp [subAt, topOf, subTop, List.modify]
+  · rw [subAt_concat hP, List.dropLast_concat]
+
 /-- A cleared Ω (a private copy's start, `env := #[{}]`): the floor `[]`, one empty frame. -/
 theorem Anc.clear {s₀ s s' : MState} {F P : List Nat} (h : Anc s₀ F P s) (e₁ : s'.env = #[{}])
     (e₂ : s'.refs = s.refs) : Anc s₀ [] [0] s' := by
@@ -110,6 +137,14 @@ theorem PLe.concat {F P : List Nat} (h : PLe F P) (k : Nat) : PLe F (P ++ [k]) :
   · have : F.getD f 0 = 0 := by
       simp only [List.getD_eq_getElem?_getD]; rw [List.getElem?_eq_none (by have := h.1; omega)]; rfl
     omega
+
+theorem ple_subAt_concat {F P : List Nat} {k m : Nat} (h : PLe F (subTop k P)) : PLe F (subAt (topOf P) k (P ++ [m])) := by
+  by_cases hP : P = []
+  · subst hP
+    have h1 : F.length ≤ 0 := by have := h.1; simpa [subTop, subAt, List.modify] using this
+    have : F = [] := List.eq_nil_of_length_eq_zero (by omega)
+    subst this; exact PLe.nil _
+  · rw [subAt_concat hP]; exact PLe.concat h m
 
 /-! ## The monad -/
 
@@ -167,6 +202,17 @@ theorem TIn.of_ple {α : Type} {x : M α} (h : PLe F P → TIn s₀ F P F' P' x)
 /-- A computation's exit anchor, equal to the one promised. -/
 theorem TIn.post_eq {α : Type} {x : M α} {F₁ P₁ : List Nat} (h : TIn s₀ F P F₁ P₁ x) (hF : F₁ = F') (hP : P₁ = P') :
     TIn s₀ F P F' P' x := by subst hF hP; exact h
+
+/-- A value, then a continuation: the continuation at the value (kept, not forgotten). -/
+theorem tin_pure_bind {α β : Type} {a : α} {k : α → M β} (h : TIn s₀ F P F' P' (k a)) :
+    TIn s₀ F P F' P' (pure a >>= k) := by rw [pure_bind]; exact h
+
+/-- A choice between two values, then a continuation: the continuation at each (the value kept). -/
+theorem tin_ite_pure_bind {α β : Type} {c : Prop} [Decidable c] {a b : α} {k : α → M β}
+    (h : TIn s₀ F P F' P' (if c then k a else k b)) : TIn s₀ F P F' P' ((if c then pure a else pure b) >>= k) := by
+  split <;> (rename_i hc; simp only [hc, if_true, if_false, pure_bind] at h ⊢; exact h)
+
+theorem AncEnv.of_anc {x : MState} (h : Anc s₀ F P x) : AncEnv s₀ F P x.env := fun _ ht => h.of_eqs' rfl ht
 
 theorem TFrom.tin {α : Type} {x : M α} (h : TFrom s₀ F' P' x) : TIn s₀ F P F' P' x :=
   fun s f l a s' f' l' _ e => h s f l a s' f' l' e

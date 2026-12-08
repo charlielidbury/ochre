@@ -21,6 +21,7 @@ attribute [temps] tin_err_bind tin_exhausted_bind tin_throw_bind tin_stuckNow_bi
 attribute [temps] tin_get_bind
 attribute [temps] tin_enterWorld_bind
 attribute [temps] tin_get_restore
+attribute [temps] tin_ite_pure_bind
 attribute [temps] tin_pure_eq tin_err tin_exhausted tin_throw tin_stuckNow tin_stuckOn
 attribute [temps] tin_ite tin_dite tin_map tin_discard tin_get
 attribute [temps] tin_forIn_range tin_forIn_array tin_forIn_list
@@ -34,15 +35,18 @@ attribute [temps] tin_restoreKeep tin_restoreNames tin_exitWorld tin_inWorld tin
 attribute [temps] tin_freshLoan tin_freshAbs tin_underCheck
 attribute [temps] tin_modify tin_set
 
+/-- A loop body that always goes on (`ForInStep.yield`), whatever it runs before. -/
+macro "retk_yield" : tactic => `(tactic| repeat (first | (apply RetK.bind'; intro) | exact RetK.pure' ⟨_, rfl⟩ | exact RetK.err' | exact RetK.exhausted' | (apply RetK.ite') | split))
+
 /-- The profile lemmas `prof_close` and `ple_close` rewrite with. -/
 macro "prof_simp" : tactic => `(tactic| simp only [subTop_bumpTop, subTop_succ_bumpTop, bumpTop_zero, subTop_zero,
-  subAt_bumpAt, List.dropLast_concat, Nat.add_zero, Nat.zero_add] at *)
+  subAt_bumpAt, dropLast_subAt_concat, List.dropLast_concat, Nat.add_zero, Nat.zero_add] at *)
 
 /-- A profile reached against the one promised. -/
 macro "prof_close" : tactic => `(tactic| first | rfl | (split <;> rfl) | (prof_simp; done) | (prof_simp; rfl) | (prof_simp; omega) | simp_all)
 
 /-- A floor within a profile, from `PLe F P` in context. -/
-macro "ple_close" : tactic => `(tactic| first | assumption | exact PLe.nil _ | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _ | (prof_simp; first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _))
+macro "ple_close" : tactic => `(tactic| first | assumption | exact PLe.nil _ | (apply ple_subAt_concat; assumption) | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _ | (prof_simp; first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _))
 
 /-- The `KeepsIn` conclusions a proof `e : T` gives: `T`'s binders and `have`s opened into
 metavariables, and a conjunction split into its two sides. -/
@@ -122,7 +126,7 @@ def closeAnc (g : MVarId) : MetaM Unit := g.withContext do
   throwError "close_anc: no hypothesis gives {← g.getType}"
 
 /-- One step of the closure on the main goal. Throws if no rule applies. -/
-def tinStep (ih? : Option Name) : TacticM Unit := do
+def tinStep (ih? : Option Name) (extra : List Name := []) : TacticM Unit := do
   let g ← getMainGoal
   g.withContext do
   let t ← instantiateMVars (← g.getType)
@@ -156,12 +160,16 @@ def tinStep (ih? : Option Name) : TacticM Unit := do
   -- `substEnv`'s side condition: the target is a loan, or the value substituted holds no loan and no mark
   | some ``Or => evalTactic (← `(tactic| first | exact Or.inl ⟨_, rfl⟩ | exact Or.inr rfl | (right; assumption) | (simp_all; done)))
   | some ``Membership.mem => evalTactic (← `(tactic| assumption))
+  -- a body's start, recorded where it was read (`tin_start_bind`)
+  | some ``AncEnv => evalTactic (← `(tactic| first | assumption | (injections; done) | (injections; subst_vars; apply AncEnv.of_anc; assumption) | solve_by_elim))
+  -- a write above the floor: the position below it is excluded
+  | some ``TSteps => evalTactic (← `(tactic| first | (exfalso; omega) | (injections; subst_vars; exfalso; omega)))
   -- what `mapState`'s function returns: one rewrite (`TStep`) of its argument
   | some ``RetK =>
     let s1 := mkIdent `Ochr.Meaning.Steps.Machine.retK_substV_step
     let s2 := mkIdent `Ochr.Meaning.Steps.Machine.retK_renormV_step
     let s3 := mkIdent `Ochr.Meaning.Steps.Machine.retK_lendV_step
-    evalTactic (← `(tactic| first | exact $s1 ‹_› | exact $s2 | exact $s3))
+    evalTactic (← `(tactic| first | exact $s1 ‹_› | exact $s2 | exact $s3 | (retk_yield; done)))
   | some ``TIn =>
     let x := t.appArg!.consumeMData
     if x.isLet || x.isHeadBetaTarget || x.isMData then
@@ -218,6 +226,12 @@ def tinStep (ih? : Option Name) : TacticM Unit := do
             let proj := mkIdent (ih ++ fld)
             evalTactic (← `(tactic| first | apply $proj | (apply TIn.post_eq; apply $proj)))
             return
+    -- the lemmas the caller puts first (`tin_go ih with …`: a loop whose iterations each push one)
+    for lem in extra do
+      let ok ← (do
+        let gs ← withReducible <| g.apply (← mkConstWithFreshMVarLevels lem)
+        replaceMainGoal gs; pure true) <|> pure false
+      if ok then return
     for lem in tempsLemmas (← getEnv) f do
       let ok ← (do
         let gs ← withReducible <| g.apply (← mkConstWithFreshMVarLevels lem)
@@ -247,15 +261,15 @@ def tinStep (ih? : Option Name) : TacticM Unit := do
   | _ => throwError "tin_step: not a closure goal"
 
 /-- The closure to the end: every goal is walked until no rule applies. -/
-partial def tinGo (ih? : Option Name) : TacticM Unit := do
+partial def tinGo (ih? : Option Name) (extra : List Name := []) : TacticM Unit := do
   let gs ← getGoals
   let mut out : Array MVarId := #[]
   for g in gs do
     if ← g.isAssigned then continue
     setGoals [g]
-    let ok ← (do tinStep ih?; pure true) <|> pure false
+    let ok ← (do tinStep ih? extra; pure true) <|> pure false
     if ok then
-      tinGo ih?
+      tinGo ih? extra
       out := out ++ (← getGoals)
     else
       out := out.push g
@@ -320,6 +334,9 @@ elab "tin_go!?" ppSpace colGt ih:ident : tactic => tinGoRestore ih.getId true
 
 elab "tin_go" : tactic => tinGo none
 elab "tin_go" ppSpace colGt ih:ident : tactic => tinGo (some ih.getId)
+elab "tin_go" ppSpace colGt ih:ident " with" ls:(ppSpace colGt ident)+ : tactic => do
+  let ns ← ls.mapM fun l => realizeGlobalConstNoOverloadWithInfo l
+  tinGo (some ih.getId) ns.toList
 
 /-- The heads of the computations of the open goals (to see what is missing). -/
 elab "tin_heads" : tactic => do

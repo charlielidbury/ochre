@@ -89,6 +89,9 @@ def RefsLF (s : MState) : Prop := ∀ p ∈ s.refs, p.2.hasLoanOrMark = false
 `s.refs`. -/
 def Anc (s₀ : MState) (F P : List Nat) (s : MState) : Prop := prof s = P ∧ PLe F P ∧ RelBelow F s₀ s ∧ RefsLF s
 
+/-- An Ω `e` at the anchor `(s₀, F, Pe)` (whatever the records): a body's start, D142. -/
+def AncEnv (s₀ : MState) (F Pe : List Nat) (e : Env) : Prop := ∀ t : MState, RefsLF t → Anc s₀ F Pe { t with env := e }
+
 /-- **A function's role**: every successful run of `x` from a state at the anchor `(s₀, F, P)` ends at `(s₀, F', P')`.
 The floor changes only at a private copy (`env := #[{}]`: the floor `[]`, nothing kept) and at its restore (the saved
 state's anchor, recorded where it was read). -/
