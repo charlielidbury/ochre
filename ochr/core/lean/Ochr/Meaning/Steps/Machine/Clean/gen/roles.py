@@ -98,6 +98,12 @@ OVERRIDE = {
     ('depFieldType', '→'): 'TyClean', ('fieldTypeAt', '→'): 'OptTyClean', ('fieldTypeAt', 'sol'): 'OptValClean*',
     # mc6 (evalCore's `.val` arm): a hint forced is a clean TYPE if any (a deferred hint: declCallType's result)
     ('forceHint', '→'): 'OptTyClean',
+    # mc9 (RULING-mc9-8): a hint is a clean TYPE or a DEFERRED hint of clean values (`HintClean`): eval's, evalAt's,
+    # evalCore's hint, the matches' `expected` down to closeBlock, and forceHint's input (its output a clean TYPE)
+    ('evalAt', 'hint'): 'HintClean', ('evalCore', 'hint'): 'HintClean', ('forceHint', 'hint'): 'HintClean',
+    ('evalMatch', 'expected'): 'HintClean', ('evalMatchInd', 'expected'): 'HintClean',
+    ('evalMatchByType', 'expected'): 'HintClean', ('splitThenClose', 'expected'): 'HintClean',
+    ('splitArmsThenClose', 'expected'): 'HintClean', ('closeBlock', 'B?'): 'HintClean',
     # mc6: with the signature parser fixed (a name keeps its `?`), `placeType`, `valType`, `funType` took their own result
     # roles (before, `placeType?`'s and the like: none), which ask the type their `?` form returns: a clean TYPE if any
     ('placeType?', '→'): 'OptTyClean', ('funType?', '→'): 'OptTyClean',
@@ -121,6 +127,7 @@ OVERRIDE = {
 
 FIELD_PAT = [  # MachineClean hypothesis text -> role
     (r'TermClean A\.absTy\.size (\w+)', 'TermClean'), (r'KeepsCleanFrom A (\w+)', 'KeepsCleanFrom'),
+    (r'HintClean A\.absTy\.size (\w+)', 'HintClean'),
     (r'OptTyClean A\.absTy\.size (\w+)', 'OptTyClean'), (r'∀ w ∈ (\w+)(?:\.toList)?, TyClean', 'TyClean*'),
     (r'∀ w ∈ (\w+)(?:\.toList)?, ValClean', 'ValClean*'), (r'(\w+) < A\.absTy\.size', 'Below'),
     (r'TyClean A\.absTy\.size (\w+) → \1\.isRefV = false', 'TyClean+notRef'),

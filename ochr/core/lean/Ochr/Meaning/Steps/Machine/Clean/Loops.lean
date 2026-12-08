@@ -56,7 +56,7 @@ theorem evalParams_step {n : Nat} (hev : FEval n) : FEvalParams (n + 1) := by
     refine cleanInA_bind (cleanInA_inStatement'
       (Q := fun (p : Value × Option Value) s => ValClean s.absTy.size p.1 ∧ OptTyClean s.absTy.size p.2 ∧ NoLoan p.1)
       (fun _ _ _ h hq => ⟨hq.1.mono h, hq.2.1.mono h, hq.2.2⟩)
-      fun B' hB' he => (hev typed a none none B' ((has a ha).mono (Nat.le_trans hB hB')) (optTyClean_none _)
+      fun B' hB' he => (hev typed a none none B' ((has a ha).mono (Nat.le_trans hB hB')) (HintClean.none _)
         (optTyClean_none _)).post' fun r s h => ⟨h.1, h.2.1, h.2.2.2 he⟩) fun p s₂ hs₂ hp => ?_
     have hacc2 : (∀ v ∈ acc.1.toList, ValClean s₂.absTy.size v ∧ v.isRefV = false ∧ NoLoan v) ∧
         ∀ T ∈ acc.2.toList, OptTyClean s₂.absTy.size T :=

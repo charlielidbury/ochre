@@ -203,12 +203,12 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
     · split
       · exact hhb.mono habS
       · exact hintBelow_none _
-  have hcA : OptTyClean stS.absTy.size (if typed then none else if st.curTail then hint else none) := by
+  have hcA : HintClean stS.absTy.size (if typed then none else if st.curTail then hint else none) := by
     split
-    · exact optTyClean_none _
+    · exact HintClean.none _
     · split
       · exact hec.hintC.mono habS
-      · exact optTyClean_none _
+      · exact HintClean.none _
   have hetArm : a.EmbTyped { K with Δ := ΔS } ρS stS :=
     hetS.sub (fun σ hσ => by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
   -- the arm, by the induction hypothesis

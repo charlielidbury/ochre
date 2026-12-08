@@ -339,7 +339,7 @@ theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (
       exact (ih (n + 1) (by omega) K.Δ ρ).2.2 K.uc u ho st₀ st₁ Hv v₀ T₀ s π (hue.mono (Nat.le_of_eq hsz₀.symm))
         (hm.of_modeEq hm₀) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
         (by simpa [Term.valsOk] using hv) (fun σ hσ => Nat.lt_of_lt_of_le (hab' σ hσ) hq₀.absSize) het₀
-        ⟨hcl₀, by simpa [Term.valsOk] using hec.vals, hhc₀⟩ (by simpa [Term.hasHolePrim] using hnh)
+        ⟨hcl₀, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hhc₀⟩ (by simpa [Term.hasHolePrim] using hnh)
         (by rw [htn₀, htn, hH]; exact hokA rfl) hDb₁ none (optTyClean_none _) b₁ hu₀
     · have hH : Hv = hintM K ρ hu := by rw [hHv, if_neg hO]
       have hokU : typed = false → (runT K ρ φ st₀.tailNext (hintM K ρ hu) u s).isSome := fun e => by
@@ -349,7 +349,7 @@ theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (
       exact (ih (n + 1) (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (Nat.le_of_eq hsz₀.symm))
         (hm.of_modeEq hm₀) (fun _ => htn₀.trans htn) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
         (by simpa [Term.valsOk] using hv) (fun σ hσ => Nat.lt_of_lt_of_le (hab' σ hσ) hq₀.absSize) het₀ hhb₀
-        ⟨hcl₀, by simpa [Term.valsOk] using hec.vals, hhc₀⟩ (by simpa [Term.hasHolePrim] using hnh) hokU hDb₁ none
+        ⟨hcl₀, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hhc₀⟩ (by simpa [Term.hasHolePrim] using hnh) hokU hDb₁ none
         (optTyClean_none _) b₁ hu₀
   replace hOu := outGK_of_outLK hOu
   rw [htn₀, htn] at hOu

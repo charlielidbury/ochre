@@ -259,12 +259,12 @@ theorem sevValEmpty_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : Match
     · split
       · exact hhb.mono habE
       · exact hintBelow_none _
-  have hcA : OptTyClean stE.absTy.size (if typed then none else if st.curTail then hint else none) := by
+  have hcA : HintClean stE.absTy.size (if typed then none else if st.curTail then hint else none) := by
     split
-    · exact optTyClean_none _
+    · exact HintClean.none _
     · split
       · exact hec.hintC.mono habE
-      · exact optTyClean_none _
+      · exact HintClean.none _
   have hetArm : a.EmbTyped { K with Δ := ΔE } ρE stE :=
     hetE.sub (fun σ hσ => by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
   -- the arm, by the induction hypothesis

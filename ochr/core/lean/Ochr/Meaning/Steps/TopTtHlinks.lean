@@ -98,7 +98,7 @@ theorem constG_tt (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F ite
     · exact .of_noAbs fun σ => by simp [ttDef, Term.anyAtom, Term.anyAtomList]
     · intro T hT σ hσ; cases hT; cases hσ
     · exact ⟨One.stClean_stB _ _, by simp [ttDef, Term.valsOk, Term.valsOkList],
-        fun T hT => by cases hT; exact tyClean_of_closed (T := .tInd "True" []) (by decide) (by decide)⟩
+        .of_optTyClean fun T hT => by cases hT; exact tyClean_of_closed (T := .tInd "True" []) (by decide) (by decide)⟩
   · intro ρ' Δ' π' r' _ hmv _ _
     rw [← hmv, globalTyS_top hT]
     show Sem.proof ∈ₛ[dm.read] dm.tyM trueD []
