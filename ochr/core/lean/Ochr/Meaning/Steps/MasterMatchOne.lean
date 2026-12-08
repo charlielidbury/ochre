@@ -136,7 +136,9 @@ theorem runT_matchInd_one {K : RunCtx} {ρ : Assignment} {φ : Future} (tl : Boo
         · rw [if_neg (fun e => h0 (Option.some.inj e))]; simp only [h0, runArm, if_false]; first | rfl | simp [SM.fail]
       · rename_i hc; simp [hc]
 
-/-- **The one-constructor case of the match not at tail** (the STEP's class, the derivation's target; STATED): `CoreSimK`
+/-- **The one-constructor case of the match not at tail** (the STEP's class, the derivation's target; DERIVED on the
+constructor-value class by `stepMatchOne_val`, `MasterMatchOneStep.lean`, lead86; STATED for an unknown or a neutral and
+by type): `CoreSimK`
 at a match on a one-constructor declaration with a direct scrutinee, typed or untyped. Derived from: `MatchOneInvD`
 (checker), `MatchIndTagG`, `ScrutTypeG`, `EtaTailG`, `GenTailG`, `MatchIndFlagsT` (reused as they stand), the proof
 match's facts (a proof scrutinee), `runT_matchInd_one` (below), and the induction hypothesis at the arm (its closed case:
