@@ -3930,6 +3930,14 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                     if strong && storable then
                       tab := noteC tab "MW02 AssignMemG's lean: a storable strong update writes a value typed by its content" (!selfDescE wv)
                         (clsOf pg "own") w (exs s!"{clip wv.pp 60}")
+                      -- WA08 (report): the value against the old content: the same declaration and parameters (the
+                      -- reference's pre-write test reads the field at the OLD content's own record), or not
+                      let sameInst := match old.unmark, wv with
+                        | .ind t₁ _ _ ps₁ _, .ind t₂ _ _ ps₂ _ => if t₁ == t₂ && ps₁ == ps₂ then "same declaration and parameters"
+                            else if t₁ == t₂ then "same declaration, other parameters" else "another declaration"
+                        | o, x => s!"old {asgKindE o}, value {asgKindE x}"
+                      tab := noteC tab "WA08 (report) a storable strong update: the value against the old content" true
+                        s!"{ownStr p.own} | {sameInst}" w (exs s!"old {clip old.pp 50} value {clip wv.pp 50}")
                     tab := cov "MW01 AssignMemG" tab
                   -- AW01 (AssignWriteG's checker side): the place holds the value popped after the write; after the owned
                   -- access no live label is reached at the place (where the old content is no borrow), none was ended by
