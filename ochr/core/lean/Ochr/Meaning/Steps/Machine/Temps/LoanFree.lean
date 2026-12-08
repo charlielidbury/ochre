@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.Machine.Temps.Kept
+import Ochr.Meaning.Steps.Machine.StepInv
 
 /-!
 # The temporaries' fact, corollary (i): a waiting value holding no loan and no mark still holds none (mc9)
@@ -330,5 +331,59 @@ theorem KeepsTemps.lf (hT : MachineTempsAll) (hE : MkEqMLoanFree) {α : Type} {x
   obtain ⟨⟨-, hrel⟩, -⟩ := h s b a s' hs hr
   obtain ⟨v', hv', hst⟩ := hrel f i v (tempAt_lt_prof hv) hv
   exact ⟨v', hv', hst.lf hT hE hlf⟩
+
+/-! ## The push…pop corollary: a value held across a run -/
+
+theorem tempAt_of_back {s : MState} {w : Value} (h : (s.env[s.env.size - 1]!).temps.back? = some w) :
+    ∃ fr, s.env[s.env.size - 1]? = some fr ∧ fr.temps.size ≠ 0 ∧
+      tempAt s (s.env.size - 1) (fr.temps.size - 1) = some w := by
+  cases e : s.env[s.env.size - 1]? with
+  | none =>
+    have : s.env[s.env.size - 1]! = default := by simp [getElem!_def, e]
+    have hd : (default : Frame).temps = #[] := rfl
+    rw [this, hd] at h; simp [Array.back?] at h
+  | some fr =>
+    have e' : s.env[s.env.size - 1]! = fr := by simp [getElem!_def, e]
+    rw [e'] at h
+    have hne : fr.temps.size ≠ 0 := by intro h0; simp [Array.back?, h0] at h
+    refine ⟨fr, rfl, hne, ?_⟩
+    simp only [tempAt, e, Option.bind_some]
+    simpa [Array.back?] using h
+
+/-- **A value held across a run** (`pushTemp v; x; popTemp`, D115's pattern at `&p` and the other exits): with `x` of
+the uniform role, from a state whose records hold no loan and no mark, the value popped is the value pushed rewritten
+by the named rewrites; so one holding no loan and no mark comes back holding none. -/
+theorem push_run_pop_lf (hT : MachineTempsAll) (hE : MkEqMLoanFree) {x : M Unit} (hx : TKeeps x) {v : Value}
+    {T : Option Value} {site : String} (hv : LF v) {s s₁ s₂ s₃ : MState} {b₁ b₂ b₃ : Nat} {u : Unit} {w : Value}
+    (hs : RefsLF s) (h1 : Runs (pushTemp v T site) s b₁ () s₁) (h2 : Runs x s₁ b₂ u s₂)
+    (h3 : Runs popTemp s₂ b₃ w s₃) : LF w := by
+  have e1 := runs_pushTemp_inv h1
+  subst e1
+  have hs₁ : RefsLF (s.withTempT v T) := hs
+  obtain ⟨⟨hp, hrel⟩, -⟩ := TKeeps.keepsTemps hx _ _ _ _ hs₁ h2
+  obtain ⟨hback, -⟩ := runs_popTemp_inv h3
+  obtain ⟨fr₂, hfr₂, hne, hw⟩ := tempAt_of_back hback
+  -- the frames agree in number and size
+  have hsz : s₂.env.size = s.env.size := by
+    have := congrArg List.length hp
+    simpa [prof, MState.withTempT] using this
+  have hP : ∀ f, (prof s₂).getD f 0 = (prof (s.withTempT v T)).getD f 0 := fun f => by rw [hp]
+  rw [hsz] at hfr₂ hw
+  have hlt : s.env.size - 1 < s.env.size := by
+    have := (Array.getElem?_eq_some_iff.mp hfr₂).1; omega
+  obtain ⟨fr, hfr⟩ : ∃ fr, s.env[s.env.size - 1]? = some fr := ⟨_, Array.getElem?_eq_getElem hlt⟩
+  have hsize : fr₂.temps.size = fr.temps.size + 1 := by
+    have h₁ := hP (s.env.size - 1)
+    rw [prof_getD, prof_getD, hfr₂] at h₁
+    simpa [MState.withTempT, Array.getElem?_modify, hfr] using h₁
+  have hv₁ : tempAt (s.withTempT v T) (s.env.size - 1) fr.temps.size = some v := by
+    simp [tempAt, MState.withTempT, Array.getElem?_modify, hfr, Array.getElem?_push]
+  have hi : fr.temps.size < (prof (s.withTempT v T)).getD (s.env.size - 1) 0 := by
+    rw [prof_getD]; simp [MState.withTempT, Array.getElem?_modify, hfr]
+  obtain ⟨v', hv', hst⟩ := hrel _ _ _ hi hv₁
+  rw [hsize, Nat.add_sub_cancel] at hw
+  rw [hw] at hv'
+  cases hv'
+  exact hst.lf hT hE hv
 
 end Ochr.Meaning.Steps.Machine

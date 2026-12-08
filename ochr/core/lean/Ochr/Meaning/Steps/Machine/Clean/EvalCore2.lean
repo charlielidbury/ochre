@@ -45,7 +45,8 @@ theorem ecArm_borrow2 (ih : MachineCleanIH nf) (p : Place) : ECArm2 nf (.borrow 
     | clean_go
     | (refine TyClean.mono ((‹OptTyClean _ (some _)›) _ rfl) ?_; clean_facts; omega)
 
-/-- **OPEN, NAMED (RULING-mc7-3): `&p`'s erased run's clause.** Under the raised flag the borrow `&p` returns holds no
+/-- **`&p`'s erased run's clause: a THEOREM, `borrowErased` (`Clean/Erased.lean`, mc9), assuming `MkEqMLoanFree`
+only (RULING-mc9-4 (b), D173); stated here as mc7 named it (RULING-mc7-3).** Under the raised flag the borrow `&p` returns holds no
 loan and no mark: TRUE on every probe (mc7, scratchpad A1.lean: D156's test at the access's exit), but its value comes
 back through the temporaries (`pushTemp b; openWrite p; popTemp`), and nothing in the hypothesis ties the value popped to
 the value pushed: the temporaries family (nine exits), on which the orchestrator rules (a test at the pop, or a

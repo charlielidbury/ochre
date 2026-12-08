@@ -27,7 +27,7 @@ structure MachineCleanIH (nf : Nat) : Prop where
   accessNeutralHead : ∀ (p : Place), ∀ A : MState, CleanInA A (Ochr.accessNeutralHead nf p)
   readPlace : ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.readPlace nf p) (fun r s' => ValClean s'.absTy.size r ∧ (0 < S₀.erasedDepth → r.anyAtom loanAtom = false))
   copyRead : ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.copyRead nf p)
-  borrowPlace : ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.borrowPlace nf p) (fun r s' => ValClean s'.absTy.size r)
+  borrowPlace : ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.borrowPlace nf p) (fun r s' => ValClean s'.absTy.size r ∧ (0 < S₀.erasedDepth → r.anyAtom loanAtom = false))
   assignPlace : ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.assignPlace nf p)
   dropTopBind : ∀ A : MState, CleanInA A (Ochr.dropTopBind nf)
   endLoansOfTopBind : ∀ (f : Nat), ∀ S₀ : MState, CleanInA S₀ (Ochr.endLoansOfTopBind nf f)

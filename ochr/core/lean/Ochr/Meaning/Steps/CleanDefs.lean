@@ -117,7 +117,10 @@ def GDefClean (n : Nat) (g : GDef) : Prop :=
 (Ω without the temporaries' stored types), so a state with the same kernel is clean alike (`StClean.of_kern`). A
 refinement or η record is also NOT A BORROW TYPE (mc3, RULING-mc3-1 (F2), docs/31: as first stated a clean state could
 record `σ := &Nat`, and `renormAll` (`canonNeutral`, a record's expansion) put it under `Box(·)`, guarded at
-`Machine/Clean/Attack.lean`, `CleanAtk.MC3`; every record the checker writes is `refine`'s, whose precondition gives it). -/
+`Machine/Clean/Attack.lean`, `CleanAtk.MC3`; every record the checker writes is `refine`'s, whose precondition gives it).
+A refinement record also holds NO LOAN AND NO MARK (mc9, RULING-mc9-3 and RULING-mc9-6: `refine`'s test, D171; what the third
+whole-checker fact's corollary needs of a clean state, `RefsLF`); that conjunct implies `TyClean`'s loan half (`∀ l,
+r.hasLoan l = false`), left in place. -/
 def StClean (st : MState) : Prop :=
   (∀ fr ∈ st.env.erase.toList, (∀ v ∈ fr.temps.toList, ValClean st.absTy.size v) ∧
     ∀ b ∈ fr.binds.toList, ValClean st.absTy.size b.val ∧ (∀ T, b.ty = some T → TyClean st.absTy.size T) ∧

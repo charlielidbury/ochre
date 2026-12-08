@@ -114,6 +114,9 @@ OVERRIDE = {
     # and for the callees whose values its arms return (each owed by its own step: D156's test at the access's exit)
     ('evalCore', '→'): 'ValClean×OptTyClean+erased', ('evalMatchInd', '→'): 'ValClean×OptTyClean+erased',
     ('readPlace', '→'): 'ValClean+erased',
+    # mc9 (`&p`'s erased clause, BorrowErased a theorem): the borrow made under the raised flag holds no loan and no mark
+    # (D156's test at `accessInside`'s exit, owed by borrowPlace's own step)
+    ('borrowPlace', '→'): 'ValClean+erased',
 }
 
 FIELD_PAT = [  # MachineClean hypothesis text -> role
