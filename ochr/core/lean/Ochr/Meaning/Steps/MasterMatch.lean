@@ -817,36 +817,48 @@ def MatchEntryG : Prop :=
       Pre { K with Δ := ΔE } ρE stE ∧ Rel { K with Δ := ΔE } ρE φ πE stE (matchEntry K φ true t sA).1 ∧
       hintM { K with Δ := ΔE } ρE stE.goal = hintM K ρ stA.goal
 
-/-- **The join's drop after an arm, with the arm's result in flight** (mixed, NEW; [Join], D84; the old
-`joinDrop_step_stmt` in the master's form), at every match (RESTATED, lead75, docs/31 D388: it asked the match's declared
-type not to be a borrow, a hypothesis no borrow-typed match meets, so no fact covered those drops; the drops are the
-same code, and at `W1` every hypothesis and conclusion holds: `Regress/JoinFacts.joinDrop_W1`): from the arm's end (its
-result `v : T?` related to the reference's), the checker's drops (`joinDrop`'s loop, the result held as a temporary)
-over the list `staticJoin` returned at the arm's ENTRY (`stA`), where `Machine.joinDrop` computes it (RESTATED, lead79,
-RULING-79-SJS, docs/31 D402: as lead75 wrote it the run recomputed the list after the arm, and `StaticJoinStableG`
-bridged the two; the bridge was FALSE as a list, `Regress/JoinOrder.lean`; the reference's drops are read from its
-entry set too, `movedPlaces φ sE`) against the reference's `JoinDropOk` and `joinDrop` at the places moved after the entry: the value keeps
-its meaning, type and label; the relation after, under an extension. As first written it took the lending as a FREE
-parameter `lend : M Unit` after the drops (any action plugged in made it false; and `joinEnds` marks the by-move borrow
-variables' lent places BEFORE the arm, so no action after the drops is the lending): the borrow-typed match's lending is
-its own facts, `JoinMarkG`, `ReservedKeptG` and `JoinLendG` (`Steps/MatchLend.lean`). With the goal's meaning kept
-(the goal clause, lead48, docs/31 D290; READ TRUE as `JoinContG`'s; no consumer yet). -/
+/-- The join's drops with the arm's value waiting: `Machine.joinDrop`'s lines after a non-empty list (the value held as a
+temporary across the drops, the value POPPED returned). -/
+def joinTail (j : Nat) (drops : List Place) (v : Value) (T : Option Value) : M (Value × Option Value) := do
+  let fl ← Ochr.getFlags
+  Ochr.pushTemp v T "joinDrop"
+  for q in drops do Ochr.dropAtJoin j (← Ochr.movedPlace j q)
+  let v ← Ochr.popTemp
+  Ochr.setFlags fl
+  pure (v, T)
+
+/-- `Machine.joinDrop`'s lines after the arm: nothing at an empty list, else `joinTail`. -/
+def joinAfter (j : Nat) (drops : List Place) (v : Value) (T : Option Value) : M (Value × Option Value) :=
+  if drops.isEmpty then pure (v, T) else joinTail j drops v T
+
+/-- **The join's drop after an arm, the arm's value waiting, about the value POPPED** (mixed; [Join], D84; RESTATED,
+lead86, RULING-86-5, docs/31 D429). From the arm's end (its value `v : T?` related to the reference's `r` as the induction
+hypothesis concludes it: the type agreement where it is owed, `AgreeOwed`), the checker's own lines after the arm
+(`joinAfter`: nothing at an empty list; else the drops over the list `staticJoin` gave at the arm's ENTRY, D402, with `v`
+held as a temporary, the POPPED value `v₂` returned, flags restored) against the reference's `JoinDropOk` and `joinDrop`
+at the places moved after the entry: the popped value has the reference's meaning, label and type agreement, and the
+relation holds with IT pushed back, under an extension; the goal's meaning kept.
+As stated before (lead75 to lead85) it ran `discard popTemp` and spoke of the PUSHED value: the checker returns the popped
+one, which a drop may rewrite (a moved place's η-refinement or generalisation substitutes into Ω; a sealed program re-run;
+`MatchRd.J4` for `JoinContG`), so no step could use it at a run with drops (lead86's finding).
+It SPLITS: its CHECKER half (the pop returns the pushed value rewritten only by the checker's own rewrites: a refinement's
+substitution, lending, renormalisation, a borrow's remainder; the machine lane's whole-checker fact on waiting values)
+and its MODEL half (each such rewrite keeps the meaning under the extension: the content). -/
 def JoinDropG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stA' st₁ st₂ : MState) (sE s₁ : SState) (t : Term)
-    (v : Value) (T? : Option Value) (r : Res) (m b bS : Nat) (drops net : List Place),
+    (v v₂ : Value) (T? T₂ : Option Value) (r : Res) (m b bS : Nat) (drops net : List Place),
     Runs (Ochr.staticJoin m t) stA bS (drops, net) stA' →
     Pre K ρ (st₁.withTempT v T?) → Rel K ρ φ π (st₁.withTempT v T?) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
-    meanV K ρ (fun l => φ (π l)) r.2 v = r.1 → (∀ T, T? = some T → StrAgree K ρ T r.2) →
+    meanV K ρ (fun l => φ (π l)) r.2 v = r.1 → (∀ T, T? = some T → AgreeOwed K v → StrAgree K ρ T r.2) →
     r.2.label = (Value.heldLabel v).map π →
-    Runs (do Ochr.pushTemp v T? "joinDrop"
-             for q in drops do Ochr.dropAtJoin m (← Ochr.movedPlace m q)
-             discard Ochr.popTemp) st₁ b () st₂ →
-    JoinDropOk K φ (movedPlaces φ sE) t s₁ ∧ ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
+    Runs (joinAfter m drops v T?) st₁ b (v₂, T₂) st₂ →
+    T₂ = T? ∧ JoinDropOk K φ (movedPlaces φ sE) t s₁ ∧ ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
       Ext K ρ π st₁ st₂ ρ₂ Δ₂ π₂ ∧ Kept st₁ st₂ ∧
-      meanV { K with Δ := Δ₂ } ρ₂ (fun l => φ (π₂ l)) r.2 v = r.1 ∧
-      (∀ T, T? = some T → StrAgree { K with Δ := Δ₂ } ρ₂ T r.2) ∧ r.2.label = (Value.heldLabel v).map π₂ ∧
-      Pre { K with Δ := Δ₂ } ρ₂ (st₂.withTempT v T?) ∧
-      Rel { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT v T?) (joinDrop K φ (movedPlaces φ sE) t s₁) ∧
+      meanV { K with Δ := Δ₂ } ρ₂ (fun l => φ (π₂ l)) r.2 v₂ = r.1 ∧
+      (∀ T, T? = some T → AgreeOwed K v₂ → StrAgree { K with Δ := Δ₂ } ρ₂ T r.2) ∧
+      r.2.label = (Value.heldLabel v₂).map π₂ ∧
+      Pre { K with Δ := Δ₂ } ρ₂ (st₂.withTempT v₂ T?) ∧
+      Rel { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT v₂ T?) (joinDrop K φ (movedPlaces φ sE) t s₁) ∧
       hintM { K with Δ := Δ₂ } ρ₂ st₂.goal = hintM K ρ st₁.goal
 
 /-! `JoinLendG` (mixed): at a match whose declared type is a borrow, `joinEnds`' lending, in two parts around the arm

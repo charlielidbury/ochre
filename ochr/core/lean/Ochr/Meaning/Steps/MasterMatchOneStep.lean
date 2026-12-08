@@ -55,6 +55,40 @@ theorem runT_matchOne_val {K : RunCtx} {ρ : Assignment} {φ : Future} {tl : Boo
   · rfl
   · rename_i hne; exact absurd hc hne
 
+/-- **The reference's match at several constructors on a data tag** (the model, PROVED by unfolding): the tag's
+access, [Entry] where not in tail position (`MatchEntryOk`, `matchEntry`), the arm the tag selects at `tailHint` from
+the entry's end, the join's strict test and drop (`JoinDropOk`, `joinDrop` at the places moved after the entry), and the
+entry's lending at the result's label (none unless the match's declared type is a borrow). -/
+theorem runT_matchSev_val {K : RunCtx} {ρ : Assignment} {φ : Future} {tl : Bool} {H : TyS} {p : Place} {ty : String}
+    {arms : List (Hint × Term)} {s sA s₁ : SState} {tg : Sem} {c : Nat} {r : Res} (hone : oneCtor K.Γ ty = false)
+    (hfl : K.D.flags (scopeOf s) (.matchInd p ty arms) = (false, false)) (hT : TagOk K φ p s)
+    (htag : tagOf K φ p indTag s = some (tg, sA)) (hnp : tg ≠ .proof) (hc : tg.asNat = some c)
+    (hme : MatchEntryOk K φ (!tl) (.matchInd p ty arms) sA)
+    (harm : runArm K ρ φ tl (tailHint tl H) c arms (matchEntry K φ (!tl) (.matchInd p ty arms) sA).1 = some (r, s₁))
+    (hj : JoinDropOk K φ (movedPlaces φ (matchEntry K φ (!tl) (.matchInd p ty arms) sA).1) (.matchInd p ty arms) s₁) :
+    runT K ρ φ tl H (.matchInd p ty arms) s =
+      some (r, (matchEntry K φ (!tl) (.matchInd p ty arms) sA).2 r.2.label
+        (joinDrop K φ (movedPlaces φ (matchEntry K φ (!tl) (.matchInd p ty arms) sA).1) (.matchInd p ty arms) s₁)) := by
+  have hip : tg.isProof = false := by cases tg <;> first | exact absurd rfl hnp | rfl
+  have hme' : optCheck (MatchEntryOk K φ (!tl && !tg.isProof && !oneCtor K.Γ ty) (.matchInd p ty arms) sA) = some ⟨⟩ := by
+    unfold optCheck; rw [if_pos]; rw [hip, hone]; simpa using hme
+  have hjo : optCheck (tg.isProof = true ∨ oneCtor K.Γ ty = true ∨
+      JoinDropOk K φ (movedPlaces φ (matchEntry K φ (!tl) (.matchInd p ty arms) sA).1) (.matchInd p ty arms) s₁) =
+      some ⟨⟩ := by
+    unfold optCheck; rw [if_pos]; exact Or.inr (Or.inr hj)
+  rw [runT]
+  simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false]
+  rw [SM.guarded_of hT, htag]
+  simp only [bind, Option.bind]
+  rw [hme']
+  have hb : (!tl && !tg.isProof && !oneCtor K.Γ ty) = !tl := by rw [hip, hone]; simp
+  rw [hc]
+  simp only [hb]
+  rw [harm]
+  simp only
+  rw [hjo]
+  simp only [hone, hip, Bool.false_eq_true, if_false]
+
 /-- **The arm's hint is the reference's** (`evalMatchInd` hands the arm none typed, the match's own expected type
 untyped, which `evalCore` makes the hint in tail position and none out of it; the reference runs the arm at `tailHint`),
 under an extension that agrees below the hint's unknowns. -/

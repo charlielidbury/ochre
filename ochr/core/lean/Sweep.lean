@@ -3571,9 +3571,19 @@ def matchSubE (st : MState) (typed : Bool) (t : Term) (mq : Place) (mty : String
     accessPath 1000 mq
     accessNeutralHead 1000 mq
     let v ← matchContent mq
-    return match v with
-      | .ind .. => "a constructor value" | .abs _ => (if typed then "an unknown (η or split)" else "an unknown (stuck)")
-      | .sealed _ | .loan _ => (if typed then "a neutral (generalised)" else "a neutral (stuck)") | _ => "other"
+    match v with
+    | .ind .. =>
+      -- lead86: at several constructors, the declared type a borrow or not and the join's list empty or not
+      if nC == "several" then
+        if typed then discard (scrutType 1000 mq mty)
+        if !stC.curTail then discard (blockEntry 1000 t)
+        let dd ← withLive true (declOf 1000 false [] [] t)
+        let (drops, _) ← staticJoin 1000 t
+        return s!"a constructor value | {if dd matches .ref _ then "declared ref" else "declared other"} | {if drops.isEmpty then "join empty" else "join drops"}"
+      return "a constructor value"
+    | .abs _ => return (if typed then "an unknown (η or split)" else "an unknown (stuck)")
+    | .sealed _ | .loan _ => return (if typed then "a neutral (generalised)" else "a neutral (stuck)")
+    | _ => return "other"
   let path := match runT' probe stC with | some (x, _) => x | none => "the probe fails"
   s!"{nC} | {path}"
 
@@ -4034,6 +4044,53 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           if let some (some _, _) := pex? then
             tab := noteC tab "MI01 MatchOneInvD's shadow: a one-constructor match on a constructor value runs exactly one arm at its depth, its one arm"
               (!(armKids.length == 1 && marms.length == 1)) (clsOf pg "own") w (exs s!"arms run {armKids.length}, arms {marms.length}")
+        -- MI02 (lead86, part 2, report: the cut of SEVERAL constructors on a constructor value): the declared type a
+        -- borrow (`joinEnds` lends) or not; the join's drops (the entry-time `staticJoin` at the arm's entry) empty or
+        -- not; where not, whether the value popped after the drops is the arm's value (the waiting value unchanged)
+        -- EN01 (lead86, part 2, gating): `MatchEntryG`'s checker side (it had no row): at a match on several constructors
+        -- on a constructor value, not in tail position, from the access's end (and `scrutType` where typed), `blockEntry`
+        -- keeps what a run keeps, grows the counters and keeps Inv; EN01b reports an entry that ends or lends a label
+        if nC == "several" && path == "a constructor value" && !p.st.tailNext then
+          let typedE := p.own == some true
+          let stC := coreEntryE p.st typedE p.t
+          let pre : M Unit := do
+            abstractMatchCheck mq mty; accessPath 1000 mq; accessNeutralHead 1000 mq
+            if typedE then discard (scrutType 1000 mq mty)
+          if let some (_, stS) := runT' pre stC then
+            if let some (_, stE) := runT' (blockEntry 1000 p.t) stS then
+              let vs := (if growsE stS stE then [] else ["counters shrink"]) ++ keptE stS stE ++
+                (if inv then invViolsE stE else [])
+              tab := noteC tab "EN01 MatchEntryG (checker side): the entry from the access's end keeps Kept, grows the counters, keeps Inv"
+                (!vs.isEmpty) (clsOf pg "own") w (exs s!"{vs}")
+              let oldOk := (List.range stS.absTy.size).all fun σ => stE.absTy[σ]? == stS.absTy[σ]?
+              tab := noteC tab "EN02 EntryKeepsG: the entry keeps the tail flags and the old types' entries"
+                (!(stE.tailDecl == stS.tailDecl && stE.tailNext == stS.tailNext && oldOk)) (clsOf pg "own") w
+                (exs s!"tailDecl {stE.tailDecl == stS.tailDecl} tailNext {stE.tailNext == stS.tailNext} old {oldOk}")
+              let l0 := liveLabels stS.env
+              let l1 := liveLabels stE.env
+              tab := noteC tab "EN01b (report) the entry ends or lends a label" (l0.any (!l1.contains ·) || l1.any (!l0.contains ·))
+                s!"{ownStr p.own}" w (exs "")
+        if nC == "several" && path == "a constructor value" then
+          if let some (some (mv, _), _) := pex? then
+            let isRefD := match declOfAt p.st p.t with | some (.ref _) => true | _ => false
+            match armKids.getLast? with
+            | some (c0, some (some (av, aT), ab)) =>
+              let dropsS := match runT' (staticJoin 1000 p.t) c0.st with
+                | some ((drops, _), _) =>
+                  if drops.isEmpty then "drops none" else
+                    let dr : M Value := do
+                      pushTemp av aT "joinDrop"
+                      for q in drops do dropAtJoin 1000 (← movedPlace 1000 q)
+                      popTemp
+                    match runT' dr ab with
+                    | some (v₂, _) => s!"drops {drops.length} | popped {if v₂ == av then "same" else "CHANGED"}"
+                    | none => "drops fail"
+                | none => "staticJoin fails"
+              tab := noteC tab "MI02 (report) several constructors on a constructor value: declared borrow | drops | popped value | match value is the arm's"
+                true s!"{ownStr p.own} | declared ref {isRefD} | {dropsS} | out same {mv == av}" w (exs "")
+            | _ =>
+              tab := noteC tab "MI02 (report) several constructors on a constructor value: declared borrow | drops | popped value | match value is the arm's"
+                true s!"{ownStr p.own} | declared ref {isRefD} | no arm exit" w (exs "")
     -- PJ00, PJ01 (lead85, job 3 (a), reports): a read, borrow or write through a positional projection at every covered run.
     -- The checker runs it as the one-constructor match `projIn`/`projStep` name (`evalCore`: `evalMatchInd q n [(h, k p')]`);
     -- the reference resolves `q.i` on the meaning (`Sem.step (.proj i)`). Re-run at the core's entry: the match's path
@@ -4632,16 +4689,24 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           if let some (some (v, T?), stX) := cex? then
             if !(inv && cXB) then
               if let some ((drops, _), _) := runT' (staticJoin 1000 p.t) c.st then
-                let dr : M Unit := do
+                -- lead86 (RULING-86-5): `JoinDropG` restated to the POPPED value: the checker's own lines after the arm
+                -- (`Master.joinAfter`: nothing at an empty list, else the drops with the value waiting, the popped value)
+                let dr : M (Value × Option Value) := do
+                  if drops.isEmpty then return (v, T?)
+                  let fl ← getFlags
                   pushTemp v T? "joinDrop"
                   for q in drops do dropAtJoin 1000 (← movedPlace 1000 q)
-                  discard popTemp
+                  let v₂ ← popTemp
+                  setFlags fl
+                  pure (v₂, T?)
                 match runT' dr stX with
                 | none => tab := noteC tab "B03b (report) JoinDropG: the entry-time drops fail from the arm's exit" true (clsOf g r) w (exs s!"{drops.length} drops")
-                | some (_, st₂) =>
+                | some ((v₂, _), st₂) =>
+                  tab := noteC tab "B03d (report) JoinDropG: the popped value differs from the pushed (a drop rewrote the waiting value)"
+                    (v₂ != v) (clsOf g r) w (exs s!"{drops.length} drops")
                   let vs := (if growsE stX st₂ then [] else ["counters shrink"]) ++ keptE stX st₂ ++
-                    (if inv then invViolsE (withFlight st₂ (some (v, T?))) else [])
-                  tab := noteC tab "B03 JoinDropG (checker side, the entry-time drops): from the arm's exit meeting Inv, Kept, counters grown, Inv with the result in flight"
+                    (if inv then invViolsE (withFlight st₂ (some (v₂, T?))) else [])
+                  tab := noteC tab "B03 JoinDropG (checker side, the entry-time drops; restated, the POPPED value): from the arm's exit meeting Inv, Kept, counters grown, Inv with the popped value in flight"
                     (!vs.isEmpty) (clsOf g r) w (exs s!"{vs}; {drops.length} drops")
                   tab := noteC tab "B03c (report) JoinDropG: the goal changed syntactically by the drops" (stX.goal != st₂.goal) (clsOf g r) w (exs "")
         -- ParamRootFitG (its own sites): at a callee body's entry (the frame's start), every binding passes the root test
