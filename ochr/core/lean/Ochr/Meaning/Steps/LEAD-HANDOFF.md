@@ -2,6 +2,8 @@
 
 ## EIGHTY-SEVENTH LEAD (lead87, 2026-12-08; `spine-lead87`, landed f7777b906 = origin/spine; side branch `spine-lead87-temps` ce08e7e05; RULING-87-1 to -6; STOPPED at the job-3 boundary)
 
+**SUPERSEDED BY THE FULL SECTION ON `spine-lead87-temps` (6bab19521): the twelfth change is ADOPTED in the floor form (RULING-87-7) and its adoption is the successor's there, in the worktree `../ochre-lead87-temps`; read that section, not this one.**
+
 **Landed.** Job 0 (3bff06918): `HintClean` adopted; `ConstStartAt` gains the goal's clean TYPE (`checkDef` resets `goal := none`, so `StClean` cannot give it; row E16). Job 1: the attack on the restated `JoinDropG` (`JoinDropAttacks87`, 22 accepted, 3 rejected): popped = pushed at every covered join (B03d 0 in 127,189); TWO MECHANISMS (the match's entry runs `movedPlace` on every place of the join, `blockEntry` → `blockCaptures`; an arm that un-makes a dropped place's prefix uses it whole, so `jdMatch`'s K1(g) drops the prefix whole); "popped = pushed" as a fact REFUSED (it leans on the arm having run from the entry); B03d stays a report; `Regress/JoinDropEta.lean` pins the unreachable rewriting join. Job 2 (f7777b906): the several-constructor match on a constructor value at ANY join list (`NoLendAt`; the derivation had used the empty list once, for the KIND of the popped value: `JoinDropG` now concludes `v₂.KindOf T?`, row B03). Landing: 843 jobs, 132, sweep EXIT 0; `matchInd` 5,292 of 5,838 under a derivation; map 8.2% proved, 18.4% cleanly derived. docs/31 D430.
 
 **Job 3, THE TWELFTH CHANGE: MEASURED, direction CONFIRMED (RULING-87-6), NOT ADOPTED.** Side branch `spine-lead87-temps` (sibling worktree `../ochre-lead87-temps`, its `.lake` seeded by reflink; remove worktree and branch when merged or abandoned).
