@@ -1635,6 +1635,34 @@ Default target green: EXIT 0, 132 `sorry`, `expectedTotal` 6754.
 `push_run_pop_lf`, `cleanInA_push_run_pop`, `cleanInA_push_openWrite_pop`, `borrowErased`, `ecArm_borrow_of`. All on
 the standard axioms; nothing outside this lane used it.
 
+**THE LINE MOVED, merged** (RULING-mc10-1): origin/spine c09b60953 (lead87's landing) merged (682313c1e; no overlap);
+the whole check on it passed (sweep EXIT 0; the map 8.3% proved, 18.4% cleanly derived).
+**`forceHint`'s step** (3228bbec6, Clean/Hint.lean, registered in cgen.py's HAND table; IH imports Clean.Hint): HintClean
+in, a clean TYPE out, from declCallType's role at the clean values the deferred hint embeds. Count 39 of 120.
+**main's D174 merged** (aceed361b, main f81ed0543: `nfSealed`'s start state also clears the reading modes and the
+one-shots): it forced NOTHING (the four inductions closed nfSealed's step unregenerated; no guard moved).
+**`RerunMode.lean`** (this lane, root-imported): `rerunStart s` (D174's start record), `rerunMode` (its modes: what
+`EvalAt` asks at entry, by `rfl`), `runs_catchStuck_inv`, and `runs_nfSealed_rerun` (a run of `nfSealed (n+1) t` on a
+text with no hole runs its `catchStuck` block from `rerunStart s`; a value it returns came from a run of
+`eval n false t` from `rerunStart s`). The lead lane's `RerunModeG` (on `spine-lead87-temps`) is stated about the CALLER's
+state, which D174 leaves free: restated about `rerunStart st` it is `rerunMode`.
+**A REUSABLE TECHNIQUE FOR THE NEXT MERGE THAT ADDS A TEST** (RULING-mc10-1): when a walk (`keep_go`, `clean_walk`, …)
+times out after a checker test is added, the cause is Lean's `do` join points being zeta-copied into every branch
+before them (each test doubles what follows). `extract_lets` lifts ALL the join points to local definitions at once;
+prove the walk's fact for each, innermost first (`simp only [jp]` / `simp (config := {zeta := false}) only [jp]`, then
+the walk), `clear_value` it, then walk the body with the facts as hypotheses (`apply_assumption`). `keep_readingAgrees`
+(MachineLeaves.lean) is the template; evalCall's clean step (job 1) walks in 43 s this way where `clean_walk` alone
+timed out.
+**FINDING (job 1, reported to the orchestrator)**: the [Rec] stack's function is not in "clean". `recHead` (D162)
+returns `ctx.fn` from `recStack` as a call's head; StClean (CleanDefs) says nothing of `recStack` (the Bool mirror
+`CleanAttack.fails` does: `valC n r.fn`). Probe (scratchpad mc10/recprobe.lean): from a state StClean holds of
+(`fails` = ["recStack"] only), `x()` with `x`'s binding marked for [Rec] (mark 0) and `recStack = [{fn :=
+fix g : Nat := σ7, uid := 0}]`, absTy empty, evaluates untyped to `⌈(fix g : Nat := σ7)()⌉`: not a clean value.
+Smallest repair: the mirror's clause in StClean (`∀ r ∈ recStack, ValClean n r.fn`), owed by checkFix's push (the
+function under check) and kept by the restores (fn unchanged). The other fields the mirror checks and StClean does
+not: `tempTys` (never read by the checker), `callTyLater` (overwritten by evalAt before any read), `convStack` (a
+membership test only): no door.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
