@@ -123,7 +123,11 @@ def agreeDecl (ds : List DeclInfo) : DeclInfo :=
     if rest.all (· == d) then d
     else if (d :: rest).all DeclInfo.isProof then .prop
     else if (d :: rest).any DeclInfo.isProof then .conflict
-    else .other
+    -- D172: arms that are all borrows (or all functions returning one) agree on that, whatever
+    -- their contents read (`&q` and `&r` at one type whose readings differ, `G1` and `G2`)
+    else match (d :: rest).map DeclInfo.borrowShape with
+      | some s :: ss => if ss.all (· == some s) then s else .other
+      | _ => .other
 
 /-- D77: the arms of a match that computes a type agree on what that type says. Equal readings
 agree, and so do arms that are all proofs. Arms that differ while one of them is a Π-type do

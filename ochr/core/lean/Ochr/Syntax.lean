@@ -135,6 +135,14 @@ def DeclInfo.isDataFn : DeclInfo → Bool
   | .pi c => c.isData || (c matches .ref _ | .other)
   | _ => false
 
+/-- D172: the borrow a reading says, with every content forgotten: a borrow (`ref other`), or a
+function returning one (`pi (ref other)`, through any number of Π-types); `none` for anything else.
+Readings that differ only below the borrow agree on it (`agreeDecl`). -/
+def DeclInfo.borrowShape : DeclInfo → Option DeclInfo
+  | .ref _ => some (.ref .other)
+  | .pi c => (DeclInfo.borrowShape c).map .pi
+  | _ => none
+
 /-- A proof: a value of a proposition, or a function into proofs (impredicative `Prop`). -/
 def DeclInfo.isProof : DeclInfo → Bool
   | .prop => true
