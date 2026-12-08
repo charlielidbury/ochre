@@ -123,6 +123,12 @@ OVERRIDE = {
     # mc9 (`&p`'s erased clause, BorrowErased a theorem): the borrow made under the raised flag holds no loan and no mark
     # (D156's test at `accessInside`'s exit, owed by borrowPlace's own step)
     ('borrowPlace', '→'): 'ValClean+erased',
+    # mc10 (evalCore's call arm is `evalCall` at once): the call's value under the raised flag holds no loan and no mark
+    # (evalCall's one exit is callFn's, which carries the clause since mc7)
+    ('evalCall', '→'): 'ValClean×OptTyClean+erased',
+    # mc10: a stuck block's call holds its result at the codomain of the function type `closeBlock` assembled
+    # (`given`); callFn's role asks that result type a clean value (`givenCod`, Clean/Hint.lean)
+    ('evalCall', 'given'): 'GivenCod',
 }
 
 FIELD_PAT = [  # MachineClean hypothesis text -> role

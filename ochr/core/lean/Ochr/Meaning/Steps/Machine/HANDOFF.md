@@ -1663,6 +1663,36 @@ function under check) and kept by the restores (fn unchanged). The other fields 
 not: `tempTys` (never read by the checker), `callTyLater` (overwritten by evalAt before any read), `convStack` (a
 membership test only): no door.
 
+**FOR THE LEAD LANE (RULING-mc10-4: passed on by the orchestrator; with the file names)**: (1) `RerunModeG`
+(`Ochr/Meaning/Steps/UnderCheck.lean` on `origin/spine-lead87-temps`) is stated about the CALLER's state `st` of
+`nfSealed`, which D174 leaves free: it stays FALSE; restated about the eval run's start state it is
+`Steps/Machine/RerunMode.lean`'s `rerunMode (st)`, the run from `runs_nfSealed_rerun`. (2) `nestedRun_sim`
+(`Steps/Call.lean`) and `nestedStart` (`Steps/CallAsm.lean`) still write the pre-D174 start record
+`{ st with env := #[{}], obsFrame := none, depth := st.depth + 1 }`: when they are connected to `nfSealed`, they take
+D174's record, `rerunStart st`.
+**THE [Rec] STACK IN "CLEAN", ADOPTED** (RULING-mc10-4; side branch `mc10-recstack` a5d9b0962, measured: 3 REAL, 4
+MECHANICAL over the whole default target): StClean's last conjunct `∀ r ∈ recStack, ValClean n r.fn ∧ entries < n`;
+real: `StClean.of_merge` (+ e₉, the exit's entries are the saved state's up to `cands`; `cleanAt_restoreKeep` supplies
+it), `sealedTypeQ_step` (D135's tests-off map, Clean/D167.lean), `stClean_st0R` (Steps/TopRLinks.lean, lead lane);
+mechanical: `OnAnchorC.of_eqs` (+ `s'.recStack = s.recStack`, one more `rfl` at its callers), `stClean_M`
+(Regress/JoinSites.lean), TopOne's start state (Steps/TopOne.lean). The writers and their keepers: checkFix's push
+(Machine.lean:5485: OWED by checkFix's step), recCheck's filter (:779, `cands` only; leaf not written), sealedType?'s
+map (:2102, proved), restoreKeep/exitWorld (`keepCands`, restoreKeep proved; exitWorld's leaf not written),
+checkDef's reset (Check.lean:201). THE MIRRORS NOW LIST STClean's FIELDS: `CleanAttack.fails` drops `temp.ty`,
+`callTyLater`, `convStack` (each with why it reaches no value); the sweep's `stCleanViols` gains "a [Rec] entry".
+**THE CALL: `evalCall`'s STEP CLOSED** (Clean/Call.lean `evalCall_step`, registered in cgen's HAND table; every
+generated Step file now imports Clean.Call): the role gains callFn's erased clause (roles.py `('evalCall', '→')`) and a
+hypothesis on `given` (`GivenCod`: `∀ B, givenCod given = some B → ValClean n B`, Clean/Hint.lean's `givenCod`, the
+checker's `resTy` expression; OWED by closeBlock's step, its only caller with a `given`: its D167-tested `B`). The proof:
+`extract_lets` lifts the join points (the result reading `jpR`, the head-in-place `jpU`); each walked once by explicit
+`cleanInA_bind` steps (the walk alone left ~10 goals, then timed out); the arguments' loop by
+`cleanInA_forIn_list_inv` (invariant: the values evaluated so far are clean; membership from `List.fst_mem_of_mem_zipIdx`);
+`callFn` at the end via `cleanInA_atLoc`. New leaves (Clean/Hint.lean, `@[cleanA]`): argTakesHint, callRecUid,
+noteEnders, enderLoc, the declared readings' mapM, wanted, topIdx, callTemps, atLoc, stmtArgIf (on its copy or in
+place), and `cleanInA_recHead` (D162; from the [Rec] clause). **THE ARM**: `ecArm_call` (Clean/EvalCore6.lean): the
+standard arm tactic plus `termClean_call_args`. Thirteen arms of evalCore closed. Count: 40 of 120 (forceHint,
+evalCall by hand; the stuck steps not re-run).
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
