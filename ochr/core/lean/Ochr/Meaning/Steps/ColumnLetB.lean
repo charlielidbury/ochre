@@ -760,8 +760,11 @@ theorem assignDeref_core (hA : AssignDerefInv) (hI : InvSteps) (hPL : PlaceLocal
     rw [runT_assign _ _ _ _ s hfl]
     simp only [hhint, hxu', bind, Option.bind]
     rw [if_pos (Or.inl hrul)]   -- a result with no label (lead72)
-    rw [hpt, if_pos ⟨by rw [hru1]; exact ⟨m, rfl⟩, fun l hl => by rw [hrul] at hl; cases hl⟩]
     unfold SM.guarded; rw [if_pos hAok, hasg]
+    dsimp only
+    -- the test at `*x`'s type AFTER the write (D425): through `*`, the type before it
+    rw [Strict.placeTy_assignAt_rootDeref hasg (.inr rfl), hpt,
+      if_pos ⟨by rw [hru1]; exact ⟨m, rfl⟩, fun l hl => by rw [hrul] at hl; cases hl⟩]
     simp only [hinvs, if_pos (And.intro hinvok hlent)]
   -- the conclusion: `()` at `Unit`, the checker's state after related to the reference's
   have hX : Asg { K with Δ := Δ₁ } ρ₁ ({ st₂ with env := Env.setAtE st₂.env (.bind f j) (.borrow lb v₀) } : MState).norm := by

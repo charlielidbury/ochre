@@ -192,7 +192,7 @@ theorem assignAt_res {p : Place} {v : Sem} {lab : Option Nat} {s s' : SState} {r
     · cases h
     · simp only [Option.some.injEq] at h; exact (Prod.mk.inj h).1.symm
 
-/-- `p := u` (strict: the value and its label at the place's type at the write; then D112's
+/-- `p := u` (strict: the value and its label at the place's type after the write, D425; then D112's
 invalidation and the strict test below a root): `assign_tail_fund`. -/
 theorem fund_assign (_hc : FundCtx K) {p : Place} {u : Term} (hu : Fund K ρ φ u) : Fund K ρ φ (.assign p u) :=
     fun tl hint => by
@@ -204,9 +204,8 @@ theorem fund_assign (_hc : FundCtx K) {p : Place} {u : Term} (hu : Fund K ρ φ 
   obtain ⟨⟨⟨v, R'⟩, s₁⟩, h2, h₀⟩ := h₀
   dsimp only at h₀
   obtain ⟨-, h₀⟩ := open Classical in ite_none_some h₀   -- a labelled result only at a root (lead72)
-  obtain ⟨⟨hmem, hl⟩, h₀⟩ := open Classical in ite_none_some h₀
   obtain ⟨-, hlab, hlou, hs₁⟩ := hu false _ _ _ _ hs₀ h2
-  exact assign_tail_fund hs₁ hmem hl hlab hlou h₀
+  exact assign_tail_fund hs₁ hlab hlou h₀
 
 theorem statePres_stmtIf {b : Bool} {x : SM Res} (hx : StatePres K.dm K.Γ φ x) :
     StatePres K.dm K.Γ φ (SM.stmtIf b x) := by

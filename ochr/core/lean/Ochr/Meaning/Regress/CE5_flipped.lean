@@ -2,6 +2,7 @@ import Ochr.Meaning.Attack.RunEqs
 import Ochr.Meaning.Lemmas
 import Ochr.Meaning.Mono
 import Ochr.Meaning.Locality
+import Ochr.Meaning.Strict.Good
 
 /-!
 # CE5, flipped: a positive check for the proposed let drop (built)
@@ -141,14 +142,14 @@ theorem run_assign (hfl : NoStmt K) (p : Place) (u : Term) (hint : TyS) (s : SSt
         | none => .plain .err) else .plain .err) u s
       -- STRICT (lead72): a labelled result only at a root place
       if R.label = none ∨ p.steps.2 = [] then
-      -- STRICT: the value written is a member of the place's type, its label holds that type
-      if v ∈ₛ[K.dm.read] (placeTy K φ p s).m ∧ labTyOk s R.label (placeTy K φ p s).m then
       match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
       | some (r, s₁) =>
+        -- STRICT: the value written is a member of the place's type AFTER the write (D425), its label holds that type
+        if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
         let s₂ := invalidate K φ p s₁
         if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
+        else none
       | none => none
-      else none
       else none) := by
   rw [run, runT]; exact stmtIf_noStmt K hfl _ _ s
 
@@ -280,7 +281,6 @@ theorem assign_b1 (hfl : NoStmt K) (hinv : NoInv K) (n : Nat) (hint : TyS) :
   have hpT : placeTy K φ (.var 0) (b2 K n) = .plain TyM.nat := by
     unfold placeTy; rw [content_b2_x]; rfl
   rw [if_pos (show (some n = none ∨ (Place.var 0).steps.snd = []) from Or.inr rfl)]   -- a root place (lead72)
-  rw [hpT, if_pos ⟨⟨(0 : Nat), rfl⟩, fun l hl => by cases hl; simp [b2, TyS.plain]⟩]
   have hr : resolve (b2 K n) (.var 0) = some (.bind 0 1, []) := rfl
   have ha : ∀ hit, (b2 K n).access (.bind 0 1) hit = b2 K n := fun hit =>
     SState.access_of_unreached _ _ _ fun y _ => by simp [SState.reached, b2]
@@ -296,6 +296,22 @@ theorem assign_b1 (hfl : NoStmt K) (hinv : NoInv K) (n : Nat) (hint : TyS) :
   have hl5 := lentOk_root K φ hr5
   have hs : (b2 K n).shape (.bind 0 1) = none := rfl
   simp only [hs]
+  -- the strict write's test, at the place's type AFTER the write (D425): at a root, its stored type, as before it
+  have hpT5 : placeTy K φ (.var 0) (b5 K n) = .plain TyM.nat := by
+    unfold placeTy contentOf
+    rw [hr5]
+    dsimp only
+    simp only [Sem.follow, List.isEmpty_nil, if_true, Strict.tyAt_access]
+    have ht5 : (b5 K n).tyAt (.bind 0 1) = (b2 K n).tyAt (.bind 0 1) := by
+      unfold b5; simp only [take_b3]
+      show ((b3 K n).setAt (.temp 0 0) (fun _ => .moved)).tyAt (.bind 0 1) = _
+      rw [Strict.tyAt_setAt]; unfold b3; rw [Strict.tyAt_setAt]
+    rw [ht5]; rfl
+  show (if Sem.el0 Nat 0 ∈ₛ[K.dm.read] (placeTy K φ (.var 0) (b5 K n)).m ∧
+      labTyOk (b2 K n) (some n) (placeTy K φ (.var 0) (b5 K n)).m then
+    (if InvalidateOk K φ (.var 0) (b5 K n) ∧ lentOk K φ (.var 0) (b5 K n) then
+      some ((Sem.el0 Unit (), TyS.plain TyM.unit), b5 K n) else none) else none) = _
+  rw [hpT5, if_pos ⟨⟨(0 : Nat), rfl⟩, fun l hl => by cases hl; simp [b2, TyS.plain]⟩]
   have hv5 := Ochr.Meaning.Attack.invalidateOk_noInv K φ hinv (.var 0) (b5 K n)
   show (if InvalidateOk K φ (.var 0) (b5 K n) ∧ lentOk K φ (.var 0) (b5 K n) then some ((Sem.el0 Unit (), TyS.plain TyM.unit), b5 K n) else none) = _
   rw [if_pos ⟨hv5, hl5⟩]

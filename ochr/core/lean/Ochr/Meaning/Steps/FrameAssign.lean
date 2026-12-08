@@ -21,10 +21,15 @@ variable {K : RunCtx} {φ : Future}
 before D112's invalidation and the test below a root): what the frame property's assignment clause carries between the
 write and the whole-state test. -/
 theorem assignAt_struct {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
-    (hs : SGood K.dm K.Γ φ s) (hv : v ∈ₛ[K.dm.read] (placeTy K φ p s).m) (hl : labTyOk s R.label (placeTy K φ p s).m)
+    (hs : SGood K.dm K.Γ φ s) (hv' : v ∈ₛ[K.dm.read] (placeTy K φ p s').m) (hl' : labTyOk s R.label (placeTy K φ p s').m)
     (hlab : LabOk K.dm s (v, R)) (hlou : LoU s R.label) (hao : AssignOk K φ p s)
     (h : assignAt K φ p v R.label s = some (r, s')) :
     SStruct K.dm s' ∧ (p.steps.2 = [] ∨ p.steps.2 = [.deref] → SGood K.dm K.Γ φ s') := by
+  -- at a root and through `*` the type after the write is the type before it (D425)
+  have hv : p.steps.2 = [] ∨ p.steps.2 = [.deref] → v ∈ₛ[K.dm.read] (placeTy K φ p s).m := fun hp => by
+    rw [← Strict.placeTy_assignAt_rootDeref h hp]; exact hv'
+  have hl : p.steps.2 = [] ∨ p.steps.2 = [.deref] → labTyOk s R.label (placeTy K φ p s).m := fun hp => by
+    rw [← Strict.placeTy_assignAt_rootDeref h hp]; exact hl'
   unfold AssignOk at hao
   unfold assignAt at h
   cases hres : resolve s p with
@@ -69,7 +74,8 @@ theorem assignAt_struct {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res
     unfold resolve at hres; cases hv : s.varPos p.steps.1 <;> simp_all
   by_cases hst : steps = [] ∨ steps = [.deref]
   · refine (fun hg => ⟨SGood.struct hg, fun _ => hg⟩) ?_
-    have hvT : v ∈ₛ[K.dm.read] (s.tyAt (.bind f i)).m := by rw [← placeTy_root hres hst]; exact hv
+    have hstp : p.steps.2 = [] ∨ p.steps.2 = [.deref] := by rw [← hsteps]; exact hst
+    have hvT : v ∈ₛ[K.dm.read] (s.tyAt (.bind f i)).m := by rw [← placeTy_root hres hst]; exact hv hstp
     rcases hst with rfl | rfl
     · -- a root: the old borrow ends, the value is written, a written borrow is held there
       obtain ⟨-, -, -, hpos₃, hlou₃, hroot⟩ := assign_mid K φ (fun _ => True) hs₁.acyc hpos₁ hpb hlou₁ hsc
@@ -99,7 +105,7 @@ theorem assignAt_struct {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res
         have hlab' := hlab l hR
         refine sgood_hold hs₃ (by rw [SState.positions_setAt]; exact hpos₂) (valAt_setAt_self _ _ _ hpos₂)
           (by rw [tyAt_setAt, hty₂]; exact hvT) ?_ ?_ (hlou₃ l hR) hold
-        · rw [heldTy_setAt, hHT₂, tyAt_setAt, hty₂, hl l hR, placeTy_root hres (.inl rfl)]
+        · rw [heldTy_setAt, hHT₂, tyAt_setAt, hty₂, hl hstp l hR, placeTy_root hres (.inl rfl)]
         · rw [heldTy_setAt, heldMem_setAt, hHT₂, hHM₂]; exact hlab'.2
     · -- through `*`: the holder's content written whole
       have e3 : s₃ = s₁.setAt (.bind f i) fun _ => v := by
@@ -430,6 +436,41 @@ theorem lentOk_of_root {K : RunCtx} {φ : Future} {p : Place} (u : SState) (h : 
 section
 variable {K : RunCtx} {φ : Future} {σ : Nat → Nat} {s₀ : SState} {ks : List Nat}
 
+/-- The place's type read on a copy is the same on both sides (the label dropped). -/
+theorem placeTy_corr (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : AccInv K σ s₀ ks t t') (p : Place) :
+    placeTy K φ p t = placeTy K φ p t' := by
+  obtain ⟨hc, -⟩ := contentOf_corr φ hs₀ h p
+  unfold placeTy
+  cases e1 : contentOf K φ p t with
+  | none =>
+    rw [e1] at hc
+    cases e2 : contentOf K φ p t' with
+    | none => rfl
+    | some _ => rw [e2] at hc; exact hc.elim
+  | some y =>
+    rw [e1] at hc
+    cases e2 : contentOf K φ p t' with
+    | none => rw [e2] at hc; exact hc.elim
+    | some y' =>
+      rw [e2] at hc
+      obtain ⟨⟨v, T, pos, steps⟩, u⟩ := y
+      obtain ⟨⟨v', T', pos', steps'⟩, u'⟩ := y'
+      obtain ⟨-, hT, -⟩ := hc
+      dsimp only; rw [hT]
+
+/-- A result label's content type, across the relation (`FrameInv.heldAll`: the label may have ended). -/
+theorem labTyOk_corr {t t' : SState} (h : FrameInv K φ σ s₀ ks t t') {R R' : TyS}
+    (hR : R = { R' with label := R'.label.map σ }) (hresD : ResDead t' R'.label) (M : TyM) :
+    labTyOk t R.label M ↔ labTyOk t' R'.label M := by
+  have hRl : R.label = R'.label.map σ := by rw [hR]
+  rcases Option.eq_none_or_eq_some R'.label with hl0 | ⟨l, hl0⟩
+  · rw [hRl, hl0]; exact ⟨fun _ _ e => (by cases e), fun _ _ e => (by cases e)⟩
+  · rw [hRl, hl0]
+    have e := (h.heldAll l (hresD l hl0).1).1
+    constructor
+    · intro hk l' hl'; cases hl'; rw [← e]; exact hk _ rfl
+    · intro hk l' hl'; cases hl'; rw [e]; exact hk _ rfl
+
 open Classical in
 /-- **An assignment's tail across the internal relation** (after the right-hand side and the strict test): the
 assignment's strict test on both sides or neither (`assignPre_frameInv`), the write ((O5), `setContent_corr`), at a root
@@ -438,19 +479,21 @@ the written borrow held ((O8), `holdAt_frameInvS`), D112's invalidation ((O9)), 
 theorem assignTail_agree (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : FrameInv K φ σ s₀ ks t t') (p : Place) (v : Sem)
     {R R' : TyS} (hR : R = { R' with label := R'.label.map σ }) (hres : ResAtTemp s₀ t R.label)
     (hresD : ResDead t' R'.label)
-    (hv : v ∈ₛ[K.dm.read] (placeTy K φ p t).m) (hl : labTyOk t R.label (placeTy K φ p t).m)
-    (hv' : v ∈ₛ[K.dm.read] (placeTy K φ p t').m) (hl' : labTyOk t' R'.label (placeTy K φ p t').m)
     (hlab : LabOk K.dm t (v, R)) (hlou : LoU t R.label) (hlab' : LabOk K.dm t' (v, R')) (hlou' : LoU t' R'.label) :
     FrameAgreeI K φ σ s₀ ks
       (match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) t with
         | some (r, s₁) =>
+          if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk t R.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
+          else none
         | none => none)
       (match SM.guarded (AssignOk K φ p) (assignAt K φ p v R'.label) t' with
         | some (r, s₁) =>
+          if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk t' R'.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
+          else none
         | none => none) := by
   have hA := h.acc
   obtain ⟨hres_c, hframe⟩ := resolve_corr hA.rel p
@@ -512,6 +555,33 @@ theorem assignTail_agree (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : Frame
         dsimp only
         have hS0 : FrameInvS K σ s₀ ks sc sc' := hP.toS.of_ops hc (hP.good.struct.setContent e1)
           (hP.good'.struct.setContent e2) (shrinks_setContent e1) (shrinks_setContent e2)
+        -- the strict test at the place's type AFTER the write (D425), on both sides or neither: at a root and through `*`
+        -- the type before the write (`Strict.placeTy_assignAt_rootDeref`), compared at the states before it; at a field the
+        -- states after the write are the written ones, compared by the relation there
+        have hpost : placeTy K φ p (assignHold R.label steps sc pos) =
+            placeTy K φ p (assignHold R'.label steps sc' (upPos ks.length pos)) := by
+          by_cases hst : p.steps.2 = [] ∨ p.steps.2 = [.deref]
+          · rw [Strict.placeTy_assignAt_rootDeref hat hst, Strict.placeTy_assignAt_rootDeref hat' hst]
+            exact placeTy_corr hs₀ hA p
+          · have hne : steps ≠ [] := fun e => hst (.inl ((resolve_steps hrp).symm.trans e))
+            cases steps with
+            | nil => exact absurd rfl hne
+            | cons a st =>
+              have e₁ : assignHold R.label (a :: st) sc pos = sc := by unfold assignHold; cases R.label <;> rfl
+              have e₂ : assignHold R'.label (a :: st) sc' (upPos ks.length pos) = sc' := by
+                unfold assignHold; cases R'.label <;> rfl
+              rw [e₁, e₂]; exact placeTy_corr hs₀ hS0.acc p
+        by_cases htest : v ∈ₛ[K.dm.read] (placeTy K φ p (assignHold R'.label steps sc' (upPos ks.length pos))).m ∧
+            labTyOk t' R'.label (placeTy K φ p (assignHold R'.label steps sc' (upPos ks.length pos))).m
+        rotate_left
+        · rw [hpost, if_neg (fun h' => htest ⟨h'.1, (labTyOk_corr h hR hresD _).1 h'.2⟩), if_neg htest]; trivial
+        have hv : v ∈ₛ[K.dm.read] (placeTy K φ p (assignHold R.label steps sc pos)).m := by rw [hpost]; exact htest.1
+        have hl : labTyOk t R.label (placeTy K φ p (assignHold R.label steps sc pos)).m := by
+          rw [hpost]; exact (labTyOk_corr h hR hresD _).2 htest.2
+        obtain ⟨hv', hl'⟩ := htest
+        have c₁ := And.intro hv hl
+        have c₂ := And.intro hv' hl'
+        rw [if_pos c₁, if_pos c₂]
         obtain ⟨hSt, -⟩ := Strict.assignAt_struct h.good hv hl hlab hlou hao hat
         obtain ⟨hSt', -⟩ := Strict.assignAt_struct h.good' hv' hl' hlab' hlou' hao' hat'
         have hri' := (assignAt_rinv K φ (fun _ => False) hat' hA.rinv' hlou').1
@@ -564,34 +634,13 @@ theorem assignTail_agree (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : Frame
         rotate_left
         · rw [if_neg (fun h => hlo h.2), if_neg (fun h => hlo (hl2.2 h.2))]; trivial
         rw [if_pos ⟨hiv, hlo⟩, if_pos ⟨hiv', hl2.1 hlo⟩]
-        have hg := (Strict.assign_tail_fund h.good hv hl hlab hlou
-          (by rw [g1]; dsimp only; rw [if_pos ⟨hiv, hlo⟩])).2.2.2
-        have hg' := (Strict.assign_tail_fund h.good' hv' hl' hlab' hlou'
-          (by rw [g2]; dsimp only; rw [if_pos ⟨hiv', hl2.1 hlo⟩])).2.2.2
+        have hg := (Strict.assign_tail_fund h.good hlab hlou
+          (by rw [g1]; dsimp only; rw [if_pos ⟨hv, hl⟩, if_pos ⟨hiv, hlo⟩])).2.2.2
+        have hg' := (Strict.assign_tail_fund h.good' hlab' hlou'
+          (by rw [g2]; dsimp only; rw [if_pos ⟨hv', hl'⟩, if_pos ⟨hiv', hl2.1 hlo⟩])).2.2.2
         exact ⟨rfl, rfl, hS2.toInv hg hg', ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩⟩
 
 
-/-- The place's type read on a copy is the same on both sides (the label dropped). -/
-theorem placeTy_corr (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : AccInv K σ s₀ ks t t') (p : Place) :
-    placeTy K φ p t = placeTy K φ p t' := by
-  obtain ⟨hc, -⟩ := contentOf_corr φ hs₀ h p
-  unfold placeTy
-  cases e1 : contentOf K φ p t with
-  | none =>
-    rw [e1] at hc
-    cases e2 : contentOf K φ p t' with
-    | none => rfl
-    | some _ => rw [e2] at hc; exact hc.elim
-  | some y =>
-    rw [e1] at hc
-    cases e2 : contentOf K φ p t' with
-    | none => rw [e2] at hc; exact hc.elim
-    | some y' =>
-      rw [e2] at hc
-      obtain ⟨⟨v, T, pos, steps⟩, u⟩ := y
-      obtain ⟨⟨v', T', pos', steps'⟩, u'⟩ := y'
-      obtain ⟨-, hT, -⟩ := hc
-      dsimp only; rw [hT]
 
 /-- An assignment's hint (the place's stored type, for a constructor or an embedded value) has the same type on both
 sides: only its label differs. -/
@@ -622,18 +671,6 @@ theorem assignHint_m (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : AccInv K 
         dsimp only; rw [hT]
   · rfl
 
-/-- A result label's content type, across the relation (`FrameInv.heldAll`: the label may have ended). -/
-theorem labTyOk_corr {t t' : SState} (h : FrameInv K φ σ s₀ ks t t') {R R' : TyS}
-    (hR : R = { R' with label := R'.label.map σ }) (hresD : ResDead t' R'.label) (M : TyM) :
-    labTyOk t R.label M ↔ labTyOk t' R'.label M := by
-  have hRl : R.label = R'.label.map σ := by rw [hR]
-  rcases Option.eq_none_or_eq_some R'.label with hl0 | ⟨l, hl0⟩
-  · rw [hRl, hl0]; exact ⟨fun _ _ e => (by cases e), fun _ _ e => (by cases e)⟩
-  · rw [hRl, hl0]
-    have e := (h.heldAll l (hresD l hl0).1).1
-    constructor
-    · intro hk l' hl'; cases hl'; rw [← e]; exact hk _ rfl
-    · intro hk l' hl'; cases hl'; rw [e]; exact hk _ rfl
 
 end
 
@@ -661,20 +698,14 @@ theorem runFrameI_assign (hs₀ : FrameStart s₀ ks) {p : Place} {u : Term} (hf
   dsimp only
   obtain ⟨-, hlab, hlou, -⟩ := hfu false _ s t (v, R) hI.good hrun
   obtain ⟨-, hlab', hlou', -⟩ := hfu false _ s' t' (v, R') hI.good' hrun'
-  rw [placeTy_corr hs₀ ht.acc p]
   -- a labelled result only at a root (lead72): the two results are labelled together
   have hgI : (R.label = none ∨ p.steps.2 = []) ↔ (R'.label = none ∨ p.steps.2 = []) := by
     rw [hR]; simp
   by_cases hg : R'.label = none ∨ p.steps.2 = []
   case neg => rw [if_neg (fun h' => hg (hgI.1 h')), if_neg hg]; trivial
   rw [if_pos (hgI.2 hg), if_pos hg]
-  by_cases htest : v ∈ₛ[K.dm.read] (placeTy K φ p t').m ∧ labTyOk t' R'.label (placeTy K φ p t').m
-  · have htestI : v ∈ₛ[K.dm.read] (placeTy K φ p t').m ∧ labTyOk t R.label (placeTy K φ p t').m :=
-      ⟨htest.1, (labTyOk_corr ht hR hres.2 _).2 htest.2⟩
-    rw [if_pos htestI, if_pos htest]
-    exact assignTail_agree hs₀ ht p v hR hres.1 hres.2 (by rw [placeTy_corr hs₀ ht.acc p]; exact htest.1)
-      (by rw [placeTy_corr hs₀ ht.acc p]; exact htestI.2) htest.1 htest.2 hlab hlou hlab' hlou'
-  · rw [if_neg (fun h' => htest ⟨h'.1, (labTyOk_corr ht hR hres.2 _).1 h'.2⟩), if_neg htest]; trivial
+  -- the strict test, at the place's type after the write (D425), inside the tail
+  exact assignTail_agree hs₀ ht p v hR hres.1 hres.2 hlab hlou hlab' hlou'
 
 end
 

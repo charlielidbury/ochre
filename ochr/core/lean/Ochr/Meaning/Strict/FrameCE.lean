@@ -124,15 +124,15 @@ theorem run_body_iff (dm : DataModel) (ρ : Assignment) (low : List SFrame) (T :
   show SM.erasedIf (false, false) _ _ = _
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   simp only [hconst, Option.bind_eq_bind, Option.bind_some]
-  rw [placeTy_sX]
   rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
-  rw [if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
   have hao : AssignOk (Kw dm []) φw (pred 0) (sX low T m (.el0 Nat 1)) := by
     unfold AssignOk
     rw [resolve_sX]
     exact ⟨fun _ => accessOk_noLive (live_sX _ _ _ _) _ _, fun h => by cases h⟩
   rw [show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, assignAt_sX]
   dsimp only
+  -- the test at the place's type AFTER the write (D425): the write leaves the state as it was
+  rw [placeTy_sX, if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
   have hinv : invalidate (Kw dm []) φw (pred 0) (sX low T m (.el0 Nat 1)) = sX low T m (.el0 Nat 1) := rfl
   have hlent : lentOk (Kw dm []) φw (pred 0) (sX low T m (.el0 Nat 1)) ↔ StateOk (Kw dm []) φw (sX low T m (.el0 Nat 1)) := by
     unfold lentOk; rw [resolve_sX]

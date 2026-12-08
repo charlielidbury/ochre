@@ -89,6 +89,7 @@ import Ochr.Meaning.Regress.RefsPathCond
 import Ochr.Meaning.Regress.FreshBound
 import Ochr.Meaning.Regress.EntryCheck
 import Ochr.Meaning.Regress.NoInvalidate
+import Ochr.Meaning.Regress.AssignTypeAfter
 import Ochr.Meaning.Steps.Machine.BorrowInvD
 import Ochr.Meaning.Regress.OneCtorEntry
 import Ochr.Meaning.Regress.TwoFills
