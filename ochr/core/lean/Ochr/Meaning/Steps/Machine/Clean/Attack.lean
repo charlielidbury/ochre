@@ -824,9 +824,14 @@ def valOut (x : M (Value × Option Value)) (st : MState) : Option (Value × Bool
   | .ok (v, _) s => some (v, valC s.absTy.size v)
   | _ => none
 def eqL : Value := .tEq .tNat (.succ (.loan 1)) (.abs 0)
-#guard fails stG == ["globals"] && valC 1 gL.val &&
-  [true, false].all (fun ty => valOut (Ochr.eval 100 ty eqT none none) stG == some (eqL, false)) &&
-  (match (runMachine (Ochr.evalType 100 eqT) stG 100000).1 with | .ok T _ => T == eqL && !tyC 1 T | _ => false)
+/-! RECORD of the checker BEFORE D173 (main e171f2946 and earlier; spine 3bff06918): at `stG` the equation evaluated
+(`eval`, typed and untyped, and `evalType`) to `eqL`, `Eq(Nat, S(loan_1), σ0)`, a value that is no clean value and a type
+that is no clean type. SINCE D173 (main f2a85fa6f, merged into the proof line by mc10) each run is `mkEqM`'s INTERNAL
+`[Eq]` error (the equation holds a loan); main pins the same state in `Examples/Units.lean` (D169's "the read the clause
+closes", re-recorded at D173). -/
+#guard fails stG == ["globals"] && valC 1 gL.val && !tyC 1 eqL &&
+  [true, false].all (fun ty => internalAt "[Eq]" (Ochr.eval 100 ty eqT none none) stG) &&
+  internalAt "[Eq]" (Ochr.evalType 100 eqT) stG
 #guard valOut (inStatement (Ochr.eval 100 false (.const "g") none none)) stG == some (.succ (.loan 1), true)
 -- control: the same global with the loan's content in place is clean, and the equation is a clean value
 #guard fails { stG with globals := [{ gL with val := .succ .zero }] } == [] &&

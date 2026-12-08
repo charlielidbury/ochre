@@ -1492,10 +1492,12 @@ def d169F (b : Term) : Def := { name := "f", hs := [⟨"x"⟩], doms := [.nat], 
 #guard (okAt (checkDef (d169C (.val (.succ .zero)))) {}).map (·.2.globals.map (·.val)) == some [.succ .zero]
 #guard (okAt (checkDef (d169F (.place (.var 0)))) {}).map (·.2.globals.map (·.fn?)) ==
   some [some (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none (.place (.var 0)))]
--- ... the read the clause closes, unchanged from a hand-built state: the constant arm returns the value
-#guard (okAt (Ochr.evalType 100 (.eq .nat (.const "g") (.val (.abs 0))))
+-- ... the read the clause closes, from a hand-built state: the constant arm returns the value, and
+-- since D173 the equation built from it is refused where it is built (before: `Eq(Nat, S(loan_1), σ0)`)
+#guard errAt (Ochr.evalType 100 (.eq .nat (.const "g") (.val (.abs 0))))
     { globals := [{ name := "g", ty := .tNat, fn? := none, val := .succ (.loan 1) }], env := #[{}], wantTy := true,
-      absTy := #[.tNat], nextAbs := 1, absDecl := #[.other] }).map (·.1) == some (.tEq .tNat (.succ (.loan 1)) (.abs 0))
+      absTy := #[.tNat], nextAbs := 1, absDecl := #[.other] } ==
+  some "INTERNAL [Eq] the equation Eq(Nat, S(loan_1), σ0) holds a loan or a mark (D173: an equation is a type, and a value that enters a type or a record holds no loan and no mark, D156; please report)"
 
 /-- `fix f (x : Nat) : Nat := x`; the head flag raised (as `evalCall` raises it before a call's
 head), the erased flag down; an embedded loan as the proof. -/
@@ -1706,5 +1708,129 @@ def d171TA (p : Value) : Value := .ind "Two" 0 ⟨"TA"⟩ [p] [.abs 1]
   | some ((.zero, some .tNat), s) => s.refs.map (toString ·.2) == ["MkOne(σ1)"] && s.etaRefs.map (toString ·.2) == ["MkOne(σ1)"] &&
       !s.refs.any (·.2.hasLoanOrMark)
   | _ => false
+
+end Ochr.Units
+
+/-! ## A borrow at a reading that is not a borrow (D172)
+
+D172's test is in two halves, as D131's and D159's are: in a typed run the binding's stored type is a
+borrow type exactly when its reading is one (a program a user writes is rejected: the reading lost the
+borrow behind a function it does not see through), and in every run a borrow value enters a binding
+only at a reading of a borrow (`fitsWhy`'s (F5), an internal error). Pinned on a hand-built term the
+surface also writes: `f` bound to `Id1` at a function type under an ascription, which the reader does
+not see through (D55), so `f(&w)` reads as data, and `y` holds a borrow its reading hides. -/
+
+namespace Ochr.Units
+
+#guard_msgs (drop warning) in
+ochr HiddenBorrowDoor {
+  def Id1 (n : &Nat) : &Nat := n
+}
+
+/-- The state after the library and `HiddenBorrowDoor`, with one empty frame. -/
+def stHB (_ : Unit) : MState :=
+  let p := Ochr.Test.libOf {} 2000000 HiddenBorrowDoor ++ HiddenBorrowDoor.decls
+  let (g, i) := globalsAfter {} (p.filterMap fun d => (resolveProgram p d).toOption)
+  { globals := g, inds := i, env := #[{}] }
+
+/-- The run of `t` from `stHB`, checked (`typed`) or not: its value, or its error. -/
+def hbRun (typed : Bool) (t : Term) : String :=
+  match (runMachine (Ochr.eval 1000 typed t) (stHB ()) 1000000).1 with
+  | .ok (v, _) _ => s!"ok {v}"
+  | .fail (.error m _) => m
+  | .fail (.stuck _) => "stuck"
+  | .exhausted m => s!"exhausted {m}"
+
+/-- `(Π(n : &Nat). &Nat : Type)`: a function type under an ascription, which reads as data. -/
+def hbTy : Term := .ascribe (.pi [⟨"n"⟩] [.ref .nat] (.ref .nat)) (.sort 1)
+/-- `let w = 0; let f = (Id1 : hbTy); let y = f(&w); ()`, `y` annotated `&Nat` when `ann`. -/
+def hbLet (ann : Bool) : Term :=
+  let c : Term := .call (.place (.var 0)) [.borrow (.var 1)] false
+  .letIn ⟨"w"⟩ .zero (.letIn ⟨"f"⟩ (.ascribe (.const "Id1") hbTy)
+    (.letIn ⟨"y"⟩ (if ann then .ascribe c (.ref .nat) else c) .tt))
+
+-- unchecked: (F5); before D172 `ok ()` (a borrow bound at a reading of data)
+#guard hbRun false (hbLet false) ==
+  "INTERNAL [D159] y is bound to borrow_2 0, which does not fit its declared reading other (a borrow at a reading that is not a borrow) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
+-- checked: D172's message; before D172 `ok ()`
+#guard (hbRun true (hbLet false)).startsWith
+  "[D172] y is a borrow (its type &Nat), but its declared type does not read as one"
+-- the way out: annotated, both runs
+#guard hbRun false (hbLet true) == "ok ()"
+#guard hbRun true (hbLet true) == "ok ()"
+
+-- the binding test alone (`fitAt`, an unchecked run's): a borrow at a reading of data, of a
+-- function, of `Unit`, through a mark; a borrow at a reading of a borrow and at an unknown reading
+-- fits, and so does a loan at a reading of data
+#guard fitAt .other (.borrow 1 .zero) ==
+  "INTERNAL [D159] f is bound to borrow_1 0, which does not fit its declared reading other (a borrow at a reading that is not a borrow) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
+#guard (fitAt (.pi (.ref .other)) (.borrow 1 .zero)).startsWith "INTERNAL [D159] f is bound to borrow_1 0, which does not fit its declared reading pi ref other (a borrow at a reading that is not a borrow)"
+#guard (fitAt .unit (.borrow 1 .zero)).startsWith "INTERNAL [D159] f is bound to borrow_1 0, which does not fit its declared reading unit (a borrow at a reading that is not a borrow)"
+#guard (fitAt .other (.gloan 2 (.borrow 1 .zero))).startsWith "INTERNAL [D159] f is bound to lent_2 (borrow_1 0), which does not fit its declared reading other (a borrow at a reading that is not a borrow)"
+#guard fitAt (.ref .other) (.borrow 1 .zero) == "ok"
+#guard fitAt .any (.borrow 1 .zero) == "ok"
+#guard fitAt .other (.loan 1) == "ok"
+
+end Ochr.Units
+
+/-! ## An equation holds no loan and no mark (D173)
+
+`mkEqM` builds the type `Eq(A, a, b)`, and takes apart an equation between constructor values
+([Eq-inj]) into the equations of their fields, at field types it evaluates in the run's state
+(`fieldTypesOf`): a field type that reads a global (the evaluator's constant arm returns its value
+untested, D169) or an earlier field. An equation is a type, and a value that enters a type holds no
+loan and no mark (D156): its final `.tEq` is now tested, and every equation `mkEqM` returns is that
+one, `⊤`, `⊥`, or a conjunction of the equations its recursive calls returned. Pinned from
+hand-built states (the surface writes none of them: no checked global holds a loan, D169); each
+attack built its equation, loan or mark included, on main's checker. -/
+
+namespace Ochr.Units
+
+def d173 : String :=
+  "(D173: an equation is a type, and a value that enters a type or a record holds no loan and no mark, D156; please report)"
+def e173DN : IndDecl := { name := "DN", params := [(⟨"n"⟩, .nat)], ctors := [("MkDN", [("m", .nat)])], nestable := [false] }
+def e173DN2 : IndDecl :=
+  { name := "DN2", params := [(⟨"a"⟩, .nat), (⟨"b"⟩, .nat)], ctors := [("MkDN2", [("m", .nat)])], nestable := [false, false] }
+/-- `MkWG(f : DN(g))`: a field type that reads the global `g`. -/
+def e173WG : IndDecl := { name := "WG", ctors := [("MkWG", [("f", .tind "DN" [.const "g"])])] }
+/-- `MkDG(k : Nat, f : DN2(k, g))`: a dependent constructor whose later field's type reads the
+earlier field and the global. -/
+def e173DG : IndDecl := { name := "DG", ctors := [("MkDG", [("k", .nat), ("f", .tind "DN2" [.place (.var 1), .const "g"])])] }
+/-- `MkWP(f : DN(0))`, the control. -/
+def e173WP : IndDecl := { name := "WP", ctors := [("MkWP", [("f", .tind "DN" [.zero])])] }
+/-- The inductives above, `g := S(loan_1)` (when `loan`) or `0`, and two unknowns of `Nat`. -/
+def e173St (loan : Bool) : MState :=
+  { inds := [e173DN, e173DN2, e173WG, e173DG, e173WP], env := #[{}], absTy := #[.tNat, .tNat], nextAbs := 2,
+    absDecl := #[.other, .other],
+    globals := [{ name := "g", ty := .tNat, fn? := none, val := if loan then .succ (.loan 1) else .zero }] }
+def e173C (t c : String) (fs : List Value) : Value := .ind t 0 ⟨c⟩ [] fs
+def e173Eq (st : MState) (A a b : Value) : Option Value := (okAt (mkEqM 1000 A a b) st).map (·.1)
+def e173Err (st : MState) (A a b : Value) : Option String := errAt (mkEqM 1000 A a b) st
+
+-- at loan arguments, from the empty state (the proof lane's `mc9/P1`): before, `Eq(Nat, loan_1, loan_2)`
+#guard e173Err {} .tNat (.loan 1) (.loan 2) == some s!"INTERNAL [Eq] the equation Eq(Nat, loan_1, loan_2) holds a loan or a mark {d173}"
+-- a loan or a mark as one side: before, built
+#guard e173Err (e173St false) .tNat (.succ (.loan 1)) (.abs 0) == some s!"INTERNAL [Eq] the equation Eq(Nat, S(loan_1), σ0) holds a loan or a mark {d173}"
+#guard e173Err (e173St false) .tNat (.gloan 2 .zero) (.abs 0) == some s!"INTERNAL [Eq] the equation Eq(Nat, lent_2 0, σ0) holds a loan or a mark {d173}"
+-- [Eq-inj] at loan-free sides, the field type reading a global that holds a loan: before,
+-- `Eq(DN(S(loan_1)), σ0, σ1)`
+#guard e173Err (e173St true) (.tInd "WG" []) (e173C "WG" "MkWG" [.abs 0]) (e173C "WG" "MkWG" [.abs 1]) ==
+  some s!"INTERNAL [Eq] the equation Eq(DN(S(loan_1)), σ0, σ1) holds a loan or a mark {d173}"
+-- [Eq-inj] at a dependent constructor (its index field convertible), the same: before, `Eq(DN2(0, S(loan_1)), σ0, σ1)`
+#guard e173Err (e173St true) (.tInd "DG" []) (e173C "DG" "MkDG" [.zero, .abs 0]) (e173C "DG" "MkDG" [.zero, .abs 1]) ==
+  some s!"INTERNAL [Eq] the equation Eq(DN2(0, S(loan_1)), σ0, σ1) holds a loan or a mark {d173}"
+-- controls, the same before and after: the global loan-free; a loan in convertible sides is `⊤`
+-- (no equation is built); `S` taken apart; distinct constructors `⊥`; [Eq-inj] at the control
+-- declaration and at the dependent one with distinct fields
+#guard e173Eq (e173St false) (.tInd "WG" []) (e173C "WG" "MkWG" [.abs 0]) (e173C "WG" "MkWG" [.abs 1]) ==
+  some (.tEq (.tInd "DN" [.zero]) (.abs 0) (.abs 1))
+#guard e173Eq (e173St false) (.tInd "DG" []) (e173C "DG" "MkDG" [.zero, .abs 0]) (e173C "DG" "MkDG" [.zero, .abs 1]) ==
+  some (.tEq (.tInd "DN2" [.zero, .zero]) (.abs 0) (.abs 1))
+#guard e173Eq {} .tNat (.succ (.loan 1)) (.succ (.loan 1)) == some vTrue
+#guard e173Eq (e173St false) .tNat (.succ (.abs 0)) (.succ (.abs 1)) == some (.tEq .tNat (.abs 0) (.abs 1))
+#guard e173Eq {} .tNat .zero (.succ .zero) == some vFalse
+#guard e173Eq (e173St true) (.tInd "WP" []) (e173C "WP" "MkWP" [.abs 0]) (e173C "WP" "MkWP" [.abs 1]) ==
+  some (.tEq (.tInd "DN" [.zero]) (.abs 0) (.abs 1))
+#guard e173Eq (e173St true) (.tInd "DG" []) (e173C "DG" "MkDG" [.zero, .zero]) (e173C "DG" "MkDG" [.zero, .succ .zero]) == some vFalse
 
 end Ochr.Units

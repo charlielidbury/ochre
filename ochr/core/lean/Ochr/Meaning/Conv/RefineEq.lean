@@ -121,16 +121,22 @@ theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 
   -- D163's door at the last line, generalised (its test `cb`, its message `msg`): zeta-reducing the join points
   -- duplicates the last line at every exit, and with the test spelled out `split` exceeds `simp`'s step bound
   generalize (s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) has a borrow type as its type or a side (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)" : String) = msg at h
-  -- (the test `v matches .tRef _` is the checker's shared matcher `refTy.match_1`; `generalize` matches up to
+  -- (the test `v matches .tRef _` is the checker's shared matcher `borrowDisagrees.match_1`; `generalize` matches up to
   -- instances only, so it is named)
-  generalize (refTy.match_1 (fun _ => Bool) A (fun _ => true) (fun _ => false) ||
-    refTy.match_1 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
-    refTy.match_1 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb at h
+  generalize (borrowDisagrees.match_1 (fun _ => Bool) A (fun _ => true) (fun _ => false) ||
+    borrowDisagrees.match_1 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
+    borrowDisagrees.match_1 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb at h
+  -- D173's door after D163's (its message `msg2`)
+  generalize (s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) holds a loan or a mark (D173: an equation is a type, and a value that enters a type or a record holds no loan and no mark, D156; please report)" : String) = msg2 at h
   -- the last line (its join point, `K`), generalised too: zeta-reduced, it is copied to every exit
   generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
-      have jp := fun (_ : PUnit) => (pure (A.tEq a b) : M Value)
+      have jp := fun (_ : PUnit) =>
+        have jp2 := fun (_ : PUnit) => (pure (A.tEq a b) : M Value)
+        if (A.hasLoanOrMark || a.hasLoanOrMark || b.hasLoanOrMark) = true then (do let r ← err msg2; jp2 r)
+        else jp2 PUnit.unit
       if cb = true then (do let r ← err msg; jp r) else jp PUnit.unit) = K at h
-  -- since D163 (main 6eba343f5) the equation that stays passes the door test for a borrow type first
+  -- since D163 (main 6eba343f5) the equation that stays passes the door test for a borrow type first, and since D173
+  -- (main f2a85fa6f) the test for a loan or a mark
   have fin : ∀ (u : PUnit) s₁ s₂ b₁ Q, R.rel st₀ s₁ → Runs (K u) s₁ b₁ Q s₂ →
       R.rel st₀ s₂ ∧ EqTo Syn.machine (machPremisesR R.rel st₀) st₀.globals st₀.inds A a b Q := by
     intro u s₁ s₂ b₁ Q hr1 h1
@@ -140,7 +146,9 @@ theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 
     · obtain ⟨rfl, rfl⟩ := runs_pure_inv h1; exact ⟨hr1, .disj (by assumption)⟩
     · split at h1
       · obtain ⟨_, _, _, h2, _⟩ := Runs.bind_inv h1; exact (runs_err_false h2).elim
-      · obtain ⟨rfl, rfl⟩ := runs_pure_inv h1; exact ⟨hr1, .stuck⟩
+      · split at h1
+        · obtain ⟨_, _, _, h2, _⟩ := Runs.bind_inv h1; exact (runs_err_false h2).elim
+        · obtain ⟨rfl, rfl⟩ := runs_pure_inv h1; exact ⟨hr1, .stuck⟩
   clear hK
   have convOK := (allOK R (fun _ => True) n (fun _ _ => trivial)).1
   split at h

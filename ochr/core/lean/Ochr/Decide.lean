@@ -123,7 +123,11 @@ def agreeDecl (ds : List DeclInfo) : DeclInfo :=
     if rest.all (· == d) then d
     else if (d :: rest).all DeclInfo.isProof then .prop
     else if (d :: rest).any DeclInfo.isProof then .conflict
-    else .other
+    -- D172: arms that are all borrows (or all functions returning one) agree on that, whatever
+    -- their contents read (`&q` and `&r` at one type whose readings differ, `G1` and `G2`)
+    else match (d :: rest).map DeclInfo.borrowShape with
+      | some s :: ss => if ss.all (· == some s) then s else .other
+      | _ => .other
 
 /-- D77: the arms of a match that computes a type agree on what that type says. Equal readings
 agree, and so do arms that are all proofs. Arms that differ while one of them is a Π-type do
@@ -286,7 +290,17 @@ def placeDecl (fuel : Nat) (sc : List DeclInfo) (p : Place) : M DeclInfo := do
     | [n] =>
       let d ← lookupInd n
       if d.ctors.length == 1 then fieldAt fuel' r n 0 i else pure .other
-    | _ => pure .other
+    | [] => pure .other
+    | ns =>
+      -- D172: alternatives naming several inductives (a type a match computes): the value is one
+      -- of them, and `.i` is field `i` of its one constructor (the run takes it from the stored
+      -- type; at a type with several constructors it is rejected), so it reads as those fields
+      -- agree
+      let fs ← ns.mapM fun n => do
+        let d ← lookupInd n
+        if d.ctors.length == 1 then some <$> fieldAt fuel' r n 0 i else pure none
+      let fs := fs.filterMap id
+      if fs.isEmpty then pure .other else pure (DeclInfo.joinAlt fs (agreeDecl fs))
 termination_by structural fuel
 
 /-- D80: what field `i` of constructor `c` of the inductive `n` says, in a value whose declared
@@ -308,7 +322,10 @@ termination_by structural fuel
 /-- D80: what field `i` of constructor `c` of the inductive `d` says, at type arguments that
 read `args`: its declared type term read as a type (`typeDecl`), in the scope of the parameters
 and the earlier fields, each type parameter standing for its argument. A proof field is a
-proof; any reading but data is `other` (fields are first-order data, D36). -/
+proof; any reading but data or a function type is `other`. The field types a declaration writes
+are first-order data (D36), but a type parameter's argument may be a Π-type
+(`Pair((Π(n : &Nat). &Nat), Nat)`): D172, its reading is kept, so a call of the field reads the
+borrow it returns. -/
 def fieldDecl (fuel : Nat) (d : IndDecl) (args : List DeclInfo) (c i : Nat) : M DeclInfo := withLive false do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let some (_, fields) := d.ctors[c]? | return .other
@@ -321,7 +338,10 @@ def fieldDecl (fuel : Nat) (d : IndDecl) (args : List DeclInfo) (c i : Nat) : M 
   let tps := (List.range d.params.length).map fun j =>
     if d.paramIsType j then some (args.getD j .other) else none
   let r ← typeDecl fuel' false sc ns FT [] (tps.reverse ++ fields.map fun _ => none)
-  pure (if r.isData then r else .other)
+  -- D172: a function type is kept, so a borrow its calls return stays visible (a field at a type
+  -- parameter instantiated at `Π(n : &Nat). &Nat`); it is a function into data or a borrow (a
+  -- field's type parameter is declared `Type`, D140, never at a Π into a sort or a proposition)
+  pure (if r.isData || r matches .pi _ then r else .other)
 termination_by structural fuel
 
 /-- D80, P3: a copy type, read off a declared type: `Unit`, a sort, a proposition or a Π-type
@@ -543,6 +563,9 @@ def declOf (fuel : Nat) (chk : Bool) (sc : List DeclInfo) (ns : List String) (t 
             let r' ← callDecl fuel' F as sc ns
             if (r'.isData && !(r matches .ref _)) || (r' matches .ref _ && r matches .ref _) then
               return r'
+            -- D172: and a function into data or a borrow (`IdT((Π(n : &Nat). &Nat), Id1)`), so
+            -- that its calls read the borrow; no erasure class reads it otherwise (`isDataFn`)
+            if r == .other && r'.isDataFn then return r'
     pure r
   | .eq A a b | .id A a b => do
     discard (typePos fuel' chk sc ns A); sub a; sub b; pure (.sort 0)

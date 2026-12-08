@@ -106,11 +106,16 @@ theorem mkEqM_step {n : Nat} (hE : FMkEqM n) (hC : FConv n) (hF : FFieldTypesOf 
   unfold Ochr.mkEqM
   -- the last line (a join point), generalised with its door's message and test (as in `retK_mkEqM`)
   generalize (s!"INTERNAL [Eq] the equation Eq({T}, {a}, {b}) has a borrow type as its type or a side (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)" : String) = msg
-  generalize hcb : (refTy.match_1 (fun _ => Bool) T (fun _ => true) (fun _ => false) ||
-    refTy.match_1 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
-    refTy.match_1 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb
+  generalize hcb : (borrowDisagrees.match_1 (fun _ => Bool) T (fun _ => true) (fun _ => false) ||
+    borrowDisagrees.match_1 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
+    borrowDisagrees.match_1 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb
+  -- D173's door after D163's (its message `msg2`)
+  generalize (s!"INTERNAL [Eq] the equation Eq({T}, {a}, {b}) holds a loan or a mark (D173: an equation is a type, and a value that enters a type or a record holds no loan and no mark, D156; please report)" : String) = msg2
   generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
-      have jp := fun (_ : PUnit) => (pure (T.tEq a b) : M Value)
+      have jp := fun (_ : PUnit) =>
+        have jp2 := fun (_ : PUnit) => (pure (T.tEq a b) : M Value)
+        if (T.hasLoanOrMark || a.hasLoanOrMark || b.hasLoanOrMark) = true then (do let r ← err msg2; jp2 r)
+        else jp2 PUnit.unit
       if cb = true then (do let r ← err msg; jp r) else jp PUnit.unit) = K
   have hKr : ∀ u (B : MState), A.absTy.size ≤ B.absTy.size →
       CleanInA B (K u) (fun r s' => SensOk s'.absTy.size r) := by
@@ -119,7 +124,9 @@ theorem mkEqM_step {n : Nat} (hE : FMkEqM n) (hC : FConv n) (hF : FFieldTypesOf 
     · exact cleanInA_pure _ fun _ _ => sensOk_tInd_nil _
     split
     · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
-    rename_i h
+    split
+    · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
+    rename_i h _
     rw [← hcb] at h
     simp only [Bool.not_eq_true, Bool.or_eq_false_iff] at h
     exact cleanInA_pure _ fun s hs => sensOk_tEq (hT.mono (Nat.le_trans hB hs.le)) (ha.mono (Nat.le_trans hB hs.le))

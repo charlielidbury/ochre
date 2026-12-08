@@ -212,13 +212,52 @@ theorem keep_fitsReport (h : Hint) (v : Value) (d : DeclInfo) (r : String × Opt
     Keep (fitsReport h v d r) := by
   unfold fitsReport; keep_go
 
-set_option maxHeartbeats 4000000 in
-/-- Main's D131 and D159: the reading's agreement with the stored type (a typed run) and the root test
-(`fitsWhy`, every run), a test (it reads, never writes). -/
+/-- Main's D172: a binding's reading and its stored type disagree on whether it is a borrow: errors only. -/
+theorem keep_borrowDisagrees (h : Hint) (T : Value) : Keep (borrowDisagrees h T) := by
+  unfold borrowDisagrees; keep_go
+
+set_option hygiene false in
+/-- A walk for a body whose join points are local definitions (`extract_lets`) whose facts are hypotheses
+(`apply_assumption`): no join point is copied into the branches that use it. -/
+macro "keep_jp_walk" : tactic => `(tactic| repeat (any_goals (first
+  | exact keep_pure _
+  | exact keep_err _
+  | exact keep_borrowDisagrees _ _
+  | apply_assumption
+  | (refine keep_ite ?_ ?_)
+  | (refine keep_bind ?_ fun _ => ?_)
+  | (dsimp only))))
+
+/-- Main's D131, D159 and D172: the reading's agreement with the stored type (a typed run) and the root test
+(`fitsWhy`, every run), a test (it reads, never writes). By hand at D172 (mc10): the `do` block's join points (the root
+test after the typed half; the four tests after the class's computation, D172's last) are lifted to local definitions
+and each walked ONCE (`keep_go` copied each into every branch before it and timed out at D172's fifth test). -/
 theorem keep_readingAgrees (fuel : Nat) (typed : Bool) (h : Hint) (T? : Option Value) (d : DeclInfo)
     (v : Value) : Keep (readingAgrees fuel typed h T? d v) := by
-  unfold readingAgrees; keep_go
-  all_goals first | exact (decideKeep _).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 _ | exact keep_fitsReport _ _ _ _ | skip
+  unfold readingAgrees
+  split
+  · refine keep_ite (keep_pure _) ?_
+    extract_lets jpF
+    have hF : ∀ c, Keep (jpF c) := by
+      intro c; simp only [jpF]; split
+      · exact keep_fitsReport _ _ _ _
+      · exact keep_pure _
+    clear_value jpF
+    refine keep_ite ?_ (hF _)
+    split
+    · refine keep_bind ((decideKeep _).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 _) fun lift => ?_
+      extract_lets jC jB jA j1
+      have hC : ∀ c, Keep (jC c) := by intro c; simp only [jC]; keep_jp_walk
+      clear_value jC
+      have hB : ∀ c, Keep (jB c) := by intro c; simp only [jB]; keep_jp_walk
+      clear_value jB
+      have hA : ∀ c, Keep (jA c) := by intro c; simp only [jA]; keep_jp_walk
+      clear_value jA
+      have h1 : ∀ c, Keep (j1 c) := by intro c; simp only [j1]; keep_jp_walk
+      clear_value j1
+      keep_jp_walk
+    · exact hF _
+  · exact keep_exhausted _
 
 @[grows] theorem growsIn_readingAgrees (fuel : Nat) (typed : Bool) (h : Hint) (T? : Option Value)
     (d : DeclInfo) (v : Value) : GrowsIn G (readingAgrees fuel typed h T? d v) :=

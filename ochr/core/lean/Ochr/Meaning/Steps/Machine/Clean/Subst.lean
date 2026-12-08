@@ -32,8 +32,8 @@ below as facts about every run (`mkEqM_sides_notRef`, `evalParams_notRef`, from 
 from `eval`'s field alone: its stuck branch reads a record of the state after the run, clean by the anchor, so they are
 not facts about runs from a clean start by unfolding alone, and the standalone clauses are deleted. -/
 
-/-- The checker's test `v matches .tRef _` (its shared matcher, `refTy.match_1`) false: not a borrow type. -/
-theorem isRefV_of_match {v : Value} (h : refTy.match_1 (fun _ => Bool) v (fun _ => true) (fun _ => false) = false) :
+/-- The checker's test `v matches .tRef _` (its shared matcher, `borrowDisagrees.match_1`) false: not a borrow type. -/
+theorem isRefV_of_match {v : Value} (h : borrowDisagrees.match_1 (fun _ => Bool) v (fun _ => true) (fun _ => false) = false) :
     v.isRefV = false := by
   revert h; cases v <;> intro h <;> first | rfl | cases h
 
@@ -87,43 +87,41 @@ theorem isRefV_andList : ∀ {es : List Value}, (∀ e ∈ es, e.isRefV = false)
     simp only [andList]
     exact isRefV_mkAnd (h e (by simp)) (isRefV_andList fun x hx => h x (List.mem_cons_of_mem _ hx))
 
-/-- **`mkEqM` returns no `Eq` with a borrow type as its type or a side, and no borrow type** (D163's test at its last line; the other exits
-return `⊤`, `⊥`, a recursive call's equation, or `andList` of recursive calls' equations). -/
+/-- An `if` whose branches see the condition (a test's exit, without splitting the matches inside its condition). -/
+private theorem retK_ite_dep {α : Type} {c : Prop} [Decidable c] {x y : M α} {P : α → Prop} (hx : c → RetK x P)
+    (hy : ¬c → RetK y P) : RetK (if c then x else y) P := by
+  by_cases h : c
+  · rw [if_pos h]; exact hx h
+  · rw [if_neg h]; exact hy h
+
+/-- D163's test passed: no side and not the type a borrow type. -/
+theorem eqOk_tEq_of {A a b : Value}
+    (h : ¬(borrowDisagrees.match_1 (fun _ => Bool) A (fun _ => true) (fun _ => false) ||
+      borrowDisagrees.match_1 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
+      borrowDisagrees.match_1 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = true) : EqOk (.tEq A a b) := by
+  simp only [Bool.not_eq_true, Bool.or_eq_false_iff] at h
+  exact ⟨⟨isRefV_of_match h.1.1, isRefV_of_match h.1.2, isRefV_of_match h.2⟩, rfl⟩
+
+/-- **`mkEqM` returns no `Eq` with a borrow type as its type or a side, and no borrow type** (D163's test at its last
+line; the other exits return `⊤`, `⊥`, a recursive call's equation, or `andList` of recursive calls' equations). Since
+D173 the last line has two tests; the walk takes each `if` by `retK_ite_dep` (its exit sees the condition) instead of
+generalising the join point by its text (mc10). -/
 theorem retK_mkEqM : ∀ (n : Nat) (A a b : Value), RetK (Ochr.mkEqM n A a b) EqOk
   | 0, _, _, _ => by unfold Ochr.mkEqM; exact RetK.exhausted'
   | n + 1, A, a, b => by
     unfold Ochr.mkEqM
-    -- the last line (a join point) generalised first, with its door's message and test: zeta-reduced, it is copied to
-    -- every exit (as in `Conv/RefineEq.lean`'s `mkEqOK_step`)
-    generalize (s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) has a borrow type as its type or a side (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)" : String) = msg
-    generalize hcb : (refTy.match_1 (fun _ => Bool) A (fun _ => true) (fun _ => false) ||
-      refTy.match_1 (fun _ => Bool) a (fun _ => true) (fun _ => false) ||
-      refTy.match_1 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb
-    generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
-        have jp := fun (_ : PUnit) => (pure (A.tEq a b) : M Value)
-        if cb = true then (do let r ← err msg; jp r) else jp PUnit.unit) = K
-    have hKr : ∀ u, RetK (K u) EqOk := by
-      subst hK; intro u; dsimp only
-      split
-      · exact RetK.pure' ⟨trivial, rfl⟩
-      split
-      · exact RetK.err_bind
-      rename_i h
-      rw [← hcb] at h
-      simp only [Bool.not_eq_true, Bool.or_eq_false_iff] at h
-      exact RetK.pure' ⟨⟨isRefV_of_match h.1.1, isRefV_of_match h.1.2, isRefV_of_match h.2⟩, rfl⟩
-    clear hK
     simp only
     repeat' first
       | exact RetK.err'
       | exact RetK.exhausted'
       | exact RetK.err_bind
-      | exact hKr _
       | exact RetK.pure' ⟨trivial, rfl⟩
       | exact retK_mkEqM n _ _ _
       | exact RetK.bind_of (RetK.mapM_all (fun x => by obtain ⟨T, v, w⟩ := x; exact retK_mkEqM n T v w) _)
           fun eqs (heqs : ∀ e ∈ eqs, EqOk e) => RetK.pure' ⟨eqSidesOk_andList fun e he => (heqs e he).1,
             isRefV_andList fun e he => (heqs e he).2⟩
+      | exact RetK.pure' (eqOk_tEq_of ‹_›)
+      | refine retK_ite_dep (fun _ => ?_) (fun _ => ?_)
       | refine RetK.bind' fun _ => ?_
       | split
 

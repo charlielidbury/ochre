@@ -8,8 +8,8 @@ A value an evaluator arm holds as a temporary while something else runs (D115: `
 the value pushed rewritten by the named rewrites (the third whole-checker fact, `machineTemps`), so, from a clean state
 (its refinement records hold no loan and no mark, `StClean`'s clause, D171), one holding no loan and no mark comes back
 holding none (`push_run_pop_lf`, corollary (i)). `cleanInA_push_run_pop` is that in the clean walk's form; `borrowErased`
-makes `&p`'s erased clause (`BorrowErased`, mc7's one named clause) a THEOREM. Every theorem here carries the one named
-stand-in `MkEqMLoanFree` (RULING-mc9-4 (b): the checker's test at `mkEqM`'s `.tEq`, D173, awaiting its merge).
+makes `&p`'s erased clause (`BorrowErased`, mc7's one named clause) a THEOREM. mc9's stand-in `MkEqMLoanFree`, which
+every theorem here carried, is the theorem `mkEqMLoanFree` since D173's merge (mc10).
 -/
 
 namespace Ochr.Meaning.Steps.Form.Master
@@ -25,7 +25,7 @@ theorem refsLF_of_stClean {s : MState} (h : StClean s) : RefsLF s := fun p hp =>
 
 /-- **A value held across a run, in the clean walk's form**: `pushTemp b; x; popTemp` with `x` clean and of the uniform
 temporaries' role; under the raised flag a pushed value with no loan and no mark comes back with none. -/
-theorem cleanInA_push_run_pop (hT : MachineTempsAll) (hE : MkEqMLoanFree) {A : MState} {b : Value} {R : Option Value}
+theorem cleanInA_push_run_pop (hT : MachineTempsAll) {A : MState} {b : Value} {R : Option Value}
     {site : String} {x : M Unit} (hx : CleanInA A x) (hxT : TKeeps x) {β : Type} {k : Value → M β}
     {Q : β → MState → Prop} (hbc : ValClean A.absTy.size b) (hb : 0 < A.erasedDepth → b.anyAtom loanAtom = false)
     (hk : ∀ w, (0 < A.erasedDepth → w.anyAtom loanAtom = false) → CleanInA A (k w) Q) :
@@ -45,28 +45,29 @@ theorem cleanInA_push_run_pop (hT : MachineTempsAll) (hE : MkEqMLoanFree) {A : M
   have hs₂ := (hx s₁ ⟨b₁⟩ l₁ u₂ s₂ ⟨b₂⟩ l₂ hs₁ e₂).1
   have hs₃ := (cleanInA_popTemp (A := A) s₂ ⟨b₂⟩ l₂ w s₃ f₃ l₃ hs₂ e₃).1
   refine hk w (fun hpos => ?_) s₃ f₃ l₃ a s' f' l' hs₃ e
-  exact lf_iff_loanAtom.1 (push_run_pop_lf hT hE hxT (lf_iff_loanAtom.2 (hb hpos)) (refsLF_of_stClean hs.clean)
+  exact lf_iff_loanAtom.1 (push_run_pop_lf hT hxT (lf_iff_loanAtom.2 (hb hpos)) (refsLF_of_stClean hs.clean)
     (runs_of_runAll e₁) (runs_of_runAll e₂) (runs_of_runAll e₃))
 
 theorem erased_of_imp {S : MState} {w : Value} (h : 0 < S.erasedDepth → w.anyAtom loanAtom = false)
     (hp : 0 < S.erasedDepth) : w.anyAtom loanAtom = false := h hp
 
 /-- `cleanInA_push_run_pop` at `&p`'s exit (the run between, `openWrite`: clean by the hypothesis, of the uniform
-temporaries' role by `machineTemps`). The walk applies it (local `cleanA`), leaving `ih`, `hT`, `hE` as goals. -/
-theorem cleanInA_push_openWrite_pop {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll) (hE : MkEqMLoanFree)
+temporaries' role by `machineTemps`). The walk applies it (local `cleanA`), leaving `ih`, `hT` as goals. -/
+theorem cleanInA_push_openWrite_pop {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll)
     {A : MState} {b : Value} {R : Option Value} {site : String} {p : Place} {β : Type} {k : Value → M β}
     {Q : β → MState → Prop} (hbc : ValClean A.absTy.size b) (hb : 0 < A.erasedDepth → b.anyAtom loanAtom = false)
     (hk : ∀ w, (0 < A.erasedDepth → w.anyAtom loanAtom = false) → CleanInA A (k w) Q) :
     CleanInA A (pushTemp b R site >>= fun _ => Ochr.openWrite nf p >>= fun _ => popTemp >>= k) Q :=
-  cleanInA_push_run_pop hT hE (ih.openWrite p A) (fun s₀ F P => (hT nf).openWrite p s₀ F P) hbc hb hk
+  cleanInA_push_run_pop hT (ih.openWrite p A) (fun s₀ F P => (hT nf).openWrite p s₀ F P) hbc hb hk
 
 attribute [local cleanA] cleanInA_ite_dep cleanInA_push_openWrite_pop in
 set_option maxHeartbeats 4000000 in
 /-- **`&p`'s erased clause, a THEOREM** (mc7's named clause `BorrowErased`): under the raised flag the borrow `&p`
 returns holds no loan and no mark. The borrow `borrowPlace` makes holds none (its role's erased clause: D156's test at
 `accessInside`'s exit, owed by borrowPlace's own step), and it comes back through the temporaries rewritten only by the
-named rewrites (`cleanInA_push_run_pop`). Assumes `MkEqMLoanFree` (the one named stand-in, D173). -/
-theorem borrowErased {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll) (hE : MkEqMLoanFree) (p : Place) :
+named rewrites (`cleanInA_push_run_pop`). Nothing assumed beyond the induction hypothesis and `machineTemps` (a
+theorem); `mkEqM` by `mkEqMLoanFree` (D173). -/
+theorem borrowErased {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll) (p : Place) :
     BorrowErased nf p := by
   intro typed hint given A ht hh hg
   unfold Ochr.evalCore
@@ -74,7 +75,6 @@ theorem borrowErased {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll) 
   clean_walk ih
   all_goals try exact ih
   all_goals try exact hT
-  all_goals try exact hE
   ec_close
   all_goals try (refine cleanInA_of_keep (keep_isBorrowable _ _) ?_; intro _ _ _)
   all_goals try first
@@ -84,10 +84,10 @@ theorem borrowErased {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll) 
   -- the value popped: loan-free under the flag of the push's anchor, the arm's own by the anchors between
   all_goals (apply erased_of_imp; assumption; erased_pos)
 
-/-- **`&p`'s arm with both clauses**, its erased one from `borrowErased`: assumes `MkEqMLoanFree` only (beside the
-induction hypothesis and `machineTemps`, a theorem). -/
-theorem ecArm_borrow_of {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll) (hE : MkEqMLoanFree) (p : Place) :
+/-- **`&p`'s arm with both clauses**, its erased one from `borrowErased`: nothing assumed beyond the induction
+hypothesis and `machineTemps` (a theorem). -/
+theorem ecArm_borrow_of {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll) (p : Place) :
     ECArm nf (.borrow p) :=
-  ecArm_borrow ih p (borrowErased ih hT hE p)
+  ecArm_borrow ih p (borrowErased ih hT p)
 
 end Ochr.Meaning.Steps.Form.Master

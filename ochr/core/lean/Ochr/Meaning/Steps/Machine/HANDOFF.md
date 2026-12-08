@@ -1611,6 +1611,30 @@ callFn), leaning on the third fact's hand roles for the temporaries (the paragra
 constants, the rest, `evalCore_step`. Then J (mc7's three mechanical gaps; its
 motive calls now under withErased), the matches, the constants, the rest, `evalCore_step` by cases over the arm lemmas.
 
+### mc10 (2026-12-08): main's D172/D173 merged; `MkEqMLoanFree` a THEOREM (branch `spine-mc10`)
+
+**THE MERGE** (main 47f0deca3 into spine 3bff06918; no textual conflict). The generated whole-checker inductions (grows,
+keeps, temps) closed every new branch UNREGENERATED (no new function in the mutual block: `borrowDisagrees`,
+`hiddenBorrowWhy` sit before it; IH fields unchanged). Forced, by file:
+- `Steps/Machine/MachineLeaves.lean`: `keep_borrowDisagrees` (new leaf); `keep_readingAgrees` BY HAND: D172's fifth test
+  made `keep_go` time out (it zeta-copies each `do` join point into every branch before it, and the copies doubled). The
+  fix, reusable for any test-heavy leaf: `extract_lets` lifts ALL the join points to local definitions at once; prove
+  `∀ c, Keep (jp c)` for each innermost-first (`simp only [jp]` then the small walk `keep_jp_walk`, which closes a
+  join point's use by `apply_assumption`), `clear_value` it, then walk the body. Under 2 s.
+- `Conv/RefineEq.lean` (lead lane): the checker's shared matcher for `v matches .tRef _` is now `borrowDisagrees.match_1`
+  (`refTy.match_1` is gone: the first definition with that pattern names it); `mkEqOK_step`'s generalised last line gains
+  D173's test (its message `msg2`, one more `split at h1` in `fin`).
+- In this lane: `Clean/Subst.lean` (`retK_mkEqM` re-walked: each `if` by a dependent-if step `retK_ite_dep` whose exit
+  sees the condition, the final exit closed by `eqOk_tEq_of ‹_›`, NO text-matched generalisation), `Clean/MkEq.lean`
+  (`mkEqM_step`'s generalised last line gains D173's test), `Clean/Attack.lean` (`CleanAtk.MC6`'s `stG` guard RECORDED:
+  `Eq(Nat, S(loan_1), σ0)` before D173, INTERNAL `[Eq]` since).
+Default target green: EXIT 0, 132 `sorry`, `expectedTotal` 6754.
+**`MkEqMLoanFree` A THEOREM**: `mkEqMLoanFree` (Temps/LoanFree.lean), fuel induction over every return path (`vFalse`,
+`vTrue`, the recursive call at `S`, `andList` of the recursive calls, D173's tested `.tEq`; `lf_mkAnd`, `lf_andList`,
+`lf_tEq_of`). The hypothesis is GONE from `lf_subst`, `lf_renorm`, `TStep.lf`, `TSteps.lf`, `KeepsTemps.lf`,
+`push_run_pop_lf`, `cleanInA_push_run_pop`, `cleanInA_push_openWrite_pop`, `borrowErased`, `ecArm_borrow_of`. All on
+the standard axioms; nothing outside this lane used it.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
