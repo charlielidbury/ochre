@@ -1424,7 +1424,21 @@ named stand-ins under it.
 **ADDED TO THE HYPOTHESIS (complete list)**: lentProofAssign OptRet (assign); fieldDeclType TyClean (assign); callFn
 erased (cong); readPlace erased (place); evalMatchInd erased (the projection prefix: place, `&p`, assign); evalCore
 erased (its own field); rewriteGoal TyClean (rewrite). Each owed by its own step.
-**NEXT (the successor's, with the third fact)**: the call, `.call` → evalCall → callFn, its deferred hint FIRST from a
+**THE ROW'S NUMBERS (whole check of 487cad77d, EXIT 0, "no violation at a gated run")**: EH0 (evaluations: every entry
+frame's count of temporaries kept) 0 of 1,327,924; EL0 (evaluations: loan- and mark-freedom kept) 0 of 1,327,924; TL0
+(tail checks, the same) 0 of 12,610; TH0 (tail checks: count kept) 8,077 of 12,610, every example "frame 1 gone" (in
+the row, `tempsCountViols` says "frame f gone" when the exit has no frame f): NOT a falsity but the tail check's ROLE: its
+exit is the leaf where its continuation runs, after the body's frame was popped; the role to state for a tail check is
+"the frames below the body's are kept, the body's own frame may be gone". Excluded modes: ~EH0, ~EL0 0 of 197,451. So
+the uniform role for an evaluation ((H) "unchanged", (L)) is what the suite shows.
+**J (RULING-mc7-6: route (b))**: the typed path's two push-push-callFn groups (the motive at `a`, at `b`) go under
+`withErased do` (D169's standard; tried on main by the orchestrator: every verdict and reason identical), queued as
+D170. Until it is merged the proof carries J's two motive calls as ONE named stand-in, `JMotiveCallsErased` ("J's two
+motive calls return values holding no loan and no mark", to be proved by unfolding at D170, as CheckDefRecordsClean was
+at D169); route (a) (the class as a role) is NOT taken: the class is read off the head value, not a parameter.
+**NEXT (the successor's)**: FIRST THE THIRD FACT (its statement from the row: (H) per role, an evaluation's count
+unchanged, a tail check's frames below the body's kept, the call family's consumption stated by hand; (L) loan-freedom of
+entry temporaries; then its generated induction, leaves as read above); THEN the call, `.call` → evalCall → callFn, its deferred hint FIRST from a
 hand-built state (the deferred call's arguments' family: a sealed hint carrying argument values; expect a restatement to
 clean VALUES, measured on a side branch), then its consumption of the caller's temporaries (the heart of (H)); then `J`
 (above); the matches (joinDrop, joinEnds: the family); the constants (`.const`: GDefClean gives the value loan-free);
