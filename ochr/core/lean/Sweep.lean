@@ -3900,6 +3900,49 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   tab := noteC tab "WA06 (report) write: where something happens (ends a borrow / overwrites a borrow / an index field / through * / a lent leaf / the open writes / a strong update)" hap
                     s!"{ownStr p.own} | ends {!(eP ++ eI ++ eE).isEmpty} | overwrites a borrow {old matches .borrow ..} | index {idx} | through * {thruD} | lent leaf {leafT} | open wrote {oW} | strong {strong}"
                     w (exs s!"ended path {eP} inside {eI} old {eE} open {eO}")
+                  -- the bundle's checker-side rows (lead84, task 1 (b)), each with the coverage of the runs where something
+                  -- happens (WC01)
+                  let cov (f : String) (t : Std.HashMap String CStat) := noteC t "WC01 (report) the bundle's rows at a write: something happens" true
+                    s!"{f} | ends {!(eP ++ eI ++ eE).isEmpty} | overwrites a borrow {old matches .borrow ..} | index {idx} | through * {thruD} | open wrote {oW} | strong {strong}" w (exs "")
+                  tab := cov "WA01 AssignInvD" tab
+                  -- WA07: the inversion's quiet stretches (the prefix, the check) leave the kernel as it was
+                  tab := noteC tab "WA07 AssignInvD's quiet stretches: the prefix and the check leave the kernel as it was" (!(pfxQuiet && chkQuiet))
+                    (clsOf pg "own") w (exs s!"prefix {pfxQuiet} check {chkQuiet}")
+                  -- HT01 (AssignHintG's checker side): where the checker hands no hint and the reference does (an untyped
+                  -- run at a constructor or an embedded value), the term's run reads no hint (`Term.tailHintFree`'s cases
+                  -- at a constructor and an embedded value; a sealed program counted as reading it)
+                  if (u matches .ctor .. | .val _) && hint.isNone then
+                    let free := match u with
+                      | .ctor ty _ _ ps _ => !ps.isEmpty || (match stK.inds.find? (·.name == ty) with
+                          | some d => d.params.isEmpty | none => true)
+                      | .val (.proof) | .val (.sealed _) => false
+                      | .val (.ind ty _ _ [] _) => (match stK.inds.find? (·.name == ty) with
+                          | some d => d.params.isEmpty | none => true)
+                      | _ => true
+                    tab := noteC tab "HT01 AssignHintG (checker side): where the checker hands no hint and the reference does, the term reads none" (!free)
+                      (clsOf pg "own") w (exs s!"{clip (u.pp []) 80}")
+                    tab := cov "HT01 AssignHintG" tab
+                  -- MW01, MW02 (AssignMemG's checker leans, typed): a borrow is written only at a root; a storable strong
+                  -- update writes a value typed by its content (a constructor of a declaration, or what may stand anywhere)
+                  if typed then
+                    tab := noteC tab "MW01 AssignMemG's lean: a typed write of a borrow is at a root" ((wv matches .borrow ..) && !ap.steps.2.isEmpty)
+                      (clsOf pg "own") w (exs s!"{clip wv.pp 60}")
+                    if strong && storable then
+                      tab := noteC tab "MW02 AssignMemG's lean: a storable strong update writes a value typed by its content" (!selfDescE wv)
+                        (clsOf pg "own") w (exs s!"{clip wv.pp 60}")
+                    tab := cov "MW01 AssignMemG" tab
+                  -- AW01 (AssignWriteG's checker side): the place holds the value popped after the write; after the owned
+                  -- access no live label is reached at the place (where the old content is no borrow), none was ended by
+                  -- it (where it is a borrow: at a root, the old borrow's end is the one end), and the old borrow is gone
+                  if let some (pos, _) := runT' (varPos ap.steps.1) stK then
+                    let wrote := ((runT' (content? ap) stT).bind (·.1)) == some wv
+                    let fixOk := match old with
+                      | .borrow l _ => (eP ++ eI).isEmpty && ap.steps.2.isEmpty && !(liveLabels stT.env).contains l
+                      | _ => (reachedE stAI.env pos ap.steps.2 false).isEmpty
+                    tab := noteC tab "AW01 AssignWriteG (checker side): the owned access leaves no live label reached (no borrow old content) or ends none (a borrow at a root, then ended); the place holds the value popped"
+                      (!(wrote && fixOk)) (clsOf pg "own") w (exs s!"wrote {wrote} fix {fixOk} old {clip old.pp 60}")
+                    tab := cov "AW01 AssignWriteG" tab
+                  -- LK01 at writes (AssignLentOkG's lean) runs in the I02 block above, from the rebuilt state
     -- I03 (OpenWriteFoldG at the places a match's arms borrow or write, at its entry: where [Entry]'s capture by `&`
     -- invalidates, and every reachable state the fact is claimed of)
     if pg && p.own.isSome && (p.t matches .matchNat .. || p.t matches .matchInd ..) then
