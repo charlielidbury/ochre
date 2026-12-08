@@ -322,6 +322,9 @@ theorem refine_step {n : Nat} (hS : FSubstEnvT n) (hRA : FRenormAll n) (σ : Nat
     (hσ : σ < A.absTy.size) (hr : TyClean A.absTy.size r) (hnr : r.isRefV = false) :
     CleanInA A (Ochr.refine (n + 1) σ r) := by
   unfold Ochr.refine
+  -- D171's test (the refinement holds no loan and no mark, an internal error): its error arm does not succeed
+  dsimp only
+  refine cleanInA_ite (cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim) ?_
   refine cleanInA_bind (hS (.abs σ) r A hr hnr) fun _ s₁ hs₁ _ => ?_
   refine cleanInA_bind' (cleanInA_modify fun s hs => ⟨⟨hs.grows.globals, hs.grows.inds, hs.grows.size, hs.grows.old,
     hs.grows.nextAbs, hs.grows.nextLoan⟩, hs.le, hs.anchorClean,
