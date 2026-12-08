@@ -18,23 +18,14 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 set_option pp.deepTerms false
 set_option pp.deepTerms.threshold 6
 
-/-- The join's drops with the arm's value waiting: `joinDrop`'s lines after a non-empty list. -/
-def joinTail (j : Nat) (drops : List Place) (v : Value) (T : Option Value) : M (Value × Option Value) := do
-  let fl ← Ochr.getFlags
-  Ochr.pushTemp v T "joinDrop"
-  for q in drops do Ochr.dropAtJoin j (← Ochr.movedPlace j q)
-  let v ← Ochr.popTemp
-  Ochr.setFlags fl
-  pure (v, T)
-
-/-- **`joinDrop`, inverted** (PROVED): the static join from the entry (keeping it), the arm from the same state, then
-nothing at an empty list, else the drops with the value waiting (`joinTail`). -/
+/-- **`joinDrop`, inverted** (PROVED): the static join from the entry (keeping it), the arm from the same state, then the
+checker's own lines after the arm (`Master.joinAfter`: nothing at an empty list, else the drops with the value waiting,
+the popped value returned). -/
 theorem runs_joinDrop_inv {j : Nat} {mt : Term} {run : M (Value × Option Value)} {st st' : MState} {b : Nat}
     {v : Value} {T? : Option Value} (h : Runs (Ochr.joinDrop (j + 1) mt run) st b (v, T?) st') :
     ∃ (drops net : List Place) (bJ : Nat) (v₀ : Value) (T₀ : Option Value) (st₁ : MState) (b₁ : Nat),
       Runs (Ochr.staticJoin j mt) st bJ (drops, net) st ∧ Runs run st b₁ (v₀, T₀) st₁ ∧
-      ((drops = [] ∧ v = v₀ ∧ T? = T₀ ∧ st' = st₁) ∨
-       (drops ≠ [] ∧ ∃ b₂, Runs (joinTail j drops v₀ T₀) st₁ b₂ (v, T?) st')) := by
+      ∃ b₂, Runs (Master.joinAfter j drops v₀ T₀) st₁ b₂ (v, T?) st' := by
   unfold Ochr.joinDrop at h
   obtain ⟨⟨drops, net⟩, s₁, bJ, hsj, h₁⟩ := Runs.bind_inv h
   clear h
@@ -42,13 +33,8 @@ theorem runs_joinDrop_inv {j : Nat} {mt : Term} {run : M (Value × Option Value)
   subst hs₁
   obtain ⟨⟨v₀, T₀⟩, st₁, b₁, hrun, h₂⟩ := Runs.bind_inv h₁
   clear h₁
-  refine ⟨drops, net, _, v₀, T₀, st₁, _, hsj, hrun, ?_⟩
   simp only at h₂
-  rcases ite_inv h₂ with ⟨he, h₃⟩ | ⟨he, h₃⟩
-  · obtain ⟨e, rfl⟩ := runs_pure_inv h₃
-    simp only [Prod.mk.injEq] at e
-    exact .inl ⟨List.isEmpty_iff.mp he, e.1, e.2, rfl⟩
-  · exact .inr ⟨fun e => he (by simp [e]), _, h₃⟩
+  exact ⟨drops, net, b, v₀, T₀, st₁, bJ, hsj, hrun, b₁, h₂⟩
 
 /-- **`joinEnds`, inverted** (PROVED): in tail position the join's drops only; out of it the entry (`blockEntry`), the
 declared type read (keeping the state), then the join's drops unless it is a borrow (the lending path). -/
@@ -77,5 +63,31 @@ theorem runs_joinEnds_inv {k : Nat} {mt : Term} {tail : Bool} {run : M (Value ×
     cases dd with
     | ref x => exact .inr ⟨x, rfl⟩
     | _ => exact .inl ⟨fun x e => (by cases e), _, by simpa using h₂⟩
+
+/-- The join's run with nothing to drop (the shape `JoinDropG` runs): the value pushed and popped again, the state as
+it was. -/
+theorem runs_pushDropsNil (m : Nat) (v : Value) (T : Option Value) (st : MState) (b : Nat) (hne : 0 < st.env.size) :
+    Runs (do Ochr.pushTemp v T "joinDrop"
+             for q in ([] : List Place) do Ochr.dropAtJoin m (← Ochr.movedPlace m q)
+             discard Ochr.popTemp) st b () st := by
+  obtain ⟨L, left, log, e⟩ := runs_pushTemp v T "joinDrop" st b
+  refine ⟨L, left, log, ?_⟩
+  rw [runMachineL_bind, e]
+  simp only
+  rw [runMachineL_bind]
+  simp only [List.forIn_nil, runMachineL_pure]
+  have hs : (Env.pushTempTyE st.env v T).size = st.env.size := by simp [Env.pushTempTyE]
+  have htop : (Env.pushTempTyE st.env v T)[(Env.pushTempTyE st.env v T).size - 1]!.temps.back? = some v := by
+    rw [hs, getElem!_pos _ _ (by rw [hs]; omega)]
+    simp only [Env.pushTempTyE, Array.getElem_modify, if_true, Array.back?_push]
+  rw [show (discard Ochr.popTemp : M PUnit) = Ochr.popTemp >>= fun _ => pure PUnit.unit from by
+    simp only [discard, Functor.mapConst, Function.comp_def]; rfl]
+  unfold Ochr.popTemp Ochr.topIdx Ochr.modifyFrame
+  simp only [bind_assoc, pure_bind, runMachineL_bind, runMachineL_get, runMachineL_pure]
+  rw [htop]
+  simp only [runMachineL_bind, runMachineL_modify, runMachineL_pure]
+  have henv := popTempE_pushTempTyE st.env v T
+  unfold Env.popTempE at henv
+  rw [henv]
 
 end Ochr.Meaning.Steps.Machine

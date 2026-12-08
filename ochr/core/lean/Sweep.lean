@@ -3571,9 +3571,19 @@ def matchSubE (st : MState) (typed : Bool) (t : Term) (mq : Place) (mty : String
     accessPath 1000 mq
     accessNeutralHead 1000 mq
     let v ← matchContent mq
-    return match v with
-      | .ind .. => "a constructor value" | .abs _ => (if typed then "an unknown (η or split)" else "an unknown (stuck)")
-      | .sealed _ | .loan _ => (if typed then "a neutral (generalised)" else "a neutral (stuck)") | _ => "other"
+    match v with
+    | .ind .. =>
+      -- lead86: at several constructors, the declared type a borrow or not and the join's list empty or not
+      if nC == "several" then
+        if typed then discard (scrutType 1000 mq mty)
+        if !stC.curTail then discard (blockEntry 1000 t)
+        let dd ← withLive true (declOf 1000 false [] [] t)
+        let (drops, _) ← staticJoin 1000 t
+        return s!"a constructor value | {if dd matches .ref _ then "declared ref" else "declared other"} | {if drops.isEmpty then "join empty" else "join drops"}"
+      return "a constructor value"
+    | .abs _ => return (if typed then "an unknown (η or split)" else "an unknown (stuck)")
+    | .sealed _ | .loan _ => return (if typed then "a neutral (generalised)" else "a neutral (stuck)")
+    | _ => return "other"
   let path := match runT' probe stC with | some (x, _) => x | none => "the probe fails"
   s!"{nC} | {path}"
 
@@ -4052,6 +4062,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                 (if inv then invViolsE stE else [])
               tab := noteC tab "EN01 MatchEntryG (checker side): the entry from the access's end keeps Kept, grows the counters, keeps Inv"
                 (!vs.isEmpty) (clsOf pg "own") w (exs s!"{vs}")
+              let oldOk := (List.range stS.absTy.size).all fun σ => stE.absTy[σ]? == stS.absTy[σ]?
+              tab := noteC tab "EN02 EntryKeepsG: the entry keeps the tail flags and the old types' entries"
+                (!(stE.tailDecl == stS.tailDecl && stE.tailNext == stS.tailNext && oldOk)) (clsOf pg "own") w
+                (exs s!"tailDecl {stE.tailDecl == stS.tailDecl} tailNext {stE.tailNext == stS.tailNext} old {oldOk}")
               let l0 := liveLabels stS.env
               let l1 := liveLabels stE.env
               tab := noteC tab "EN01b (report) the entry ends or lends a label" (l0.any (!l1.contains ·) || l1.any (!l0.contains ·))
@@ -4675,16 +4689,24 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           if let some (some (v, T?), stX) := cex? then
             if !(inv && cXB) then
               if let some ((drops, _), _) := runT' (staticJoin 1000 p.t) c.st then
-                let dr : M Unit := do
+                -- lead86 (RULING-86-5): `JoinDropG` restated to the POPPED value: the checker's own lines after the arm
+                -- (`Master.joinAfter`: nothing at an empty list, else the drops with the value waiting, the popped value)
+                let dr : M (Value × Option Value) := do
+                  if drops.isEmpty then return (v, T?)
+                  let fl ← getFlags
                   pushTemp v T? "joinDrop"
                   for q in drops do dropAtJoin 1000 (← movedPlace 1000 q)
-                  discard popTemp
+                  let v₂ ← popTemp
+                  setFlags fl
+                  pure (v₂, T?)
                 match runT' dr stX with
                 | none => tab := noteC tab "B03b (report) JoinDropG: the entry-time drops fail from the arm's exit" true (clsOf g r) w (exs s!"{drops.length} drops")
-                | some (_, st₂) =>
+                | some ((v₂, _), st₂) =>
+                  tab := noteC tab "B03d (report) JoinDropG: the popped value differs from the pushed (a drop rewrote the waiting value)"
+                    (v₂ != v) (clsOf g r) w (exs s!"{drops.length} drops")
                   let vs := (if growsE stX st₂ then [] else ["counters shrink"]) ++ keptE stX st₂ ++
-                    (if inv then invViolsE (withFlight st₂ (some (v, T?))) else [])
-                  tab := noteC tab "B03 JoinDropG (checker side, the entry-time drops): from the arm's exit meeting Inv, Kept, counters grown, Inv with the result in flight"
+                    (if inv then invViolsE (withFlight st₂ (some (v₂, T?))) else [])
+                  tab := noteC tab "B03 JoinDropG (checker side, the entry-time drops; restated, the POPPED value): from the arm's exit meeting Inv, Kept, counters grown, Inv with the popped value in flight"
                     (!vs.isEmpty) (clsOf g r) w (exs s!"{vs}; {drops.length} drops")
                   tab := noteC tab "B03c (report) JoinDropG: the goal changed syntactically by the drops" (stX.goal != st₂.goal) (clsOf g r) w (exs "")
         -- ParamRootFitG (its own sites): at a callee body's entry (the frame's start), every binding passes the root test
