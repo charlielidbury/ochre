@@ -1368,3 +1368,47 @@ def d167Sealed : String :=
   | _ => false
 
 end Ochr.Units
+
+/-! ## A leaf field's type is read in its own scope (D168)
+
+`Decide.fieldIsLeaf` on declarations with type parameters, leading fields and trailing fields, as
+checked (`LeafUnits`, not registered; the programs are `DependentFields.lean`'s `LeafScope`).
+`E.x : Pick(A, b)` is `Pick(var 0, var 2)` in the resolver's scope `[A, x, b]`, which `fieldIsLeaf`
+reads since D168, as `fieldDecl` does; before, it read it in `[b, A]` (the earlier field innermost):
+`var 0` at the field `b`, `var 2` past the scope, and the answer was the same. Pinned with the live
+mode off and on, from a frame holding a binding (on, a variable past the scope would read it; none
+is past the scope now): every field's answer, a leaf where its type is a parameter's at some
+instance, a tree (`T13.x`, a data type at every instance) not. -/
+
+namespace Ochr.Units
+
+#guard_msgs (drop warning) in
+ochr LeafUnits {
+  inductive One := O
+  inductive Bit := B0 | B1
+  inductive PBox (X : Type) := MkPBox(x : X)
+  def Pick (X : Type) (b : Bit) : Type := match b { B0 => X, B1 => PBox(X), }
+  def SelT (b : Bit) (X : Type) : Type := match b { B0 => PBox(X), B1 => One, }
+  inductive E (A : Type) := MkE(b : Bit, x : Pick(A, b))
+  inductive G (A : Type) (B : Type) := MkG(c : Bit, b : Bit, x : Pick(B, b), z : A)
+  inductive T13 (X : Type) := MkT13(a : Nat, b : Bit, x : SelT(b, X), z : X)
+}
+
+/-- The state after checking `LeafUnits`, with a frame binding `y : Type ↦ Nat`. -/
+def leafSt (_ : Unit) : MState :=
+  let p := LeafUnits.decls
+  let (g, i) := globalsAfter {} (p.filterMap fun d => (resolveProgram p d).toOption)
+  { globals := g, inds := i,
+    env := #[{ binds := #[{ hint := ⟨"y"⟩, ty := some (.sort 1), val := .tNat, decl := .sort 1 }] }] }
+
+/-- `fieldIsLeaf` of field `i` of the one constructor of `n`, in the live mode `live`. -/
+def leafOf (live : Bool) (n : String) (i : Nat) : Option Bool :=
+  match (leafSt ()).inds.find? (·.name == n) with
+  | some d => (okAt (withLive live (fieldIsLeaf 100 d 0 i)) (leafSt ())).map (·.1)
+  | none => none
+
+#guard [false, true].all fun live =>
+  [("E", [false, true]), ("G", [false, false, true, false]), ("T13", [false, false, false, false])].all
+    fun (n, ls) => (List.range ls.length).map (leafOf live n) == ls.map some
+
+end Ochr.Units

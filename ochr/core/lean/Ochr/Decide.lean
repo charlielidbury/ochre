@@ -756,8 +756,9 @@ def telescope (fuel : Nat) (chk : Bool) (sc : List DeclInfo) (ns : List String) 
 termination_by structural fuel
 
 /-- D112 [Open]: field `i` of constructor `c` of `d` is a LEAF field: dependent (its declared type
-mentions an earlier field), not a proof field, and its declared type, read in the telescope of the
-parameters and the earlier fields (`typeDecl`, through type-function bodies), is not a TREE at
+mentions an earlier field), not a proof field, and its declared type, read in its own scope, the
+parameters and the fields as `fieldDecl` reads it (D168; `typeDecl`, through type-function
+bodies), is not a TREE at
 every instance (`DeclInfo.isTree`): it may hold a number, the unit value, a function or a value of
 a type parameter. A leaf does not say which instance of the field's type it was written at, so
 it is never typed by its content: like a proof field, it is invalidated by a write or borrow
@@ -769,9 +770,11 @@ def fieldIsLeaf (fuel : Nat) (d : IndDecl) (c i : Nat) : M Bool := do
   let some (_, fields) := d.ctors[c]? | return false
   let some (_, FT) := fields[i]? | return false
   if ← fieldTermIsProp d FT then return false
-  let (sc, ns, _) ← telescope fuel' false [] [] (d.params.map (·.1)) (d.params.map (·.2))
-  let earlier := fields.take i
-  let (sc, ns, _) ← telescope fuel' false sc ns (earlier.map fun (f, _) => ⟨f⟩) (earlier.map (·.2))
+  -- D168: the scope of a field type, as the resolver lays it out and `fieldDecl` reads it: the
+  -- parameters (`var 0` the last), then all the fields (field `j` at `var (np + k - 1 - j)`)
+  let (psc, pns, _) ← telescope fuel' false [] [] (d.params.map (·.1)) (d.params.map (·.2))
+  let sc := psc ++ fields.reverse.map fun _ => DeclInfo.other
+  let ns := pns ++ (fields.map (·.1)).reverse
   pure !(← typeDecl fuel' false sc ns FT).isTree
 
 /-- What a runtime value's declared type says (an embedded value, a capture). -/
