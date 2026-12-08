@@ -11,11 +11,9 @@ untyped one it is too wherever the checker hands the same hint, and up to the re
 hint (`runT_hintIndep`). (D171, before: no hint on either side.) Proved here: the checker's inversion at any depth (`Machine.succInvD`), (I) at `u`
 (`Strict.fund_all`, for the strict test of an untyped run's result is the clause's own), what the run keeps.
 
-ASSUMES 5 facts (and `Strict.FundCtx K`), each at the exact class it is used at (lead27 restated `SuccFlightG` and added
-`SuccArgNoBorrowT`, docs/31 D185; lead52 added `SuccHintUG` for main's D150, docs/31 D301):
-* `SuccHintUG` (mixed, read true): the step in an UNTYPED run at an argument form whose tail the reference reads the
-  hint at (`Term.tailHintFree` false): an embedded value whose meaning reads the hint, `rewrite`/`rewriteR`, a bare
-  constructor of a declaration with parameters (a hole is excluded by `hasHolePrim`).
+ASSUMES 4 facts (and `Strict.FundCtx K`), each at the exact class it is used at (lead27 restated `SuccFlightG` and added
+`SuccArgNoBorrowT`, docs/31 D185; lead52's `SuccHintUG`, docs/31 D301, DELETED by lead85, D427: the untyped argument form
+handed no hint takes the induction hypothesis's open case):
 * `SuccStrictG` (mixed): in a TYPED run, the strict test at `S`'s result passes: the argument's reference result `r`
   has `r.1.succ` a number. Its checker half: a typed `eval` returns a type (`T₀` is `some`), and `expectTy T₀ Nat`
   passed; its model half: conversion to `Nat` is sound (`T₀` means `Nat`, so `r.2.m = Nat`, D101) and a value the
@@ -228,24 +226,55 @@ def hinted (typed : Bool) (t : Term) : Bool := outVal (Ochr.argTakesHint 10 type
 
 end SuccGuards
 
-/-- **`S(u)` in an untyped run, at an argument form whose run reads the hint** (main's D150, lead52, docs/31 D301; MIXED,
-NAMED FACT, read true, unproved). Since D150 both sides hand `S`'s argument the hint `Nat` at an argument form
-(`u.argHinted`: the checker's `argTakesHint`, the reference's `Term.succHint`) in a TYPED run, and the step is proved
-there; in an UNTYPED run the checker hands it only where the argument's run reads it (`readsHint`), the reference at
-every argument form. Where the reference's run of `u` reads no hint (`Term.tailHintFree`) the two hints give one run
-(`runT_hintIndep`), and the step is proved too. This fact is the rest: an untyped run, an argument form whose tail the
-reference reads the hint at. Its members, by reading: an embedded value whose meaning reads the hint (a sealed program
-whose tail reads one, a bare constructor value of a declaration with parameters; the `.val` clause has no sub-run, and
-at `Nat` the reference's value is the one `meanV` gives `S`'s argument, read at `Nat`); `rewrite`/`rewriteR` (the
-reference's clause reads no hint; `tailHintFree` is conservative at a primitive); a bare constructor of a declaration
-with parameters (the untyped checker hands `Nat` there too, `readsHint`); a hole (excluded, `hasHolePrim`). Replaces
-the merge's `SuccHintedG` (every argument form, typed or untyped). Since lead55 (docs/31 D312) it takes the clean entry
-(`EvalClean`, through `CoreSimK`): its eventual proof applies the induction hypothesis to `u` from a state with the start's
-kernel, at the hint `Nat` or none (closed), so `MachineClean` is not needed there. -/
-def SuccHintUG : Prop :=
-  ∀ (K : RunCtx) (φ : Future) (ρ : Assignment) (m : Nat) (u : Term), u.argHinted = true →
-    Term.tailHintFree K.Γ u = false → IH K φ (m + 3) →
-    CoreSimK K ρ φ (m + 1) (.succ u) (fun st => 0 < st.env.size) (· = false)
+/- `SuccHintUG` (main's D150, lead52, docs/31 D301: the untyped step at an argument form whose tail the reference reads
+the hint at, a stated class) is DELETED (lead85, the general statement's eleventh change, docs/31 D427): an untyped
+argument form handed no hint is open (`succArg_hintO`, from `argTakesHint_open`, PROVED), and the induction hypothesis's
+open case runs it at the reference's own hint `Nat`; `succ_coreG` derives every case. -/
+
+/-- **Where an untyped run hands an argument form no hint, the form is open** (lead85, D427; PROVED): `argTakesHint`
+answers `false` in an untyped run at a constructor only where its parameters are written or its declaration (found in
+the state's declarations, a prefix of the context's) has none. -/
+theorem argTakesHint_open {Γ : List IndDecl} {n : Nat} {u : Term} {s s' : MState} {bh : Nat}
+    (h : Runs (Ochr.argTakesHint n false false u) s bh false s') (hpre : s.inds <+: Γ) (ha : u.argHinted = true) :
+    u.hintOpen Γ = true := by
+  cases u with
+  | val w => rfl
+  | prim nm as => simpa [Term.hintOpen, Term.argHinted] using ha
+  | ctor ty c hh ps as =>
+    unfold Ochr.argTakesHint at h
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    unfold Ochr.readsHint at h
+    cases n with
+    | zero => simp [Machine.runs_exhausted_iff] at h
+    | succ n' =>
+      simp only at h
+      obtain ⟨d, st₁, b₁, hl, hp⟩ := Runs.bind_inv h
+      obtain ⟨rfl, hf⟩ := runs_lookupInd_inv hl
+      obtain ⟨he, -⟩ := Machine.runs_pure_inv' hp
+      obtain ⟨l, rfl⟩ := hpre
+      simp only [Term.hintOpen, List.find?_append, hf, Option.some_or]
+      clear h hp hl; revert he; cases ps.isEmpty <;> cases d.params.isEmpty <;> decide
+  | _ => simp [Term.argHinted] at ha
+
+/-- `SuccArg.hint` with the open clause (lead85, D427; PROVED): in an untyped run, an argument form handed no hint is
+open. -/
+theorem succArg_hintO {Γ : List IndDecl} {n : Nat} {typed : Bool} {u : Term} {st₀ st₁ : MState} {bh₁ : Nat}
+    {r : Value × Option Value} (h : Machine.SuccArg n typed u st₀ bh₁ r st₁) (hpre : st₀.inds <+: Γ) :
+    ∃ hu : Option Value, (hu = none ∨ (hu = some Value.tNat ∧ u.argHinted = true)) ∧
+      (typed = true → hu = if u.argHinted then some Value.tNat else none) ∧
+      (typed = false → hu = none → u.argHinted = true → u.hintOpen Γ = true) ∧
+      Runs (Ochr.eval n typed u hu) st₀ bh₁ r st₁ := by
+  obtain ⟨bt, bh₀, hb, he⟩ := h
+  obtain ⟨-, h1, h2⟩ := Machine.runs_argTakesHint hb
+  refine ⟨_, ?_, fun ht => by rw [← h2 ht], ?_, he⟩
+  · cases bt with
+    | false => exact Or.inl rfl
+    | true => exact Or.inr ⟨rfl, h1 rfl⟩
+  · intro ht hn ha
+    subst ht
+    cases bt with
+    | true => cases hn
+    | false => exact argTakesHint_open hb hpre ha
 
 section
 variable {K : RunCtx} {φ : Future}
@@ -255,14 +284,10 @@ theorem heldLabel_succ (v : Value) : Value.heldLabel (.succ v) = none := rfl
 
 /-- **`S(u)`, at `evalCore`, in general.** -/
 theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT : SuccArgNoBorrowT)
-    (hHU : SuccHintUG) (hc : Strict.FundCtx K)
+    (hc : Strict.FundCtx K)
     {ρ : Assignment} {m : Nat} {u : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.succ u) (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hne hTY hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
-  -- the untyped run at an argument form whose run reads the hint: the named fact (D150)
-  by_cases hres : typed = false ∧ u.argHinted = true ∧ Term.tailHintFree K.Γ u = false
-  · exact hHU K φ ρ m u hres.2.1 hres.2.2 ih st st' typed hint v T? s π hue hne hres.1 hm hctl htn htd hcd hp hrt hr hS hv
-      hab het hhb hec hnh hfl hok hD given hgc bh h
   -- `S(u)` does not read the given type (D157)
   rw [GivenFree.succ] at h
   obtain ⟨st₀, st₁, v₀, T₀, bh₁, hk₀, hm₀, htn₀, htd₀, hu₀, rfl, rfl, hq, hme, hDb, hty⟩ :=
@@ -270,9 +295,16 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
   -- D150: the hint `u` ran at (`argTakesHint`), and the reference's clause's (`Term.succHint`) give one run of `u` up to
   -- its result's type: equal hints (typed; untyped at a handed hint or a term that is no argument form), or a tail
   -- that reads no hint (`runT_hintIndep`)
-  obtain ⟨hu, hcase, htyH, hu₀⟩ := hu₀.hint
-  have hagree : ∀ s', (runT K ρ φ false (hintM K ρ hu) u s').map resVS = (runT K ρ φ false u.succHint u s').map resVS := by
+  -- lead85 (the general statement's eleventh change, D427): an untyped argument form handed no hint is open, and the
+  -- induction hypothesis's open case runs it at the reference's own hint, `Nat`; elsewhere at the checker's (`Hs`)
+  obtain ⟨hu, hcase, htyH, hopen, hu₀⟩ := succArg_hintO (Γ := K.Γ) hu₀ (hp.of_kern hk₀).ctx.inds
+  obtain ⟨Hs, hHs⟩ : ∃ Hs : TyS,
+      Hs = if typed = false ∧ hu.isNone = true ∧ u.argHinted = true then u.succHint else hintM K ρ hu := ⟨_, rfl⟩
+  have hagree : ∀ s', (runT K ρ φ false Hs u s').map resVS = (runT K ρ φ false u.succHint u s').map resVS := by
     intro s'
+    by_cases hO : typed = false ∧ hu.isNone = true ∧ u.argHinted = true
+    · rw [hHs, if_pos hO]
+    rw [hHs, if_neg hO]
     by_cases heq : hintM K ρ hu = u.succHint
     · rw [heq]
     · have hfree : Term.tailHintFree K.Γ u = true := by
@@ -286,7 +318,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
             rcases hcase with rfl | ⟨rfl, ha⟩
             · cases ha : u.argHinted
               · exact heq (by simp [Term.succHint, ha]; rfl)
-              · exact hres ⟨rfl, ha, hf⟩
+              · exact hO ⟨rfl, rfl, ha⟩
             · exact heq (by simp [Term.succHint, ha]; rfl)
           · rfl
       exact runT_hintIndep K ρ φ false u hfree _ _ s'
@@ -295,7 +327,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
   have hab' : u.absBelow st₀.absTy.size := fun σ hσ => by
     rw [← hk₀.absTy]; exact hab σ (by simpa [Term.anyAtom] using hσ)
   -- the untyped entry condition, at `u`
-  have hokU : typed = false → (runT K ρ φ st₀.tailNext (hintM K ρ hu) u s).isSome := fun ht => by
+  have hokU : typed = false → (runT K ρ φ st₀.tailNext Hs u s).isSome := fun ht => by
     have hs := hok ht
     rw [runT_succ _ _ u s hfl] at hs
     rw [htn₀]
@@ -318,15 +350,28 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     rcases hcase with rfl | ⟨rfl, -⟩
     · exact optTyClean_none _
     · intro T e; cases e; exact tyClean_of_closed (by decide) (by decide)
-  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (by simp [hsz₀])) (hm.of_modeEq hm₀) (fun _ => htn₀)
-    (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS (by simpa [Term.valsOk] using hv) hab'
-    ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm) hHB
-    ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, hHC⟩ hnh' hokU
-    (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
+  have hOu : OutL K ρ φ π st₀ st₁ s (runT K ρ φ st₀.tailNext Hs u) v₀ T₀ u ∧ Kept st₀ st₁ ∧ v₀.KindOf T₀ := by
+    by_cases hO : typed = false ∧ hu.isNone = true ∧ u.argHinted = true
+    · -- the open case (D427)
+      obtain ⟨rfl, hn, ha⟩ := hO
+      have hn' : hu = none := Option.isNone_iff_eq_none.mp hn
+      subst hn'
+      exact (ih m (by omega) K.Δ ρ).2.2 K.uc u (hopen rfl rfl ha) st₀ st₁ Hs v₀ T₀ s π (hue.mono (by simp [hsz₀]))
+        (hm.of_modeEq hm₀) (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS
+        (by simpa [Term.valsOk] using hv) hab' ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm)
+        ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, hHC⟩ hnh' (hokU rfl)
+        (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
+    · have hH : Hs = hintM K ρ hu := by rw [hHs, if_neg hO]
+      rw [hH] at hokU ⊢
+      exact (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (by simp [hsz₀])) (hm.of_modeEq hm₀) (fun _ => htn₀)
+        (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS (by simpa [Term.valsOk] using hv) hab'
+        ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm) hHB
+        ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, hHC⟩ hnh' hokU
+        (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
   replace hOu := outGK_of_outLK hOu
   rw [htn₀] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu⟩, hK₁, hkind₁⟩ := hOu
-  have hxI : runT K ρ φ false (hintM K ρ hu) u s = some (r, s₁) := hx
+  have hxI : runT K ρ φ false Hs u s = some (r, s₁) := hx
   obtain ⟨hgu, -, -, hS₁⟩ := Strict.fund_all hc u (by simpa [Term.valsOk] using hv) false _ s s₁ r hS hxI
   -- the clause's run of `u`: the same value, label and state
   obtain ⟨r', hx', hr'1, hr'l⟩ : ∃ r' : Res, runT K ρ φ false u.succHint u s = some (r', s₁) ∧ r'.1 = r.1 ∧
@@ -398,13 +443,13 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
 
 /-- **The step for `S(u)`, in general**: from the induction hypothesis, at every fuel, `Δ` and assignment, for every
 argument, typed or untyped, `EvalSimK` from a state with a frame where the table reads `S(u)` as neither `.any` nor a
-proof (so it leaves it unerased). ASSUMES 5 facts: `SuccHintUG` (main's D150, lead52: the untyped step at an argument
-form whose tail reads the hint; read true), `SuccStrictG` (mixed, typed), `SuccMeanG` (model), `SuccFlightG`
+proof (so it leaves it unerased). ASSUMES 4 facts (lead85, D427: `SuccHintUG` DELETED, its class derived by the induction
+hypothesis's open case): `SuccStrictG` (mixed, typed), `SuccMeanG` (model), `SuccFlightG`
 (mixed, restated by lead27: the argument is not a borrow), `SuccArgNoBorrowT` (checker, typed; unread); and
 `Strict.FundCtx K`. The untyped half's "not a borrow" is the reference's own strict test since the lead's ruling (A)
 (`succRefNoLabel`, proved; docs/31 D185). -/
 theorem stepSucc (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT : SuccArgNoBorrowT)
-    (hHU : SuccHintUG) (hc : Strict.FundCtx K) :
+    (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (u : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.succ u)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.succ u) ≠ .any ∧
@@ -417,7 +462,7 @@ theorem stepSucc (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT 
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.succ u)
       (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.succ u) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.succ u)).isProof = false) :=
-    fun st st' typed hint v T? s π hue hP => succ_coreG (K := { K with Δ := Δ }) hST hSM hSF hNT hHU ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hue hP => succ_coreG (K := { K with Δ := Δ }) hST hSM hSF hNT ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,

@@ -649,6 +649,89 @@ def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
     OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st' ∧ v.KindOf T?
 
+/-- **The forms the reference hints and an unchecked run may not** (lead85, the general statement's eleventh change): the
+argument forms (`Term.argHinted`: a constructor, an embedded value, `rewrite`, `rewriteR`, a hole) but a constructor whose
+parameters its hint gives. The reference hands each of them a type at a field, an argument, `S`'s argument and (a
+constructor or an embedded value) a write's right-hand side, as the TYPED checker does (D119); the UNTYPED checker hands
+one only where the run reads it (`readsHint`), which at these forms it does not (with no borrow parameter: `typeRead`
+false). At the constructor the checker does hint (no parameters written, some declared) the reference reads its hint too. -/
+def _root_.Ochr.Term.hintOpen (Γ : List IndDecl) : Term → Bool
+  | .ctor ty _ _ ps _ => !ps.isEmpty || (match Γ.find? (·.name == ty) with | some d => d.params.isEmpty | none => true)
+  | .val _ => true
+  | .prim n _ => n == "rewrite" || n == "rewriteR" || n == "hole"
+  | _ => false
+
+/-- **The evaluation step's OPEN case** (lead85, the general statement's ELEVENTH change, docs/31 D427): `EvalAt` with the
+reference's hint an argument `H` of the statement, at the one place it is not the checker's: an UNCHECKED run handed NO
+hint at a form the reference hints (`Term.hintOpen`). There the statement holds at ANY `H` at which the reference's run
+succeeds (its entry condition), since the checker's run reads no hint it is not given. `EvalAt` is the case `H` the
+checker's hint's meaning; the two together are `EvalAtH` (`evalAtH_iff`). Before the change the parents that hand such a
+form a type the checker does not (a constructor's field, D419; `S`'s argument; a write's right-hand side, D426; a call's
+argument) met the induction hypothesis at the reference's run at `err`, which the reference FAILS where it tests the
+value at the hint (`⋆`, a sealed program: `strictVal`), and each patched the seam with a stated class. -/
+def EvalAtO (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
+  t.hintOpen K.Γ = true →
+  ∀ (st st' : MState) (H : TyS) (v : Value) (T? : Option Value) (s : SState) (π : Nat → Nat),
+    UcEntry K false st → ModeR st → 0 < st.env.size →
+    (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
+    Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → EvalClean K.Γ st t none →
+    t.hasHolePrim = false →
+    (runT K ρ φ st.tailNext H t s).isSome →
+    DecTab K.D st' →
+    ∀ (given : Option Value), OptTyClean st.absTy.size given →
+    ∀ bh, Runs (Ochr.eval n false t none given) st bh (v, T?) st' →
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext H t) v T? t ∧ Kept st st' ∧ v.KindOf T?
+
+/-- The open case is vacuous at a form the reference does not hint. -/
+theorem EvalAtO.of_closed {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term}
+    (h : t.hintOpen K.Γ = false) : EvalAtO K ρ φ n t :=
+  fun ho => absurd ho (by rw [h]; decide)
+
+/-- The open case from the closed one at a form whose reference run reads no hint at all (the same run, type included,
+at every hint): the closed case at no hint (`hintM none`) is the open case at every `H`. -/
+theorem EvalAtO.of_hintEq {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} (hE : EvalAt K ρ φ n t)
+    (heq : ∀ (tl : Bool) (H : TyS), runT K ρ φ tl H t = runT K ρ φ tl (hintM K ρ none) t) : EvalAtO K ρ φ n t := by
+  intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
+  rw [heq] at hok ⊢
+  exact hE st st' false none v T? s π hue hm (fun e => absurd e (by decide)) hne htd hp hrt hr hS hv hab het
+    (hintBelow_none _) hec hnh (fun _ => hok) hD given hgc bh h
+
+/-- **The general statement as ONE statement** (lead85, the eleventh change, D427): the evaluation step with the
+reference's hint `H` an argument, tied to the checker's hint (`H` its meaning) except at an unchecked run handed none at a
+form the reference hints (`Term.hintOpen`), where `H` is any hint at which the reference's run succeeds. It is carried as
+its two cases, `EvalAt` (the tie's first disjunct) and `EvalAtO` (its second), so that every consumer of the closed case
+reads it as before (`evalAtH_iff`). -/
+def EvalAtH (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
+  ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (H : TyS) (v : Value) (T? : Option Value) (s : SState)
+    (π : Nat → Nat),
+    (H = hintM K ρ hint ∨ (typed = false ∧ hint = none ∧ t.hintOpen K.Γ = true)) →
+    UcEntry K typed st → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
+    (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
+    Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.hasHolePrim = false →
+    (typed = false → (runT K ρ φ st.tailNext H t s).isSome) →
+    DecTab K.D st' →
+    ∀ (given : Option Value), OptTyClean st.absTy.size given →
+    ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext H t) v T? t ∧ Kept st st' ∧ v.KindOf T?
+
+/-- The one statement is its two cases. PROVED. -/
+theorem evalAtH_iff {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} :
+    EvalAtH K ρ φ n t ↔ EvalAt K ρ φ n t ∧ EvalAtO K ρ φ n t := by
+  constructor
+  · intro h
+    refine ⟨fun st st' typed hint v T? s π => h st st' typed hint _ v T? s π (.inl rfl), ?_⟩
+    intro ho st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh hx
+    exact h st st' false none H v T? s π (.inr ⟨rfl, rfl, ho⟩) hue hm (fun e => absurd e (by decide)) hne htd hp hrt hr
+      hS hv hab het (hintBelow_none _) hec hnh (fun _ => hok) hD given hgc bh hx
+  · rintro ⟨hE, hO⟩ st st' typed hint H v T? s π htie hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD
+      given hgc bh hx
+    rcases htie with rfl | ⟨rfl, rfl, ho⟩
+    · exact hE st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh hx
+    · exact hO ho st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh (hok rfl) hD given hgc bh hx
+
 /-- **A tail step's conclusion, with what the run keeps**: `TailOut` (some leaf `stl` where the continuation
 ran, `Out` there) with `Kept` from the start to the leaf, and the goal's meaning kept at the leaf (`OutG`; the ruling on
 docs/31 D286, D290). -/
@@ -773,7 +856,9 @@ the unchecked suffix (`RunCtx.uc`, lead63, RULING-63-PORT: a call run in place a
 set, as it applies it at a new context of unknowns), the evaluation step and the tail step for every term. -/
 def IH (K : RunCtx) (φ : Future) (n : Nat) : Prop :=
   ∀ m, m < n → ∀ (Δ : Nat → TyS) (ρ : Assignment),
-    (∀ u t, EvalAt { K with Δ := Δ, uc := u } ρ φ m t) ∧ (∀ u t, TailAt { K with Δ := Δ, uc := u } ρ φ m t)
+    (∀ u t, EvalAt { K with Δ := Δ, uc := u } ρ φ m t) ∧ (∀ u t, TailAt { K with Δ := Δ, uc := u } ρ φ m t) ∧
+    -- lead85 (the eleventh change, D427): the open case
+    (∀ u t, EvalAtO { K with Δ := Δ, uc := u } ρ φ m t)
 
 /-! ## The column's forms with what a run keeps
 
@@ -893,7 +978,8 @@ def StepMatchNat : Prop := ∀ n, IH K φ n → ∀ Δ ρ p z u, EvalAt { K with
 /-- The step for a global's name (`const`). -/
 def StepConst : Prop := ∀ n, IH K φ n → ∀ Δ ρ c, EvalAt { K with Δ := Δ } ρ φ n (.const c)
 /-- The step for an embedded value (`val`; outside `eval_of_core`: the pre-pass does not classify it). -/
-def StepVal : Prop := ∀ n, IH K φ n → ∀ Δ ρ w, EvalAt { K with Δ := Δ } ρ φ n (.val w)
+def StepVal : Prop :=
+  ∀ n, IH K φ n → ∀ Δ ρ w, EvalAt { K with Δ := Δ } ρ φ n (.val w) ∧ EvalAtO { K with Δ := Δ } ρ φ n (.val w)
 /-- The step for a universe (`sort`). -/
 def StepSort : Prop := ∀ n, IH K φ n → ∀ Δ ρ l, EvalAt { K with Δ := Δ } ρ φ n (.sort l)
 /-- The step for a Π-type (`[T-Pi]`, its captures on a copy). -/
@@ -925,7 +1011,8 @@ def StepId : Prop := ∀ n, IH K φ n → ∀ Δ ρ A a b, EvalAt { K with Δ :=
 def StepAscribe : Prop := ∀ n, IH K φ n → ∀ Δ ρ u A, EvalAt { K with Δ := Δ } ρ φ n (.ascribe u A)
 /-- The step for a primitive (`J`, `symm`, `trans`, `rewrite`, `rewriteR`, `split`, a hole,
 `clone`, `peek`, `inplace`, an unknown name). -/
-def StepPrim : Prop := ∀ n, IH K φ n → ∀ Δ ρ nm as, EvalAt { K with Δ := Δ } ρ φ n (.prim nm as)
+def StepPrim : Prop :=
+  ∀ n, IH K φ n → ∀ Δ ρ nm as, EvalAt { K with Δ := Δ } ρ φ n (.prim nm as) ∧ EvalAtO { K with Δ := Δ } ρ φ n (.prim nm as)
 /-- **The step for `J(A, a, b, P, h, t)`** (lead27, docs/31 D184), the part of `StepPrim` at `J`. Since main's D124 the
 checker hands the transported term `t` the hint `P(a)` on both typed paths (`Machine.jMotiveAt`: `P` called at `a`'s
 value, on a private copy; the untyped run where `t` reads its hint), and the reference does the same on every run (its
@@ -941,7 +1028,8 @@ def StepJ : Prop :=
 def StepTInd : Prop := ∀ n, IH K φ n → ∀ Δ ρ nm as, EvalAt { K with Δ := Δ } ρ φ n (.tind nm as)
 /-- The step for a constructor application (`evalCtor`). -/
 def StepCtor : Prop :=
-  ∀ n, IH K φ n → ∀ Δ ρ ty c h ps as, EvalAt { K with Δ := Δ } ρ φ n (.ctor ty c h ps as)
+  ∀ n, IH K φ n → ∀ Δ ρ ty c h ps as,
+    EvalAt { K with Δ := Δ } ρ φ n (.ctor ty c h ps as) ∧ EvalAtO { K with Δ := Δ } ρ φ n (.ctor ty c h ps as)
 /-- The step for a match on a declared inductive (`evalMatchInd`, `evalMatchByType`). -/
 def StepMatchInd : Prop := ∀ n, IH K φ n → ∀ Δ ρ p ty arms, EvalAt { K with Δ := Δ } ρ φ n (.matchInd p ty arms)
 
@@ -1036,8 +1124,9 @@ theorem IH.restate {K : RunCtx} {φ : Future} {n : Nat} {Δ : Nat → TyS} (h : 
 /-- One step of the induction: the steps at fuel `n` from the hypothesis at `n`. -/
 theorem master_step {K : RunCtx} {φ : Future} (hs : AllSteps K φ) {n : Nat} (ih : IH K φ n)
     (Δ : Nat → TyS) (ρ : Assignment) :
-    (∀ t, EvalAt { K with Δ := Δ } ρ φ n t) ∧ (∀ t, TailAt { K with Δ := Δ } ρ φ n t) := by
-  refine ⟨fun t => ?_, fun t => ?_⟩
+    (∀ t, EvalAt { K with Δ := Δ } ρ φ n t) ∧ (∀ t, TailAt { K with Δ := Δ } ρ φ n t) ∧
+      (∀ t, EvalAtO { K with Δ := Δ } ρ φ n t) := by
+  refine ⟨fun t => ?_, fun t => ?_, fun t => ?_⟩
   · cases t with
     | place p => exact hs.place n ih Δ ρ p
     | borrow p => exact hs.borrow n ih Δ ρ p
@@ -1046,7 +1135,7 @@ theorem master_step {K : RunCtx} {φ : Future} (hs : AllSteps K φ) {n : Nat} (i
     | seq u w => exact hs.seq n ih Δ ρ u w
     | matchNat p z u => exact hs.matchNat n ih Δ ρ p z u
     | const c => exact hs.const n ih Δ ρ c
-    | val w => exact hs.val n ih Δ ρ w
+    | val w => exact (hs.val n ih Δ ρ w).1
     | sort l => exact hs.sort n ih Δ ρ l
     | pi hs' ds c => exact hs.pi n ih Δ ρ hs' ds c
     | fix self hs' ds c dec body => exact hs.fix n ih Δ ρ self hs' ds c dec body
@@ -1061,9 +1150,9 @@ theorem master_step {K : RunCtx} {φ : Future} (hs : AllSteps K φ) {n : Nat} (i
     | ref A => exact hs.ref n ih Δ ρ A
     | id A a b => exact hs.id n ih Δ ρ A a b
     | ascribe u A => exact hs.ascribe n ih Δ ρ u A
-    | prim nm as => exact hs.prim n ih Δ ρ nm as
+    | prim nm as => exact (hs.prim n ih Δ ρ nm as).1
     | tind nm as => exact hs.tind n ih Δ ρ nm as
-    | ctor ty c h ps as => exact hs.ctor n ih Δ ρ ty c h ps as
+    | ctor ty c h ps as => exact (hs.ctor n ih Δ ρ ty c h ps as).1
     | matchInd p ty arms => exact hs.matchInd n ih Δ ρ p ty arms
   · cases t with
     | letIn x u w => exact hs.tLetIn n ih Δ ρ x u w
@@ -1075,19 +1164,27 @@ theorem master_step {K : RunCtx} {φ : Future} (hs : AllSteps K φ) {n : Nat} (i
       · exact hs.tPrim n ih Δ ρ nm as hsh
       · exact hs.tOther n ih Δ ρ _ (by simpa using hsh)
     | _ => exact hs.tOther n ih Δ ρ _ rfl
+  · -- the open case (lead85, D427): the three steps of the forms the reference hints; vacuous elsewhere
+    cases t with
+    | val w => exact (hs.val n ih Δ ρ w).2
+    | prim nm as => exact (hs.prim n ih Δ ρ nm as).2
+    | ctor ty c h ps as => exact (hs.ctor n ih Δ ρ ty c h ps as).2
+    | _ => exact EvalAtO.of_closed rfl
 
 /-- **The master induction**: from the 32 step statements at every boundary of the unchecked suffix (lead63,
 RULING-63-PORT), the evaluation step and the tail step at every fuel, `Δ`, assignment and boundary, for every term. ASSUMES the 32 step statements (`AllSteps`) and nothing
 else; what each step assumes in turn is its own (docs/31 D152's table). -/
 theorem master {K : RunCtx} {φ : Future} (hs : ∀ u, AllSteps { K with uc := u } φ) :
     ∀ n (Δ : Nat → TyS) (ρ : Assignment),
-      (∀ u t, EvalAt { K with Δ := Δ, uc := u } ρ φ n t) ∧ (∀ u t, TailAt { K with Δ := Δ, uc := u } ρ φ n t) := by
+      (∀ u t, EvalAt { K with Δ := Δ, uc := u } ρ φ n t) ∧ (∀ u t, TailAt { K with Δ := Δ, uc := u } ρ φ n t) ∧
+      (∀ u t, EvalAtO { K with Δ := Δ, uc := u } ρ φ n t) := by
   intro n
   induction n using Nat.strongRecOn with
   | ind n ih =>
     intro Δ ρ
     exact ⟨fun u => (master_step (K := { K with uc := u }) (hs u) (fun m hm Δ ρ => ih m hm Δ ρ) Δ ρ).1,
-      fun u => (master_step (K := { K with uc := u }) (hs u) (fun m hm Δ ρ => ih m hm Δ ρ) Δ ρ).2⟩
+      fun u => (master_step (K := { K with uc := u }) (hs u) (fun m hm Δ ρ => ih m hm Δ ρ) Δ ρ).2.1,
+      fun u => (master_step (K := { K with uc := u }) (hs u) (fun m hm Δ ρ => ih m hm Δ ρ) Δ ρ).2.2⟩
 
 /-- **(II) for `eval`, at the run's own context**: every fuel, every term (the `Δ` and the boundary of `K` itself). -/
 theorem eval_all {K : RunCtx} {φ : Future} (hs : ∀ u, AllSteps { K with uc := u } φ) (ρ : Assignment) (n : Nat)
@@ -1097,6 +1194,6 @@ theorem eval_all {K : RunCtx} {φ : Future} (hs : ∀ u, AllSteps { K with uc :=
 /-- **(II) for `checkTail`, at the run's own context.** -/
 theorem tail_all {K : RunCtx} {φ : Future} (hs : ∀ u, AllSteps { K with uc := u } φ) (ρ : Assignment) (n : Nat)
     (t : Term) : TailAt K ρ φ n t :=
-  (master hs n K.Δ ρ).2 K.uc t
+  (master hs n K.Δ ρ).2.1 K.uc t
 
 end Ochr.Meaning.Steps.Form.Master

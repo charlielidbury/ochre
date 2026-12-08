@@ -2562,6 +2562,28 @@ def valCleanE (n : Nat) (v : Value) : Bool := !absAbove n v && !refMisplaced v &
 def tyCleanE (n : Nat) (T : Value) : Bool := valCleanE n T && !T.anyAtom isLoanAtom
 def optTyCleanE (n : Nat) : Option Value → Bool | some T => tyCleanE n T | none => true
 
+/-- mc7 (RULING-mc7-4, the third whole-checker fact's row, (H0)): the frames present at entry whose number of temporaries
+differs at exit (`f: entry→exit`), and a frame missing at exit. -/
+def tempsCountViols (a b : MState) : List String := Id.run do
+  let mut out : List String := []
+  for h : f in [0:a.env.size] do
+    match b.env[f]? with
+    | none => out := out ++ [s!"frame {f} gone"]
+    | some fb => if fb.temps.size != a.env[f].temps.size then out := out ++ [s!"frame {f}: {a.env[f].temps.size}→{fb.temps.size}"]
+  out
+
+/-- mc7 ((L0)): the temporaries present at entry holding no loan and no mark that hold one at exit (where they remain). -/
+def tempsLoanViols (a b : MState) : List String := Id.run do
+  let mut out : List String := []
+  for h : f in [0:a.env.size] do
+    if let some fb := b.env[f]? then
+      let ta := a.env[f].temps
+      for h2 : i in [0:ta.size] do
+        if let some vb := fb.temps[i]? then
+          if !ta[i].hasLoanOrMark && vb.hasLoanOrMark then
+            out := out ++ [s!"frame {f} temp {i}: {clip ta[i].pp 60} → {clip vb.pp 80}"]
+  out
+
 /-- `StClean st` (`CleanDefs`), clause by clause: the failing clauses' names. Read through `env.erase`, which drops
 only the temporaries' stored types, so the frames' temporaries and bindings are read as they are. -/
 def stCleanViols (st : MState) : List String := Id.run do
@@ -2908,6 +2930,15 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     tab := noteC tab s!"{ex0}X11 (MachineClean) the returned value and type clean"
       (!valCleanE b.absTy.size v || !optTyCleanE b.absTy.size T?) cls w (exs s!"{clip v.pp 100} : {T?.map (clip ·.pp 80)}")
   | _, _ => pure ()
+  -- mc7 (RULING-mc7-4): the third whole-checker fact's row, report first, by role (E: an evaluation, which returns its value
+  -- and leaves the stack; T: a tail check, whose exit is the leaf where its continuation runs): (H0) every frame present at
+  -- entry has the same number of temporaries at exit; (L0) a temporary present at entry with no loan and no mark has none
+  -- at exit where it remains
+  if let some (_, b) := ex? then
+    let hv := tempsCountViols a b
+    tab := noteC tab s!"{ex0}{P}H0 (report) temporaries: every entry frame's count kept" (!hv.isEmpty) cls w (exs s!"{hv.take 3}")
+    let lv := tempsLoanViols a b
+    tab := noteC tab s!"{ex0}{P}L0 (report) temporaries: loan- and mark-freedom kept" (!lv.isEmpty) cls w (exs s!"{lv.take 2}")
   -- `CtxS.inds`'s shadow: the state's declarations are a prefix of the whole program's (`gamma`, by name)
   tab := noteC tab s!"{ex0}{P}18 CtxS.inds's shadow (the declarations a prefix of the program's)"
     (!(a.inds.map (·.name)).isPrefixOf gamma) cls w (exs s!"{a.inds.map (·.name)} against {gamma}")
@@ -3524,6 +3555,70 @@ def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
     | _ => ""
   s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}"
 
+/-! ### lead85, job 1 (a): the hint at an unchecked run (rows HO00 to HO02)
+
+The proposal (`EvalAt` with the reference's hint `H` an argument, tied to the checker's `hint` except at an unchecked run
+handed none at a form the reference hints (`Term.hintOpen`), where any `H` at which the reference succeeds). Its runnable
+half, at every unchecked sub-run handed NO hint where the parent's reference hands a type `H` (mirrored by the hint the
+TYPED checker hands there, D119): the reference's own test at `H` (`⋆`: `H` a proposition; `strictVal`'s `ValGood`, as
+V10's shadow) and the conclusion's type agreement at `H` (`StrAgree T r.2`: where the reference types the value BY the
+hint, `⋆`, `⊥`, a bare constructor value of a declaration with parameters, its type is `H`, so a type the checker returns
+must be `H`). The reference itself is not runnable: the meanings are not tested. -/
+
+/-- The hinted sub-term's kind, for the rows' classes. -/
+def hoKind (st : MState) : Term → String
+  | .val .proof => "⋆" | .val (.sealed _) => "a sealed program" | .val .bot => "⊥"
+  | .val (.ind ty _ _ [] _) => match st.inds.find? (·.name == ty) with
+    | some d => if d.params.isEmpty then "a constructor value" else "a bare constructor value with parameters"
+    | none => "a constructor value"
+  | .val v => if v.isTyValS then "a type value" else "another value"
+  | .prim n _ => n
+  | .ctor _ _ _ ps _ => if ps.isEmpty then "a bare constructor" else "a constructor, parameters written"
+  | t => former t
+
+/-- A value the reference types BY the hint (`Run.lean`'s `.val` clause: `⋆`, `⊥`, a bare constructor value of a
+declaration with parameters, its record read off the hint). -/
+def hoByHint (st : MState) : Value → Bool
+  | .proof | .bot => true
+  | .ind ty _ _ [] _ => match st.inds.find? (·.name == ty) with
+    | some d => !d.params.isEmpty
+    | none => false
+  | _ => false
+
+/-- `Term.hintOpen` (`Steps/Master.lean`, D427), with the state's declarations for the context's. -/
+def hoOpen (st : MState) : Term → Bool
+  | .ctor ty _ _ ps _ => !ps.isEmpty || (match st.inds.find? (·.name == ty) with | some d => d.params.isEmpty | none => true)
+  | .val _ => true
+  | .prim n _ => n == "rewrite" || n == "rewriteR" || n == "hole"
+  | _ => false
+
+/-- HO00 to HO02, HO05 at one unchecked sub-run `a` handed no hint, whose run returned type `T?`, where the parent's
+reference hands `H?` (the typed checker's hint there; `none`: the reference hands none too). -/
+def hoTest (tab0 : Std.HashMap String CStat) (cls w ex role : String) (st : MState) (a : Term) (T? : Option Value)
+    (H? : Option Value) : Std.HashMap String CStat := Id.run do
+  let mut tab := tab0
+  let k := hoKind st a
+  tab := noteC tab "HO00 (report) an unchecked sub-run handed no hint where the reference hands one: role, form, type returned, the reference's hint mirrored" true
+    s!"{role} | {k} | type returned {T?.isSome} | H {if H?.isSome then "mirrored" else "not mirrored"}" w ex
+  -- HO05 (gating; the checker side of the restated `CtorHintG` and `AssignHintG`, and of `argTakesHint_open`, PROVED for
+  -- `S`'s argument): where the checker hands no hint and the reference a type, the form is open (`Term.hintOpen`)
+  tab := noteC tab "HO05 the hint at an unchecked run: the checker hands no hint where the reference hands a type only at an open form"
+    (H?.isSome && !hoOpen st a) cls w (ex ++ s!" | {role} | {k}")
+  if let some H := H? then
+    let propH := (runT' (isPropV 1000 H) st).map (·.1) == some true
+    let testBad := (a matches .val .proof) && !propH
+    let agreeBad := match a, T? with
+      | .val v, some T => hoByHint st v && T != H
+      | _, _ => false
+    tab := noteC tab "HO01 the hint at an unchecked run (job 1): where the checker hands none and the reference H, the reference's test at H passes (⋆: H a proposition) and a type returned agrees with H where the reference types by the hint"
+      (testBad || agreeBad) cls w (ex ++ s!" | {role} | {k} | H {clip H.pp 60} | returned {T?.map (clip ·.pp 60)} | test {!testBad} agree {!agreeBad}")
+    if let .val (.sealed tt) := a then
+      let sT := (runT' (sealedType? 1000 tt) st).map (·.1)
+      tab := noteC tab "HO02 (report) a sealed program handed no hint where the reference hands H: its own type (sealedType?) is not H"
+        (sT != some (some H)) s!"{role} | type returned {T?.isSome} | own type {match sT with | some (some _) => "some" | some none => "none" | none => "fails"}" w
+        (ex ++ s!" | H {clip H.pp 60} | own {sT.map (·.map (clip ·.pp 60))}")
+  tab
+
 /-- The seams of every run of one verdict's trace, and the named facts tested at them (lead79). -/
 def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List String) (w : String)
     (closed : Array (OpenE × Option (Option (Value × Option Value) × MState)))
@@ -3677,6 +3772,16 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   (clsOf pg "own") w (exs s!"field {j}: {unI.take 4}")
                 tab := noteC tab "Q09c (report) ctorHintRun re-run: the hint is the one the field run was handed" (hv != c.hg.1)
                   (clsOf pg "own") w (exs s!"field {j}")
+              -- HO00 to HO02 (lead85, job 1 (a)): an unchecked field handed no hint, where the reference hands the field's
+              -- declared type (the TYPED checker's `ctorHintRun`, re-run from the same state)
+              -- (only at an argument form: elsewhere the reference hands none too; where the typed hint is none, the
+              -- parameters its type reads are unsolved, and the reference's `fieldHintR` is `err` too)
+              if p.own == some false && c.hg.1.isNone &&
+                  (c.t matches .ctor .. | .val _ | .prim "rewrite" _ | .prim "rewriteR" _) then
+                if let some (some (_, Tf), _) := cex then
+                  let H? := (runT' (ctorHintRunE 1000 true d solI cc j earlier c.t) stI).bind (·.1)
+                  if H?.isSome then
+                    tab := hoTest tab (clsOf pg "own") w (exs s!"field {j}") "a constructor's field" stI c.t Tf H?
               match cex with
               | some (some (fv, Tf), b) =>
                 let FT := ((d.ctors[cc]?).bind (·.2[j]?)).map (·.2) |>.getD (.val .unit)
@@ -3943,22 +4048,24 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   -- RESTATED (RULING-84-3): HT01 gates the narrowed clause (an untyped write whose right-hand side reads no hint, where
                   -- the checker hands none); HT02 counts the stated class (`AssignHintUC`: an untyped write whose right-hand side the
                   -- reference reads at the hint, `Term.tailHintFree` false, whatever the checker hands)
-                  if !typed && (u matches .ctor .. | .val _) then
-                    let free : Bool := match u with
-                      | .ctor ty _ _ ps _ => !ps.isEmpty || (match stK.inds.find? (·.name == ty) with
-                          | some d => d.params.isEmpty | none => true)
-                      | .val (.proof) | .val (.sealed _) => false
-                      | .val (.ind ty _ _ [] _) => (match stK.inds.find? (·.name == ty) with
-                          | some d => d.params.isEmpty | none => true)
-                      | _ => true
-                    if free then
-                      if hint.isNone then
-                        tab := noteC tab "HT01 AssignHintG's untyped clause (narrowed, RULING-84-3): an untyped write whose right-hand side reads no hint, where the checker hands none" false
-                          (clsOf pg "own") w (exs s!"{clip (u.pp []) 80}")
-                        tab := cov "HT01 AssignHintG" tab
-                    else
-                      tab := noteC tab "HT02 (report) AssignHintUC, the stated class: an untyped write whose right-hand side the reference reads at the hint" true
-                        s!"checker hint {hint.isSome} | {former u}" w (exs s!"{clip (u.pp []) 80}")
+                  -- HT01, HT02 RESTATED (lead85, D427: `AssignHintUC` DELETED, `AssignHintG`'s untyped clause asked everywhere
+                  -- but at the open case): HT01 gates the clause's checker side (an untyped write's right-hand side handed no
+                  -- hint where the reference hands the place's type is open: HO05 at the write, counted here); HT02 reports
+                  -- the open case at a write (the induction hypothesis's open case at the place's content type)
+                  if !typed && (u matches .ctor .. | .val _) && hint.isNone then
+                    let HT? := (runT' (placeType? n ap) stC).bind (·.1)
+                    tab := noteC tab "HT01 AssignHintG's untyped clause (restated, D427): an untyped write's right-hand side handed no hint where the reference hands the place's type is at an open form"
+                      (HT?.isSome && !hoOpen stC u) (clsOf pg "own") w (exs s!"{clip (u.pp []) 80}")
+                    tab := cov "HT01 AssignHintG" tab
+                    tab := noteC tab "HT02 (report) the open case at a write (D427): the right-hand side runs at the reference's own hint" true
+                      s!"{if hoOpen stC u then "open" else "closed"} | place type {HT?.isSome} | {former u}" w (exs s!"{clip (u.pp []) 80}")
+                  -- HO00 to HO02 (lead85, job 1 (a)): the reference hands the place's content type (the typed prefix's
+                  -- `placeType?`, re-run at the core's entry), the checker none
+                  if !typed && hint.isNone && (u matches .ctor .. | .val _) then
+                    let H? := (runT' (placeType? n ap) stC).bind (·.1)
+                    tab := noteC tab "HO03 (report) an unchecked write's right-hand side handed no hint: the place's type not computable at the core's entry"
+                      H?.isNone (clsOf pg "own") w (exs "")
+                    tab := hoTest tab (clsOf pg "own") w (exs "") "the write's right-hand side" stC u wT H?
                   -- MW01, MW02 (AssignMemG's checker leans, typed): a borrow is written only at a root; a storable strong
                   -- update writes a value typed by its content (a constructor of a declaration, or what may stand anywhere)
                   if typed then
@@ -4099,6 +4206,41 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           if let some v0 := argEx.getLast? then
             tab := noteC tab "G01 SuccFlightG (checker side): S(u)'s value is S of its argument's" (v != .succ v0)
               (clsOf pg "own") w (exs s!"{clip v0.pp 60} ↦ {clip v.pp 60}")
+          -- HO00 to HO02 (lead85, job 1 (a)): an unchecked `S`'s argument handed no hint at an argument form, where the
+          -- reference hands `Nat` (`Term.succHint`)
+          if p.own == some false && (u matches .ctor .. | .val _ | .prim "rewrite" _ | .prim "rewriteR" _) then
+            let argC := ks.toList.filterMap fun k => match byId.get? k with
+              | some (c, some (some (_, T0), _)) => if c.t == u && c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth && c.hg.1.isNone then some (c, T0) else none
+              | _ => none
+            if let some (c, T0) := argC.getLast? then
+              tab := hoTest tab (clsOf pg "own") w (exs "") "S's argument" c.st u T0 (some .tNat)
+      -- HO00 to HO04 (lead85, RULING-85-2): an unchecked call's argument handed no hint at an argument form, where the
+      -- reference hands the parameter's type: mirrored by the TYPED checker's `argHint` (the head's value and type, the
+      -- earlier arguments' values), re-run at the argument's entry. The head and the arguments are the call's sub-runs at
+      -- its depth, in order (an argument of a statement call runs on its own copy, one private level down)
+      if let .call f as _ := p.t then
+        if p.own == some false then
+          let kidsC := ks.toList.filterMap fun k => match byId.get? k with
+            | some (c, ex) => if c.st.depth == p.st.depth && (c.st.privateDepth == p.st.privateDepth ||
+                c.st.privateDepth == p.st.privateDepth + 1) then some (c, ex) else none
+            | none => none
+          match kidsC.find? (fun (c, _) => c.t == f && c.st.privateDepth == p.st.privateDepth) with
+          | some (hc, some (some (fv, fT), _)) =>
+            let mut j := 0
+            let mut ws0 : Array Value := #[]
+            for (c, ex) in kidsC do
+              if c.id == hc.id then continue
+              if h : j < as.length then
+                if c.t == as[j] then
+                  if c.hg.1.isNone && (c.t matches .ctor .. | .val _ | .prim "rewrite" _ | .prim "rewriteR" _) then
+                    if let some (some (_, T0), _) := ex then
+                      let H? := (runT' (argHint 1000 fv fT ws0) c.st).bind (·.1)
+                      tab := noteC tab "HO04 (report) an unchecked call's argument handed no hint: the parameter's type not computable (argHint, typed, re-run)"
+                        H?.isNone (clsOf pg "own") w (exs s!"argument {j}")
+                      tab := hoTest tab (clsOf pg "own") w (exs s!"argument {j}") "a call's argument" c.st c.t T0 H?
+                  if let some (some (wv, _), _) := ex then ws0 := ws0.push wv
+                  j := j + 1
+          | _ => pure ()
       let _ := b
     if inv && !pEB && modeR p.st then
       let badB := (bindings p.st.env).filter fun (_, _, bd) => bd.decl.isProof && !(bd.val matches .proof)
