@@ -1412,3 +1412,40 @@ def leafOf (live : Bool) (n : String) (i : Nat) : Option Bool :=
     fun (n, ls) => (List.range ls.length).map (leafOf live n) == ls.map some
 
 end Ochr.Units
+
+/-! ## The stuck block's function holds no loan and no mark (D167, its fourth line)
+
+A match stuck in a checked run closes off to a call of a function built from new code (`closeBlock`):
+its parameters' types, the block's type and the running match's own text. It is tested where it is
+built, as the evaluator's fix and pi arms test theirs. From a clean state (`n ↦ σ0`), a match whose
+arm text embeds a mark or an ascribed loan: before, the sealed program `⌈(fix _ (n : Nat) : Nat :=
+match n { Z => lent_1 0, … })(σ0)⌉` was returned with the mark (the loan likewise) in its function's
+body. An unchecked stuck match does not close off (it is stuck, and its enclosing call closes off
+with the call's own text), so the route is a checked run's. -/
+
+namespace Ochr.Units
+
+/-- `n ↦ σ0`, `n : Nat`, a type wanted. -/
+def sbSt : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"n"⟩, ty := some .tNat, val := .abs 0 }] }],
+    absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], wantTy := true }
+/-- `match n { Z => a, S _ => 0 }`. -/
+def sbMatch (a : Term) : Term := .matchNat (.var 0) a .zero
+
+-- a mark, an ascribed loan in an arm's text: the stuck block's function's test
+#guard errAt (Ochr.eval 100 true (sbMatch (.val (.gloan 1 .zero))) none none) sbSt ==
+  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n \{ Z => lent_1 0, S _ => 0 } {d167}"
+#guard errAt (Ochr.eval 100 true (sbMatch (.ascribe (.val (.loan 1)) .nat)) none none) sbSt ==
+  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n \{ Z => (loan_1 : Nat), S _ => 0 } {d167}"
+-- ... a bare loan fails the arm's typing first; unchecked, the match is stuck (no error, no value)
+#guard errAt (Ochr.eval 100 true (sbMatch (.val (.loan 1))) none none) sbSt == some "cannot infer the type of the value loan_1"
+#guard [sbMatch (.val (.gloan 1 .zero)), sbMatch (.ascribe (.val (.loan 1)) .nat)].all fun m =>
+  match (runMachine (Ochr.eval 100 false m none none) sbSt 100000).1 with
+  | .fail (.stuck _) => true
+  | _ => false
+-- ... control: a number in the arm closes off to a call of the block's function, which holds none
+#guard match okAt (Ochr.eval 100 true (sbMatch (.val .zero)) none none) sbSt with
+  | some ((.sealed (.call (.val f@(.clo [] (.fix ..) _)) _ _), some .tNat), _) => !f.hasLoanOrMark
+  | _ => false
+
+end Ochr.Units

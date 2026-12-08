@@ -691,3 +691,64 @@ ochr ClosureLoans uses Nats {
   ("SealClosed", "no such place *r: its path does not exist in ⊥"),
   ("RetClo", "no such place *r: its path does not exist in ⊥"),
   ("RetCloHole", "no such place *q: its path does not exist in ⊥")]
+
+/-! ## No loan enters the stuck block's function (D167)
+
+A match stuck in a checked run closes off to a call of a function built from new code: its
+parameters' types, the block's type and the running match's own text (`closeBlock`); D167 tests it
+where it is built, as it tests a closure and a Π-type (`Units.lean`). These are the programs that
+bring a stuck match near a loan from the surface: a stuck match returning a borrow, so that its
+function heads a fill beside the fill's live hole, then the hole filled by [End] and the fill re-run,
+twice, and its type read by a statement; a closure or another stuck match over the place while the
+hole is live; a stuck match over a lent place in a statement; a stuck match in a body run in place
+at a lent argument, by value and by reference; a stuck match taking a lent place itself. What stops
+each that is stopped: the access (a capture, a block's read in place, an argument's read) ends the
+live borrow, and the later use of the ended borrow is rejected. The test fires on none of them:
+every verdict and message is the same on main's checker. -/
+
+ochr StuckLoans uses Nats {
+  -- a returned borrow through a stuck match: the block's function heads the fill, beside its hole
+  def PickM1 (n : Nat) (a : &Nat) : &Nat := match n { Z => a, S _ => a }
+  -- ... the hole filled by [End] (the read of x), the fill re-run: its stuck match closes off again
+  def FillMatch (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = PickM1(n, &x); *q := 0; x)
+  def FillMatchRuns : Eq(Nat, FillMatch(1, 3), 0) := refl
+  def FillMatchTwice (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = PickM1(clone(n), &x); *q := 0; let q2 = PickM1(n, &x); *q2 := 5; x)
+  def FillMatchTwiceRuns : Eq(Nat, FillMatchTwice(0, 3), 5) := refl
+  -- ... a closure or a stuck match over the place while the hole is live
+  reject def FillMatchCap (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = PickM1(n, &x); let f = (λ(k : Nat) : Nat => clone(x)); *q := 0; 0)
+  reject def MatchLent (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = PickM1(clone(n), &x); let v = match n { Z => clone(x), S _ => 0 }; *q := 0; v)
+  def MatchLentDone (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = PickM1(clone(n), &x); *q := 0; match n { Z => clone(x), S _ => 0 })
+  reject def MatchOnFill (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = TailM(&x); let v = match x { Z => 0, S _ => 1 }; *q := 0; v)
+  def MatchOnFillDone (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = TailM(&x); *q := 0; match x { Z => 0, S k => match k { Z => 1, S _ => 2 } })
+  -- a stuck match in a body run in place at a lent argument
+  def MatchArg (n : Nat) (y : Nat) : Nat := match n { Z => clone(y), S _ => 0 }
+  reject def MatchArgLent (n : Nat) (x : Nat) : Nat := (let r = &x; let v = MatchArg(n, x); *r := 1; v)
+  def MatchRef (n : Nat) (y : &Nat) : Unit := match n { Z => *y := 1, S _ => () }
+  def MatchRefAt (n : Nat) : Nat := (let x = 0; let r = &x; MatchRef(n, &*r); *r := 2; x)
+  def MatchRefAtRuns : Eq(Nat, MatchRefAt(0), 2) := refl
+  reject def MatchRefLent (n : Nat) : Nat := (let x = 0; let r = &x; MatchRef(n, &x); *r := 2; x)
+  -- a stuck match taking a lent place by reference in the block itself
+  def MatchCapRef (n : Nat) : Nat := (let x = 0; let r = &x; match n { Z => *r := 1, S _ => () }; *r := 2; x)
+  reject def MatchCapLent (n : Nat) : Nat := (let x = 0; let r = &x; match n { Z => x := 1, S _ => () }; *r := 2; x)
+  -- a stuck match in the checked body returning a borrow: the block's function heads the fill, beside its hole
+  def MatchBorrow (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = match n { Z => &x, S _ => &x }; *q := 0; x)
+  def MatchBorrowRuns : Eq(Nat, MatchBorrow(1, 3), 0) := refl
+  reject def MatchBorrowCap (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = match n { Z => &x, S _ => &x }; let f = (λ(k : Nat) : Nat => clone(x)); *q := 0; 0)
+  reject def MatchBorrowMatch (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = match n { Z => &x, S _ => &x }; let v = match n { Z => clone(x), S _ => 0 }; *q := 0; v)
+  def MatchBorrowTwice (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = match n { Z => &x, S _ => &x }; *q := 0; let q2 = match n { Z => &x, S _ => &x }; *q2 := 5; x)
+  def MatchBorrowTwiceRuns : Eq(Nat, MatchBorrowTwice(0, 3), 5) := refl
+  -- ... the fill's type, read by a statement after the hole is filled (a typed run of its text, `sealedType?`)
+  def MatchBorrowStmt (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = match n { Z => &x, S _ => &x }; *q := 0; let h : Eq(Nat, x, x) = refl; 0)
+  -- a stuck match in a statement over a lent place
+  def MatchStmtLent (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = TailM(&x); let h : Eq(Nat, match n { Z => clone(x), S _ => 0 }, match n { Z => clone(x), S _ => 0 }) = refl; *q := 0; 0)
+}
+
+#guard (run "StuckLoans" StuckLoans).rejectedWith [
+  ("FillMatchCap", "no such place *q: its path does not exist in ⊥"),
+  ("MatchLent", "no such place *q: its path does not exist in ⊥"),
+  ("MatchOnFill", "no such place *q: its path does not exist in ⊥"),
+  ("MatchArgLent", "no such place *r: its path does not exist in ⊥"),
+  ("MatchRefLent", "no such place *r: its path does not exist in ⊥"),
+  ("MatchCapLent", "no such place *r: its path does not exist in ⊥"),
+  ("MatchBorrowCap", "no such place *q: its path does not exist in ⊥"),
+  ("MatchBorrowMatch", "no such place *q: its path does not exist in ⊥")]
