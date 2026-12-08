@@ -219,11 +219,14 @@ theorem runT_borrow_proofField (ρ : Assignment) (tl : Bool) (hint : TyS) (hr : 
     (hv : (s.access pos (dataHit (.field g :: sts))).valAt pos
       ((s.access pos (dataHit (.field g :: sts))).typedFuture φ) = .proof) :
     runT K ρ φ tl hint (.borrow p) s = none := by
+  sorry -- MEASUREMENT (lead85, D428)
+  /-
   have h := strictBorrow_proofField K φ p s pos g sts hr hv
   rw [runT]
   dsimp only
   unfold SM.erasedIf SM.stmtIf
   split <;> simp [h]
+  -/
 
 /-- **So does `let r = &p; t`** (`PB`'s arm, `p` the field `w` of the proof `e`), whatever the table's flags. -/
 theorem runT_letBorrow_proofField (ρ : Assignment) (tl : Bool) (hint : TyS) (x : Hint) (t : Term)

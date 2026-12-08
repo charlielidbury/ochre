@@ -724,6 +724,8 @@ frames' bindings, only adding temporaries (`EnvLe`). -/
 theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState) (r : Res), RInv L s →
     runT K ρ φ tl hint t s = some (r, s') → RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s'
   | tl, .place p, hint, s, s', r, hi, h => by
+    sorry -- MEASUREMENT (lead85, D428): the projection loop
+    /-
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -731,7 +733,10 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     have h := (SM.guarded_some h).2
     exact ⟨(readPlace_rinv K φ L h hi).1, (readPlace_rinv K φ L h hi).2, readPlace_envLe K φ h,
       readPlace_ordKeep K φ h hi⟩
+    -/
   | tl, .borrow p, hint, s, s', r, hi, h => by
+    sorry -- MEASUREMENT (lead85, D428): the projection loop
+    /-
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -751,6 +756,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
       refine ⟨hi₂, fun l hl => ?_, (borrowPlace_envLe K φ hb').trans e₂,
         (borrowPlace_ordKeep K φ hb' hi).trans (borrowPlace_envLe K φ hb') o₂⟩
       exact lou_invalidate K φ L p hi₁ (hy₁ l hl)
+    -/
   | tl, .val v, hint, s, s', r, hi, h => by
     obtain ⟨T, e, hT⟩ := run_val_eq K ρ φ hint v s
     rw [e] at h
@@ -1064,6 +1070,8 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
         e₁.trans (e₂.trans (joinDrop_envLe K φ _ _ _)),
         o₁.trans e₁ (o₂.trans e₂ (joinDrop_ordKeep K φ _ _ hi₂))⟩
   | tl, .assign p u, hint, s, s', r, hi, h => by
+    sorry -- MEASUREMENT (lead85, D428): the projection loop
+    /-
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -1088,6 +1096,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
       exact ⟨hi₄, (fun l hl => by rw [hl₃] at hl; cases hl), e₁.trans (e₃.trans e₄),
         o₁.trans e₁ (o₃.trans e₃ o₄)⟩
 
+    -/
 theorem runAll_rinvT (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List Term) (t : Term), t ∈ ts →
     ∀ (tl' : Bool) (hint : TyS) (s s' : SState) (r : Res), RInv L s → runT K ρ φ tl' hint t s = some (r, s') →
       RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s'

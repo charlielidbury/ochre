@@ -1333,6 +1333,55 @@ def tailHint (tl : Bool) (hint : TyS) : TyS := if tl then hint else .plain TyM.e
 @[simp] theorem tailHint_true (hint : TyS) : tailHint true hint = hint := rfl
 @[simp] theorem tailHint_false (hint : TyS) : tailHint false hint = .plain TyM.err := rfl
 
+/-- lead85 (RULING-85-6, -7; docs/31 D428): the field a positional step `.i` names at a parent of type `T`: the `i`-th
+field of the one constructor where `T` is a data code of a one-constructor declaration (`Machine.projMatch`'s
+`oneCtorField`, read off the type: the checker's off its stored type); `none` elsewhere (a number: its `.0` is its
+predecessor, `natPlace`; a proposition: its type carries no declaration; several constructors: the checker refuses). -/
+def projField (T : TyM) (i : Nat) : Option FieldRef :=
+  match T.dataCode? with
+  | some (d, _) => match d.ctors with
+    | [(_, fields)] => (fields[i]?).map fun (fname, _) => ⟨d.name, 0, i, fname⟩
+    | _ => none
+  | none => none
+
+/-- **A place's positional projections, resolved as the checker resolves them** (lead85, the model's change, RULING-85-6,
+-7; docs/31 D428; `Machine.projIn`, `projStep`): root-most first, at each positional step `q.i` whose parent's type (the
+reference's own, at the state before the access: `placeTy`) is a one-constructor data code (`projField`), the one-arm
+match's own work (the reference's `.matchInd` clause at one constructor, D93: the tag's access with its strict test, no
+entry, no join; a proof's tag runs the arm at a subsingleton and gives `⋆` otherwise, a data tag other than `0` fails)
+and the field named; every other step as written. Then `k` at the fully named place. Structural on the place and calling
+no `runT`: `runT` stays structural. Before the change the reference resolved `q.i` on the meaning directly
+(`Sem.step (.proj i)`), so a projection was two different runs on the two sides (the match's two accesses against one),
+related only through the confluence of label ends, which nothing proves (RULING-85-5). -/
+noncomputable def projThen (p : Place) (k : Place → SM Res) : SM Res :=
+  match p with
+  | .var i => k (.var i)
+  | .deref q => projThen q fun q' => k (.deref q')
+  | .field g q => projThen q fun q' => k (.field g q')
+  | .proj i q => projThen q fun q' => fun s =>
+    match projField (placeTy K φ q' s).m i with
+    | some g => match SM.guarded (TagOk K φ q') (tagOf K φ q' indTag) s with
+      | some (tg, s) => match tg with
+        | .proof => if K.D.subsingleton g.ty = true then k (.field g q') s else some ((.proof, .plain (TyM.prop True)), s)
+        | _ => if tg.asNat = some 0 then k (.field g q') s else none
+      | none => none
+    | none => k (.proj i q') s
+termination_by structural p
+
+/-- A place with no positional step (`Steps.Form.Master`'s `Place.Direct`, as a test). -/
+def _root_.Ochr.Place.noProj : Place → Bool
+  | .var _ => true
+  | .deref q => q.noProj
+  | .field _ q => q.noProj
+  | .proj _ _ => false
+
+/-- At a place with no positional step the loop is its continuation (PROVED). -/
+theorem projThen_noProj : ∀ {p : Place} (_ : p.noProj = true) (k : Place → SM Res), projThen K φ p k = k p
+  | .var _, _, _ => by rw [projThen]
+  | .deref q, h, k => by rw [projThen]; exact projThen_noProj (p := q) h fun q' => k (.deref q')
+  | .field g q, h, k => by rw [projThen]; exact projThen_noProj (p := q) h fun q' => k (.field g q')
+  | .proj _ _, h, _ => by simp [Place.noProj] at h
+
 mutual
 
 
@@ -1346,17 +1395,19 @@ sealed program's re-run included, is not; a constant's body is run by `eval`, no
 so it is not either. -/
 noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
   -- C1: a proof read at a place is read, on a copy, at the place's type
+  -- lead85 (docs/31 D428): a positional projection resolved as the checker resolves it, the one-constructor match
+  -- (`projThen`); the copy decision is the named place's, read at the run's start (the tag's access keeps the scope)
   | .place p => fun s => SM.erasedIf (K.D.flags (scopeOf s) (.place p))
-      (SM.guarded (ContentOk K φ p) (readPlace K φ p (K.D.copy (K.D.placeDecl (scopeOf s) p)))) s
+      (projThen K φ p fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p (K.D.copy (K.D.placeDecl (scopeOf s) p)))) s
   -- STRICT: the borrowed content is a member of its type (a borrow's record is a member)
-  | .borrow p => fun s => SM.erasedIf (K.D.flags (scopeOf s) (.borrow p)) (fun s =>
+  | .borrow p => fun s => SM.erasedIf (K.D.flags (scopeOf s) (.borrow p)) (projThen K φ p fun p => fun s =>
       match SM.strictS K.dm.read (SM.guarded (ContentOk K φ p) (borrowPlace K φ p)) s with
       | some (r, s₁) =>
         -- D112: the borrow invalidates; STRICT below a root: the lender stays an open member
         let s₂ := invalidate K φ p s₁
         if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
       | none => none) s
-  | .assign p u => fun s => SM.erasedIf (K.D.flags (scopeOf s) (.assign p u)) (fun s => do
+  | .assign p u => fun s => SM.erasedIf (K.D.flags (scopeOf s) (.assign p u)) (projThen K φ p fun p => fun s => do
     -- the right-hand side runs BEFORE the place is accessed (`evalCore`'s `.assign`, then
     -- `assignPlace`; D19, R5: accessing first ended the borrows the right-hand side reads
     -- through, `y := clone(*r)` with `r` borrowing `y`). The place's type, the hint of the

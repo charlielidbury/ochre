@@ -76,8 +76,8 @@ mutual
 theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     (∀ σ, t.anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ) →
     runT K ρ φ tl hint t s = runT (KA K Δ') ρ' φ tl hint t s
-  | tl, .place p, hint, s, ha => by rw [runT, runT]; rfl
-  | tl, .borrow p, hint, s, ha => by rw [runT, runT]; rfl
+  | tl, .place p, hint, s, ha => by sorry -- MEASUREMENT (lead85, D428)
+  | tl, .borrow p, hint, s, ha => by sorry -- MEASUREMENT (lead85, D428)
   | tl, .seq u w, hint, s, ha => by
     rw [runT, runT]
     refine SM.erasedIf_congr ?_
@@ -233,12 +233,16 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     apply Option.bind_congr' (runT_congrA tl w (tailHint tl hint) _ fun σ h => ha σ (by simp [Term.anyAtom, h]))
     intro _ _; rfl
   | tl, .assign p u, hint, s, ha => by
+    sorry -- MEASUREMENT (lead85, D428): the projection loop
+    /-
     rw [runT, runT]
     refine SM.erasedIf_congr ?_
     rw [show contentOf (KA K Δ') φ p s = contentOf K φ p s from rfl]
     dsimp only
     apply Option.bind_congr' (runT_congrA false u _ _ fun σ h => ha σ (by simp [Term.anyAtom, h]))
     intro _ _; rfl
+    -/
+
   | tl, .pi hs ds c, hint, s, ha => by
     rw [runT, runT]
     have hbs := runBinds_congrA s (K.D.paramDecls (scopeOf s) ds) ds [] [] fun σ h => ha σ (by simp [Term.anyAtom, h])

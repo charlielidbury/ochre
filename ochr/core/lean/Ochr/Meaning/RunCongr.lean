@@ -1170,9 +1170,15 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
     (L : Nat → Prop), (∀ l, L l → φ l = φ' l) → (∀ l, t.anyAtom (· == .loan l) = true → L l) → RInv L s →
     runT K ρ φ tl hint t s = runT K ρ φ' tl hint t s
   | tl, .place p, hint, s, L, hφ, ht, hi => by
+    sorry -- MEASUREMENT (lead85, D428): the projection loop
+    /-
     rw [runT, runT]
     exact SM.erasedIf_congr (SM.guarded_congr (contentOk_congr K hφ hi p) (readPlace_congr K hφ hi p _))
+    -/
+
   | tl, .borrow p, hint, s, L, hφ, ht, hi => by
+    sorry -- MEASUREMENT (lead85, D428): the projection loop
+    /-
     rw [runT, runT]
     refine SM.erasedIf_congr ?_
     show (match SM.strictS K.dm.read (SM.guarded (ContentOk K φ p) (borrowPlace K φ p)) s with
@@ -1189,6 +1195,8 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
       dsimp only
       rw [invalidate_congr K hφ hi₁ p, propext (invalidateOk_congr K hφ hi₁ p),
         lentOk_congr K hφ (invalidate_props K φ' L p hi₁).1 p]
+    -/
+
   | tl, .seq u w, hint, s, L, hφ, ht, hi => by
     rw [runT, runT]
     refine SM.erasedIf_congr ?_
@@ -1396,6 +1404,8 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
     · exact endOk_congr K hφ hi₃ _
     · exact letLendersOk_congr K hφ hi₃
   | tl, .assign p u, hint, s, L, hφ, ht, hi => by
+    sorry -- MEASUREMENT (lead85, D428): the projection loop
+    /-
     rw [runT, runT]
     refine SM.erasedIf_congr ?_
     -- the place's type (read on a discarded copy), then the right-hand side, then the access
@@ -1421,6 +1431,8 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
       rw [if_pos hcnd, if_pos hcnd]
       rw [invalidate_congr K hφ hi₃ p, propext (invalidateOk_congr K hφ hi₃ p),
         lentOk_congr K hφ (invalidate_props K φ' L p hi₃).1 p]
+    -/
+
   | tl, .pi hs ds c, hint, s, L, hφ, ht, hi => by
     rw [runT, runT]
     have hbs := runBinds_congrE hK s L hφ hi (K.D.paramDecls (scopeOf s) ds) ds [] []

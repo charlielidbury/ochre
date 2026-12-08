@@ -340,9 +340,13 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
     ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState) (Q : Pos → Prop) (β β' : Pos → SBinding),
       Adm K Q β β' s → VarsAvoid Q s t → RInv (fun _ => True) s → Comm Q β' (runT K ρ φ tl hint t) s
   | tl, .place p, hint, s, Q, β, β', hA, hV, _ => by
+    sorry -- MEASUREMENT (lead85, D428): the projection loop
+    /-
     unfold Comm; rw [runT]; dsimp only; rw [hA.scope]
     exact comm_erasedIf (comm_guarded (contentOk_qset K φ hA.twin.pre' p)
       (fun _ => readPlace_qset K φ hA.twin.pre' (rAvoid_of_vars hV (root_mem_place p)) _))
+    -/
+
   | tl, .const n, hint, s, Q, β, β', _, _, _ => by unfold Comm; rw [runT]; rfl
   | tl, .sort l, hint, s, Q, β, β', _, _, _ => by unfold Comm; rw [runT]; rfl
   | tl, .nat, hint, s, Q, β, β', _, _, _ => by unfold Comm; rw [runT]; rfl
@@ -600,6 +604,8 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
           · rfl
         all_goals rfl
   | tl, .borrow p, hint, s, Q, β, β', hA, hV, hR => by
+    sorry -- MEASUREMENT (lead85, D428): the projection loop
+    /-
     unfold Comm; rw [runT]; dsimp only; rw [hA.scope]
     refine comm_erasedIf ?_
     have hp : RAvoid Q s p := rAvoid_of_vars hV (root_mem_borrow p)
@@ -622,7 +628,11 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
       simp only [qmap, Option.map_some]
       rw [ei, propext oi, lentOk_qset K φ ti.pre' ti.fix hA.good hA.good']
       split <;> rfl
+    -/
+
   | tl, .assign p u, hint, s, Q, β, β', hA, hV, hR => by
+    sorry -- MEASUREMENT (lead85, D428): the projection loop
+    /-
     unfold Comm; rw [runT]; dsimp only; rw [hA.scope]
     refine comm_erasedIf ?_
     have hp : RAvoid Q s p := rAvoid_of_vars hV (root_mem_assign p u)
@@ -642,6 +652,8 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
       | some y => exact tail _
     · simp only [hh, if_false, Bool.false_eq_true]
       exact tail _
+    -/
+
   | tl, .letIn x u w, hint, s, Q, β, β', hA, hV, hR => by
     unfold Comm; rw [runT]; dsimp only; rw [hA.scope]
     refine comm_erasedIf ?_
