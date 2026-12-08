@@ -3083,11 +3083,17 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let (_, Th) ← eval fuel' true h
     let hT ← mkEqM fuel' A' av bv
     expectTy fuel' "J's equation" Th hT
-    -- D115: each call's head and argument are held in Ω, as temporaries, until it binds them
-    pushTemp Pv PT "J"; pushTemp av (some A') "J"
-    let (Pa, _) ← callFn fuel' true PT 1 #[some A'] false
-    pushTemp Pv PT "J"; pushTemp bv (some A') "J"
-    let (Pb, _) ← callFn fuel' true PT 1 #[some A'] false
+    -- D115: each call's head and argument are held in Ω, as temporaries, until it binds them.
+    -- D170: `P(a)` and `P(b)` are types (`t`'s hint, `expectTy`, the stuck block's type, the
+    -- arm's own), so the two calls run erased whatever the caller's flag (D169's standard), as
+    -- the untyped path's `jMotiveAt` runs `P(a)` in a statement: nothing here checks that `P`
+    -- is a motive, and `callFn` reads the callee's class off the head's own type
+    let (Pa, _) ← withErased do
+      pushTemp Pv PT "J"; pushTemp av (some A') "J"
+      callFn fuel' true PT 1 #[some A'] false
+    let (Pb, _) ← withErased do
+      pushTemp Pv PT "J"; pushTemp bv (some A') "J"
+      callFn fuel' true PT 1 #[some A'] false
     if !(← jErased fuel' P) && !(← conv fuel' av bv) then
       -- [T-J-stuck]: the machine would be stuck, so typing checks `t` against `P(a)` on a
       -- private copy and closes the `J` off as a stuck block of type `P(b)`, as [Split] closes
