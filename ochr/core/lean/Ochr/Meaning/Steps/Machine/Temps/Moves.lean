@@ -158,7 +158,7 @@ theorem tin_modifyFrame_eq (f : Nat) (g : Frame → Frame) (hg : ∀ fr, (g fr).
     (by rw [modify_id_P]; exact hs.2.1)
   rwa [modify_id_P] at this
 
-attribute [temps] tin_modifyFrame_eq
+attribute [temps] tin_modifyFrame_eq tin_topIdx_bind
 
 @[temps] theorem tin_notePush (site : String) (v : Value) (T : Option Value) : TIn s₀ F P F P (notePush site v T) := by
   unfold notePush; tin_go
@@ -279,5 +279,16 @@ theorem tin_mapState (f : Value → M Value) (types : Bool) (hf : ∀ v, TIn s�
         tin_bind (tin_setAt_temp fi i v' fun hi w hw => (hv w hi hw).tail hst) fun _ => ?_
       tin_go
   · tin_go
+
+/-! ## What `mapState`'s functions return: one rewrite of their argument -/
+
+theorem retK_substV_step {nf : Nat} {x r v : Value} (hxr : (∃ l, x = .loan l) ∨ r.hasLoanOrMark = false) :
+    RetK (Ochr.substV nf x r v) (TStep v) := ⟨fun s f l a s' f' l' h => .subst nf x r hxr ⟨s, f, l, s', f', l', h⟩⟩
+theorem retK_renormV_step {nf : Nat} {v : Value} : RetK (Ochr.renormV nf v) (TStep v) :=
+  ⟨fun s f l a s' f' l' h => .renorm nf ⟨s, f, l, s', f', l', h⟩⟩
+theorem retK_lendV_step {nf : Nat} {op : LendOp} {v : Value} : RetK (Ochr.lendV nf op v) (TStep v) :=
+  ⟨fun s f l a s' f' l' h => .lend nf op ⟨s, f, l, s', f', l', h⟩⟩
+
+attribute [temps] tin_mapState
 
 end Ochr.Meaning.Steps.Machine

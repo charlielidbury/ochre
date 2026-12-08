@@ -60,6 +60,10 @@ theorem bumpAt_bumpAt (f j k : Nat) (P : List Nat) : bumpAt f j (bumpAt f k P) =
 theorem subTop_add_bumpTop (j k : Nat) (P : List Nat) : subTop (k + j) (bumpTop k P) = subTop j P := by
   rw [← subTop_subTop, subTop_bumpTop]
 
+/-- One more taken off than added: one fewer taken. -/
+@[simp] theorem subTop_succ_bumpTop (k : Nat) (P : List Nat) : subTop (k + 1) (bumpTop 1 P) = subTop k P := by
+  rw [show k + 1 = 1 + k from Nat.add_comm _ _, ← subTop_subTop, subTop_bumpTop]
+
 theorem PLe.trans {F G P : List Nat} (h₁ : PLe F G) (h₂ : PLe G P) : PLe F P :=
   ⟨Nat.le_trans h₁.1 h₂.1, fun f => Nat.le_trans (h₁.2 f) (h₂.2 f)⟩
 
@@ -87,6 +91,14 @@ theorem Anc.of_eqs {s₀ s s' : MState} {F P : List Nat} (h : Anc s₀ F P s) (e
 theorem Anc.clear {s₀ s s' : MState} {F P : List Nat} (h : Anc s₀ F P s) (e₁ : s'.env = #[{}])
     (e₂ : s'.refs = s.refs) : Anc s₀ [] [0] s' := by
   refine ⟨by simp [prof, e₁], ⟨by simp, fun f => by simp⟩, fun f i v hi _ => by simp at hi, fun p hp => h.2.2.2 p (e₂ ▸ hp)⟩
+
+/-- One state's Ω and another's records. -/
+theorem Anc.of_env {s₀ a b s' : MState} {F P F₁ P₁ : List Nat} (h : Anc s₀ F P a) (hb : Anc s₀ F₁ P₁ b)
+    (e₁ : s'.env = a.env) (e₂ : s'.refs = b.refs) : Anc s₀ F P s' := by
+  obtain ⟨h₁, h₂, h₃, -⟩ := h
+  refine ⟨by rw [prof_of_env e₁, h₁], h₂, fun f i v hi hv => ?_, fun p hp => hb.2.2.2 p (e₂ ▸ hp)⟩
+  obtain ⟨v', h', hs⟩ := h₃ f i v hi hv
+  exact ⟨v', by rw [tempAt_of_env e₁]; exact h', hs⟩
 
 theorem PLe.concat {F P : List Nat} (h : PLe F P) (k : Nat) : PLe F (P ++ [k]) := by
   refine ⟨by simp; have := h.1; omega, fun f => ?_⟩
@@ -146,6 +158,14 @@ theorem tfrom_bind_tin {α β : Type} {x : M α} {k : α → M β} (hx : TFrom s
   · intro h; cases h
   · intro h; exact hk a s₁ f₁ l₁ b s' f' l' (hx s f l a s₁ f₁ l₁ e) h
 
+/-- The floor lies within the profile at the start (`Anc`'s second clause), for the take's side conditions. -/
+theorem TIn.of_ple {α : Type} {x : M α} (h : PLe F P → TIn s₀ F P F' P' x) : TIn s₀ F P F' P' x :=
+  fun s f l a s' f' l' hs e => h hs.2.1 s f l a s' f' l' hs e
+
+/-- A computation's exit anchor, equal to the one promised. -/
+theorem TIn.post_eq {α : Type} {x : M α} {F₁ P₁ : List Nat} (h : TIn s₀ F P F₁ P₁ x) (hF : F₁ = F') (hP : P₁ = P') :
+    TIn s₀ F P F' P' x := by subst hF hP; exact h
+
 theorem TFrom.tin {α : Type} {x : M α} (h : TFrom s₀ F' P' x) : TIn s₀ F P F' P' x :=
   fun s f l a s' f' l' _ e => h s f l a s' f' l' e
 
@@ -169,6 +189,16 @@ theorem tin_exhausted {α : Type} (m : String) : TIn s₀ F P F' P' (exhausted m
 theorem tin_stuckNow {α : Type} : TIn s₀ F P F' P' (stuckNow : M α) := by
   intro s f l b s' f' l' _ h; cases h
 theorem tin_stuckOn {α : Type} (v : Value) : TIn s₀ F P F' P' (stuckOn v : M α) := by
+  intro s f l b s' f' l' _ h; cases h
+theorem tin_err_bind {α β : Type} (m : String) (k : α → M β) : TIn s₀ F P F' P' (err m >>= k) := by
+  intro s f l b s' f' l' _ h; cases h
+theorem tin_exhausted_bind {α β : Type} (m : String) (k : α → M β) : TIn s₀ F P F' P' (exhausted m >>= k) := by
+  intro s f l b s' f' l' _ h; cases h
+theorem tin_throw_bind {α β : Type} (e : Fail) (k : α → M β) : TIn s₀ F P F' P' (throw e >>= k) := by
+  intro s f l b s' f' l' _ h; cases h
+theorem tin_stuckNow_bind {α β : Type} (k : α → M β) : TIn s₀ F P F' P' (stuckNow >>= k) := by
+  intro s f l b s' f' l' _ h; cases h
+theorem tin_stuckOn_bind {α β : Type} (v : Value) (k : α → M β) : TIn s₀ F P F' P' (stuckOn v >>= k) := by
   intro s f l b s' f' l' _ h; cases h
 theorem tfrom_err {α : Type} (m : String) : TFrom s₀ F' P' (err m : M α) := by
   intro s f l b s' f' l' h; cases h

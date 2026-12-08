@@ -17,6 +17,7 @@ namespace Ochr.Meaning.Steps.Machine
 open Lean Meta Elab Tactic
 
 attribute [temps] tin_bind
+attribute [temps] tin_err_bind tin_exhausted_bind tin_throw_bind tin_stuckNow_bind tin_stuckOn_bind
 attribute [temps] tin_get_bind
 attribute [temps] tin_enterWorld_bind
 attribute [temps] tin_get_restore
@@ -34,11 +35,11 @@ attribute [temps] tin_freshLoan tin_freshAbs tin_underCheck
 attribute [temps] tin_modify tin_set
 
 /-- The profile lemmas `prof_close` and `ple_close` rewrite with. -/
-macro "prof_simp" : tactic => `(tactic| simp only [subTop_bumpTop, bumpTop_bumpTop, bumpTop_zero, subTop_zero,
-  subTop_subTop, subTop_add_bumpTop, subAt_bumpAt, List.dropLast_concat, Nat.add_zero, Nat.zero_add] at *)
+macro "prof_simp" : tactic => `(tactic| simp only [subTop_bumpTop, subTop_succ_bumpTop, bumpTop_zero, subTop_zero,
+  subAt_bumpAt, List.dropLast_concat, Nat.add_zero, Nat.zero_add] at *)
 
 /-- A profile reached against the one promised. -/
-macro "prof_close" : tactic => `(tactic| first | rfl | (prof_simp; done) | (prof_simp; rfl) | (prof_simp; omega) | simp_all)
+macro "prof_close" : tactic => `(tactic| first | rfl | (split <;> rfl) | (prof_simp; done) | (prof_simp; rfl) | (prof_simp; omega) | simp_all)
 
 /-- A floor within a profile, from `PLe F P` in context. -/
 macro "ple_close" : tactic => `(tactic| first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _ | (prof_simp; first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _))
@@ -79,29 +80,45 @@ elab "apply_tin_hyp" : tactic => do
   let g ← getMainGoal
   replaceMainGoal (← applyTinHyp g)
 
-/-- Close `Anc s₀ F' P' X` from a hypothesis `Anc s₀ F P Z` whose state `X` has `Z`'s Ω and records (`Anc.of_eqs`, the
-post anchor unified with the hypothesis's), or from a cleared Ω (`Anc.clear`). -/
-def closeAnc (g : MVarId) : MetaM Unit := g.withContext do
+/-- The local hypotheses `Anc _ _ _ _`. -/
+def ancHyps : MetaM (Array Expr) := do
+  let mut out := #[]
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
     let ty ← instantiateMVars d.type
-    if ty.consumeMData.isAppOfArity ``Anc 4 then
-     for lem in [``Anc.of_eqs, ``Anc.clear] do
-      let s ← saveState
-      try
-        let gs ← g.apply (← mkConstWithFreshMVarLevels lem)
-        let mut rest : List MVarId := []
-        let mut used := false
-        for g' in gs do
-          let t' ← instantiateMVars (← g'.getType)
-          if t'.isAppOfArity ``Anc 4 && !used then
-            unless ← isDefEq (mkMVar g') d.toExpr do throwError "closeAnc: does not fit"
-            used := true
-          else rest := rest ++ [g']
-        for g' in rest do
-          unless ← g'.isAssigned do g'.refl
-        return
-      catch _ => s.restore
+    if ty.consumeMData.isAppOfArity ``Anc 4 then out := out.push d.toExpr
+  return out
+
+/-- Assign each `Anc` goal of `gs` a hypothesis (backtracking), then close the rest by `rfl`. -/
+partial def fillAnc (hs : Array Expr) : List MVarId → MetaM Unit
+  | [] => pure ()
+  | g :: gs => do
+    if ← g.isAssigned then return ← fillAnc hs gs
+    let t ← instantiateMVars (← g.getType)
+    if t.isAppOfArity ``Anc 4 then
+      for h in hs do
+        let s ← saveState
+        try
+          unless ← isDefEq (mkMVar g) h do throwError "no"
+          fillAnc hs gs; return
+        catch _ => s.restore
+      throwError "fillAnc: no hypothesis"
+    else
+      g.refl; fillAnc hs gs
+
+/-- Close `Anc s₀ F' P' X` from hypotheses `Anc s₀ F P Z`: `X` has `Z`'s Ω and records (`Anc.of_eqs`), or a cleared
+Ω (`Anc.clear`), or one hypothesis's Ω and another's records (`Anc.of_env`). -/
+def closeAnc (g : MVarId) : MetaM Unit := g.withContext do
+  let hs ← ancHyps
+  for lem in [``Anc.of_eqs, ``Anc.clear, ``Anc.of_env] do
+    let s ← saveState
+    try
+      let gs ← g.apply (← mkConstWithFreshMVarLevels lem)
+      -- the `Anc` goals first, so that the equations are checked with the hypotheses' states
+      let (an, rest) ← gs.partitionM fun g' => do pure ((← instantiateMVars (← g'.getType)).isAppOfArity ``Anc 4)
+      fillAnc hs (an ++ rest)
+      return
+    catch _ => s.restore
   throwError "close_anc: no hypothesis gives {← g.getType}"
 
 /-- One step of the closure on the main goal. Throws if no rule applies. -/
@@ -137,8 +154,14 @@ def tinStep (ih? : Option Name) : TacticM Unit := do
   -- a profile reached against the one promised (`tin_pure_eq`)
   | some ``Eq => evalTactic (← `(tactic| prof_close))
   -- `substEnv`'s side condition: the target is a loan, or the value substituted holds no loan and no mark
-  | some ``Or => evalTactic (← `(tactic| first | exact Or.inl ⟨_, rfl⟩ | exact Or.inr rfl | (right; assumption)))
+  | some ``Or => evalTactic (← `(tactic| first | exact Or.inl ⟨_, rfl⟩ | exact Or.inr rfl | (right; assumption) | (simp_all; done)))
   | some ``Membership.mem => evalTactic (← `(tactic| assumption))
+  -- what `mapState`'s function returns: one rewrite (`TStep`) of its argument
+  | some ``RetK =>
+    let s1 := mkIdent `Ochr.Meaning.Steps.Machine.retK_substV_step
+    let s2 := mkIdent `Ochr.Meaning.Steps.Machine.retK_renormV_step
+    let s3 := mkIdent `Ochr.Meaning.Steps.Machine.retK_lendV_step
+    evalTactic (← `(tactic| first | exact $s1 ‹_› | exact $s2 | exact $s3))
   | some ``TIn =>
     let x := t.appArg!.consumeMData
     if x.isLet || x.isHeadBetaTarget || x.isMData then
@@ -193,13 +216,23 @@ def tinStep (ih? : Option Name) : TacticM Unit := do
           let fld := f.componentsRev.head!
           if (getStructureFields (← getEnv) S).contains fld then
             let proj := mkIdent (ih ++ fld)
-            evalTactic (← `(tactic| apply $proj))
+            evalTactic (← `(tactic| first | apply $proj | (apply TIn.post_eq; apply $proj)))
             return
     for lem in tempsLemmas (← getEnv) f do
       let ok ← (do
         let gs ← withReducible <| g.apply (← mkConstWithFreshMVarLevels lem)
         replaceMainGoal gs; pure true) <|> pure false
       if ok then return
+    -- a leaf that moves the profile in tail position: its exit anchor, then an equation with the promised one
+    for lem in tempsLemmas (← getEnv) f do
+      let s ← saveState
+      let ok ← (do
+        let gs ← g.apply (← mkConstWithFreshMVarLevels ``TIn.post_eq)
+        let some h := gs.head? | throwError "post_eq"
+        let hs ← withReducible <| h.apply (← mkConstWithFreshMVarLevels lem)
+        replaceMainGoal (hs ++ gs.tail); pure true) <|> pure false
+      if ok then return
+      s.restore
     -- a local hypothesis (an induction hypothesis stated as a `∀`)
     let ok ← (do replaceMainGoal (← applyTinHyp g); pure true) <|> pure false
     if ok then return
