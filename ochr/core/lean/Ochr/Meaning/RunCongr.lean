@@ -1404,12 +1404,7 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
     rintro ⟨⟨v, R⟩, s₁⟩ h2
     have hi₁ := (runT_rinv K ρ φ L hK false u _ s s₁ _ hi h2).1
     dsimp only
-    have hpt : placeTy K φ p s₁ = placeTy K φ' p s₁ := by unfold placeTy; rw [contentOf_congr K hφ hi₁ p]
-    rw [hpt]
-    by_cases hcnd : v ∈ₛ[K.dm.read] (placeTy K φ' p s₁).m ∧ labTyOk s₁ R.label (placeTy K φ' p s₁).m
-    rotate_left
-    · rw [if_neg hcnd, if_neg hcnd]
-    rw [if_pos hcnd, if_pos hcnd, SM.guarded_congr (assignOk_congr K hφ hi₁ p) (assignAt_congr K hφ hi₁ p v R.label)]
+    rw [SM.guarded_congr (assignOk_congr K hφ hi₁ p) (assignAt_congr K hφ hi₁ p v R.label)]
     cases ha : SM.guarded (AssignOk K φ' p) (assignAt K φ' p v R.label) s₁ with
     | none => rfl
     | some y =>
@@ -1417,6 +1412,13 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
       have hy₁ := (runT_rinv K ρ φ L hK false u _ s s₁ _ hi h2).2.1
       obtain ⟨hi₃, -, -, -⟩ := assignAt_rinv K φ' L (SM.guarded_some ha).2 hi₁ hy₁
       dsimp only
+      -- the place's type after the write (D425), read on a discarded copy of the state after it
+      have hpt : placeTy K φ p s₃ = placeTy K φ' p s₃ := by unfold placeTy; rw [contentOf_congr K hφ hi₃ p]
+      rw [hpt]
+      by_cases hcnd : v ∈ₛ[K.dm.read] (placeTy K φ' p s₃).m ∧ labTyOk s₁ R.label (placeTy K φ' p s₃).m
+      rotate_left
+      · rw [if_neg hcnd, if_neg hcnd]
+      rw [if_pos hcnd, if_pos hcnd]
       rw [invalidate_congr K hφ hi₃ p, propext (invalidateOk_congr K hφ hi₃ p),
         lentOk_congr K hφ (invalidate_props K φ' L p hi₃).1 p]
   | tl, .pi hs ds c, hint, s, L, hφ, ht, hi => by

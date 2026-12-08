@@ -93,8 +93,16 @@ theorem run_body (dm : DataModel) (ρ : Assignment) (tl : Bool) (hint : TyS) (s 
     dsimp only
     rw [access_noLive hl, ht, hv]
     simp [Sem.follow, Sem.step, Sem.asNat_el0]
-  have hpt : placeTy (Kw dm []) φw (pred 0) s = .plain TyM.nat := by
-    unfold placeTy; rw [hc]; rfl
+  have hpt : placeTy (Kw dm []) φw (pred 0) (after s) = .plain TyM.nat := by
+    -- the test reads the place's type AFTER the write (D425): `x` holds `1` again
+    have hla : (after s).liveLabels = [] := by unfold after; rw [liveLabels_setAt, hl]
+    have hva : (after s).valAt (.bind 1 1) = fun _ => .el0 Nat 1 := valAt_setAt_self _ _ _ (resolve_mem hres)
+    have hta : (after s).tyAt (.bind 1 1) = .plain TyM.nat := by unfold after; rw [tyAt_setAt, ht]
+    unfold placeTy contentOf
+    rw [hres']
+    dsimp only
+    rw [access_noLive hla, hta, hva]
+    simp [Sem.follow, Sem.step, Sem.asNat_el0]; rfl
   have hao : AssignOk (Kw dm []) φw (pred 0) s := by
     unfold AssignOk
     rw [hres]
@@ -115,9 +123,9 @@ theorem run_body (dm : DataModel) (ρ : Assignment) (tl : Bool) (hint : TyS) (s 
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   simp only [hconst, Option.bind_eq_bind, Option.bind_some]
   rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
-  rw [hpt, if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
   rw [show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, has]
   dsimp only
+  rw [hpt, if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
   have hinv : invalidate (Kw dm []) φw (pred 0) (after s) = after s := rfl
   have hio : InvalidateOk (Kw dm []) φw (pred 0) (after s) := trivial
   rw [hinv]

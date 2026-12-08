@@ -14,6 +14,17 @@ namespace Ochr.Meaning.Attack
 open Ochr.Meaning
 open Classical
 
+/-- After the write through `r`, the place `*r`'s type is still `Nat` (the strict write reads it AFTER the write,
+docs/31 D425): through `*` it is the holder's stored type. -/
+theorem placeTy_deref_S₅ (K : RunCtx) (φ : Future) (F : GCar) (n : Nat) (b : SBinding) (k : Nat) (c w : Sem) :
+    placeTy K φ (.deref (.var 0)) (S₅ F n b k c w) = .plain TyM.nat := by
+  have hr : resolve (S₅ F n b k c w) (.deref (.var 0)) = some (.bind 0 1, [.deref]) := by
+    simp [resolve, SState.varPos, SState.topIdx, Ochr.Place.steps, S₅]
+  unfold placeTy contentOf
+  rw [hr]
+  simp only [Sem.follow, Sem.step, Option.bind_some, List.isEmpty_cons, Bool.false_eq_true, if_false]
+  simp [S₅, SState.tyAt]
+
 set_option maxHeartbeats 1000000 in
 /-- **(A) The fill means the backward function at the hole** (`CloseCall.lean`'s statement). -/
 theorem fill_means_back (dm : DataModel) (C : CodeMeaning) (n : Nat) (F : GCar) (φ : Future) (hint : TyS) :
@@ -48,17 +59,19 @@ theorem fill_means_back (dm : DataModel) (C : CodeMeaning) (n : Nat) (F : GCar) 
   simp only [rBind] at hp
   -- the strict write `*r := loan_1`: the hole's content is written where it is a number (the
   -- place's type is `Nat`), and the run fails where it is not, so the fill means `err` there
-  simp only [hp, placeTy, contentOf_deref_r, labTyOk, reduceCtorEq, false_implies, implies_true, and_true,
+  simp only [hp, contentOf_deref_r, labTyOk, reduceCtorEq, false_implies, implies_true, and_true,
     true_or, ite_true]
+  erw [SM.guarded_of (assignOk_deref_S₄ _ φ F n _ 0 (.el0 Nat n))]
+  simp only [contentOf_deref_r, assignAt, resolve_deref_r, access_S₄, List.isEmpty_cons, Bool.false_and,
+    Bool.false_eq_true, reduceIte, setContent_deref_r]
+  -- the strict test, at the place's type AFTER the write (D425): `Nat` through `*`, as before it
+  erw [placeTy_deref_S₅]
   cases hφ : (φ 1).as Nat with
   | none =>
     rw [if_neg (by exact not_mem_nat_of_as hφ)]
     simp [Sem.asNat, hφ]
   | some x =>
     rw [if_pos (by exact mem_nat_of_as hφ)]
-    erw [SM.guarded_of (assignOk_deref_S₄ _ φ F n _ 0 (.el0 Nat n))]
-    simp only [contentOf_deref_r, assignAt, resolve_deref_r, access_S₄, List.isEmpty_cons, Bool.false_and,
-      Bool.false_eq_true, reduceIte, setContent_deref_r]
     erw [invalidate_noInv (K₀ dm C) φ (fun _ _ => rfl)]
     erw [if_pos ⟨invalidateOk_noInv (K₀ dm C) φ (fun _ _ => rfl) _ _,
       lentOk_deref_S₅ (K₀ dm C) φ F n _ 0 (.el0 Nat n) (φ 1) rfl (mem_nat_of_as hφ)⟩]

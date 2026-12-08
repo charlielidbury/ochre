@@ -704,10 +704,23 @@ ochr OpenAttacks83 uses Nats {
   def RunM4 : Unit := (let t = MkP(B0, refl); M4(&t))
 }
 
+-- ## `AssignAttacks84` (lead84, RULING-84-2): the write's likeliest-false members. (1) `AssignHintG` at a hinted bare
+-- constructor written into an OPEN tree field (after a strong update to the same declaration at other parameters: the
+-- checker's hint is the content's type, the reference's the read's type at the old content, its own record); (2)
+-- `AssignMemG` at a strong update changing the parameters, then the index written to match (the open field repacked)
+ochr AssignAttacks84 uses Nats {
+  inductive Bit := B0 | B1
+  inductive Box (A : Type) := MkBox(a : A)
+  def BT (b : Bit) : Type := match b { B0 => Box(Nat), B1 => Box(Unit), }
+  inductive DB := MkDB(b : Bit, x : BT(b))
+  def OpenHint : Nat := (let c = MkDB(B0, MkBox(3)); let y : Box(Unit) = MkBox(()); match c { MkDB(b, x) => (x := y; x := MkBox(()); b := B1; 0), })
+  def OpenRepack : DB := (let c = MkDB(B0, MkBox(3)); let y : Box(Unit) = MkBox(()); match c { MkDB(b, x) => (x := y; b := B1; ()), }; c)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
 
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84)]
 
 end Sweep

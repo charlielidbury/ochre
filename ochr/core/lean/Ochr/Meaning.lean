@@ -89,6 +89,7 @@ import Ochr.Meaning.Regress.RefsPathCond
 import Ochr.Meaning.Regress.FreshBound
 import Ochr.Meaning.Regress.EntryCheck
 import Ochr.Meaning.Regress.NoInvalidate
+import Ochr.Meaning.Regress.AssignTypeAfter
 import Ochr.Meaning.Steps.Machine.BorrowInvD
 import Ochr.Meaning.Regress.OneCtorEntry
 import Ochr.Meaning.Regress.TwoFills
@@ -199,6 +200,7 @@ import Ochr.Meaning.Steps.MasterUntyped
 import Ochr.Meaning.Steps.FitGuards
 import Ochr.Meaning.Steps.LetCallGuards
 import Ochr.Meaning.Steps.MasterPlace
+import Ochr.Meaning.Steps.MasterAssign
 import Ochr.Meaning.Steps.MasterKind
 import Ochr.Meaning.Steps.MasterCall
 import Ochr.Meaning.Steps.CallGAttack

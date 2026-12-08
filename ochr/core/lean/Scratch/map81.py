@@ -31,6 +31,7 @@ CASES = {
     'place': [('stepPlace_direct', 'MasterPlace.lean', lambda c: 'unerased' in c and 'direct' in c),
               ('stepPlace_proofVar', 'ErasedWrap.lean', lambda c: 'erased' in c and 'unerased' not in c and 'direct var' in c)],
     'borrow': [('stepBorrow_direct', 'MasterBorrow.lean', lambda c: 'unerased' in c and 'direct' in c)],
+    'assign': [('stepAssign_direct', 'MasterAssign.lean', lambda c: 'unerased' in c and 'direct' in c)],
     'letIn': [('stepLetIn_unerasedAll', 'MasterUntyped.lean', lambda c: 'unerased' in c)],
     'seq': [('stepSeq_unerased', 'MasterUntyped.lean', lambda c: 'unerased' in c)],
     'val': [('stepVal_of', 'StepValDerive.lean', ALL)],
