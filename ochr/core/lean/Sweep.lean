@@ -4037,6 +4037,25 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         -- MI02 (lead86, part 2, report: the cut of SEVERAL constructors on a constructor value): the declared type a
         -- borrow (`joinEnds` lends) or not; the join's drops (the entry-time `staticJoin` at the arm's entry) empty or
         -- not; where not, whether the value popped after the drops is the arm's value (the waiting value unchanged)
+        -- EN01 (lead86, part 2, gating): `MatchEntryG`'s checker side (it had no row): at a match on several constructors
+        -- on a constructor value, not in tail position, from the access's end (and `scrutType` where typed), `blockEntry`
+        -- keeps what a run keeps, grows the counters and keeps Inv; EN01b reports an entry that ends or lends a label
+        if nC == "several" && path == "a constructor value" && !p.st.tailNext then
+          let typedE := p.own == some true
+          let stC := coreEntryE p.st typedE p.t
+          let pre : M Unit := do
+            abstractMatchCheck mq mty; accessPath 1000 mq; accessNeutralHead 1000 mq
+            if typedE then discard (scrutType 1000 mq mty)
+          if let some (_, stS) := runT' pre stC then
+            if let some (_, stE) := runT' (blockEntry 1000 p.t) stS then
+              let vs := (if growsE stS stE then [] else ["counters shrink"]) ++ keptE stS stE ++
+                (if inv then invViolsE stE else [])
+              tab := noteC tab "EN01 MatchEntryG (checker side): the entry from the access's end keeps Kept, grows the counters, keeps Inv"
+                (!vs.isEmpty) (clsOf pg "own") w (exs s!"{vs}")
+              let l0 := liveLabels stS.env
+              let l1 := liveLabels stE.env
+              tab := noteC tab "EN01b (report) the entry ends or lends a label" (l0.any (!l1.contains ·) || l1.any (!l0.contains ·))
+                s!"{ownStr p.own}" w (exs "")
         if nC == "several" && path == "a constructor value" then
           if let some (some (mv, _), _) := pex? then
             let isRefD := match declOfAt p.st p.t with | some (.ref _) => true | _ => false
