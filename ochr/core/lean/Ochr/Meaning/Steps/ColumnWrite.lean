@@ -193,13 +193,13 @@ theorem runT_assign (tl : Bool) (hint : TyS) (p : Place) (u : Term) (s : SState)
         | none => .plain .err) else .plain .err
       let ((v, R), s) ← runT K ρ φ false T u s
       if R.label = none ∨ p.steps.2 = [] then
-      if v ∈ₛ[K.dm.read] (placeTy K φ p s).m ∧ labTyOk s R.label (placeTy K φ p s).m then
         match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
         | some (r, s₁) =>
+          if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
+          else none
         | none => none
-      else none
       else none) := by
   rw [runT]; show SM.erasedIf (K.D.flags (scopeOf s) _) _ s = _; rw [hfl]; rfl
 
@@ -315,8 +315,18 @@ theorem assign_core (hA : AssignNumInv) (hI : InvSteps) (hPL : PlaceLocal K.D) (
       hx _ ⟨relF_typedFuture φ s₁, hr₂.typedFuture_typed φ⟩
     unfold contentOf; rw [hres]; simp only; rw [hacc]
     simp [Sem.follow, Sem.step, hval, Sem.asNat_el0]
-  have hpt : placeTy K φ (.proj 0 (.var i)) s₁ = .plain TyM.nat := by
-    unfold placeTy; rw [hco]; rfl
+  -- the place's type AFTER the write (D425): the predecessor of the number `S(m)` now there, at `Nat`
+  have hpt : placeTy K φ (.proj 0 (.var i)) (s₁.setAt (.bind f j) g) = .plain TyM.nat := by
+    have hll : (s₁.setAt (.bind f j) g).liveLabels = s₁.liveLabels := Strict.liveLabels_setAt _ _ _
+    have hacc' : ∀ hit, (s₁.setAt (.bind f j) g).access (.bind f j) hit = s₁.setAt (.bind f j) g := fun _ =>
+      access_noSites (by rw [hll]; exact rel_noSites_at hr₂ hns)
+    have htf : (s₁.setAt (.bind f j) g).typedFuture φ = s₁.typedFuture φ := by
+      unfold SState.typedFuture; rw [hll]; rfl
+    have hval' : (s₁.setAt (.bind f j) g).valAt (.bind f j) ((s₁.setAt (.bind f j) g).typedFuture φ) =
+        .el0 Nat (m + 1) := by
+      rw [valAt_setAt_self _ _ _ hposS, htf]; exact hgv _ ⟨relF_typedFuture φ s₁, hr₂.typedFuture_typed φ⟩
+    unfold placeTy contentOf; rw [resolve_setAt, hres]; simp only; rw [hacc']
+    simp [Sem.follow, Sem.step, hval', Sem.asNat_el0]; rfl
   have htest : ∀ ψ, TypedFut K φ s₁ ψ →
       (Sem.updAt K.dm K.Γ (s₁.tyAt (.bind f j)) (fun _ => ru.1) [.proj 0] (s₁.valAt (.bind f j) ψ)).isSome :=
     fun ψ hψ => by rw [hupd ψ (typedFut_rel hS₁ hψ)]; rfl
@@ -340,8 +350,9 @@ theorem assign_core (hA : AssignNumInv) (hI : InvSteps) (hPL : PlaceLocal K.D) (
     rw [runT_assign _ _ _ _ s hfl]
     simp only [hhint, hxu', bind, Option.bind]
     rw [if_pos (Or.inl hrul)]   -- a result with no label (lead72)
-    rw [hpt, if_pos ⟨by rw [hru1]; exact ⟨m, rfl⟩, fun l hl => by rw [hrul] at hl; cases hl⟩]
     unfold SM.guarded; rw [if_pos hAok, hasg]
+    dsimp only
+    rw [hpt, if_pos ⟨by rw [hru1]; exact ⟨m, rfl⟩, fun l hl => by rw [hrul] at hl; cases hl⟩]
     simp only [hinvs, if_pos (And.intro hinvok hlent)]
   -- the conclusion: `()` at `Unit`, the checker's state after related to the reference's
   have hmS : ∀ (dm : DataModel) (C : CodeMeaning) (Γ : List IndDecl) (ρ : Assignment) (φ : Future) (hint : TyS),

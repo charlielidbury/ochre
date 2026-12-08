@@ -171,24 +171,24 @@ theorem assign_tail (hD : DecLocal K.D) {Q : Pos → Prop} {β β' : Pos → SBi
     (do
       let ((v, R), s) ← x (qset Q β' s)
       if R.label = none ∨ p.steps.2 = [] then
-      if v ∈ₛ[K.dm.read] (placeTy K φ p s).m ∧ labTyOk s R.label (placeTy K φ p s).m then
         match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
         | some (r, s₁) =>
+          if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
+          else none
         | none => none
-      else none
       else none) =
     qmap Q β' (do
       let ((v, R), s) ← x s
       if R.label = none ∨ p.steps.2 = [] then
-      if v ∈ₛ[K.dm.read] (placeTy K φ p s).m ∧ labTyOk s R.label (placeTy K φ p s).m then
         match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
         | some (r, s₁) =>
+          if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
+          else none
         | none => none
-      else none
       else none) := by
   unfold Comm at cx'
   rw [cx']
@@ -200,29 +200,33 @@ theorem assign_tail (hD : DecLocal K.D) {Q : Pos → Prop} {β β' : Pos → SBi
     have hA₁ := hA.next e₁ (fix_of_comm cx hA.twin.fix h1)
     have hpX := hp.of_envLe e₁
     simp only [qmap, Option.map_some, Option.bind_eq_bind, Option.bind_some]
-    rw [placeTy_qset K φ hA₁.twin.pre' hpX, propext (labTyOk_qset X R.label _)]
     -- a labelled result only at a root (lead72): the test reads neither state
     by_cases hg : R.label = none ∨ p.steps.2 = []
     case neg => simp only [hg, if_false]; rfl
     simp only [hg, if_true]
-    split
-    · have cg := comm_guarded (assignOk_qset K φ hA₁.twin.pre' hpX) fun _ => assignAt_qset K φ hA₁.twin.pre' hpX v R.label
-      have cg0 := comm_guarded (Q := Q) (β := β) (assignOk_qset K φ hA₁.twin.pre hpX) fun _ =>
-        assignAt_qset K φ hA₁.twin.pre hpX v R.label
-      unfold Comm at cg
-      rw [cg]
-      cases h2 : SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) X with
-      | none => rfl
-      | some z =>
-        obtain ⟨r, s₁⟩ := z
-        have e₂ := (assignAt_rinv K φ _ (SM.guarded_some h2).2 hR₁ hy₁).2.2.1
-        have hA₂ := hA₁.next e₂ (fix_of_comm cg0 hA₁.twin.fix h2)
-        obtain ⟨ei, ti, oi⟩ := hA₂.twin.invalidate K φ hA₂.decl (p := p)
-          (fun q hq => rAvoid_root ((hpX.of_envLe e₂)) (hD.inv _ _ _ hq))
-        simp only [qmap, Option.map_some]
-        rw [ei, propext oi, lentOk_qset K φ ti.pre' ti.fix hA.good hA.good']
-        split <;> rfl
-    · rfl
+    have cg := comm_guarded (assignOk_qset K φ hA₁.twin.pre' hpX) fun _ => assignAt_qset K φ hA₁.twin.pre' hpX v R.label
+    have cg0 := comm_guarded (Q := Q) (β := β) (assignOk_qset K φ hA₁.twin.pre hpX) fun _ =>
+      assignAt_qset K φ hA₁.twin.pre hpX v R.label
+    unfold Comm at cg
+    rw [cg]
+    cases h2 : SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) X with
+    | none => rfl
+    | some z =>
+      obtain ⟨r, s₁⟩ := z
+      have e₂ := (assignAt_rinv K φ _ (SM.guarded_some h2).2 hR₁ hy₁).2.2.1
+      have hA₂ := hA₁.next e₂ (fix_of_comm cg0 hA₁.twin.fix h2)
+      simp only [qmap, Option.map_some]
+      -- the place's type AFTER the write (D425), at the state after it: the frame-local copy reads it alike
+      rw [placeTy_qset K φ hA₂.twin.pre' (hpX.of_envLe e₂), propext (labTyOk_qset X R.label _)]
+      by_cases hc : v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk X R.label (placeTy K φ p s₁).m
+      case neg => simp only [hc, if_false]; rfl
+      simp only [hc, if_true]
+      obtain ⟨ei, ti, oi⟩ := hA₂.twin.invalidate K φ hA₂.decl (p := p)
+        (fun q hq => rAvoid_root ((hpX.of_envLe e₂)) (hD.inv _ _ _ hq))
+      rw [ei, propext oi, lentOk_qset K φ ti.pre' ti.fix hA.good hA.good']
+      by_cases hio : InvalidateOk K φ p s₁ ∧ lentOk K φ p (invalidate K φ p s₁)
+      · rw [if_pos hio, if_pos hio]; rfl
+      · rw [if_neg hio, if_neg hio]; rfl
 
 /-- After a statement position (`SM.stmtIf`): as `Adm.after`. -/
 theorem Adm.afterStmt (hK : ∀ n, (K.C.global n).2.label = none) {Q : Pos → Prop} {β β' : Pos → SBinding}

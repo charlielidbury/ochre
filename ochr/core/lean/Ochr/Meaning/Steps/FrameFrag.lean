@@ -552,39 +552,40 @@ theorem lf_run {a : Bool} (hNI : a = true → ∀ sc p, K.D.invalidated sc p = [
     refine agree_bind (ih s s' false false _ _ hr) _ _ ?_
     rintro ⟨v, R⟩ t t' hl ht
     dsimp only at hl ⊢
-    rw [lf_placeTy K φ ht hj]
     -- a labelled result only at a root (lead72): `.var j` is one
     have hg : R.label = none ∨ (Place.var j).steps.2 = [] := Or.inr rfl
-    rw [if_pos hg, if_pos hg]
-    have hc : ∀ X : TyS, (v ∈ₛ[K.dm.read] X.m ∧ labTyOk t R.label X.m) ↔ (v ∈ₛ[K.dm.read] X.m ∧ labTyOk t' R.label X.m) :=
-      fun X => by simp [labTyOk, hl]
-    by_cases hcond : v ∈ₛ[K.dm.read] (placeTy K φ (.var j) t').m ∧ labTyOk t R.label (placeTy K φ (.var j) t').m
-    · rw [if_pos hcond, if_pos ((hc _).1 hcond), hl]
-      obtain ⟨hA, hag⟩ := lf_assignAt K φ ht hj v
-      unfold SM.guarded
-      by_cases hok : AssignOk K φ (.var j) t
-      · rw [if_pos hok, if_pos (hA.1 hok)]
-        cases ha : assignAt K φ (.var j) v none t with
-        | none =>
-          cases ha' : assignAt K φ (.var j) v none t' with
-          | none => trivial
-          | some y => rw [ha, ha'] at hag; exact hag.elim
-        | some y =>
-          cases ha' : assignAt K φ (.var j) v none t' with
-          | none => rw [ha, ha'] at hag; exact hag.elim
-          | some y' =>
-            rw [ha, ha'] at hag
-            obtain ⟨r, t₁⟩ := y
-            obtain ⟨r', t₁'⟩ := y'
-            obtain ⟨e, hl₁, h₁⟩ := hag
-            cases e
-            have hinv : ∀ x, invalidate K φ (.var j) x = x := fun x => by simp only [invalidate, hNI, List.foldl_nil]
-            have hIO : ∀ x, InvalidateOk K φ (.var j) x := fun x => by unfold InvalidateOk; rw [hNI]; trivial
-            dsimp only
+    rw [if_pos hg, if_pos hg, hl]
+    have hc : ∀ X : TyS, (v ∈ₛ[K.dm.read] X.m ∧ labTyOk t none X.m) ↔ (v ∈ₛ[K.dm.read] X.m ∧ labTyOk t' none X.m) :=
+      fun X => by simp [labTyOk]
+    obtain ⟨hA, hag⟩ := lf_assignAt K φ ht hj v
+    unfold SM.guarded
+    by_cases hok : AssignOk K φ (.var j) t
+    · rw [if_pos hok, if_pos (hA.1 hok)]
+      cases ha : assignAt K φ (.var j) v none t with
+      | none =>
+        cases ha' : assignAt K φ (.var j) v none t' with
+        | none => trivial
+        | some y => rw [ha, ha'] at hag; exact hag.elim
+      | some y =>
+        cases ha' : assignAt K φ (.var j) v none t' with
+        | none => rw [ha, ha'] at hag; exact hag.elim
+        | some y' =>
+          rw [ha, ha'] at hag
+          obtain ⟨r, t₁⟩ := y
+          obtain ⟨r', t₁'⟩ := y'
+          obtain ⟨e, hl₁, h₁⟩ := hag
+          cases e
+          have hinv : ∀ x, invalidate K φ (.var j) x = x := fun x => by simp only [invalidate, hNI, List.foldl_nil]
+          have hIO : ∀ x, InvalidateOk K φ (.var j) x := fun x => by unfold InvalidateOk; rw [hNI]; trivial
+          dsimp only
+          -- the test at the place's type AFTER the write (D425), on the two related states after it
+          rw [lf_placeTy K φ h₁ hj]
+          by_cases hcond : v ∈ₛ[K.dm.read] (placeTy K φ (.var j) t₁').m ∧ labTyOk t none (placeTy K φ (.var j) t₁').m
+          · rw [if_pos hcond, if_pos ((hc _).1 hcond)]
             rw [hinv, hinv, if_pos ⟨hIO _, lentOk_var K φ j _⟩, if_pos ⟨hIO _, lentOk_var K φ j _⟩]
             exact agree_some hl₁ h₁
-      · rw [if_neg hok, if_neg (fun h' => hok (hA.2 h'))]; trivial
-    · rw [if_neg hcond, if_neg (fun h' => hcond ((hc _).2 h'))]; trivial
+          · rw [if_neg hcond, if_neg (fun h' => hcond ((hc _).2 h'))]; trivial
+    · rw [if_neg hok, if_neg (fun h' => hok (hA.2 h'))]; trivial
   | letIn n x u w hu hw ihu ihw =>
     intro s s' tl tl' h h' hr
     rw [runT, runT]

@@ -1496,7 +1496,7 @@ but the write and the invalidation keep the structural part (`SStruct.setContent
 The value's membership (`hv`) is not used: the test reads the written position whole. -/
 theorem setContent_field_sgood {s s₁ : SState} (hs : SGood K.dm K.Γ φ s) {p : Place} {f i : Nat}
     {steps : List Step} (hres : resolve s p = some (.bind f i, steps)) (hst : steps ≠ [] ∧ steps ≠ [.deref])
-    {v : Sem} (_hv : v ∈ₛ[K.dm.read] (placeTy K φ p s).m)
+    {v : Sem}
     (h : setContent K φ (.bind f i) steps v (s.access (.bind f i) (dataHit steps)) = some (⟨⟩, s₁))
     (hok : lentOk K φ p (invalidate K φ p s₁)) :
     SGood K.dm K.Γ φ (invalidate K φ p s₁) := by
@@ -1522,6 +1522,67 @@ theorem placeTy_root {s : SState} {p : Place} {f i : Nat} {steps : List Step}
     rw [tyAt_access]; rfl
   · rfl
 
+/-- At a root and through `*`, the place's type is its root position's stored type. -/
+theorem placeTy_rootDeref (p : Place) (s : SState) (h : p.steps.2 = [] ∨ p.steps.2 = [.deref]) :
+    placeTy K φ p s = match resolve s p with
+      | some (pos, _) => .plain (s.tyAt pos).m
+      | none => .plain TyM.err := by
+  unfold placeTy contentOf
+  rcases hr : resolve s p with _ | ⟨pos, steps⟩
+  · rfl
+  · have hs : steps = p.steps.2 := by
+      unfold resolve at hr
+      rcases hv : s.varPos p.steps.1 with _ | q <;> simp [hv] at hr
+      exact hr.2.symm
+    subst hs
+    rcases h with h | h
+    · simp only [h, Sem.follow, List.isEmpty_nil, if_true, tyAt_access]
+    · simp only [h, Sem.follow, Sem.step, Option.bind_some, List.isEmpty_cons, Bool.false_eq_true, if_false]
+
+/-- `assignAt` keeps every position's stored type and the frames' shape. -/
+theorem assignAt_keeps {p : Place} {v : Sem} {lab : Option Nat} {s s' : SState} {r : Res}
+    (h : assignAt K φ p v lab s = some (r, s')) : EnvLe s s' ∧ ∀ q, s'.tyAt q = s.tyAt q := by
+  unfold assignAt at h
+  rcases hr : resolve s p with _ | ⟨pos, steps⟩
+  · rw [hr] at h; cases h
+  · rw [hr] at h
+    simp only at h
+    generalize hs₁ : (if steps.isEmpty && (s.shape pos).isSome then s else s.access pos (dataHit steps)) = s₁ at h
+    generalize hs₂ : (if steps.isEmpty then (match s₁.shape pos with | some l => s₁.endLabel l | none => s₁) else s₁) = s₂ at h
+    have e₁ : EnvLe s s₁ ∧ ∀ q, s₁.tyAt q = s.tyAt q := by
+      rw [← hs₁]; split
+      · exact ⟨EnvLe.refl _, fun _ => rfl⟩
+      · exact ⟨envLe_access _ _ _, fun q => tyAt_access _ _ _ _⟩
+    have e₂ : EnvLe s₁ s₂ ∧ ∀ q, s₂.tyAt q = s₁.tyAt q := by
+      rw [← hs₂]; split
+      · split
+        · exact ⟨envLe_endLabel _ _, fun q => tyAt_endLabel _ _ _⟩
+        · exact ⟨EnvLe.refl _, fun _ => rfl⟩
+      · exact ⟨EnvLe.refl _, fun _ => rfl⟩
+    rcases hc : setContent K φ pos steps v s₂ with _ | ⟨⟨⟩, s₃⟩
+    · rw [hc] at h; cases h
+    · rw [hc] at h
+      have e₃ : EnvLe s₂ s₃ ∧ ∀ q, s₃.tyAt q = s₂.tyAt q := by
+        refine ⟨setContent_envLe K φ hc, fun q => ?_⟩
+        unfold setContent at hc; simp only at hc; split at hc
+        · simp only [Option.some.injEq, Prod.mk.injEq] at hc; rw [← hc.2]; exact tyAt_setAt _ _ _ _
+        · cases hc
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl⟩ := h
+      split
+      · exact ⟨e₁.1.trans (e₂.1.trans (e₃.1.trans ((envLe_takeLabel _ _).trans (EnvLe.of_env rfl)))),
+          fun q => (tyAt_takeLabel _ _ q).trans ((e₃.2 q).trans ((e₂.2 q).trans (e₁.2 q)))⟩
+      · exact ⟨e₁.1.trans (e₂.1.trans e₃.1), fun q => (e₃.2 q).trans ((e₂.2 q).trans (e₁.2 q))⟩
+
+/-- **At a root and through `*`, the place's type after a write is its type before it** (lead84, RULING-84-1 (i), on
+the definitions before the clause read the type after the write; docs/31 D425). -/
+theorem placeTy_assignAt_rootDeref {p : Place} {v : Sem} {lab : Option Nat} {s s' : SState} {r : Res}
+    (h : assignAt K φ p v lab s = some (r, s')) (hp : p.steps.2 = [] ∨ p.steps.2 = [.deref]) :
+    placeTy K φ p s' = placeTy K φ p s := by
+  obtain ⟨he, ht⟩ := assignAt_keeps h
+  rw [placeTy_rootDeref p s' hp, placeTy_rootDeref p s hp, resolve_envLe he]
+  split <;> simp only [ht]
+
 /-- **An assignment's write** (`assignAt`), the value checked at the place's type at the write and its
 label at that type (the strict `.assign` clause's test), then D112's invalidation (`invalidate`), where
 the strict test below a root (`lentOk`) passes.
@@ -1530,11 +1591,16 @@ ADDED HYPOTHESIS `hlou` (`RunPresInd`'s `LoU` for the label written, as in `sgoo
 borrow written at a root makes the root its holder, so the label is live after; `runT_rinv` concludes it
 of every result. -/
 theorem assignAt_sgood {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
-    (hs : SGood K.dm K.Γ φ s) (hv : v ∈ₛ[K.dm.read] (placeTy K φ p s).m) (hl : labTyOk s R.label (placeTy K φ p s).m)
+    (hs : SGood K.dm K.Γ φ s) (hv' : v ∈ₛ[K.dm.read] (placeTy K φ p s').m) (hl' : labTyOk s R.label (placeTy K φ p s').m)
     (hlab : LabOk K.dm s (v, R)) (hlou : LoU s R.label) (hao : AssignOk K φ p s)
     (h : assignAt K φ p v R.label s = some (r, s'))
     (hinv : InvalidateOk K φ p s') (hok : lentOk K φ p (invalidate K φ p s')) :
     GoodRes K.dm.read r ∧ LabOk K.dm s' r ∧ SGood K.dm K.Γ φ (invalidate K φ p s') := by
+  -- at a root and through `*` the type after the write is the type before it (D425)
+  have hv : p.steps.2 = [] ∨ p.steps.2 = [.deref] → v ∈ₛ[K.dm.read] (placeTy K φ p s).m := fun hp => by
+    rw [← placeTy_assignAt_rootDeref h hp]; exact hv'
+  have hl : p.steps.2 = [] ∨ p.steps.2 = [.deref] → labTyOk s R.label (placeTy K φ p s).m := fun hp => by
+    rw [← placeTy_assignAt_rootDeref h hp]; exact hl'
   unfold AssignOk at hao
   unfold assignAt at h
   cases hres : resolve s p with
@@ -1578,7 +1644,8 @@ theorem assignAt_sgood {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
   refine ⟨.inl ⟨(), rfl⟩, (fun l hl => by cases hl), ?_⟩
   by_cases hst : steps = [] ∨ steps = [.deref]
   · refine invalidate_sgood p ?_ hinv
-    have hvT : v ∈ₛ[K.dm.read] (s.tyAt (.bind f i)).m := by rw [← placeTy_root hres hst]; exact hv
+    have hstp : p.steps.2 = [] ∨ p.steps.2 = [.deref] := by rw [← resolve_steps hres]; exact hst
+    have hvT : v ∈ₛ[K.dm.read] (s.tyAt (.bind f i)).m := by rw [← placeTy_root hres hst]; exact hv hstp
     rcases hst with rfl | rfl
     · -- a root: the old borrow ends, the value is written, a written borrow is held there
       obtain ⟨-, -, -, hpos₃, hlou₃, hroot⟩ := assign_mid K φ (fun _ => True) hs₁.acyc hpos₁ hpb hlou₁ hsc
@@ -1608,7 +1675,7 @@ theorem assignAt_sgood {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
         have hlab' := hlab l hR
         refine sgood_hold hs₃ (by rw [SState.positions_setAt]; exact hpos₂) (valAt_setAt_self _ _ _ hpos₂)
           (by rw [tyAt_setAt, hty₂]; exact hvT) ?_ ?_ (hlou₃ l hR) hold
-        · rw [heldTy_setAt, hHT₂, tyAt_setAt, hty₂, hl l hR, placeTy_root hres (.inl rfl)]
+        · rw [heldTy_setAt, hHT₂, tyAt_setAt, hty₂, hl hstp l hR, placeTy_root hres (.inl rfl)]
         · rw [heldTy_setAt, heldMem_setAt, hHT₂, hHM₂]; exact hlab'.2
     · -- through `*`: the holder's content written whole
       have e3 : s₃ = s₁.setAt (.bind f i) fun _ => v := by
@@ -1630,29 +1697,32 @@ theorem assignAt_sgood {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
     cases hR : R.label with
     | none =>
       rw [hR] at hok
-      exact setContent_field_sgood hs hres ⟨fun e => hst (.inl e), fun e => hst (.inr e)⟩ hv hsc hok
+      exact setContent_field_sgood hs hres ⟨fun e => hst (.inl e), fun e => hst (.inr e)⟩ hsc hok
     | some l =>
       cases steps with
       | nil => exact absurd (.inl rfl) hst
       | cons _ _ =>
         rw [hR] at hok
-        exact setContent_field_sgood hs hres ⟨fun e => hst (.inl e), fun e => hst (.inr e)⟩ hv hsc hok
+        exact setContent_field_sgood hs hres ⟨fun e => hst (.inl e), fun e => hst (.inr e)⟩ hsc hok
 
 open Classical in
-/-- **An assignment's tail, the whole clause after the strict test** (the write, D112's invalidation,
-the strict test below a root). -/
+/-- **An assignment's tail, the whole clause after the right-hand side** (the write, the strict test of the value at
+the place's type AFTER the write (D425), D112's invalidation, the strict test below a root). -/
 theorem assign_tail_fund {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
-    (hs : SGood K.dm K.Γ φ s) (hv : v ∈ₛ[K.dm.read] (placeTy K φ p s).m) (hl : labTyOk s R.label (placeTy K φ p s).m)
+    (hs : SGood K.dm K.Γ φ s)
     (hlab : LabOk K.dm s (v, R)) (hlou : LoU s R.label)
     (h : (match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
       | some (r, s₁) =>
-        let s₂ := invalidate K φ p s₁
-        if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
+        if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
+          let s₂ := invalidate K φ p s₁
+          if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
+        else none
       | none => none) = some (r, s')) :
     GoodRes K.dm.read r ∧ LabOk K.dm s' r ∧ LoU s' r.2.label ∧ SGood K.dm K.Γ φ s' := by
   split at h
   · rename_i r₀ s₁ hag
     obtain ⟨hao, ha⟩ := SM.guarded_some hag
+    obtain ⟨⟨hv, hl⟩, h⟩ := open Classical in ite_none_some h
     obtain ⟨⟨hinv, hok⟩, h⟩ := open Classical in ite_none_some h
     simp only [Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h

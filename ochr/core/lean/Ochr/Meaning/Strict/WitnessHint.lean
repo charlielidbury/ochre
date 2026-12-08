@@ -1,4 +1,5 @@
 import Ochr.Meaning.Strict.WitnessLet
+import Ochr.Meaning.Strict.OpsPlace
 import Ochr.Meaning.DataModel.CtorMem
 
 /-!
@@ -140,15 +141,25 @@ theorem setNone_inPlace (hok : dm.RecLeafOk optD r) (ρ : Assignment) (tl : Bool
   rw [run_noneT_hint dm r hok ρ x _ rfl]
   simp only [Bind.bind, Option.bind_some]
   rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
-  rw [placeTy_sN, if_pos ⟨hmem, fun _ h => by cases h⟩, SM.guarded_of (assignOk_sN dm r c)]
-  unfold assignAt
-  rw [resolve_sN]
-  simp only [List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, if_false]
-  rw [access_unreached (reached_sN dm r c _)]
-  unfold setContent
-  rw [if_pos (fun ψ _ => by rw [Sem.updAt_deref', Sem.updAt_nil']; rfl)]
+  rw [SM.guarded_of (assignOk_sN dm r c)]
+  have hag : ∃ s₁, assignAt (KO dm) φw pDeref (DataModel.ctorR optD r 0 []) none (sN dm r c) =
+      some ((.el0 Unit (), .plain TyM.unit), s₁) := by
+    unfold assignAt
+    rw [resolve_sN]
+    simp only [List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, if_false]
+    rw [access_unreached (reached_sN dm r c _)]
+    unfold setContent
+    rw [if_pos (fun ψ _ => by rw [Sem.updAt_deref', Sem.updAt_nil']; rfl)]
+    exact ⟨_, rfl⟩
+  obtain ⟨s₁, hag⟩ := hag
+  rw [show (TyS.plain (dm.tyR optD r)).label = none from rfl, hag]
   dsimp only
-  rw [if_pos ⟨trivial, .inr (.inl rfl)⟩]
+  -- the test at `*p`'s type AFTER the write (D425): through `*`, the type before it
+  rw [placeTy_assignAt_rootDeref hag (.inr rfl), placeTy_sN, if_pos ⟨hmem, fun _ h => by cases h⟩]
+  have hr₁ : resolve s₁ pDeref = some (.bind 1 1, [.deref]) := by
+    rw [resolve_envLe (assignAt_keeps hag).1, resolve_sN]
+  have hinv : invalidate (KO dm) φw pDeref s₁ = s₁ := rfl
+  rw [hinv, if_pos ⟨trivial, by unfold lentOk; rw [hr₁]; exact .inr (.inl rfl)⟩]
   exact ⟨_, rfl⟩
 
 end InPlace

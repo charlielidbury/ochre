@@ -1372,16 +1372,21 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- variable), never into a field nor through `*`; below a root `assignAt` would drop the label and
     -- the checker would hold a borrow below a position's root
     if R.label = none ∨ p.steps.2 = [] then
-    -- STRICT: the value written is a member of the place's type at the write (read on a
-    -- discarded copy, `placeTy`; the hint `T` was read before the right-hand side ran)
-    if v ∈ₛ[K.dm.read] (placeTy K φ p s).m ∧ labTyOk s R.label (placeTy K φ p s).m then
       match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
       | some (r, s₁) =>
-        -- D112: the write invalidates; STRICT below a root: the position stays an open member
-        let s₂ := invalidate K φ p s₁
-        if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
+        -- STRICT (lead84, RULING-84-1, docs/31 D425): the value written is a member of the type the read
+        -- gives the place AFTER the write (read on a discarded copy, `placeTy`): at a root its stored type, through
+        -- `*` the borrow's content type (both as before the write, `placeTy_assignAt_rootDeref`); at a field the
+        -- type its shape gives at the current earlier fields, a tree holding a constructor value by that value's
+        -- own type (`DataModel.readTy`): the checker's reading of an open field (D64, D110, D112). As first written
+        -- it read the type before the write, off the OLD content, and failed at the checker's strong update of a
+        -- tree to another instance (`StrongUpdate.OtherTree`, `Regress/AssignTypeAfter.lean`)
+        if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
+          -- D112: the write invalidates; STRICT below a root: the position stays an open member
+          let s₂ := invalidate K φ p s₁
+          if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
+        else none
       | none => none
-    else none
     else none) s
   | .letIn x u w => fun s => SM.erasedIf (K.D.flags (scopeOf s) (.letIn x u w)) (fun s => do
     -- the binding's reading is read BEFORE `u` runs, as the checker reads it (`evalCore`'s

@@ -183,77 +183,13 @@ def AssignLentOkG : Prop :=
 
 The reference's `.assign` clause is to test the value against the type the read gives the place after the write. These
 lemmas say what that type is, on the definitions as they stand: (i) at a root and through `*` it is the type before the
-write (`placeTy_assignAt_rootDeref`: the root position's stored type, which no part of `assignAt` changes); (ii) at a
+write (`Strict.placeTy_assignAt_rootDeref`, in `Strict/OpsPlace.lean` beside the fundamental lemma's write case that
+uses it: the root position's stored type, which no part of `assignAt` changes); (ii) at a
 field path it is `readTy` at the NEW content with the parent's record and earlier fields as they were
 (`stepField_set`): at a field whose shape is a tree and whose new content is a constructor value, that value's own type
 (`readTy_tree_dat`), so a whole constructor value of a declaration the program names uniquely is a member
 (`mem_readTy_tree`: the test is vacuous there, at exactly the checker's unchecked strong updates); at any other field,
 the shape's type at the current earlier fields, whatever the content (`readTy_of_not_dat`). -/
-
-section
-variable {K : RunCtx} {φ : Future}
-
-/-- At a root and through `*`, the place's type is its root position's stored type. -/
-theorem placeTy_rootDeref (p : Place) (s : SState) (h : p.steps.2 = [] ∨ p.steps.2 = [.deref]) :
-    placeTy K φ p s = match resolve s p with
-      | some (pos, _) => .plain (s.tyAt pos).m
-      | none => .plain TyM.err := by
-  unfold placeTy contentOf
-  rcases hr : resolve s p with _ | ⟨pos, steps⟩
-  · rfl
-  · have hs : steps = p.steps.2 := by
-      unfold resolve at hr
-      rcases hv : s.varPos p.steps.1 with _ | q <;> simp [hv] at hr
-      exact hr.2.symm
-    subst hs
-    rcases h with h | h
-    · simp only [h, Sem.follow, List.isEmpty_nil, if_true, Strict.tyAt_access]
-    · simp only [h, Sem.follow, Sem.step, Option.bind_some, List.isEmpty_cons, Bool.false_eq_true, if_false]
-
-/-- `assignAt` keeps every position's stored type and the frames' shape. -/
-theorem assignAt_keeps {p : Place} {v : Sem} {lab : Option Nat} {s s' : SState} {r : Res}
-    (h : assignAt K φ p v lab s = some (r, s')) : EnvLe s s' ∧ ∀ q, s'.tyAt q = s.tyAt q := by
-  unfold assignAt at h
-  rcases hr : resolve s p with _ | ⟨pos, steps⟩
-  · rw [hr] at h; cases h
-  · rw [hr] at h
-    simp only at h
-    generalize hs₁ : (if steps.isEmpty && (s.shape pos).isSome then s else s.access pos (dataHit steps)) = s₁ at h
-    generalize hs₂ : (if steps.isEmpty then (match s₁.shape pos with | some l => s₁.endLabel l | none => s₁) else s₁) = s₂ at h
-    have e₁ : EnvLe s s₁ ∧ ∀ q, s₁.tyAt q = s.tyAt q := by
-      rw [← hs₁]; split
-      · exact ⟨EnvLe.refl _, fun _ => rfl⟩
-      · exact ⟨envLe_access _ _ _, fun q => Strict.tyAt_access _ _ _ _⟩
-    have e₂ : EnvLe s₁ s₂ ∧ ∀ q, s₂.tyAt q = s₁.tyAt q := by
-      rw [← hs₂]; split
-      · split
-        · exact ⟨envLe_endLabel _ _, fun q => Strict.tyAt_endLabel _ _ _⟩
-        · exact ⟨EnvLe.refl _, fun _ => rfl⟩
-      · exact ⟨EnvLe.refl _, fun _ => rfl⟩
-    rcases hc : setContent K φ pos steps v s₂ with _ | ⟨⟨⟩, s₃⟩
-    · rw [hc] at h; cases h
-    · rw [hc] at h
-      have e₃ : EnvLe s₂ s₃ ∧ ∀ q, s₃.tyAt q = s₂.tyAt q := by
-        refine ⟨setContent_envLe K φ hc, fun q => ?_⟩
-        unfold setContent at hc; simp only at hc; split at hc
-        · simp only [Option.some.injEq, Prod.mk.injEq] at hc; rw [← hc.2]; exact Strict.tyAt_setAt _ _ _ _
-        · cases hc
-      simp only [Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h
-      split
-      · exact ⟨e₁.1.trans (e₂.1.trans (e₃.1.trans ((envLe_takeLabel _ _).trans (EnvLe.of_env rfl)))),
-          fun q => (Strict.tyAt_takeLabel _ _ q).trans ((e₃.2 q).trans ((e₂.2 q).trans (e₁.2 q)))⟩
-      · exact ⟨e₁.1.trans (e₂.1.trans e₃.1), fun q => (e₃.2 q).trans ((e₂.2 q).trans (e₁.2 q))⟩
-
-/-- **(i) At a root and through `*`, the place's type after a write is its type before it.** -/
-theorem placeTy_assignAt_rootDeref {p : Place} {v : Sem} {lab : Option Nat} {s s' : SState} {r : Res}
-    (h : assignAt K φ p v lab s = some (r, s')) (hp : p.steps.2 = [] ∨ p.steps.2 = [.deref]) :
-    placeTy K φ p s' = placeTy K φ p s := by
-  obtain ⟨he, ht⟩ := assignAt_keeps h
-  rw [placeTy_rootDeref p s' hp, placeTy_rootDeref p s hp, Strict.resolve_envLe he]
-  split <;> simp only [ht]
-
-end
 
 section
 variable (dm : DataModel) (Γ : List IndDecl)

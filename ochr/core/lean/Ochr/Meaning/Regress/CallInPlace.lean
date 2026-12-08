@@ -183,10 +183,13 @@ theorem runBody_inc (a : Nat) (hint : TyS) (tl : Bool) :
     bind, Option.bind, pure, SM.strictS, hs, hTl]
   -- the strict `S` and the strict write: `a + 1` is a `Nat`, `*x`'s type
   have hm : Sem.el0 Nat (a + 1) ∈ₛ[(Kc dm).dm.read] TyM.nat := ⟨a + 1, rfl⟩
-  simp only [hm, if_true, placeTy, hT, hTm, labTyOk, TyS.plain, reduceCtorEq, false_implies, implies_true,
-    and_true]
+  simp only [hm, if_true, TyS.plain]
   simp only [SM.guarded_of (assignOk_SB dm ρ φ (r := r) (.el0 Nat a)), assignAt, resolve_SB, List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, if_false, access_SB,
     setContent_SB]
+  -- the strict test, at `*x`'s type AFTER the write (D425): `Nat`, as before it
+  obtain ⟨T₂, hTm₂, hT₂⟩ := contentOf_SB_nat (r := r) dm ρ φ (.el0 Nat (a + 1))
+  simp only [hm, if_true, placeTy, hT₂, hTm₂, labTyOk, TyS.plain, reduceCtorEq, false_implies, implies_true,
+    and_true]
   simp only [Attack.invalidate_noInv (Kc dm) φ (fun _ _ => rfl), Attack.invalidateOk_noInv (Kc dm) φ (fun _ _ => rfl), lentOk_SB, and_self, if_true]
   rfl
 
@@ -552,10 +555,13 @@ theorem runBody_incP (a : Nat) (hint : TyS) (tl : Bool) :
     bind, Option.bind, pure, SM.strictS, hs, hTl]
   -- the strict `S` and the strict write: `a + 1` is a `Nat`, `*x`'s type
   have hm : Sem.el0 Nat (a + 1) ∈ₛ[(Kc dm).dm.read] TyM.nat := ⟨a + 1, rfl⟩
-  simp only [hm, if_true, placeTy, hT, hTm, labTyOk, TyS.plain, reduceCtorEq, false_implies, implies_true,
-    and_true]
+  simp only [hm, if_true, TyS.plain]
   simp only [SM.guarded_of (assignOk_SP dm ρ φ cd d (r := r) (.el0 Nat a)), assignAt, resolve_SP, List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, if_false, access_SP,
     setContent_SP]
+  -- the strict test, at `*x`'s type AFTER the write (D425): `Nat`, as before it
+  obtain ⟨T₂, hTm₂, hT₂⟩ := contentOf_SP_nat (r := r) dm ρ φ cd d (.el0 Nat (a + 1))
+  simp only [hm, if_true, placeTy, hT₂, hTm₂, labTyOk, TyS.plain, reduceCtorEq, false_implies, implies_true,
+    and_true]
   simp only [Attack.invalidate_noInv (Kc dm) φ (fun _ _ => rfl), Attack.invalidateOk_noInv (Kc dm) φ (fun _ _ => rfl), lentOk_SP, and_self, if_true]
   rfl
 
@@ -1133,24 +1139,29 @@ theorem runAssign_SR (hint : TyS) (hrT : rT.m = TyM.nat) :
   show (do
     let ((v, R), s) ← runT (Kc dm) ρ φ false _ (num 5) (SR rT yv rv t0 t1)
     if R.label = none ∨ (Place.deref (.var 0)).steps.2 = [] then
-    (if v ∈ₛ[(Kc dm).dm.read] (placeTy (Kc dm) φ (.deref (.var 0)) s).m ∧
-        labTyOk s R.label (placeTy (Kc dm) φ (.deref (.var 0)) s).m then
       match SM.guarded (AssignOk (Kc dm) φ (.deref (.var 0))) (assignAt (Kc dm) φ (.deref (.var 0)) v R.label) s with
       | some (r, s₁) =>
+        (if v ∈ₛ[(Kc dm).dm.read] (placeTy (Kc dm) φ (.deref (.var 0)) s₁).m ∧
+            labTyOk s R.label (placeTy (Kc dm) φ (.deref (.var 0)) s₁).m then
         let s₂ := invalidate (Kc dm) φ (.deref (.var 0)) s₁
         if InvalidateOk (Kc dm) φ (.deref (.var 0)) s₁ ∧ lentOk (Kc dm) φ (.deref (.var 0)) s₂ then some (r, s₂) else none
-      | none => none else none) else none) = _
+        else none)
+      | none => none else none) = _
   simp only [bind, Option.bind]
   rw [show runT (Kc dm) ρ φ false _ (num 5) (SR rT yv rv t0 t1) = _ from run_num dm [] _ ρ φ 5 _ _]
   dsimp only
   rw [if_pos (show (TyS.plain TyM.nat).label = none ∨ _ from Or.inl rfl)]   -- a result with no label (lead72)
-  -- the strict write: `5` is a `Nat`, `*r`'s type
-  rw [if_pos ⟨by rw [placeTy_SR_r, hrT]; exact ⟨5, rfl⟩, fun l h => by cases h⟩]
   simp only [SM.guarded_of (assignOk_SR dm φ rT yv rv t0 t1), assignAt, resolve_SR_r, List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, if_false, access_SR_r,
     setContent_SR]
-  simp only [Attack.invalidate_noInv (Kc dm) φ (fun _ _ => rfl)]
-  rw [if_pos]
-  all_goals first | rfl | exact ⟨Attack.invalidateOk_noInv (Kc dm) φ (fun _ _ => rfl) _ _, Attack.lentOk_deref (Kc dm) φ (pos := .bind 0 1) (resolve_SR_r _ _ _ _ _)⟩
+  -- the strict write: `5` is a `Nat`, `*r`'s type AFTER the write (D425), as before it
+  dsimp only [TyS.plain]
+  have hc5 : Sem.el0 Nat 5 ∈ₛ[(Kc dm).dm.read] (placeTy (Kc dm) φ (.deref (.var 0)) (SR rT yv (fun _ => .el0 Nat 5) t0 t1)).m ∧
+      labTyOk (SR rT yv rv t0 t1) none (placeTy (Kc dm) φ (.deref (.var 0)) (SR rT yv (fun _ => .el0 Nat 5) t0 t1)).m :=
+    ⟨by rw [placeTy_SR_r, hrT]; exact ⟨5, rfl⟩, fun l h => by cases h⟩
+  have hc6 : InvalidateOk (Kc dm) φ (.deref (.var 0)) (SR rT yv (fun _ => .el0 Nat 5) t0 t1) ∧
+      lentOk (Kc dm) φ (.deref (.var 0)) (SR rT yv (fun _ => .el0 Nat 5) t0 t1) :=
+    ⟨Attack.invalidateOk_noInv (Kc dm) φ (fun _ _ => rfl) _ _, Attack.lentOk_deref (Kc dm) φ (pos := .bind 0 1) (resolve_SR_r _ _ _ _ _)⟩
+  simp only [hc5, if_true, Attack.invalidate_noInv (Kc dm) φ (fun _ _ => rfl), hc6, and_self]
 
 theorem endOk_SR5 : EndOk (Kc dm) φ (SR rT yv (fun _ => .el0 Nat 5) t0 t1) 1 := by
   intro q hq ψ _

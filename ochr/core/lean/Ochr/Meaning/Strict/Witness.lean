@@ -238,6 +238,17 @@ theorem updAt_refill (dm : DataModel) (Γ : List IndDecl) (T : TyS) :
   rw [Sem.updAt.eq_def]
   simp
 
+/-- After the refill, the place's type is still `Nat` (the test reads it AFTER the write, D425). -/
+theorem placeTy_sA' (dm : DataModel) (inv : List Place) : placeTy (Kw dm inv) φw (pred 0) sA' = .plain TyM.nat := by
+  unfold placeTy contentOf
+  rw [show resolve sA' (pred 0) = some (.bind 0 0, [.proj 0]) from rfl]
+  dsimp only
+  have hl : sA'.liveLabels = [] := by unfold sA'; rw [liveLabels_setAt, live_sB]
+  have hv : sA'.valAt (.bind 0 0) = fun _ => .el0 Nat 1 := valAt_setAt_self _ _ _ (by rw [positions_sB]; simp)
+  have ht : sA'.tyAt (.bind 0 0) = .plain TyM.nat := by unfold sA'; rw [tyAt_setAt, tyAt_sB]
+  rw [access_noLive hl, hv, ht]
+  simp [Sem.follow, Sem.step, Sem.asNat, Sem.as]; rfl
+
 theorem assignAt_sB (dm : DataModel) (inv : List Place) :
     assignAt (Kw dm inv) φw (pred 0) (.el0 Nat 0) none sB = some ((.el0 Unit (), .plain TyM.unit), sA') := by
   unfold assignAt
@@ -274,15 +285,14 @@ theorem run_refill (dm : DataModel) (ρ : Assignment) (hint : TyS) :
   show SM.erasedIf (false, false) _ sB = _
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   simp only [hconst, Option.bind_eq_bind, Option.bind_some]
-  rw [placeTy_sB]
   rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
-  rw [if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
   have hao : AssignOk (Kw dm []) φw (pred 0) sB := by
     unfold AssignOk
     rw [show resolve sB (pred 0) = some (.bind 0 0, [.proj 0]) from rfl]
     exact ⟨fun _ => accessOk_noLive live_sB _ _, fun h => by cases h⟩
   rw [show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, assignAt_sB]
   dsimp only
+  rw [placeTy_sA', if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
   have hinv : invalidate (Kw dm []) φw (pred 0) sA' = sA' := rfl
   rw [hinv, if_pos]
   refine ⟨trivial, ?_⟩
@@ -834,8 +844,18 @@ theorem run_assignY (dm : DataModel) (ρ : Assignment) (hint : TyS) :
   have hconst : ∀ T, runT (Kw dm []) ρ φw false T (.const "c") (sF Sem.moved.succ) =
       some ((.el0 Nat 0, .plain TyM.nat), sF Sem.moved.succ) := by
     intro T; rw [runT]; rfl
-  have hpt : placeTy (Kw dm []) φw qY (sF Sem.moved.succ) = .plain TyM.nat := by
-    unfold placeTy; rw [contentOf_sF_qY_moved]; rfl
+  have hpt : placeTy (Kw dm []) φw qY (sF (.el0 Nat 1)) = .plain TyM.nat := by
+    unfold placeTy contentOf
+    rw [resolve_qY]
+    dsimp only
+    rw [access_unreached (reached_sF_y _ _)]
+    show (match (match Sem.follow (Kw dm []).dm (Kw dm []).Γ (.plain TyM.nat) (.el0 Nat 1) [Step.deref, Step.proj 0] with
+      | some (v, T) => some ((v, if [Step.deref, Step.proj 0].isEmpty = true then TyS.plain TyM.nat else { m := T.m },
+          Pos.bind 0 1, [Step.deref, Step.proj 0]), sF (Sem.el0 Nat 1))
+      | none => none) with
+      | some ((_, T, _, _), _) => TyS.plain T.m
+      | none => TyS.plain TyM.err) = _
+    simp [Sem.follow, Sem.step, Sem.asNat, Sem.as]; rfl
   have hao : AssignOk (Kw dm []) φw qY (sF Sem.moved.succ) := by
     unfold AssignOk; rw [resolve_qY]
     exact ⟨fun _ => accessOkF_unreached (Γ := (Kw dm []).Γ) (reached_sF_y _ _), fun h => by cases h⟩
@@ -856,9 +876,9 @@ theorem run_assignY (dm : DataModel) (ρ : Assignment) (hint : TyS) :
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   simp only [hconst, Option.bind_eq_bind, Option.bind_some]
   rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
-  rw [hpt, if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩,
-    show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, hassign]
+  rw [show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, hassign]
   dsimp only
+  rw [hpt, if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
   have hinv : invalidate (Kw dm []) φw qY (sF (.el0 Nat 1)) = sF (.el0 Nat 1) := rfl
   rw [hinv, if_pos]
   refine ⟨trivial, ?_⟩
