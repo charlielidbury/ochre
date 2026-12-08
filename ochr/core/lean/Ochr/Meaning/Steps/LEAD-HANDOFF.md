@@ -9,6 +9,8 @@
 - My own inversion was FALSE as first stated (the prefix and the check keep the KERNEL: 8 of 1,646 writes make unknowns or a loan): restated `Quiet` + `KeepsInv`.
 - THE VALUE IN FLIGHT is not the deferred question at the write: it waits only across single checker calls (the check, the access, the old borrow's end), with no sub-run of `eval` between the push and the pop; the facts about the whole state carry it, and WA05 (the pop returns the value the run returned) holds at every covered write. The question stays where D421 put it: the constructor's fields and the call's arguments.
 
+**OPEN AT MY STOP (whole check b, the landing check): `AssignHintG`'s untyped clause is FALSE at 53 covered unchecked runs** (HT01 gating: the in-place close-off's write-back `*r := ⌈…⌉`; the reference hands the place's type, the checker none, and the reference's run of a sealed program at `err` fails `ValGood`, so the induction hypothesis's untyped entry condition fails there). Reported to the orchestrator with the smallest change (a stated class for the untyped write of a hint-tested embedded value, as `SuccHintUG` is for `S`; `AssignHintG`'s untyped clause narrowed to terms whose run reads no hint). Every other row of the bundle is 0 on the whole check.
+
 **What the next lead does first: the projections** (the 221 borrows, 308 reads and the writes through a positional projection: each runs as the one-constructor match `projIn` names, through the match step's machinery, not a new bundle). The map's `assign | projection` class counts the writes.
 
 **The write's MIXED facts, what each needs to be proved** (riskiest first):
