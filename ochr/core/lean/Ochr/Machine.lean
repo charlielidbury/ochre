@@ -1053,6 +1053,33 @@ def fitsReport (h : Hint) (v : Value) (d : DeclInfo) (r : String × Option Strin
     unless (← get).inds.any (·.name == n) do return
   err s!"INTERNAL [D159] {h.name} is bound to {v}, which does not fit its declared reading {d.pp} ({r.1}) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
 
+/-- D172: why a reading lost a borrow, in a user's words: the readers do not see through these
+(D55), and the origins the readers see through now (a field at a type parameter, a constructor's
+inferred parameters, a call returning a type parameter, a field at alternatives, arms that differ
+below a borrow) are not named. -/
+def hiddenBorrowWhy : String :=
+  "a borrow is hidden from the reading, behind a function whose type it does not see through (a function type written under an ascription, or computed by a type function whose arms are not all function types)"
+
+/-- D172's rejection, at a binding `h` whose stored type `T` and declared reading disagree on whether
+it is a borrow. The reading lost the borrow (`T` is one): a user's error, a program a user writes
+(a borrow returned by a function the reader does not see through), with the way out, the binding
+annotated with its type; for the checker's own temporary of `*f(ā)` (`⋄*f(…)`, which no user can
+annotate) the way out is to bind the call first. The reading invented one (`T` is not one): no
+reader does that, an internal error. -/
+def borrowDisagrees (h : Hint) (T : Value) : M Unit := do
+  unless T matches .tRef _ do
+    err s!"INTERNAL [D172] {h.name} is read as a borrow, but its type {T} is not a borrow type (D172: a reading never invents a borrow; please report)"
+  let hidden := hiddenBorrowWhy
+  -- the checker's own temporaries (a surface desugaring names them `⋄…`): of `*f(ā)` (`⋄*f(…)`), of
+  -- a match on a term or a field of a term (`⋄f(…)`, `Surface.matchTemp`)
+  if h.name.startsWith "⋄*" then
+    let c := (h.name.drop 2).toString
+    err s!"[D172] {c} returns a borrow (its type {T}), dereferenced here, but its declared type does not read as one: {hidden}; bind it first with its type: let r : {T} = {c}; … *r …"
+  if h.name.startsWith "⋄" then
+    let c := (h.name.drop 1).toString
+    err s!"[D172] {c} is a borrow (its type {T}), but its declared type does not read as one: {hidden}; bind it first with its type: let r : {T} = {c}; …"
+  err s!"[D172] {h.name} is a borrow (its type {T}), but its declared type does not read as one: {hidden}; annotate the binding with its type: let {h.name} : {T} = …"
+
 /-- D131 (a safety net of the typed check): a binding a typed run makes (a `let`, a parameter of
 the function being checked, a λ's parameter) agrees with its stored type and with the value bound.
 The class its declared reading `d` gives it (a proof; a type; data) is the class of its stored type
@@ -1076,7 +1103,14 @@ the presence of a stored type; an untyped `let` of a non-call has its type, and 
 reading of data has a stored type classed data at the generic check and a sort at an instance:
 `JC(Z, refl)`'s `let` binds the type `True` at `SortOf(σ)`, at the instance `Prop`). In a typed run
 the root keeps D131's messages (they reject a program: a hidden sort), and `fitsWhy` adds D159's
-internal one. Inlined: a call per binding cost more than the test (+0.25% on `Quicksort`). -/
+internal one. Inlined: a call per binding cost more than the test (+0.25% on `Quicksort`).
+
+D172: a reading never hides a borrow. The type half also tests the class D131 did not: the stored
+type is a borrow type exactly when the reading is one (`ref`), else the program is rejected
+(`borrowDisagrees`): the borrow consumers (`jdAssigns`, `typeState`, `jdMoves`, `jdGrain`, the
+static ends) read any other reading as "not a borrow", and a reading that lost the borrow made
+[Id-typestate] miss a re-pointing (`Id(Unit, (y := &x; ()), ())` accepted with `y = (p.0)(&w)`,
+`p : Pair((Π(n : &Nat). &Nat), Nat)`). `fitsWhy`'s (F5) is the value half, in every run. -/
 @[inline] def readingAgrees (fuel : Nat) (typed : Bool) (h : Hint) (T? : Option Value) (d : DeclInfo) (v : Value) :
     M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
@@ -1097,6 +1131,8 @@ internal one. Inlined: a call per binding cost more than the test (+0.25% on `Qu
         err s!"[D131] {h.name} holds a proof (⋆, its type {T}), but its declared type reads as {cls rd}: {hidden}"
       if rd == 0 && !(v matches .proof | .abs _ | .sealed _) then
         err s!"[D131] {h.name} is read as a proof, but holds {v}, which is not a proof (its type {T})"
+      -- D172: the reading and the stored type agree on whether the binding is a borrow
+      unless (T matches .tRef _) == (d matches .ref _) do borrowDisagrees h T
   if let some r := fitsWhy d v then fitsReport h v d r
 
 /-- D134: a call's head type, as the untyped run has it (`funType`: the caller's stored type for the
@@ -4967,8 +5003,16 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
   let res ← withLive true (declOf fuel' false [] [] mt)
   -- static ends, rule 2: a direct run lends its result as this block does exactly when the
   -- match's declared type reads as a borrow (`joinEnds`); the block's [Close] row is read from
-  -- `B` (`declKind`). `&` is never produced by computation (D48), so the two agree
-  unless (res matches .ref _) == ((← kindOf fuel' B) == .ref) do
+  -- `B` (`declKind`). `&` is never produced by computation (D48), so the two agree, unless the
+  -- reading lost the borrow: D172's test at a binding (`borrowDisagrees`), made here, where the
+  -- match's value is not yet bound; a reading that invents one is the checker's fault. A match
+  -- with no arms reads `any`, which agrees with every type (before D172 it was this internal error:
+  -- `let y : &Nat = match v {}`, `v` of an empty type)
+  let isRef := (← kindOf fuel' B) == .ref
+  -- as at a binding, an unknown reading is not tested: a match with no arms reads `any`
+  unless res matches .any || (res matches .ref _) == isRef do
+    if isRef then
+      err s!"[D172] the match is a borrow (its type {B}), but its declared type does not read as one: {hiddenBorrowWhy}, called in an arm; annotate each arm with its type: (… : {B})"
     err s!"INTERNAL [static ends] the match's declared type and its type {B} disagree on whether it is a borrow (please report)"
   -- the block's type is `B`; its call's is not read (D82), nor deferred (D130: the copy is the
   -- evaluation's that `evalAt` started, not this call's)
