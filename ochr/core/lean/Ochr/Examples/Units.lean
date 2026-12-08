@@ -1449,3 +1449,115 @@ def sbMatch (a : Term) : Term := .matchNat (.var 0) a .zero
   | _ => false
 
 end Ochr.Units
+
+/-! ## A global holds no loan and no mark; a proof former's arm runs erased (D169)
+
+The top level records a global in one place (`Check.checkDef`), and the evaluator's constant arm
+returns a global's value untested, so `checkDef` tests what it records: a constant's value and type,
+and a function's term (its type is built from the same written domains and codomain; its value is
+its name). Pinned on hand-built definitions whose text embeds a loan or a mark (the proof lane's
+finding F10: from a global `g := S(loan_1)`, `Eq(Nat, g, σ0)` evaluated to `Eq(Nat, S(loan_1), σ0)`,
+which it still does from such a hand-built state); before D169 each was accepted and recorded
+holding it. And `cong`, `symm`, `trans` and `rewrite` run erased whatever the caller's flag: the
+pre-pass erases them everywhere but at a call's head, where it is skipped; pinned on the proof lane's
+states (D1: the head flag raised by hand, the erased flag down), where before an embedded loan as the
+proof passed untested (`⋆` untyped; typed, the former's own error) and `cong`'s two calls ran with the
+flag down. No program reaches either: the surface writes no embedded value, its constants' values
+hold none (below, and `Borrows.lean`, `GlobalLoans`), and a call headed by a proof former is erased
+by its own pre-pass (`Equality.lean`, `ProofFormerSites`). -/
+
+namespace Ochr.Units
+
+def d169 (what n : String) : String :=
+  s!"INTERNAL [Def] {what} of {n} holds a loan or a mark (D169: a global holds none; please report)"
+/-- `def g : cod := b`, and `def f (x : Nat) : Nat := b`, hand-built. -/
+def d169C (b : Term) (cod : Term := .nat) : Def := { name := "g", hs := [], doms := [], cod := cod, body := b }
+def d169F (b : Term) : Def := { name := "f", hs := [⟨"x"⟩], doms := [.nat], cod := .nat, body := b }
+
+-- (F10) a constant whose value holds a loan or a mark: the value's test
+#guard errAt (checkDef (d169C (.val (.succ (.loan 1))))) {} == some (d169 "the value S(loan_1)" "g")
+#guard errAt (checkDef (d169C (.val (.succ (.gloan 1 .zero))))) {} == some (d169 "the value S(lent_1 0)" "g")
+#guard errAt (checkDef (d169C (.succ (.val (.loan 1))))) {} == some (d169 "the value S(loan_1)" "g")
+#guard errAt (checkDef (d169C (.ascribe (.val (.succ (.loan 1))) .nat))) {} == some (d169 "the value S(loan_1)" "g")
+-- ... a function whose term holds one: the term's test
+#guard errAt (checkDef (d169F (.val (.succ (.loan 1))))) {} == some (d169 "the term fix f (x : Nat) : Nat := S(loan_1)" "f")
+#guard errAt (checkDef (d169F (.seq (.val (.gloan 1 .zero)) (.place (.var 0))))) {} ==
+  some (d169 "the term fix f (x : Nat) : Nat := lent_1 0; x" "f")
+-- ... a loan written where a type is: D55's syntactic test, first, as before; a bound one, D111's read
+#guard errAt (checkDef (d169C .zero (.val (.loan 1)))) {} ==
+  some "[D55] loan_1 is written where a type is expected, but its declared type is not a sort (it is a type only by computation)"
+#guard errAt (checkDef (d169C (.letIn ⟨"y"⟩ (.val (.succ (.loan 1))) (.place (.var 0))))) {} ==
+  some "INTERNAL [Read] y holds a loan whose borrow is not in Ω (D111: every loan outside a sealed program is live; please report)"
+-- ... controls: recorded, holding none
+#guard (okAt (checkDef (d169C (.val (.succ .zero)))) {}).map (·.2.globals.map (·.val)) == some [.succ .zero]
+#guard (okAt (checkDef (d169F (.place (.var 0)))) {}).map (·.2.globals.map (·.fn?)) ==
+  some [some (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none (.place (.var 0)))]
+-- ... the read the clause closes, unchanged from a hand-built state: the constant arm returns the value
+#guard (okAt (Ochr.evalType 100 (.eq .nat (.const "g") (.val (.abs 0))))
+    { globals := [{ name := "g", ty := .tNat, fn? := none, val := .succ (.loan 1) }], env := #[{}], wantTy := true,
+      absTy := #[.tNat], nextAbs := 1, absDecl := #[.other] }).map (·.1) == some (.tEq .tNat (.succ (.loan 1)) (.abs 0))
+
+/-- `fix f (x : Nat) : Nat := x`; the head flag raised (as `evalCall` raises it before a call's
+head), the erased flag down; an embedded loan as the proof. -/
+def d169Id : Value := .clo [] (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none (.place (.var 0))) []
+def d169H : MState := { env := #[{}], wantTy := true, headEval := true }
+def d169L : Term := .val (.succ (.loan 1))
+/-- `x : Eq(Nat, 0, σ0)` holding `⋆`, the head flag `hd`, the globals `gs`. -/
+def d169X (hd : Bool) (gs : List GDef := []) : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := some (.tEq .tNat .zero (.abs 0)), val := .proof }] }],
+    absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], wantTy := true, headEval := hd, globals := gs }
+/-- A hand-built global function whose term holds a mark (D169's term test keeps it out of every
+global `checkDef` records): its body's mark meets D156's [Val] test only where it runs erased. -/
+def d169M : GDef :=
+  { name := "hM", ty := .tPi [] (.pi [⟨"x"⟩] [.nat] .nat) [],
+    fn? := some (.fix ⟨"hM"⟩ [⟨"x"⟩] [.nat] .nat none (.seq (.val (.gloan 1 .zero)) (.place (.var 0)))), val := .gfn "hM" }
+
+-- (D1) an embedded loan as the proof, at a head: D156's [Val] test meets it now (before: `⋆` untyped;
+-- typed, "cong: the proof has type Nat, which is not an equation", "symm: not an equation", …)
+#guard [true, false].all fun ty =>
+  [Term.cong (.val d169Id) d169L, .prim "symm" [d169L], .prim "trans" [d169L, d169L]].all fun t =>
+    errAt (Ochr.eval 100 ty t none none) d169H == some d156Val
+#guard errAt (Ochr.eval 100 true (.prim "rewrite" [d169L, .val .proof]) (some (.tEq .tNat .zero .zero)) none) d169H == some d156Val
+-- ... a reading handed down that is not a proof (`tailDecl`): before, the pre-pass's own assertion
+#guard errAt (Ochr.eval 100 false (.cong (.val d169Id) d169L) none none) { env := #[{}], wantTy := true, tailDecl := some .other } ==
+  some d156Val
+-- (D1) `cong(id, x)` and `symm(x)` at a head: the outcome, before as after, the flag left down
+#guard [true, false].all fun ty => [true, false].all fun hd =>
+  match okAt (Ochr.eval 100 ty (.cong (.val d169Id) (.place (.var 0))) none none) (d169X hd) with
+  | some ((.proof, some T), s) => T == .tEq .tNat .zero (.abs 0) && s.erasedDepth == 0
+  | _ => false
+#guard match okAt (Ochr.eval 100 true (.prim "symm" [.place (.var 0)]) none none) (d169X true) with
+  | some ((.proof, some T), s) => T == .tEq .tNat (.abs 0) .zero && s.erasedDepth == 0
+  | _ => false
+-- ... `cong`'s two calls run erased: the mark in `hM`'s body meets D156's test (before, at the head,
+-- `hM` ran with the flag down and the equation `Eq(Nat, 0, σ0)` was built)
+#guard errAt (Ochr.eval 100 false (.cong (.const "hM") (.place (.var 0))) none none) (d169X true [d169M]) == some d156Val
+-- ... control, the surface's shape `cong(f, x)(0)`: the call's own pre-pass erases it, before D169 as after
+#guard [true, false].all fun ty =>
+  errAt (Ochr.eval 100 ty (.call (.cong (.const "hM") (.place (.var 0))) [.zero] false) none none) (d169X false [d169M]) ==
+    some d156Val
+#guard errAt (Ochr.eval 100 true (.call (.cong (.val d169Id) (.place (.var 0))) [.zero] false) none none) (d169X false) ==
+  some "not a function type: Eq(Nat, 0, σ0)"
+
+-- From the surface: the constants of `GlobalLoans` whose values come nearest a loan (a fill over a
+-- hole, a mark, a stuck match returning a borrow) record none: each read of the lent place is an
+-- access, which ends the borrow and fills the hole with what the borrow reads back
+#guard_msgs (drop warning) in
+ochr GlobalUnits uses Nats {
+  def Pick2 (n : Nat) (a : &Nat) (b : &Nat) : &Nat := match n { Z => a, S _ => b }
+  def ReadAt (n : Nat) (r : &Nat) : Nat := match n { Z => clone(*r), S _ => 0 }
+  def GStuckRead : Nat := (let n : Nat = ?; let a = 1; let r = &a; ReadAt(n, r))
+  def GStuckPickLive : Nat := (let n : Nat = ?; let a = 1; let b = 2; let q = Pick2(n, &a, &b); a)
+  def GTailLive : Nat := (let n : Nat = ?; let x = S(n); let q = TailM(&x); x)
+  def GCloMark : (Π(k : Nat). Nat) := (let n : Nat = ?; let a = 0; let b = 0; let q = Pick2(n, &a, &b); (λ(m : Nat) : Nat => clone(b)))
+  def GCloFill : (Π(k : Nat). Nat) := (let n : Nat = ?; let x = S(n); let q = TailM(&x); (λ(m : Nat) : Nat => clone(x)))
+  def GHoleStuckRefLive : Nat := (let n : Nat = ?; let a = 0; let q = match n { Z => &a, S _ => &a }; a)
+}
+
+#guard (globalsOf GlobalUnits).length == 14 &&
+  (globalsOf GlobalUnits).all fun g => !g.val.hasLoanOrMark && !g.ty.hasLoanOrMark && !(g.fn?.any Term.hasLoanOrMark)
+-- ... `GStuckPickLive`'s value: the lender's fill, its hole filled by the borrow's read-back
+#guard ((globalsOf GlobalUnits).find? (·.name == "GStuckPickLive")).map (toString ·.val) ==
+  some "⌈let c1 = 1; let c2 = 2; let r = Pick2(σ1, &c1, &c2); *r := ⌈let c1 = 1; let c2 = 2; let r = Pick2(σ1, &c1, &c2); *r⌉; c1⌉"
+
+end Ochr.Units

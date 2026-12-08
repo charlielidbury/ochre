@@ -867,3 +867,27 @@ def stDl : MState := { inds := [dD], env := #[{ binds := #[bDx (.loan 5), bDr] }
   | .ok T s => tyC s.absTy.size T | _ => false)
 
 end Ochr.Meaning.Steps.CleanAtk.MC6
+
+/-! ## mc7 (2026-12-08): D169 merged (main c30c20eba into the proof line). RECORD of what changed at the lane's states
+
+Before D169 (main 273e080e5 and earlier; the proof line through ff0f0d332) `checkDef` accepted the constant
+`def g : Nat := ⌜S(loan_1)⌝` and recorded F10's global `g := S(loan_1)` (MC6's `gL`), and accepted
+`def f (x : Nat) : Nat := ⌜S(loan_1)⌝`, recording a term holding the loan; at a call's head with the erased flag down,
+`cong(id, ⌜S(loan_1)⌝)` passed the loan untested (`⋆` untyped). Since D169: the INTERNAL [Def] error at each record
+(mc6's stand-in `CheckDefRecordsClean` is now the theorem `checkDefRecordsClean`, `Clean/TopDoor.lean`), and D156's
+INTERNAL [Val] error at the head (the arm runs erased). MC6's guards run from hand-built states: unchanged. -/
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC7
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk.MC3 (internalAt)
+
+def dG : Def := { name := "g", hs := [], doms := [], cod := .nat, body := .val (.succ (.loan 1)) }
+def dF : Def := { name := "f", hs := [⟨"x"⟩], doms := [.nat], cod := .nat, body := .val (.succ (.loan 1)) }
+#guard internalAt "[Def]" (Ochr.checkDef dG) {} && internalAt "[Def]" (Ochr.checkDef dF) {}
+def idC : Value := .clo [] (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none (.place (.var 0))) []
+#guard [true, false].all fun ty =>
+  internalAt "[Val]" (Ochr.eval 100 ty (.cong (.val idC) (.val (.succ (.loan 1)))) none none)
+    { env := #[{}], wantTy := true, headEval := true }
+
+end Ochr.Meaning.Steps.CleanAtk.MC7

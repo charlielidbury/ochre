@@ -73,6 +73,11 @@ variable {G : Tab}
 @[grows] theorem growsIn_readViolation (reads : Term → Option Nat) (t : Term) :
     GrowsIn G (readViolation reads t) := growsIn_of_keep ((keep_readViolation reads).1 t)
 
+/-- Pass a checker test `if c then err …` in a `do` block that copies its tail into both arms (`if c then do err …; k
+else k`, as D169's tests in `checkDef` are compiled; mc7): the error arm cannot succeed, the other continues as `h`. -/
+macro "pass_err_test " h:ident : tactic =>
+  `(tactic| (split at $h:ident; · (obtain ⟨_, _, _, he, _⟩ := Runs.bind_inv $h; exact (runs_err_false he).elim)))
+
 /-- A run of `x >>= k` with `x` only growing the tables. -/
 theorem Runs.grows_bind {α β : Type} {x : M α} {k : α → M β} {s s' : MState} {b : Nat} {r : β}
     (hx : ∀ G, GrowsIn G x) (h : Runs (x >>= k) s b r s') : ∃ a s₁ b₁, TablesGrow s s₁ ∧ Runs (k a) s₁ b₁ r s' := by
@@ -207,12 +212,20 @@ theorem runs_checkDef_tables {d : Def} {st st' : MState} {b : Nat} (h : Runs (ch
     cases c
     all_goals first | rw [if_pos rfl] at h | rw [if_neg Bool.false_ne_true] at h
     all_goals
-      rw [runs_pure_bind', runs_get_bind] at h
+      -- D169's two tests (the type, the value) before the global is recorded
+      rw [runs_pure_bind'] at h
+      pass_err_test h
+      pass_err_test h
+      rw [runs_get_bind] at h
       obtain ⟨_, s₁₄, b₁₄, hg₁₄, h⟩ := Runs.grows_bind (fun G => by grows_goI) h
       have hst := runs_modify_inv h
       subst hst
       exact ⟨hg₁₄.inds.trans hT.inds, _, by rw [hg₁₄.globals, hT.globals]⟩
   · rw [if_neg he] at h
+    -- D169's test of the term, before anything is recorded (`by_cases`: `split` runs out of simp steps here)
+    by_cases hfl : (Term.fix ⟨d.name⟩ d.hs d.doms d.cod d.dec d.body).hasLoanOrMark = true
+    · rw [if_pos hfl] at h; obtain ⟨_, _, _, he, _⟩ := Runs.bind_inv h; exact (runs_err_false he).elim
+    rw [if_neg hfl] at h
     -- main's D147: the global is appended before the check with `by`, after it without (in each branch of the model
     -- flag, which the `do` block's continuation is copied into)
     by_cases hi : d.implBy.isSome = true

@@ -3010,7 +3010,10 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
       expectTy fuel' "the left side of Eq" Ta A'
       expectTy fuel' "the right side of Eq" Tb A'
     pure (← mkEqM fuel' A' va vb, some (.sort 0))
-  | .cong f h =>
+  -- D169: a proof former's arm runs erased whatever the caller's flag. The pre-pass erases it
+  -- everywhere but at a call's head, where it is skipped and the arm would run with the caller's
+  -- flag, possibly down: then nothing tested the values its type is built from (here two calls' results)
+  | .cong f h => withErased do
     demand want
     let (fv, fT) ← eval fuel' typed f
     demand want
@@ -3113,7 +3116,8 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     expectTy fuel' "the transported term" Tu Pa
     setFlags fl    -- t's flags (J is t)
     pure (v, some Pb)
-  | .prim "symm" [h] =>
+  -- D169: a proof former's arm runs erased whatever the caller's flag (as `cong`'s)
+  | .prim "symm" [h] => withErased do
     demand want
     let (_, Th) ← eval fuel' typed h
     match Th.map unitTop with
@@ -3123,7 +3127,8 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     -- to one that does too (fuzz-port R7)
     | some (.tInd "False" []) => pure (.proof, some (.tInd "False" []))
     | _ => if typed then err "symm: not an equation" else pure (.proof, none)
-  | .prim "trans" [h, k] =>
+  -- D169: as `cong`'s
+  | .prim "trans" [h, k] => withErased do
     demand want
     let (_, Th) ← eval fuel' typed h
     demand want
@@ -3135,7 +3140,8 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
       if (← conv fuel' A A') && (← conv fuel' b b') then pure (.proof, some (← mkEqM fuel' A a c))
       else if typed then err s!"trans: {Th.get!} and {Tk.get!} do not compose" else pure (.proof, none)
     | _, _ => if typed then err "trans: not equations" else pure (.proof, none)
-  | .prim "rewrite" [h, u] | .prim "rewriteR" [h, u] =>
+  -- D169: as `cong`'s
+  | .prim "rewrite" [h, u] | .prim "rewriteR" [h, u] => withErased do
     -- D60 [Rewrite]: checked against the type the context requires (`hint`)
     let hint ← forceHint fuel' hint
     if !typed then return (.proof, hint)

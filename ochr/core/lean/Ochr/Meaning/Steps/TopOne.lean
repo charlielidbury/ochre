@@ -244,7 +244,9 @@ theorem one_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
   obtain ⟨_, s₄, b₄, hu, h₄⟩ := Runs.bind_inv h₃
   clear h₃
   have := runs_keep (Machine.keep_undeclaredCheck _ _) hu; subst this
-  simp only [ProgSanity.oneDef, List.isEmpty_nil, if_true] at h₄
+  -- the constant branch by `rw`, not `simp` (mc7, D169's merge: the function branch's new test copies its whole tail
+  -- into both arms of the `if`, and `simp` traversing it timed out at whnf)
+  rw [if_pos (show ProgSanity.oneDef.doms.isEmpty = true from rfl)] at h₄
   peel h₄
   obtain ⟨fl2, s₅, b₅, hfl2, h₅⟩ := Runs.bind_inv h₄
   clear h₄
@@ -286,6 +288,9 @@ theorem one_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
   obtain ⟨rfl, e15⟩ := runs_isPropV_nat hp
   rw [e15] at h₉
   simp only [Bool.false_eq_true, if_false] at h₉
+  -- D169's two tests (mc7): the type `Nat` and the value `S(Z)` hold no loan and no mark
+  simp only [Machine.runs_pure_bind', show Value.tNat.hasLoanOrMark = false from rfl,
+    show (Value.succ .zero).hasLoanOrMark = false from rfl, Bool.false_eq_true, if_false] at h₉
   rw [Machine.runs_get_bind] at h₉
   obtain ⟨ad, s₁₆, b₁₆, hmap, h₉⟩ := Runs.bind_inv h₉
   have hg16 : TablesGrow s₁₃ s₁₆ := Runs.grows (Machine.growsM_of_growsIn fun G => by

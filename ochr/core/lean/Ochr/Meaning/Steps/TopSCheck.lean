@@ -70,7 +70,12 @@ theorem I_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
   obtain ⟨_, s₄, b₄, hu, h₄⟩ := Runs.bind_inv h₃
   clear h₃
   have := runs_keep (Machine.keep_undeclaredCheck _ _) hu; subst this
-  simp only [defSn, List.isEmpty_cons, Bool.false_eq_true, if_false, Option.isSome_none] at h₄
+  -- the function branch by `rw`, then D169's test of the term (mc7: a `simp` over both branches timed out at whnf,
+  -- the new tests copying the tails into both arms of their `if`s)
+  rw [if_neg (show ¬ defSn.doms.isEmpty = true by decide)] at h₄
+  rw [if_neg (show ¬ (Term.fix ⟨defSn.name⟩ defSn.hs defSn.doms defSn.cod defSn.dec defSn.body).hasLoanOrMark = true by
+    decide)] at h₄
+  simp only [defSn, Bool.false_eq_true, if_false, Option.isSome_none] at h₄
   obtain ⟨model, s₅, b₅, hms, h₅⟩ := Runs.bind_inv h₄
   clear h₄
   obtain ⟨rfl, rfl⟩ := runs_modelSignature_R hms

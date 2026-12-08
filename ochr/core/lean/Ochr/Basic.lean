@@ -522,6 +522,10 @@ def Term.hasLoanAtom (t : Term) : Bool := t.anyAtom fun | .loan _ => true | _ =>
 captures included. No value that enters a type or a record does. -/
 def Value.hasLoanOrMark (v : Value) : Bool := v.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false
 
+/-- D169: a term holds a loan or a mark anywhere in its embedded values (`Value.hasLoanOrMark`'s
+atoms). No global's term does. -/
+def Term.hasLoanOrMark (t : Term) : Bool := t.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false
+
 /-- D97: a sealed program's text as its chain of `let`s (the bound terms, innermost first, so that
 variable `i` of the body is the `i`-th) and its tail, through sequences. -/
 def Term.letChain : Term → List Term × Term

@@ -53,7 +53,9 @@ theorem constRunJ : ColumnJ.ConstRunJ := by
   obtain ⟨_, s₄, b₄, hu, h₄⟩ := Runs.bind_inv h₃
   clear h₃
   have := runs_keep (keep_undeclaredCheck _ _) hu; subst this
-  simp only [CallGuards.defJ, List.isEmpty_nil, if_true] at h₄
+  -- the constant branch by `rw`, not `simp` (mc7, D169's merge: the function branch's new test copies its whole tail
+  -- into both arms of the `if`, and `simp` traversing it timed out at whnf)
+  rw [if_pos (show CallGuards.defJ.doms.isEmpty = true from rfl)] at h₄
   peel h₄
   obtain ⟨fl2, s₅, b₅, hfl2, h₅⟩ := Runs.bind_inv h₄
   clear h₄

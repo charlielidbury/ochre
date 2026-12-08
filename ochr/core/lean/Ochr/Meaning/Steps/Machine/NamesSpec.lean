@@ -85,13 +85,21 @@ theorem runs_checkDef_names {d : Def} {st st' : MState} {b : Nat} (h : Runs (che
     cases c
     all_goals first | rw [if_pos rfl] at h | rw [if_neg Bool.false_ne_true] at h
     all_goals
-      rw [runs_pure_bind', runs_get_bind] at h
+      -- D169's two tests (the type, the value) before the global is recorded (mc7)
+      rw [runs_pure_bind'] at h
+      pass_err_test h
+      pass_err_test h
+      rw [runs_get_bind] at h
       obtain ⟨_, s₁₄, b₁₄, hg₁₄, h⟩ := Runs.grows_bind (fun G => by grows_goI) h
       have hst := runs_modify_inv h
       subst hst
       refine ⟨_, by rw [hg₁₄.globals, hT.globals], rfl, fun hne => ?_⟩
       rw [he] at hne; cases hne
   · rw [if_neg he] at h
+    -- D169's test of the term, before anything is recorded (mc7)
+    by_cases hfl : (Term.fix ⟨d.name⟩ d.hs d.doms d.cod d.dec d.body).hasLoanOrMark = true
+    · rw [if_pos hfl] at h; obtain ⟨_, _, _, he, _⟩ := Runs.bind_inv h; exact (runs_err_false he).elim
+    rw [if_neg hfl] at h
     -- main's D147: the global is appended before the check with `by`, after it without (in each branch of the model
     -- flag, which the `do` block's continuation is copied into)
     by_cases hi : d.implBy.isSome = true
