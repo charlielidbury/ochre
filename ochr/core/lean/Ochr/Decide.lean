@@ -286,7 +286,17 @@ def placeDecl (fuel : Nat) (sc : List DeclInfo) (p : Place) : M DeclInfo := do
     | [n] =>
       let d ← lookupInd n
       if d.ctors.length == 1 then fieldAt fuel' r n 0 i else pure .other
-    | _ => pure .other
+    | [] => pure .other
+    | ns =>
+      -- D172: alternatives naming several inductives (a type a match computes): the value is one
+      -- of them, and `.i` is field `i` of its one constructor (the run takes it from the stored
+      -- type; at a type with several constructors it is rejected), so it reads as those fields
+      -- agree
+      let fs ← ns.mapM fun n => do
+        let d ← lookupInd n
+        if d.ctors.length == 1 then some <$> fieldAt fuel' r n 0 i else pure none
+      let fs := fs.filterMap id
+      if fs.isEmpty then pure .other else pure (DeclInfo.joinAlt fs (agreeDecl fs))
 termination_by structural fuel
 
 /-- D80: what field `i` of constructor `c` of the inductive `n` says, in a value whose declared
