@@ -128,6 +128,13 @@ def DeclInfo.joinAlt (ds : List DeclInfo) (d : DeclInfo) : DeclInfo :=
   if ds.isEmpty || !ds.all DeclInfo.isData then d else
   .alt ((ds.flatMap fun | .alt es => es | e => [e]).foldl (fun acc e => if acc.contains e then acc else acc ++ [e]) [])
 
+/-- D172: a function whose calls return data or a borrow (through any number of Π-types), never a
+type or a proof: a reading that changes no erasure class (the call's class is the callee's, D54). -/
+def DeclInfo.isDataFn : DeclInfo → Bool
+  | .pi (.pi c) => (DeclInfo.pi c).isDataFn
+  | .pi c => c.isData || (c matches .ref _ | .other)
+  | _ => false
+
 /-- A proof: a value of a proposition, or a function into proofs (impredicative `Prop`). -/
 def DeclInfo.isProof : DeclInfo → Bool
   | .prop => true
