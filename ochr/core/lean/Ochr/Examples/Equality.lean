@@ -911,3 +911,73 @@ def eqAt (A : Value) : Option Value :=
 #guard eqAt (.abs 0) == some (.tEq (.abs 0) (mkB .zero) (mkB (.succ .zero)))
 
 end Ochr.Examples.EqInjType
+
+/-! ## The proof formers in every position (D169)
+
+`cong`, `symm`, `trans` and `rewrite` build a proof's type from computed values (`cong`, from two
+calls' results); D169 runs each arm erased whatever the caller's flag (`Units.lean`). The pre-pass
+erases them everywhere but at a call's head, and a call headed by one is erased by its own pre-pass,
+so no program runs an arm with the flag down. These are the places the surface lets them stand: a
+lemma's body (accepted, and rejected with each former's own message), an argument (of `cong`, of a
+lemma, of `J`), a statement inside a function called at runtime next to a live borrow, a fill over a
+live hole, a borrowed argument and a closure, and the head of a call (rejected: "not a function type",
+or `rewrite` with no goal there). Every verdict, message and derivation is the same on main's checker. -/
+
+ochr ProofFormerSites uses Nats {
+  def Succ (k : Nat) : Nat := S(k)
+  def UseEq (x : Nat) (y : Nat) (e : Eq(Nat, x, y)) : Eq(Nat, y, x) := symm(e)
+  -- a lemma's body
+  def LC (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Eq(Nat, S(a), S(b)) := cong(Succ, h)
+  def LS (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Eq(Nat, b, a) := symm(h)
+  def LT (a : Nat) (b : Nat) (c : Nat) (h : Eq(Nat, a, b)) (k : Eq(Nat, b, c)) : Eq(Nat, a, c) := trans(h, k)
+  def LR (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (k : Eq(Nat, S(a), 1)) : Eq(Nat, S(b), 1) := rewrite h in k
+  def LRR (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (k : Eq(Nat, S(b), 1)) : Eq(Nat, S(a), 1) := rewrite ← h in k
+  def LCB (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Eq(Nat, Add(a, 1), Add(b, 1)) := cong(λ(k : Nat) : Nat => (let y = clone(k); AddM(&y, 1); y), h)
+  reject def LCBad (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Eq(Nat, S(a), S(a)) := cong(Succ, h)
+  reject def LSBad (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Eq(Nat, a, b) := symm(a)
+  reject def LTBad (a : Nat) (b : Nat) (c : Nat) (h : Eq(Nat, a, b)) (k : Eq(Nat, a, c)) : Eq(Nat, a, c) := trans(h, k)
+  reject def LRBad (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (k : Eq(Nat, S(b), 1)) : Eq(Nat, S(b), 1) := rewrite h in k
+  -- an argument
+  def AC (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Eq(Nat, S(S(a)), S(S(b))) := cong(Succ, cong(Succ, h))
+  def AS (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Eq(Nat, a, b) := UseEq(b, a, symm(h))
+  def AT (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Eq(Nat, a, a) := trans(h, symm(h))
+  def AR (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (k : Eq(Nat, S(a), 1)) : Eq(Nat, 1, S(b)) := UseEq(S(b), 1, rewrite h in k)
+  def AJ (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := J(Nat, b, a, λ(z : Nat) : Type => Nat, symm(h), n)
+  def ACo (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Eq(Nat, Add(a, 0), Add(b, 0)) := cong(λ(k : Nat) : Nat => Add(k, 0), h)
+  -- a statement inside a function called at runtime, next to a live borrow, a fill, a borrowed argument, a closure
+  def RC (n : Nat) (m : Nat) (h : Eq(Nat, n, m)) : Nat := (let e : Eq(Nat, S(n), S(m)) = cong(Succ, h); S(n))
+  def RCUse (n : Nat) : Nat := RC(clone(n), n, refl)
+  def RCUseRuns : Eq(Nat, RCUse(2), 3) := refl
+  def RCLent (x : Nat) : Nat := (let r = &x; let e : Eq(Nat, S(x), S(x)) = cong(Succ, refl); *r := 1; x)
+  def RCLentRuns : Eq(Nat, RCLent(4), 1) := refl
+  def RSLent (x : Nat) : Nat := (let r = &x; let e : Eq(Nat, x, x) = symm(refl); *r := 1; x)
+  def RTLent (x : Nat) : Nat := (let r = &x; let e : Eq(Nat, x, x) = trans(refl, refl); *r := 1; x)
+  def RRLent (x : Nat) (h : Eq(Nat, x, 0)) : Nat := (let r = &x; let e : Eq(Nat, x, 0) = (rewrite h in refl); *r := 1; clone(x))
+  def RCRef (x : &Nat) (h : Eq(Nat, *x, 0)) : Nat := (let e : Eq(Nat, S(*x), 1) = cong(Succ, h); *x := 5; 0)
+  def RCFill (n : Nat) : Nat := (let x = S(n); let q = TailM(&x); let e : Eq(Nat, S(x), S(x)) = cong(Succ, refl); *q := 0; x)
+  def RCFillRuns : Eq(Nat, RCFill(2), 3) := refl
+  def RCClo (x : Nat) : Nat := (let r = &x; let e : Eq(Nat, Add(x, 0), Add(x, 0)) = cong(λ(k : Nat) : Nat => Add(k, 0), refl); *r := 1; x)
+  def RCCall (n : Nat) (m : Nat) (h : Eq(Nat, n, m)) : Nat := (let e = LC(n, m, h); clone(n))
+  def RCCallRuns : Eq(Nat, RCCall(2, 2, refl), 2) := refl
+  -- the head of a call
+  reject def HC (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Nat := cong(Succ, h)(0)
+  reject def HS (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Nat := symm(h)(0)
+  reject def HT (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Nat := trans(h, symm(h))(0)
+  reject def HR (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (k : Eq(Nat, S(b), 1)) : Nat := (rewrite h in k)(0)
+  reject def HCLent (x : Nat) (h : Eq(Nat, x, 0)) : Nat := (let r = &x; let v = cong(Succ, h)(0); *r := 1; v)
+  reject def HCStmt (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Prop := Eq(Nat, cong(Succ, h)(0), 0)
+  reject def HLemma (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Nat := LC(a, b, h)(0)
+}
+
+#guard (run "ProofFormerSites" ProofFormerSites).rejectedWith [
+  ("LCBad", "the body of LCBad has type Eq(Nat, σ0, σ1), but the goal is ⊤"),
+  ("LSBad", "symm: not an equation"),
+  ("LTBad", "trans: Eq(Nat, σ0, σ1) and Eq(Nat, σ0, σ2) do not compose"),
+  ("LRBad", "the body of LRBad has type Eq(Nat, σ1, 0), but the goal is Eq(Nat, σ0, 0)"),
+  ("HC", "not a function type: Eq(Nat, σ0, σ1)"),
+  ("HS", "not a function type: Eq(Nat, σ1, σ0)"),
+  ("HT", "not a function type: ⊤"),
+  ("HR", "rewrite: the goal is not known here"),
+  ("HCLent", "not a function type: Eq(Nat, σ0, 0)"),
+  ("HCStmt", "not a function type: Eq(Nat, σ0, σ1)"),
+  ("HLemma", "not a function type: Eq(Nat, σ0, σ1)")]

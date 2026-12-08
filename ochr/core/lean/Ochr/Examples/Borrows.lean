@@ -752,3 +752,78 @@ ochr StuckLoans uses Nats {
   ("MatchCapLent", "no such place *r: its path does not exist in ⊥"),
   ("MatchBorrowCap", "no such place *q: its path does not exist in ⊥"),
   ("MatchBorrowMatch", "no such place *q: its path does not exist in ⊥")]
+
+/-! ## No loan enters a global (D169)
+
+The top level records a global in one place (`checkDef`), and the evaluator's constant arm returns
+its value untested; D169 tests there that the value, the type and a function's term hold no loan and
+no mark (`Units.lean`). These are the constants that bring a loan near a global's value from the
+surface, each made stuck by a hole: a constant whose body borrows a local and returns a stuck call over
+the borrow (by a binding, by `&` written in the call), writes through it, returns the borrowed place
+while a returned borrow lends it, reads through the returned borrow, or ends at a stuck match
+returning a borrow; a constant that is a closure capturing a lent local, a marked place or a fill
+over a live hole; a constant defined by a hole; and statements reading them back. What keeps each value clean: a stuck call over a borrow closes off to a sealed program whose
+text names the cell by `&` (no loan); the read of a lent place, the closure's capture of it and the
+constant's own return are accesses, which end the live borrow first and fill the hole with what the
+borrow reads back (`*r := ⌈…; *r⌉`), so the value holds no loan; a borrow returned past its lender is
+rejected by [Drop], one captured by "closures capture no borrows", and a borrow used after a capture
+ended it by the access. The test fires on none: every verdict, message and derivation is the same
+on main's checker. -/
+
+#guard_msgs (drop warning) in
+ochr GlobalLoans uses Nats {
+  def Pick2 (n : Nat) (a : &Nat) (b : &Nat) : &Nat := match n { Z => a, S _ => b }
+  def ReadAt (n : Nat) (r : &Nat) : Nat := match n { Z => clone(*r), S _ => 0 }
+  def WriteAt (n : Nat) (r : &Nat) : Unit := match n { Z => *r := 1, S _ => () }
+  -- a constant whose body borrows a local and returns a stuck call over the borrow
+  def GStuckRead : Nat := (let n : Nat = ?; let a = 1; let r = &a; ReadAt(n, r))
+  def GStuckReadRef : Nat := (let n : Nat = ?; let a = 1; ReadAt(n, &a))
+  def GStuckWrite : Nat := (let n : Nat = ?; let a = 1; let r = &a; WriteAt(n, r); a)
+  def GStuckWriteLive : Unit := (let n : Nat = ?; let a = 1; let r = &a; WriteAt(n, &*r))
+  -- ... a stuck call returning a borrow: the lender read with the borrow written, live, read through
+  def GStuckPick : Nat := (let n : Nat = ?; let a = 1; let b = 2; let q = Pick2(n, &a, &b); *q := 3; a)
+  def GStuckPickLive : Nat := (let n : Nat = ?; let a = 1; let b = 2; let q = Pick2(n, &a, &b); a)
+  def GStuckPickDeref : Nat := (let n : Nat = ?; let a = 1; let b = 2; let q = Pick2(n, &a, &b); clone(*q))
+  def GStuckPickBoth : Nat := (let n : Nat = ?; let a = 1; let b = 2; let q = Pick2(n, &a, &b); Add(clone(a), clone(b)))
+  def GTail : Nat := (let n : Nat = ?; let x = S(n); let q = TailM(&x); *q := 0; x)
+  def GTailLive : Nat := (let n : Nat = ?; let x = S(n); let q = TailM(&x); x)
+  def GTailDeref : Nat := (let n : Nat = ?; let x = S(n); let q = TailM(&x); clone(*q))
+  def GAddM : Nat := (let n : Nat = ?; let x = 1; AddM(&x, n); x)
+  -- ... a borrow returned past its lender
+  reject def GRetBorrow : &Nat := (let a = 0; &a)
+  reject def GRetPick : &Nat := (let n : Nat = ?; let a = 1; let b = 2; Pick2(n, &a, &b))
+  -- ... read back in a statement: the evaluator's constant arm returns the recorded value
+  def GTailEq : Eq(Nat, GTail, GTail) := refl
+  def GStuckPickEq : Eq(Nat, GStuckPick, GStuckPick) := refl
+  def GStuckReadEq : Eq(Nat, GStuckRead, GStuckRead) := refl
+  -- a constant that is a closure capturing a lent local, a marked place, a fill over a live hole
+  reject def GClo : (Π(k : Nat). Nat) := (let a = 1; let r = &a; let f = (λ(k : Nat) : Nat => clone(a)); *r := 2; f)
+  def GCloDone : (Π(k : Nat). Nat) := (let a = 1; let r = &a; *r := 2; (λ(k : Nat) : Nat => clone(a)))
+  def GCloDoneRuns : Eq(Nat, GCloDone(0), 2) := refl
+  def GCloLive : (Π(k : Nat). Nat) := (let a = 1; let r = &a; (λ(k : Nat) : Nat => clone(a)))
+  def GCloMark : (Π(k : Nat). Nat) := (let n : Nat = ?; let a = 0; let b = 0; let q = Pick2(n, &a, &b); (λ(m : Nat) : Nat => clone(b)))
+  reject def GCloMarkUse : (Π(k : Nat). Nat) := (let n : Nat = ?; let a = 0; let b = 0; let q = Pick2(n, &a, &b); let f = (λ(m : Nat) : Nat => clone(b)); *q := 1; f)
+  def GCloFill : (Π(k : Nat). Nat) := (let n : Nat = ?; let x = S(n); let q = TailM(&x); (λ(m : Nat) : Nat => clone(x)))
+  def GCloFillDone : (Π(k : Nat). Nat) := (let n : Nat = ?; let x = S(n); let q = TailM(&x); *q := 0; (λ(m : Nat) : Nat => clone(x)))
+  def GCloBorrowArg : (Π(k : &Nat). Nat) := (let a = 1; let r = &a; (λ(k : &Nat) : Nat => clone(*k)))
+  reject def GCloBorrow : (Π(k : Nat). Nat) := (let a = 1; let r = &a; (λ(k : Nat) : Nat => clone(*r)))
+  def GCloEq : Eq(Nat, GCloFillDone(0), GCloFillDone(0)) := refl
+  def GCloMarkEq : Eq(Nat, GCloMark(5), GCloMark(5)) := refl
+  -- a constant defined by a hole, or by a block with one (a stuck match returning a borrow among them)
+  def GHole : Nat := ?
+  def GHoleBlock : Nat := (let h : Nat = ?; let r = &h; *r := 1; h)
+  def GHoleLive : Nat := (let h : Nat = ?; let r = &h; h)
+  def GHoleStuck : Nat := (let n : Nat = ?; match n { Z => 0, S _ => 1 })
+  def GHoleStuckRef : Nat := (let n : Nat = ?; let a = 0; let q = match n { Z => &a, S _ => &a }; *q := 1; a)
+  def GHoleStuckRefLive : Nat := (let n : Nat = ?; let a = 0; let q = match n { Z => &a, S _ => &a }; a)
+  def GHoleStuckRefDeref : Nat := (let n : Nat = ?; let a = 0; let q = match n { Z => &a, S _ => &a }; clone(*q))
+  def GHoleStuckEq : Eq(Nat, GHoleStuckRef, GHoleStuckRef) := refl
+  def GHoleEq : Eq(Nat, GHoleBlock, 1) := refl
+}
+
+#guard (run "GlobalLoans" GlobalLoans).rejectedWith [
+  ("GRetBorrow", "[Drop] a dies while a value in flight borrows it"),
+  ("GRetPick", "[Drop] b dies while a value in flight borrows it"),
+  ("GClo", "no such place *r: its path does not exist in ⊥"),
+  ("GCloMarkUse", "no such place *q: its path does not exist in ⊥"),
+  ("GCloBorrow", "a closure or Π-type captures the borrow r (closures capture no borrows, RULES §1)")]

@@ -208,11 +208,21 @@ def checkDef (d : Def) : M Unit := do
     -- [Return] (D76): a constant's body is a checked body, and its value is what it returns
     bodyReturns (← fuelLeft) s!"{d.name} is defined as it" v goal [] ""
     let v ← if (← isPropV (← fuelLeft) goal) then pure .proof else pure v
+    -- D169: a global holds no loan and no mark. The top level records it here, the one place a
+    -- global is written, and the evaluator's constant arm returns its value untested
+    if goal.hasLoanOrMark then
+      err s!"INTERNAL [Def] the type {goal} of {d.name} holds a loan or a mark (D169: a global holds none; please report)"
+    if v.hasLoanOrMark then
+      err s!"INTERNAL [Def] the value {v} of {d.name} holds a loan or a mark (D169: a global holds none; please report)"
     let absTys := holeAbs (← get).absTy [goal, v]
     let absDecls ← absTys.mapM fun (i, _) => do pure (i, ← absReading i)
     modify fun s => { s with env := #[{}], globals := s.globals ++ [{ name := d.name, ty := goal, fn? := none, val := v, absTys, absDecls }] }
   else
     let fixT := Term.fix ⟨d.name⟩ d.hs d.doms d.cod d.dec d.body
+    -- D169: a global holds no loan and no mark: its term, the text a call of it runs, and with it
+    -- its type, built below from the same written domains and codomain (its value is its name)
+    if fixT.hasLoanOrMark then
+      err s!"INTERNAL [Def] the term {fixT.pp []} of {d.name} holds a loan or a mark (D169: a global holds none; please report)"
     let ty := Value.tPi [] (.pi d.hs d.doms d.cod) []
     -- K2/K3: model code (native, or taking or returning an unsized value) never runs at runtime
     let model ← if d.implBy.isSome then pure true else modelSignature d.hs d.doms d.cod
