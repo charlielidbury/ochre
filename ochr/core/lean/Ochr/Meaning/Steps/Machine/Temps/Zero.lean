@@ -187,7 +187,7 @@ theorem tzero_popFrame :
 
 set_option maxHeartbeats 1000000 in
 theorem tzero_popBody :
-    ∀ (start : Option Env) (v : Value) (T : Option Value) (site : String), ∀ (s₀ : MState) (F₀ P₀ Pe : List Nat), (∀ e, start = some e → AncEnv s₀ F₀ Pe e) → PLe F₀ (bodyProf start P₀ Pe).dropLast → TIn s₀ F₀ P₀ F₀ (bodyProf start P₀ Pe).dropLast (Ochr.popBody 0 start v T site) := by
+    ∀ (start : Option Env) (v : Value) (T : Option Value) (site : String), ∀ (s₀ : MState) (F₀ P₀ : List Nat), (∀ e, start = some e → AncEnv s₀ F₀ P₀ e) → PLe F₀ P₀.dropLast → TIn s₀ F₀ P₀ F₀ P₀.dropLast (Ochr.popBody 0 start v T site) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.popBody; tin_go

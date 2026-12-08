@@ -14,6 +14,8 @@ for ln in st.split('\n')[1:]:
 FILES = ['StepSubst', 'StepBorrow', 'StepPlace', 'StepTypes', 'StepConv', 'StepEval', 'StepCall', 'StepMatch', 'StepJoin', 'StepTail']
 part = {}
 HB = {}
+# heartbeats above Keeps' where the temporaries' walk needs more (mc9: evalCore after D170's `withErased` groups)
+HB_OVER = {'evalCore': '16000000'}
 ZOPEN = {'evalType': 'exact tin_inStatement', 'observe': 'exact tin_inStatement'}
 OPEN = {}
 for f in FILES:
@@ -30,7 +32,7 @@ def thm(prefix, name, stmt, fuel, ih):
     hyp = ' (ih : MachineTemps nf)' if ih else ''
     go = 'tin_go ih' if ih else 'tin_go'
     nm = name.replace('?', 'Q')
-    hb = HB.get(nm, '1000000')
+    hb = HB_OVER.get(nm, HB.get(nm, '1000000')) if ih else HB.get(nm, '1000000')
     return (f'set_option maxHeartbeats {hb} in\ntheorem {prefix}{nm}{hyp} :\n    {at(stmt, fuel)} := by\n  intros\n  refine TIn.of_ple fun hFP => ?_\n'
             f'  {(OPEN.get(nm, "unfold Ochr." + name) if ih else ZOPEN.get(nm, "unfold Ochr." + name))}; {go}\n')
 HDR = '''import {imp}

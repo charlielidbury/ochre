@@ -52,7 +52,7 @@ theorem tstep_jMotiveAt (ih : MachineTemps nf) :
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.jMotiveAt; tin_go ih
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 16000000 in
 theorem tstep_evalCore (ih : MachineTemps nf) :
     ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.evalCore (nf + 1) typed t hint given) := by
   intros

@@ -89,6 +89,22 @@ theorem tin_atLoc_gen {α : Type} {P P' F' : List Nat} (l : Option Loc) {x : M �
     refine tin_tryCatchThe hx fun e => ?_
     split <;> exact tin_throwThe _
 
+/-- An `if` whose branches see its condition (`tin_ite` forgets it: evalCtor's arity test `fields.length !=
+as.length` must reach the closer of the loop's count). -/
+theorem tin_ite_dep {α : Type} {c : Prop} [Decidable c] {x y : M α} {P P' F' : List Nat}
+    (hx : c → TIn s₀ F P F' P' x) (hy : ¬ c → TIn s₀ F P F' P' y) : TIn s₀ F P F' P' (if c then x else y) := by
+  by_cases h : c
+  · rw [if_pos h]; exact hx h
+  · rw [if_neg h]; exact hy h
+
+/-- The closer of the counting loops' leftovers: the loop's exit `iterP mv n P` at its count, the count read off the
+arity test or `mapM`'s size, the cancellations, then the floor in context. -/
+macro "len_close" : tactic => `(tactic| (
+  (try simp only [Bool.not_eq_true, bne_eq_false_iff_eq] at *)
+  (try simp only [iterate_fix, iterate_bumpTop, iterate_bumpTop', Nat.one_mul, List.length_zipIdx, List.length_zip,
+    Array.length_toList, List.size_toArray, bumpTop_bumpTop, *, Nat.min_self, subTop_bumpTop_one_add, subTop_bumpTop])
+  (try assumption)))
+
 theorem retK_mapM_list_length {α β : Type} (xs : List α) (f : α → M β) :
     RetK (xs.mapM f) (fun ys => ys.length = xs.length) := by
   induction xs with
