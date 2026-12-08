@@ -101,9 +101,17 @@ def TermClean (n : Nat) (t : Term) : Prop := t.absBelow n ∧ t.valsOk RefOk
 /-- An optional type, clean when present. -/
 def OptTyClean (n : Nat) (T? : Option Value) : Prop := ∀ T, T? = some T → TyClean n T
 
-/-- A clean global: its type a clean type, its value clean, every hole it records below `n` at a clean type. -/
+/-- A clean global: its type a clean type, its value clean, every hole it records below `n` at a clean type; and (mc6,
+FINDING F10, RULING-mc6-1 and RULING-mc6-2) A GLOBAL HOLDS NO LOAN AND NO MARK anywhere in its record: its type (a clean TYPE), its
+value, and a function global's term (`fn?`, the text a call of it runs: clean, as a term's embedded values are, and
+holding no loan or mark, which F8b's door would let into a type). Before, "clean" asked only that the value be a clean
+VALUE (a loan at a position where no type is read was allowed) and nothing of the term; the evaluator's constant arm
+returns the value untested, so `Eq(Nat, g, σ0)` at `g := S(loan_1)` was the type `Eq(Nat, S(loan_1), σ0)`. The block never
+writes a global (only `Check.checkDef` does), so its steps keep the clause as they keep the rest; the top level
+establishes it where a global is recorded (proposed D169, a checker assertion there). -/
 def GDefClean (n : Nat) (g : GDef) : Prop :=
-  TyClean n g.ty ∧ ValClean n g.val ∧ ∀ σ T, (σ, T) ∈ g.absTys → σ < n ∧ TyClean n T
+  TyClean n g.ty ∧ ValClean n g.val ∧ (∀ σ T, (σ, T) ∈ g.absTys → σ < n ∧ TyClean n T) ∧
+    g.val.anyAtom loanAtom = false ∧ ∀ f, g.fn? = some f → TermClean n f ∧ f.anyAtom loanAtom = false
 
 /-- **A clean state**: every value its kernel holds is clean, at the number of typed unknowns. Read through `env.erase`
 (Ω without the temporaries' stored types), so a state with the same kernel is clean alike (`StClean.of_kern`). A

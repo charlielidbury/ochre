@@ -796,3 +796,41 @@ where it is read). -/
   [true, false].all fun ty => internalAt "[Sealed-type]" (Ochr.eval 100 ty (.val (.sealed txF9)) none none) st0
 
 end Ochr.Meaning.Steps.CleanAtk.MC5
+
+/-! ## mc6 (2026-12-08): FINDING F10, and the four items of the type-source table attacked (RULING-mc6-1, RULING-mc6-2)
+
+(F10) A GLOBAL whose value holds a loan at a position where no type is read (`g : Nat := S(loan_1)`) was clean ("clean"
+asked of a global's value only a clean VALUE). The evaluator's constant arm returns the value untested, so the equation
+`Eq(Nat, g, σ0)` evaluated to the type `Eq(Nat, S(loan_1), σ0)` (a loan on a side: not even a clean value), and an erased
+read of `g` returned `S(loan_1)` (the erased run's second clause). RULING-mc6-2: a clause of "clean", a global holds no
+loan and no mark (its value, its type, a function global's term); the top level establishes it where a global is
+recorded (proposed D169). RECORD: `stG` was clean before the clause; since the clause it is not (`globals`), and the
+checker's behaviour at it is unchanged (the door is closed by "clean", not by the checker). -/
+
+namespace Ochr.Meaning.Steps.CleanAtk.MC6
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails tyC valC)
+open Ochr.Meaning.Steps.CleanAtk.MC3 (internalAt)
+open Ochr.Meaning.Steps.CleanAtk.MC5 (tyOut)
+
+def gL : GDef := { name := "g", ty := .tNat, fn? := none, val := .succ (.loan 1) }
+def stG0 : MState := { globals := [gL], env := #[{}], absTy := #[.tNat], nextAbs := 1, absDecl := #[DeclInfo.other] }
+def stG : MState := { stG0 with wantTy := true }
+def eqT : Term := .eq .nat (.const "g") (.val (.abs 0))
+/-- The value of a successful run, and whether it is a clean VALUE at the state it ends in. -/
+def valOut (x : M (Value × Option Value)) (st : MState) : Option (Value × Bool) :=
+  match (runMachine x st 100000).1 with
+  | .ok (v, _) s => some (v, valC s.absTy.size v)
+  | _ => none
+def eqL : Value := .tEq .tNat (.succ (.loan 1)) (.abs 0)
+#guard fails stG == ["globals"] && valC 1 gL.val &&
+  [true, false].all (fun ty => valOut (Ochr.eval 100 ty eqT none none) stG == some (eqL, false)) &&
+  (match (runMachine (Ochr.evalType 100 eqT) stG 100000).1 with | .ok T _ => T == eqL && !tyC 1 T | _ => false)
+#guard valOut (inStatement (Ochr.eval 100 false (.const "g") none none)) stG == some (.succ (.loan 1), true)
+-- control: the same global with the loan's content in place is clean, and the equation is a clean value
+#guard fails { stG with globals := [{ gL with val := .succ .zero }] } == [] &&
+  valOut (Ochr.eval 100 false eqT none none) { stG with globals := [{ gL with val := .succ .zero }] } ==
+    some (.tEq .tNat (.succ .zero) (.abs 0), true)
+
+end Ochr.Meaning.Steps.CleanAtk.MC6

@@ -49,7 +49,13 @@ theorem stClean_st0R (I : List IndDecl) (u : Nat) : StClean (st0R I u) := by
   · refine ⟨fun g hg' => ?_, by first | rfl | simp [CounterAligned, st0R, stR]⟩
     simp [st0R, stR] at hg'
     subst hg'
-    exact ⟨hpi, hg.1, fun σ T h => by simp [gR] at h⟩
+    -- mc6 (F10's clause): `R`'s record holds no loan and no mark: its value `gfn R`, its code (value-free)
+    refine ⟨hpi, hg.1, fun σ T h => by simp [gR] at h, rfl, fun f hf => ?_⟩
+    simp only [gR, Option.some.injEq] at hf; subst hf
+    refine ⟨⟨fun σ h => ?_, ?_⟩, ?_⟩
+    · revert h; simp [fixR, bodyR, Term.anyAtom, Term.anyAtomList]
+    · simp [fixR, bodyR, Term.valsOk, Term.valsOkList]
+    · simp [fixR, bodyR, Term.anyAtom, Term.anyAtomList]
 
 /-- **`FixG` at `R`'s program** (PROVED but for `KeepsTabFixR`, itself PROVED, `keepsTabFixR`, and `KeepsCleanFix`, NOT
 proved, docs/31 D309): the witness of `R`'s check inverted (`R_check_inv`), and

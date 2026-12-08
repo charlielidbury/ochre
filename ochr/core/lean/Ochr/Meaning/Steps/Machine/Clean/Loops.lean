@@ -139,7 +139,7 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 attribute [cleanA] cleanInA_map
 
 theorem GDefClean.mono' {n n' : Nat} {g : GDef} (h : GDefClean n g) (hn : n ≤ n') : GDefClean n' g :=
-  ⟨h.1.mono hn, h.2.1.mono hn, fun σ T hm => ⟨Nat.lt_of_lt_of_le (h.2.2 σ T hm).1 hn, (h.2.2 σ T hm).2.mono hn⟩⟩
+  h.mono hn
 
 /-- A global read from a clean state is clean (its type a clean type: what `GDefClean` says). -/
 @[cleanA] theorem cleanInA_lookupGlobal {A : MState} (n : String) :

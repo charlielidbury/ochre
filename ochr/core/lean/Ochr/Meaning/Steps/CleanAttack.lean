@@ -55,7 +55,9 @@ def fails (st : MState) : List String :=
   chk "etaRefs" (st.etaRefs.all fun (σ, r) => decide (σ < n) && tyC n r) ++
   chk "neutrals" (st.neutrals.all fun (m, σ) => decide (σ < n) && tyC n m) ++
   chk "globals" (st.globals.all fun g =>
-    tyC n g.ty && valC n g.val && g.absTys.all fun (σ, T) => decide (σ < n) && tyC n T) ++
+    tyC n g.ty && valC n g.val && g.absTys.all (fun (σ, T) => decide (σ < n) && tyC n T) &&
+    -- mc6 (F10): a global holds no loan and no mark: its value, its term
+    loanFree g.val && g.fn?.all fun f => !(f.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false)) ++
   chk "callTyLater" (st.callTyLater.all fun (P, ws) => tyC n P && ws.all (tyC n)) ++
   chk "convStack" (st.convStack.all fun (a, b) => valC n a && valC n b) ++
   chk "recStack" (st.recStack.all fun r => valC n r.fn && r.entries.toList.all fun o => o.all fun i => decide (i < n))
