@@ -118,7 +118,8 @@ def AssignHintG : Prop :=
     st.typing = typed → Runs (asgPrefix n typed p u) st b (none, hu, Tp0, strong, storable, Td0) st₀ → Quiet st st₀ →
     Pre K ρ st₀ ∧ StClean st₀ ∧ u.EmbTyped K ρ st₀ ∧
     HintBelow hu st₀.absTy.size ∧ OptTyClean st₀.absTy.size hu ∧
-    (typed = false → (runT K ρ φ false (asgHintM K φ p u s) u s).isSome → (runT K ρ φ false (hintM K ρ hu) u s).isSome) ∧
+    (typed = false → (u.assignHinted = false ∨ Term.tailHintFree K.Γ u = true) →
+      (runT K ρ φ false (asgHintM K φ p u s) u s).isSome → (runT K ρ φ false (hintM K ρ hu) u s).isSome) ∧
     ∀ (r : Res) (s₁ : SState), runT K ρ φ false (hintM K ρ hu) u s = some (r, s₁) →
       ∃ r' : Res, runT K ρ φ false (asgHintM K φ p u s) u s = some (r', s₁) ∧ r'.1 = r.1 ∧ r'.2.label = r.2.label
 
@@ -285,6 +286,20 @@ def AssignLentProofC (K : RunCtx) (φ : Future) : Prop :=
   ∀ (m : Nat) (ρ : Assignment) (p : Place) (u : Term), p.Direct →
     CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size ∧ LentProofFires m p u st)
 
+/-- **The untyped write of a right-hand side the reference reads at the hint, LEFT STATED** (RULING-84-3, a SHORTCUT
+taken knowingly; docs/31 D426): an untyped run where the reference hands the place's type (`assignHinted`) to a term whose
+run reads it (`Term.tailHintFree` false: on the whole check, the in-place close-off's write-back `*r := ⌈…⌉`, 53 covered
+unchecked runs). The checker hands no hint there, and the reference's run of a sealed program at `err` fails `ValGood`, so
+the induction hypothesis's untyped entry condition fails: `AssignHintG`'s untyped clause is false there (row HT01 as first
+stated). Two reasons it stays stated: how a stuck block is closed off waits for the project's owner; and this is the THIRD
+step where an embedded value the reference tests AT THE HINT meets an unchecked run handing none (the constructor's field,
+F3, D419; the call's argument; the write): the general statement's treatment of the hint at an unchecked run is what to
+change, uniformly (handoff eighty-four). -/
+def AssignHintUC (K : RunCtx) (φ : Future) : Prop :=
+  ∀ (m : Nat) (ρ : Assignment) (p : Place) (u : Term), p.Direct → u.assignHinted = true →
+    Term.tailHintFree K.Γ u = false →
+    CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size ∧ st.typing = false)
+
 /-! ## The derivation (lead84, RULING-84-2) -/
 
 section
@@ -295,10 +310,14 @@ set_option maxHeartbeats 4000000 in
 bundle: `AssignInvD` (checker), `AssignHintG`, `AssignMemG`, `AssignWriteG`, `OpenStepG`, `AssignLentOkG` (mixed), the
 `lentProofAssign` class stated (`AssignLentProofC`), the induction hypothesis at the value's run, and `Strict.FundCtx`. -/
 theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (hW : AssignWriteG)
-    (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : AssignLentProofC K φ) (hc : Strict.FundCtx K)
+    (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : AssignLentProofC K φ) (hHU : AssignHintUC K φ) (hc : Strict.FundCtx K)
     {ρ : Assignment} {m : Nat} {p : Place} {u : Term} (hdir : p.Direct) (ih : IH K φ (m + 3)) :
     CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hP hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  -- the untyped write of a right-hand side the reference reads at the hint: its own class, stated (RULING-84-3)
+  by_cases hres : typed = false ∧ u.assignHinted = true ∧ Term.tailHintFree K.Γ u = false
+  · exact hHU m ρ p u hdir hres.2.1 hres.2.2 st st' typed hint v T? s π hue ⟨hP, hty.trans hres.1⟩ hty hm hctl htn htd
+      hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨rfl, rfl, hcase⟩ := hAI m typed p u hint st st' bh v T? hdir hp.labels h
   rcases hcase with ⟨rfl, b, r, st₀, hpl⟩ | ⟨n, st₀, st₁, stK, stT, hu, Tp0, Td0, strong, storable, v₀, T₀, b₀, b₁, b₂,
     b₃, b₄, rfl, hpre, hq₀, hm₀, htn₀, htd₀, hty₀, hct₀, hu₀, hchk, hty₁, hqK, hKI, hmK, htyK, hasg, hopen, hg₁, hgT⟩
@@ -316,7 +335,13 @@ theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (
   have hokU : typed = false → (runT K ρ φ st₀.tailNext (hintM K ρ hu) u s).isSome := fun e => by
     obtain ⟨r', -, s₁', -, hx', -⟩ := runT_assign_inv (K := K) (ρ := ρ) (φ := φ) hfl (hok e)
     rw [htn₀, htn]
-    exact hokH e (by rw [hx']; rfl)
+    have hnr : u.assignHinted = false ∨ Term.tailHintFree K.Γ u = true := by
+      cases ha : u.assignHinted
+      · exact .inl rfl
+      · cases hf : Term.tailHintFree K.Γ u
+        · exact absurd ⟨e, ha, hf⟩ hres
+        · exact .inr rfl
+    exact hokH e hnr (by rw [hx']; rfl)
   have hDb₁ : DecTab K.D st₁ := DecTab.back hD hg₁
   have hOu := (ih (n + 1) (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (Nat.le_of_eq hsz₀.symm))
     (hm.of_modeEq hm₀) (fun _ => htn₀.trans htn) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
@@ -418,11 +443,13 @@ theorem decTab_assign {D : Decisions} {st : MState} (hD : DecTab D st) (p : Plac
 /-- **The step for a write through a direct place, typed or untyped, at every tail flag** (lead84, RULING-84-2), with
 what the run keeps, the returned value's kind and the reading handed down (`EvalSimK`'s entry conditions). ASSUMES 6
 named facts: `AssignInvD` (checker), `AssignHintG`, `AssignMemG`, `AssignWriteG`, `OpenStepG` (with `openWriteFoldG`,
-PROVED, beneath it), `AssignLentOkG` (mixed); the `lentProofAssign` class stated (`AssignLentProofC`, 4 covered runs);
+PROVED, beneath it), `AssignLentOkG` (mixed); two classes stated: `lentProofAssign`'s (`AssignLentProofC`, 4 covered
+runs) and the untyped write of a right-hand side the reference reads at the hint (`AssignHintUC`, 53, RULING-84-3);
 and `Strict.FundCtx`. `EvalInvDT` is PROVED (`Machine.evalInvDT`); the table's reading of a write is computed
 (`decTab_assign`). -/
 theorem stepAssign_direct (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (hW : AssignWriteG)
-    (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : ∀ Δ, AssignLentProofC { K with Δ := Δ } φ) (hc : Strict.FundCtx K) :
+    (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : ∀ Δ, AssignLentProofC { K with Δ := Δ } φ)
+    (hHU : ∀ Δ, AssignHintUC { K with Δ := Δ } φ) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (u : Term), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.assign p u) (fun st => 0 < st.env.size) := by
   intro n ih Δ ρ p u hdir
@@ -436,7 +463,7 @@ theorem stepAssign_direct (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMe
     (fun a b hk ha => by rw [← ColumnC.size_of_erase hk.env]; exact ha)
     (fun w e => by cases e) (fun f as h e => by cases e)
     (fun st _ => by rw [hdz]; exact ⟨(fun e => by cases e), rfl⟩)
-    (assign_coreT (K := { K with Δ := Δ }) hAI hHt hMm hW hOS hLO (hLP Δ) ⟨hc.globals, hc.sorts⟩ hdir ih)
+    (assign_coreT (K := { K with Δ := Δ }) hAI hHt hMm hW hOS hLO (hLP Δ) (hHU Δ) ⟨hc.globals, hc.sorts⟩ hdir ih)
     st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
 
 end

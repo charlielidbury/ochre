@@ -3940,17 +3940,25 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   -- HT01 (AssignHintG's checker side): where the checker hands no hint and the reference does (an untyped
                   -- run at a constructor or an embedded value), the term's run reads no hint (`Term.tailHintFree`'s cases
                   -- at a constructor and an embedded value; a sealed program counted as reading it)
-                  if (u matches .ctor .. | .val _) && hint.isNone then
-                    let free := match u with
+                  -- RESTATED (RULING-84-3): HT01 gates the narrowed clause (an untyped write whose right-hand side reads no hint, where
+                  -- the checker hands none); HT02 counts the stated class (`AssignHintUC`: an untyped write whose right-hand side the
+                  -- reference reads at the hint, `Term.tailHintFree` false, whatever the checker hands)
+                  if !typed && (u matches .ctor .. | .val _) then
+                    let free : Bool := match u with
                       | .ctor ty _ _ ps _ => !ps.isEmpty || (match stK.inds.find? (·.name == ty) with
                           | some d => d.params.isEmpty | none => true)
                       | .val (.proof) | .val (.sealed _) => false
                       | .val (.ind ty _ _ [] _) => (match stK.inds.find? (·.name == ty) with
                           | some d => d.params.isEmpty | none => true)
                       | _ => true
-                    tab := noteC tab "HT01 AssignHintG (checker side): where the checker hands no hint and the reference does, the term reads none" (!free)
-                      (clsOf pg "own") w (exs s!"{clip (u.pp []) 80}")
-                    tab := cov "HT01 AssignHintG" tab
+                    if free then
+                      if hint.isNone then
+                        tab := noteC tab "HT01 AssignHintG's untyped clause (narrowed, RULING-84-3): an untyped write whose right-hand side reads no hint, where the checker hands none" false
+                          (clsOf pg "own") w (exs s!"{clip (u.pp []) 80}")
+                        tab := cov "HT01 AssignHintG" tab
+                    else
+                      tab := noteC tab "HT02 (report) AssignHintUC, the stated class: an untyped write whose right-hand side the reference reads at the hint" true
+                        s!"checker hint {hint.isSome} | {former u}" w (exs s!"{clip (u.pp []) 80}")
                   -- MW01, MW02 (AssignMemG's checker leans, typed): a borrow is written only at a root; a storable strong
                   -- update writes a value typed by its content (a constructor of a declaration, or what may stand anywhere)
                   if typed then
