@@ -51,4 +51,58 @@ theorem tstep_checkFix (ih : MachineTemps nf) :
   intros
   unfold Ochr.checkFix; tin_go! ih
 
+/-- A write at any position: below the floor, at a temporary, the value written is a rewrite of the anchor's. -/
+theorem tin_setAt {s₀ : MState} {F P : List Nat} (p : Pos) (v : Value)
+    (hv : ∀ f i, p = .temp f i → i < F.getD f 0 → ∀ w, tempAt s₀ f i = some w → TSteps w v) :
+    TIn s₀ F P F P (setAt p v) := by
+  cases p with
+  | bind f i => exact tin_setAt_bind f i v
+  | temp f i => exact tin_setAt_temp f i v (hv f i rfl)
+
+theorem tsteps_remainder' {s₀ s : MState} {F P : List Nat} {f i l : Nat} {c rest : Value}
+    (hc : (valAt s.env (.temp f i)).takeBorrow l = some (c, rest)) (hs : Anc s₀ F P s) :
+    i < F.getD f 0 → ∀ w, tempAt s₀ f i = some w → TSteps w rest := tsteps_remainder hs hc
+
+theorem tsteps_content {s₀ s : MState} {F P : List Nat} {f i l nf : Nat} {c rest T σ : Value}
+    (hc : (valAt s.env (.temp f i)).takeBorrow l = some (c, rest)) (hσ : Ret (Ochr.absOf nf T) σ) (hs : Anc s₀ F P s) :
+    i < F.getD f 0 → ∀ w, tempAt s₀ f i = some w → TSteps w ((valAt s.env (.temp f i)).setBorrowContent l σ) := by
+  intro hi w hw
+  obtain ⟨v₁, hv₁, hst⟩ := hs.2.2.1 f i w hi hw
+  obtain ⟨fr, hfr, hi₁⟩ := tempAt_some hv₁
+  have e : valAt s.env (.temp f i) = v₁ := by simp [valAt, getElem!_def, hfr, hi₁]
+  rw [e] at hc ⊢
+  exact hst.tail (.content nf l T σ (by rw [hc]; rfl) hσ)
+
+theorem tin_absOf_bind {α : Type} {s₀ : MState} {F P F' P' : List Nat} {n : Nat} {T : Value} {k : Value → M α}
+    (hk : ∀ σ, Ret (Ochr.absOf n T) σ → TIn s₀ F P F' P' (k σ)) : TIn s₀ F P F' P' (Ochr.absOf n T >>= k) :=
+  tin_bind_ret (tin_absOf _ _) ⟨fun s f l a s' f' l' h => ⟨s, f, l, s', f', l', h⟩⟩ hk
+
+attribute [temps] tin_setAt tin_absOf_bind
+
+/-- The write of a borrow's remainder or content where the state read held it: a rewrite of the anchor's value. -/
+theorem tsteps_remainder'' {s₀ s : MState} {F P : List Nat} {f i l : Nat} {u c rest : Value}
+    (hv : valAt s.env (.temp f i) = u) (hc : u.takeBorrow l = some (c, rest)) (hs : Anc s₀ F P s) :
+    i < F.getD f 0 → ∀ w, tempAt s₀ f i = some w → TSteps w rest := tsteps_remainder hs (hv ▸ hc)
+
+macro "rem_close" : tactic => `(tactic| (injections; subst_vars; first
+  | (apply tsteps_remainder' <;> assumption)
+  | (apply tsteps_remainder'' <;> assumption)
+  | (apply tsteps_content <;> assumption)))
+
+set_option maxHeartbeats 4000000 in
+theorem tstep_endBorrow (ih : MachineTemps nf) :
+    ∀ (l : Nat), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.endBorrow (nf + 1) l) := by
+  intros
+  refine TIn.of_ple fun hFP => ?_
+  unfold Ochr.endBorrow; tin_go ih
+  all_goals first | contradiction | rem_close
+
+set_option maxHeartbeats 4000000 in
+theorem tstep_unknownLent (ih : MachineTemps nf) :
+    ∀ (what : String) (ls : List Nat), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.unknownLent (nf + 1) what ls) := by
+  intros
+  refine TIn.of_ple fun hFP => ?_
+  unfold Ochr.unknownLent; tin_go ih
+  all_goals first | contradiction | rem_close
+
 end Ochr.Meaning.Steps.Machine
