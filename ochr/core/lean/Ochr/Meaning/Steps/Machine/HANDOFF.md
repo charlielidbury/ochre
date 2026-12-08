@@ -1324,6 +1324,48 @@ then a tactic; `open_cap` is an elab that opens capture's post without that); a 
 is DEFINED (define closers after their lemmas); `Slice.keep_go` is not a name: the tactic is `keep_go`; each EvalCore
 file takes 2-4 minutes to elaborate (iterate per file). A docstring `/-` opens a nested comment ("RULING-mc6-1/-2").
 
+### mc7 (2026-12-08): main's D169 merged; `checkDefRecordsClean` a theorem; the assignment, cong, symm, trans closed (branch `spine-mc7`; RULING-mc7-1)
+
+**The merge** (93b5f76b9: origin/main c30c20eba into spine ff0f0d332; no textual conflict; 798 jobs, 6,567 verdicts, 132
+`sorry`). The four proof-former arms (`withErased do`) forced nothing: machineGrows/machineKeeps closed them by their
+tactics. `Check.checkDef`'s three tests forced every proof that unfolds `checkDef`. WHY: Lean's `do` compiles
+`if c then err …` FOLLOWED BY MORE STATEMENTS as `if c then (err …; rest) else rest`, copying the tail into both arms (no
+join point survives `unfold`): the constant branch's tail is now there four times, the function branch's twice. Each
+proof needs one step past each test, and a `simp` over both branches at once (to pick the branch) timed out at whnf on
+the larger term. The fixes: the branch picked by `rw [if_pos …]`/`rw [if_neg …]`, not `simp`; a test passed by the
+tactic `pass_err_test h` (`Machine/CheckItem.lean`: `split at h`, the error arm fails) or by `by_cases` on the condition
+where `split` runs out of simp steps (the function branch), or by `rfl` facts at a concrete definition (`Nat`, `S(Z)`).
+Files: ConstRunJ, CheckItem, NamesSpec (machine lane); TopOne, TopTtCheck, TopRCheck, TopICheck, TopSCheck, TopLCheck
+(lead lane). `CheckDefRecordsClean` (mc6's stand-in) is the theorem `checkDefRecordsClean` (`Clean/TopDoor.lean`,
+`runs_checkDef_noLoan`: one global appended, its value, type and term loan- and mark-free). Guards `CleanAtk.MC7` (RECORD).
+**THE SAME COPYING blew up the evaluator's arms**: unfolded, the assignment arm held 640 copies of `assignPlace` and 64 of
+`eval` (384,056 nodes); every `let x ← if …`, `if c then act` and early `return` doubles what follows. THE REJOIN
+TECHNIQUE (`Clean/EvalCore3.lean`): `simp only [ite_bind_rejoin, ite_bind_rejoin', ite_bind_rejoin_none, ite_bind_rejoin2,
+ite_bind_rejoin3, ite_bind_rejoin4, ite_pure_rejoin]` after `simp only [Term.placeOperand?]` and BEFORE `pure_bind` (which
+instantiates the copies differently): monad equations `(if c then a >>= f else b >>= f) = (if c then a else b) >>= f` and
+its shapes; the arm became 6,315 nodes with one `eval`, walked in under a minute. Then `clean_walk! ih` (Walk.lean, a
+flag): a rejoined `if` under a bind has an unknown postcondition, fixed by the branch the walk meets first (a callee's
+field); where a branch is a bare `pure v` the postcondition becomes `True` instead of whatever hypothesis `assumption` met
+(plain `clean_walk` unifies `?P v s` with any hypothesis: it once made a postcondition `typed = true`). A value that needs
+a fact past such a join must get it from the first branch (`some <$> x`: `cleanInA_some_map`, local).
+**Closed** (IH only, standard axioms): `.assign` (`ecArm_assign`, EvalCore3), `cong`, `symm`, `trans` (`ecArm_cong`,
+`ecArm_symm`, `ecArm_trans`, EvalCore4). No falsity found. Callee facts ADDED TO THE HYPOTHESIS (roles.py; each to be
+proved in that function's own step): `lentProofAssign` returns `some r` only at a clean pair (role `OptRet`; the arm returns
+it at once); `fieldDeclType` returns a clean TYPE (TYPE_RESULT: its exits are placeType's and depFieldType's; expectTy reads
+it as one); `callFn` under the erased flag returns a value holding no loan and no mark (role `ValClean×OptTyClean+erased`,
+FEval's second clause: cong's two calls run erased since D169, so `f(a)`, `f(b)` are clean TYPES for mkEqM: the head case).
+Read-only leaves the walk could not open now have `@[cleanA]` lemmas (`Clean/LeafKeeps.lean`, imported by the IH's
+module: fieldIsLeaf, fieldIsProof, fuelLeft, readsHint, strongUpdate, declOf). Count unchanged: 38 of 120 (evalCore is one
+step, closed at `evalCore_step`). TRAPS: in a closer, no `‹…›` and no nested `by` where the outer term can unify and the
+inner fail: the error is LOGGED, not thrown, and escapes `try` as well as `first` (pf_close uses `apply … ; assumption`);
+`refine` fails on unassigned implicit arguments (use `apply`); a `{ s with erasedDepth := … }` anchor (inside `withErased`)
+hides `absTy`/`erasedDepth` from `omega` until `simp only at *` (pf_close, `erased_pos`).
+**OPEN, for the lead to rule**: `ECArm` (and evalCore's field) lacks the erased run's second clause, which eval's step will
+need from evalCore (through evalAt). Adding it now means each closed arm proves one more conjunct (val: D156's test; pi,
+fix: D167's; assign, proof formers: `.unit`/`⋆`; place, borrow: to check, `&p` under the raised flag first).
+**Next, in order**: J and rewrite; the call (`.call` → evalCall → callFn: its deferred hint first, from a hand-built state);
+the matches; the constants; the rest (letIn, seq, succ, eq, ref, id, tind, ctor, prims, ascribe); `evalCore_step` by cases.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed

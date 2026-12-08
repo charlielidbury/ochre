@@ -147,7 +147,7 @@ def cleanDecomp (g0 : MVarId) : TacticM MVarId := do
   splitAnds g
 
 /-- One step of the walk on the main goal. Throws if no rule applies. -/
-def cleanStep (ih? : Option Name) : TacticM Unit := do
+def cleanStep (ih? : Option Name) (mvTrue : Bool := false) : TacticM Unit := do
   let g ← getMainGoal
   g.withContext do
   let t ← instantiateMVars (← g.getType)
@@ -220,6 +220,15 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
     if ok then return
     throwError "clean_step: no rule for {f}"
   | _ =>
+    -- `clean_walk!` (mc7): an unassigned postcondition applied to a value (the result of a branch of an `if` whose
+    -- tails were rejoined, `pure v`) is `True`, not unified with whatever hypothesis `assumption` meets first
+    if mvTrue && t.getAppFn.isMVar then
+      let mv := t.getAppFn.mvarId!
+      if !(← mv.isAssigned) then
+        let v ← forallTelescope (← inferType t.getAppFn) fun xs _ => mkLambdaFVars xs (mkConst ``True)
+        mv.assign v
+        evalTactic (← `(tactic| trivial))
+        return
     let popB := mkIdent `Ochr.Meaning.Steps.Form.Master.FrClean.popBind
     let ok ← (do evalTactic (← `(tactic| first
       | clean_go
@@ -267,16 +276,16 @@ def cleanStep (ih? : Option Name) : TacticM Unit := do
     throwError "side goal"
 
 /-- The walk to the end: every goal is walked until no rule applies. -/
-partial def cleanGo (ih? : Option Name) : TacticM Unit := do
+partial def cleanGo (ih? : Option Name) (mvTrue : Bool := false) : TacticM Unit := do
   let gs ← getGoals
   let mut out : Array MVarId := #[]
   for g in gs do
     if ← g.isAssigned then continue
     setGoals [g]
     -- no error recovery: a failing alternative must fail, not become `sorry`
-    let ok ← (do withoutRecover (Term.withoutErrToSorry (cleanStep ih?)); pure true) <|> pure false
+    let ok ← (do withoutRecover (Term.withoutErrToSorry (cleanStep ih? mvTrue)); pure true) <|> pure false
     if ok then
-      cleanGo ih?
+      cleanGo ih? mvTrue
       out := out ++ (← getGoals)
     else
       out := out.push g
@@ -292,14 +301,18 @@ def assignTrue (g : MVarId) : MetaM Bool := do
     else pure false
   pure ok
 
-def cleanWalk (ih? : Option Name) : TacticM Unit := do
-  cleanGo ih?
+def cleanWalk (ih? : Option Name) (mvTrue : Bool := false) : TacticM Unit := do
+  cleanGo ih? mvTrue
   let gs ← getGoals
   setGoals (← gs.filterM fun g => do pure !(← assignTrue g))
   -- the goals whose postcondition just became `True`
-  if (← getGoals).length < gs.length then cleanGo ih?
+  if (← getGoals).length < gs.length then cleanGo ih? mvTrue
 
 elab "clean_walk" : tactic => cleanWalk none
 elab "clean_walk" ppSpace colGt ih:ident : tactic => cleanWalk (some ih.getId)
+/-- The walk over a computation whose duplicated tails were rejoined (`ite_bind_rejoin*`, `Clean/EvalCore3.lean`): an
+`if` bound by `>>=` gets an unassigned postcondition, fixed by the branch the walk meets first (a callee's field or
+lemma), and `True` where a branch is `pure v` with nothing to fix it (mc7). -/
+elab "clean_walk!" ppSpace colGt ih:ident : tactic => cleanWalk (some ih.getId) true
 
 end Ochr.Meaning.Steps.Form.Master

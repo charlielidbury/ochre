@@ -409,6 +409,8 @@ import Ochr.Meaning.Steps.Machine.Clean.D167
 import Ochr.Meaning.Steps.Machine.Clean.TopDoor
 import Ochr.Meaning.Steps.Machine.Clean.EvalCore
 import Ochr.Meaning.Steps.Machine.Clean.EvalCore2
+import Ochr.Meaning.Steps.Machine.Clean.EvalCore3
+import Ochr.Meaning.Steps.Machine.Clean.EvalCore4
 import Ochr.Meaning.Steps.Machine.Clean.IH
 import Ochr.Meaning.Steps.Machine.Clean.StepTail
 import Ochr.Meaning.Steps.Machine.Clean.StepMisc

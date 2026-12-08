@@ -4,9 +4,9 @@ import Ochr.Meaning.Steps.Machine.Clean.EvalCore
 # The evaluator's core by hand, second batch (mc6, job 2): the place forms
 
 The read of a place and the borrow `&p` (each first through the projection prefix: a place operand with a field step
-runs as the match naming it, `projIn`/`evalMatchInd`). The assignment `p := u` is NOT here: the walk times out on it
-even at 6,000,000 heartbeats (its early return from `lentProofAssign` and its five optional reads); it needs the
-handoff's join-point technique (Machine/HANDOFF.md, section mc6).
+runs as the match naming it, `projIn`/`evalMatchInd`). The assignment `p := u` is in `Clean/EvalCore3.lean` (mc7): the
+walk timed out on it here (its early return and five optional reads copy its tail 640 times); the rejoin equations undo
+the copying.
 -/
 
 namespace Ochr.Meaning.Steps.Form.Master

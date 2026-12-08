@@ -44,7 +44,7 @@ def sigs():
     return out
 
 TYPE_NAMES = {'T', 'A', 'P', 'G', 'hint', 'expected', 'goal', 'T0', 'Tq', 'R', 'fT', 'dom', 'cod', 'given', 'E'}  # mc6: `given` (D157: the type a term is checked against) and a match's `E` are types, as MachineClean.eval states
-TYPE_RESULT = {'evalType', 'placeType', 'valType', 'callType', 'declCallType', 'absType', 'bindTy', 'funType'}
+TYPE_RESULT = {'evalType', 'placeType', 'valType', 'callType', 'declCallType', 'absType', 'bindTy', 'funType', 'fieldDeclType'}  # mc7: fieldDeclType returns placeType's or depFieldType's TYPE (expectTy reads it as one, the assignment arm)
 
 def prole(fn, n, ty):
     o = OVERRIDE.get((fn, n))
@@ -104,6 +104,12 @@ OVERRIDE = {
     # capture's result: the captured values clean, the code a clean term, the recorded types clean TYPES (the Π-type
     # and closure formers build a type from them)
     ('capture', '→'): 'CaptureOk',
+    # mc7 (evalCore's assignment arm returns what `lentProofAssign` returns, `some r`, at once): a returned result is a
+    # clean value at a clean type if any (`(.unit, some .tUnit)`, the proof field's assignment)
+    ('lentProofAssign', '→'): 'OptRet',
+    # mc7 (evalCore's cong arm, D169: the arm runs erased, so its two calls do): a call run under the erased flag returns
+    # a value holding no loan and no mark (the erased run's second clause, FEval's; D156's tests at the doors)
+    ('callFn', '→'): 'ValClean×OptTyClean+erased',
 }
 
 FIELD_PAT = [  # MachineClean hypothesis text -> role
