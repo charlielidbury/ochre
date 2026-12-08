@@ -91,10 +91,44 @@ theorem runT_matchInd_one {K : RunCtx} {ρ : Assignment} {φ : Future} (tl : Boo
             else some ((.proof, .plain (TyM.prop True)), s₁)
           | _ => if tg.asNat = some 0 then runT K ρ φ tl (tailHint tl H) a s₁ else none
         | none => none) s := by
-  -- HOLE (lead85, for the successor; `spine-lead85` beyond cb7732545 is a WORKING branch, not a landing): unfold the
-  -- `.matchInd` clause (`rw [runT]`), then `oneCtor K.Γ n = true` makes `MatchEntryOk K φ false …` trivial, `matchEntry K φ
+  -- the `.matchInd` clause unfolded: `oneCtor K.Γ n = true` makes `MatchEntryOk K φ false …` trivial, `matchEntry K φ
   -- false …` the identity and the join's `optCheck` pass; `runArm` at `[(h, a)]` runs `a` at `0` and fails above
-  sorry
+  rw [runT]
+  dsimp only
+  congr 1
+  funext s'
+  have hme : ∀ (s₁ : SState), optCheck (MatchEntryOk K φ false (.matchInd p n [(h, a)]) s₁) = some ⟨⟩ := by
+    intro s₁; unfold optCheck; rw [if_pos]; intro e; cases e
+  have hent : ∀ (s₁ : SState), matchEntry K φ false (.matchInd p n [(h, a)]) s₁ = (s₁, fun _ s₂ => s₂) := by
+    intro s₁; simp [matchEntry]
+  have hjo : ∀ (P Q : Prop), optCheck (P ∨ True ∨ Q) = some ⟨⟩ := by
+    intro P Q; unfold optCheck; rw [if_pos (.inr (.inl trivial))]
+  rcases hg : SM.guarded (TagOk K φ p) (tagOf K φ p indTag) s' with _ | ⟨tg, s₁⟩
+  · rfl
+  · simp only [bind, Option.bind, hone, Bool.not_true, Bool.and_false, hme, hent, hjo, if_true]
+    rw [hme]
+    cases tg with
+    | proof =>
+      simp only [List.length_singleton, and_true]
+      by_cases hss : K.D.subsingleton n = true
+      · simp only [hss, if_true, runArm]
+        rcases runT K ρ φ tl (tailHint tl H) a s₁ with _ | ⟨r, s₂⟩
+        · rfl
+        · simp only; rw [hjo]
+      · simp only [hss, if_false, Bool.false_eq_true]
+    | _ =>
+      simp only
+      split
+      · rename_i c hc
+        rw [hc]
+        by_cases h0 : c = 0
+        · subst h0
+          simp only [if_true, runArm]
+          rcases runT K ρ φ tl (tailHint tl H) a s₁ with _ | ⟨r, s₂⟩
+          · rfl
+          · simp only; rw [hjo]
+        · rw [if_neg (fun e => h0 (Option.some.inj e))]; simp only [h0, runArm, if_false]; first | rfl | simp [SM.fail]
+      · rename_i hc; simp [hc]
 
 /-- **The one-constructor case of the match not at tail** (the STEP's class, the derivation's target; STATED): `CoreSimK`
 at a match on a one-constructor declaration with a direct scrutinee, typed or untyped. Derived from: `MatchOneInvD`
