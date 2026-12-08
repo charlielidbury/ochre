@@ -2658,6 +2658,12 @@ def mkEqM (fuel : Nat) (A a b : Value) : M Value := do
     -- D163: an equation's type and sides are type positions; none is a borrow type (D48)
     if (A matches .tRef _) || (a matches .tRef _) || (b matches .tRef _) then
       err s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) has a borrow type as its type or a side (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)"
+    -- D173: an equation is a type, and a value that enters a type holds no loan and no mark (D156).
+    -- Every equation `mkEqM` builds leaves here or is `⊤`, `⊥` or a conjunction of the equations
+    -- its recursive calls built (at `S`, and [Eq-inj]'s field equations, whose types `fieldTypesOf`
+    -- evaluates in the run's state, untested before): so every equation it returns is tested
+    if A.hasLoanOrMark || a.hasLoanOrMark || b.hasLoanOrMark then
+      err s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) holds a loan or a mark (D173: an equation is a type, and a value that enters a type or a record holds no loan and no mark, D156; please report)"
     pure (.tEq A a b)
 termination_by structural fuel
 
