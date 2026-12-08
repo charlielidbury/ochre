@@ -93,7 +93,7 @@ theorem fixNLeaf_of (hRet : LeafReturnG) (hConv : LeafConvG) (hPop : LeafPopG)
     FixNLeafAt dm D Γ P d w := by
   intro ρ ρa Δa φ π a _ _ _ hhint hT heq hfund
   obtain ⟨her, hnoref, hdata, hcod⟩ := hside ρ φ
-  obtain ⟨stl, v, T, ⟨bk, stk, hk⟩, ⟨ρ', Δ', π', r, s', -, hx, hmv, hstr, -, hpl, hrl, hgoal⟩, -⟩ :=
+  obtain ⟨stl, v, T, ⟨bk, stk, hk⟩, ⟨ρ', Δ', π', r, s', -, hx, hmv, hstr, -, hpl, hrl, hgoal, -⟩, -⟩ :=
     hT.1 (hfl Δa ρ φ a)
   rw [heq] at hx
   obtain ⟨hgood, hsg⟩ := hfund r s' hx

@@ -411,7 +411,7 @@ theorem indArm_leafJ (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (hc
       fun σ hσ => (heW.agree σ hσ).1) (hrW.of_kern hkJ) hSA (hVC K ΔW ρ ρW φ _ hagree hva)
     (absBelow_mono haba (by rw [← hkJ.absTy]; exact heW.abs))
     (hetW.of_absTy (show stJ.absTy = stW.absTy from hkJ.absTy.symm)) hnha hD₁ harm
-  obtain ⟨stl, v, T, ⟨bk, stk, hkr⟩, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁⟩, hK₁⟩ := hO.1 harmfl
+  obtain ⟨stl, v, T, ⟨bk, stk, hkr⟩, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁, hT₁⟩, hK₁⟩ := hO.1 harmfl
   have hgJ : hintM { K with Δ := ΔW } ρW stJ.goal = hintM K ρ st.goal := by rw [← hkJ.goal]; exact hgW
   rw [hgJ] at hx₁
   have hx₁' : runT K ρ φ true (hintM K ρ st.goal) a sA = some (r, s₁) := by
@@ -422,7 +422,9 @@ theorem indArm_leafJ (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (hc
       stl stk v T r s₁ bk he₁ hK₁ hm₁ (ha₁ T rfl (.inl huc)) hl₁ hp₁ hr₁ hS₁ hkr
   refine ⟨stl₂, v₂, T, ⟨bk', stk', hk'⟩, ⟨ρ₂, Δ₂, π₂, r, joinDrop K φ (movedPlaces φ sA) (.matchInd p ty arms) s₁,
     (heW.trans ((he₁.congr hkJ.absTy hkJ.nextLoan rfl rfl))).trans he₂, ?_, hm₂, fun T' e _ => by cases e; exact ha₂,
-    hl₂, hp₂, hr₂, hg₂.trans (hg₁.trans hgJ)⟩, ((hKW.trans (Kept.of_kern hkJ hmJ)).trans hK₁).trans hK₂⟩
+    hl₂, hp₂, hr₂, hg₂.trans (hg₁.trans hgJ),
+    sorry /- TM MECH: tag and entry (`MatchEntryG` gains it) ∘ hT₁ (the arm) ∘ the join (`JoinContG` gains it) -/⟩,
+    ((hKW.trans (Kept.of_kern hkJ hmJ)).trans hK₁).trans hK₂⟩
   have := runT_matchInd_tailData (K := K) (ρ := ρ) (φ := φ) (hintM K ρ st.goal) p ty arms hfl hTok htag hcn hnp
     (by rw [runArm_get arms c x a hget]; exact hx₁') (.inr hjok)
   rw [hone] at this
@@ -455,11 +457,12 @@ theorem indArm_leaf1 (hVC : ValsCongrA)
     (hm.of_modeEq hKW.mode) htnW hneW htdW hk hkt (hkc.mono heW.abs) hclW hrA hpW (hrt.move hKW.stack heW.abs fun σ hσ => (heW.agree σ hσ).1)
     hrW hSA (hVC K ΔW ρ ρW φ _ hagree hva)
     (absBelow_mono haba heW.abs) hetW hnha hD₁ harm
-  obtain ⟨stl, v, T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁⟩, hK₁⟩ := hO.1 harmfl
+  obtain ⟨stl, v, T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁, hT₁⟩, hK₁⟩ := hO.1 harmfl
   rw [hgW] at hx₁
   have hx₁' : runT K ρ φ true (hintM K ρ st.goal) a sA = some (r, s₁) := by
     rw [runT_congrA K ΔW ρ ρW φ true _ _ sA hagree]; exact hx₁
-  refine ⟨stl, v, T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, heW.trans he₁, ?_, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁.trans hgW⟩, hKW.trans hK₁⟩
+  refine ⟨stl, v, T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, heW.trans he₁, ?_, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁.trans hgW,
+    sorry /- TM MECH: the access/refinement before the arm (its fact gains it) ∘ hT₁ -/⟩, hKW.trans hK₁⟩
   have := runT_matchInd_tailData (K := K) (ρ := ρ) (φ := φ) (hintM K ρ st.goal) p ty arms hfl hTok htag hcn hnp
     (by rw [runArm_get arms c x a hget]; exact hx₁') (.inl hone)
   rw [hone] at this
@@ -599,11 +602,12 @@ theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : M
         (((htdE.trans htdS).trans htdA).trans htd) hk hkt (hkc.mono he.abs) hclE hrM hpE (hrt.move hK'.stack he.abs fun σ hσ => (he.agree σ hσ).1)
         hrE hSA (hVC K ΔE ρ ρE φ _ hagree hv)
         (absBelow_mono hab he.abs) hetE hnh hD₁ hre
-      obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r', s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁⟩, hK₁⟩ :=
+      obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r', s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁, hT₁⟩, hK₁⟩ :=
         hO.1 (by rw [hsc]; exact hfl2)
       rw [(hgE.trans hgS).trans hgA] at hx₁
       refine ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r', s₁, he.trans he₁, ?_, hm₁, ha₁, hl₁, hp₁, hr₁,
-        hg₁.trans ((hgE.trans hgS).trans hgA)⟩, hK'.trans hK₁⟩
+        hg₁.trans ((hgE.trans hgS).trans hgA),
+        sorry /- TM MECH: access ∘ scrutType ∘ entry (their facts gain it) ∘ hT₁ -/⟩, hK'.trans hK₁⟩
       rw [← matchIndReaccessM hfl hTok htag, runT_congrA K ΔE ρ ρE φ true _ _ sA hagree]
       exact hx₁
     · -- several constructors: the world of the assignment's constructor
@@ -637,10 +641,11 @@ theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : M
       ((htdG.trans htdA).trans htd) hk hkt (hkc.mono he.abs) ((hcl.generalizeNeutral m p v stA (hclA.content hcv)).run hclA hgen).1.clean hrM hpG (hrt.move (hKA.trans hKG).stack he.abs fun σ hσ => (he.agree σ hσ).1)
       hrG hSA (hVC K ΔG ρ ρG φ _ hagree hv) (absBelow_mono hab he.abs)
       (hTK.2.2.2.2.1 m p v { K with Δ := ΔA } ρA πA stA stG bg σ ρG ΔG πA _ none none hpA hgen heG hpG hetA) hnh hD₁ hre
-    obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁⟩, hK₁⟩ :=
+    obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁, hT₁⟩, hK₁⟩ :=
       hO.1 (by rw [hsc]; exact hfl2)
     rw [hgG.trans hgA] at hx₁
-    refine ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he.trans he₁, ?_, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁.trans (hgG.trans hgA)⟩,
+    refine ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he.trans he₁, ?_, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁.trans (hgG.trans hgA),
+      sorry /- TM MECH: access ∘ generalisation (`GenTailG` gains it) ∘ hT₁ (the re-run) -/⟩,
       (hKA.trans hKG).trans hK₁⟩
     rw [← matchIndReaccessM hfl hTok htag, runT_congrA K ΔG ρ ρG φ true _ _ sA hagree]
     exact hx₁

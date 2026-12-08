@@ -220,9 +220,10 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
     (hVC K ΔS ρ ρS φ a hagree hvA) (absBelow_mono habA habS)
     (Term.EmbTyped.of_absTy (st := stS) (st₀ := { stS with wantTy := stS.wantHere, tailNext := st.curTail }) rfl hetArm) hhbA
     ⟨hclS.of_kern hk₀, hecA, hcA⟩ hnhA hokA hD none (optTyClean_none _) b₁ harm'
-  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
+  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hT₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
   refine ⟨⟨ρ₂, Δ₂, π₂, r, s₂, heT.trans (Ext.of_kern_left hk₀ he₂), ?_, hm₂, ha₂, hl₂, hp₂, hr₂,
-    hg₂.trans (hgS.trans hgA)⟩, hK₀.trans hK₂, hkind⟩
+    hg₂.trans (hgS.trans hgA),
+    sorry /- TM MECH: access ∘ scrutType (`MatchIndTagG`, `ScrutTypeG` gain it) ∘ hT₂ (the arm) -/⟩, hK₀.trans hK₂, hkind⟩
   rw [hmatch, ← hhA, runT_congrA K ΔS ρ ρS φ _ a _ _ hagree]
   exact hx₂
 

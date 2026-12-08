@@ -404,7 +404,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
     (absBelow_mono haba (by rw [← hkJ.absTy]; exact heW.abs))
     ((hetW.sub (fun σ hσ => by split at hσ <;> simp [Term.anyAtom, hσ])).of_absTy
       (show stJ.absTy = stW.absTy from hkJ.absTy.symm)) hnha hD₁ harm
-  obtain ⟨stl, v, T, ⟨bk, stk, hkr⟩, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁⟩, hK₁⟩ := hO.1 harmfl
+  obtain ⟨stl, v, T, ⟨bk, stk, hkr⟩, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁, hT₁⟩, hK₁⟩ := hO.1 harmfl
   -- the arm's reference run at the start's context and hint
   have hgJ : hintM { K with Δ := ΔW } ρW stJ.goal = hintM K ρ st.goal := by rw [← hkJ.goal]; exact hgW
   rw [hgJ] at hx₁
@@ -417,7 +417,9 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
       stl stk v T r s₁ bk he₁ hK₁ hm₁ (ha₁ T rfl (.inl huc)) hl₁ hp₁ hr₁ hS₁ hkr
   refine ⟨stl₂, v₂, T, ⟨bk', stk', hk'⟩, ⟨ρ₂, Δ₂, π₂, r, joinDrop K φ (movedPlaces φ sA) (.matchNat p z u) s₁,
     (heW.trans ((he₁.congr hkJ.absTy hkJ.nextLoan rfl rfl))).trans he₂, ?_, hm₂, fun T' e _ => by cases e; exact ha₂,
-    hl₂, hp₂, hr₂, hg₂.trans (hg₁.trans hgJ)⟩, ((hKW.trans (Kept.of_kern hkJ hmJ)).trans hK₁).trans hK₂⟩
+    hl₂, hp₂, hr₂, hg₂.trans (hg₁.trans hgJ),
+    sorry /- TM MECH: the tag and entry (`MatchEntryG` gains it) ∘ hT₁ (the arm) ∘ the join (`JoinContG` gains it) -/⟩,
+    ((hKW.trans (Kept.of_kern hkJ hmJ)).trans hK₁).trans hK₂⟩
   exact runT_matchNat_tailData _ p z u hfl hTok htag hcn hx₁' hjok
 
 end
@@ -514,11 +516,13 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
       (hrt.move (hKA.trans hKG).stack habG fun σ hσ => ((heA.trans heG).agree σ hσ).1)
       hrG hSA (hVC K ΔG ρ ρG φ _ hagree hv) (absBelow_mono hab habG)
       (hTK.2.2.2.2.1 m p v { K with Δ := ΔA } ρA πA stA stG bg σ ρG ΔG πA _ none none hpA hgen heG hpG hetA) hnh hD₁ hre
-    obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁⟩, hK₁⟩ :=
+    obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁, hT₁⟩, hK₁⟩ :=
       hO.1 (by rw [hsc]; exact hfl2)
     rw [hgG.trans hgA] at hx₁
     refine ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, (heA.trans heG).trans he₁, ?_, hm₁, ha₁, hl₁, hp₁, hr₁,
-      hg₁.trans (hgG.trans hgA)⟩, (hKA.trans hKG).trans hK₁⟩
+      hg₁.trans (hgG.trans hgA),
+      sorry /- TM MECH: the access (`AccessG`-side fact gains it) ∘ the generalisation (`GenTailG` gains it) ∘ hT₁ (the re-run) -/⟩,
+      (hKA.trans hKG).trans hK₁⟩
     rw [← hRe K ρ φ true (hintM K ρ st.goal) p z u s sA tg hfl hTok htag,
       runT_congrA K ΔG ρ ρG φ true _ _ sA hagree]
     exact hx₁

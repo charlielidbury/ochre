@@ -353,7 +353,7 @@ theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (
         (optTyClean_none _) b₁ hu₀
   replace hOu := outGK_of_outLK hOu
   rw [htn₀, htn] at hOu
-  obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu⟩, hK₁, hkind₁⟩ := hOu
+  obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   obtain ⟨hgu, -, -, hS₁⟩ := Strict.fund_all hc u (by simpa [Term.valsOk] using hv) false _ s s₁ r hS hx
   -- the reference's own run of `u`: this one (the open case), or the same value, label and state (`AssignHintG`)
   obtain ⟨r', hx', hr'1, hr'l⟩ : ∃ r' : Res, runT K ρ φ false (asgHintM K φ p u s) u s = some (r', s₁) ∧ r'.1 = r.1 ∧
@@ -439,6 +439,7 @@ theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (
       asg_withTempT_inert hp₄.asg Value.inert_unit _⟩,
     rel_withTempT_inert hr₄ Value.inert_unit _, ?_⟩, ?_, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   · -- the goal kept: through the value's run's own clause
+    refine ⟨?_, sorry /- TM MECH: hTu (the right-hand side) ∘ the place's access and the write (`AssignPlaceG`-side facts gain it) -/⟩
     have h1 := goal_kept (K := { K with Δ := Δ₁ }) hp₁ ((heK.trans he₂).trans he₄)
       (hg₄.trans (hgl₂.trans hqK.goal.symm))
     rw [h1]

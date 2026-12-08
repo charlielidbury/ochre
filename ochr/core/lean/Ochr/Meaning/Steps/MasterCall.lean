@@ -289,7 +289,8 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
       (by rw [← hlen]; exact hrun)
   have hO : OutG { K with Δ := Δ } ρ φ π st₀ st₂ s
       (runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.call (.const g) as hd)) v T? :=
-    ⟨ρ', Δ', π', r, s', hext.trans hext', by rw [hrunT]; exact hx, hm', (fun T e _ => ha T e), hl, hp', hr', hg'.trans hgc⟩
+    ⟨ρ', Δ', π', r, s', hext.trans hext', by rw [hrunT]; exact hx, hm', (fun T e _ => ha T e), hl, hp', hr', hg'.trans hgc,
+      sorry /- TM MECH: the head's and arguments' runs before the call (their facts/IH give it) ∘ the call fact `hF` (gains it) -/⟩
   exact ⟨OutG.of_kern hk₀ (hk₂.trans hk₁) hO,
     ((((Kept.of_kern hk₀ hm₀).trans hkc).trans hkept).trans (Kept.of_kern hk₂ hm₂)).trans (Kept.of_kern hk₁ hm₁), hkind⟩
 

@@ -108,7 +108,7 @@ theorem evalAt_val_num (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
   have hinv : Inv K.D K.Γ (st.withTempT v T?).norm := invSteps.pushInert K.D K.Γ st v _ (.inl hw) hp.inv
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
     meanV_num hw _ _ _ _, ?_, ?_, ⟨hp.ctx.of_eq rfl rfl, hinv, asg_withTempT_inert hp.asg hw.inert _⟩,
-    rel_withTempT_inert hr hw.inert _, rfl⟩
+    rel_withTempT_inert hr hw.inert _, rfl, TempsMean.refl _ _ _ _ _⟩
   · intro T hT _
     rcases hT' with h0 | h1
     · rw [h0] at hT; cases hT
@@ -128,7 +128,7 @@ theorem evalAt_val_unit (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Fut
   have hinv : Inv K.D K.Γ (st.withTempT .unit T?).norm := invSteps.pushInert K.D K.Γ st .unit _ (.inr rfl) hp.inv
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
     rfl, ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, hinv, asg_withTempT_inert hp.asg Value.inert_unit _⟩,
-    rel_withTempT_inert hr Value.inert_unit _, rfl⟩
+    rel_withTempT_inert hr Value.inert_unit _, rfl, TempsMean.refl _ _ _ _ _⟩
   intro T hT _
   rcases hT' with h0 | h1
   · rw [h0] at hT; cases hT
@@ -216,7 +216,7 @@ theorem evalAt_val_abs (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
   refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
     rfl, ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, inv_pushEmb T? hp.inv he hab', asg_withTempT_reach hp.asg T? het⟩,
-    rel_withTempT_emb hr he T?, rfl⟩
+    rel_withTempT_emb hr he T?, rfl, TempsMean.refl _ _ _ _ _⟩
   intro T e _
   have hσT := hT' T e
   show (Value.tyS K.dm K.M K.Γ ρ T).m = (K.Δ σ).m

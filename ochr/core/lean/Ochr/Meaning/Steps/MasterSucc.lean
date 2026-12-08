@@ -370,7 +370,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
         (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
   replace hOu := outGK_of_outLK hOu
   rw [htn₀] at hOu
-  obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu⟩, hK₁, hkind₁⟩ := hOu
+  obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   have hxI : runT K ρ φ false Hs u s = some (r, s₁) := hx
   obtain ⟨hgu, -, -, hS₁⟩ := Strict.fund_all hc u (by simpa [Term.valsOk] using hv) false _ s s₁ r hS hxI
   -- the clause's run of `u`: the same value, label and state
@@ -433,7 +433,8 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     · rw [← ColumnC.topReadings_of_erase hq.env, hK₁.top, ColumnC.topReadings_kern hk₀.symm]
     · rw [← hq.recStack, hK₁.stack, ← hk₀.recStack]
   refine ⟨⟨ρ₁, Δ₁, π₁, (r.1.succ, .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, hmv, fun T hT _ => ?_,
-    by rw [heldLabel_succ]; rfl, hpF, hrF, by rw [← hq.goal, hglu, ← hk₀.goal]⟩, hkept,
+    by rw [heldLabel_succ]; rfl, hpF, hrF, by rw [← hq.goal, hglu, ← hk₀.goal],
+    sorry /- TM MECH: hTu (the argument) ∘ `S`'s wrap (temps unchanged, (α)) -/⟩, hkept,
     Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   · rw [hk₀.absTy]; exact Nat.le_trans he₁.abs hq.absSize
   · rw [hk₀.nextLoan]; exact Nat.le_trans he₁.lab hq.nextLoan

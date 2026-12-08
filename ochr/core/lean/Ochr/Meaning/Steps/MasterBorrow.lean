@@ -273,7 +273,8 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
         (fun T e => by cases e; exact hb₁ T₀ rfl) heA.agree h₁) rfl)
   · rw [hlabL]; show some (πL stA.nextLoan) = some (π₄ stA.nextLoan)
     rw [he₄.ren stA.nextLoan (by show stA.nextLoan < stB.nextLoan; rw [← hkB.nextLoan]; exact Nat.lt_succ_self _)]
-  · refine goal_kept hp heT' ?_
+  · refine ⟨goal_kept hp heT' ?_,
+      sorry /- TM MECH: the access (`AccessG`-side fact gains it) ∘ the borrow's lend (its fact gains it) ∘ the open (`OpenStepG` gains it) -/⟩
     exact hkO.goal.trans (hg₄.trans (hkB.goal.symm.trans (hg₂.trans hg₁)))
   · exact hKPs.trans (hK₄.trans hKO)
   · intro T' hT' l c _; cases T <;> cases hT'; exact ⟨_, rfl⟩

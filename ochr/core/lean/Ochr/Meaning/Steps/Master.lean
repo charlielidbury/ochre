@@ -323,6 +323,101 @@ theorem goal_kept {K : RunCtx} {ρ ρ' : Assignment} {Δ' : Nat → TyS} {π π'
     hintM { K with Δ := Δ' } ρ' st'.goal = hintM K ρ st.goal := by
   rw [hg]; exact hintM_congrA hp.goalBelow he.agree
 
+/-! ## The general statement's TWELFTH change (lead87, MEASURED on `spine-lead87-temps`, RULING-87-4): the values waiting
+across a sub-evaluation keep their meanings -/
+
+/-- The temporary at frame `f`, index `i` (`Temps.tempAt`'s reading, stated here to keep the import light). -/
+def tempAtM (s : MState) (f i : Nat) : Option Value := (s.env[f]?).bind fun fr => fr.temps[i]?
+
+/-- **A waiting temporary keeps its meaning** (the TWELFTH change, MEASURED): every temporary of the entry state that holds
+no label, read by its parent at a good reference result `r` (it means `r.1` at `r.2`), is at the exit at the same frame
+and index, holds no label, and means `r.1` at `r.2` under the exit's assignment, `Δ` and renaming. About the checker's two
+states and the two assignments alone (RULING-87-4: no temporary added to the reference's state); stated pointwise, so a
+parent hands any list of (frame, index, result) it holds (the frame-rule form: the constructor's earlier fields and their
+results, a call's head and arguments). A temporary holding a label is the relation's (`SimEq`'s temporaries' clauses). -/
+def TempsMean (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState) (ρ' : Assignment)
+    (Δ' : Nat → TyS) (π' : Nat → Nat) : Prop :=
+  ∀ (f i : Nat) (w : Value) (r : Res), tempAtM st f i = some w → Value.heldLabel w = none →
+    Strict.GoodRes K.dm.read r → meanV K ρ (fun l => φ (π l)) r.2 w = r.1 →
+    ∃ w', tempAtM st' f i = some w' ∧ Value.heldLabel w' = none ∧
+      meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 w' = r.1
+
+/-- The clause is TRANSITIVE: a parent chains it through its sub-runs. -/
+theorem TempsMean.trans {K : RunCtx} {ρ ρ₁ ρ₂ : Assignment} {φ : Future} {π π₁ π₂ : Nat → Nat} {st st₁ st₂ : MState}
+    {Δ₁ Δ₂ : Nat → TyS} (h₁ : TempsMean K ρ φ π st st₁ ρ₁ Δ₁ π₁)
+    (h₂ : TempsMean { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st₂ ρ₂ Δ₂ π₂) : TempsMean K ρ φ π st st₂ ρ₂ Δ₂ π₂ :=
+  fun f i w r hw hl hg hm => by
+    obtain ⟨w₁, hw₁, hl₁, hm₁⟩ := h₁ f i w r hw hl hg hm
+    exact h₂ f i w₁ r hw₁ hl₁ hg hm₁
+
+/-- The same kernel holds the same temporaries. -/
+theorem tempAtM_of_kern {a b : MState} (hk : Kern a b) (f i : Nat) : tempAtM a f i = tempAtM b f i := by
+  have h := congrArg (fun e : Env => (e[f]?).bind fun fr => fr.temps[i]?) hk.env
+  simp only [Env.erase_get?] at h
+  cases ha : a.env[f]? <;> cases hb : b.env[f]? <;> simp_all [tempAtM]
+
+/-- The clause across kernel-equal ends. -/
+theorem TempsMean.of_kern {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {st₀ st₁ st st' : MState}
+    {Δ' : Nat → TyS} (h₀ : Kern st st₀) (h₁ : Kern st₁ st') (h : TempsMean K ρ φ π st₀ st₁ ρ' Δ' π') :
+    TempsMean K ρ φ π st st' ρ' Δ' π' :=
+  fun f i w r hw hl hg hm => by
+    rw [tempAtM_of_kern h₀] at hw
+    obtain ⟨w', hw', hl', hm'⟩ := h f i w r hw hl hg hm
+    exact ⟨w', by rw [← tempAtM_of_kern h₁]; exact hw', hl', hm'⟩
+
+/-- **(α) A value's meaning is stable under an extension the run produces** (lead87, PROVED): its unknowns below the
+entry's counter, its loans below the entry's label counter; from `meanV_congrA` (the assignment and `Δ`) and
+`meanV_congr` (the future, the globals unlabelled). Needs no cleanliness. -/
+theorem meanV_ext_stable {K : RunCtx} {ρ ρ' : Assignment} {Δ' : Nat → TyS} {π π' : Nat → Nat} {st st' : MState}
+    (φ : Future) (hK : ∀ n, (K.C.global n).2.label = none) (he : Ext K ρ π st st' ρ' Δ' π') (T : TyS) (v : Value)
+    (hab : ∀ σ, v.anyAtom (· == .abs σ) = true → σ < st.absTy.size) (hl : ∀ l, v.hasLoanM l → l < st.nextLoan) :
+    meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) T v = meanV K ρ (fun l => φ (π l)) T v := by
+  rw [meanV_congr { K with Δ := Δ' } ρ' (fun l => φ (π' l)) (fun l => φ (π l)) T v hK
+    (fun l h => by simp only [he.ren l (hl l h)])]
+  exact (meanV_congrA K Δ' ρ ρ' (fun l => φ (π l)) v T fun σ h =>
+    let ⟨e1, e2⟩ := he.agree σ (hab σ h); ⟨e1.symm, e2.symm⟩).symm
+
+/-- What the invariant says of a temporary (as `MasterCtor.bounds_of_values` of any value of Ω): its unknowns below the
+counter, its loans below the label counter. -/
+theorem tempBounds_of_pre {K : RunCtx} {ρ : Assignment} {st : MState} (hp : Pre K ρ st) (f i : Nat) (w : Value)
+    (hw : tempAtM st f i = some w) :
+    (∀ σ, w.anyAtom (· == .abs σ) = true → σ < st.absTy.size) ∧ (∀ l, w.hasLoanM l → l < st.nextLoan) := by
+  obtain ⟨fr, hfr, hi⟩ : ∃ fr, st.env[f]? = some fr ∧ fr.temps[i]? = some w := by
+    unfold tempAtM at hw
+    cases h : st.env[f]? with
+    | none => rw [h] at hw; cases hw
+    | some fr => rw [h] at hw; exact ⟨fr, rfl, hw⟩
+  have hmem : w ∈ Env.values st.env := by
+    unfold Env.values
+    refine List.mem_map.mpr ⟨.temp f i, temp_mem_allPos _ _ _ fr w hfr hi, ?_⟩
+    rw [valAt_temp_eq, hfr]; simp [hi]
+  have hwn : w ∈ Env.values st.norm.env := by
+    show w ∈ Env.values st.env.erase; rw [values_erase]; exact hmem
+  exact ⟨fun σ hσ => hp.inv.wf6.1 σ (.val w hwn hσ), fun l hl => hp.labels l ⟨w, hmem,
+    Value.anyAtom_mono (fun a ha => by simp [ha]) w hl⟩⟩
+
+/-- The clause at a run that changes nothing (the same state, no extension). -/
+theorem TempsMean.refl (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) :
+    TempsMean K ρ φ π st st ρ K.Δ π :=
+  fun _ _ w _ hw hl _ hm => ⟨w, hw, hl, hm⟩
+
+/-- **The clause where the run leaves the waiting temporaries as they are** (by (α)): every temporary of the entry at
+the exit unchanged, its unknowns and loans below the entry's counters. -/
+theorem TempsMean.of_same {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {st st' : MState}
+    {Δ' : Nat → TyS} (hK : ∀ n, (K.C.global n).2.label = none) (he : Ext K ρ π st st' ρ' Δ' π')
+    (hsame : ∀ f i w, tempAtM st f i = some w → tempAtM st' f i = some w)
+    (hb : ∀ f i w, tempAtM st f i = some w →
+      (∀ σ, w.anyAtom (· == .abs σ) = true → σ < st.absTy.size) ∧ (∀ l, w.hasLoanM l → l < st.nextLoan)) :
+    TempsMean K ρ φ π st st' ρ' Δ' π' :=
+  fun f i w r hw hl _ hm => ⟨w, hsame f i w hw, hl, by
+    rw [meanV_ext_stable φ hK he r.2 w (hb f i w hw).1 (hb f i w hw).2]; exact hm⟩
+
+/-- The same, the bounds from `Pre` at the entry and the globals unlabelled from its context. -/
+theorem TempsMean.of_pre {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {st st' : MState}
+    {Δ' : Nat → TyS} (hp : Pre K ρ st) (he : Ext K ρ π st st' ρ' Δ' π')
+    (hsame : ∀ f i w, tempAtM st f i = some w → tempAtM st' f i = some w) : TempsMean K ρ φ π st st' ρ' Δ' π' :=
+  TempsMean.of_same hp.ctx.noLabel he hsame (tempBounds_of_pre hp)
+
 /-- **`Out` with the goal's meaning kept** (the ruling on docs/31 D286): at the extended context and assignment, the end
 state's goal means what the start's goal meant. The conclusion of the column forms `CoreSimK`, `EvalSimK` and of the full
 tail form `TailOutK`. -/
@@ -335,7 +430,7 @@ def OutG (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st'
     r.2.label = (Value.heldLabel v).map π' ∧
     Pre { K with Δ := Δ' } ρ' (st'.withTempT v T?) ∧
     Rel { K with Δ := Δ' } ρ' φ π' (st'.withTempT v T?) s' ∧
-    hintM { K with Δ := Δ' } ρ' st'.goal = hintM K ρ st.goal
+    hintM { K with Δ := Δ' } ρ' st'.goal = hintM K ρ st.goal ∧ TempsMean K ρ φ π st st' ρ' Δ' π'
 
 theorem OutG.out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
     {x : SM Res} {v : Value} {T? : Option Value} (h : OutG K ρ φ π st st' s x v T?) : Out K ρ φ π st st' s x v T? :=
@@ -345,17 +440,18 @@ theorem OutG.out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat}
 /-- `Out` of a run that leaves the goal as it was gives `OutG` (`goal_kept`). -/
 theorem OutG.of_out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
     {x : SM Res} {v : Value} {T? : Option Value} (hp : Pre K ρ st) (hg : st'.goal = st.goal)
+    (hT : ∀ ρ' Δ' π', Ext K ρ π st st' ρ' Δ' π' → TempsMean K ρ φ π st st' ρ' Δ' π')
     (h : Out K ρ φ π st st' s x v T?) : OutG K ρ φ π st st' s x v T? :=
   let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp', hr⟩ := h
-  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp', hr, goal_kept hp he hg⟩
+  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp', hr, goal_kept hp he hg, hT ρ' Δ' π' he⟩
 
 /-- `OutG` carries across the bookkeeping around a step (`Out.of_kern`; `Kern` holds the goal and the unknowns). -/
 theorem OutG.of_kern {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st₀ st₁ st st' : MState} {s : SState}
     {x : SM Res} {v : Value} {T? : Option Value} (h₀ : Kern st st₀) (h₁ : Kern st₁ st')
     (h : OutG K ρ φ π st₀ st₁ s x v T?) : OutG K ρ φ π st st' s x v T? := by
-  obtain ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg⟩ := h
+  obtain ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg, hT⟩ := h
   refine ⟨ρ', Δ', π', r, s', ⟨?_, ?_, ?_, ?_⟩, hx, hm, ha, hl, hp.of_kern (h₁.withTempT v T?), hr.of_kern (h₁.withTempT v T?),
-    by rw [← h₁.goal, h₀.goal]; exact hg⟩
+    by rw [← h₁.goal, h₀.goal]; exact hg, hT.of_kern h₀ h₁⟩
   · rw [h₀.absTy, ← h₁.absTy]; exact he.abs
   · rw [h₀.nextLoan, ← h₁.nextLoan]; exact he.lab
   · intro σ hσ; rw [h₀.absTy] at hσ; exact he.agree σ hσ
@@ -377,7 +473,7 @@ def OutL (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st'
     Pre { K with Δ := Δ' } ρ' (st'.withTempT v T?) ∧
     Rel { K with Δ := Δ' } ρ' φ π' (st'.withTempT v T?) s' ∧
     LaterOk { K with Δ := Δ' } ρ' t st st' r.2 ∧
-    hintM { K with Δ := Δ' } ρ' st'.goal = hintM K ρ st.goal
+    hintM { K with Δ := Δ' } ρ' st'.goal = hintM K ρ st.goal ∧ TempsMean K ρ φ π st st' ρ' Δ' π'
 
 theorem OutL.out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
     {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t) :
@@ -388,15 +484,15 @@ theorem OutL.out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat}
 theorem OutL.outG {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
     {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (h : OutL K ρ φ π st st' s x v T? t) :
     OutG K ρ φ π st st' s x v T? :=
-  let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, _, hg'⟩ := h
-  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg'⟩
+  let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, _, hg', hT⟩ := h
+  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg', hT⟩
 
 /-- `OutL` of a step for a term that is not a call (`LaterOk` is vacuous there). -/
 theorem OutL.of_out {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
     {x : SM Res} {v : Value} {T? : Option Value} {t : Term} (ht : ∀ f as hd, t ≠ .call f as hd)
     (h : OutG K ρ φ π st st' s x v T?) : OutL K ρ φ π st st' s x v T? t :=
-  let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg⟩ := h
-  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, laterOk_of_not_call ht, hg⟩
+  let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, hg, hT⟩ := h
+  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp, hr, laterOk_of_not_call ht, hg, hT⟩
 
 /-- `EvalAt`'s conclusion read as `Out`'s (every consumer but the `let` of a call). -/
 theorem outK_of_outLK {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
@@ -770,7 +866,7 @@ def TailOutE (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st
 theorem TailOutK.toE {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     {x : SM Res} {k : Value → Value → M Unit} (hu : K.uc = none) (h : TailOutK K ρ φ π st s x k) :
     TailOutE K ρ φ π st s x k :=
-  let ⟨stl, v, T, hk, ⟨ρ', Δ', π', r, s', he, hx, hm, ha, _, hp, _, hg⟩, hK⟩ := h
+  let ⟨stl, v, T, hk, ⟨ρ', Δ', π', r, s', he, hx, hm, ha, _, hp, _, hg, _⟩, hK⟩ := h
   ⟨stl, v, T, hk, ⟨ρ', Δ', π', r, s', he, hx, hm, ha T rfl (.inl hu), hp, hg⟩, hK⟩
 
 /-- **The tail step's conclusion** (docs/31 D248, ruling (P1)): the erased form always, and the full form (`TailOutK`,

@@ -106,7 +106,8 @@ theorem tt_coreSimK {n : Nat} {P : MState → Prop} {TY : Bool → Prop} : CoreS
     invSteps.pushInert K.D K.Γ st .unit _ (.inr rfl) hp.inv
   refine ⟨⟨ρ, K.Δ, π, (.el0 Unit (), .plain TyM.unit), s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩,
     fun _ _ => rfl⟩, runT_tt _ _ _, rfl, fun T hT _ => ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, hinv,
-    asg_withTempT_inert hp.asg Value.inert_unit _⟩, rel_withTempT_inert hr Value.inert_unit _, rfl⟩, Kept.rfl' _,
+    asg_withTempT_inert hp.asg Value.inert_unit _⟩, rel_withTempT_inert hr Value.inert_unit _, rfl,
+    TempsMean.refl _ _ _ _ _⟩, Kept.rfl' _,
     Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   cases hT; rfl
 
@@ -115,7 +116,8 @@ theorem zero_coreSimK {n : Nat} {P : MState → Prop} {TY : Bool → Prop} : Cor
   intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ hp _ hr _ _ _ _ _ _ _ _ _ hD _ _ bh h
   rw [GivenFree.zero] at h
   obtain ⟨hv0, -, hst⟩ := zeroInvE n typed hint st st' bh v T? h
-  refine ⟨OutG.of_out hp (by rw [hst]) (zero_core zeroInv invSteps s π hp hr hD h), ?_, ?_⟩
+  refine ⟨OutG.of_out hp (by rw [hst]) (fun _ _ _ he => TempsMean.of_pre hp he (fun _ _ _ hw => by rw [hst]; exact hw))
+    (zero_core zeroInv invSteps s π hp hr hD h), ?_, ?_⟩
   · subst st'
     exact Kept.rfl' _
   · rw [hv0]; exact Value.KindOf.of_notBorrow fun _ _ e => by cases e

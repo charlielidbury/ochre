@@ -288,7 +288,7 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
     (hVC K ΔE ρ ρE φ a hagree hvA) (absBelow_mono habA habE)
     (Term.EmbTyped.of_absTy (st := stE) (st₀ := { stE with wantTy := stS.wantHere, tailNext := st.curTail }) rfl hetArm)
     hhbA ⟨hclE.of_kern hk₀, hecA, hcA⟩ hnhA hokA hD₁ none (optTyClean_none _) b₂ harm'
-  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₁, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
+  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₁, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hT₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
   have hx' : runT K ρ φ st.curTail (tailHint st.curTail (hintM K ρ hint)) a
       (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1 = some (r, s₁) := by
     rw [← hhA, runT_congrA K ΔE ρ ρE φ _ a _ _ hagree]; exact hx₂
@@ -300,7 +300,9 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1)
       (.matchInd p ty arms) s₁, (heT.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃,
-    hg₃.trans (hg₂.trans (hgE.trans (hgS.trans hgA)))⟩, (hK₀.trans hK₂).trans hK₃, hk₃⟩
+    hg₃.trans (hg₂.trans (hgE.trans (hgS.trans hgA))),
+    sorry /- TM MECH: access ∘ scrutType (`MatchIndTagG`, `ScrutTypeG`) ∘ the entry (`MatchEntryG`) ∘ hT₂ (the arm) ∘ the join (`JoinDropG`): each fact gains it -/⟩,
+    (hK₀.trans hK₂).trans hK₃, hk₃⟩
   rw [runT_matchSev_val hone hfl hTok htag hnp hcT hme (by rw [runArm_get arms c h' a hget]; exact hx') hjok, hlend]
 
 /-- **The step for a match on several constructors not at tail, on a constructor value** (any join list; `EvalSimK`;

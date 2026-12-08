@@ -736,7 +736,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
           (absBelow_mono habA heAll.abs) hembA' hhbH ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, .of_optTyClean hgcH⟩ hnhA hokA hDs₁ none
           (optTyClean_none _) b₁ hE'
     obtain ⟨hOut, hKeptA, hKindA⟩ := hOutA
-    obtain ⟨ρ'', Δ'', π'', r, s', heO, hx, hmean, hagr, hlab, hpre, hrel, -, hgoalO⟩ := hOut
+    obtain ⟨ρ'', Δ'', π'', r, s', heO, hx, hmean, hagr, hlab, hpre, hrel, -, hgoalO, hTO⟩ := hOut
     -- (3) what the field's run leaves: the flags clear, the reference's run, its good state, the state clean
     obtain ⟨htn₁, htd₁⟩ := hEF m typed a fh none _ s₁ b₁ (w, T) hE'
     have htnH' : ({ sH with wantTy := wantFields } : MState).tailNext = false := htnH.trans htn
@@ -1099,7 +1099,8 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
   refine ⟨⟨ρF, ΔF, πF, res, sE', heF.trans heT, hx, hmean, fun T hT _ => hagr T hT, ?_, hpreE, hrelE, ?_⟩,
     hkept₁.trans (hkeptL.trans hkeptT), Value.KindOf.of_notBorrow (fun l c' e => by cases e)⟩
   · rw [hlabv]; rfl
-  · rw [hgoalT, hgoalL, hgoal₁]
+  · exact ⟨by rw [hgoalT, hgoalL, hgoal₁],
+      sorry /- TM MECH: the head (`CtorHeadG` gains it) ∘ the loop (`ctorLoop_sim` concludes it from each field's hTO) ∘ the tail (`CtorTailG` gains it: pops only the fields above the entry's profile) -/⟩
 
 /-- **The step for a constructor application, unerased** (`StepCtor` at a constructor the table reads as neither `.any`
 nor a proof). ASSUMES the seven facts F1 to F7 and the induction hypothesis. D419's excluded class (an unchecked field

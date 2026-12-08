@@ -342,7 +342,9 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
       hD hR
   refine ⟨⟨ρ', Δ', π', r, s', he₁.trans he', by rw [hx]; exact hrd, hmean, ?_, hlab,
     Pre.of_kern (kern_withTempT_none st' v T?) hp', Rel.of_kern (kern_withTempT_none st' v T?) hr',
-    goal_kept hp (he₁.trans he') (hg'.trans hg₁)⟩, hK₁.trans hK', hkind₁ _ _ _ _ hR⟩
+    goal_kept hp (he₁.trans he') (hg'.trans hg₁),
+    sorry /- TM MECH: the place's access (`hPT`'s fact gains it) ∘ `readPlace_sim` (its access facts gain it) -/⟩,
+    hK₁.trans hK', hkind₁ _ _ _ _ hR⟩
   intro T hT' _
   have hrd' := (SM.guarded_some hrd).2
   exact strAgree_congrA (K := { K with Δ := Δ₁ }) (n := st₁.absTy.size)
