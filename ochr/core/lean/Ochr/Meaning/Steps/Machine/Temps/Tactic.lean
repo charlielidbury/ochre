@@ -1,0 +1,243 @@
+import Ochr.Meaning.Steps.Machine.Temps.Attr
+import Ochr.Meaning.Steps.Machine.Temps.Core
+import Ochr.Meaning.Steps.Machine.Tactic
+
+/-!
+# `tin_go`: the closure of `TIn`, by the head of the computation (mc8)
+
+`keeps_go`'s walk (`Keeps/Tactic.lean`) for `TIn s₀ F P F' P' x`: at each goal the head constant of the computation
+picks the `@[temps]` lemmas registered for it, or the field of the induction hypothesis named after it. A bind's middle
+anchor is fixed by the callee's lemma (its exit profile); `pure` closes by an equation of profiles (`prof_close`); a
+take's side condition (`PLe F …`) by `ple_close` from `PLe F P` in context; a write that keeps Ω and the records keeps
+the anchor (`Anc.of_eqs` with `rfl`s); a restore needs the anchor recorded where the saved state was read.
+-/
+
+namespace Ochr.Meaning.Steps.Machine
+
+open Lean Meta Elab Tactic
+
+attribute [temps] tin_bind
+attribute [temps] tin_get_bind
+attribute [temps] tin_enterWorld_bind
+attribute [temps] tin_get_restore
+attribute [temps] tin_pure_eq tin_err tin_exhausted tin_throw tin_stuckNow tin_stuckOn
+attribute [temps] tin_ite tin_dite tin_map tin_discard tin_get
+attribute [temps] tin_forIn_range tin_forIn_array tin_forIn_list
+attribute [temps] tin_forIn_list_mem
+attribute [temps] tin_mapM_list tin_mapM_array tin_anyM_list tin_allM_list tin_foldlM_list
+attribute [temps] tin_mapM_list_mem tin_mapM_option
+attribute [temps] tin_tryCatch tin_tryCatchThe tin_onFail tin_catchStuck tin_locateErrors
+attribute [temps] tin_tick tin_modifyThe_log tin_getThe_fuel
+attribute [temps] tin_withLive tin_withErased tin_withErasedIf tin_withRuntime tin_withCopying
+attribute [temps] tin_restoreKeep tin_restoreNames tin_exitWorld tin_inWorld tin_privately tin_inStatement
+attribute [temps] tin_freshLoan tin_freshAbs tin_underCheck
+attribute [temps] tin_modify tin_set
+
+/-- The profile lemmas `prof_close` and `ple_close` rewrite with. -/
+macro "prof_simp" : tactic => `(tactic| simp only [subTop_bumpTop, bumpTop_bumpTop, bumpTop_zero, subTop_zero,
+  subTop_subTop, subTop_add_bumpTop, subAt_bumpAt, List.dropLast_concat, Nat.add_zero, Nat.zero_add] at *)
+
+/-- A profile reached against the one promised. -/
+macro "prof_close" : tactic => `(tactic| first | rfl | (prof_simp; done) | (prof_simp; rfl) | (prof_simp; omega) | simp_all)
+
+/-- A floor within a profile, from `PLe F P` in context. -/
+macro "ple_close" : tactic => `(tactic| first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _ | (prof_simp; first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _))
+
+/-- The `KeepsIn` conclusions a proof `e : T` gives: `T`'s binders and `have`s opened into
+metavariables, and a conjunction split into its two sides. -/
+partial def tinConcls (e : Expr) : MetaM (List (Expr × Array Expr × Expr)) := do
+  let (mvs, c) ← openHyp (← instantiateMVars (← inferType e))
+  let pf := mkAppN e mvs
+  if c.isAppOfArity ``And 2 then
+    let l ← tinConcls (← mkAppM ``And.left #[pf])
+    let r ← tinConcls (← mkAppM ``And.right #[pf])
+    return (l ++ r).map fun (p, ms, c) => (p, mvs ++ ms, c)
+  if c.getAppFn.constName? == some ``TIn then return [(pf, mvs, c)]
+  return []
+
+/-- Apply the first local hypothesis (or one side of a conjunction) whose conclusion is a
+`KeepsIn` and that applies (its binders, `have`s included, opened at reducible transparency). -/
+def applyTinHyp (g : MVarId) : MetaM (List MVarId) := g.withContext do
+  let target ← instantiateMVars (← g.getType)
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let st ← saveState
+    let cs ← (tinConcls d.toExpr) <|> pure []
+    for (pf, mvs, concl) in cs do
+      let s ← saveState
+      if ← withReducible (isDefEq concl target) then
+        g.assign (← instantiateMVars pf)
+        let gs ← mvs.toList.filterMapM fun m => do
+          let m := m.mvarId!
+          if ← m.isAssigned then pure none else pure (some m)
+        return gs
+      s.restore
+    st.restore
+  throwError "apply_tin_hyp: no hypothesis applies"
+
+elab "apply_tin_hyp" : tactic => do
+  let g ← getMainGoal
+  replaceMainGoal (← applyTinHyp g)
+
+/-- Close `Anc s₀ F' P' X` from a hypothesis `Anc s₀ F P Z` whose state `X` has `Z`'s Ω and records (`Anc.of_eqs`, the
+post anchor unified with the hypothesis's), or from a cleared Ω (`Anc.clear`). -/
+def closeAnc (g : MVarId) : MetaM Unit := g.withContext do
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let ty ← instantiateMVars d.type
+    if ty.consumeMData.isAppOfArity ``Anc 4 then
+     for lem in [``Anc.of_eqs, ``Anc.clear] do
+      let s ← saveState
+      try
+        let gs ← g.apply (← mkConstWithFreshMVarLevels lem)
+        let mut rest : List MVarId := []
+        let mut used := false
+        for g' in gs do
+          let t' ← instantiateMVars (← g'.getType)
+          if t'.isAppOfArity ``Anc 4 && !used then
+            unless ← isDefEq (mkMVar g') d.toExpr do throwError "closeAnc: does not fit"
+            used := true
+          else rest := rest ++ [g']
+        for g' in rest do
+          unless ← g'.isAssigned do g'.refl
+        return
+      catch _ => s.restore
+  throwError "close_anc: no hypothesis gives {← g.getType}"
+
+/-- One step of the closure on the main goal. Throws if no rule applies. -/
+def tinStep (ih? : Option Name) : TacticM Unit := do
+  let g ← getMainGoal
+  g.withContext do
+  let t ← instantiateMVars (← g.getType)
+  let t := t.consumeMData.headBeta
+  if t.isForall then
+    -- `∀ a ∈ l, P a` over a list written out or mapped: one goal per element
+    if let .forallE _ _ (.forallE _ (hyp : Expr) _ _) _ := t then
+      let hyp := hyp.consumeMData
+      if hyp.isAppOfArity ``Membership.mem 5 then
+        let l := (hyp.getArg! 3).consumeMData
+        let tac ← match l.getAppFn.constName? with
+          | some ``List.cons => some <$> `(tactic| rw [List.forall_mem_cons])
+          | some ``List.nil => some <$> `(tactic| exact List.forall_mem_nil _)
+          | some ``List.map => some <$> `(tactic| rw [List.forall_mem_map])
+          | _ => pure none
+        if let some tac := tac then
+          evalTactic tac
+          return
+    evalTactic (← `(tactic| intro))
+    return
+  if t.isLet then
+    evalTactic (← `(tactic| intro))
+    return
+  match t.getAppFn.constName? with
+  | some ``Anc => closeAnc g; replaceMainGoal []
+  | some ``And => evalTactic (← `(tactic| constructor))
+  -- the floor within a profile (a take's side condition, from `PLe F P` in context)
+  | some ``PLe => evalTactic (← `(tactic| ple_close))
+  -- a profile reached against the one promised (`tin_pure_eq`)
+  | some ``Eq => evalTactic (← `(tactic| prof_close))
+  -- `substEnv`'s side condition: the target is a loan, or the value substituted holds no loan and no mark
+  | some ``Or => evalTactic (← `(tactic| first | exact Or.inl ⟨_, rfl⟩ | exact Or.inr rfl | (right; assumption)))
+  | some ``Membership.mem => evalTactic (← `(tactic| assumption))
+  | some ``TIn =>
+    let x := t.appArg!.consumeMData
+    if x.isLet || x.isHeadBetaTarget || x.isMData then
+      evalTactic (← `(tactic| dsimp only))
+      return
+    if x.getAppFn.isFVar then
+      -- a computation given as a hypothesis (a continuation, a run passed in)
+      evalTactic (← `(tactic| first | assumption | (apply_tin_hyp)))
+      return
+    let some f := x.getAppFn.constName? | throwError "tin_step: no constant head in {x}"
+    if (← getMatcherInfo? f).isSome then
+      -- a match on a constructor (the fuel's `n + 1`) reduces; any other is split
+      match ← reduceMatcher? x with
+      | .reduced x' =>
+        let g' ← g.replaceTargetDefEq (mkApp t.appFn! x')
+        replaceMainGoal [g']
+      | _ =>
+        evalTactic (← `(tactic| split))
+        let gs ← getGoals
+        setGoals (← gs.filterMapM fun g => fuelCleanup g)
+      return
+    -- a bind whose computation returns a computation: the induction hypothesis's `fRet` field
+    -- says what the returned computation does (`keepsIn_bind_ret`)
+    if f == ``Bind.bind then
+      if let some ih := ih? then
+        let args := x.getAppArgs
+        if args.size == 6 then
+          if let some f0 := args[4]!.getAppFn.constName? then
+            let ihDecl ← getLocalDeclFromUserName ih
+            let ihTy ← whnfR (← instantiateMVars ihDecl.type)
+            if let some S := ihTy.getAppFn.constName? then
+              let fld := Name.mkSimple (f0.componentsRev.head!.toString ++ "Ret")
+              if isStructure (← getEnv) S && (getStructureFields (← getEnv) S).contains fld then
+                let proj := mkIdent (ih ++ fld)
+                let gs ← g.apply (← mkConstWithFreshMVarLevels `Ochr.Meaning.Steps.Machine.tin_bind_ret)
+                let mut out := #[]
+                for g' in gs do
+                  let ty ← instantiateMVars (← g'.getType)
+                  if ty.getAppFn.constName? == some `Ochr.Meaning.Steps.Machine.RetK then
+                    setGoals [g']
+                    evalTactic (← `(tactic| apply $proj))
+                    out := out ++ (← getGoals)
+                  else out := out.push g'
+                setGoals (← out.toList.filterM fun g' => do pure !(← g'.isAssigned))
+                return
+    -- the induction hypothesis's field named after `f`
+    if let some ih := ih? then
+      let ihDecl ← getLocalDeclFromUserName ih
+      let ihTy ← whnfR (← instantiateMVars ihDecl.type)
+      if let some S := ihTy.getAppFn.constName? then
+        if isStructure (← getEnv) S then
+          let fld := f.componentsRev.head!
+          if (getStructureFields (← getEnv) S).contains fld then
+            let proj := mkIdent (ih ++ fld)
+            evalTactic (← `(tactic| apply $proj))
+            return
+    for lem in tempsLemmas (← getEnv) f do
+      let ok ← (do
+        let gs ← withReducible <| g.apply (← mkConstWithFreshMVarLevels lem)
+        replaceMainGoal gs; pure true) <|> pure false
+      if ok then return
+    -- a local hypothesis (an induction hypothesis stated as a `∀`)
+    let ok ← (do replaceMainGoal (← applyTinHyp g); pure true) <|> pure false
+    if ok then return
+    -- a projection of a computation still under a `match` (an arm of a list of pairs)
+    if (← getProjectionFnInfo? f).isSome then
+      let ok ← (do evalTactic (← `(tactic| first | dsimp only | split)); pure true) <|> pure false
+      if ok then return
+    -- an excluded case
+    let ok ← (do growsAbsurd g; replaceMainGoal []; pure true) <|> pure false
+    if ok then return
+    throwError "tin_step: no rule for {f}"
+  | _ => throwError "tin_step: not a closure goal"
+
+/-- The closure to the end: every goal is walked until no rule applies. -/
+partial def tinGo (ih? : Option Name) : TacticM Unit := do
+  let gs ← getGoals
+  let mut out : Array MVarId := #[]
+  for g in gs do
+    if ← g.isAssigned then continue
+    setGoals [g]
+    let ok ← (do tinStep ih?; pure true) <|> pure false
+    if ok then
+      tinGo ih?
+      out := out ++ (← getGoals)
+    else
+      out := out.push g
+  setGoals out.toList
+
+elab "tin_go" : tactic => tinGo none
+elab "tin_go" ppSpace colGt ih:ident : tactic => tinGo (some ih.getId)
+
+/-- The heads of the computations of the open goals (to see what is missing). -/
+elab "tin_heads" : tactic => do
+  for g in ← getGoals do
+    let t := (← instantiateMVars (← g.getType)).consumeMData
+    if t.getAppFn.constName? == some ``TIn then
+      let x := t.appArg!
+      logInfo m!"open: {x.getAppFn}"
+    else logInfo m!"open: {t}"
+
+end Ochr.Meaning.Steps.Machine
