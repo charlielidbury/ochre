@@ -52,12 +52,17 @@ def matchOneRefine (fuel : Nat) (p : Place) (ty : String) (arms : List (Hint × 
       expected.mapM (Ochr.substV fuel v (.abs σ))
   | _ => pure expected
 
-/-- **The checker's one-constructor match, inverted** (CHECKER; STATED, to prove by unfolding `evalMatchInd`, with
-`matchOneRefine` its lines; row MI01, the shadow: at every covered one-constructor match not at tail on a direct scrutinee
+/-- **The checker's one-constructor match, inverted** (CHECKER; PROVED by unfolding `evalMatchInd`,
+`Machine.matchOneInvD`; row MI01, the shadow: at every covered one-constructor match not at tail on a direct scrutinee
 holding a constructor value, exactly one arm run at the match's depth, of the one arm). At a declaration with one
 constructor, a direct scrutinee and no match by type: the access for the tag, then either the constructor value's one arm
-(after `scrutType` where typed), or (typed) an unknown or a neutral refined (`matchOneRefine`) and the match run again
-one fuel down; untyped, an unknown or a neutral is stuck (no successful run). -/
+(after `scrutType` where typed), or, in a typed run, the content after the access is an unknown or a neutral (untyped, an
+unknown or a neutral is stuck: no successful run).
+WEAKENED (lead86, RULING-86-1): as lead85 stated it, the second disjunct went on to say the unknown or neutral is refined
+(`matchOneRefine`) and the match run again; that is FALSE at a match whose constructor name is `""`, where `scrutType`
+skips its name test and may read a declaration with several constructors (the checker then splits and closes off). The
+guard `Regress/MatchOneEmptyName.lean` exhibits that state. The re-run is part 3's, to be stated in the UNIFORM form: on
+the declaration `scrutType` returns, not on a premise about the name. -/
 def MatchOneInvD : Prop :=
   ∀ (n : Nat) (typed : Bool) (p : Place) (ty : String) (arms : List (Hint × Term)) (E : Option Value) (tail : Bool)
     (d : IndDecl) (st st' : MState) (b : Nat) (v : Value) (T? : Option Value),
@@ -73,10 +78,8 @@ def MatchOneInvD : Prop :=
         (∃ bC, Runs (Ochr.ctorArms d p arms) stS bC carms stS) ∧ carms[c]? = some (h', a) ∧
         Runs (Ochr.eval n typed a (if typed then none else E))
           { stS with wantTy := stS.wantHere, tailNext := tail } b₁ (v, T?) st') ∨
-       (typed = true ∧ ∃ (u : Value) (stR : MState) (E' : Option Value) (bR b₁ : Nat),
-        ((∃ σ, u = .abs σ) ∨ (∃ t', u = .sealed t') ∨ (∃ l, u = .loan l)) ∧ ckContent stA.env p = some u ∧
-        Runs (matchOneRefine n p ty arms u E) stA bR E' stR ∧
-        Runs (Ochr.evalMatchInd n typed p ty arms E' tail) stR b₁ (v, T?) st'))
+       (typed = true ∧ ∃ u : Value,
+        ((∃ σ, u = .abs σ) ∨ (∃ t', u = .sealed t') ∨ (∃ l, u = .loan l)) ∧ ckContent stA.env p = some u))
 
 /-- **The reference's match at one constructor and one arm, unfolded** (model; PROVED by unfolding the `.matchInd`
 clause: D93, no entry and no join): the access for the tag with its strict test, then the arm at `tailHint`; a proof's tag
@@ -105,7 +108,7 @@ theorem runT_matchInd_one {K : RunCtx} {ρ : Assignment} {φ : Future} (tl : Boo
     intro P Q; unfold optCheck; rw [if_pos (.inr (.inl trivial))]
   rcases hg : SM.guarded (TagOk K φ p) (tagOf K φ p indTag) s' with _ | ⟨tg, s₁⟩
   · rfl
-  · simp only [bind, Option.bind, hone, Bool.not_true, Bool.and_false, hme, hent, hjo, if_true]
+  · simp only [bind, Option.bind, hone, Bool.not_true, Bool.and_false, hent]
     rw [hme]
     cases tg with
     | proof =>

@@ -717,10 +717,27 @@ ochr AssignAttacks84 uses Nats {
   def OpenRepack : DB := (let c = MkDB(B0, MkBox(3)); let y : Box(Unit) = MkBox(()); match c { MkDB(b, x) => (x := y; b := B1; ()), }; c)
 }
 
+-- ## `MatchOneAttacks86` (lead86, RULING-86-1): the one-constructor match NOT at tail on a constructor value, where the
+-- reused facts' likeliest-false members are met: (1) `MatchIndTagG` where the access ends a live borrow of a field of
+-- the scrutinee (`EndsField`, checked; `RunEnds`, the body run unchecked by a call); (2) through `*` (`DerefOne`); (3)
+-- the arm a hinted constructor (`HintArm`); (4) the arm's value a borrow of the scrutinee's field (`BorArm`)
+ochr MatchOneAttacks86 uses Nats {
+  inductive PQ := MkPQ(a : Nat, b : Nat)
+  inductive Box (A : Type) := MkBox(v : A)
+  def EndsField (x : PQ) : Nat := (let r = &x.0; let y = match x { MkPQ(a, b) => clone(b), }; y)
+  def RunEnds : Nat := EndsField(MkPQ(1, 2))
+  def DerefOne (p : &PQ) : Nat := (let y = match *p { MkPQ(a, b) => clone(a), }; y)
+  def RunDeref : Nat := (let t = MkPQ(3, 4); DerefOne(&t))
+  def HintArm (x : Box(Nat)) : Box(Nat) := (let y : Box(Nat) = match x { MkBox(v) => MkBox(v), }; y)
+  def RunHint : Box(Nat) := HintArm(MkBox(5))
+  def BorArm (p : &PQ) : Nat := (let y = match *p { MkPQ(a, b) => &b, }; clone(*y))
+  def RunBor : Nat := (let t = MkPQ(6, 7); BorArm(&t))
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
 
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86)]
 
 end Sweep
