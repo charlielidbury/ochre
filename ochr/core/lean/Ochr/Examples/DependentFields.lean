@@ -3260,3 +3260,49 @@ def invalidationLines (r : Ochr.Test.Report) (n : String) : List String :=
     "[Open] the leaf field x is assigned while borrows [2] lend part of its value: checked with what they hold unknown"] &&
   ["LeafProof", "LeafProofLentAfter", "LeafProofRead", "LeafProofRuns"].all
     (invalidationLines r · == [acc, open1 "leaf" "x", open1 "proof" "h"])
+
+/-! ## A leaf field's type is read in its own scope (D168)
+
+`Decide.fieldIsLeaf` reads a dependent field's declared type in the scope the resolver gives it, as
+`fieldDecl` does: the parameters (`var 0` the last), then all the fields (field `j` at
+`var (np + k - 1 - j)`). Before D168 it read it in a telescope of the parameters and the earlier
+fields with the earlier fields innermost, so a type parameter was looked up at an earlier field's
+entry and a reference to a field fell past the scope; the answer was the same, because the only
+variables a field type reads as types are type parameters, and their readings are collapsed (D168).
+Declarations with type parameters, leading fields and trailing fields: a leaf (a value of a
+parameter's type at some instance) is invalidated by a write to its index and reads `⊥`; a tree
+keeps its value, and the repack tests its type. Every verdict and message is as on main before
+D168; the unit evaluation of `fieldIsLeaf` on such declarations is in `Units.lean`. -/
+
+ochr LeafScope uses Nats {
+  inductive One := O
+  inductive Bit := B0 | B1
+  inductive PBox (X : Type) := MkPBox(x : X)
+  def Sel (b : Bit) (X : Type) : Type := match b { B0 => X, B1 => Unit, }
+  def Pick (X : Type) (b : Bit) : Type := match b { B0 => X, B1 => PBox(X), }
+  def Id3 (b : Bit) (X : Type) (Y : Type) : Type := match b { B0 => X, B1 => Y, }
+  def SelT (b : Bit) (X : Type) : Type := match b { B0 => PBox(X), B1 => One, }
+  -- leaf: a leading field, a parameter, a trailing field of the parameter's type
+  inductive T6 (X : Type) := MkT6(a : One, b : Bit, x : Sel(b, X), z : X)
+  def Tag6 (p : &T6(Nat)) : Unit := match *p { MkT6(a, b, x, z) => (b := B1; x := ()), }
+  reject def Read6 (p : &T6(Nat)) : Nat := match *p { MkT6(a, b, x, z) => match b { B0 => (b := B1; let old = x; x := (); old), B1 => 0, }, }
+  -- leaf: two parameters, a leading field, a trailing field of the other parameter's type
+  inductive G (A : Type) (B : Type) := MkG(c : Bit, b : Bit, x : Pick(B, b), z : A)
+  def WriteG (p : &G(Nat, Nat)) : Unit := match *p { MkG(c, b, x, z) => (b := B1; x := MkPBox(0)), }
+  reject def ReadG (p : &G(Nat, Nat)) : Unit := match *p { MkG(c, b, x, z) => (b := B1; let old = x; ()), }
+  -- leaf: two leading data fields, two parameters, a trailing field
+  inductive T11 (X : Type) (Y : Type) := MkT11(a : One, c : PBox(Nat), b : Bit, x : Id3(b, X, Y), z : Nat)
+  def Write11 (p : &T11(Nat, Nat)) : Unit := match *p { MkT11(a, c, b, x, z) => (b := B1; x := 0), }
+  reject def Read11 (p : &T11(Nat, Nat)) : Nat := match *p { MkT11(a, c, b, x, z) => (b := B1; let old = x; x := 0; old), }
+  -- tree: a leading field, a parameter, a trailing field of the parameter's type
+  inductive T13 (X : Type) := MkT13(a : Nat, b : Bit, x : SelT(b, X), z : X)
+  def Keep13 (p : &T13(Nat)) : Unit := match *p { MkT13(a, b, x, z) => (let old = x; x := old), }
+  def Swap13 (p : &T13(Nat)) : Unit := match *p { MkT13(a, b, x, z) => (b := B1; x := O), }
+  reject def Tree13 (p : &T13(Nat)) : Unit := match *p { MkT13(a, b, x, z) => (b := B0; let old = x; x := old), }
+}
+
+#guard (run "LeafScope" LeafScope).rejectedWith [
+  ("Read6", "[Read] (*p).x was moved out or its borrow ended (reading ⊥)"),
+  ("ReadG", "[Read] (*p).x was moved out or its borrow ended (reading ⊥)"),
+  ("Read11", "[Read] (*p).x was moved out or its borrow ended (reading ⊥)"),
+  ("Tree13", "[Repack] a borrow of it ends, but it is open: field x of MkT13 holds a value of type ⌈SelT(σ2, Nat)⌉, but its type from the earlier fields is PBox(Nat)")]

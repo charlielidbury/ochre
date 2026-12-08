@@ -765,13 +765,20 @@ def capsHold (x : M (Value × Option Value)) (st : MState) : Bool :=
   match (runMachine x st 100000).1 with
   | .ok (.clo cs _ _, some T) _ => cs.any (·.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false) && !tyC 0 T
   | _ => false
--- (F8a) a dead loan, a dead mark: captured as they are (untyped); clean states
-#guard [Value.loan 5, .gloan 5 .zero].all fun v => fails (stX v) == [] && capsHold (Ochr.eval 100 false fx2 none none) (stX v)
-#guard internalAt "[Read]" (Ochr.eval 100 true fx2 none none) (stX (.loan 5))
--- (F8b) a loan in a domain: the closure's code and type hold it (untyped); typed: D156
-#guard (match (runMachine (Ochr.eval 100 false (.fix ⟨"f"⟩ [⟨"y"⟩] [.val (.loan 1)] .nat none .zero) none none) st0 100000).1 with
-  | .ok (_, some T) _ => !tyC 0 T | _ => false) &&
-  internalAt "[Val]" (Ochr.eval 100 true (.fix ⟨"f"⟩ [⟨"y"⟩] [.val (.loan 1)] .nat none .zero) none none) st0
+/-! RECORD of the checker BEFORE D167 (main 95116c589 to e81002d44; spine 3e81c5fcb): (F8a) at `stX (loan_5)` and
+`stX (lent_5 0)` the untyped `fx2` returned a closure whose captures held the dead loan or mark and a type that was not a
+clean TYPE; typed, the body's read of the capture failed with `INTERNAL [Read]` (D111). (F8b) the untyped
+`fix f (y : ⌜loan_1⌝) : Nat := 0` returned a type holding `loan_1`; typed, D156's `INTERNAL [Val]`. SINCE D167 (main
+d813005f5, merged into the proof line by mc6) each run, typed and untyped, is the fix arm's `INTERNAL [Capture]` (the
+closure tested where it is built, before `checkFix`); the same states are pinned on main in `Examples/Units.lean`,
+section D167. -/
+-- (F8a) a dead loan, a dead mark: clean states; the closure former's test, typed and untyped
+#guard [Value.loan 5, .gloan 5 .zero].all fun v => fails (stX v) == [] &&
+  [true, false].all fun ty => internalAt "[Capture]" (Ochr.eval 100 ty fx2 none none) (stX v)
+-- (F8b) a loan in a domain: the closure former's test, typed and untyped; the Π-type former's likewise
+#guard [true, false].all fun ty =>
+  internalAt "[Capture]" (Ochr.eval 100 ty (.fix ⟨"f"⟩ [⟨"y"⟩] [.val (.loan 1)] .nat none .zero) none none) st0 &&
+  internalAt "[Capture]" (Ochr.eval 100 ty (.pi [⟨"y"⟩] [.val (.loan 1)] .nat) none none) st0
 
 /-! (F9, mc5, 2026-12-08) `sealedType?` (D97) reads a type off a sealed program's TEXT when the text holds a loan (a fill
 is not run): a cell's ascribed type `(u : T)`, a bound value's type, or the head's declared codomain. Nothing tests the
@@ -780,9 +787,12 @@ so the clean value `⌈let c = (0 : ⌜loan_1⌝); peek(c)⌉` has the "type" `l
 that embedded value (typed and untyped, a type wanted) returns it: not a clean TYPE. `MachineClean.eval` FALSE as stated.
 In a reachable fill the cell's type is the declared type [Close] wrote (a stored type: a clean TYPE). -/
 def txF9 : Term := .letIn ⟨"c"⟩ (.ascribe (.val .zero) (.val (.loan 1))) (.prim "peek" [.place (.var 0)])
+/-! RECORD of the checker BEFORE D167 (main 95116c589 to e81002d44; spine 3e81c5fcb): `valType?` of the clean value
+`⌈txF9⌉` returned `loan_1`, and `eval` of it (typed and untyped, a type wanted) returned the type `loan_1`. SINCE D167
+(main d813005f5, merged by mc6) each is `sealedType?`'s `INTERNAL [Sealed-type]` (the type read off the text tested
+where it is read). -/
 #guard Ochr.Meaning.Steps.CleanAtk.valC 0 (.sealed txF9) && fails st0 == [] &&
-  (match (runMachine (Ochr.valType? 100 (.sealed txF9)) st0 100000).1 with
-   | .ok (some T) _ => T == .loan 1 && !tyC 0 T | _ => false) &&
-  [true, false].all fun ty => tyOut (Ochr.eval 100 ty (.val (.sealed txF9)) none none) st0 == some (some (.loan 1), false)
+  internalAt "[Sealed-type]" (Ochr.valType? 100 (.sealed txF9)) st0 &&
+  [true, false].all fun ty => internalAt "[Sealed-type]" (Ochr.eval 100 ty (.val (.sealed txF9)) none none) st0
 
 end Ochr.Meaning.Steps.CleanAtk.MC5

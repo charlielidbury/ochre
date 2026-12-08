@@ -2019,7 +2019,12 @@ def sealedType? (fuel : Nat) (t : Term) : M (Option Value) := privately do
     let (bound, body) := t.letChain
     match body with
     | .prim "peek" [.place (.var i)] => match bound[i]? with
-      | some (.ascribe (.val _) (.val T)) => return some T
+      | some (.ascribe (.val _) (.val T)) =>
+        -- D167: the one type the checker reads off a text rather than evaluating it holds no loan
+        -- and no mark (D156), as an evaluated one (in a reachable fill, the cell's declared type)
+        if T.hasLoanOrMark then
+          err s!"INTERNAL [Sealed-type] the type {T}, read off a sealed program's text, holds a loan or a mark (D167: a type the core does not evaluate is tested where it is read; please report)"
+        return some T
       | some (.val u) => return ← valType? fuel' u
       | _ => return none
     | .prim "peek" [.place (.deref (.var i))] => match bound[i]? with
@@ -2951,6 +2956,10 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     -- a type former is erased: even its captures (which access places) run on a copy
     let (cs, t', rd, _) ← inStatement (capture fuel' t)
     let T := Value.tPi cs t' rd
+    -- D167: a Π-type holds no loan and no mark (D156: it is a type), in every run: the captures
+    -- (a dead loan the access did not end), the code (a loan an unchecked run copies unevaluated)
+    if T.hasLoanOrMark then
+      err s!"INTERNAL [Capture] the Π-type {T} holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
     if !typed then return (T, ← if want then (some ∘ Value.sort) <$> sortOf fuel' T else pure none)
     -- [T-Pi] runs the parameter types and the codomain (typing); the decisions read the same
     -- sort off the terms (`Decide.sortOf`, D55: a type's declared sort is its computed sort).
@@ -2971,6 +2980,11 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let T := match t' with
       | .fix _ _ ds' c' _ _ => Value.tPi cs (.pi hs ds' c') rd
       | _ => Value.tPi cs (.pi hs ds c) rd
+    -- D167: a closure holds no loan and no mark (D156: its type is built from it), anywhere (its
+    -- captures, its code with the body, its recorded types; `T`'s parts are among `v`'s), in
+    -- every run, before the checked run's own tests (`checkFix`)
+    if v.hasLoanOrMark then
+      err s!"INTERNAL [Capture] the closure {v} holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
     if typed then checkFix fuel' v cs t' capRec rd
     let v ← if ← isPropV fuel' T then pure .proof else pure v
     pure (v, some T)
@@ -4921,6 +4935,10 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
   let domTs := (doms.zip pflags).toList.map fun (T, p) =>
     if p then Term.ascribe (.val T) (.sort 0) else .val T
   let anon := Value.clo [] (.fix ⟨"_"⟩ hints.toList domTs (.val B) none body) rd.toList
+  -- D167: the stuck block's function is a closure built from new code (the domains, the block's
+  -- type, the running match's own text): it holds no loan and no mark, as the evaluator's arms test
+  if anon.hasLoanOrMark then
+    err s!"INTERNAL [Capture] the closure {anon} holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
   trace fun _ => s!"[Stuck block] {anon}({", ".intercalate (args.toList.map (·.pp []))})"
   -- v1.7 (D35): the block is erased exactly when its match would be, i.e. at every
   -- instance: when every arm is a proof (finding P2: not read off the computed type B).

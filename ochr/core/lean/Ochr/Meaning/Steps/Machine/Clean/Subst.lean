@@ -226,16 +226,14 @@ theorem retK_refTy (T : Value) : RetK (Ochr.refTy T) (fun R => R = .tRef T ∧ T
   · rename_i hm
     exact RetK.pure' ⟨rfl, by cases T <;> first | rfl | exact absurd rfl (hm _)⟩
 
-/-! ## A stand-in for a checker test not yet made (FINDING F8, RULING-mc5-7; proposed D167) -/
+/-! ## The closure and Π-type formers' test (FINDING F8, RULING-mc5-7; D167, landed: a theorem in `Clean/D167.lean`) -/
 
-/-- **STAND-IN for a checker test, proposed as D167; FALSE of the checker as it stands** (FINDING F8; guards F8a, F8b in
-`CleanAtk.MC5`; RULING-mc5-7, wording (b)): a successful run of the evaluator's closure former (`evalCore`'s `.fix` arm)
-returns a value holding no loan and no mark (the closure: its captures, its code with the body, its recorded types), and
-a type holding none; of its Π-type former (`.pi` arm), a Π-type holding none. The tests it stands for (main 95116c589):
-`if v.hasLoanOrMark then err …` after `let T := …` in the fix arm (Machine.lean 2972; `T` is built from `v`'s captures,
-code and recorded types), `if T.hasLoanOrMark then err …` after `let T := Value.tPi cs t' rd` in the pi arm (2952). When
-they land this is proved by unfolding, as `retK_evalCtor_inferred`; nothing may be concluded from it about today's checker
-(F8a, F8b are counterexamples). -/
+/-- **The closure and Π-type formers hold no loan and no mark** (FINDING F8; guards F8a, F8b in `CleanAtk.MC5`;
+RULING-mc5-7, wording (b)): a successful run of the evaluator's closure former (`evalCore`'s `.fix` arm) returns a value
+holding no loan and no mark (the closure: its captures, its code with the body, its recorded types), and a type holding
+none; of its Π-type former (`.pi` arm), a Π-type holding none. mc5 stated it as a STAND-IN for checker tests not yet
+made; D167 (main d813005f5, merged by mc6) made them (`if v.hasLoanOrMark then err …` in the fix arm, `if T.hasLoanOrMark
+then err …` in the pi arm), and it is the theorem `fixPiNoLoan` (`Clean/D167.lean`), by unfolding, nothing assumed. -/
 def FixPiNoLoan : Prop :=
   ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (s : MState) (b : Nat) (r : Value × Option Value)
     (s' : MState),
