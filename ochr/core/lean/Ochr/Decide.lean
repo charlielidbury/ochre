@@ -575,16 +575,29 @@ def declOf (fuel : Nat) (chk : Bool) (sc : List DeclInfo) (ns : List String) (t 
     for (a, i) in as.zipIdx do
       if d.paramIsType i then discard (typePos fuel' chk sc ns a) else sub a
     pure (.sort d.sort)
-  | .ctor ty _ _ ps as => do
+  | .ctor ty c _ ps as => do
     let d ← lookupInd ty
     for (p, i) in ps.zipIdx do
       if d.paramIsType i then discard (typePos fuel' chk sc ns p) else sub p
     for a in as do sub a
     if ← ctorIsProof ty then return .prop
     -- D80: its inductive at its parameters as written (unknown where they are inferred)
-    let args ← if ps.length == d.params.length then
+    let np := d.params.length
+    let fs := ((d.ctors[c]?).map (·.2)).getD []
+    let args ← if ps.length == np then
         ps.zipIdx.mapM fun (p, i) => if d.paramIsType i then typeDecl fuel' false sc ns p else pure .other
-      else pure (d.params.map fun _ => DeclInfo.other)
+      else
+        -- D172: a type parameter left to inference that a field is declared at, exactly (`x : A`,
+        -- the parameter `var (np - 1 - j)` in a field's scope), is solved from that field's
+        -- argument's type (`Machine.unifyParams`), so it reads as that argument does
+        (List.range np).mapM fun j => do
+          if !d.paramIsType j then return DeclInfo.other
+          let atJ (FT : Term) : Bool := match FT with
+            | .place (.var k) => k == np - 1 - j
+            | _ => false
+          match (fs.zip as).find? (atJ ·.1.2) with
+          | some (_, a) => declOf fuel' false sc ns a
+          | none => pure .other
     pure (.ind ty args)
 termination_by structural fuel
 
