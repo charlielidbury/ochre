@@ -549,6 +549,9 @@ def declOf (fuel : Nat) (chk : Bool) (sc : List DeclInfo) (ns : List String) (t 
             let r' ← callDecl fuel' F as sc ns
             if (r'.isData && !(r matches .ref _)) || (r' matches .ref _ && r matches .ref _) then
               return r'
+            -- D172: and a function into data or a borrow (`IdT((Π(n : &Nat). &Nat), Id1)`), so
+            -- that its calls read the borrow; no erasure class reads it otherwise (`isDataFn`)
+            if r == .other && r'.isDataFn then return r'
     pure r
   | .eq A a b | .id A a b => do
     discard (typePos fuel' chk sc ns A); sub a; sub b; pure (.sort 0)
