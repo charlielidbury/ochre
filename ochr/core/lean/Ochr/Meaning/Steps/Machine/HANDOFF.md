@@ -1588,8 +1588,27 @@ not the proof's).
 them off the caller's frame as the callee's frame binds them, `closeCall` (a stuck body or a neutral head) puts `⊥`
 into its own argument temporaries above the floor then pops them, `endBorrowArgs` (a proof call, cls 2) pops them:
 each `subTop (n+1)`. Anything the caller held BELOW them is untouched (TempsKept below the floor; KeepsTemps.lf).
-**NEXT**: measure the HintClean restatement on a side branch (above), then the call's arm (`.call` → evalCall →
-callFn), then J, the matches, the constants, the rest, `evalCore_step`. Then J (mc7's three mechanical gaps; its
+**THE HINTCLEAN RESTATEMENT, MEASURED** (RULING-mc9-8; branch `mc9-hintclean`, commit 0356a7504, pushed; its worktree
+removed): `HintClean` (CleanDefs: a clean TYPE, or `some (hintLater P ws)` with `P` a clean TYPE and `ws` clean
+VALUES; `.of_optTyClean`, `.none`, `.ite`, `.mono`) at eval's / evalAt's / evalCore's hint (MachineClean.eval, FEval,
+EvalField, EvalErasedFree, ECArm, ECArm2, BorrowErased), the matches' `expected` down to closeBlock (roles.py, 9 IH
+positions), forceHint's input, and `EvalClean.hintC` (ONE predicate for both lanes); not `given`. Whole default target
+green (842 jobs) with ONE marked measurement `sorry`. MACHINE LANE: 0 real; mechanical: EvalType (2), Neutral (1),
+Loops (1), D167 (1) (`HintClean.none` for a run at no hint) and six closer alternatives in Clean/Tactic's `clean_go`
+(which carried ecArm_val, ecArm_rewrite and every closed generated step). LEAD LANE: mechanical in MasterTail, MasterLet,
+MasterSeq, MasterUntyped, MasterSucc, MasterCtor, MasterAssign, MasterMatchOneStep, MasterMatchSevStep,
+ProofMatchDerive, CallRanSim, TopOne, TopTtHlinks (EvalClean built from an OptTyClean proof or none); REAL (1): TopConst
+(the definition's body run at hint = given = some goal read the GIVEN's clean TYPE off `EvalClean.hintC`; it must come
+from the goal's own source: checkDef's evalType of the declared type, or the state's goal clause). Not compile errors
+but the lead lane's map: `CallRanSim.CallEntry.hintClean : OptTyClean` (the body's hint at a call) is FALSE at a clean
+state whose argument holds a dead loan (its docstring's "clean values that are no borrows" is not loan-free): it becomes
+`HintClean` where the call's entry is proved; `hintM` already reads a deferred hint (`deferredHint?` → the codomain's
+meaning at the arguments). No use site needed more of a deferred hint than clean values. forceHint's own step (open)
+needs declCallType's role at clean values.
+**NEXT (the successor's)**: FIRST, adopt or not the HintClean restatement on the orchestrator's ruling (merge
+`mc9-hintclean`, then TopConst's real re-proof, its marked `sorry` removed); THEN the call's arm (`.call` → evalCall →
+callFn), leaning on the third fact's hand roles for the temporaries (the paragraph above); then J, the matches, the
+constants, the rest, `evalCore_step`. Then J (mc7's three mechanical gaps; its
 motive calls now under withErased), the matches, the constants, the rest, `evalCore_step` by cases over the arm lemmas.
 
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
