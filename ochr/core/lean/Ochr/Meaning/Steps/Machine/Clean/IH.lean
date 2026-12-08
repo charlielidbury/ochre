@@ -41,7 +41,7 @@ structure MachineCleanIH (nf : Nat) : Prop where
   projIn : ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.projIn nf p)
   projMatch : ∀ (q : Place) (i : Nat), ∀ S₀ : MState, CleanInA S₀ (Ochr.projMatch nf q i)
   projStep : ∀ (s : Place × Nat × (Place → Place)), ∀ S₀ : MState, CleanInA S₀ (Ochr.projStep nf s)
-  depFieldType : ∀ (d : IndDecl) (ps : List Value) (g : FieldRef) (q : Place) (declared : Bool), ∀ S₀ : MState, (∀ w ∈ ps, TyClean S₀.absTy.size w) → CleanInA S₀ (Ochr.depFieldType nf d ps g q declared) (fun r s' => ValClean s'.absTy.size r)
+  depFieldType : ∀ (d : IndDecl) (ps : List Value) (g : FieldRef) (q : Place) (declared : Bool), ∀ S₀ : MState, (∀ w ∈ ps, TyClean S₀.absTy.size w) → CleanInA S₀ (Ochr.depFieldType nf d ps g q declared) (fun r s' => TyClean s'.absTy.size r)
   fieldDeclType : ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.fieldDeclType nf p) (fun r s' => ValClean s'.absTy.size r)
   packedErr : ∀ (v : Value) (T : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → TyClean S₀.absTy.size T → CleanInA S₀ (Ochr.packedErr nf v T)
   convVal : ∀ (v : Value) (T : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → TyClean S₀.absTy.size T → CleanInA S₀ (Ochr.convVal nf v T)
@@ -52,7 +52,7 @@ structure MachineCleanIH (nf : Nat) : Prop where
   fieldTypes : ∀ (d : IndDecl) (ps : List Value) (c : Nat), ∀ S₀ : MState, (∀ w ∈ ps, TyClean S₀.absTy.size w) → CleanInA S₀ (Ochr.fieldTypes nf d ps c)
   fieldTypesOf : FFieldTypesOf nf
   fieldsGeneric : ∀ (d : IndDecl) (ps : List Value) (c : Nat), ∀ S₀ : MState, (∀ w ∈ ps, TyClean S₀.absTy.size w) → CleanInA S₀ (Ochr.fieldsGeneric nf d ps c)
-  fieldTypeAt : ∀ (d : IndDecl) (sol : Array (Option Value)) (c : Nat) (i : Nat) (earlier : List Value), ∀ S₀ : MState, (∀ w ∈ earlier, ValClean S₀.absTy.size w) → CleanInA S₀ (Ochr.fieldTypeAt nf d sol c i earlier)
+  fieldTypeAt : ∀ (d : IndDecl) (sol : Array (Option Value)) (c : Nat) (i : Nat) (earlier : List Value), ∀ S₀ : MState, (∀ o ∈ sol.toList, ∀ v, o = some v → ValClean S₀.absTy.size v) → (∀ w ∈ earlier, ValClean S₀.absTy.size w) → CleanInA S₀ (Ochr.fieldTypeAt nf d sol c i earlier) (fun r s' => OptTyClean s'.absTy.size r)
   indValType? : ∀ (t : String) (c : Nat) (fs : List Value), ∀ S₀ : MState, (∀ w ∈ fs, ValClean S₀.absTy.size w) → CleanInA S₀ (Ochr.indValType? nf t c fs) (fun r s' => OptTyClean s'.absTy.size r)
   bindDataFields : ∀ (p : Place) (d : IndDecl) (ps : List Value) (c : Nat) (arm : Term), ∀ S₀ : MState, (∀ w ∈ ps, TyClean S₀.absTy.size w) → TermClean S₀.absTy.size arm → CleanInA S₀ (Ochr.bindDataFields nf p d ps c arm) (fun r s' => TermClean s'.absTy.size r)
   piSort : ∀ (T : Value), ∀ S₀ : MState, TyClean S₀.absTy.size T → CleanInA S₀ (Ochr.piSort nf T)

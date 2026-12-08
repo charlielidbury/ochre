@@ -73,7 +73,8 @@ PRE = {'ValClean': 'ValClean A.absTy.size {x}', 'TyClean': 'TyClean A.absTy.size
        'OptValClean': '(∀ v, {x} = some v → ValClean A.absTy.size v)', 'TermClean': 'TermClean A.absTy.size {x}',
        'ValClean*': '(∀ w ∈ {x}{tl}, ValClean A.absTy.size w)', 'TyClean*': '(∀ w ∈ {x}{tl}, TyClean A.absTy.size w)',
        'Below': '{x} < A.absTy.size', 'KeepsCleanFrom': 'KeepsCleanFrom A {x}',
-       'TermClean*': '(∀ a ∈ {x}, TermClean A.absTy.size a)'}
+       'TermClean*': '(∀ a ∈ {x}, TermClean A.absTy.size a)',
+       'OptValClean*': '(∀ o ∈ {x}.toList, ∀ v, o = some v → ValClean A.absTy.size v)'}
 POST = {'ValClean': "(fun r s' => ValClean s'.absTy.size r)", 'TyClean': "(fun r s' => TyClean s'.absTy.size r)",
         'ValClean×OptTyClean': "(fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2)",
         'TermClean': "(fun r s' => TermClean s'.absTy.size r)", 'Below': "(fun r s' => r < s'.absTy.size)",

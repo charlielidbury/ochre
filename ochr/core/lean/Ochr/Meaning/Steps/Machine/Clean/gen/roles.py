@@ -91,6 +91,10 @@ OVERRIDE = {
     ('valType?', '→'): 'OptTyClean', ('indValType?', '→'): 'OptTyClean', ('sealedType?', '→'): 'OptTyClean',
     # mc6: the head's declared codomain of a sealed program, evaluated: a clean TYPE if any (read by sealedType?'s step)
     ('sealedResultType?', '→'): 'OptTyClean',
+    # mc6 (RULING-mc6-1 (c)): a dependent field's type is a clean TYPE (its exits: fieldTypeAt's evalType, fieldTypesOf's
+    # telescope, valType? of the content); fieldTypeAt's a clean TYPE if any, at known parameter values that are clean
+    # values (it binds them in its frame)
+    ('depFieldType', '→'): 'TyClean', ('fieldTypeAt', '→'): 'OptTyClean', ('fieldTypeAt', 'sol'): 'OptValClean*',
 }
 
 FIELD_PAT = [  # MachineClean hypothesis text -> role
