@@ -75,6 +75,18 @@ def CallUnderCheckG (K : RunCtx) (φ : Future) : Prop :=
       hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal) ∧
     Kept stc st₁
 
+/-- **The re-run starts in the runtime mode** (CHECKER; lead87, job 3 (γ); STATED AWAITING the orchestrator's decision on
+`nfSealed`'s mode reset, RULING-87-5): `nfSealed` resets only `env`, `obsFrame` and `depth`, and evaluates the text from
+the state it was called in, so the mode flags (`headEval`, `copying`, `inPlace`) and the pending tail reading
+(`tailDecl`, which `evalAt` reads as the text's reading) are the refining context's. `EvalAt`'s entry asks `ModeR` and
+`tailDecl = none`: this fact says every run of `nfSealed` that runs its text (no hole, D97) is called from such a state.
+The uniform repair, if it is false somewhere: `nfSealed` starts from the runtime mode (D53's own words), resetting the
+flags as it resets `env`; then this fact is a one-line lemma. Not used yet (the renormalisation's clause will rest on it
+with `SealRerunG`). -/
+def RerunModeG : Prop :=
+  ∀ (n : Nat) (t : Term) (st st' : MState) (b : Nat) (v : Value), Runs (Ochr.nfSealed (n + 1) t) st b v st' →
+    t.hasLoanAtom = false → ModeR st ∧ st.tailDecl = none
+
 /-- **The re-run of a sealed program** (MIXED; Task 1 (b); principle 7: a sealed program means the run of its text, and
 is re-run exactly when an input changes, its head never re-closed; principle 8: the refinement that triggers it is met by
 the assignment). When a refinement or an [End] changes a sealed program's text, the checker re-normalises it
