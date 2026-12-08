@@ -14,6 +14,11 @@ theorem cstep_valType? (ih : MachineCleanIH nf) :
   valTypeQ_step ih.valType? ih.indValType? ih.sealedType?
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_sealedType? (ih : MachineCleanIH nf) :
+    ∀ (t : Term), ∀ S₀ : MState, TermClean S₀.absTy.size t → CleanInA S₀ (Ochr.sealedType? (nf + 1) t) (fun r s' => OptTyClean s'.absTy.size r) :=
+  sealedTypeQ_step ih.eval ih.valType? ih.sealedResultType?
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_indValType? (ih : MachineCleanIH nf) :
     ∀ (t : String) (c : Nat) (fs : List Value), ∀ S₀ : MState, (∀ w ∈ fs, ValClean S₀.absTy.size w) → CleanInA S₀ (Ochr.indValType? (nf + 1) t c fs) (fun r s' => OptTyClean s'.absTy.size r) :=
   indValTypeQ_step ih.valType?

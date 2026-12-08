@@ -89,6 +89,8 @@ OVERRIDE = {
     ('joinCont', '→'): 'KeepsLift',
     # mc5 (job 1, F8): the type of a value is a clean TYPE (D164's and D166's tests; F8's clause at a closure)
     ('valType?', '→'): 'OptTyClean', ('indValType?', '→'): 'OptTyClean', ('sealedType?', '→'): 'OptTyClean',
+    # mc6: the head's declared codomain of a sealed program, evaluated: a clean TYPE if any (read by sealedType?'s step)
+    ('sealedResultType?', '→'): 'OptTyClean',
 }
 
 FIELD_PAT = [  # MachineClean hypothesis text -> role

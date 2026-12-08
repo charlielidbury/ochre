@@ -167,4 +167,76 @@ theorem anyAtom_letChain (P : Value → Bool) (t : Term) :
        · exact Or.inl hP)
     | (rename_i ih; intro x hx hP; exact Or.inr (ih x hx hP))
 
+/-! ## `sealedType?`'s step -/
+
+theorem termClean_letChain {n : Nat} {t u : Term} {i : Nat} (ht : TermClean n t) (hu : t.letChain.fst[i]? = some u) :
+    TermClean n u :=
+  ht.of_sub fun P h => anyAtom_letChain P t u (List.mem_of_getElem? hu) h
+
+/-- The cell's type `sealedType?` reads off a text, tested by D167: a clean TYPE. -/
+theorem tyClean_sealedCell {n : Nat} {t : Term} {i : Nat} {v T : Value} (ht : TermClean n t)
+    (hb : t.letChain.fst[i]? = some ((Term.val v).ascribe (Term.val T))) (hT : ¬ T.hasLoanOrMark = true) :
+    TyClean n T := by
+  have hc : TermClean n (.val T) :=
+    (termClean_letChain ht hb).of_sub fun P h => by
+      simp only [Term.anyAtom, Bool.or_eq_true] at h ⊢; exact Or.inr h
+  exact tyClean_iff.2 ⟨termClean_val.1 hc, by unfold NoLoan; rw [← hasLoanOrMark_eq]; simpa using hT⟩
+
+theorem tyClean_of_tRef {n : Nat} {T : Value} (h : TyClean n (.tRef T)) : TyClean n T := by
+  have h' := valClean_tRef.1 (tyClean_iff.1 h).1
+  exact tyClean_iff.2 ⟨h'.1, h'.2.2⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **`sealedType?`'s step** (mc6): the type of a sealed program is a clean TYPE. A text holding a loan is not run: the
+cell's ascribed type is D167's test (F9 was its counterexample before D167), a bound value's type is `valType?`'s field,
+the head's codomain `sealedResultType?`'s (its role raised to a clean type if any); otherwise the unheaded text is
+evaluated, typed, at a cleared state (`eval`'s field). -/
+theorem sealedTypeQ_step {nf : Nat} (hE : FEval nf)
+    (hV : ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v →
+      CleanInA S₀ (Ochr.valType? nf v) (fun r s' => OptTyClean s'.absTy.size r))
+    (hR : ∀ (t : Term), ∀ S₀ : MState, TermClean S₀.absTy.size t →
+      CleanInA S₀ (Ochr.sealedResultType? nf t) (fun r s' => OptTyClean s'.absTy.size r)) :
+    ∀ (t : Term), ∀ S₀ : MState, TermClean S₀.absTy.size t →
+      CleanInA S₀ (Ochr.sealedType? (nf + 1) t) (fun r s' => OptTyClean s'.absTy.size r) := by
+  intro t A ht
+  have hmono : CMono (fun (r : Option Value) (s' : MState) => OptTyClean s'.absTy.size r) :=
+    fun _ _ _ h hq => hq.mono h
+  unfold Ochr.sealedType?
+  refine cleanInA_privately hmono fun B hB => ?_
+  have htB : TermClean B.absTy.size t := ht.mono hB
+  clear ht hB
+  simp only
+  split
+  · repeat' (first
+      | exact cleanInA_err _
+      | exact cleanInA_pure _ fun _ _ => optTyClean_none _
+      | (refine cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim)
+      | split)
+    -- the cell's type read off the text: tested by D167, an embedded value of the text
+    case h_1.isFalse => exact cleanInA_pure _ fun s hs => OptTyClean.some' ((tyClean_sealedCell htB ‹_› ‹_›).mono hs.le)
+    -- a bound value's type
+    case h_2 => exact hV _ _ (termClean_val.1 (termClean_letChain htB ‹_›))
+    -- a borrow result's content: the head's declared codomain, a borrow type; its content
+    case h_1 =>
+      refine cleanInA_bind (hR _ B (termClean_letChain htB ‹_›)) fun r s₁ hs₁ hr => cleanInA_pure _ fun s hs => ?_
+      split
+      · exact OptTyClean.some' ((tyClean_of_tRef (hr _ rfl)).mono hs.le)
+      · exact optTyClean_none _
+    -- a result form: the head's declared codomain
+    case h_3 => exact hR _ B htB
+  · refine cleanInA_bind (cleanInA_modify fun s hs => ?mod) fun _ s₁ hs₁ _ => ?rest
+    case mod =>
+      refine ⟨⟨hs.grows.globals, hs.grows.inds, hs.grows.size, hs.grows.old, hs.grows.nextAbs, hs.grows.nextLoan⟩,
+        hs.le, hs.anchorClean, ?_, hs.erased⟩
+      have h := StClean.of_env (E := #[{}]) hs.clean fun fr hfr => Or.inr (by
+        simp at hfr; subst hfr; exact ⟨by simp, by simp⟩)
+      unfold StClean at h ⊢
+      refine ⟨h.1, h.2.1, ?_, h.2.2.2⟩
+      intro G hG
+      cases hG
+    case rest =>
+      have htU : TermClean s₁.absTy.size t.unHead :=
+        (htB.mono hs₁.le).of_sub fun P h => by rw [anyAtom_unHead] at h; exact h
+      refine cleanInA_bind (hE true t.unHead none none s₁ htU (optTyClean_none _) (optTyClean_none _)) fun r s₂ hs₂ hr => ?_
+      exact cleanInA_pure _ fun s hs => hr.2.1.mono hs.le
 end Ochr.Meaning.Steps.Form.Master
