@@ -932,3 +932,19 @@ ochr UnitFill uses Nats, Fixtures {
   ("QU6", "argument 2 (e) has type ⊤, expected Eq(Unit, ⌈let c1 = (); let r = σ0(&c1); *r := 0; c1⌉, ⌈let c1 = (); let r = σ0(&c1); *r := 1; c1⌉)"),
   ("QUp", "argument 2 (e) has type ⊤, expected Eq(Unit, ⌈let c1 = (); let r = σ0(&c1); *r := 0; c1⌉, ⌈let c1 = (); let r = σ0(&c1); *r := 1; c1⌉)"),
   ("QB", "the body of QB has type ⊤, but the goal is Eq(Unit, ⌈let c1 = (); let r = σ0(&c1); *r := ⌈let c1 = (); let r = σ0(&c1); *r⌉; c1⌉, ())")]
+
+-- D174: a sealed program's re-run starts in the runtime mode, whatever triggered it. The two routes
+-- by which the suite re-ran a program inside a copying read, each accepted before and after: an
+-- observation's final read re-running the fill its side left (here with a callee that moves its
+-- argument into a call), and a `clone` of a place a returned borrow is still lent (its access ends
+-- the borrow, and the fill re-runs). What would change a verdict is a re-run, triggered inside a
+-- copying read, whose text reads a place that is not a copy twice: accepted through the inherited
+-- copying, rejected as the runtime rejects it. A re-run's text is [Close]'s and the bodies it runs
+-- are checked code, so none does (DECISIONS D174).
+ochr RerunMode uses Nats {
+  def Mv (x : &Nat) (n : Nat) : Unit := AddM(x, n)
+  def ObsMv (x : &Nat) (n : Nat) : Id(Unit, (let t = TailM(x); Mv(&*t, n)), AddM(x, n)) by x :=
+    match *x { Z => refl, S p => ObsMv(&p, n), }
+  def CloneLent (x : &Nat) : Nat := (let t = TailM(&*x); *t := 1; clone(*x))
+  def CloneLentAt : Eq(Nat, (let z = 0; CloneLent(&z)), 1) := refl
+}
