@@ -266,16 +266,29 @@ theorem tin_getAt_temp_bind {α : Type} {fi i : Nat} {k : Value → M α}
   have : s.env[fi]!.temps[i]! = v₁ := by simp [getElem!_def, hfr, hi₁]
   rw [this]; exact hst
 
+/-- A bind whose computation, run at the anchor, returns what `Q` says (its records loan-free at its start). -/
+theorem tin_bind_retR {α β : Type} {F₁ P₁ : List Nat} {x : M α} {k : α → M β} {Q : α → Prop}
+    (hx : TIn s₀ F P F₁ P₁ x) (hr : RetKR x Q) (hk : ∀ a, Q a → TIn s₀ F₁ P₁ F' P' (k a)) :
+    TIn s₀ F P F' P' (x >>= k) := by
+  intro s f l b s' f' l' hs h
+  rw [runAll_bind] at h
+  revert h
+  rcases e : runAll x s f l with ⟨⟨e₁ | e₁ | ⟨a, s₁⟩, f₁⟩, l₁⟩
+  · intro h; cases h
+  · intro h; cases h
+  · intro h
+    exact hk a (hr.run s f l a s₁ f₁ l₁ hs.2.2.2 e) s₁ f₁ l₁ b s' f' l' (hx s f l a s₁ f₁ l₁ hs e) h
+
 /-- **The whole-state rewrite** (`mapState`): a function of the uniform role each of whose results is one rewrite of
 its argument rewrites every temporary by one step. -/
 theorem tin_mapState (f : Value → M Value) (types : Bool) (hf : ∀ v, TIn s₀ F P F P (f v))
-    (hs : ∀ v, RetK (f v) (TStep v)) : TIn s₀ F P F P (mapState f types) := by
+    (hs : ∀ v, RetKR (f v) (TStep v)) : TIn s₀ F P F P (mapState f types) := by
   unfold mapState
   refine tin_get_bind fun s _ => tin_bind (tin_forIn_list _ _ fun p _ => ?_) fun _ => ?_
   · cases p with
     | bind fi i => tin_go
     | temp fi i =>
-      refine tin_getAt_temp_bind fun v hv => tin_bind_ret (hf v) (hs v) fun v' hst =>
+      refine tin_getAt_temp_bind fun v hv => tin_bind_retR (hf v) (hs v) fun v' hst =>
         tin_bind (tin_setAt_temp fi i v' fun hi w hw => (hv w hi hw).tail hst) fun _ => ?_
       tin_go
   · tin_go
@@ -283,11 +296,11 @@ theorem tin_mapState (f : Value → M Value) (types : Bool) (hf : ∀ v, TIn s�
 /-! ## What `mapState`'s functions return: one rewrite of their argument -/
 
 theorem retK_substV_step {nf : Nat} {x r v : Value} (hxr : (∃ l, x = .loan l) ∨ r.hasLoanOrMark = false) :
-    RetK (Ochr.substV nf x r v) (TStep v) := ⟨fun s f l a s' f' l' h => .subst nf x r hxr ⟨s, f, l, s', f', l', h⟩⟩
-theorem retK_renormV_step {nf : Nat} {v : Value} : RetK (Ochr.renormV nf v) (TStep v) :=
-  ⟨fun s f l a s' f' l' h => .renorm nf ⟨s, f, l, s', f', l', h⟩⟩
-theorem retK_lendV_step {nf : Nat} {op : LendOp} {v : Value} : RetK (Ochr.lendV nf op v) (TStep v) :=
-  ⟨fun s f l a s' f' l' h => .lend nf op ⟨s, f, l, s', f', l', h⟩⟩
+    RetKR (Ochr.substV nf x r v) (TStep v) := ⟨fun s f l a s' f' l' hr h => .subst nf x r hxr ⟨s, f, l, s', f', l', hr, h⟩⟩
+theorem retK_renormV_step {nf : Nat} {v : Value} : RetKR (Ochr.renormV nf v) (TStep v) :=
+  ⟨fun s f l a s' f' l' hr h => .renorm nf ⟨s, f, l, s', f', l', hr, h⟩⟩
+theorem retK_lendV_step {nf : Nat} {op : LendOp} {v : Value} : RetKR (Ochr.lendV nf op v) (TStep v) :=
+  ⟨fun s f l a s' f' l' _ h => .lend nf op ⟨s, f, l, s', f', l', h⟩⟩
 
 attribute [temps] tin_mapState
 

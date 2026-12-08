@@ -47,6 +47,20 @@ def PLe (F P : List Nat) : Prop := F.length ≤ P.length ∧ ∀ f, F.getD f 0 �
 def Ret {α : Type} (x : M α) (a : α) : Prop :=
   ∃ s f l s' f' l', DecideScope.runAll x s f l = ((.ok (.ok (a, s')), f'), l')
 
+/-- The records of refinements hold no loan and no mark (D156's principle for a record; `refine`'s test, D171). -/
+def RefsLF (s : MState) : Prop := ∀ p ∈ s.refs, p.2.hasLoanOrMark = false
+
+/-- `a` is a value some successful run of `x` returns from a state whose refinements' records hold no loan and no mark
+(the anchor's states: a rewrite that reads the records is witnessed from one: `renormV` and `substV` through
+`nfSealed`'s stuck branch, both through `canonNeutral`'s `expandRefs`; mc9, RULING-mc9-4 (a)). -/
+def RetLF {α : Type} (x : M α) (a : α) : Prop :=
+  ∃ s f l s' f' l', RefsLF s ∧ DecideScope.runAll x s f l = ((.ok (.ok (a, s')), f'), l')
+
+/-- What every successful run of `x` from a state whose records hold no loan and no mark returns meets `P` (`RetK` with
+the records' premise: `mapState`'s functions, each run at an anchor). -/
+structure RetKR {α : Type} (x : M α) (P : α → Prop) : Prop where
+  run : ∀ s f l a s' f' l', RefsLF s → DecideScope.runAll x s f l = ((.ok (.ok (a, s')), f'), l') → P a
+
 /-- **One rewrite of a temporary's value in place**, named, with its parameters (RULING-mc8-2: the other lane cases on
 them). By reading (mc8, RULING-mc8-1), every write of a temporary's position other than a push, a pop or a take is one of
 these; a restore of a saved environment is no rewrite (the saved value is back). -/
@@ -55,11 +69,12 @@ inductive TStep : Value → Value → Prop
   `loan_ℓ := c` (`endBorrow`, `closeCall`), a neutral's generalisation or its recorded unknown. The target is a loan or
   the value substituted holds no loan and no mark (D171's test in `refine`, `refineLoanFree`; the records `refs`, `RefsLF`). -/
   | subst (nf : Nat) (x r : Value) {v v' : Value} (hxr : (∃ l, x = .loan l) ∨ r.hasLoanOrMark = false)
-      (h : Ret (Ochr.substV nf x r v) v') : TStep v v'
+      (h : RetLF (Ochr.substV nf x r v) v') : TStep v v'
   /-- Lending at every position (`lendEnv` through `mapState`). -/
   | lend (nf : Nat) (op : LendOp) {v v' : Value} (h : Ret (Ochr.lendV nf op v) v') : TStep v v'
-  /-- Renormalisation at every position (`renormAll` through `mapState`). -/
-  | renorm (nf : Nat) {v v' : Value} (h : Ret (Ochr.renormV nf v) v') : TStep v v'
+  /-- Renormalisation at every position (`renormAll` through `mapState`), from a state whose refinements' records hold
+  no loan and no mark (a re-run that comes back a recorded neutral is expanded from the records). -/
+  | renorm (nf : Nat) {v v' : Value} (h : RetLF (Ochr.renormV nf v) v') : TStep v v'
   /-- The end of the borrow `ℓ` the value holds: its remainder, the borrow replaced by `⊥` (`endBorrow`). -/
   | remainder (l : Nat) {v c v' : Value} (h : v.takeBorrow l = some (c, v')) : TStep v v'
   /-- The content of the borrow `ℓ` the value holds set to a fresh unknown of type `T` (`unknownLent`). -/
@@ -80,9 +95,6 @@ theorem TSteps.trans {u v w : Value} (h₁ : TSteps u v) (h₂ : TSteps v w) : T
 rewritten only by `TStep`s. -/
 def RelBelow (F : List Nat) (s₀ s : MState) : Prop :=
   ∀ f i v, i < F.getD f 0 → tempAt s₀ f i = some v → ∃ v', tempAt s f i = some v' ∧ TSteps v v'
-
-/-- The records of refinements hold no loan and no mark (D156's principle for a record; `refine`'s test, D-pending). -/
-def RefsLF (s : MState) : Prop := ∀ p ∈ s.refs, p.2.hasLoanOrMark = false
 
 /-- **The anchor `(s₀, F, P)`**: `s` has the profile `P`, the floor `F` lies within it, below `F` the temporaries of
 `s₀` are at `s` rewritten only by `TStep`s, and the refinements' records hold no loan. Reads only `s.env` and

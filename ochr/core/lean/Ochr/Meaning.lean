@@ -500,6 +500,8 @@ import Ochr.Meaning.Steps.TopTtHlinks
 import Ochr.Meaning.Steps.TopRRet
 import Ochr.Meaning.Steps.TopLeafPop
 import Ochr.Meaning.Steps.TopIHlinks
+import Ochr.Meaning.Steps.Machine.Temps.All
+import Ochr.Meaning.Steps.Machine.Temps.LoanFree
 
 /-!
 # The consistency spine (`ochr/docs/18`, `ochr/docs/31`)

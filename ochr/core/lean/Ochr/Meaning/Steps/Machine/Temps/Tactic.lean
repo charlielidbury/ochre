@@ -164,12 +164,14 @@ def tinStep (ih? : Option Name) (extra : List Name := []) : TacticM Unit := do
   | some ``AncEnv => evalTactic (← `(tactic| first | assumption | (injections; done) | (injections; subst_vars; apply AncEnv.of_anc; assumption) | solve_by_elim))
   -- a write above the floor: the position below it is excluded
   | some ``TSteps => evalTactic (← `(tactic| first | (exfalso; omega) | (injections; subst_vars; exfalso; omega)))
-  -- what `mapState`'s function returns: one rewrite (`TStep`) of its argument
-  | some ``RetK =>
+  -- a loop body that always goes on (`retk_yield`)
+  | some ``RetK => evalTactic (← `(tactic| (retk_yield; done)))
+  -- what `mapState`'s function returns from an anchor's state: one rewrite (`TStep`) of its argument
+  | some ``RetKR =>
     let s1 := mkIdent `Ochr.Meaning.Steps.Machine.retK_substV_step
     let s2 := mkIdent `Ochr.Meaning.Steps.Machine.retK_renormV_step
     let s3 := mkIdent `Ochr.Meaning.Steps.Machine.retK_lendV_step
-    evalTactic (← `(tactic| first | exact $s1 ‹_› | exact $s2 | exact $s3 | (retk_yield; done)))
+    evalTactic (← `(tactic| first | exact $s1 ‹_› | exact $s2 | exact $s3))
   | some ``TIn =>
     let x := t.appArg!.consumeMData
     if x.isLet || x.isHeadBetaTarget || x.isMData then

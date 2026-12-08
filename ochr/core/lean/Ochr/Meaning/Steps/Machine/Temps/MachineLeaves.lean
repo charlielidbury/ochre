@@ -95,7 +95,7 @@ theorem lendTemps : ∀ n, LendTemps n
   | zero => unfold lendEnv; tin_go
   | succ n =>
     unfold lendEnv
-    exact tin_mapState _ _ (fun v => tin_lendV _ _ _) fun v => ⟨fun s f l a s' f' l' h => .lend _ _ ⟨s, f, l, s', f', l', h⟩⟩
+    exact tin_mapState _ _ (fun v => tin_lendV _ _ _) fun v => ⟨fun s f l a s' f' l' _ h => .lend _ _ ⟨s, f, l, s', f', l', h⟩⟩
 @[temps] theorem tin_throughLocalBorrow f i p : TIn s₀ F₀ P₀ F₀ P₀ (throughLocalBorrow f i p) := by
   unfold throughLocalBorrow; tin_go
 @[temps] theorem tin_logEffect p k : TIn s₀ F₀ P₀ F₀ P₀ (logEffect p k) := by unfold logEffect; tin_go

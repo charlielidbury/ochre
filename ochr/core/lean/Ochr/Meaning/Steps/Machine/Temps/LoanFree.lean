@@ -1,0 +1,334 @@
+import Ochr.Meaning.Steps.Machine.Temps.Kept
+
+/-!
+# The temporaries' fact, corollary (i): a waiting value holding no loan and no mark still holds none (mc9)
+
+Each of the five named rewrites (`TStep`) keeps a value loan- and mark-free (`LF`): the state-free ones by their code
+(lending, a borrow's remainder, a borrow's content set to a fresh unknown, a fill `loan_ℓ := c` of a value with no
+loan), the two that read the run's state (`substV`, `renormV`: a re-run that comes back a recorded neutral is expanded
+from the refinements' records, `canonNeutral`'s `expandRefs`) from the anchor's state, whose records hold none
+(`RefsLF`, carried by the witness: RULING-mc9-4 (a)), and `mkEqM` by ONE NAMED STAND-IN, `MkEqMLoanFree` (RULING-mc9-4
+(b): the checker's test at `mkEqM`'s `.tEq A a b`, awaiting its decision).
+-/
+
+namespace Ochr.Meaning.Steps.Machine
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.DecideScope
+
+/-- **ONE NAMED STAND-IN, awaiting the checker's decision** (RULING-mc9-4 (b)): a successful run of `mkEqM`, from any
+state and at any arguments, returns a value holding no loan and no mark. Stated as it will be a theorem by unfolding
+once `mkEqM`'s `.tEq A a b` construction carries D156's loan-or-mark test beside D163's borrow-type test (an equation
+is a type; `vTrue`, `vFalse` and `andList` of tested equations hold none). FALSE OF TODAY'S CHECKER: `mkEqM nf Nat
+loan_1 loan_2` returns `Eq(Nat, loan_1, loan_2)` from the empty state (run: scratchpad mc9/P1.lean), at arguments no
+caller in this corollary passes (they are loan-free); at loan-free arguments, from a state whose inductive
+declaration's field type evaluates to a type holding a loan ([Eq-inj]'s `fieldTypesOf`, untested), a state no checked
+program reaches. -/
+def MkEqMLoanFree : Prop := ∀ nf A a b, RetK (Ochr.mkEqM nf A a b) LF
+
+/-- A term holds no loan and no mark (its embedded values). -/
+abbrev TLF (t : Term) : Prop := t.hasLoanOrMark = false
+
+/-! ## The state-free rewrites -/
+
+theorem lf_takeBorrow {l : Nat} : ∀ (v : Value) {c v' : Value}, LF v → v.takeBorrow l = some (c, v') → LF v' := by
+  intro v c v' hv h
+  cases v with
+  | borrow m w =>
+    simp only [Value.takeBorrow] at h
+    have hw : LF w := by simpa [LF, Value.hasLoanOrMark, Value.anyAtom] using hv
+    split at h
+    · cases h; rfl
+    · obtain ⟨⟨c₁, w₁⟩, h₁, e⟩ := Option.map_eq_some_iff.mp h
+      cases e
+      simpa [LF, Value.hasLoanOrMark, Value.anyAtom] using lf_takeBorrow w hw h₁
+  | succ w =>
+    simp only [Value.takeBorrow] at h
+    obtain ⟨⟨c₁, w₁⟩, h₁, e⟩ := Option.map_eq_some_iff.mp h
+    cases e
+    exact LF.succ.mpr (lf_takeBorrow w (LF.succ.mp hv) h₁)
+  | _ => simp [Value.takeBorrow] at h
+
+theorem lf_setBorrowContent {l : Nat} {c : Value} (hc : LF c) : ∀ (v : Value), LF v → LF (v.setBorrowContent l c) := by
+  intro v hv
+  cases v with
+  | borrow m w =>
+    have hw : LF w := by simpa [LF, Value.hasLoanOrMark, Value.anyAtom] using hv
+    simp only [Value.setBorrowContent]
+    split
+    · simpa [LF, Value.hasLoanOrMark, Value.anyAtom] using hc
+    · simpa [LF, Value.hasLoanOrMark, Value.anyAtom] using lf_setBorrowContent hc w hw
+  | succ w =>
+    simp only [Value.setBorrowContent]
+    exact LF.succ.mpr (lf_setBorrowContent hc w (LF.succ.mp hv))
+  | _ => simpa [Value.setBorrowContent] using hv
+
+theorem retK_absOf_lf (nf : Nat) (T : Value) : RetK (Ochr.absOf nf T) LF := by
+  rcases nf with _ | n
+  · unfold Ochr.absOf; exact RetK.exhausted'
+  · unfold Ochr.absOf; exact RetK.bind' fun _ => RetK.pure' rfl
+
+theorem RetK.of_ret {α : Type} {x : M α} {P : α → Prop} {a : α} (h : RetK x P) (hr : Ret x a) : P a := by
+  obtain ⟨s, f, l, s', f', l', e⟩ := hr
+  exact h.run s f l a s' f' l' e
+
+theorem tanyAtomList_false {P : Value → Bool} {xs : List Term} :
+    Term.anyAtomList P xs = false ↔ ∀ x ∈ xs, x.anyAtom P = false := by
+  induction xs with
+  | nil => simp [Term.anyAtomList]
+  | cons a as ih => simp [Term.anyAtomList, ih]
+
+theorem tanyAtomArms_false {P : Value → Bool} {xs : List (Hint × Term)} :
+    Term.anyAtomArms P xs = false ↔ ∀ x ∈ xs, x.2.anyAtom P = false := by
+  induction xs with
+  | nil => simp [Term.anyAtomArms]
+  | cons a as ih => obtain ⟨h, a⟩ := a; simp [Term.anyAtomArms, ih]
+
+theorem anyAtomRd_false {P : Value → Bool} {xs : List (DeclInfo × Value)} :
+    Value.anyAtomRd P xs = false ↔ ∀ x ∈ xs, x.2.anyAtom P = false := by
+  induction xs with
+  | nil => simp [Value.anyAtomRd]
+  | cons a as ih => obtain ⟨h, a⟩ := a; simp [Value.anyAtomRd, ih]
+
+/-- Close a loan-freedom goal from the loan-freedom hypotheses (constructors taken apart). -/
+macro "lfs" : tactic => `(tactic| (simp_all only [LF, TLF, Value.hasLoanOrMark, Term.hasLoanOrMark,
+    Value.anyAtom, Term.anyAtom, Bool.false_or, Bool.or_false, Bool.or_eq_false_iff, anyAtomList_false,
+    tanyAtomList_false, tanyAtomArms_false, anyAtomRd_false, Bool.true_or, Bool.or_true, true_and, and_true,
+    reduceCtorEq, implies_true, and_self]; done))
+
+/-- One step of the loan-freedom walk over a value-level rewrite (`ihV`, `ihT`: its own pair at the fuel below). -/
+macro "lf_step" ihV:ident ihT:ident : tactic => `(tactic| first
+  | exact RetK.exhausted'
+  | exact RetK.err'
+  | exact RetK.pure' (by lfs)
+  | (refine RetK.bind_of ($ihV _ (by lfs)) fun _ _ => ?_)
+  | (refine RetK.bind_of ($ihT _ (by lfs)) fun _ _ => ?_)
+  | (refine RetK.bind_of (retK_mapM_all fun _ hx => $ihV _ (by lfs)) fun _ _ => ?_)
+  | (refine RetK.bind_of (retK_mapM_all fun _ hx => $ihT _ (by lfs)) fun _ _ => ?_)
+  | (refine RetK.bind_of (retK_mapM_all (Q := fun p : Hint × Term => TLF p.2) fun _ hx => ?_) fun _ _ => ?_)
+  | (exfalso; lfs)
+  | split
+  | (dsimp only))
+
+/-- Lending keeps a value with no loan and no mark so: it rewrites loans, marks and borrows' labels only. -/
+theorem lf_lend (op : LendOp) : ∀ nf, (∀ v, LF v → RetK (Ochr.lendV nf op v) LF) ∧
+    (∀ t, TLF t → RetK (Ochr.lendT nf op t) TLF)
+  | 0 => ⟨fun v _ => by unfold Ochr.lendV; exact RetK.exhausted', fun t _ => by unfold Ochr.lendT; exact RetK.exhausted'⟩
+  | nf + 1 => by
+    obtain ⟨ihV, ihT⟩ := lf_lend op nf
+    refine ⟨fun v hv => ?_, fun t ht => ?_⟩
+    · unfold Ochr.lendV
+      repeat lf_step ihV ihT
+    · unfold Ochr.lendT
+      repeat lf_step ihV ihT
+
+/-! ## The rewrites that read the state: from a state whose records hold no loan and no mark -/
+
+theorem RetKR.of_retK {α : Type} {x : M α} {Q : α → Prop} (h : RetK x Q) : RetKR x Q :=
+  ⟨fun s f l a s' f' l' _ e => h.run s f l a s' f' l' e⟩
+
+theorem refsLF_of_keeps {α : Type} {x : M α} (hx : TKeeps x) {s f l a s' f' l'} (hs : RefsLF s)
+    (e : runAll x s f l = ((.ok (.ok (a, s')), f'), l')) : RefsLF s' :=
+  (hx s (prof s) (prof s) s f l a s' f' l' ⟨rfl, PLe.refl _, RelBelow.refl _ _, hs⟩ e).2.2.2
+
+/-- A bind whose first computation keeps the temporaries' role (so the records stay loan-free across it). -/
+theorem RetKR.bind_keeps {α β : Type} {x : M α} {k : α → M β} {Q : α → Prop} {R : β → Prop} (hk : TKeeps x)
+    (h1 : RetKR x Q) (h2 : ∀ a, Q a → RetKR (k a) R) : RetKR (x >>= k) R := by
+  constructor
+  intro s f l b s' f' l' hs e
+  rw [runAll_bind] at e
+  revert e
+  rcases e₀ : runAll x s f l with ⟨⟨e₁ | e₁ | ⟨a, s₁⟩, f₁⟩, l₁⟩
+  · intro e; cases e
+  · intro e; cases e
+  · intro e
+    exact (h2 a (h1.run s f l a s₁ f₁ l₁ hs e₀)).run s₁ f₁ l₁ b s' f' l' (refsLF_of_keeps hk hs e₀) e
+
+theorem RetKR.get_bind {α : Type} {k : MState → M α} {R : α → Prop} (h : ∀ s, RefsLF s → RetKR (k s) R) :
+    RetKR (get >>= k) R :=
+  ⟨fun s f l a s' f' l' hs e => (h s hs).run s f l a s' f' l' hs e⟩
+
+theorem retKR_mapM_all {α β : Type} {xs : List α} {f : α → M β} {Q : β → Prop} (hk : ∀ x ∈ xs, TKeeps (f x))
+    (hf : ∀ x ∈ xs, RetKR (f x) Q) : RetKR (xs.mapM f) (fun ys => ∀ y ∈ ys, Q y) := by
+  induction xs with
+  | nil => exact RetKR.of_retK (RetK.pure' (by simp))
+  | cons a as ih =>
+    rw [List.mapM_cons]
+    have hka : TKeeps (f a) := hk a List.mem_cons_self
+    have hkas : TKeeps (as.mapM f) := fun s₀ F P => tin_mapM_list_mem as fun x h => hk x (List.mem_cons_of_mem _ h) s₀ F P
+    refine RetKR.bind_keeps hka (hf a List.mem_cons_self) fun b hb => ?_
+    refine RetKR.bind_keeps hkas (ih (fun x h => hk x (List.mem_cons_of_mem _ h))
+      (fun x h => hf x (List.mem_cons_of_mem _ h))) fun bs hbs => RetKR.of_retK (RetK.pure' ?_)
+    intro y hy
+    rcases List.mem_cons.mp hy with e | hy'
+    · rw [e]; exact hb
+    · exact hbs y hy'
+
+/-- After `restoreKeep saved` the records are `saved`'s. -/
+theorem retK_restoreKeep_bind {α : Type} {saved : MState} (hs : RefsLF saved) {k : PUnit → M α} {R : α → Prop}
+    (hk : ∀ u, RetKR (k u) R) : RetK (restoreKeep saved >>= k) R := by
+  constructor
+  intro s f l a s' f' l' e
+  rw [runAll_bind] at e
+  revert e
+  rcases e₀ : runAll (restoreKeep saved) s f l with ⟨⟨e₁ | e₁ | ⟨u, s₁⟩, f₁⟩, l₁⟩
+  · intro e; cases e
+  · intro e; cases e
+  · intro e
+    have hs₁ : RefsLF s₁ := by unfold restoreKeep at e₀; cases e₀; exact hs
+    exact (hk u).run s₁ f₁ l₁ a s' f' l' hs₁ e
+
+/-- `canonNeutral`: a recorded neutral's refined value is expanded from the records. -/
+theorem lf_canonNeutral (v : Value) (hv : LF v) : RetKR (Ochr.canonNeutral v) LF := by
+  unfold Ochr.canonNeutral
+  split
+  · refine RetKR.bind_keeps (Q := fun _ => True) (fun s₀ F P => by unfold neutralLookup; tin_go)
+      ⟨fun _ _ _ _ _ _ _ _ _ => trivial⟩ fun o _ => ?_
+    split
+    · exact RetKR.get_bind fun s hs => RetKR.of_retK (retK_expandRefs_lf _ hs rfl)
+    · exact RetKR.of_retK (RetK.pure' hv)
+  · exact RetKR.of_retK (RetK.pure' hv)
+
+/-- **`nfSealed` returns a value with no loan and no mark** from a text with none: the text with a hole is left as it
+is; a completed re-run is tested (D163); a stuck one is `⌈t⌉`, or the recorded neutral's refined value, expanded from
+the records `restoreKeep` puts back (the start's, loan-free). -/
+theorem lf_nfSealed (nf : Nat) (t : Term) (ht : TLF t) : RetKR (Ochr.nfSealed nf t) LF := by
+  rcases nf with _ | n
+  · unfold Ochr.nfSealed; exact RetKR.of_retK RetK.exhausted'
+  unfold Ochr.nfSealed
+  split
+  · exact RetKR.of_retK (RetK.bind' fun _ => RetK.pure' (by lfs))
+  refine RetKR.get_bind fun saved hsaved => ?_
+  dsimp only
+  split
+  · exact RetKR.of_retK (RetK.bind_of (RetK.exhausted' (P := fun _ => False)) fun _ h => h.elim)
+  refine RetKR.of_retK (RetK.bind' fun _ => RetK.bind' fun r => retK_restoreKeep_bind hsaved fun _ => ?_)
+  split
+  · rename_i v
+    refine RetKR.of_retK ?_
+    repeat (first
+      | exact RetK.bind_of (RetK.err' (P := fun _ => False)) fun _ h => h.elim
+      | exact RetK.pure' (by simpa using ‹¬v.hasLoanOrMark = true›)
+      | split)
+  · exact lf_canonNeutral _ (by lfs)
+
+theorem lf_r_of_exact {x r : Value} (hxr : (∃ l, x = .loan l) ∨ LF r) {w : Value} (hw : LF w)
+    (he : w.exact x = true) : LF r := by
+  rcases hxr with ⟨l, rfl⟩ | hr
+  · exfalso; cases w <;> simp_all [Value.exact, LF, Value.hasLoanOrMark, Value.anyAtom]
+  · exact hr
+
+/-- One step of the loan-freedom walk over a rewrite that runs the evaluator (`kV`, `kT`, ... its callees' roles). -/
+macro "lfr_step" ihV:ident ihT:ident kV:ident kT:ident : tactic => `(tactic| first
+  | exact RetKR.of_retK RetK.exhausted'
+  | exact RetKR.of_retK RetK.err'
+  | exact RetKR.of_retK (RetK.pure' (by lfs))
+  | (refine RetKR.bind_keeps (fun s₀ F P => $kV _ s₀ F P) ($ihV _ (by lfs)) fun _ _ => ?_)
+  | (refine RetKR.bind_keeps (fun s₀ F P => $kT _ s₀ F P) ($ihT _ (by lfs)) fun _ _ => ?_)
+  | (refine RetKR.bind_keeps (fun s₀ F P => tin_mapM_list_mem _ fun a _ => $kV a s₀ F P)
+      (retKR_mapM_all (fun a _ s₀ F P => $kV a s₀ F P) fun a ha => $ihV _ (by lfs)) fun _ _ => ?_)
+  | (refine RetKR.bind_keeps (fun s₀ F P => tin_mapM_list_mem _ fun a _ => $kT a s₀ F P)
+      (retKR_mapM_all (fun a _ s₀ F P => $kT a s₀ F P) fun a ha => $ihT _ (by lfs)) fun _ _ => ?_)
+  | (refine RetKR.bind_keeps (fun s₀ F P => tin_mapM_list_mem _ fun p _ => by rcases p with ⟨d, T⟩; tin_go)
+      (retKR_mapM_all (Q := fun p : DeclInfo × Value => LF p.2) (fun p _ s₀ F P => by rcases p with ⟨d, T⟩; tin_go)
+        fun p hp => ?_) fun _ _ => ?_)
+  | (refine RetKR.bind_keeps (fun s₀ F P => tin_mapM_list_mem _ fun p _ => by rcases p with ⟨d, T⟩; tin_go)
+      (retKR_mapM_all (Q := fun p : Hint × Term => TLF p.2) (fun p _ s₀ F P => by rcases p with ⟨d, T⟩; tin_go)
+        fun p hp => ?_) fun _ _ => ?_)
+  | (exfalso; lfs)
+  | split
+  | (dsimp only))
+
+set_option maxHeartbeats 4000000 in
+/-- **Substitution keeps a value with no loan and no mark so** (a fill `loan_ℓ := c` of such a value finds no `loan_ℓ`;
+a refinement's value holds none), from a state whose records hold none: `nfSealed` by `lf_nfSealed`, `mkEqM` by the
+stand-in, the callees' roles (`hT`) carrying the records across. -/
+theorem lf_subst (hT : MachineTempsAll) (hE : MkEqMLoanFree) (x r : Value) (hxr : (∃ l, x = .loan l) ∨ LF r) :
+    ∀ nf, (∀ v, LF v → RetKR (Ochr.substV nf x r v) LF) ∧ (∀ t, TLF t → RetKR (Ochr.substT nf x r t) TLF)
+  | 0 => ⟨fun v _ => by unfold Ochr.substV; exact RetKR.of_retK RetK.exhausted',
+      fun t _ => by unfold Ochr.substT; exact RetKR.of_retK RetK.exhausted'⟩
+  | nf + 1 => by
+    obtain ⟨ihV, ihT⟩ := lf_subst hT hE x r hxr nf
+    have kV : ∀ w s₀ F P, TIn s₀ F P F P (Ochr.substV nf x r w) := fun w => (hT nf).substV x r w
+    have kT : ∀ t s₀ F P, TIn s₀ F P F P (Ochr.substT nf x r t) := fun t => (hT nf).substT x r t
+    have kN : ∀ t s₀ F P, TIn s₀ F P F P (Ochr.nfSealed nf t) := fun t => (hT nf).nfSealed t
+    have kE : ∀ A a b s₀ F P, TIn s₀ F P F P (Ochr.mkEqM nf A a b) := fun A a b => (hT nf).mkEqM A a b
+    have hrx : ∀ w, w.exact x = true → LF w → LF r := fun w he hw => lf_r_of_exact hxr hw he
+    refine ⟨fun v hv => ?_, fun t ht => ?_⟩
+    · unfold Ochr.substV
+      repeat (first
+        | exact RetKR.of_retK (RetK.pure' (hrx _ (by assumption) (by lfs)))
+        | exact lf_nfSealed _ _ (by lfs)
+        | exact RetKR.of_retK (hE _ _ _ _)
+        | lfr_step ihV ihT kV kT)
+    · unfold Ochr.substT
+      repeat (first
+        | lfr_step ihV ihT kV kT)
+
+set_option maxHeartbeats 4000000 in
+/-- **Renormalisation keeps a value with no loan and no mark so**, from a state whose records hold none: a re-run
+(`lf_nfSealed`), a recorded neutral expanded from the records (`lf_canonNeutral`), `mkEqM` by the stand-in. -/
+theorem lf_renorm (hT : MachineTempsAll) (hE : MkEqMLoanFree) :
+    ∀ nf, (∀ v, LF v → RetKR (Ochr.renormV nf v) LF) ∧ (∀ t, TLF t → RetKR (Ochr.renormT nf t) TLF)
+  | 0 => ⟨fun v _ => by unfold Ochr.renormV; exact RetKR.of_retK RetK.exhausted',
+      fun t _ => by unfold Ochr.renormT; exact RetKR.of_retK RetK.exhausted'⟩
+  | nf + 1 => by
+    obtain ⟨ihV, ihT⟩ := lf_renorm hT hE nf
+    have kV : ∀ w s₀ F P, TIn s₀ F P F P (Ochr.renormV nf w) := fun w => (hT nf).renormV w
+    have kT : ∀ t s₀ F P, TIn s₀ F P F P (Ochr.renormT nf t) := fun t => (hT nf).renormT t
+    have kN : ∀ t s₀ F P, TIn s₀ F P F P (Ochr.nfSealed nf t) := fun t => (hT nf).nfSealed t
+    refine ⟨fun v hv => ?_, fun t ht => ?_⟩
+    · unfold Ochr.renormV
+      repeat (first
+        | (refine RetKR.bind_keeps (fun s₀ F P => kN _ s₀ F P) (lf_nfSealed _ _ (by lfs)) fun _ _ => ?_)
+        | exact lf_canonNeutral _ (by lfs)
+        | exact RetKR.of_retK (hE _ _ _ _)
+        | lfr_step ihV ihT kV kT)
+    · unfold Ochr.renormT
+      repeat (first
+        | lfr_step ihV ihT kV kT)
+
+/-! ## Corollary (i) -/
+
+/-- **One named rewrite keeps a value with no loan and no mark so.** -/
+theorem TStep.lf (hT : MachineTempsAll) (hE : MkEqMLoanFree) {v v' : Value} (h : TStep v v') (hv : LF v) : LF v' := by
+  cases h with
+  | subst nf x r hxr h =>
+    obtain ⟨s, f, l, s', f', l', hs, e⟩ := h
+    exact ((lf_subst hT hE x r hxr nf).1 v hv).run s f l _ s' f' l' hs e
+  | lend nf op h =>
+    obtain ⟨s, f, l, s', f', l', e⟩ := h
+    exact ((lf_lend op nf).1 v hv).run s f l _ s' f' l' e
+  | renorm nf h =>
+    obtain ⟨s, f, l, s', f', l', hs, e⟩ := h
+    exact ((lf_renorm hT hE nf).1 v hv).run s f l _ s' f' l' hs e
+  | remainder l h => exact lf_takeBorrow v hv h
+  | content nf l T σ _ hσ => exact lf_setBorrowContent (RetK.of_ret (retK_absOf_lf nf T) hσ) v hv
+
+theorem TSteps.lf (hT : MachineTempsAll) (hE : MkEqMLoanFree) {v v' : Value} (h : TSteps v v') (hv : LF v) :
+    LF v' := by
+  induction h with
+  | refl => exact hv
+  | tail _ h ih => exact h.lf hT hE ih
+
+theorem tempAt_lt_prof {s : MState} {f i : Nat} {v : Value} (h : tempAt s f i = some v) : i < (prof s).getD f 0 := by
+  obtain ⟨fr, hfr, hi⟩ := tempAt_some h
+  have hf : f < s.env.size := by
+    rcases Nat.lt_or_ge f s.env.size with h' | h'
+    · exact h'
+    · simp [Array.getElem?_eq_none h'] at hfr
+  have e : (prof s).getD f 0 = fr.temps.size := by
+    simp [prof, List.getD_eq_getElem?_getD, hfr]
+  rw [e]
+  exact (Array.getElem?_eq_some_iff.mp hi).1
+
+/-- **Corollary (i)**: across a run of a function of the uniform role, from a state whose refinements' records hold no
+loan and no mark, a temporary holding no loan and no mark is afterwards at the same frame and index and still holds
+none. `MkEqMLoanFree`: the one named stand-in (RULING-mc9-4 (b)). -/
+theorem KeepsTemps.lf (hT : MachineTempsAll) (hE : MkEqMLoanFree) {α : Type} {x : M α} (h : KeepsTemps x)
+    {s : MState} {b : Nat} {a : α} {s' : MState} (hs : RefsLF s) (hr : Runs x s b a s') {f i : Nat} {v : Value}
+    (hv : tempAt s f i = some v) (hlf : LF v) : ∃ v', tempAt s' f i = some v' ∧ LF v' := by
+  obtain ⟨⟨-, hrel⟩, -⟩ := h s b a s' hs hr
+  obtain ⟨v', hv', hst⟩ := hrel f i v (tempAt_lt_prof hv) hv
+  exact ⟨v', hv', hst.lf hT hE hlf⟩
+
+end Ochr.Meaning.Steps.Machine
