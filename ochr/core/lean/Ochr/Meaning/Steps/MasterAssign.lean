@@ -10,9 +10,11 @@ from the value's recorded run reproduce every covered direct write, WA01):
 1. the prefix (`asgPrefix`): `lentProofAssign` where typed (a proof field of a dependent constructor assigned while part
    of its value is lent: the whole write on a private copy, its own branch), the hint (`placeType?` where `u` is a
    constructor or an embedded value and the run reads it), `Tp0` (typed), the strong update's decision and `storable`,
-   `Td0`: QUIET (the kernel as it was);
+   `Td0`: QUIET (`Quiet`: the kernel but the counters, which grow, and the new unknowns' types; at 1 of 1,646 writes the
+   loan counter moves, WA07b);
 2. the value's run, `eval u` at the hint: the induction hypothesis;
-3. the push, then the check (`asgCheck`: `lentLeafCheck`, else `expectTy`; typed, not a storable strong update): QUIET;
+3. the push, then the check (`asgCheck`: `lentLeafCheck`, else `expectTy`; typed, not a storable strong update): QUIET
+   (at 7 of 1,646 writes it makes unknowns: `lentLeafCheck`'s copy at a lent leaf, a conversion; WA07b);
 4. `assignPlace`: the OWNED access (`accessPath; accessInside … true`), the old content's tests, the old borrow's end at a
    root or the live-loan test, the POP (the value waited in flight unchanged, WA05), `setPlace`;
 5. D112's invalidation, `openWrite` (`openWriteFoldG`, PROVED; `OpenStepG` against the reference's `invalidate`).
@@ -71,9 +73,11 @@ noncomputable def asgHintM (K : RunCtx) (φ : Future) (p : Place) (u : Term) (s 
 
 /-- **`evalCore` of a write through a direct place, inverted** (a fact about the checker alone; STATED, to prove by
 unfolding; rows WA01, WA05, WA07): no projection to run as a match; the value `()` at `Unit`; either the
-`lentProofAssign` branch (typed: a proof field assigned while part of its value is lent), or the prefix QUIET (the kernel
-as it was), the value's run at the prefix's hint, the push, the check QUIET, `assignPlace` from there, `openWrite`, the
-end state. From a state whose labels are below the counter (`Inv`'s (WF6), as `BorrowInvD`). -/
+`lentProofAssign` branch (typed: a proof field assigned while part of its value is lent), or the prefix QUIET (`Quiet`:
+the kernel but the counters and the new unknowns' types), the value's run at the prefix's hint, the push, the check QUIET,
+`assignPlace` from there, `openWrite`, the end state. As first written the two stretches kept the KERNEL (`Kern`): false
+at 8 of the whole check's 1,646 covered writes (the check makes unknowns at 7, the prefix a loan at 1; WA07b), restated
+the same day. From a state whose labels are below the counter (`Inv`'s (WF6), as `BorrowInvD`). -/
 def AssignInvD : Prop :=
   ∀ (m : Nat) (typed : Bool) (p : Place) (u : Term) (hint : Option Value) {given : Option Value} (st st' : MState)
     (bh : Nat) (v : Value) (T? : Option Value),
@@ -84,11 +88,11 @@ def AssignInvD : Prop :=
      ∃ (n : Nat) (st₀ st₁ stK stT : MState) (hu Tp0 Td0 : Option Value) (strong storable : Bool) (v₀ : Value)
        (T₀ : Option Value) (b₀ b₁ b₂ b₃ b₄ : Nat),
       m = n + 1 ∧ Runs (asgPrefix m typed p u) st b₀ (none, hu, Tp0, strong, storable, Td0) st₀ ∧
-      Kern st st₀ ∧ ModeEq st st₀ ∧ st₀.tailNext = st.tailNext ∧ st₀.tailDecl = st.tailDecl ∧
+      Quiet st st₀ ∧ ModeEq st st₀ ∧ st₀.tailNext = st.tailNext ∧ st₀.tailDecl = st.tailDecl ∧
       st₀.typing = st.typing ∧ st₀.curTail = st.curTail ∧
       Runs (Ochr.eval m typed u hu) st₀ b₁ (v₀, T₀) st₁ ∧
       Runs (asgCheck m typed strong storable p T₀ Tp0 Td0) (st₁.withTempT v₀ T₀) b₂ () stK ∧
-      st₁.typing = st.typing ∧ Kern (st₁.withTempT v₀ T₀) stK ∧ ModeEq (st₁.withTempT v₀ T₀) stK ∧ stK.typing = st.typing ∧
+      st₁.typing = st.typing ∧ Quiet (st₁.withTempT v₀ T₀) stK ∧ ModeEq (st₁.withTempT v₀ T₀) stK ∧ stK.typing = st.typing ∧
       Runs (Ochr.assignPlace m p) stK b₃ () stT ∧
       Runs (Ochr.openWrite m p) stT b₄ () st')
 
@@ -126,7 +130,7 @@ def AssignMemG : Prop :=
     (st st₀ st₁ stK : MState) (s s₁ : SState) (b₀ b₁ b₂ : Nat) (hu Tp0 Td0 : Option Value) (strong storable : Bool)
     (v₀ : Value) (T₀ : Option Value) (r : Res) (ρ₁ : Assignment) (Δ₁ : Nat → TyS) (π₁ : Nat → Nat),
     p.Direct → ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    Runs (asgPrefix n true p u) st b₀ (none, hu, Tp0, strong, storable, Td0) st₀ → Kern st st₀ →
+    Runs (asgPrefix n true p u) st b₀ (none, hu, Tp0, strong, storable, Td0) st₀ → Quiet st st₀ →
     Runs (Ochr.eval n true u hu) st₀ b₁ (v₀, T₀) st₁ →
     Ext K ρ π st₀ st₁ ρ₁ Δ₁ π₁ → runT K ρ φ false (hintM K ρ hu) u s = some (r, s₁) →
     meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) r.2 v₀ = r.1 →
@@ -151,7 +155,7 @@ no borrow (the checker's [Drop] test). -/
 def AssignWriteG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (p : Place) (stB stK stT : MState)
     (s : SState) (b : Nat) (v₀ : Value) (T₀ : Option Value) (w : Sem) (R : TyS),
-    p.Direct → ModeR stK → 0 < stB.env.size → Kern (stB.withTempT v₀ T₀) stK → ModeEq (stB.withTempT v₀ T₀) stK →
+    p.Direct → ModeR stK → 0 < stB.env.size → Quiet (stB.withTempT v₀ T₀) stK → ModeEq (stB.withTempT v₀ T₀) stK →
     Pre K ρ stK → Rel K ρ φ π stK s → Strict.SGood K.dm K.Γ φ s → DecTab K.D stT →
     meanV K ρ (fun l => φ (π l)) R v₀ = w → R.label = v₀.heldLabel.map π →
     (R.label = none ∨ p.steps.2 = []) → w ∈ₛ[K.dm.read] (placeTy K φ p s).m → labTyOk s R.label (placeTy K φ p s).m →

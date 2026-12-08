@@ -3435,6 +3435,23 @@ def pathShapeE (ss : List Step) : String :=
   else if ss.all (· matches .deref) then "derefs only"
   else if ss.any (· matches .deref) then "fields and derefs" else "fields only"
 
+/-- lead84: `Quiet a b` (Steps/FormMachine.lean) as a Boolean: the kernel kept but the counters, which grow, and the unknowns'
+types, which only extend. -/
+def quietE (a b : MState) : Bool :=
+  envSigE a.env == envSigE b.env && a.globals.length == b.globals.length && a.inds.length == b.inds.length &&
+  a.refs == b.refs && a.etaRefs == b.etaRefs && a.goal == b.goal && a.neutrals == b.neutrals &&
+  a.liveScope == b.liveScope && decide (a.nextLoan ≤ b.nextLoan) && decide (a.absTy.size ≤ b.absTy.size) &&
+  (List.range a.absTy.size).all (fun i => a.absTy[i]? == b.absTy[i]?) &&
+  a.recStack.length == b.recStack.length && (a.recStack.zip b.recStack).all fun (x, y) => recEq x y
+
+/-- lead84: the kernel's fields that differ between two states (for the reports). -/
+def kernDiffE (a b : MState) : List String :=
+  (if envSigE a.env != envSigE b.env then ["env"] else []) ++ (if a.nextLoan != b.nextLoan then ["nextLoan"] else []) ++
+  (if a.nextAbs != b.nextAbs then ["nextAbs"] else []) ++ (if a.absTy != b.absTy then ["absTy"] else []) ++
+  (if a.absDecl != b.absDecl then ["absDecl"] else []) ++ (if a.refs != b.refs then ["refs"] else []) ++
+  (if a.etaRefs != b.etaRefs then ["etaRefs"] else []) ++ (if a.goal != b.goal then ["goal"] else []) ++
+  (if a.neutrals != b.neutrals then ["neutrals"] else []) ++ (if a.liveScope != b.liveScope then ["liveScope"] else [])
+
 /-- lead84, task 1 (a): the write's prefix, `evalCore`'s `.assign` clause up to the value's run: `lentProofAssign`
 (typed; `some` = the whole write was that branch), the hint, `Tp0`, the strong update's decision, `storable`, `Td0`. -/
 def asgPrefixE (n : Nat) (typed : Bool) (p : Place) (u : Term) :
@@ -3905,9 +3922,14 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   let cov (f : String) (t : Std.HashMap String CStat) := noteC t "WC01 (report) the bundle's rows at a write: something happens" true
                     s!"{f} | ends {!(eP ++ eI ++ eE).isEmpty} | overwrites a borrow {old matches .borrow ..} | index {idx} | through * {thruD} | open wrote {oW} | strong {strong}" w (exs "")
                   tab := cov "WA01 AssignInvD" tab
-                  -- WA07: the inversion's quiet stretches (the prefix, the check) leave the kernel as it was
-                  tab := noteC tab "WA07 AssignInvD's quiet stretches: the prefix and the check leave the kernel as it was" (!(pfxQuiet && chkQuiet))
-                    (clsOf pg "own") w (exs s!"prefix {pfxQuiet} check {chkQuiet}")
+                  -- WA07 (RESTATED, lead84, whole check a: the kernel changed at 8 of 1,646 runs, the check at 7, the prefix at 1): the
+                  -- stretches are QUIET (the kernel kept but the counters and the unknowns' types, which grow)
+                  let pfxQ := quietE stC stH
+                  let chkQ := quietE stP0 stK
+                  tab := noteC tab "WA07 AssignInvD's quiet stretches: the prefix and the check are Quiet (the kernel but the counters and the new unknowns)" (!(pfxQ && chkQ))
+                    (clsOf pg "own") w (exs s!"prefix {pfxQ} {kernDiffE stC stH} check {chkQ} {kernDiffE stP0 stK}")
+                  tab := noteC tab "WA07b (report) the prefix or the check changes the kernel: which fields" (!(pfxQuiet && chkQuiet))
+                    s!"{ownStr p.own} | prefix {kernDiffE stC stH} | check {kernDiffE stP0 stK} | lent leaf {leafT}" w (exs "")
                   -- HT01 (AssignHintG's checker side): where the checker hands no hint and the reference does (an untyped
                   -- run at a constructor or an embedded value), the term's run reads no hint (`Term.tailHintFree`'s cases
                   -- at a constructor and an embedded value; a sealed program counted as reading it)
