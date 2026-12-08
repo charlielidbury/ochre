@@ -2576,6 +2576,26 @@ def tempsCountViols (a b : MState) : List String := Id.run do
     | some fb => if fb.temps.size != a.env[f].temps.size then out := out ++ [s!"frame {f}: {a.env[f].temps.size}→{fb.temps.size}"]
   out
 
+/-- lead87 (TM, RULING-87-6 (a)): the twelfth change's runnable half: each temporary of the entry holding no label (no
+borrow at its top) is at the exit at the same frame and index and holds no label. Classed: the frame gone (by the
+frame's depth from the top of the entry: `top`, `top-1`, …), the index gone, a label appeared. -/
+def tmViols (a b : MState) : List String := Id.run do
+  let mut out : List String := []
+  let isB : Value → Bool := fun | .borrow .. => true | _ => false
+  for h : f in [0:a.env.size] do
+    let fa := a.env[f]
+    let d := a.env.size - 1 - f
+    let fl := if d == 0 then "top" else s!"top-{d}"
+    for hi : i in [0:fa.temps.size] do
+      let w := fa.temps[i]
+      if !isB w then
+        match b.env[f]? with
+        | none => out := out ++ [s!"frame gone ({fl})"]
+        | some fb => match fb.temps[i]? with
+          | none => out := out ++ [s!"index gone ({fl}, {i} of {fa.temps.size}→{fb.temps.size})"]
+          | some w' => if isB w' then out := out ++ [s!"label appeared ({fl})"]
+  out.eraseDups
+
 /-- mc7 ((L0)): the temporaries present at entry holding no loan and no mark that hold one at exit (where they remain). -/
 def tempsLoanViols (a b : MState) : List String := Id.run do
   let mut out : List String := []
@@ -2946,6 +2966,24 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     tab := noteC tab s!"{ex0}{P}H0 (report) temporaries: every entry frame's count kept" (!hv.isEmpty) cls w (exs s!"{hv.take 3}")
     let lv := tempsLoanViols a b
     tab := noteC tab s!"{ex0}{P}L0 (report) temporaries: loan- and mark-freedom kept" (!lv.isEmpty) cls w (exs s!"{lv.take 2}")
+    -- lead87 (RULING-87-6 (a)): TM01 (an evaluation, E) / TM02 (a tail check's own exit, T): the clause's runnable half
+    -- lead87 (RULING-87-6, 3): TM04, can a waiting label-free temporary hold a loan or a mark (a value whose meaning is
+    -- read at the futures, or a sealed program with a hole)?
+    let isB : Value → Bool := fun | .borrow .. => true | _ => false
+    let lt := (a.env.toList.flatMap (·.temps.toList)).filter fun v => !isB v && v.anyAtom isLoanAtom
+    tab := noteC tab s!"{ex0}TM04 (report) a waiting label-free temporary holding a loan or a mark at entry"
+      (!lt.isEmpty) cls w (exs s!"{lt.take 2 |>.map (clip ·.pp 100)}")
+    -- TM05 (report): a waiting label-free temporary REWRITTEN across the run (the clause's content met)
+    let rw := (List.range a.env.size).flatMap fun f => match a.env[f]?, b.env[f]? with
+      | some fa, some fb => (List.range fa.temps.size).filterMap fun i => match fa.temps[i]?, fb.temps[i]? with
+        | some x, some y => if !isB x && x != y then some s!"{clip x.pp 60} ↦ {clip y.pp 60}" else none
+        | _, _ => none
+      | _, _ => []
+    tab := noteC tab s!"{ex0}TM05 (report) a waiting label-free temporary rewritten across the run" (!rw.isEmpty) cls w
+      (exs s!"{rw.take 2}")
+    let tv := tmViols a b
+    tab := noteC tab s!"{ex0}TM0{if P == "T" then "2" else "1"} (report) the twelfth change's positions: a label-free temporary of the entry at the exit, same frame and index, label-free"
+      (!tv.isEmpty) (s!"{cls} | {tv.take 2}") w (exs s!"{tv.take 3}")
   -- `CtxS.inds`'s shadow: the state's declarations are a prefix of the whole program's (`gamma`, by name)
   tab := noteC tab s!"{ex0}{P}18 CtxS.inds's shadow (the declarations a prefix of the program's)"
     (!(a.inds.map (·.name)).isPrefixOf gamma) cls w (exs s!"{a.inds.map (·.name)} against {gamma}")
@@ -2958,6 +2996,9 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
       st0.erasedDepth != b.erasedDepth
     tab := noteC tab s!"{ex0}L02 leaf: Kept.mode" bad1 cls w (exs "")
     tab := noteC tab s!"{ex0}L03 leaf: Kept.size" (st0.env.size != b.env.size) cls w (exs s!"{st0.env.size}→{b.env.size}")
+    let tvL := tmViols st0 b
+    tab := noteC tab s!"{ex0}TM02L (report) the twelfth change's positions at the tail check's LEAF (entry to leaf)"
+      (!tvL.isEmpty) (s!"{cls} | {tvL.take 2}") w (exs s!"{tvL.take 3}")
     tab := noteC tab s!"{ex0}L04 leaf: Kept.top" (topReadingsE st0 != topReadingsE b) cls w (exs "")
     let stk := st0.recStack.length == b.recStack.length && (st0.recStack.zip b.recStack).all fun (x, y) => recEq x y
     tab := noteC tab s!"{ex0}L05 leaf: Kept.stack" (!stk) cls w (exs "")
@@ -4711,6 +4752,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                 | some ((v₂, _), st₂) =>
                   tab := noteC tab "B03d (report) JoinDropG: the popped value differs from the pushed (a drop rewrote the waiting value)"
                     (v₂ != v) (clsOf g r) w (exs s!"{drops.length} drops")
+                  -- lead87 (RULING-87-6 (a)): TM03j, the clause's positions across the join's drops (arm's exit to after)
+                  let tvJ := tmViols stX st₂
+                  tab := noteC tab "TM03j (report) the twelfth change's positions across the join's drops"
+                    (!tvJ.isEmpty) (s!"{clsOf g r} | {tvJ.take 2}") w (exs s!"{tvJ.take 3}")
                   -- lead87 (job 2): the popped value's kind (`Value.KindOf`: a borrow at a borrow type), from the pushed one's
                   let vs := (if growsE stX st₂ then [] else ["counters shrink"]) ++ keptE stX st₂ ++
                     (if inv then invViolsE (withFlight st₂ (some (v₂, T?))) else []) ++

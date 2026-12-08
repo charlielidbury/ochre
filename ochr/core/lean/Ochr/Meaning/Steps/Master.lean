@@ -335,20 +335,46 @@ and index, holds no label, and means `r.1` at `r.2` under the exit's assignment,
 states and the two assignments alone (RULING-87-4: no temporary added to the reference's state); stated pointwise, so a
 parent hands any list of (frame, index, result) it holds (the frame-rule form: the constructor's earlier fields and their
 results, a call's head and arguments). A temporary holding a label is the relation's (`SimEq`'s temporaries' clauses). -/
-def TempsMean (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState) (ρ' : Assignment)
-    (Δ' : Nat → TyS) (π' : Nat → Nat) : Prop :=
-  ∀ (f i : Nat) (w : Value) (r : Res), tempAtM st f i = some w → Value.heldLabel w = none →
+def TempsMeanBelow (F : List Nat) (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState)
+    (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) : Prop :=
+  ∀ (f i : Nat) (w : Value) (r : Res), i < F.getD f 0 → tempAtM st f i = some w → Value.heldLabel w = none →
     Strict.GoodRes K.dm.read r → meanV K ρ (fun l => φ (π l)) r.2 w = r.1 →
     ∃ w', tempAtM st' f i = some w' ∧ Value.heldLabel w' = none ∧
       meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 w' = r.1
 
-/-- The clause is TRANSITIVE: a parent chains it through its sub-runs. -/
+/-- The profile: each frame's number of temporaries (`Temps.prof`). -/
+def profM (s : MState) : List Nat := s.env.toList.map (·.temps.size)
+
+/-- **The clause with a FLOOR** (RULING-87-6 (b), the third fact's shape, `RelBelow F`): `TempsMeanBelow F` asks it only
+of the temporaries below the profile `F`. `EvalAt` (through `OutG`/`OutL`) and the tail forms' leaf take the ENTRY'S WHOLE
+PROFILE (`TempsMean`; rows TM01 0 in 9,195 evaluations, TM02L 0 in 273 leaves); the call family's facts take
+`subTop (n+1)` of it, `popFrame` its `dropLast`, `assignPlace` `subTop 1` (their roles in `Temps/IH.lean`); a parent
+chains floors by `TempsMeanBelow.trans` at one floor and `TempsMeanBelow.mono` down to a smaller one. -/
+def TempsMean (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState) (ρ' : Assignment)
+    (Δ' : Nat → TyS) (π' : Nat → Nat) : Prop :=
+  TempsMeanBelow (profM st) K ρ φ π st st' ρ' Δ' π'
+
+/-- A smaller floor. -/
+theorem TempsMeanBelow.mono {F F' : List Nat} {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat}
+    {st st' : MState} {Δ' : Nat → TyS} (hF : ∀ f, F'.getD f 0 ≤ F.getD f 0)
+    (h : TempsMeanBelow F K ρ φ π st st' ρ' Δ' π') : TempsMeanBelow F' K ρ φ π st st' ρ' Δ' π' :=
+  fun f i w r hi => h f i w r (Nat.lt_of_lt_of_le hi (hF f))
+
+/-- At one floor the clause is transitive. -/
+theorem TempsMeanBelow.trans {F : List Nat} {K : RunCtx} {ρ ρ₁ ρ₂ : Assignment} {φ : Future} {π π₁ π₂ : Nat → Nat}
+    {st st₁ st₂ : MState} {Δ₁ Δ₂ : Nat → TyS} (h₁ : TempsMeanBelow F K ρ φ π st st₁ ρ₁ Δ₁ π₁)
+    (h₂ : TempsMeanBelow F { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st₂ ρ₂ Δ₂ π₂) : TempsMeanBelow F K ρ φ π st st₂ ρ₂ Δ₂ π₂ :=
+  fun f i w r hi hw hl hg hm => by
+    obtain ⟨w₁, hw₁, hl₁, hm₁⟩ := h₁ f i w r hi hw hl hg hm
+    exact h₂ f i w₁ r hi hw₁ hl₁ hg hm₁
+
+/-- The whole-profile clause chains where the middle state's profile covers the entry's (an evaluation keeps the profile:
+the third fact, `TempsKept`). -/
 theorem TempsMean.trans {K : RunCtx} {ρ ρ₁ ρ₂ : Assignment} {φ : Future} {π π₁ π₂ : Nat → Nat} {st st₁ st₂ : MState}
     {Δ₁ Δ₂ : Nat → TyS} (h₁ : TempsMean K ρ φ π st st₁ ρ₁ Δ₁ π₁)
-    (h₂ : TempsMean { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st₂ ρ₂ Δ₂ π₂) : TempsMean K ρ φ π st st₂ ρ₂ Δ₂ π₂ :=
-  fun f i w r hw hl hg hm => by
-    obtain ⟨w₁, hw₁, hl₁, hm₁⟩ := h₁ f i w r hw hl hg hm
-    exact h₂ f i w₁ r hw₁ hl₁ hg hm₁
+    (h₂ : TempsMean { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st₂ ρ₂ Δ₂ π₂) (hP : ∀ f, (profM st).getD f 0 ≤ (profM st₁).getD f 0) :
+    TempsMean K ρ φ π st st₂ ρ₂ Δ₂ π₂ :=
+  TempsMeanBelow.trans h₁ (TempsMeanBelow.mono hP h₂)
 
 /-- The same kernel holds the same temporaries. -/
 theorem tempAtM_of_kern {a b : MState} (hk : Kern a b) (f i : Nat) : tempAtM a f i = tempAtM b f i := by
@@ -360,9 +386,13 @@ theorem tempAtM_of_kern {a b : MState} (hk : Kern a b) (f i : Nat) : tempAtM a f
 theorem TempsMean.of_kern {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {st₀ st₁ st st' : MState}
     {Δ' : Nat → TyS} (h₀ : Kern st st₀) (h₁ : Kern st₁ st') (h : TempsMean K ρ φ π st₀ st₁ ρ' Δ' π') :
     TempsMean K ρ φ π st st' ρ' Δ' π' :=
-  fun f i w r hw hl hg hm => by
+  fun f i w r hi hw hl hg hm => by
+    have hp : profM st = profM st₀ := by
+      have := congrArg (fun e : Env => e.toList.map (·.temps.size)) h₀.env
+      simpa [profM, Env.erase, Frame.erase, Function.comp_def] using this
     rw [tempAtM_of_kern h₀] at hw
-    obtain ⟨w', hw', hl', hm'⟩ := h f i w r hw hl hg hm
+    rw [hp] at hi
+    obtain ⟨w', hw', hl', hm'⟩ := h f i w r hi hw hl hg hm
     exact ⟨w', by rw [← tempAtM_of_kern h₁]; exact hw', hl', hm'⟩
 
 /-- **(α) A value's meaning is stable under an extension the run produces** (lead87, PROVED): its unknowns below the
@@ -399,7 +429,7 @@ theorem tempBounds_of_pre {K : RunCtx} {ρ : Assignment} {st : MState} (hp : Pre
 /-- The clause at a run that changes nothing (the same state, no extension). -/
 theorem TempsMean.refl (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) :
     TempsMean K ρ φ π st st ρ K.Δ π :=
-  fun _ _ w _ hw hl _ hm => ⟨w, hw, hl, hm⟩
+  fun _ _ w _ _ hw hl _ hm => ⟨w, hw, hl, hm⟩
 
 /-- **The clause where the run leaves the waiting temporaries as they are** (by (α)): every temporary of the entry at
 the exit unchanged, its unknowns and loans below the entry's counters. -/
@@ -409,7 +439,7 @@ theorem TempsMean.of_same {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π �
     (hb : ∀ f i w, tempAtM st f i = some w →
       (∀ σ, w.anyAtom (· == .abs σ) = true → σ < st.absTy.size) ∧ (∀ l, w.hasLoanM l → l < st.nextLoan)) :
     TempsMean K ρ φ π st st' ρ' Δ' π' :=
-  fun f i w r hw hl _ hm => ⟨w, hsame f i w hw, hl, by
+  fun f i w r _ hw hl _ hm => ⟨w, hsame f i w hw, hl, by
     rw [meanV_ext_stable φ hK he r.2 w (hb f i w hw).1 (hb f i w hw).2]; exact hm⟩
 
 /-- The same, the bounds from `Pre` at the entry and the globals unlabelled from its context. -/
