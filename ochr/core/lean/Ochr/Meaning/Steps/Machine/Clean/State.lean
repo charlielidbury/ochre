@@ -309,11 +309,12 @@ theorem renormAll_step {n : Nat} (hR : FRenormV n) : FRenormAll (n + 1) := by
     fun T B _ hT => (hR T B hT.1).post' fun w s h => tyClean_iff.2 ⟨h.1, h.2.1 (tyClean_iff.1 hT).2⟩
 
 theorem StClean.pushRef {st : MState} (h : StClean st) {σ : Nat} {r : Value} (hσ : σ < st.absTy.size)
-    (hr : TyClean st.absTy.size r) (hnr : r.isRefV = false) : StClean { st with refs := (σ, r) :: st.refs } := by
+    (hr : TyClean st.absTy.size r) (hnr : r.isRefV = false) (hlf : r.hasLoanOrMark = false) :
+    StClean { st with refs := (σ, r) :: st.refs } := by
   unfold StClean CounterAligned at *
   refine ⟨h.1, h.2.1, h.2.2.1, fun σ' r' hm => ?_, h.2.2.2.2⟩
   rcases List.mem_cons.1 hm with e | hm
-  · cases e; exact ⟨hσ, hr, hnr⟩
+  · cases e; exact ⟨hσ, hr, hnr, hlf⟩
   · exact h.2.2.2.1 σ' r' hm
 
 /-- **`refine`'s step**: from `substEnv … true`'s and `renormAll`'s fields at the fuel below; its record is clean by
@@ -324,11 +325,14 @@ theorem refine_step {n : Nat} (hS : FSubstEnvT n) (hRA : FRenormAll n) (σ : Nat
   unfold Ochr.refine
   -- D171's test (the refinement holds no loan and no mark, an internal error): its error arm does not succeed
   dsimp only
-  refine cleanInA_ite (cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim) ?_
+  by_cases hlt : r.hasLoanOrMark = true
+  · rw [if_pos hlt]; exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
+  rw [if_neg hlt]
+  have hlf : r.hasLoanOrMark = false := by simpa using hlt
   refine cleanInA_bind (hS (.abs σ) r A hr hnr) fun _ s₁ hs₁ _ => ?_
   refine cleanInA_bind' (cleanInA_modify fun s hs => ⟨⟨hs.grows.globals, hs.grows.inds, hs.grows.size, hs.grows.old,
     hs.grows.nextAbs, hs.grows.nextLoan⟩, hs.le, hs.anchorClean,
-    hs.clean.pushRef (by clean_facts; omega) (hr.mono (by clean_facts; omega)) hnr, hs.erased⟩) fun _ => ?_
+    hs.clean.pushRef (by clean_facts; omega) (hr.mono (by clean_facts; omega)) hnr hlf, hs.erased⟩) fun _ => ?_
   refine cleanInA_get_bind fun s₂ hs₂ => ?_
   split
   · exact hRA s₂

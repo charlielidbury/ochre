@@ -93,7 +93,7 @@ theorem cleanInA_canonNeutral {v : Value} {A : MState} (hv : ValClean A.absTy.si
         refine cleanInA_get_bind fun s₂ hs₂ => ?_
         have hσ := Nat.lt_of_lt_of_le (ho σ rfl) hs₂.le
         have hrefs : ∀ σ r, (σ, r) ∈ s₂.refs → TyClean s₂.absTy.size r ∧ r.isRefV = false :=
-          fun σ r h => let h' := hs₂.clean.2.2.2.1 σ r h; ⟨h'.2.1, h'.2.2⟩
+          fun σ r h => let h' := hs₂.clean.2.2.2.1 σ r h; ⟨h'.2.1, h'.2.2.1⟩
         unfold expandRefs
         refine cleanInA_bind (cleanInA_of_keep keep_fuelLeft' (Q := fun _ _ => True) fun _ _ _ => trivial)
           fun fl s₃ hs₃ _ => ?_
