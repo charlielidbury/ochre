@@ -3084,11 +3084,17 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let (_, Th) ← eval fuel' true h
     let hT ← mkEqM fuel' A' av bv
     expectTy fuel' "J's equation" Th hT
-    -- D115: each call's head and argument are held in Ω, as temporaries, until it binds them
-    pushTemp Pv PT "J"; pushTemp av (some A') "J"
-    let (Pa, _) ← callFn fuel' true PT 1 #[some A'] false
-    pushTemp Pv PT "J"; pushTemp bv (some A') "J"
-    let (Pb, _) ← callFn fuel' true PT 1 #[some A'] false
+    -- D115: each call's head and argument are held in Ω, as temporaries, until it binds them.
+    -- D170: `P(a)` and `P(b)` are types (`t`'s hint, `expectTy`, the stuck block's type, the
+    -- arm's own), so the two calls run erased whatever the caller's flag (D169's standard), as
+    -- the untyped path's `jMotiveAt` runs `P(a)` in a statement: nothing here checks that `P`
+    -- is a motive, and `callFn` reads the callee's class off the head's own type
+    let (Pa, _) ← withErased do
+      pushTemp Pv PT "J"; pushTemp av (some A') "J"
+      callFn fuel' true PT 1 #[some A'] false
+    let (Pb, _) ← withErased do
+      pushTemp Pv PT "J"; pushTemp bv (some A') "J"
+      callFn fuel' true PT 1 #[some A'] false
     if !(← jErased fuel' P) && !(← conv fuel' av bv) then
       -- [T-J-stuck]: the machine would be stuck, so typing checks `t` against `P(a)` on a
       -- private copy and closes the `J` off as a stuck block of type `P(b)`, as [Split] closes
@@ -3940,9 +3946,18 @@ termination_by structural fuel
 
 -- ### Match: [Match], [Split], stuck blocks
 
-/-- Apply a refinement `σ := r` to Ω, the stored types and the goal ([Split]). -/
+/-- Apply a refinement `σ := r` to Ω, the stored types and the goal ([Split]).
+
+D171: `r` enters a record (`refs`) and every position of the state, the stored types and the
+values in flight included, so it holds no loan and no mark (D156): an internal error. Its callers
+hand it `0`, `S σ'` (fresh) or a constructor value `C(p̄; σ̄)` (`ctorRefinement`, at parameters read
+off the scrutinee's stored type or the split call's result type, or the same world's η-record,
+`etaRefs`); the one other writer of a refinement, `etaInPlace`'s `etaRefs`, records only what it
+refines here next. -/
 def refine (fuel : Nat) (σ : Nat) (r : Value) : M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
+  if r.hasLoanOrMark then
+    err s!"INTERNAL [Split] the refinement {r} of σ{σ} holds a loan or a mark (D171: a value that enters a record holds none; please report)"
   substEnv fuel' (.abs σ) r true
   modify fun s => { s with refs := (σ, r) :: s.refs }
   if (← get).neutrals.any (·.2 == σ) then renormAll fuel'

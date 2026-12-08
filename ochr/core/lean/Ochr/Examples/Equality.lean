@@ -981,3 +981,82 @@ ochr ProofFormerSites uses Nats {
   ("HCLent", "not a function type: Eq(Nat, σ0, 0)"),
   ("HCStmt", "not a function type: Eq(Nat, σ0, σ1)"),
   ("HLemma", "not a function type: Eq(Nat, σ0, σ1)")]
+
+/-! ## `J`'s motive in every position (D170)
+
+`J`'s typed path calls its motive twice, `P(a)` and `P(b)`, and uses both results as types; D170 runs
+the two calls erased whatever the caller's flag (`Units.lean`). A motive declared into `Type` or
+`Prop` already ran erased by its class; one declared into an alias of a sort (`TU`, as `Universes.lean`'s
+`PropF(x)` and `PC`) has class 0 and ran with the caller's flag. These are the places the surface lets a
+motive stand: a local function, a global, a global or a `λ` into `TU`, a closure over a lent place
+(the capture, in a statement, reads the place on a private copy, so the borrow lives on), a motive
+whose argument is a borrow (rejected: `&` is never inside a type, D48), a proposition in a lemma's
+body; and the `J` itself in tail position, as an argument, in a statement, under an annotation, at
+the head of a call, next to a live borrow, through a borrowed argument and beside a fill over a live
+hole. Every verdict, message and derivation is the same on main's checker. -/
+
+ochr JMotiveSites uses Nats {
+  def TU : Type₁ := Type
+  def PM (z : Nat) : Type := Nat
+  def PU (z : Nat) : TU := Nat
+  def PF (z : Nat) : Type := match z { Z => Nat, S _ => Nat }
+  def PFn (z : Nat) : Type := Π(k : Nat). Nat
+  def PB (z : &Nat) : Type := Nat
+  def Pr (z : Nat) : Prop := Eq(Nat, z, z)
+  -- the motive: a local function, a global, a global into an alias of Type (its calls not erased by their class), a λ into it
+  def JLocal (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := (let P = (λ(z : Nat) : Type => Nat); J(Nat, a, b, P, h, n))
+  def JLocalU (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := (let P = (λ(z : Nat) : TU => Nat); J(Nat, a, b, P, h, n))
+  def JGlobal (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := J(Nat, a, b, PM, h, n)
+  def JAlias (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := J(Nat, a, b, PU, h, n)
+  def JAliasLam (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := J(Nat, a, b, λ(z : Nat) : TU => Nat, h, n)
+  reject def JMatch (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := J(Nat, a, b, PF, h, n)
+  def JMatchKnown (n : Nat) : Nat := J(Nat, 0, 0, PF, refl, n)
+  -- a closure over a lent place
+  def JCloLent (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := (let k = 0; let r = &k; let v = J(Nat, a, b, λ(z : Nat) : Type => PF(k), h, n); *r := 1; v)
+  def JCloLentU (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := (let k = 0; let r = &k; let v = J(Nat, a, b, λ(z : Nat) : TU => PF(k), h, n); *r := 1; v)
+  def JCloDone (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := (let k = 0; let r = &k; *r := 1; J(Nat, a, b, λ(z : Nat) : TU => PF(k), h, n))
+  reject def JCloLocal (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := (let k = 0; let r = &k; let P = (λ(z : Nat) : TU => PF(k)); *r := 1; J(Nat, a, b, P, h, n))
+  -- a motive whose argument is a borrow
+  reject def JBorrowArg (x : &Nat) (n : Nat) : Nat := J(&Nat, x, x, λ(z : &Nat) : Type => Nat, refl, n)
+  reject def JBorrowArgG (x : &Nat) (n : Nat) : Nat := J(&Nat, x, x, PB, refl, n)
+  reject def JBorrowLive (n : Nat) : Nat := (let k = 0; let r = &k; J(&Nat, r, r, PB, refl, n))
+  reject def JCloBorrow (x : &Nat) (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := J(Nat, a, b, λ(z : Nat) : TU => PF(*x), h, n)
+  reject def JCloRead (x : &Nat) (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := (let k = clone(*x); J(Nat, a, b, λ(z : Nat) : TU => PF(k), h, n))
+  -- a lemma's body (a proposition as motive)
+  def JLemma (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (p : Pr(a)) : Pr(b) := J(Nat, a, b, Pr, h, p)
+  def JLemmaLam (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (p : Eq(Nat, a, a)) : Eq(Nat, b, b) := J(Nat, a, b, λ(z : Nat) : Prop => Eq(Nat, z, z), h, p)
+  -- an argument, a statement, an annotated let, a known J and its runs
+  def JArg (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := S(J(Nat, a, b, PM, h, n))
+  def JArgCall (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := Add(J(Nat, a, b, PU, h, n), 1)
+  def JStmt (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Prop := Eq(Nat, J(Nat, a, b, PU, h, n), n)
+  def JLet (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := (let v : Nat = J(Nat, a, b, PU, h, n); v)
+  def JConv (n : Nat) : Nat := J(Nat, 0, 0, PU, refl, n)
+  def JConvRuns : Eq(Nat, JConv(4), 4) := refl
+  def JAliasRuns : Eq(Nat, JAlias(2, 2, refl, 4), 4) := refl
+  def JCloLentRuns : Eq(Nat, JCloLentU(2, 2, refl, 4), 4) := refl
+  -- the head of a call
+  def JHead (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (f : Π(k : Nat). Nat) : Nat := J(Nat, a, b, PFn, h, f)(0)
+  def JHeadKnown (f : Π(k : Nat). Nat) : Nat := J(Nat, 0, 0, PFn, refl, f)(0)
+  -- next to a live borrow, a borrowed argument, a fill over a live hole
+  def JLive (x : Nat) (h : Eq(Nat, x, 0)) (n : Nat) : Nat := (let r = &x; let v = J(Nat, 0, 0, PU, refl, n); *r := 1; v)
+  def JLiveRuns : Eq(Nat, JLive(0, refl, 3), 3) := refl
+  def JRef (x : &Nat) (h : Eq(Nat, *x, 0)) (n : Nat) : Nat := (let v = J(Nat, *x, 0, PU, h, n); *x := 5; v)
+  def JFill (n : Nat) (h : Eq(Nat, n, n)) : Nat := (let x = S(clone(n)); let q = TailM(&x); let v = J(Nat, n, n, PU, h, 3); *q := 0; Add(v, x))
+  def JFillRuns : Eq(Nat, JFill(2, refl), 6) := refl
+  -- rejected
+  reject def JBadT (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) : Nat := J(Nat, a, b, PU, h, ())
+  reject def JBadH (a : Nat) (b : Nat) (h : Eq(Nat, a, a)) (n : Nat) : Nat := J(Nat, a, b, PU, h, n)
+  reject def JBadP (a : Nat) (b : Nat) (h : Eq(Nat, a, b)) (n : Nat) : Nat := J(Nat, a, b, 0, h, n)
+}
+
+#guard (run "JMotiveSites" JMotiveSites).rejectedWith [
+  ("JMatch", "the transported term has type Nat, expected ⌈PF(σ0)⌉"),
+  ("JCloLocal", "no such place *r: its path does not exist in ⊥"),
+  ("JBorrowArg", "[D48] JBorrowArg: & appears only as the whole declared type"),
+  ("JBorrowArgG", "[D48] JBorrowArgG: & appears only as the whole declared type"),
+  ("JBorrowLive", "[D48] JBorrowLive: & appears only as the whole declared type"),
+  ("JCloBorrow", "a closure or Π-type captures the borrow x (closures capture no borrows, RULES §1)"),
+  ("JCloRead", "the transported term has type Nat, expected ⌈PF(σ0)⌉"),
+  ("JBadT", "the transported term has type Unit, expected Nat"),
+  ("JBadH", "J's equation has type ⊤, expected Eq(Nat, σ0, σ1)"),
+  ("JBadP", "not a function type: Nat")]
