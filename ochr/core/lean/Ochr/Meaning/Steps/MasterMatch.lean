@@ -843,16 +843,27 @@ one, which a drop may rewrite (a moved place's η-refinement or generalisation s
 `MatchRd.J4` for `JoinContG`), so no step could use it at a run with drops (lead86's finding).
 It SPLITS: its CHECKER half (the pop returns the pushed value rewritten only by the checker's own rewrites: a refinement's
 substitution, lending, renormalisation, a borrow's remainder; the machine lane's whole-checker fact on waiting values)
-and its MODEL half (each such rewrite keeps the meaning under the extension: the content). -/
+and its MODEL half (each such rewrite keeps the meaning under the extension: the content).
+Its KIND (lead87, job 2): the popped value is held at the pushed type as the pushed value was (`Value.KindOf`: a borrow at
+a borrow type), the clause `EvalAt` concludes of the match's value; the dropping class needs it of the popped value
+(before, at the empty list, the popped value was the arm's own). Checker half; row B03.
+ATTACKED (lead87, job 1, RULING-87-2, docs/31 D430): its rewrite content has NO covered instance (B03d, popped ≠ pushed: 0
+in 127,040 joins on the suite, 0 in 79 in `JoinDropAttacks87`): the match's entry already runs `movedPlace` on every
+place of the join (`blockEntry` → `blockCaptures`, K1(a)), and an arm that makes a prefix of one stop existing again uses
+it whole, so `jdMatch` (K1(g)) drops the prefix whole, which exists. It rests on its proof alone: its checker half a
+corollary of the third whole-checker fact (`machineTemps`: the popped value is the pushed one under the five rewrites),
+its model half job 3's meaning half. The instance where the content is real is unreachable after an entry
+(`Regress/JoinDropEta.lean`). -/
 def JoinDropG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stA' st₁ st₂ : MState) (sE s₁ : SState) (t : Term)
     (v v₂ : Value) (T? T₂ : Option Value) (r : Res) (m b bS : Nat) (drops net : List Place),
     Runs (Ochr.staticJoin m t) stA bS (drops, net) stA' →
     Pre K ρ (st₁.withTempT v T?) → Rel K ρ φ π (st₁.withTempT v T?) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
     meanV K ρ (fun l => φ (π l)) r.2 v = r.1 → (∀ T, T? = some T → AgreeOwed K v → StrAgree K ρ T r.2) →
-    r.2.label = (Value.heldLabel v).map π →
+    r.2.label = (Value.heldLabel v).map π → v.KindOf T? →
     Runs (joinAfter m drops v T?) st₁ b (v₂, T₂) st₂ →
-    T₂ = T? ∧ JoinDropOk K φ (movedPlaces φ sE) t s₁ ∧ ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
+    T₂ = T? ∧ v₂.KindOf T? ∧ JoinDropOk K φ (movedPlaces φ sE) t s₁ ∧
+    ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
       Ext K ρ π st₁ st₂ ρ₂ Δ₂ π₂ ∧ Kept st₁ st₂ ∧
       meanV { K with Δ := Δ₂ } ρ₂ (fun l => φ (π₂ l)) r.2 v₂ = r.1 ∧
       (∀ T, T? = some T → AgreeOwed K v₂ → StrAgree { K with Δ := Δ₂ } ρ₂ T r.2) ∧

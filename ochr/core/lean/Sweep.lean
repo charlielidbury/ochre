@@ -2561,6 +2561,10 @@ def valCleanE (n : Nat) (v : Value) : Bool := !absAbove n v && !refMisplaced v &
 /-- `TyClean n T`: clean, and no loan or mark anywhere (`Value.hasLoan` reads `.loan` and `.gloan`). -/
 def tyCleanE (n : Nat) (T : Value) : Bool := valCleanE n T && !T.anyAtom isLoanAtom
 def optTyCleanE (n : Nat) : Option Value → Bool | some T => tyCleanE n T | none => true
+/-- `Value.KindOf`'s mirror: a borrow held at a stored type is held at a borrow type (lead87). -/
+def kindOkE : Value → Option Value → Bool
+  | .borrow .., some T => (T matches .tRef _)
+  | _, _ => true
 
 /-- mc7 (RULING-mc7-4, the third whole-checker fact's row, (H0)): the frames present at entry whose number of temporaries
 differs at exit (`f: entry→exit`), and a frame missing at exit. -/
@@ -4704,9 +4708,11 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                 | some ((v₂, _), st₂) =>
                   tab := noteC tab "B03d (report) JoinDropG: the popped value differs from the pushed (a drop rewrote the waiting value)"
                     (v₂ != v) (clsOf g r) w (exs s!"{drops.length} drops")
+                  -- lead87 (job 2): the popped value's kind (`Value.KindOf`: a borrow at a borrow type), from the pushed one's
                   let vs := (if growsE stX st₂ then [] else ["counters shrink"]) ++ keptE stX st₂ ++
-                    (if inv then invViolsE (withFlight st₂ (some (v₂, T?))) else [])
-                  tab := noteC tab "B03 JoinDropG (checker side, the entry-time drops; restated, the POPPED value): from the arm's exit meeting Inv, Kept, counters grown, Inv with the popped value in flight"
+                    (if inv then invViolsE (withFlight st₂ (some (v₂, T?))) else []) ++
+                    (if kindOkE v T? && !kindOkE v₂ T? then ["the popped value's kind"] else [])
+                  tab := noteC tab "B03 JoinDropG (checker side, the entry-time drops; restated, the POPPED value): from the arm's exit meeting Inv, Kept, counters grown, Inv with the popped value in flight, its kind kept"
                     (!vs.isEmpty) (clsOf g r) w (exs s!"{vs}; {drops.length} drops")
                   tab := noteC tab "B03c (report) JoinDropG: the goal changed syntactically by the drops" (stX.goal != st₂.goal) (clsOf g r) w (exs "")
         -- ParamRootFitG (its own sites): at a callee body's entry (the frame's start), every binding passes the root test

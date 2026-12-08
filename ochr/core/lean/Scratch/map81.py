@@ -47,8 +47,7 @@ CASES = {
     'matchInd': [('stepMatchOne_val', 'MasterMatchOneStep.lean',
                   lambda c: 'unerased' in c and 'one ctor' in c and 'a constructor value' in c),
                  ('stepMatchSev_val', 'MasterMatchSevStep.lean',
-                  lambda c: 'unerased' in c and 'several' in c and 'a constructor value' in c and 'declared other' in c
-                  and 'join empty' in c)],
+                  lambda c: 'unerased' in c and 'several' in c and 'a constructor value' in c and 'declared other' in c)],
     'tMatchNat': [('tStepMatchNat_of', 'MasterMatch.lean', ALL)],
     'tMatchInd': [('tStepMatchInd_of', 'MasterMatchInd.lean', ALL)],
     'tOther': [('tStepOther_free', 'Machine/TailOther.lean', ALL)],
