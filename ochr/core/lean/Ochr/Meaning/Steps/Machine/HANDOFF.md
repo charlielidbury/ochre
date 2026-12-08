@@ -1231,6 +1231,13 @@ only `ValClean n` of the neutral: its loan-freeness must come from the access be
 exhibited; (c) `depFieldType`'s role post ValClean → TyClean; (d) cong's sides (`f` applied) must be TyClean for FMkEqM.
 
 **FINAL STATE OF mc5 (for the agent that takes job 3).**
+ATTACK BEFORE PROVING (RULING-mc5-12; the type-source table's items, each settled before the steps that use it):
+(a) the deferred call's arguments `(piTy, ws)` (Machine.lean 3756 main): `MachineClean.eval`'s callTyLater clause asks
+TyClean of argument VALUES while StClean's lazy-type clause asks ValClean: is the field too strong (a possible FALSE
+field: an argument holding a loan at a non-sensitive position), or are argument reads loan-free by the access? (b) the
+generalisation records `(n, σ)` (3986, 5094): StClean asks TyClean n, generalizeNeutral's precondition only ValClean of
+the neutral: where does its loan-freedom come from (a possible FALSE field)? (c) `depFieldType`'s role post ValClean →
+TyClean (a role to strengthen). (d) evalCore's cong arm: the sides (`f` applied) must be TyClean for FMkEqM.
 COUNT: 37 of 120 close (`sh Clean/gen/run.sh`), `indValType?` among them (`indValTypeQ_step`, Clean/Loops.lean,
 from valType?'s field, plugged in cgen's HAND). What blocks the rest, by kind: the large functions the walk times out on (evalCore, evalCtor, callFn,
 evalCall, runBodyCore, closeCall, evalAt, evalMatch*, closeBlock, observe, evalType, ...: by hand); Decide.lean's own
