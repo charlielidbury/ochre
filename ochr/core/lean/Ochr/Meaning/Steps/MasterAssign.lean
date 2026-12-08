@@ -179,4 +179,141 @@ def AssignLentOkG : Prop :=
     InvalidateOk K φ p s₂ →
     lentOk K φ p (invalidate K φ p s₂)
 
+/-! ## The type the read gives the place AFTER the write (lead84, RULING-84-1 step 1; on the present definitions)
+
+The reference's `.assign` clause is to test the value against the type the read gives the place after the write. These
+lemmas say what that type is, on the definitions as they stand: (i) at a root and through `*` it is the type before the
+write (`placeTy_assignAt_rootDeref`: the root position's stored type, which no part of `assignAt` changes); (ii) at a
+field path it is `readTy` at the NEW content with the parent's record and earlier fields as they were
+(`stepField_set`): at a field whose shape is a tree and whose new content is a constructor value, that value's own type
+(`readTy_tree_dat`), so a whole constructor value of a declaration the program names uniquely is a member
+(`mem_readTy_tree`: the test is vacuous there, at exactly the checker's unchecked strong updates); at any other field,
+the shape's type at the current earlier fields, whatever the content (`readTy_of_not_dat`). -/
+
+section
+variable {K : RunCtx} {φ : Future}
+
+/-- At a root and through `*`, the place's type is its root position's stored type. -/
+theorem placeTy_rootDeref (p : Place) (s : SState) (h : p.steps.2 = [] ∨ p.steps.2 = [.deref]) :
+    placeTy K φ p s = match resolve s p with
+      | some (pos, _) => .plain (s.tyAt pos).m
+      | none => .plain TyM.err := by
+  unfold placeTy contentOf
+  rcases hr : resolve s p with _ | ⟨pos, steps⟩
+  · rfl
+  · have hs : steps = p.steps.2 := by
+      unfold resolve at hr
+      rcases hv : s.varPos p.steps.1 with _ | q <;> simp [hv] at hr
+      exact hr.2.symm
+    subst hs
+    rcases h with h | h
+    · simp only [h, Sem.follow, List.isEmpty_nil, if_true, Strict.tyAt_access]
+    · simp only [h, Sem.follow, Sem.step, Option.bind_some, List.isEmpty_cons, Bool.false_eq_true, if_false]
+
+/-- `assignAt` keeps every position's stored type and the frames' shape. -/
+theorem assignAt_keeps {p : Place} {v : Sem} {lab : Option Nat} {s s' : SState} {r : Res}
+    (h : assignAt K φ p v lab s = some (r, s')) : EnvLe s s' ∧ ∀ q, s'.tyAt q = s.tyAt q := by
+  unfold assignAt at h
+  rcases hr : resolve s p with _ | ⟨pos, steps⟩
+  · rw [hr] at h; cases h
+  · rw [hr] at h
+    simp only at h
+    generalize hs₁ : (if steps.isEmpty && (s.shape pos).isSome then s else s.access pos (dataHit steps)) = s₁ at h
+    generalize hs₂ : (if steps.isEmpty then (match s₁.shape pos with | some l => s₁.endLabel l | none => s₁) else s₁) = s₂ at h
+    have e₁ : EnvLe s s₁ ∧ ∀ q, s₁.tyAt q = s.tyAt q := by
+      rw [← hs₁]; split
+      · exact ⟨EnvLe.refl _, fun _ => rfl⟩
+      · exact ⟨envLe_access _ _ _, fun q => Strict.tyAt_access _ _ _ _⟩
+    have e₂ : EnvLe s₁ s₂ ∧ ∀ q, s₂.tyAt q = s₁.tyAt q := by
+      rw [← hs₂]; split
+      · split
+        · exact ⟨envLe_endLabel _ _, fun q => Strict.tyAt_endLabel _ _ _⟩
+        · exact ⟨EnvLe.refl _, fun _ => rfl⟩
+      · exact ⟨EnvLe.refl _, fun _ => rfl⟩
+    rcases hc : setContent K φ pos steps v s₂ with _ | ⟨⟨⟩, s₃⟩
+    · rw [hc] at h; cases h
+    · rw [hc] at h
+      have e₃ : EnvLe s₂ s₃ ∧ ∀ q, s₃.tyAt q = s₂.tyAt q := by
+        refine ⟨setContent_envLe K φ hc, fun q => ?_⟩
+        unfold setContent at hc; simp only at hc; split at hc
+        · simp only [Option.some.injEq, Prod.mk.injEq] at hc; rw [← hc.2]; exact Strict.tyAt_setAt _ _ _ _
+        · cases hc
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl⟩ := h
+      split
+      · exact ⟨e₁.1.trans (e₂.1.trans (e₃.1.trans ((envLe_takeLabel _ _).trans (EnvLe.of_env rfl)))),
+          fun q => (Strict.tyAt_takeLabel _ _ q).trans ((e₃.2 q).trans ((e₂.2 q).trans (e₁.2 q)))⟩
+      · exact ⟨e₁.1.trans (e₂.1.trans e₃.1), fun q => (e₃.2 q).trans ((e₂.2 q).trans (e₁.2 q))⟩
+
+/-- **(i) At a root and through `*`, the place's type after a write is its type before it.** -/
+theorem placeTy_assignAt_rootDeref {p : Place} {v : Sem} {lab : Option Nat} {s s' : SState} {r : Res}
+    (h : assignAt K φ p v lab s = some (r, s')) (hp : p.steps.2 = [] ∨ p.steps.2 = [.deref]) :
+    placeTy K φ p s' = placeTy K φ p s := by
+  obtain ⟨he, ht⟩ := assignAt_keeps h
+  rw [placeTy_rootDeref p s' hp, placeTy_rootDeref p s hp, Strict.resolve_envLe he]
+  split <;> simp only [ht]
+
+end
+
+section
+variable (dm : DataModel) (Γ : List IndDecl)
+
+/-- **(ii) At a field, after a write of `w` there, the read gives the field `readTy` at the NEW content**, with the
+parent's record and earlier fields as they were (a write at field `i` rebuilds the parent by `reDat`, which keeps its
+record, and changes no field before `i`). -/
+theorem stepField_set (T : TyS) {n : String} {r : Rec} {c i : Nat} {fs : List Sem} (w : Sem) (hi : i < fs.length) :
+    Sem.stepField dm Γ T c i (.dat n r c (fs.set i w)) =
+      (match T.m.dataCode? with
+        | some (d, _) => if d.name = n then (dm.readTy Γ d r c i (fs.take i) w).map fun U => (w, .plain U) else none
+        | none => none) := by
+  simp only [Sem.stepField]
+  rcases hT : T.m.dataCode? with _ | ⟨d, x⟩
+  · rfl
+  · simp only
+    by_cases hn : d.name = n
+    · rw [if_pos ⟨hn, trivial⟩, if_pos hn, List.getElem?_set_self (by simpa using hi), List.take_set_of_le (Nat.le_refl _)]
+    · rw [if_neg (fun h => hn h.1), if_neg hn]
+
+/-- **(ii), a tree holding a constructor value**: the content's own type: its declaration at its own record where it is
+the shape's declaration, else its own declaration found by name (`ownTy`, a strong update's tree). -/
+theorem readTy_tree_dat {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {d' : IndDecl} {r₀ : Rec}
+    (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub d' r₀) (n : String) (r' : Rec) (c' : Nat) (fs : List Sem) :
+    dm.readTy Γ d r c i earlier (.dat n r' c' fs) =
+      if n = d'.name then some (dm.rawTy d' r') else dm.ownTy Γ n r' := by
+  unfold DataModel.readTy; rw [hsh]
+
+/-- **(ii), every other field**: the shape's type at the current earlier fields, whatever the content (a leaf, a proof
+field, or a tree holding no constructor value: an unknown's or a sealed program's meaning that is none, `moved`). -/
+theorem readTy_of_not_dat {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {w : Sem}
+    (h : ∀ d' r₀ n r' c' fs, dm.sig.shape d r c i (earlier.map Sem.small) = .sub d' r₀ → w ≠ .dat n r' c' fs) :
+    dm.readTy Γ d r c i earlier w = dm.shapeReadTy (dm.sig.shape d r c i (earlier.map Sem.small)) := by
+  unfold DataModel.readTy
+  generalize hs : dm.sig.shape d r c i (earlier.map Sem.small) = sh at h
+  cases sh with
+  | sub d' r₀ =>
+    cases w with
+    | dat n r' c' fs => exact absurd rfl (h d' r₀ n r' c' fs rfl)
+    | _ => rfl
+  | _ => rfl
+
+/-- **The test is vacuous at a tree for a whole member of a data type** (what "storable" must mean in the model for the
+checker's unchecked strong update): at a field whose shape is a tree, a member of the data type of a declaration `D` at
+some record is a member of the type the read gives it, where `D` is the shape's declaration if it has its name, and the
+program's declaration of that name otherwise. -/
+theorem mem_readTy_tree {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {d' : IndDecl} {r₀ : Rec}
+    {D : IndDecl} {R : Rec} {w : Sem}
+    (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub d' r₀) (hw : w ∈ₛ[dm.read] dm.rawTy D R)
+    (hD : D.name = d'.name → D = d') (hΓ : D.name ≠ d'.name → Γ.find? (·.name == D.name) = some D) :
+    ∃ U, dm.readTy Γ d r c i earlier w = some U ∧ w ∈ₛ[dm.read] U := by
+  have hm : dm.Mem D R w := by
+    obtain ⟨a, ha⟩ := hw
+    exact (dm.mem_iff_meanC D R w).2 ⟨a, (dm.read_car a).symm.trans ha⟩
+  obtain ⟨c₁, fs, rfl, -⟩ := (DataLib.mem_iff dm.sig D R _).1 hm
+  rw [readTy_tree_dat dm Γ hsh]
+  by_cases hn : D.name = d'.name
+  · rw [if_pos hn, ← hD hn]; exact ⟨_, rfl, hw⟩
+  · rw [if_neg hn]; unfold DataModel.ownTy; rw [hΓ hn]; exact ⟨_, rfl, hw⟩
+
+end
+
 end Ochr.Meaning.Steps.Form.Master
