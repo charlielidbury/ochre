@@ -66,7 +66,7 @@ structure MachineCleanIH (nf : Nat) : Prop where
   convFn : ∀ (f : Value) (g : Value), ∀ S₀ : MState, ValClean S₀.absTy.size f → ValClean S₀.absTy.size g → CleanInA S₀ (Ochr.convFn nf f g)
   convFnRun : ∀ (f : Value) (g : Value) (pf : Value) (cs : List Value) (hs : List Hint) (ds : List Term) (c : Term), ∀ S₀ : MState, ValClean S₀.absTy.size f → ValClean S₀.absTy.size g → ValClean S₀.absTy.size pf → (∀ w ∈ cs, ValClean S₀.absTy.size w) → (∀ a ∈ ds, TermClean S₀.absTy.size a) → TermClean S₀.absTy.size c → CleanInA S₀ (Ochr.convFnRun nf f g pf cs hs ds c)
   mkEqM : FMkEqM nf
-  rewriteGoal : ∀ (rev : Bool) (h : Term) (G : Value), ∀ S₀ : MState, TermClean S₀.absTy.size h → TyClean S₀.absTy.size G → CleanInA S₀ (Ochr.rewriteGoal nf rev h G) (fun r s' => ValClean s'.absTy.size r)
+  rewriteGoal : ∀ (rev : Bool) (h : Term) (G : Value), ∀ S₀ : MState, TermClean S₀.absTy.size h → TyClean S₀.absTy.size G → CleanInA S₀ (Ochr.rewriteGoal nf rev h G) (fun r s' => TyClean s'.absTy.size r)
   expectTy : ∀ (what : String) (T : Option Value) (A : Value), ∀ S₀ : MState, OptTyClean S₀.absTy.size T → TyClean S₀.absTy.size A → CleanInA S₀ (Ochr.expectTy nf what T A)
   eval : FEval nf
   evalAt : ∀ (typed : Bool) (t : Term) (hint : Option Value) (given : Option Value), ∀ S₀ : MState, TermClean S₀.absTy.size t → OptTyClean S₀.absTy.size hint → OptTyClean S₀.absTy.size given → CleanInA S₀ (Ochr.evalAt nf typed t hint given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2)

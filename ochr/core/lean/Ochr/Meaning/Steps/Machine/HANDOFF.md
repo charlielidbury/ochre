@@ -1324,7 +1324,7 @@ then a tactic; `open_cap` is an elab that opens capture's post without that); a 
 is DEFINED (define closers after their lemmas); `Slice.keep_go` is not a name: the tactic is `keep_go`; each EvalCore
 file takes 2-4 minutes to elaborate (iterate per file). A docstring `/-` opens a nested comment ("RULING-mc6-1/-2").
 
-### mc7 (2026-12-08): main's D169 merged; `checkDefRecordsClean` a theorem; the assignment, cong, symm, trans closed (branch `spine-mc7`; RULING-mc7-1)
+### mc7 (2026-12-08, FINAL): D169 merged; `checkDefRecordsClean` a theorem; ten arms of evalCore with the erased clause; the temporaries family and the third whole-checker fact (branch `spine-mc7`; RULING-mc7-1 to -5)
 
 **The merge** (93b5f76b9: origin/main c30c20eba into spine ff0f0d332; no textual conflict; 798 jobs, 6,567 verdicts, 132
 `sorry`). The four proof-former arms (`withErased do`) forced nothing: machineGrows/machineKeeps closed them by their
@@ -1378,8 +1378,58 @@ only at a clean value and type, holding no loan and no mark (role OptRet: the as
 `fieldDeclType` returns a clean TYPE (TYPE_RESULT: the assignment arm, expectTy reads it); `callFn` under the raised flag
 returns no loan and no mark (cong's two calls); `readPlace` likewise (role ValClean+erased: the read of a place);
 `evalMatchInd` likewise (the projection prefix of place, borrow and assignment); `evalCore` likewise (its own field).
-**Next, in order**: J and rewrite; the call (`.call` → evalCall → callFn: its deferred hint first, from a hand-built state);
-the matches; the constants; the rest (letIn, seq, succ, eq, ref, id, tind, ctor, prims, ascribe); `evalCore_step` by cases.
+**CLOSED ARMS (ECArm with the erased clause, IH only, standard axioms)**: `.val`, `.pi`, `.fix` (EvalCore.lean), `.place`
+(EvalCore2), `.assign` (EvalCore3), `cong`, `symm`, `trans` (EvalCore4), `rewrite`, `rewriteR` (EvalCore5: the goal
+rewritten is a clean TYPE by rewriteGoal's role, added to TYPE_RESULT, `RewriteGoalCleanG`'s statement). `&p`: the two
+clauses (`ecArm_borrow2`) and the erased one assumed (`BorrowErased`). Tactic per arm: `unfold Ochr.evalCore; simp only
+[Term.placeOperand?]; try simp only [rejoin lemmas]; try simp only [err_bind_eq, bind_assoc, pure_bind]; clean_walk! ih;
+ec_close; pf_close; ec_erased` (pf_close is EvalCore4's).
+**`J` IS NOT CLOSED** (attempted: EvalCore5, walk leaves 35 goals). What it needs: (1) jErased has no leaf lemma (it is in
+lgen.drop: a Keep through `withLive (declOf …)`, as `cleanInA_declOf` in LeafKeeps); (2) FEval's FOUR-clause post at
+`inStatement (eval …)`: the endpoints `av`, `bv` are clean TYPES for mkEqM by FEval's erased clause at the statement's
+raised flag (a closer like `tyClean_of_erased` for four conjuncts); (3) joinDrop's and closeBlock's erased clauses
+(roles; joinDrop's returns through a temporary: the family below); (4) THE REAL QUESTION, the typed path's two motive
+calls `P(a)`, `P(b)` (`callFn` with the caller's flag, not raised): their results are used as TYPES (the hint of `t`,
+`expectTy`, closeBlock's type, the arm's own `some Pb`), so the arm needs them loan-free. D169 read them as a motive's
+calls whose body runs erased by its class (fnClass 1, `runBodyCore`'s `withErasedIf`), but the typed path does not check
+that `P` is a motive, and callFn's class is read off the head VALUE's own type (`funType? fv`), not a parameter, so no
+role of callFn states it. The untyped path computes the same `P(a)` through `jMotiveAt`, which runs it in a statement.
+Not shown false. Routes: the class as a callee fact (callFn: "a head whose own codomain is a sort returns no loan"), or
+the typed path's motive calls run as jMotiveAt's (CLAUDE.md's D169 standard: an arm building a type from calls raises
+the flag itself): ask the orchestrator before either.
+**THE TEMPORARIES FAMILY (RULING-mc7-3, -4)**: a value held in the temporaries (D115) and popped later has nothing in the
+hypothesis tying it to what was pushed; a role on popTemp would be FALSE. Nine exits (lines on main c30c20eba): evalCore
+`&p` 2825 and `let` 2910; evalCtor's arguments (popTemps 3398, 3426); joinDrop 4509, joinCont 4525, joinEnds 4563;
+observe 5011; checkTailAt 5196; convFnRun 2551 (assignPlace 1635 pops a non-result). The checker test at the pop (A) was
+MEASURED AND REFUSED (it fires nowhere on the suite; +0.23% Quicksort, +0.22% HashMapTests, +0.11% ArrayBench). THE
+ROUTE: A THIRD WHOLE-CHECKER FACT in the shape of machineGrows/machineKeeps, two halves: (H) THE STACK: every function
+leaves, in every frame present at entry, the number of temporaries its role says (unchanged for most; stated for the call
+family); (L) THE CONTENT: a temporary present at entry with no loan and no mark holds none at exit where it remains.
+Reading for (L): the leaves that write into a temporary all keep it: `setAt` at a temporary from endBorrow (the ended
+borrow taken out), unknownLent (a borrow's content replaced by a fresh unknown), closeCall (`⊥` into the argument
+temporaries); mapState over every position: substV (a loan-free refinement, or a fill only where `loan_l` already is),
+renormV (re-runs under D163's test), lendV (acts only on a value already holding `loan_l`, `lent_l` or `borrow_l`; a
+`borrow_l` is relabelled, not made a loan); pushTempAt pushes on a non-top frame; takeCallTemps removes. Generated work.
+Reading for (H): machineKeeps proves only the tables' shape (TabOk: the counter of unknowns and its readings), NOTHING of
+frames or temporaries: no base. The call consumes its caller's head and argument temporaries (takeCallTemps in
+runBodyCore, closeCall, endBorrowArgs: n+1 off frame f0, not always the top), pushTempAt adds to a non-top frame, frames
+are pushed and popped around bodies. Hand roles for about six: evalCall → callFn → runBodyCore / closeCall /
+endBorrowArgs, the arms that push a call's temporaries before callFn (cong, J), observe's and evalCtor's popTemps; one
+uniform generated role ("unchanged") for the rest. THE ROW (Sweep.lean, testRun; report first, keys EH0/EL0 for an
+evaluation, TH0/TL0 for a tail check; helpers tempsCountViols, tempsLoanViols): (H0) every frame present at entry keeps
+its number of temporaries; (L0) a loan-free temporary present at entry stays loan-free. Its numbers: the orchestrator's
+(whole check of 487cad77d). From the third fact each push…pop exit gets "the popped value is the pushed one under
+loan-free-preserving rewrites"; `BorrowErased` and its siblings (`let`, the constructor's arguments, the joins) are
+named stand-ins under it.
+**ADDED TO THE HYPOTHESIS (complete list)**: lentProofAssign OptRet (assign); fieldDeclType TyClean (assign); callFn
+erased (cong); readPlace erased (place); evalMatchInd erased (the projection prefix: place, `&p`, assign); evalCore
+erased (its own field); rewriteGoal TyClean (rewrite). Each owed by its own step.
+**NEXT (the successor's, with the third fact)**: the call, `.call` → evalCall → callFn, its deferred hint FIRST from a
+hand-built state (the deferred call's arguments' family: a sealed hint carrying argument values; expect a restatement to
+clean VALUES, measured on a side branch), then its consumption of the caller's temporaries (the heart of (H)); then `J`
+(above); the matches (joinDrop, joinEnds: the family); the constants (`.const`: GDefClean gives the value loan-free);
+the rest (letIn: the family; seq, succ, eq, ref, id, tind, ctor, prims, ascribe); `evalCore_step` by cases over the
+arm lemmas (plug into cgen's HAND); the third fact's generated induction.
 
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 

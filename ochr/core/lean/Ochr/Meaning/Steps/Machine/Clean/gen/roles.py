@@ -44,7 +44,7 @@ def sigs():
     return out
 
 TYPE_NAMES = {'T', 'A', 'P', 'G', 'hint', 'expected', 'goal', 'T0', 'Tq', 'R', 'fT', 'dom', 'cod', 'given', 'E'}  # mc6: `given` (D157: the type a term is checked against) and a match's `E` are types, as MachineClean.eval states
-TYPE_RESULT = {'evalType', 'placeType', 'valType', 'callType', 'declCallType', 'absType', 'bindTy', 'funType', 'fieldDeclType'}  # mc7: fieldDeclType returns placeType's or depFieldType's TYPE (expectTy reads it as one, the assignment arm)
+TYPE_RESULT = {'evalType', 'placeType', 'valType', 'callType', 'declCallType', 'absType', 'bindTy', 'funType', 'fieldDeclType', 'rewriteGoal'}  # mc7: rewriteGoal returns the rewritten goal, a TYPE (RewriteGoalCleanG; the rewrite arm reads it as one); fieldDeclType returns placeType's or depFieldType's TYPE (expectTy reads it as one, the assignment arm)
 
 def prole(fn, n, ty):
     o = OVERRIDE.get((fn, n))
