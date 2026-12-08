@@ -19,7 +19,71 @@ variable {nf : Nat}
 abbrev ECArm (nf : Nat) (t : Term) : Prop :=
   ∀ (typed : Bool) (hint given : Option Value) (A : MState), TermClean A.absTy.size t → OptTyClean A.absTy.size hint →
     OptTyClean A.absTy.size given → CleanInA A (Ochr.evalCore (nf + 1) typed t hint given)
+      (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ (0 < A.erasedDepth → r.1.anyAtom loanAtom = false))
+
+/-- The arm's statement without the erased run's clause (mc6's form; `&p` is proved in it while its erased clause waits on
+RULING-mc7-3, the temporaries family). -/
+abbrev ECArm2 (nf : Nat) (t : Term) : Prop :=
+  ∀ (typed : Bool) (hint given : Option Value) (A : MState), TermClean A.absTy.size t → OptTyClean A.absTy.size hint →
+    OptTyClean A.absTy.size given → CleanInA A (Ochr.evalCore (nf + 1) typed t hint given)
       (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2)
+
+/-- Two postconditions of one run, joined. -/
+theorem CleanInA.and {A : MState} {α : Type} {x : M α} {P Q : α → MState → Prop} (hP : CleanInA A x P)
+    (hQ : CleanInA A x Q) : CleanInA A x (fun a s => P a s ∧ Q a s) := by
+  intro s f l a s' f' l' hs e
+  exact ⟨(hP s f l a s' f' l' hs e).1, (hP s f l a s' f' l' hs e).2, (hQ s f l a s' f' l' hs e).2⟩
+
+/-! ## The erased run's clause (mc7, RULING-mc7-2 and -3) -/
+
+/-- The erased flags along the anchors in context, as equations (`OnAnchorC.erased`), for `omega`. -/
+elab "erased_facts" : tactic => do
+  let g ← Lean.Elab.Tactic.getMainGoal
+  g.withContext do
+    let mut g := g
+    for d in ← Lean.getLCtx do
+      if d.isImplementationDetail then continue
+      let ty ← Lean.instantiateMVars d.type
+      if ty.consumeMData.isAppOfArity ``Ochr.Meaning.Steps.Form.Master.OnAnchorC 2 then
+        let e ← Lean.Meta.mkAppM ``Ochr.Meaning.Steps.Form.Master.OnAnchorC.erased #[d.toExpr]
+        let (_, g') ← (← g.assert `herased (← Lean.Meta.inferType e) e).intro1P
+        g := g'
+    Lean.Elab.Tactic.replaceMainGoal [g]
+
+/-- `0 < B.erasedDepth` from the anchor's (and inside a `withErased`, whose anchor is `{ s with erasedDepth := … + 1 }`). -/
+macro "erased_pos" : tactic => `(tactic| (erased_facts; (try simp only at *); omega))
+
+/-- D156's test in the `.val` arm, passed: under the raised flag the embedded value holds no loan and no mark. -/
+theorem noLoan_of_valTest {e : Nat} {v : Value} (h : ¬ (decide (e > 0) && v.hasLoanOrMark) = true) (he : 0 < e) :
+    v.anyAtom loanAtom = false := by
+  rw [← hasLoanOrMark_eq]; simpa [he] using h
+
+/-- A callee's three clauses (a value, its type, the erased run's clause), at the callee's anchor. -/
+theorem erased_of_conj3 {n : Nat} {B : MState} {v : Value} {T : Option Value}
+    (h : ValClean n v ∧ OptTyClean n T ∧ (0 < B.erasedDepth → v.anyAtom loanAtom = false)) (hpos : 0 < B.erasedDepth) :
+    v.anyAtom loanAtom = false := h.2.2 hpos
+
+theorem erased_of_conj2 {n : Nat} {B : MState} {v : Value}
+    (h : ValClean n v ∧ (0 < B.erasedDepth → v.anyAtom loanAtom = false)) (hpos : 0 < B.erasedDepth) :
+    v.anyAtom loanAtom = false := h.2 hpos
+
+/-- D167's two former tests (`LoanFreeOut`, from the arm's `RetK`): the value returned holds no loan and no mark. -/
+theorem noLoan_of_out {r : Value × Option Value} (h : r.1.hasLoanOrMark = false ∧ ∀ T, r.2 = some T → T.hasLoanOrMark = false) :
+    r.1.anyAtom loanAtom = false := by rw [← hasLoanOrMark_eq]; exact h.1
+
+/-- A former's test passed (D167's, kept by `cleanInA_ite_dep`). -/
+theorem noLoan_of_not {v : Value} (h : ¬ v.hasLoanOrMark = true) : v.anyAtom loanAtom = false := by
+  rw [← hasLoanOrMark_eq]; simpa using h
+
+/-- The arms' closer for the erased run's clause: a closed value; a callee's clause at its anchor (the anchors keep the
+flag); D156's test kept by `cleanInA_ite_dep`. No `‹…›`: an elaboration error escapes `try`. -/
+macro "ec_erased" : tactic => `(tactic| (
+  all_goals try (intro _)
+  all_goals try rfl
+  all_goals try (apply erased_of_conj3; assumption; erased_pos)
+  all_goals try (apply erased_of_conj2; assumption; erased_pos)
+  all_goals try (apply noLoan_of_valTest; assumption; erased_pos)
+  all_goals try (apply noLoan_of_not; assumption)))
 
 /-- `tick` (the fuel, below the state) keeps every anchor. -/
 @[cleanA] theorem cleanInA_tick {A : MState} : CleanInA A tick (fun _ _ => True) := by
@@ -44,13 +108,24 @@ theorem optTyClean_orElse {n : Nat} {a b : Option Value} (ha : OptTyClean n a) (
   | none => exact hb
   | some T' => exact ha
 
+/-- A failure ends the run: what follows it is never run. -/
+theorem err_bind_eq {α β : Type} (m : String) (k : α → M β) : (err m >>= k : M β) = err m := rfl
+
+/-- An `if`, each branch under its condition (for the walk: the condition stays in the context). -/
+theorem cleanInA_ite_dep {A : MState} {α : Type} {c : Prop} [Decidable c] {x y : M α} {Q : α → MState → Prop}
+    (hx : c → CleanInA A x Q) (hy : ¬c → CleanInA A y Q) : CleanInA A (if c then x else y) Q := by
+  split
+  · exact hx ‹_›
+  · exact hy ‹_›
+
+attribute [local cleanA] cleanInA_ite_dep in
 set_option maxHeartbeats 1000000 in
 /-- **(1) The embedded value.** -/
 theorem ecArm_val (ih : MachineCleanIH nf) (v : Value) : ECArm nf (.val v) := by
   intro typed hint given A ht hh hg
   have hv : ValClean A.absTy.size v := termClean_val.1 ht
   unfold Ochr.evalCore
-  simp only [Term.placeOperand?]
+  simp only [Term.placeOperand?, err_bind_eq]
   clean_walk ih
   all_goals (try dsimp only)
   all_goals try first
@@ -59,6 +134,7 @@ theorem ecArm_val (ih : MachineCleanIH nf) (v : Value) : ECArm nf (.val v) := by
     | exact optTyClean_getD (by clean_go) (by clean_go)
     | exact cleanInA_of_keep (keep_isPropV _ _) fun _ _ _ => by clean_go
     | (refine optTyClean_getD (by clean_go) (TyClean.mono ((‹OptTyClean _ (some _)›) _ rfl) ?_); clean_facts; omega)
+  ec_erased
 
 /-- A run's postcondition from a clean run's conditional one and the run's `RetK`. -/
 theorem cleanInA_of_retK {A : MState} {α : Type} {x : M α} {Q : α → MState → Prop} {P : α → Prop}
@@ -102,15 +178,6 @@ theorem cleanInA_inStatement_capture {A : MState} {n : Nat} {t : Term}
     (ht : TermClean A.absTy.size t) : CleanInA A (inStatement (Ochr.capture n t)) CapPost :=
   cleanInA_inStatement capPost_mono fun C hC => hf t C (ht.mono hC)
 
-/-- A failure ends the run: what follows it is never run. -/
-theorem err_bind_eq {α β : Type} (m : String) (k : α → M β) : (err m >>= k : M β) = err m := rfl
-
-/-- An `if`, each branch under its condition (for the walk: the condition stays in the context). -/
-theorem cleanInA_ite_dep {A : MState} {α : Type} {c : Prop} [Decidable c] {x y : M α} {Q : α → MState → Prop}
-    (hx : c → CleanInA A x Q) (hy : ¬c → CleanInA A y Q) : CleanInA A (if c then x else y) Q := by
-  split
-  · exact hx ‹_›
-  · exact hy ‹_›
 
 theorem keep_sortOf (n : Nat) (T : Value) : Slice.Keep (sortOf n T) := (Slice.decideKeep n).2.2.2.2.2.2.1 T
 
@@ -191,6 +258,8 @@ theorem ecArm_pi (ih : MachineCleanIH nf) (hs : List Hint) (ds : List Term) (c :
   simp only [Term.placeOperand?, map_eq_pure_bind, err_bind_eq, bind_assoc, pure_bind, Function.comp]
   clean_walk ih
   ec_close
+  ec_erased
+  all_goals try (apply noLoan_of_out; assumption)
 
 attribute [local cleanA] cleanInA_capture_fix cleanInA_ite_dep in
 set_option maxHeartbeats 1000000 in
@@ -217,5 +286,7 @@ theorem ecArm_fix (ih : MachineCleanIH nf) (f : Hint) (hs : List Hint) (ds : Lis
     | (exfalso; obtain ⟨_, _, _, _, _, _, hfx⟩ := ‹IsFixT (Term.fix _ _ _ _ _ _) → IsFixT _› hfixT
        rename_i hne _ _ _ _ _ _; exact hne _ _ _ _ _ _ hfx)
     | exact (tyClean_of_closed (n := _) (T := .proof) (by decide) (by decide)).val
+  ec_erased
+  all_goals try (apply noLoan_of_out; assumption)
 
 end Ochr.Meaning.Steps.Form.Master

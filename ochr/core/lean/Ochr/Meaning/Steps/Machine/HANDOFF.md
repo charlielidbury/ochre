@@ -1360,9 +1360,24 @@ step, closed at `evalCore_step`). TRAPS: in a closer, no `‹…›` and no nest
 inner fail: the error is LOGGED, not thrown, and escapes `try` as well as `first` (pf_close uses `apply … ; assumption`);
 `refine` fails on unassigned implicit arguments (use `apply`); a `{ s with erasedDepth := … }` anchor (inside `withErased`)
 hides `absTy`/`erasedDepth` from `omega` until `simp only at *` (pf_close, `erased_pos`).
-**OPEN, for the lead to rule**: `ECArm` (and evalCore's field) lacks the erased run's second clause, which eval's step will
-need from evalCore (through evalAt). Adding it now means each closed arm proves one more conjunct (val: D156's test; pi,
-fix: D167's; assign, proof formers: `.unit`/`⋆`; place, borrow: to check, `&p` under the raised flag first).
+**THE ERASED RUN'S CLAUSE (RULING-mc7-2, -3)**: `ECArm` and evalCore's field now carry FEval's second clause
+(`0 < A.erasedDepth → r.1.anyAtom loanAtom = false`); re-closed: val (D156's [Val] test, kept by `cleanInA_ite_dep`;
+`err_bind_eq` so the failing branch's tail is not walked), pi, fix (D167's tests), place (readPlace's and evalMatchInd's
+clauses), assign, cong, symm, trans (`()`, `⋆`; lentProofAssign's result). Closers: `ec_erased` (EvalCore.lean),
+`erased_pos` (the anchors' flags by `OnAnchorC.erased`; `{ s with erasedDepth := … }` anchors need `simp only at *`).
+ATTACKED FIRST (scratchpad mc7/A1.lean, flag raised, hand-built clean states; `&p` and `.place` in eleven shapes): TRUE
+on every probe, by D156's test at accessInside's exit. `&p`'s clause is OPEN, NAMED: `BorrowErased` (EvalCore2.lean;
+`ecArm_borrow` assumes it, `ecArm_borrow2` is the two-clause arm): its value returns through the temporaries
+(`pushTemp b; openWrite p; popTemp`) and nothing ties the popped value to the pushed one; a role on popTemp would be
+FALSE (a clean state's temporary may hold a loan pushed outside the erased region). THE TEMPORARIES FAMILY (nine exits,
+lines on main): evalCore `&p` 2825 and `let` 2910; evalCtor's arguments (popTemps 3398, 3426); joinDrop 4509, joinCont
+4525, joinEnds 4563; observe 5011; checkTailAt 5196; convFnRun 2551. The orchestrator rules (a test at the pop, measured;
+or a whole-checker fact keeping the temporaries' loan-freedom, relative to entry).
+**ADDED TO THE HYPOTHESIS, each owed by its own step** (roles.py; the arm that needs each): `lentProofAssign` returns `some r`
+only at a clean value and type, holding no loan and no mark (role OptRet: the assignment arm, which returns it);
+`fieldDeclType` returns a clean TYPE (TYPE_RESULT: the assignment arm, expectTy reads it); `callFn` under the raised flag
+returns no loan and no mark (cong's two calls); `readPlace` likewise (role ValClean+erased: the read of a place);
+`evalMatchInd` likewise (the projection prefix of place, borrow and assignment); `evalCore` likewise (its own field).
 **Next, in order**: J and rewrite; the call (`.call` → evalCall → callFn: its deferred hint first, from a hand-built state);
 the matches; the constants; the rest (letIn, seq, succ, eq, ref, id, tind, ctor, prims, ascribe); `evalCore_step` by cases.
 

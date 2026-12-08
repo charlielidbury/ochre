@@ -57,6 +57,11 @@ theorem ite_pure_rejoin {α : Type} {c : Prop} [Decidable c] (a b : α) :
   split <;> rfl
 
 
+/-- What `lentProofAssign` returns (its role `OptRet`) holds no loan and no mark. -/
+theorem optRet_noLoan {n : Nat} {r : Value × Option Value}
+    (h : ∀ x, some r = some x → ValClean n x.1 ∧ OptTyClean n x.2 ∧ x.1.anyAtom loanAtom = false) :
+    r.1.anyAtom loanAtom = false := (h r rfl).2.2
+
 /-- `some <$> x` of a clean type is a clean optional type. -/
 theorem cleanInA_some_map {A : MState} {x : M Value} (hx : CleanInA A x (fun r s => TyClean s.absTy.size r)) :
     CleanInA A (some <$> x) (fun r s => OptTyClean s.absTy.size r) :=
@@ -77,5 +82,7 @@ theorem ecArm_assign (ih : MachineCleanIH nf) (p : Place) (u : Term) : ECArm nf 
   all_goals try exact OptTyClean.some' (tyClean_of_closed (by decide) (by decide))
   all_goals try (split <;> clean_go)
   all_goals try exact valClean_of_optTy (‹ValClean _ _ ∧ OptTyClean _ _ ∧ _›.2.1) ‹_ = some _› (by clean_facts; omega)
+  ec_erased
+  all_goals try (apply optRet_noLoan; assumption)
 
 end Ochr.Meaning.Steps.Form.Master

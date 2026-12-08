@@ -110,6 +110,10 @@ OVERRIDE = {
     # mc7 (evalCore's cong arm, D169: the arm runs erased, so its two calls do): a call run under the erased flag returns
     # a value holding no loan and no mark (the erased run's second clause, FEval's; D156's tests at the doors)
     ('callFn', '→'): 'ValClean×OptTyClean+erased',
+    # mc7 (RULING-mc7-2/-3): the erased run's second clause, FEval's, for evalCore (eval returns its values through evalAt)
+    # and for the callees whose values its arms return (each owed by its own step: D156's test at the access's exit)
+    ('evalCore', '→'): 'ValClean×OptTyClean+erased', ('evalMatchInd', '→'): 'ValClean×OptTyClean+erased',
+    ('readPlace', '→'): 'ValClean+erased',
 }
 
 FIELD_PAT = [  # MachineClean hypothesis text -> role

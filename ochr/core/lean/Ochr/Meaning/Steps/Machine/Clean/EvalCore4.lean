@@ -140,7 +140,10 @@ macro "pf_close" : tactic => `(tactic| (
                  (clean_facts; simp only at *; omega); (apply tyClean_of_closed <;> decide))
   all_goals try (apply OptTyClean.some'; apply tyClean_of_sensOk; apply SensOk.mono; assumption
                  (clean_facts; simp only at *; omega))
-  all_goals try (unit_facts; clean_go)))
+  all_goals try (unit_facts; clean_go)
+  -- `withErased`'s monotonicity at the three clauses (the third is the anchor's, independent of the state)
+  all_goals try (exact fun _ _ _ h hq => ⟨hq.1.mono h, hq.2.1.mono h, hq.2.2⟩)
+  all_goals try (intro _ _ h hq; exact ⟨hq.1.mono h, hq.2.1.mono h, hq.2.2⟩)))
 
 attribute [local cleanA] cleanInA_ite_dep in
 set_option maxHeartbeats 4000000 in
@@ -155,6 +158,7 @@ theorem ecArm_cong (ih : MachineCleanIH nf) (f h : Term) : ECArm nf (.cong f h) 
   clean_walk! ih
   ec_close
   pf_close
+  ec_erased
 
 attribute [local cleanA] cleanInA_ite_dep in
 set_option maxHeartbeats 4000000 in
@@ -169,6 +173,7 @@ theorem ecArm_symm (ih : MachineCleanIH nf) (h : Term) : ECArm nf (.prim "symm" 
   clean_walk! ih
   ec_close
   pf_close
+  ec_erased
 
 attribute [local cleanA] cleanInA_ite_dep in
 set_option maxHeartbeats 4000000 in
@@ -183,5 +188,6 @@ theorem ecArm_trans (ih : MachineCleanIH nf) (h k : Term) : ECArm nf (.prim "tra
   clean_walk! ih
   ec_close
   pf_close
+  ec_erased
 
 end Ochr.Meaning.Steps.Form.Master
