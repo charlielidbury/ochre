@@ -14,4 +14,9 @@ theorem cstep_funType (ih : MachineCleanIH nf) :
   intro fv fT
   unfold Ochr.funType; clean_walk ih
 
+set_option maxHeartbeats 1000000 in
+theorem cstep_forceHint (ih : MachineCleanIH nf) :
+    ∀ (hint : Option Value), ∀ S₀ : MState, HintClean S₀.absTy.size hint → CleanInA S₀ (Ochr.forceHint (nf + 1) hint) (fun r s' => OptTyClean s'.absTy.size r) :=
+  forceHint_step ih.declCallType
+
 end Ochr.Meaning.Steps.Form.Master
