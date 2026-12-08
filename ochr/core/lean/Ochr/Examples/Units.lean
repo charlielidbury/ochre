@@ -1297,3 +1297,74 @@ def d166 : String :=
   (okAt (Ochr.eval 100 ty (.ref .nat) none none) {}).map (·.1) == some (.tRef .tNat, some (.sort 1))
 
 end Ochr.Units
+
+/-! ## A closure or a Π-type holds no loan and no mark, nor does a type read off a text (D167)
+
+D156: a value that enters a type holds no loan and no mark. A closure's type is built from its
+own captures and code (`valType?`), and a Π-type is a type, so the evaluator's fix and pi arms
+test what they build, in every run, before a checked run's own tests; and `sealedType?`, which
+reads a type off a sealed program's TEXT when the text holds a loan (D97), tests the cell's type
+it reads there. Each is an internal error. Pinned here on the proof lane's states (`CleanAtk.MC5`,
+findings F8a, F8b, F9), from which before D167: a closure capturing `x` at `x ↦ loan_5` or
+`x ↦ lent_5 0` (no borrow 5 in Ω) kept the dead loan or mark in its captures and its type
+(untyped; typed, the run failed later, at the body's read of the capture: D111 for the loan,
+D53's move for the mark); the untyped closure whose domain is the embedded `loan_1` kept it in its
+code and its type (typed, it failed at the domain's evaluation by D156, as did the typed Π-type;
+the untyped Π-type failed only where its sort was wanted, "loan_1 is not a type"); and the
+embedded `⌈let c = (0 : ⌜loan_1⌝); peek(c)⌉` was typed `loan_1`, typed and untyped. No program
+reaches any of them (`Borrows.lean`, `ClosureLoans`). -/
+
+namespace Ochr.Units
+
+/-- `x ↦ v`, `x : Nat`, the next loan 6, a type wanted. -/
+def cloSt (v : Value) : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := some .tNat, val := v }] }], nextLoan := 6, wantTy := true }
+/-- `fix f (y : Nat) : Nat := x` (`x` is variable 2 inside), and its control that clones `x`. -/
+def cloX : Term := .fix ⟨"f"⟩ [⟨"y"⟩] [.nat] .nat none (.place (.var 2))
+def cloXc : Term := .fix ⟨"f"⟩ [⟨"y"⟩] [.nat] .nat none (.prim "clone" [.place (.var 2)])
+/-- `x ↦ MkBox[Nat](loan_5)`, `r ↦ borrow_5 0`: `x`'s field LIVE-lent; and a closure cloning `x`. -/
+def cloStL : MState :=
+  { inds := [sdBox], nextLoan := 6, wantTy := true,
+    env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := some (.tInd "Box" [.tNat]), val := sdVal (.loan 5) },
+                          { hint := ⟨"r"⟩, ty := some (.tRef .tNat), val := .borrow 5 .zero }] }] }
+def cloL : Term := .fix ⟨"f"⟩ [⟨"y"⟩] [.nat] (.tind "Box" [.nat]) none (.prim "clone" [.place (.var 3)])
+/-- `⌈let c = (u : T); peek(c)⌉`, a fill's shape: a cell of the type `T`, read back. -/
+def cloFill (u T : Value) : Value := .sealed (.letIn ⟨"c"⟩ (.ascribe (.val u) (.val T)) (.prim "peek" [.place (.var 0)]))
+
+def d167 : String := "holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
+def d167Sealed : String :=
+  "INTERNAL [Sealed-type] the type loan_1, read off a sealed program's text, holds a loan or a mark (D167: a type the core does not evaluate is tested where it is read; please report)"
+
+-- (F8a) a dead loan, a dead mark, captured: typed and untyped, the closure's test, first
+#guard [true, false].all fun ty =>
+  errAt (Ochr.eval 100 ty cloX none none) (cloSt (.loan 5)) ==
+    some s!"INTERNAL [Capture] the closure fix f (y : Nat) : Nat := κ1 where κ1 = loan_5 {d167}" &&
+  errAt (Ochr.eval 100 ty cloX none none) (cloSt (.gloan 5 .zero)) ==
+    some s!"INTERNAL [Capture] the closure fix f (y : Nat) : Nat := κ1 where κ1 = lent_5 0 {d167}"
+-- (F8b) a loan in a domain: the closure (typed: before the domain's evaluation, D156) and the Π-type
+#guard [true, false].all fun ty =>
+  errAt (Ochr.eval 100 ty (.fix ⟨"f"⟩ [⟨"y"⟩] [.val (.loan 1)] .nat none .zero) none none) rtSt0 ==
+    some s!"INTERNAL [Capture] the closure fix f (y : loan_1) : Nat := 0 {d167}" &&
+  errAt (Ochr.eval 100 ty (.pi [⟨"y"⟩] [.val (.loan 1)] .nat) none none) rtSt0 ==
+    some s!"INTERNAL [Capture] the Π-type Π(y : loan_1). Nat {d167}"
+-- (F9) a type read off a sealed program's text: `valType?`, and the embedded value typed and untyped
+#guard errAt (Ochr.valType? 100 (cloFill .zero (.loan 1))) rtSt0 == some d167Sealed
+#guard [true, false].all fun ty => errAt (Ochr.eval 100 ty (.val (cloFill .zero (.loan 1))) none none) rtSt0 == some d167Sealed
+-- ... controls: a fill whose cell holds the hole and is typed `Nat` (the text's type, read off it)
+#guard (okAt (Ochr.valType? 100 (cloFill (.loan 1) .tNat)) rtSt0).map (·.1) == some (some .tNat)
+#guard [true, false].all fun ty =>
+  (okAt (Ochr.eval 100 ty (.val (cloFill (.loan 1) .tNat)) none none) rtSt0).map (·.1.2) == some (some .tNat)
+-- ... a closure capturing a number
+#guard [true, false].all fun ty =>
+  (okAt (Ochr.eval 100 ty cloXc none none) (cloSt .zero)).map (·.1) ==
+    some (.clo [.zero] (.fix ⟨"f"⟩ [⟨"y"⟩] [.nat] .nat none (.prim "clone" [.place (.var 2)])) [(.other, .tNat)],
+          some (.tPi [.zero] (.pi [⟨"y"⟩] [.nat] .nat) [(.other, .tNat)]))
+-- ... a closure capturing a place whose field is LIVE-lent: the access ends the borrow (`r ↦ ⊥`),
+-- and the capture holds the field's content, no loan
+#guard [true, false].all fun ty =>
+  match okAt (Ochr.eval 100 ty cloL none none) cloStL with
+  | some ((.clo cs _ _, some (.tPi ..)), st) =>
+    cs == [sdVal .zero] && st.env.back!.binds.toList.map (·.val) == [.bot, .bot]
+  | _ => false
+
+end Ochr.Units

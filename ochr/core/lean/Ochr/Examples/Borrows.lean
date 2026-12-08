@@ -614,3 +614,80 @@ ochr FrameModel uses Nats, Fixtures, WordType {
   -- twin of ReassignStmt: the false statement that the write reached the caller
   reject def ReassignLie (c0 : Nat) : Id(Nat, (let c = clone(c0); ReassignParam(&c); c), 7) := refl
 }
+
+/-! ## No loan enters a closure (D167)
+
+A closure's type is built from its captures and its code, so a closure is type material, and
+holds no loan and no mark (D156); the core tests it where it is built (`Units.lean`, D167). These
+are the programs that try to get a loan or a mark into a closure or a Π-type from the surface, and
+what stops each: a capture is an access, which ends every live borrow of the captured place or of a
+part of it (a loan, the mark a returned borrow leaves, `lent_ℓ`, and a sealed program's hole over
+it), so the closure holds the content and the later use of the ended borrow is rejected (`*r`:
+"no such place"); a closure or a Π-type captures no borrow (RULES §1); in a statement (an erased
+position) a capture runs on a copy, and the borrow stays live. The new test fires on none of them:
+every verdict and message is the same on main's checker. -/
+
+ochr ClosureLoans uses Nats {
+  -- (1) a closure capturing a variable while a borrow of it is live and used after
+  reject def CapLent (x : Nat) : Nat := (let r = &x; let f = (λ(n : Nat) : Nat => clone(x)); *r := 1; 0)
+  reject def CapLentRead (x : Nat) : Nat := (let r = &x; let f = (λ(n : Nat) : Nat => clone(x)); clone(*r))
+  -- ... the borrow ended first: accepted, the closure sees the write
+  def CapLentDone (x : Nat) : Nat := (let r = &x; *r := 1; let f = (λ(n : Nat) : Nat => clone(x)); f(0))
+  def CapLentDoneRuns : Eq(Nat, CapLentDone(5), 1) := refl
+  -- ... a borrow of a field of it
+  reject def CapField (a : Nat) (b : Nat) : Nat := (let x = (a, b); let r = &x.0; let f = (λ(n : Nat) : Nat => clone(x.1)); *r := 1; 0)
+  def CapFieldDone (a : Nat) (b : Nat) : Nat := (let x = (a, b); let r = &x.0; *r := 1; let f = (λ(n : Nat) : Nat => clone(x.0)); f(0))
+  def CapFieldDoneRuns : Eq(Nat, CapFieldDone(5, 6), 1) := refl
+  -- ... a place a returned borrow lends (marked `lent_ℓ`), whether the result points at it or not
+  def Id1 (x : &Nat) : &Nat := x
+  def Pick2 (n : Nat) (a : &Nat) (b : &Nat) : &Nat := match n { Z => a, S _ => b }
+  reject def CapMark (x : Nat) : Nat := (let q = Id1(&x); let f = (λ(n : Nat) : Nat => clone(x)); *q := 1; 0)
+  reject def CapMarkPick (n : Nat) : Nat := (let a = 0; let b = 0; let q = Pick2(n, &a, &b); let f = (λ(m : Nat) : Nat => clone(b)); *q := 1; 0)
+  def CapMarkPickDone (n : Nat) : Nat := (let a = 0; let b = 0; let q = Pick2(n, &a, &b); *q := 1; let f = (λ(m : Nat) : Nat => clone(b)); f(0))
+  def CapMarkPickRuns : Eq(Nat, CapMarkPickDone(1), 1) := refl
+  -- ... a closure capturing the borrow itself
+  reject def CapBorrowItself (x : Nat) : Nat := (let r = &x; let f = (λ(n : Nat) : Nat => clone(*r)); 0)
+  -- (2) a closure formed inside a body run in place at a lent argument
+  def CapArg (z : Nat) : Nat := (let f = (λ(n : Nat) : Nat => clone(z)); f(0))
+  reject def CapArgLent (x : Nat) : Nat := (let r = &x; let v = CapArg(x); *r := 1; v)
+  def CapArgPairLent (a : Nat) (b : Nat) : Nat := (let p = (a, b); let r = &p.0; let v = CapArg(p.1); *r := 1; v)
+  def CapArgRef (y : &Nat) : Nat := (let v = clone(*y); let f = (λ(n : Nat) : Nat => clone(v)); f(0))
+  def CapArgRefAt (x : Nat) : Nat := (let r = &x; let v = CapArgRef(&*r); *r := 1; v)
+  def CapArgRefAtRuns : Eq(Nat, CapArgRefAt(3), 3) := refl
+  reject def CapArgRefBy (y : &Nat) : Nat := (let f = (λ(n : Nat) : Nat => clone(*y)); f(0))
+  -- (3) a Π-type in a statement whose domain mentions a lent place
+  def PiLent (x : Nat) : Nat := (let r = &x; let h : Eq(Type, Π(e : Eq(Nat, x, 0)). Nat, Π(e : Eq(Nat, x, 0)). Nat) = refl; *r := 1; 0)
+  reject def PiLentRef (x : &Nat) : Eq(Type, Π(e : Eq(Nat, *x, 0)). Nat, Π(e : Eq(Nat, *x, 0)). Nat) := refl
+  -- ... a closure whose parameter type mentions a lent place, formed at runtime
+  reject def CloDomLent (x : Nat) : Nat := (let r = &x; let f = (λ(e : Eq(Nat, x, 0)) : Nat => 0); *r := 1; 0)
+  -- ... a closure inside a statement (an erased position: its captures run on a copy)
+  def CloInEq (x : Nat) : Nat := (let r = &x; let h : Eq(Π(n : Nat). Nat, (λ(n : Nat) : Nat => clone(x)), (λ(n : Nat) : Nat => clone(x))) = refl; *r := 1; 0)
+  -- (4) a closure capturing a value that holds a stuck (sealed) computation over a lent place
+  reject def SealHole (n : Nat) : Nat := (let x = S(n); let q = TailM(&x); let f = (λ(m : Nat) : Nat => clone(x)); *q := 0; 0)
+  def SealHoleDone (n : Nat) : Nat := (let x = S(n); let q = TailM(&x); *q := 5; let f = (λ(m : Nat) : Nat => clone(x)); f(0))
+  def SealHoleDoneRuns : Eq(Nat, SealHoleDone(2), 8) := refl
+  def SealClosedDone (n : Nat) : Nat := (let x = S(n); AddM(&x, 1); let r = &x; *r := 1; let f = (λ(m : Nat) : Nat => clone(x)); f(0))
+  reject def SealClosed (n : Nat) : Nat := (let x = S(n); AddM(&x, 1); let r = &x; let f = (λ(m : Nat) : Nat => clone(x)); *r := 1; 0)
+  def SealPi (n : Nat) : Nat := (let x = S(n); let q = TailM(&x); let h : Eq(Type, Π(e : Eq(Nat, x, 0)). Nat, Π(e : Eq(Nat, x, 0)). Nat) = refl; *q := 0; 0)
+  -- (5) a closure returned from a function while the captured place is lent
+  reject def RetClo (x : Nat) : (Π(n : Nat). Nat) := (let r = &x; let f = (λ(n : Nat) : Nat => clone(x)); *r := 1; f)
+  def RetCloOk (x : Nat) : (Π(n : Nat). Nat) := (let r = &x; *r := 1; (λ(n : Nat) : Nat => clone(x)))
+  def RetCloOkRuns : Eq(Nat, (let g = RetCloOk(4); g(0)), 1) := refl
+  reject def RetCloHole (n : Nat) : (Π(m : Nat). Nat) := (let x = S(n); let q = TailM(&x); let f = (λ(m : Nat) : Nat => clone(x)); *q := 0; f)
+}
+
+#guard (run "ClosureLoans" ClosureLoans).rejectedWith [
+  ("CapLent", "no such place *r: its path does not exist in ⊥"),
+  ("CapLentRead", "no such place *r: its path does not exist in ⊥"),
+  ("CapField", "no such place *r: its path does not exist in ⊥"),
+  ("CapMark", "no such place *q: its path does not exist in ⊥"),
+  ("CapMarkPick", "no such place *q: its path does not exist in ⊥"),
+  ("CapBorrowItself", "a closure or Π-type captures the borrow r (closures capture no borrows, RULES §1)"),
+  ("CapArgLent", "no such place *r: its path does not exist in ⊥"),
+  ("CapArgRefBy", "a closure or Π-type captures the borrow y (closures capture no borrows, RULES §1)"),
+  ("PiLentRef", "a closure or Π-type captures the borrow x (closures capture no borrows, RULES §1)"),
+  ("CloDomLent", "no such place *r: its path does not exist in ⊥"),
+  ("SealHole", "no such place *q: its path does not exist in ⊥"),
+  ("SealClosed", "no such place *r: its path does not exist in ⊥"),
+  ("RetClo", "no such place *r: its path does not exist in ⊥"),
+  ("RetCloHole", "no such place *q: its path does not exist in ⊥")]
