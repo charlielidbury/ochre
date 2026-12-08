@@ -1010,7 +1010,10 @@ declaration conditions it (looked up only then, `fitsReport`). The four clauses:
 - (F3) at a reading of a declared inductive `n`: `⊥`, an unknown, a sealed program, a loan, or a
   constructor value of `n`;
 - (F4) at alternatives: `⊥`, an unknown, a sealed program, a loan, `()` when `Unit` is one of them,
-  or a constructor value of one of the inductives among them.
+  or a constructor value of one of the inductives among them;
+- (F5, D172) a borrow only at a reading of a borrow: the value half of D172's test, for the runs
+  that do not check (`readingAgrees`' type half runs only in a typed run). The other way round, a
+  reading of a borrow holding a value that is not one, is not tested.
 A mark is transparent (a path goes through it, `stepV`); an unknown reading (`any`, a hole's) and a
 `conflict` test nothing. NOT tested, because accepted programs do it: the class of a value that is
 not the token against a reading of data or of a type (a type bound at a reading of data:
@@ -1044,7 +1047,10 @@ def fitsWhy (d : DeclInfo) : Value → Option (String × Option String)
           | .ind m .. => ds.any fun | .ind n _ => n == m | _ => false
           | _ => false
         if ok then none else some (s!"alternatives {d.pp} holding {v}", none)
-      | _ => none
+      | .ref _ => none
+      -- (F5, D172) a borrow only at a reading of a borrow (at a proof's, an inductive's and
+      -- alternatives, (F2) to (F4) refuse it already)
+      | _ => if v matches .borrow .. then some ("a borrow at a reading that is not a borrow", none) else none
 
 /-- D159's internal error, for `fitsWhy`'s reason `r` at the binding `h` of `v` at the reading `d`,
 unless it is (F3)'s at an inductive that is not declared. -/
