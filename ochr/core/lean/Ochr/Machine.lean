@@ -1269,7 +1269,28 @@ def nfSealed (fuel : Nat) (t : Term) : M Value := do
   -- bounded like calls, so that a normalisation loop (breaker-fresh-v16 X5 without D39)
   -- is an error rather than a stack overflow
   if saved.depth ≥ 2000 then exhausted "normalisation depth exceeded (a sealed program that re-closes itself)"
-  modify fun s => { s with env := #[{}], obsFrame := none, depth := s.depth + 1 }
+  -- D174: the re-run starts in the runtime mode, whatever triggered it. Its start state clears
+  -- every one-shot flag `evalAt` reads at entry as the evaluated term's own (`headEval`,
+  -- `tailDecl`, `tailNext`, `wantTy`, `deferCallTy`) and every reading mode of the triggering
+  -- context (`copying`: a refinement or an [End] reached from `clone`'s or `peek`'s read;
+  -- `inPlace`: from a call head's read), as it clears Ω and the observation's frame (D84).
+  -- What it inherits, it inherits by a decision: the tables (`globals`, `inds`, `cfg`), the names,
+  -- their counters and the records kept with them (`nextAbs`, `nextLoan`, `nextRecUid`, `absTy`,
+  -- `absDecl`, `neutrals`, `etaRefs`: D37, D68, D96), its world's refinements (`refs`), the [Rec]
+  -- stack (D135), `runtime` (D85), the comparison stack (`convStack`, D30, D103: a hit only answers
+  -- "not convertible"), and the three depths, which gate checks only, never a read or a value
+  -- (`erasedDepth`: a type's programs re-run erased, `mapState`, D53; `modelDepth`: K2/K3;
+  -- `privateDepth`: F4 and D106; a re-run triggered in a statement, in model code or on a private
+  -- copy belongs to it). Inherited and never read by the run: `goal` (only `checkTail` and
+  -- `checkFix` read it, and `checkFix` sets its own), `liveScope` (raised only around `Decide`'s
+  -- readers, which cannot run), `locs` (a re-run is at depth > 0, never located), `placeLog`
+  -- (read from the run's own start), `lastErased`/`lastProof` (written before read). `typing`,
+  -- `curDecl`, `curTail`, `wantHere`, `deferHere` and `callTyLater` are overwritten by `evalAt`
+  -- before any read: not inherited in effect (pinned in `Units.lean`, D174). A field added to
+  -- `MState` is cleared here or named above, with its decision
+  modify fun s => { s with env := #[{}], obsFrame := none, depth := s.depth + 1,
+                           copying := false, inPlace := false, headEval := false, tailDecl := none,
+                           tailNext := false, wantTy := false, deferCallTy := false }
   -- D53: a sealed program re-runs with runtime semantics (moves, ⊥ checks); only its final
   -- read of a cell (`peek`, closeCall's `K`) is an observation, and copies
   -- [Seal-stuck]: a stuck run leaves `⌈t⌉`; an error or exhaustion is rethrown ([Seal-err])

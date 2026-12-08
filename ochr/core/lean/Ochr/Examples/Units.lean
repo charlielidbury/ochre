@@ -1834,3 +1834,91 @@ def e173Err (st : MState) (A a b : Value) : Option String := errAt (mkEqM 1000 A
 #guard e173Eq (e173St true) (.tInd "DG" []) (e173C "DG" "MkDG" [.zero, .zero]) (e173C "DG" "MkDG" [.zero, .succ .zero]) == some vFalse
 
 end Ochr.Units
+
+/-! ## A sealed program's re-run starts in the runtime mode (D174)
+
+`nfSealed` re-runs a sealed program's text from an empty Ω. Since D174 its start state also clears
+every one-shot flag `evalAt` reads at entry as the evaluated term's own (`headEval`, `tailDecl`,
+`tailNext`, `wantTy`, `deferCallTy`) and the triggering context's reading modes (`copying`,
+`inPlace`). Before, it kept the triggering state's: a refinement or an [End] reached from a copying
+read (`clone`, an observation's `peek`) re-ran the program with copying reads (19 definitions of the
+suite did so at their first re-run, every one with the same verdict either way). Each run below
+starts `nfSealed` from a hand-built state with one of them raised, on a text whose run differs under
+it, and now runs as from the plain state, its control; the comment says what main's checker
+(47f0deca3) did. `deferCallTy` changes a run only together with `wantTy` (`callFn` defers a type it
+was asked for). The six fields `evalAt` overwrites before any read (`typing`, `curDecl`, `curTail`,
+`wantHere`, `deferHere`, `callTyLater`) are pinned as not inherited in effect: the same runs, the
+same results, before and after. -/
+
+namespace Ochr.Units
+
+/-- How `nfSealed t` ends from `s`. -/
+def d174Res (s : MState) (t : Term) : String :=
+  match (runMachine (Ochr.nfSealed 1000 t) s 100000).1 with
+  | .ok v _ => s!"ok {v}"
+  | .fail (.error m _) => s!"error {m}"
+  | .fail _ => "stuck"
+  | .exhausted m => s!"exhausted {m}"
+
+/-- The type the re-run's top term returned (dev tooling's record of its exit at depth 1). -/
+def d174Ty (s : MState) (t : Term) : Option (Option Value) :=
+  let s := { s with cfg := { s.cfg with recordDeep := true } }
+  let log := (runMachine (Ochr.nfSealed 1000 t) s 100000).2.2
+  (log.toList.filterMap fun e => match e with
+    | .deep true (some (_, T)) st => if st.depth == 1 then some T else none
+    | _ => none).getLast?
+
+/-- `let x = 0; let y = x; x`: `x` is moved by its first read, and read again. -/
+def d174Twice : Term := .letIn ⟨"x"⟩ .zero (.letIn ⟨"y"⟩ (.place (.var 0)) (.place (.var 1)))
+/-- The same over `σ0`, sealed: a refinement `σ0 := 0` re-runs it. -/
+def d174TwiceS : Value := .sealed (.letIn ⟨"x"⟩ (.val (.abs 0)) (.letIn ⟨"y"⟩ (.place (.var 0)) (.place (.var 1))))
+/-- `(lent_3 0 : Eq(Nat, 0, 0))`: a proof by its declared type, which the pre-pass erases. -/
+def d174Mark : Term := .ascribe (.val (.gloan 3 .zero)) (.eq .nat .zero .zero)
+/-- `let x = 0; let r = &x; let z = 0; match z { Z => (*r := 1; x), S _ => (*r := 1; x) }`: the
+match is not in tail position, so its entry accesses its captures, `x` among them, which ends `r`'s
+borrow before the arm writes through it. -/
+def d174Entry : Term := .letIn ⟨"x"⟩ .zero (.letIn ⟨"r"⟩ (.borrow (.var 0)) (.letIn ⟨"z"⟩ .zero
+  (.matchNat (.var 0) (.seq (.assign (.deref (.var 1)) (.succ .zero)) (.place (.var 2)))
+    (.seq (.assign (.deref (.var 1)) (.succ .zero)) (.place (.var 2))))))
+/-- `(λ(n : Nat). n)(0)`. -/
+def d174Id : Term := .call (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none (.place (.var 0))) [.zero] false
+
+def d174Moved : String := "error [Read] x was moved out or its borrow ended (reading ⊥)"
+def d174NoR : String := "error no such place *r: its path does not exist in ⊥"
+
+-- the controls: the plain state
+#guard d174Res {} d174Twice == d174Moved
+#guard d174Res {} .zero == "ok 0"
+#guard d174Res {} d174Mark == "error " ++ d156Val
+#guard d174Res {} d174Entry == d174NoR
+#guard d174Ty {} d174Id == some none
+#guard (errAt (Ochr.substV 1000 (.abs 0) .zero d174TwiceS) bdSt0).map ("error " ++ ·) == some d174Moved
+-- `copying` and `inPlace` (main: `ok 0`, the second read of `x` reading what the first copied or
+-- read in place); and the same under the refinement `σ0 := 0` from a copying read (main: `0`)
+#guard d174Res { copying := true } d174Twice == d174Moved
+#guard d174Res { inPlace := true } d174Twice == d174Moved
+#guard (errAt (Ochr.substV 1000 (.abs 0) .zero d174TwiceS) { bdSt0 with copying := true }).map ("error " ++ ·) == some d174Moved
+-- `tailDecl`: a pending reading `Prop` (main: "INTERNAL [pre-pass] 0: erased/proof = (true, true) by its
+-- declared type, (false, false) after running")
+#guard d174Res { tailDecl := some .prop } .zero == "ok 0"
+-- `headEval`: the pre-pass erases the proof, so its embedded mark is read in an erased position
+-- (main: the pre-pass skipped, the mark returned, "INTERNAL [Seal] … computed lent_3 0, which holds a
+-- loan or a mark")
+#guard d174Res { headEval := true } d174Mark == "error " ++ d156Val
+-- `tailNext`: the match is not the tail of a body (main: in tail position, no entry access, `ok 1`)
+#guard d174Res { tailNext := true } d174Entry == d174NoR
+-- `wantTy`, and `deferCallTy` with it: the re-run's type is not read (main: `Nat` with `wantTy`
+-- alone, computed; none with both, deferred)
+#guard d174Ty { wantTy := true } d174Id == some none
+#guard d174Ty { wantTy := true, deferCallTy := true } d174Id == some none
+#guard d174Ty { deferCallTy := true } d174Id == some none
+-- not inherited in effect (the same before D174): `evalAt` overwrites each before any read
+#guard d174Res { typing := true } d174Twice == d174Moved
+#guard d174Res { curDecl := some .prop } .zero == "ok 0"
+#guard d174Res { curTail := true } d174Entry == d174NoR
+#guard d174Ty { wantHere := true } d174Id == some none
+#guard d174Ty { deferHere := true } d174Id == some none
+#guard d174Ty { callTyLater := some (.tUnit, []) } d174Id == some none
+#guard d174Res { callTyLater := some (.tUnit, []) } d174Twice == d174Moved
+
+end Ochr.Units
