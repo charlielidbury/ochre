@@ -3957,6 +3957,13 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           let stC := coreEntryE p.st typed p.t
           let kindS := match p.t with | .place _ => "read" | .borrow _ => "borrow" | _ => "write"
           let erS := match declOfAt p.st p.t with | some d => if d.isProof then "erased" else "unerased" | none => "no reading"
+          -- PJ02 (lead85, RULING-85-6 (i)): the table's reading of the projected parent (`placeDecl`, what the reference could
+          -- take the match from) against the checker's choice (`projIn`/`projMatch`, from the parent's STORED type)
+          let readName (q : Place) : String := match runT' (withLive true (placeDecl 1000 [] q)) stC with
+            | some (.ind n _, _) => s!"ind {n}"
+            | some (.alt ds, _) => s!"alt {ds.length}"
+            | some (.prop, _) => "prop" | some (.other, _) => "other" | some (.ref _, _) => "ref"
+            | some (_, _) => "else" | none => "fails"
           let probe : M (Option (String × Term × Place)) := do
             let some st ← projIn 1000 pl | return some ("no [Proj]: a step .0 into a number (its predecessor, D81)", .place pl, pl)
             let (q, n, h, p') ← projStep 1000 st
@@ -3977,6 +3984,11 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             let nested := match pl with | .proj _ q' => !placeDirectE q' | _ => true
             tab := noteC tab "PJ00 (report) a projection at a covered run: the checker's one-constructor match (kind | run | erased | the scrutinee | q through * | arm runs recorded)" true
               s!"{kindS} | {ownStr p.own} | {erS} | {c} | * {thruD} | arms {arms.length}" w (exs "")
+            let rd := readName q
+            let chk := match mt with | .matchInd _ n _ => s!"ind {n}" | _ => "no [Proj]"
+            tab := noteC tab "PJ02 (report) a projection: the table's reading of the parent does not name the checker's one-constructor inductive (or, at no [Proj], names one)"
+              (if chk == "no [Proj]" then rd.startsWith "ind" else rd != chk) s!"{kindS} | {c} | checker {if chk == "no [Proj]" then chk else "ind"} | reading {rd.takeWhile (· != ' ')}" w
+              (exs s!"checker {chk}, reading {rd}; parent {clip ((Term.place q).pp []) 60}")
             tab := noteC tab "PJ01 (report) a projection: the table's flags of the term differ from the match's (the reference's erasure of k(q.i) against of the match)"
               (flagsAt p.st p.t != flagsAt p.st mt) s!"{kindS} | {ownStr p.own} | nested {nested}" w (exs s!"{flagsAt p.st p.t} vs {flagsAt p.st mt}")
           | _ =>
