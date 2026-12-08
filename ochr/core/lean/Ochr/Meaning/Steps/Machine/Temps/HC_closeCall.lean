@@ -16,6 +16,5 @@ theorem tstep_closeCall (ih : MachineTemps nf) :
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.closeCall; tin_go ih
-  all_goals (trace_state; sorry)
 
 end Ochr.Meaning.Steps.Machine

@@ -25,7 +25,9 @@ theorem tin_forIn_list_bump {α β : Type} (xs : List α) (b : β) {body : α �
     refine tin_bind_ret (hb a b P) (hy a b) fun r ⟨b', hr⟩ => ?_
     subst hr
     have := ih b' (bumpTop 1 P)
-    rwa [bumpTop_bumpTop, Nat.add_comm, List.length_cons] at this
+    have e : bumpTop as.length (bumpTop 1 P) = bumpTop (a :: as).length P := by
+      rw [bumpTop_bumpTop, List.length_cons, Nat.add_comm]
+    rw [e] at this; exact this
 
 /-- `tin_forIn_list_bump` with the iterations' result read off the body by the walk (the yield as `RetK`). -/
 theorem tin_forIn_list_bump' {α β : Type} (xs : List α) (b : β) {body : α → β → M (ForInStep β)} {P P' : List Nat}

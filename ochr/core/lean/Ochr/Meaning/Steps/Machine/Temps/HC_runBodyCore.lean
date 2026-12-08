@@ -16,6 +16,5 @@ theorem tstep_runBodyCore (ih : MachineTemps nf) :
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.runBodyCore; tin_go ih with tin_pure_bind
-  all_goals (trace_state; sorry)
 
 end Ochr.Meaning.Steps.Machine

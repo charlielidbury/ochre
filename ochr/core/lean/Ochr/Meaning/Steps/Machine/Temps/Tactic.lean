@@ -46,7 +46,7 @@ macro "prof_simp" : tactic => `(tactic| simp only [subTop_bumpTop, subTop_succ_b
 macro "prof_close" : tactic => `(tactic| first | rfl | (split <;> rfl) | (prof_simp; done) | (prof_simp; rfl) | (prof_simp; omega) | simp_all)
 
 /-- A floor within a profile, from `PLe F P` in context. -/
-macro "ple_close" : tactic => `(tactic| first | assumption | exact PLe.nil _ | (apply ple_subAt_concat; assumption) | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _ | (prof_simp; first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _))
+macro "ple_close" : tactic => `(tactic| first | assumption | exact PLe.nil _ | (apply ple_subAt_concat; assumption) | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _ | (prof_simp; first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _) | (simp only [subTop_bumpTop, subTop_succ_bumpTop, *]; done))
 
 /-- The `KeepsIn` conclusions a proof `e : T` gives: `T`'s binders and `have`s opened into
 metavariables, and a conjunction split into its two sides. -/
