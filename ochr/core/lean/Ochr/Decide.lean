@@ -308,7 +308,10 @@ termination_by structural fuel
 /-- D80: what field `i` of constructor `c` of the inductive `d` says, at type arguments that
 read `args`: its declared type term read as a type (`typeDecl`), in the scope of the parameters
 and the earlier fields, each type parameter standing for its argument. A proof field is a
-proof; any reading but data is `other` (fields are first-order data, D36). -/
+proof; any reading but data or a function type is `other`. The field types a declaration writes
+are first-order data (D36), but a type parameter's argument may be a Π-type
+(`Pair((Π(n : &Nat). &Nat), Nat)`): D172, its reading is kept, so a call of the field reads the
+borrow it returns. -/
 def fieldDecl (fuel : Nat) (d : IndDecl) (args : List DeclInfo) (c i : Nat) : M DeclInfo := withLive false do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let some (_, fields) := d.ctors[c]? | return .other
@@ -321,7 +324,10 @@ def fieldDecl (fuel : Nat) (d : IndDecl) (args : List DeclInfo) (c i : Nat) : M 
   let tps := (List.range d.params.length).map fun j =>
     if d.paramIsType j then some (args.getD j .other) else none
   let r ← typeDecl fuel' false sc ns FT [] (tps.reverse ++ fields.map fun _ => none)
-  pure (if r.isData then r else .other)
+  -- D172: a function type is kept, so a borrow its calls return stays visible (a field at a type
+  -- parameter instantiated at `Π(n : &Nat). &Nat`); it is a function into data or a borrow (a
+  -- field's type parameter is declared `Type`, D140, never at a Π into a sort or a proposition)
+  pure (if r.isData || r matches .pi _ then r else .other)
 termination_by structural fuel
 
 /-- D80, P3: a copy type, read off a declared type: `Unit`, a sort, a proposition or a Π-type
