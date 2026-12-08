@@ -3,7 +3,7 @@ import Ochr.Meaning.Steps.Machine.Temps.IH
 /-!
 # The temporaries' fact: the steps written by hand (mc8)
 
-`refine` (the one named stand-in, `RefineLoanFree`), `checkFix` (its tail check makes no claim; the whole state is
+`refine` (its value loan-free by D171's test: `refineLoanFree`, once the one named stand-in), `checkFix` (its tail check makes no claim; the whole state is
 restored at its end), and the functions that write a temporary in place or move the profile by a count the walk cannot
 see (`Temps/gen/hand.txt`).
 -/
@@ -14,12 +14,26 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.DecideScope
 
 variable {nf : Nat}
 
-/-- **The one named stand-in** (RULING-mc8-1): a successful run of `refine σ r` has `r` holding no loan and no mark.
-In the checker's terms, so that it becomes a theorem by unfolding at the checker's test in `refine` (`if
-r.hasLoanOrMark then err …` as its first line after the fuel; D156's principle: a value that enters a record, here
-`refs`, holds no loan and no mark, tested where it is recorded). -/
+/-- **What was the one named stand-in** (RULING-mc8-1), now a theorem (`refineLoanFree`, D171): a successful run of
+`refine σ r` has `r` holding no loan and no mark. Stated in the checker's terms; the checker's test in `refine` (`if
+r.hasLoanOrMark then err …`, its first line after the fuel; D156's principle: a value that enters a record, here
+`refs`, holds no loan and no mark, tested where it is recorded) makes it true by unfolding. -/
 def RefineLoanFree : Prop :=
   ∀ nf σ r s f l u s' f' l', runAll (Ochr.refine nf σ r) s f l = ((.ok (.ok (u, s')), f'), l') → LF r
+
+/-- **`RefineLoanFree` is a theorem** (D171): where `r` holds a loan or a mark, `refine`'s first line after its fuel
+is an internal error, so no run succeeds. -/
+theorem refineLoanFree : RefineLoanFree := by
+  intro nf σ r s f l u s' f' l' h
+  cases hr : r.hasLoanOrMark
+  · exact hr
+  · exfalso
+    rcases nf with _ | n
+    · unfold Ochr.refine at h
+      exact (RetK.exhausted' (P := fun _ => False)).run _ _ _ _ _ _ _ h
+    · unfold Ochr.refine at h
+      simp only [hr, ↓reduceIte] at h
+      exact (RetK.bind_of (P := fun (_ : Unit) => False) (RetK.err' (P := fun (_ : Unit) => False)) fun _ ha => ha.elim).run _ _ _ _ _ _ _ h
 
 /-- A refinement recorded: the records still hold no loan. -/
 theorem Anc.push_ref {s₀ s s' : MState} {F P : List Nat} (h : Anc s₀ F P s) {σ : Nat} {r : Value} (hr : LF r)
@@ -33,10 +47,10 @@ theorem Anc.push_ref {s₀ s s' : MState} {F P : List Nat} (h : Anc s₀ F P s) 
     · exact hr
     · exact h₄ p hp
 
-theorem tstep_refine (hR : RefineLoanFree) (ih : MachineTemps nf) :
+theorem tstep_refine (ih : MachineTemps nf) :
     ∀ (σ : Nat) (r : Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.refine (nf + 1) σ r) := by
   intro σ r s₀ F₀ P₀ s f l a s' f' l' hs h
-  have hr : LF r := hR _ _ _ _ _ _ _ _ _ _ h
+  have hr : LF r := refineLoanFree _ _ _ _ _ _ _ _ _ _ h
   have key : TIn s₀ F₀ P₀ F₀ P₀ (Ochr.refine (nf + 1) σ r) := by
     refine TIn.of_ple fun hFP => ?_
     unfold Ochr.refine; tin_go ih

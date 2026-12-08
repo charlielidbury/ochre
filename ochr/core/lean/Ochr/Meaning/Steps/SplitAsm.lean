@@ -72,6 +72,9 @@ a generalisation's, the re-normalisation (`renormAll_step`); the extensions comp
 theorem refine_step_asm (fuel : Nat) (ih : StepsIHBelow fuel) : refine_step_stmt K ρ φ (fuel + 1) := by
   intro st st' σ r hg hctx s π hs hr hD bh h
   unfold Ochr.refine at h
+  -- D171's test (`r` holds no loan and no mark, an internal error): its error arm does not succeed
+  split at h
+  · obtain ⟨_, _, _, he, _⟩ := Runs.bind_inv h; exact (runs_err_false he).elim
   obtain ⟨⟨⟩, st₁, b₁, hsub, h1⟩ := Runs.bind_inv h
   have hD₁ : DecTab K.D st₁ := hD.of_rest (by grows_go; all_goals exact GrowsM.modify fun _ => ⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩) h1
   obtain ⟨sh₁, ρ₁, Δ₁, e₁, hs₁⟩ := (ih.at K ρ φ).substEnv_abs_step st st₁ σ r hg hctx s π hs hr hD₁ bh hsub

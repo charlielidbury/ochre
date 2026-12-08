@@ -53,7 +53,7 @@ these; a restore of a saved environment is no rewrite (the saved value is back).
 inductive TStep : Value → Value → Prop
   /-- A substitution at every position (`substEnv` through `mapState`): a refinement `σ := r` (`refine`), a fill
   `loan_ℓ := c` (`endBorrow`, `closeCall`), a neutral's generalisation or its recorded unknown. The target is a loan or
-  the value substituted holds no loan and no mark (`RefineLoanFree`; the records `refs`, `RefsLF`). -/
+  the value substituted holds no loan and no mark (D171's test in `refine`, `refineLoanFree`; the records `refs`, `RefsLF`). -/
   | subst (nf : Nat) (x r : Value) {v v' : Value} (hxr : (∃ l, x = .loan l) ∨ r.hasLoanOrMark = false)
       (h : Ret (Ochr.substV nf x r v) v') : TStep v v'
   /-- Lending at every position (`lendEnv` through `mapState`). -/
