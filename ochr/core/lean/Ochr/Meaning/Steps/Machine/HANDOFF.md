@@ -1565,10 +1565,31 @@ is done (its run's TKeeps from machineTemps). evalCtor's arguments (`popTemps n`
 evaluations) needs a multi-push form (push_run_pop_lf's argument at each pushed index: RelBelow covers every index
 below the floor at once).
 **COUNT** (`sh Clean/gen/run.sh`, after this section's changes): 38 of 120 close (82 stuck), unchanged.
-**NEXT**: the call (job 2): its deferred hint FIRST, attacked from a hand-built clean state (a deferred hint carries the
-argument values inside a sealed value: an argument holding a loan makes the hint handed to the body's evaluation not a
-clean TYPE; repair by restating the field to clean VALUES, measured on a side branch); then its consumption of the
-caller's temporaries (machineTemps' callFn role: subTop (n+1)); then the arm. Then J (mc7's three mechanical gaps; its
+**THE DEFERRED HINT, ATTACKED** (RULING-mc9-7; scratchpad mc9/H2.lean, hand-built clean states, `fails s = []`):
+runBodyCore hands an untyped body whose tail reads a hint `hintLater piTy ws` (D124: `.sealed (⋄hint piTy ws)`, the
+argument VALUES embedded), whenever no argument is a borrow; StClean asks only ValClean of the temporaries, so an
+argument may hold a dead loan or mark, and the hint is then NOT a clean TYPE: eval's field (`OptTyClean hint`) does not
+apply at runBodyCore. The checker never lets that loan into a type: every reader FORCES the hint (`forceHint` →
+`declCallType` → `evalType`, erased: D156's [Access] test errs on the dead loan; attack `F(S(loan_7))` with
+`F (n) : Box(n) := MkBox(0)`, `want := false`: INTERNAL [Access]) or hands it unforced only as a tail match's `expected`
+to `closeBlock`, whose D167 test on the block's function (`.val B` in its code) rejects it. Controls (`F(S 0)`,
+`G(S 0, σ0)`, `F2(dead)`) run; `G(dead, σ0)` closes off at the call (the loan inside the sealed call: a value). VERDICT:
+NOT false of the checker; THE FIELD MUST BE RESTATED to clean VALUES: eval's (evalAt's, evalCore's) hint and the
+matches' `expected` (evalMatch, evalMatchInd, evalMatchByType, splitThenClose, splitArmsThenClose, closeBlock) take
+`HintClean n h := OptTyClean n h ∨ ∃ P ws, h = some (hintLater P ws) ∧ TyClean n P ∧ ∀ w ∈ ws, ValClean n w`;
+`forceHint` turns HintClean into OptTyClean (declCallType's role at clean values); closeBlock gets TyClean B from its
+D167 test. NOT YET MEASURED (mechanical: Or.inl at every caller passing a TyClean hint; real: forceHint's role, the arms
+that force (.val, rewrite: ecArm_val, ecArm_rewrite), closeBlock's (open) step). A by-product: an INTERNAL [Access]
+error is reachable from a clean state whose argument holds a dead loan (a completeness question for the checker lane,
+not the proof's).
+**THE CALL CONSUMES THE CALLER'S TEMPORARIES** (what the arm's proof leans on next): evalCall pushes the head and the
+`n` arguments (bumpTop (n+1)); `callFn`'s role (Temps/IH.lean, hand roles) is `subTop (n+1)` with the side condition
+`PLe F (subTop (n+1) P)` (the floor below the call's temporaries); inside, `runBodyCore`'s `takeCallTemps f0 n` takes
+them off the caller's frame as the callee's frame binds them, `closeCall` (a stuck body or a neutral head) puts `⊥`
+into its own argument temporaries above the floor then pops them, `endBorrowArgs` (a proof call, cls 2) pops them:
+each `subTop (n+1)`. Anything the caller held BELOW them is untouched (TempsKept below the floor; KeepsTemps.lf).
+**NEXT**: measure the HintClean restatement on a side branch (above), then the call's arm (`.call` → evalCall →
+callFn), then J, the matches, the constants, the rest, `evalCore_step`. Then J (mc7's three mechanical gaps; its
 motive calls now under withErased), the matches, the constants, the rest, `evalCore_step` by cases over the arm lemmas.
 
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
