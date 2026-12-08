@@ -207,11 +207,12 @@ def CtorHintG : Prop :=
       sH.tailNext = st.tailNext ∧ sH.tailDecl = st.tailDecl ∧ (∀ ws, TopTempsAre st ws → TopTempsAre sH ws) ∧
       CtorAlign { K with Δ := Δ' } ρ' (fun l => φ (π' l)) sH d sol earlier rh msol mres ∧
       HintBelow fh sH.absTy.size ∧ OptTyClean sH.absTy.size fh ∧
-      -- RESTATED (lead81, RULING-81-CTOR's instance at an unchecked run): not where the checker hands no hint to an
-      -- embedded `⋆` or sealed program, which the reference types BY its hint (`hintTested`): there the reference's run
-      -- at the declared type is not its run at none (`⋆` at no hint fails), and the field's step comes from the
-      -- embedded-value inversion and the constructor's own assumed success instead
-      ((fh.isSome ∨ ∀ w, a = .val w → w.hintTested = false) →
+      -- RESTATED (lead81, RULING-81-CTOR's instance at an unchecked run; AGAIN by lead85, the general statement's
+      -- eleventh change, docs/31 D427): not at the OPEN case, an unchecked field handed no hint at a form the reference
+      -- hints (`Term.hintOpen`), which the induction hypothesis's open case covers at the reference's own hint. As
+      -- restated by lead81 it excluded only an embedded `⋆` or sealed program, and was FALSE at an embedded `⊥` (typed by
+      -- the hint: the two runs differ in the result's type; no covered run)
+      (¬ (typed = false ∧ fh = none ∧ a.hintOpen K.Γ = true) →
         ∀ (tl : Bool) (s₀ : SState), runT K ρ φ tl (fieldHintR K d c i rh msol (mres.map (·.1)) a) a s₀ =
           runT { K with Δ := Δ' } ρ' φ tl (hintM { K with Δ := Δ' } ρ' fh) a s₀)
 
@@ -649,7 +650,6 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
     (∀ (j : Nat) (w T : Value), ts0[j]? = some w → tys[j]? = some (some T) → w.KindOf (some T)) →
     (typed = true → ∀ (j : Nat) (T : Option Value), tys[j]? = some T → T.isSome) →
     FieldsOk K ρ₀ φ st₀ as → (∀ a ∈ as, a.EmbTyped { K with Δ := Δ } ρ st) →
-    (∀ a ∈ as, ∀ w, a = .val w → w.hintTested = false) →
     (typed = false → (runFields K ρ₀ φ false d c i rh msol (mres.map (·.1)) as s).isSome) →
     ∃ (ΔF : Nat → TyS) (ρF : Assignment) (πF : Nat → Nat) (rs : List Res) (msolF : List (Option Sem)) (sF : SState)
       (tsF : List Value),
@@ -664,11 +664,11 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
   intro i sol solF ws0 wsF tys tysF as st stF hl
   induction hl with
   | nil =>
-    intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hexcl hok
+    intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hok
     refine ⟨Δ, ρ, π, [], msol, s, ts0, .nil, he, hseam, htn, htd, by simpa using hal, by simpa using hstk,
       Kept.rfl' _, rfl, hkind, htyT, by rw [hw, ht], by simp [hw], rfl⟩
   | @cons i sol sol' solF ws0 wsF tys tysF a as st sH s₁ s₂ stF fh w T FT bH b₁ b₂ hFT hHr hE hS hrest ihL =>
-    intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hexcl hok
+    intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hok
     -- the field's entry conditions at the constructor's entry context, narrowed from `FieldsOk`
     obtain ⟨hvA, habA, -, hembA, hnhA⟩ := hfo a (List.mem_cons_self ..)
     have hfoR : FieldsOk K ρ₀ φ st₀ as := fun a' ha' => hfo a' (List.mem_cons_of_mem _ ha')
@@ -691,14 +691,20 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       ⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩
     have hDs₁ : DecTab K.D s₁ :=
       hD.back ((hS.grows (grows_ctorSolStep _ _ _ _ _)).trans (g₅.trans (ctorLoop_grows hrest)))
-    -- the reference's first field: at the constructor's own context it is its run at the checker's hint
+    -- the reference's first field: at the constructor's own context it is its run at the checker's hint, or (lead85,
+    -- the general statement's eleventh change, D427: an unchecked field handed no hint at an open form) at its own hint
+    obtain ⟨Hf, hHf⟩ : ∃ Hf : TyS, Hf = if typed = false ∧ fh.isNone = true ∧ a.hintOpen K.Γ = true then
+        fieldHintR K d c i rh msol (mres.map (·.1)) a else hintM { K with Δ := ΔH } ρH fh := ⟨_, rfl⟩
     have heqA : ∀ (tl : Bool) (s₀ : SState), runT K ρ₀ φ tl (fieldHintR K d c i rh msol (mres.map (·.1)) a) a s₀ =
-        runT { K with Δ := ΔH } ρH φ tl (hintM { K with Δ := ΔH } ρH fh) a s₀ := fun tl s₀ =>
-      (runT_congrA K Δ ρ₀ ρ φ tl a _ s₀ fun σ hσ =>
-        let ⟨e1, e2⟩ := he.agree σ (habA σ hσ); ⟨e1.symm, e2.symm⟩).trans
-        (heqH (.inr (hexcl a (List.mem_cons_self ..))) tl s₀)
+        runT { K with Δ := ΔH } ρH φ tl Hf a s₀ := fun tl s₀ => by
+      by_cases hO : typed = false ∧ fh.isNone = true ∧ a.hintOpen K.Γ = true
+      · rw [hHf, if_pos hO]; exact runT_congrA K ΔH ρ₀ ρH φ tl a _ s₀ hagA
+      · rw [hHf, if_neg hO]
+        exact (runT_congrA K Δ ρ₀ ρ φ tl a _ s₀ fun σ hσ =>
+          let ⟨e1, e2⟩ := he.agree σ (habA σ hσ); ⟨e1.symm, e2.symm⟩).trans
+          (heqH (fun ⟨h1, h2, h3⟩ => hO ⟨h1, by rw [h2]; rfl, h3⟩) tl s₀)
     have hokA : typed = false → (runT { K with Δ := ΔH } ρH φ { sH with wantTy := wantFields }.tailNext
-        (hintM { K with Δ := ΔH } ρH fh) a s).isSome := by
+        Hf a s).isSome := by
       intro hty
       obtain ⟨r0, s0, hx0, -⟩ := runFields_cons_inv hFT (hok hty)
       show (runT _ _ _ sH.tailNext _ a s).isSome
@@ -707,13 +713,29 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       ((ctorTypedKept_of hOT).2 m typed d sol c i ws0 a { K with Δ := Δ } ρ π st sH bH fh ρH ΔH πH a none none
         hseam.1 hHr heH hseamH.1 (het a (List.mem_cons_self ..))).of_absTy
         (show ({ sH with wantTy := wantFields } : MState).absTy = sH.absTy from rfl)
-    obtain ⟨hOut, hKeptA, hKindA⟩ := (ih m (by omega) ΔH ρH).1 K.uc a { sH with wantTy := wantFields } s₁ typed fh
-      w T s πH (hue.mono (Nat.le_of_eq hkeptH.size.symm)) (hseamH.2.2.2.2.2.1.of_modeEq ⟨rfl, rfl, rfl, rfl⟩)
-      (fun _ => htnH.trans htn)
-      hseamH.2.2.2.2.2.2 (.inl (htdH.trans htd)) (hseamH.1.of_kern hk₀) (hseamH.2.1.of_kern hk₀)
-      (hseamH.2.2.1.of_kern hk₀) hseamH.2.2.2.1 hvH
-      (absBelow_mono habA heAll.abs) hembA' hhbH ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, hgcH⟩ hnhA hokA hDs₁ none
-      (optTyClean_none _) b₁ hE'
+    have hOutA : OutL { K with Δ := ΔH } ρH φ πH { sH with wantTy := wantFields } s₁ s
+        (runT { K with Δ := ΔH } ρH φ { sH with wantTy := wantFields }.tailNext Hf a) w T a ∧
+        Kept { sH with wantTy := wantFields } s₁ ∧ w.KindOf T := by
+      by_cases hO : typed = false ∧ fh.isNone = true ∧ a.hintOpen K.Γ = true
+      · -- the open case (D427): the induction hypothesis at the reference's own hint
+        obtain ⟨rfl, hn, ho⟩ := hO
+        obtain rfl : fh = none := Option.isNone_iff_eq_none.mp hn
+        exact (ih m (by omega) ΔH ρH).2.2 K.uc a ho { sH with wantTy := wantFields } s₁ Hf w T s πH
+          (hue.mono (Nat.le_of_eq hkeptH.size.symm)) (hseamH.2.2.2.2.2.1.of_modeEq ⟨rfl, rfl, rfl, rfl⟩)
+          hseamH.2.2.2.2.2.2 (.inl (htdH.trans htd)) (hseamH.1.of_kern hk₀) (hseamH.2.1.of_kern hk₀)
+          (hseamH.2.2.1.of_kern hk₀) hseamH.2.2.2.1 hvH
+          (absBelow_mono habA heAll.abs) hembA' ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, hgcH⟩ hnhA (hokA rfl) hDs₁ none
+          (optTyClean_none _) b₁ hE'
+      · have hH : Hf = hintM { K with Δ := ΔH } ρH fh := by rw [hHf, if_neg hO]
+        rw [hH] at hokA ⊢
+        exact (ih m (by omega) ΔH ρH).1 K.uc a { sH with wantTy := wantFields } s₁ typed fh
+          w T s πH (hue.mono (Nat.le_of_eq hkeptH.size.symm)) (hseamH.2.2.2.2.2.1.of_modeEq ⟨rfl, rfl, rfl, rfl⟩)
+          (fun _ => htnH.trans htn)
+          hseamH.2.2.2.2.2.2 (.inl (htdH.trans htd)) (hseamH.1.of_kern hk₀) (hseamH.2.1.of_kern hk₀)
+          (hseamH.2.2.1.of_kern hk₀) hseamH.2.2.2.1 hvH
+          (absBelow_mono habA heAll.abs) hembA' hhbH ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, hgcH⟩ hnhA hokA hDs₁ none
+          (optTyClean_none _) b₁ hE'
+    obtain ⟨hOut, hKeptA, hKindA⟩ := hOutA
     obtain ⟨ρ'', Δ'', π'', r, s', heO, hx, hmean, hagr, hlab, hpre, hrel, -, hgoalO⟩ := hOut
     -- (3) what the field's run leaves: the flags clear, the reference's run, its good state, the state clean
     obtain ⟨htn₁, htd₁⟩ := hEF m typed a fh none _ s₁ b₁ (w, T) hE'
@@ -801,7 +823,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
         htyF, hlenT, hlenW, hlenR⟩ :=
       ihL Δ'' ρ'' π'' s' rh (unifyTyS K.dm d.params.length FT r.2 msol) (mres ++ [r]) (ts1 ++ [w]) (by simp [hw])
         (by simp [ht]) (hue.mono (Nat.le_of_eq hszN.symm)) hD heN hseamN htn₁ htd₁ halS hebN hstkN hkindN htyTN
-        hfoR hetN (fun a' ha' => hexcl a' (List.mem_cons_of_mem _ ha')) hokR
+        hfoR hetN hokR
     have hkeptN : Kept st (s₁.withTempT w T) :=
       hkeptH.trans ((Kept.of_kern hk₀ ⟨rfl, rfl, rfl, rfl⟩).trans (hKeptA.trans
         ⟨⟨rfl, rfl, rfl, rfl⟩, by simp [MState.withTempT], topReadings_withTempT _ _ _, rfl⟩))
@@ -984,7 +1006,7 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     (hKT : EvalKeepsTempsG) (hcl : MachineClean) {K : RunCtx} (hc : Strict.FundCtx K) {φ : Future} {ρ : Assignment}
     {m : Nat} {ty : String} {c : Nat} {h : Hint} {pts as : List Term} (ih : IH K φ (m + 1)) :
     CoreSimK K ρ φ (m + 1) (.ctor ty c h pts as)
-      (fun st => 0 < st.env.size ∧ ∀ w, Term.val w ∈ as → w.hintTested = false) := by
+      (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hP hTY hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given
     hgc bh hrun
   obtain ⟨b, hctor⟩ := runs_evalCore_ctor hrun
@@ -997,7 +1019,7 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     hR m typed ty c h pts as hint st st' b v T? hctor
   obtain ⟨hfind, hsort, rfl, ρ₁, Δ₁, π₁, psM, s₁, he₁, hseam₁, hkept₁, hgoal₁, htn₁, htd₁, htt₁, hpar, hpok, halign₁⟩ :=
     hHd K ρ φ π m typed ty c h pts as hint st stF s b₀ d sol₀ evs stmtC want
-      ⟨hp, hrt, hr, hS, hec.clean, hm, hP.1⟩ hec hhb hv hab hfl hok hhead
+      ⟨hp, hrt, hr, hS, hec.clean, hm, hP⟩ hec hhb hv hab hfl hok hhead
   -- the reference's fields, from its own success where untyped
   have hokF : typed = false → (runFields K ρ φ false d c 0 (ctorRecBefore K d ty pts psM (hintM K ρ hint))
       (if !pts.isEmpty then psM.map some else List.replicate d.params.length none) [] as s₁).isSome := by
@@ -1016,7 +1038,7 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
       (fun a ha => (ctorTypedKept_of hOT).1 m typed ty c h pts as hint K ρ π st stF b₀ _ ρ₁ Δ₁ π₁ a none none hp hhead
         he₁ hseam₁.1 (het.sub fun σ hσ => by
           simp only [Term.anyAtom, Bool.or_eq_true]; exact .inr (anyAtomList_of_mem ha hσ)))
-      (fun a ha w e => hP.2 w (e ▸ ha)) hokF
+      hokF
   -- the value is built from the fields AS THE STACK HOLDS THEM (`ts`), which mean the reference's results
   have hlenTs : ts.length = as.length := by rw [hstkF.2.1, List.nil_append, hlenR]
   have halignT := halignF.restack hstkF.2.1 fun j w x hw hx => (hstkF.2.2 j w x hw hx).1
@@ -1080,14 +1102,15 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
   · rw [hgoalT, hgoalL, hgoal₁]
 
 /-- **The step for a constructor application, unerased** (`StepCtor` at a constructor the table reads as neither `.any`
-nor a proof, whose fields embed no `⋆` or sealed program: D419's excluded case aside). ASSUMES the seven facts F1 to
-F7 and the induction hypothesis. -/
+nor a proof). ASSUMES the seven facts F1 to F7 and the induction hypothesis. D419's excluded class (an unchecked field
+embedding a `⋆` or a sealed program, handed no hint) is DERIVED since the general statement's eleventh change (lead85,
+docs/31 D427): such a field takes the induction hypothesis's open case at the reference's own hint. -/
 theorem stepCtor_unerased (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : CtorSolG) (hT : CtorTailG)
     (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG) (hTK : TypedKeptG) (hOT : OldTyKeptM)
     (hKT : EvalKeepsTempsG) (hcl : MachineClean) {K : RunCtx} (hc : Strict.FundCtx K) {φ : Future} :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (ty : String) (c : Nat) (h : Hint) (pts as : List Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.ctor ty c h pts as)
-        (fun st => 0 < st.env.size ∧ (∀ w, Term.val w ∈ as → w.hintTested = false) ∧
+        (fun st => 0 < st.env.size ∧
           K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as)).isProof = false) := by
   intro n ih Δ ρ ty c h pts as
@@ -1096,15 +1119,15 @@ theorem stepCtor_unerased (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hS
     exact absurd hr (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.ctor ty c h pts as)
-      (fun st => 0 < st.env.size ∧ (∀ w, Term.val w ∈ as → w.hintTested = false) ∧
+      (fun st => 0 < st.env.size ∧
         K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as)).isProof = false) :=
     fun st st' typed hint v T? s π hue hP => ctor_coreG (K := { K with Δ := Δ }) hR hHd hH hSo hT hFK hEF hTT hTK hOT hKT hcl
       ⟨hc.globals, hc.sorts⟩
-      (fun k hk Δ' ρ' => ih k (by omega) Δ' ρ') st st' typed hint v T? s π hue ⟨hP.1, hP.2.1⟩
+      (fun k hk Δ' ρ' => ih k (by omega) Δ' ρ') st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
-    (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1, ha.2.1,
-      by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2⟩)
-    (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2.2) hc'
+    (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
+      by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)
+    (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2) hc'
 
 end Ochr.Meaning.Steps.Form.Master
