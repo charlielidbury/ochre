@@ -1,5 +1,7 @@
 import Ochr.Meaning.Steps.MasterBorrow
 import Ochr.Meaning.Steps.ColumnWrite
+import Ochr.Meaning.Steps.Machine.EvalInvT
+import Ochr.Meaning.Steps.MasterLeaf
 
 /-!
 # The master induction's write through a place `p := u`, decomposed (lead84, 2026-12-08)
@@ -95,7 +97,7 @@ def AssignInvD : Prop :=
       st₁.typing = st.typing ∧ Quiet (st₁.withTempT v₀ T₀) stK ∧ KeepsInv (st₁.withTempT v₀ T₀) stK ∧
       ModeEq (st₁.withTempT v₀ T₀) stK ∧ stK.typing = st.typing ∧
       Runs (Ochr.assignPlace m p) stK b₃ () stT ∧
-      Runs (Ochr.openWrite m p) stT b₄ () st')
+      Runs (Ochr.openWrite m p) stT b₄ () st' ∧ TablesGrow st₁ st' ∧ TablesGrow stT st')
 
 /-- **The prefix, and the hint the value runs at** (mixed; STATED; rows HT01, WA07 and, at the value's run, the per-run
 entry rows (Inv, clean, E11, E14) for its checker side): the prefix (a quiet private computation: `Quiet`, WA07) leaves
@@ -193,6 +195,251 @@ def AssignLentOkG : Prop :=
     w ∈ₛ[K.dm.read] (placeTy K φ p s₂).m → labTyOk s lab (placeTy K φ p s₂).m →
     InvalidateOk K φ p s₂ →
     lentOk K φ p (invalidate K φ p s₂)
+
+/-! ## The derivation's pieces (lead84, RULING-84-2) -/
+
+section
+variable {K : RunCtx} {φ : Future}
+
+/-- A quiet stretch keeps what the general statement says a run keeps (with the mode). -/
+theorem Kept.of_quiet {a b : MState} (hq : Quiet a b) (hm : ModeEq a b) : Kept a b :=
+  ⟨hm, Machine.quiet_size hq, (ColumnC.topReadings_of_erase hq.env).symm, hq.recStack.symm⟩
+
+/-- A quiet stretch is an extension that changes nothing of the assignment. -/
+theorem Ext.of_quiet {ρ : Assignment} {π : Nat → Nat} {a b : MState} (hq : Quiet a b) :
+    Ext K ρ π a b ρ K.Δ π :=
+  ⟨hq.absSize, hq.nextLoan, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
+
+/-- `Pre` across a quiet stretch that keeps the invariant. -/
+theorem Pre.of_quiet {ρ : Assignment} {a b : MState} (hq : Quiet a b) (hk : KeepsInv a b) (hp : Pre K ρ a) :
+    Pre K ρ b :=
+  ⟨hp.ctx.of_eq hq.inds.symm hq.globals.symm, hk _ _ hp.inv, Asg.of_quiet hq hp.asg hp.inv.wf6⟩
+
+open Classical in
+/-- **The reference's write, where each of its tests passes.** -/
+theorem runT_assign_of {ρ : Assignment} {tl : Bool} {hint : TyS} {p : Place} {u : Term} {s s₁ s₂ : SState}
+    {r r₀ : Res} (hfl : K.D.flags (scopeOf s) (.assign p u) = (false, false))
+    (hx : runT K ρ φ false (asgHintM K φ p u s) u s = some (r, s₁)) (hlab : r.2.label = none ∨ p.steps.2 = [])
+    (hg : SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ = some (r₀, s₂))
+    (hm : r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m)
+    (hio : InvalidateOk K φ p s₂ ∧ lentOk K φ p (invalidate K φ p s₂)) :
+    runT K ρ φ tl hint (.assign p u) s = some (r₀, invalidate K φ p s₂) := by
+  rw [runT_assign _ _ _ _ s hfl]
+  obtain ⟨v, R⟩ := r
+  show (runT K ρ φ false (asgHintM K φ p u s) u s).bind _ = _
+  rw [hx]
+  simp only [Option.bind_some]
+  rw [if_pos hlab, hg]
+  simp only
+  rw [if_pos hm, if_pos hio]
+
+open Classical in
+/-- **The reference's write, inverted** (its success: each of its tests passes). -/
+theorem runT_assign_inv {ρ : Assignment} {tl : Bool} {hint : TyS} {p : Place} {u : Term} {s : SState}
+    (hfl : K.D.flags (scopeOf s) (.assign p u) = (false, false))
+    (h : (runT K ρ φ tl hint (.assign p u) s).isSome) :
+    ∃ (r r₀ : Res) (s₁ s₂ : SState), runT K ρ φ false (asgHintM K φ p u s) u s = some (r, s₁) ∧
+      (r.2.label = none ∨ p.steps.2 = []) ∧
+      SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ = some (r₀, s₂) ∧
+      (r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m) ∧
+      (InvalidateOk K φ p s₂ ∧ lentOk K φ p (invalidate K φ p s₂)) := by
+  rw [runT_assign _ _ _ _ s hfl] at h
+  rcases hx : runT K ρ φ false (asgHintM K φ p u s) u s with _ | ⟨⟨⟨v, R⟩, s₁⟩⟩
+  · exfalso
+    have : (runT K ρ φ false (asgHintM K φ p u s) u s).bind (fun _ => (none : Option (Res × SState))) = none := by
+      rw [hx]; rfl
+    revert h
+    show ((runT K ρ φ false (asgHintM K φ p u s) u s).bind _).isSome → False
+    rw [hx]; simp
+  · show ∃ r r₀ s₁' s₂, some ((v, R), s₁) = some (r, s₁') ∧ _
+    revert h
+    show ((runT K ρ φ false (asgHintM K φ p u s) u s).bind _).isSome → _
+    rw [hx]
+    simp only [Option.bind_some]
+    intro h
+    by_cases hl : R.label = none ∨ p.steps.2 = []
+    · rw [if_pos hl] at h
+      rcases hg : SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s₁ with _ | ⟨⟨r₀, s₂⟩⟩
+      · rw [hg] at h; cases h
+      · rw [hg] at h
+        simp only at h
+        by_cases hm : v ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ R.label (placeTy K φ p s₂).m
+        · rw [if_pos hm] at h
+          by_cases hio : InvalidateOk K φ p s₂ ∧ lentOk K φ p (invalidate K φ p s₂)
+          · exact ⟨(v, R), r₀, s₁, s₂, rfl, hl, hg, hm, hio⟩
+          · rw [if_neg hio] at h; cases h
+        · rw [if_neg hm] at h; cases h
+    · rw [if_neg hl] at h; cases h
+
+end
+
+/-- `lentProofAssign` takes the write (typed: a proof field of a dependent constructor assigned while part of its value
+is lent; the value runs on a private copy where the lent parts are unknowns). -/
+def LentProofFires (m : Nat) (p : Place) (u : Term) (st : MState) : Prop :=
+  ∃ b r st₀, Runs (asgPrefix m true p u) st b (some r, none, none, false, false, none) st₀
+
+/-- **The `lentProofAssign` class of the write, LEFT STATED** (4 covered runs of the whole check; RULING-84-2): the value
+runs on a private copy, so the induction hypothesis says nothing of the reference's run of it at the related state. The
+route: the erased constructor's (a run on a private copy, then the copy's restore; handoff eighty-two, STEP 3). -/
+def AssignLentProofC (K : RunCtx) (φ : Future) : Prop :=
+  ∀ (m : Nat) (ρ : Assignment) (p : Place) (u : Term), p.Direct →
+    CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size ∧ LentProofFires m p u st)
+
+/-! ## The derivation (lead84, RULING-84-2) -/
+
+section
+variable {K : RunCtx} {φ : Future}
+
+set_option maxHeartbeats 4000000 in
+/-- **The write through a direct place, at `evalCore`, in general** (typed or untyped, at every tail flag), from the
+bundle: `AssignInvD` (checker), `AssignHintG`, `AssignMemG`, `AssignWriteG`, `OpenStepG`, `AssignLentOkG` (mixed), the
+`lentProofAssign` class stated (`AssignLentProofC`), the induction hypothesis at the value's run, and `Strict.FundCtx`. -/
+theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (hW : AssignWriteG)
+    (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : AssignLentProofC K φ) (hc : Strict.FundCtx K)
+    {ρ : Assignment} {m : Nat} {p : Place} {u : Term} (hdir : p.Direct) (ih : IH K φ (m + 3)) :
+    CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size) := by
+  intro st st' typed hint v T? s π hue hP hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  obtain ⟨rfl, rfl, hcase⟩ := hAI m typed p u hint st st' bh v T? hdir hp.labels h
+  rcases hcase with ⟨rfl, b, r, st₀, hpl⟩ | ⟨n, st₀, st₁, stK, stT, hu, Tp0, Td0, strong, storable, v₀, T₀, b₀, b₁, b₂,
+    b₃, b₄, rfl, hpre, hq₀, hm₀, htn₀, htd₀, hty₀, hct₀, hu₀, hchk, hty₁, hqK, hKI, hmK, htyK, hasg, hopen, hg₁, hgT⟩
+  · exact hLP m ρ p u hdir st st' true hint .unit (some .tUnit) s π hue ⟨hP, b, r, st₀, hpl⟩ hty hm hctl htn htd hcd hp hrt
+      hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  -- the prefix: the value's run's entry conditions, and the hint
+  have hab' : u.absBelow st.absTy.size := fun σ hσ => hab σ (by simpa [Term.anyAtom] using hσ)
+  have het' : u.EmbTyped K ρ st := het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)
+  obtain ⟨hp₀, hcl₀, het₀, hhb₀, hhc₀, hokH, hagree⟩ :=
+    hHt K ρ φ π (n + 1) typed p u st st₀ s b₀ hu Tp0 Td0 strong storable hdir hm hP hp hr hS hec.clean hab' het' hty hpre hq₀
+  have hsz₀ : st₀.env.size = st.env.size := Machine.quiet_size hq₀
+  have hr₀ : Rel K ρ φ π st₀ s := Rel.of_quiet hq₀ hp.labels hr
+  have hrt₀ : RecTie K ρ st₀ := hrt.move (Δ' := K.Δ) hq₀.recStack.symm hq₀.absSize fun _ _ => rfl
+  -- the untyped entry condition, at `u`: the reference's write succeeds, so its run of `u` at its own hint does
+  have hokU : typed = false → (runT K ρ φ st₀.tailNext (hintM K ρ hu) u s).isSome := fun e => by
+    obtain ⟨r', -, s₁', -, hx', -⟩ := runT_assign_inv (K := K) (ρ := ρ) (φ := φ) hfl (hok e)
+    rw [htn₀, htn]
+    exact hokH e (by rw [hx']; rfl)
+  have hDb₁ : DecTab K.D st₁ := DecTab.back hD hg₁
+  have hOu := (ih (n + 1) (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (Nat.le_of_eq hsz₀.symm))
+    (hm.of_modeEq hm₀) (fun _ => htn₀.trans htn) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
+    (by simpa [Term.valsOk] using hv) (fun σ hσ => Nat.lt_of_lt_of_le (hab' σ hσ) hq₀.absSize) het₀ hhb₀
+    ⟨hcl₀, by simpa [Term.valsOk] using hec.vals, hhc₀⟩ (by simpa [Term.hasHolePrim] using hnh) hokU hDb₁ none
+    (optTyClean_none _) b₁ hu₀
+  replace hOu := outGK_of_outLK hOu
+  rw [htn₀, htn] at hOu
+  obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu⟩, hK₁, hkind₁⟩ := hOu
+  obtain ⟨hgu, -, -, hS₁⟩ := Strict.fund_all hc u (by simpa [Term.valsOk] using hv) false _ s s₁ r hS hx
+  obtain ⟨r', hx', hr'1, hr'l⟩ := hagree r s₁ hx
+  -- the untyped run's reference success, taken apart: its run of `u` is this one
+  have hU : typed = false → ∃ (r₀ : Res) (s₂ : SState),
+      (r.2.label = none ∨ p.steps.2 = []) ∧
+      SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ = some (r₀, s₂) ∧
+      (r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m) ∧
+      (InvalidateOk K φ p s₂ ∧ lentOk K φ p (invalidate K φ p s₂)) := fun e => by
+    obtain ⟨rU, r₀, s₁U, s₂, hxU, hl, hg, hmm, hio⟩ := runT_assign_inv (K := K) (ρ := ρ) (φ := φ) hfl (hok e)
+    rw [hx'] at hxU
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hxU)
+    rw [hr'l] at hl
+    rw [hr'1, hr'l] at hg hmm
+    exact ⟨r₀, s₂, hl, hg, hmm, hio⟩
+  -- the label test, and the membership AFTER the write wherever the guarded write succeeds
+  have hLM : (r.2.label = none ∨ p.steps.2 = []) ∧ ∀ (r₀ : Res) (s₂ : SState),
+      SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ = some (r₀, s₂) →
+        r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m := by
+    cases typed with
+    | true =>
+      exact hMm K ρ φ π (n + 1) p u st st₀ st₁ stK s s₁ b₀ b₁ b₂ hu Tp0 Td0 strong storable v₀ T₀ r ρ₁ Δ₁ π₁ hdir hm hP hp
+        hr hS hpre hq₀ hu₀ he₁ hx hmean (fun T e => hagr T e hue.agree) hlab hkind₁ hgu hp₁ hr₁ hS₁ hchk
+    | false =>
+      obtain ⟨r₀, s₂, hl, hg, hmm, -⟩ := hU rfl
+      refine ⟨hl, fun r₀' s₂' hg' => ?_⟩
+      rw [hg] at hg'
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj hg')
+      exact hmm
+  -- the check: a quiet stretch keeping the invariant
+  have hmK' : ModeR stK := ((hm.of_modeEq hm₀).of_modeEq hK₁.mode).of_modeEq
+    ((show ModeEq st₁ (st₁.withTempT v₀ T₀) from ⟨rfl, rfl, rfl, rfl⟩).trans hmK)
+  have hpK : Pre { K with Δ := Δ₁ } ρ₁ stK := Pre.of_quiet hqK hKI hp₁
+  have hrK : Rel { K with Δ := Δ₁ } ρ₁ φ π₁ stK s₁ := Rel.of_quiet hqK hp₁.labels hr₁
+  have hsz₁ : 0 < st₁.env.size := by rw [hK₁.size, hsz₀]; exact hP
+  -- the write
+  obtain ⟨hAO, s₂, ρ₂, Δ₂, π₂, hat, he₂, hK₂, hty₂, hgl₂, hp₂, hr₂, hst₂⟩ :=
+    hW { K with Δ := Δ₁ } ρ₁ φ π₁ n p st₁ stK stT s₁ b₃ v₀ T₀ r.1 r.2 hdir hmK' hsz₁ hqK hmK hpK hrK hS₁
+      (DecTab.back hD hgT) hmean hlab hLM.1
+      (fun e => by
+        obtain ⟨r₀, s₂, -, hg, -⟩ := hU (by rw [← hty, ← htyK]; exact e)
+        exact (SM.guarded_some hg).1) hasg
+  have hg : SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ =
+      some ((.el0 Unit (), .plain TyM.unit), s₂) := by
+    unfold SM.guarded; rw [if_pos (show AssignOk K φ p s₁ from hAO)]; exact hat
+  have hmem := hLM.2 _ _ hg
+  -- D112's open
+  obtain ⟨hIO, ρ₄, Δ₄, π₄, he₄, hK₄, hty₄, hg₄, hp₄, hr₄⟩ :=
+    hOS { K with Δ := Δ₂ } ρ₂ φ π₂ stT st' s₂ p n b₄ (hmK'.of_modeEq hK₂.mode)
+      (by rw [hK₂.size, Machine.quiet_size hqK, size_withTempT]; exact hsz₁) hp₂ hr₂ hst₂ hD
+      (fun e => by
+        obtain ⟨r₀, s₂', -, hg', -, hio⟩ := hU (by rw [← hty, ← htyK, ← hty₂]; exact e)
+        rw [hg] at hg'
+        obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj hg')
+        exact hio.1) hopen
+  rw [invalidateOk_withΔ] at hIO
+  rw [invalidate_withΔ] at hr₄
+  have hDw : DecTab K.D (st₁.withTempT v₀ T₀) := DecTab.back hDb₁ (Machine.tablesGrow_of_eq rfl rfl rfl rfl rfl)
+  have hlent : lentOk K φ p (invalidate K φ p s₂) :=
+    hLO { K with Δ := Δ₁ } ρ₁ φ π₁ (st₁.withTempT v₀ T₀) s₁ s₂ p r.1 r.2.label hS₁ hp₁ hr₁ hDw hLM.1 hg hmem.1 hmem.2 hIO
+  have hrun : runT K ρ φ st.curTail (hintM K ρ hint) (.assign p u) s =
+      some ((.el0 Unit (), .plain TyM.unit), invalidate K φ p s₂) :=
+    runT_assign_of hfl hx' (by rw [hr'l]; exact hLM.1) (by rw [hr'1, hr'l]; exact hg) (by rw [hr'1, hr'l]; exact hmem)
+      ⟨hIO, hlent⟩
+  -- the extension and what the run kept
+  have heK : Ext { K with Δ := Δ₁ } ρ₁ π₁ (st₁.withTempT v₀ T₀) stK ρ₁ Δ₁ π₁ :=
+    ⟨hqK.absSize, hqK.nextLoan, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
+  have heK₁ : Ext { K with Δ := Δ₁ } ρ₁ π₁ st₁ stK ρ₁ Δ₁ π₁ :=
+    ⟨hqK.absSize, hqK.nextLoan, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
+  have heT : Ext K ρ π st st' ρ₄ Δ₄ π₄ :=
+    ((((Ext.of_quiet hq₀).trans he₁).trans heK₁).trans he₂).trans he₄
+  have hKw : Kept st₁ (st₁.withTempT v₀ T₀) := ⟨⟨rfl, rfl, rfl, rfl⟩, size_withTempT _ _ _, topReadings_withTempT _ _ _, rfl⟩
+  refine ⟨⟨ρ₄, Δ₄, π₄, (.el0 Unit (), .plain TyM.unit), invalidate K φ p s₂, heT, hrun, rfl,
+    fun T hT _ => by cases hT; rfl, rfl,
+    ⟨hp₄.ctx.of_eq rfl rfl, Machine.invSteps.pushInert K.D K.Γ st' .unit _ (.inr rfl) hp₄.inv,
+      asg_withTempT_inert hp₄.asg Value.inert_unit _⟩,
+    rel_withTempT_inert hr₄ Value.inert_unit _, ?_⟩, ?_, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
+  · -- the goal kept: through the value's run's own clause
+    have h1 := goal_kept (K := { K with Δ := Δ₁ }) hp₁ ((heK.trans he₂).trans he₄)
+      (hg₄.trans (hgl₂.trans hqK.goal.symm))
+    rw [h1]
+    show hintM { K with Δ := Δ₁ } ρ₁ st₁.goal = hintM K ρ st.goal
+    rw [hglu, ← hq₀.goal]
+  · exact (((((Kept.of_quiet hq₀ hm₀).trans hK₁).trans hKw).trans (Kept.of_quiet hqK hmK)).trans hK₂).trans hK₄
+
+/-- The table reads every assignment as `()`, unerased (the decision procedure's `declOf` and `preFlags` at it). -/
+theorem decTab_assign {D : Decisions} {st : MState} (hD : DecTab D st) (p : Place) (u : Term) :
+    (∀ sc, D.declOf sc (.assign p u) = .unit) ∧ (∀ sc, D.flags sc (.assign p u) = (false, false)) :=
+  decTab_fixed hD (.assign p u) .unit (fun k S f l => by rw [Ochr.declOf]; rfl) (fun S f l => rfl)
+
+/-- **The step for a write through a direct place, typed or untyped, at every tail flag** (lead84, RULING-84-2), with
+what the run keeps, the returned value's kind and the reading handed down (`EvalSimK`'s entry conditions). ASSUMES 6
+named facts: `AssignInvD` (checker), `AssignHintG`, `AssignMemG`, `AssignWriteG`, `OpenStepG` (with `openWriteFoldG`,
+PROVED, beneath it), `AssignLentOkG` (mixed); the `lentProofAssign` class stated (`AssignLentProofC`, 4 covered runs);
+and `Strict.FundCtx`. `EvalInvDT` is PROVED (`Machine.evalInvDT`); the table's reading of a write is computed
+(`decTab_assign`). -/
+theorem stepAssign_direct (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (hW : AssignWriteG)
+    (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : ∀ Δ, AssignLentProofC { K with Δ := Δ } φ) (hc : Strict.FundCtx K) :
+    ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (u : Term), p.Direct →
+      EvalSimK { K with Δ := Δ } ρ φ n (.assign p u) (fun st => 0 < st.env.size) := by
+  intro n ih Δ ρ p u hdir
+  by_cases hn : n < 3
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+    exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
+  intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  obtain ⟨hdz, -⟩ := decTab_assign hD p u
+  exact eval_of_coreKT (K := { K with Δ := Δ }) Machine.evalInvDT
+    (fun a b hk ha => by rw [← ColumnC.size_of_erase hk.env]; exact ha)
+    (fun w e => by cases e) (fun f as h e => by cases e)
+    (fun st _ => by rw [hdz]; exact ⟨(fun e => by cases e), rfl⟩)
+    (assign_coreT (K := { K with Δ := Δ }) hAI hHt hMm hW hOS hLO (hLP Δ) ⟨hc.globals, hc.sorts⟩ hdir ih)
+    st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+
+end
 
 /-! ## The type the read gives the place AFTER the write (lead84, RULING-84-1 step 1; on the present definitions)
 
