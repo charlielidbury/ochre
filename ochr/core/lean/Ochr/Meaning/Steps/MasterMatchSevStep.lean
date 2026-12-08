@@ -2,15 +2,17 @@ import Ochr.Meaning.Steps.MasterMatchOneStep
 import Ochr.Meaning.Steps.Machine.MatchSevInv
 
 /-!
-# The match on an inductive not at tail, SEVERAL constructors, a constructor value, an EMPTY join (lead86, RULING-86-5)
+# The match on an inductive not at tail, SEVERAL constructors, a constructor value (lead86, RULING-86-5; lead87, job 2)
 
-The class (`MatchValAt` and `JoinEmptyAt`): not by type, the scrutinee's access ends at a constructor value, and the join's
-list is empty along the match's prefix, from every state with the same kernel; the declared type not a borrow (no
-lending). The checker: the access, `scrutType` where typed, then `joinEnds` (`Machine.matchValInv_gen`): out of tail
-position the entry (`blockEntry`), the declared type read, then `joinDrop`, whose list is empty: the arm's value
-returned as it is (`Machine.runs_joinDrop_inv`). The reference: the tag, `matchEntry` out of tail position, the arm at
-`tailHint`, `JoinDropOk` and `joinDrop` (`runT_matchSev_val`). The entry by `MatchEntryG`, the join at the empty list by
-`JoinDropG` (its run with nothing to drop: `Machine.runs_pushDropsNil`; the value pushed is the value popped there).
+The class (`MatchValAt` and `NoLendAt`): not by type, the scrutinee's access ends at a constructor value, and the declared
+type read at the entry's end is not a borrow (no lending), along the match's prefix from every state with the same kernel.
+The checker: the access, `scrutType` where typed, then `joinEnds` (`Machine.matchValInv_gen`): out of tail position the
+entry (`blockEntry`), the declared type read, then `joinDrop` (`Machine.runs_joinDrop_inv`): the arm, then the drops over
+the list `staticJoin` gave at the arm's entry with the arm's value waiting, the POPPED value returned (`joinAfter`). The
+reference: the tag, `matchEntry` out of tail position, the arm at `tailHint`, `JoinDropOk` and `joinDrop`
+(`runT_matchSev_val`). The entry by `MatchEntryG`, the join by the restated `JoinDropG` at any list. Lead86 derived the
+EMPTY-join class (`JoinEmptyAt`: the list empty); the derivation never used the emptiness but to identify the popped
+value with the arm's: lead87 deleted the conjunct (`JoinDropG` concluding the popped value's kind, `Value.KindOf`).
 -/
 
 namespace Ochr.Meaning.Steps.Form.Master
@@ -41,20 +43,20 @@ theorem runT_matchSev_none {K : RunCtx} {ρ : Assignment} {φ : Future} {tl : Bo
   simp only [hb]
   rw [harm]
 
-/-- **The empty-join class**: along every run of the match's prefix (the access, `scrutType` or not, the entry or not)
-from every state with the same kernel, at the fuels `evalMatchInd` runs them: the declared type read at the entry's
-end is not a borrow (no lending), and the join's list (`staticJoin`) is empty. -/
-def JoinEmptyAt (p : Place) (ty : String) (arms : List (Hint × Term)) (st : MState) : Prop :=
+/-- **The class with no lending**: along every run of the match's prefix (the access, `scrutType` or not, the entry or
+not) from every state with the same kernel, at the fuels `evalMatchInd` runs them: the declared type read at the entry's
+end is not a borrow (no lending). Before (lead86, `JoinEmptyAt`) it also asked the join's list (`staticJoin`) empty; the
+restated `JoinDropG` covers the drops, so the conjunct is DELETED (lead87, job 2, RULING-86-5). -/
+def NoLendAt (p : Place) (ty : String) (arms : List (Hint × Term)) (st : MState) : Prop :=
   ∀ st₀, Kern st st₀ → ∀ (m bA : Nat) (stA stS stE : MState),
     Runs (do Ochr.abstractMatchCheck p ty; Ochr.accessPath (m + 2) p; Ochr.accessNeutralHead (m + 2) p) st₀ bA () stA →
     (stS = stA ∨ ∃ bS dps, Runs (Ochr.scrutType (m + 2) p ty) stA bS dps stS) →
     (stE = stS ∨ ∃ bE caps, Runs (Ochr.blockEntry (m + 1) (.matchInd p ty arms)) stS bE caps stE) →
-    (∀ dd bD, Runs (withLive true (Ochr.declOf (m + 1) false [] [] (.matchInd p ty arms))) stE bD dd stE →
-      ∀ x, dd ≠ .ref x) ∧
-    ∀ bJ drops net, Runs (Ochr.staticJoin m (.matchInd p ty arms)) stE bJ (drops, net) stE → drops = []
+    ∀ dd bD, Runs (withLive true (Ochr.declOf (m + 1) false [] [] (.matchInd p ty arms))) stE bD dd stE →
+      ∀ x, dd ≠ .ref x
 
-theorem JoinEmptyAt.of_kern {p : Place} {ty : String} {arms : List (Hint × Term)} {a b : MState} (hk : Kern a b)
-    (h : JoinEmptyAt p ty arms a) : JoinEmptyAt p ty arms b :=
+theorem NoLendAt.of_kern {p : Place} {ty : String} {arms : List (Hint × Term)} {a b : MState} (hk : Kern a b)
+    (h : NoLendAt p ty arms a) : NoLendAt p ty arms b :=
   fun st₀ hk₀ => h st₀ (hk.trans hk₀)
 
 /-- **The entry keeps the tail flags and the old types** (CHECKER, NEW, lead86; row EN02): `blockEntry` (the block's
@@ -80,15 +82,30 @@ theorem matchEntry_lend_id {K : RunCtx} {φ : Future} {ent : Bool} {mt : Term} {
 section
 variable {K : RunCtx} {φ : Future}
 
-/-- **The match on several constructors not at tail, on a constructor value, with an empty join, `CoreSimK`**
+/-- The join's lines after the arm only grow the tables. -/
+theorem grows_joinAfter (j : Nat) (drops : List Place) (v : Value) (T : Option Value) :
+    GrowsM (joinAfter j drops v T) :=
+  Machine.growsM_of_growsIn fun _ => by
+    unfold joinAfter joinTail
+    split
+    · exact Machine.growsIn_pure _
+    · refine Machine.growsIn_bind Machine.growsIn_getFlags fun fl => ?_
+      refine Machine.growsIn_bind (Machine.growsIn_pushTemp _ _ _) fun _ => ?_
+      refine Machine.growsIn_bind (Machine.growsIn_forIn_list drops _ fun q _ => ?_) fun _ => ?_
+      · exact Machine.growsIn_bind ((Machine.machineGrows j).movedPlace q) fun q' =>
+          Machine.growsIn_bind ((Machine.machineGrows j).dropAtJoin q') fun _ => Machine.growsIn_pure _
+      · exact Machine.growsIn_bind Machine.growsIn_popTemp fun _ =>
+          Machine.growsIn_bind (Machine.growsIn_setFlags fl) fun _ => Machine.growsIn_pure _
+
+/-- **The match on several constructors not at tail, on a constructor value, `CoreSimK`**
 (DERIVED): ASSUMES `MatchIndTagG`, `ScrutTypeG`, `MatchEntryG`, `JoinDropG` (MIXED) with `TypedKeptG`, `ValsCongrA`,
 `MachineClean`, `Strict.FundCtx K`; the inversions and the reference's clause PROVED. -/
-theorem sevValEmpty_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
+theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
     (hEK : EntryKeepsG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat}
     {p : Place} {ty : String} {arms : List (Hint × Term)} (ih : IH K φ (m + 3)) (hdir : p.Direct)
     (hone : oneCtor K.Γ ty = false) :
     CoreSimK K ρ φ (m + 1) (.matchInd p ty arms) (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧
-      JoinEmptyAt p ty arms st ∧ ∀ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .ref x) := by
+      NoLendAt p ty arms st ∧ ∀ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .ref x) := by
   intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
   obtain ⟨hne, hcls, hje, hnr⟩ := hP
   obtain ⟨hnb, hval⟩ := hcls st (Kern.rfl' st)
@@ -138,7 +155,7 @@ theorem sevValEmpty_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : Match
     · exact ⟨stS, .inl ⟨htl, rfl⟩, bJ, hj⟩
     · rcases hj with ⟨-, bJ, hj⟩ | ⟨x, rfl⟩
       · exact ⟨stE, .inr ⟨htl, caps, bE, hbe⟩, bJ, hj⟩
-      · exact absurd rfl ((hje st (Kern.rfl' st) j bA stA stS stE hacc hSS (.inr ⟨bE, caps, hbe⟩)).1 _ bD hdo x)
+      · exact absurd rfl ((hje st (Kern.rfl' st) j bA stA stS stE hacc hSS (.inr ⟨bE, caps, hbe⟩)) _ bD hdo x)
   clear hrun
   obtain ⟨bJ, hjd⟩ := hjd
   obtain ⟨drops, net, bSJ, v₀, T₀, st₁, b₂, hsj, harm, b₃, hja⟩ := Machine.runs_joinDrop_inv hjd
@@ -147,18 +164,12 @@ theorem sevValEmpty_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : Match
     rcases hentE with ⟨-, rfl⟩ | ⟨-, caps, bE, hbe⟩
     · exact .inl rfl
     · exact .inr ⟨bE, caps, hbe⟩
-  have hdr : drops = [] := (hje st (Kern.rfl' st) j bA stA stS stE hacc hSS hEE).2 _ drops net hsj
-  subst hdr
-  have hja' := hja
-  simp only [joinAfter, List.isEmpty_nil, if_true] at hja'
-  obtain ⟨he, hs'⟩ := runs_pure_inv hja'
-  simp only [Prod.mk.injEq] at he
-  obtain ⟨hv, hT⟩ := he
-  subst v₀ T₀ st₁
+  -- the join's drops (any list): the tables grow along them, so the table is aligned at the arm's exit
+  have hD₁ : DecTab K.D st₁ := DecTab.back hD (Runs.grows (grows_joinAfter j drops v₀ T₀) hja)
   unfold Ochr.demand at harm
   rw [Machine.runs_modify_bind, Machine.runs_modify_bind] at harm
   have harm' : Runs (Ochr.eval (j + 2) typed a (if typed then none else if st.curTail then hint else none))
-      { stE with wantTy := stS.wantHere, tailNext := st.curTail } b₂ (v, T?) st' := by
+      { stE with wantTy := stS.wantHere, tailNext := st.curTail } b₂ (v₀, T₀) st₁ := by
     cases typed <;> exact harm
   clear harm
   -- the tables, from the end back
@@ -166,7 +177,7 @@ theorem sevValEmpty_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : Match
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hme₀ : ModeEq stE { stE with wantTy := stS.wantHere, tailNext := st.curTail } := ⟨rfl, rfl, rfl, rfl⟩
   have hD₀ : DecTab K.D { stE with wantTy := stS.wantHere, tailNext := st.curTail } :=
-    DecTab.back hD (Runs.grows (grows_eval _ _ _ _) harm')
+    DecTab.back hD₁ (Runs.grows (grows_eval _ _ _ _) harm')
   have hDE : DecTab K.D stE := DecTab.of_kern hk₀.symm hD₀
   have hgSE : TablesGrow stS stE := by
     rcases hEE with rfl | ⟨bE, caps, hbe⟩
@@ -268,30 +279,31 @@ theorem sevValEmpty_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : Match
   have hetArm : a.EmbTyped { K with Δ := ΔE } ρE stE :=
     hetE.sub (fun σ hσ => by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
   -- the arm, by the induction hypothesis
-  have hO := (ih (j + 2) (by omega) ΔE ρE).1 K.uc a { stE with wantTy := stS.wantHere, tailNext := st.curTail } st'
-    typed (if typed then none else if st.curTail then hint else none) v T?
+  have hO := (ih (j + 2) (by omega) ΔE ρE).1 K.uc a { stE with wantTy := stS.wantHere, tailNext := st.curTail } st₁
+    typed (if typed then none else if st.curTail then hint else none) v₀ T₀
     (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1 πE
     (hue.mono (Nat.le_of_eq hK₀.size.symm)) (hm.of_modeEq hK₀.mode) hctl (by rw [hK₀.size]; exact hne)
     (.inl (show stE.tailDecl = none by rw [htdE, htdS, htdA, htd]))
     (hpE.of_kern hk₀) (hrt.move hK₀.stack habE fun σ hσ => (heT.agree σ hσ).1) (hrE.of_kern hk₀) hSE
     (hVC K ΔE ρ ρE φ a hagree hvA) (absBelow_mono habA habE)
     (Term.EmbTyped.of_absTy (st := stE) (st₀ := { stE with wantTy := stS.wantHere, tailNext := st.curTail }) rfl hetArm)
-    hhbA ⟨hclE.of_kern hk₀, hecA, hcA⟩ hnhA hokA hD none (optTyClean_none _) b₂ harm'
+    hhbA ⟨hclE.of_kern hk₀, hecA, hcA⟩ hnhA hokA hD₁ none (optTyClean_none _) b₂ harm'
   obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₁, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
   have hx' : runT K ρ φ st.curTail (tailHint st.curTail (hintM K ρ hint)) a
       (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1 = some (r, s₁) := by
     rw [← hhA, runT_congrA K ΔE ρ ρE φ _ a _ _ hagree]; exact hx₂
   obtain ⟨-, -, -, hS₁⟩ := Strict.fund_all hc a hvA st.curTail _ _ s₁ r hSE hx'
-  -- the join (an empty list here), by `JoinDropG`
-  obtain ⟨-, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃⟩ :=
-    hJD { K with Δ := Δ₂ } ρ₂ φ π₂ stE stE st' st' (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1 s₁
-      (.matchInd p ty arms) v v T? T? r j b₃ bSJ [] net hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂ hja
+  -- the join (its drops, the POPPED value returned), by `JoinDropG`
+  obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃⟩ :=
+    hJD { K with Δ := Δ₂ } ρ₂ φ π₂ stE stE st₁ st' (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1 s₁
+      (.matchInd p ty arms) v₀ v T₀ T? r j b₃ bSJ drops net hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂ hkind hja
+  subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1)
       (.matchInd p ty arms) s₁, (heT.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃,
-    hg₃.trans (hg₂.trans (hgE.trans (hgS.trans hgA)))⟩, (hK₀.trans hK₂).trans hK₃, hkind⟩
+    hg₃.trans (hg₂.trans (hgE.trans (hgS.trans hgA)))⟩, (hK₀.trans hK₂).trans hK₃, hk₃⟩
   rw [runT_matchSev_val hone hfl hTok htag hnp hcT hme (by rw [runArm_get arms c h' a hget]; exact hx') hjok, hlend]
 
-/-- **The step for a match on several constructors not at tail, on a constructor value, with an empty join** (`EvalSimK`;
+/-- **The step for a match on several constructors not at tail, on a constructor value** (any join list; `EvalSimK`;
 the declared type not a borrow, not `any`, not a proof), typed or untyped. ASSUMES 5 named facts: `MatchIndTagG`,
 `ScrutTypeG`, `MatchEntryG`, `JoinDropG` (MIXED; `JoinDropG` restated to the popped value, RULING-86-5), `EntryKeepsG`
 (CHECKER), with `TypedKeptG`, `ValsCongrA`, `MachineClean`, `Strict.FundCtx K`. -/
@@ -300,7 +312,7 @@ theorem stepMatchSev_val (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchE
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)),
       p.Direct → oneCtor K.Γ ty = false →
       EvalSimK { K with Δ := Δ } ρ φ n (.matchInd p ty arms)
-        (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧ JoinEmptyAt p ty arms st ∧
+        (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧ NoLendAt p ty arms st ∧
           (∀ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .ref x) ∧
           K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms)).isProof = false) := by
@@ -310,11 +322,11 @@ theorem stepMatchSev_val (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchE
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.matchInd p ty arms)
-      (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧ JoinEmptyAt p ty arms st ∧
+      (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧ NoLendAt p ty arms st ∧
         (∀ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .ref x) ∧
         K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms)).isProof = false) :=
-    fun st st' typed hint v T? s π hue hP => sevValEmpty_coreK (K := { K with Δ := Δ }) hTag hST hEnt hJD hEK hTK hVC hcl
+    fun st st' typed hint v T? s π hue hP => sevVal_coreK (K := { K with Δ := Δ }) hTag hST hEnt hJD hEK hTK hVC hcl
       ⟨hc.globals, hc.sorts⟩ ih hdir hone st st' typed hint v T? s π hue ⟨hP.1, hP.2.1, hP.2.2.1, hP.2.2.2.1⟩
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1, ha.2.1.of_kern hk, ha.2.2.1.of_kern hk,

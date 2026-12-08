@@ -755,10 +755,84 @@ ochr MatchSevAttacks86 uses Nats {
   def RunJoinBox : BoxN := JoinBox(OP1(MkBoxN(4), 5))
 }
 
+-- ## `JoinDropAttacks87` (lead87, job 1): the restated `JoinDropG` (RULING-86-5) attacked where a join's drop might REWRITE
+-- the arm's value waiting as a temporary (row B03d: popped ≠ pushed). Each match NOT at tail, on a constructor value
+-- (`k` holds `Lo`), several constructors; the arm `Hi` (never taken, never checked) names what the join drops. The shapes:
+-- the `MatchRd.J4` shape not at tail (`J4n`); the waiting value a copy of an unknown of a one-constructor type or of a
+-- sealed program whose place the join drops a field of (`EtaJ`, `EtaJ2`, `EtaJ3`, `SealJ`, `SealJ2`, `SealJ3`), its TYPE
+-- mentioning the unknown (`EtaT`), a stuck call over it (`EtaG`); the arm WRITING the prefix of a dropped place whole
+-- (assignment `EtaW`, `SealW`; through a borrow taken in the arm `EtaW2`, `SealW2`; through a call `EtaW3`; before the
+-- match `EtaR`, REJECTED; a place moved before the match and refilled `EtaE`, `SealE`; borrowed partly moved `EtaE2`,
+-- REJECTED); a waiting borrow of the dropped place (`LentJ`, REJECTED by [Join]) or of a sibling (`SibJ`), a reborrow
+-- through a dropped borrow (`ReJ`), a sealed program over a reborrow (`SealEndJ`), a copy or move of a lent place
+-- (`LoanJ`, `LoanJ2`). RESULT (lead87): B03d 0 in 79 joins here (0 in 127,040 on the whole suite, lead86's landing):
+-- the match's entry runs `movedPlace` on every place of the join (`blockEntry` → `blockCaptures`, K1(a)), and an arm
+-- that makes a prefix of one stop existing uses it whole, so `jdMatch` (K1(g)) drops that prefix whole instead.
+ochr JoinDropAttacks87 uses Nats {
+  inductive Box := MkBox(v : Nat)
+  inductive PQ := MkPQ(a : Nat, b : Nat)
+  inductive Two := Lo | Hi
+  def G (n : Nat) : Box := match n { Z => MkBox(Z), S(m) => MkBox(Z), }
+  def J4n (n : Nat) : Box := (let b = G(clone(n)); let k = Lo; let r = match k { Lo => G(n), Hi => match b { MkBox(w) => (let z = w; MkBox(z)), }, }; r)
+  def RunJ4n : Box := J4n(3)
+  def EtaJ (p : PQ) : PQ := (let k = Lo; let r = match k { Lo => clone(p), Hi => (let a = p.0; MkPQ(a, 0)), }; r)
+  def RunEtaJ : PQ := EtaJ(MkPQ(1, 2))
+  def EtaT (p : PQ) : Nat := (let k = Lo; let r : Eq(PQ, p, p) = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  def RunEtaT : Nat := EtaT(MkPQ(1, 2))
+  -- REJECTED ([Join]: a place moved by another arm dropped while the arm's result borrows it)
+  reject def LentJ (p : PQ) : PQ := (let k = Lo; let r = match k { Lo => &p, Hi => (let a = p.1; &p), }; clone(*r))
+  def SibJ (p : PQ) : Nat := (let k = Lo; let r = match k { Lo => &p.0, Hi => (let a = p.1; &p.0), }; clone(*r))
+  def RunSibJ : Nat := SibJ(MkPQ(1, 2))
+  def H (q : &Nat) : Nat := match *q { Z => 0, S(m) => 1, }
+  def SealEndJ (n : Nat) : Nat := (let x = clone(n); let q = &x; let k = Lo; let r = match k { Lo => H(&*q), Hi => (let w = q; 0), }; r)
+  def RunSealEndJ : Nat := SealEndJ(4)
+  def F (p : PQ) (n : Nat) : Nat := match n { Z => 0, S(m) => 1, }
+  def EtaG (p : PQ) (n : Nat) : Nat := (let k = Lo; let r = match k { Lo => F(clone(p), clone(n)), Hi => (let a = p.0; 0), }; r)
+  def RunEtaG : Nat := EtaG(MkPQ(1, 2), 3)
+  def EtaJ2 (p : PQ) : PQ := (let k = Lo; let r = match k { Lo => clone(p), Hi => match p { MkPQ(a, b) => (let z = a; MkPQ(z, 0)), }, }; r)
+  def RunEtaJ2 : PQ := EtaJ2(MkPQ(1, 2))
+  def SealJ (n : Nat) : Box := (let b = match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }; let k = Lo; let r = match k { Lo => clone(b), Hi => match b { MkBox(w) => (let z = w; MkBox(z)), }, }; r)
+  def RunSealJ : Box := SealJ(3)
+  def SealJ2 (n : Nat) : Box := (let b = match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }; let k = Lo; let r = match k { Lo => clone(b), Hi => (let z = b.0; MkBox(z)), }; r)
+  def RunSealJ2 : Box := SealJ2(3)
+  def EtaJ3 (p : PQ) : PQ := (let p2 = clone(p); let k = Lo; let r = match k { Lo => clone(p2), Hi => match p { MkPQ(a, b) => (let z = a; MkPQ(z, 0)), }, }; r)
+  def RunEtaJ3 : PQ := EtaJ3(MkPQ(1, 2))
+  def SealJ3 (n : Nat) : Box := (let b = match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }; let b2 = clone(b); let k = Lo; let r = match k { Lo => clone(b2), Hi => match b { MkBox(w) => (let z = w; MkBox(z)), }, }; r)
+  def RunSealJ3 : Box := SealJ3(3)
+  def EtaW (p : PQ) (q : PQ) : PQ := (let k = Lo; let r = match k { Lo => (p := clone(q); clone(q)), Hi => match p { MkPQ(a, b) => (let z = a; MkPQ(z, 0)), }, }; r)
+  def RunEtaW : PQ := EtaW(MkPQ(1, 2), MkPQ(3, 4))
+  def SealW (n : Nat) : Box := (let b = MkBox(0); let k = Lo; let r = match k { Lo => (b := match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }; match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }), Hi => match b { MkBox(w) => (let z = w; MkBox(z)), }, }; r)
+  def RunSealW : Box := SealW(3)
+  inductive PP := MkPP(x : PQ, y : Nat)
+  def ReJ (x : Nat) : Nat := (let q = &x; let k = Lo; let r = match k { Lo => &*q, Hi => (let w = q; &*w), }; clone(*r))
+  def RunReJ : Nat := ReJ(5)
+  -- REJECTED (the entry's access of the by-move capture `p` ends `r`'s borrow of `p.0`: "no such place *r")
+  reject def EtaR (p : PP) (q : PQ) : PQ := (let r = &p.0; let k = Lo; let z = match k { Lo => (*r := clone(q); clone(q)), Hi => match p { MkPP(x, y) => match x { MkPQ(a, b) => (let z = a; MkPQ(z, 0)), }, }, }; z)
+  def EtaR2 (p : PP) (q : PQ) : PQ := (let r = &p; let k = Lo; let z = match k { Lo => (*r := MkPP(clone(q), 0); clone(q)), Hi => (let w = r; clone(q)), }; z)
+  def RunEtaR2 : PQ := EtaR2(MkPP(MkPQ(1, 2), 3), MkPQ(4, 5))
+  def EtaW2 (p : PQ) (q : PQ) : PQ := (let k = Lo; let r = match k { Lo => (let w = &p; *w := clone(q); clone(q)), Hi => match p { MkPQ(a, b) => (let z = a; MkPQ(z, 0)), }, }; r)
+  def RunEtaW2 : PQ := EtaW2(MkPQ(1, 2), MkPQ(3, 4))
+  def Wr (r : &PQ) (q : PQ) : Unit := (*r := q; ())
+  def EtaW3 (p : PQ) (q : PQ) : PQ := (let k = Lo; let r = match k { Lo => (let u = Wr(&p, clone(q)); clone(q)), Hi => match p { MkPQ(a, b) => (let z = a; MkPQ(z, 0)), }, }; r)
+  def RunEtaW3 : PQ := EtaW3(MkPQ(1, 2), MkPQ(3, 4))
+  def SealW2 (n : Nat) : Box := (let b = MkBox(0); let k = Lo; let r = match k { Lo => (let w = &b; *w := match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }; match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }), Hi => match b { MkBox(v) => (let z = v; MkBox(z)), }, }; r)
+  def RunSealW2 : Box := SealW2(3)
+  def LoanJ (x : Nat) : Nat := (let q = &x; let k = Lo; let r = match k { Lo => clone(x), Hi => (let w = q; 0), }; r)
+  def RunLoanJ : Nat := LoanJ(6)
+  def LoanJ2 (x : Nat) : Box := (let q = &x; let k = Lo; let r = match k { Lo => MkBox(x), Hi => (let w = q; MkBox(0)), }; r)
+  def RunLoanJ2 : Box := LoanJ2(7)
+  def EtaE (p : PQ) (q : PQ) : PQ := (let a = p.0; let k = Lo; let r = match k { Lo => (p := clone(q); clone(q)), Hi => MkPQ(0, 0), }; r)
+  def RunEtaE : PQ := EtaE(MkPQ(1, 2), MkPQ(3, 4))
+  -- REJECTED ([Borrow] of a partly moved place, D53)
+  reject def EtaE2 (p : PQ) (q : PQ) : PQ := (let a = p.0; let k = Lo; let r = match k { Lo => (let u = Wr(&p, clone(q)); clone(q)), Hi => MkPQ(0, 0), }; r)
+  def SealE (n : Nat) : Box := (let b = MkBox(0); let a = b.0; let k = Lo; let r = match k { Lo => (b := match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }; match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }), Hi => MkBox(0), }; r)
+  def RunSealE : Box := SealE(3)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
 
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87)]
 
 end Sweep
