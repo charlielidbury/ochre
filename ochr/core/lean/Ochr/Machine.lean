@@ -3945,9 +3945,18 @@ termination_by structural fuel
 
 -- ### Match: [Match], [Split], stuck blocks
 
-/-- Apply a refinement `σ := r` to Ω, the stored types and the goal ([Split]). -/
+/-- Apply a refinement `σ := r` to Ω, the stored types and the goal ([Split]).
+
+D171: `r` enters a record (`refs`) and every position of the state, the stored types and the
+values in flight included, so it holds no loan and no mark (D156): an internal error. Its callers
+hand it `0`, `S σ'` (fresh) or a constructor value `C(p̄; σ̄)` (`ctorRefinement`, at parameters read
+off the scrutinee's stored type or the split call's result type, or the same world's η-record,
+`etaRefs`); the one other writer of a refinement, `etaInPlace`'s `etaRefs`, records only what it
+refines here next. -/
 def refine (fuel : Nat) (σ : Nat) (r : Value) : M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
+  if r.hasLoanOrMark then
+    err s!"INTERNAL [Split] the refinement {r} of σ{σ} holds a loan or a mark (D171: a value that enters a record holds none; please report)"
   substEnv fuel' (.abs σ) r true
   modify fun s => { s with refs := (σ, r) :: s.refs }
   if (← get).neutrals.any (·.2 == σ) then renormAll fuel'

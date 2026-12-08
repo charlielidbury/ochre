@@ -902,3 +902,59 @@ ochr ArmEta {
   ("NoReuse", "[Match] on d.y, whose type Nat is not an inductive type"),
   ("CapY", "[Match] on κ, whose type Nat is not an inductive type"),
   ("Boom5", "unknown constant CapY")]
+
+/-! ## Refinements next to borrows, fills and values in flight (D171)
+
+A refinement `σ := r` ([Split], η in place, `split f`) is substituted into every position of the state,
+the values in flight included, and recorded; D171 tests `r` there (`Units.lean`): its callers hand it
+`0`, `S σ'` or a constructor value whose parameters are read off the scrutinee's stored type, so no
+program reaches the test. These are the shapes that bring a refinement nearest a loan or a mark: a
+match on an unknown while a field of a sibling is lent (the field `b` of the place whose field `a` is
+lent); a match under `*`, splitting and η in place; a scrutinee whose type's value parameter is lent;
+a refinement reaching a value in flight (`MkP(F(y), match y {…})`, a returned borrow waiting as an
+argument); a match on a hole while a fill over a live hole waits; `split f` next to a live borrow.
+Every verdict, message and derivation is the same on main's checker. -/
+
+ochr RefineSites uses Nats {
+  inductive Pr2 := MkP(a : Nat, b : Nat)
+  inductive One (n : Nat) := MkOne(z : Nat)
+  inductive Two (n : Nat) := TA(z : Nat) | TB
+  def F (x : Nat) : Nat := S(x)
+  def Pick2 (n : Nat) (a : &Nat) (b : &Nat) : &Nat := match n { Z => a, S _ => b }
+  def ReadB (r : &Nat) (k : Nat) : Nat := Add(clone(*r), k)
+  -- a match on an unknown while a field of a sibling is lent
+  def MSib (y : Nat) (p : Pr2) : Nat := match p { MkP(a, b) => (let r = &a; let v = match y { Z => 0, S _ => 1 }; *r := v; clone(a)) }
+  def MSibField (p : Pr2) : Nat := match p { MkP(a, b) => (let r = &a; let v = match b { Z => 0, S _ => 1 }; *r := v; clone(a)) }
+  def MSibTail (p : Pr2) : Nat := match p { MkP(a, b) => (let r = &a; *r := 2; match b { Z => clone(a), S _ => 1 }) }
+  reject def MSibBad (p : Pr2) : Nat := match p { MkP(a, b) => (let r = &a; let v = match b { Z => clone(a), S _ => 1 }; *r := v; clone(a)) }
+  -- a match under `*`
+  def MDeref (r : &Nat) : Nat := match *r { Z => 0, S _ => 1 }
+  def MDerefTwo (n : Nat) (r : &Two(n)) : Nat := match *r { TA(z) => clone(z), TB => 0 }
+  def MDerefOne (n : Nat) (r : &One(n)) : Nat := match *r { MkOne(z) => clone(z) }
+  def MDerefWrite (n : Nat) (r : &One(n)) : Unit := match *r { MkOne(z) => z := 3 }
+  -- the scrutinee's type at a lent value parameter; η in place there
+  def MParam (n : Nat) (x : Two(n)) : Nat := (let r = &n; let v = match x { TA(z) => clone(z), TB => 0 }; *r := 1; v)
+  def EtaLent (n : Nat) (x : One(n)) : Nat := (let r = &n; let v = match x { MkOne(z) => clone(z) }; *r := 1; v)
+  def EtaTail (n : Nat) (x : One(n)) : Nat := (let r = &n; *r := 1; match x { MkOne(z) => clone(z) })
+  -- a refinement reaching a value in flight
+  def Fl (x : Nat) (y : Nat) : Pr2 := MkP(F(x), match y { Z => 0, S _ => 1 })
+  def FlSame (y : Nat) : Pr2 := MkP(F(clone(y)), match y { Z => 0, S _ => 1 })
+  def FlAdd (y : Nat) : Nat := Add(F(clone(y)), match y { Z => 0, S _ => 1 })
+  def FlBorrow (y : Nat) : Nat := (let a = 0; let b = 0; ReadB(Pick2(clone(y), &a, &b), match y { Z => 0, S _ => 1 }))
+  def FlTwo (n : Nat) (x : Two(n)) : Pr2 := MkP(F(n), match x { TA(z) => clone(z), TB => 0 })
+  def FlRuns : Eq(Pr2, FlSame(0), MkP(1, 0)) := refl
+  def FlBorrowRuns : Eq(Nat, FlBorrow(1), 1) := refl
+  -- a hole: a match on it while a fill over a live hole waits
+  def HFill (k : Nat) : Nat := (let n : Nat = ?; let x = S(clone(n)); let q = TailM(&x); let v = match n { Z => 0, S _ => 1 }; *q := 0; Add(v, x))
+  def HFillEta (k : Nat) : Nat := (let o : One(k) = ?; let x = S(k); let q = TailM(&x); let v = match o { MkOne(z) => clone(z) }; *q := 0; Add(v, x))
+  -- split f in tail position
+  def SF (n : Nat) : Nat := match n { Z => 0, S _ => 1 }
+  def SG (n : Nat) : Nat := (let b = SF(n); match b { Z => 1, S _ => 2 })
+  def Z1 (k : Nat) : Nat := match k { Z => 1, S _ => 0 }
+  def SplitF (n : Nat) : Eq(Nat, Z1(SG(n)), 0) := split SF in refl
+  def SplitFLent (n : Nat) (x : &Nat) : Eq(Nat, Z1(SG(n)), 0) := (let r = &*x; *r := 1; split SF in refl)
+  def SplitFBraces (n : Nat) (x : &Nat) : Eq(Nat, Z1(SG(n)), 0) := (let r = &*x; split SF(n) { Z => (*r := 1; refl), S _ => refl })
+}
+
+#guard (run "RefineSites" RefineSites).rejectedWith [
+  ("MSibBad", "no such place *r: its path does not exist in ⊥")]

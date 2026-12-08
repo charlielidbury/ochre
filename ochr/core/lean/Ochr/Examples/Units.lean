@@ -1628,3 +1628,83 @@ def d170B : Term := .val (.abs 0)
   some "INTERNAL [Capture] the closure fix m (z : Nat) : TU := lent_1 0; Nat holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
 
 end Ochr.Units
+
+/-! ## A refinement holds no loan and no mark (D171)
+
+`refine` applies `σ := r` to every position of the state (Ω's values, the values in flight among
+them, the stored types, the unknowns' types, the goal) and records it in `refs`, a record (D156), so
+it tests `r`: an internal error. Its callers hand it `0`, `S σ'` with `σ'` fresh, or a constructor
+value built by `ctorRefinement` at parameters read off the scrutinee's stored type (or the split
+call's result type), directly or through the world's η-record (`etaInPlace`, `etaRefs`). Pinned from
+hand-built states: before D171, `refine` substituted a loan or a mark into a waiting temporary, a
+binding's value and stored type and the goal, and recorded it; a split or an η in place on a
+scrutinee whose stored type holds a loan recorded a constructor value holding it among its
+parameters (which the printer does not show: `TA(σ1)` there is `TA(S(loan_1); σ1)`), and the arms
+were checked under it; a split in a non-tail position was stopped only later, where the stuck block's
+function is built (D167); in tail position nothing stopped it. Now each is D171's error. Controls,
+before as after: `0`, `S σ'` and a clean constructor value. -/
+
+namespace Ochr.Units
+
+def d171 (r σ : String) : String :=
+  s!"INTERNAL [Split] the refinement {r} of σ{σ} holds a loan or a mark (D171: a value that enters a record holds none; please report)"
+/-- `x : Eq(Nat, σ0, σ1)` holding `⋆`, `y : Nat` holding `σ0`, a waiting temporary `S(σ0) : Nat`,
+the goal `Eq(Nat, σ0, σ1)`. -/
+def d171St : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := some (.tEq .tNat (.abs 0) (.abs 1)), val := .proof, proof := true },
+                         { hint := ⟨"y"⟩, ty := some .tNat, val := .abs 0 }],
+               temps := #[.succ (.abs 0)], tempTys := #[some .tNat] }],
+    absTy := #[.tNat, .tNat], nextAbs := 2, absDecl := #[.other, .other], goal := some (.tEq .tNat (.abs 0) (.abs 1)) }
+/-- `y`'s value and stored type, the temporary, `x`'s stored type, the goal, the record. -/
+def d171View (s : MState) : List Value × List (Nat × Value) :=
+  ([s.env[0]!.binds[1]!.val, s.env[0]!.temps[0]!] ++ s.env[0]!.binds[0]!.ty.toList ++ s.goal.toList, s.refs)
+
+-- a loan or a mark: now D171's error (before: `y`, the temporary `S(σ0)`, `x`'s stored type and the
+-- goal held it, `S(loan_1)`, `S(S(loan_1))`, `Eq(Nat, S(loan_1), σ1)`, and `refs` recorded it)
+#guard errAt (refine 100 0 (.succ (.loan 1))) d171St == some (d171 "S(loan_1)" "0")
+#guard errAt (refine 100 0 (.succ (.gloan 1 .zero))) d171St == some (d171 "S(lent_1 0)" "0")
+-- controls, before as after: `0` and `S σ'`
+#guard (okAt (refine 100 0 .zero) d171St).map (d171View ·.2) ==
+  some ([.zero, .succ .zero, .tEq .tNat .zero (.abs 1), .tEq .tNat .zero (.abs 1)], [(0, .zero)])
+#guard (okAt (refine 100 0 (.succ (.abs 1))) d171St).map (d171View ·.2) ==
+  some ([.succ (.abs 1), .succ (.succ (.abs 1)), .tEq .tNat (.succ (.abs 1)) (.abs 1), .tEq .tNat (.succ (.abs 1)) (.abs 1)],
+        [(0, .succ (.abs 1))])
+
+/-- `Two(n) := TA(z : Nat) | TB` and `One(n) := MkOne(z : Nat)`, by hand. -/
+def d171Two : IndDecl := { name := "Two", params := [(⟨"n"⟩, .nat)], ctors := [("TA", [("z", .nat)]), ("TB", [])], nestable := [false] }
+def d171One : IndDecl := { name := "One", params := [(⟨"n"⟩, .nat)], ctors := [("MkOne", [("z", .nat)])], nestable := [false] }
+/-- `y : D(p)` holding the unknown `σ0`, the flag down. -/
+def d171SplitSt (D : String) (p : Value) : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"y"⟩, ty := some (.tInd D [p]), val := .abs 0 }] }],
+    absTy := #[.tInd D [p]], nextAbs := 1, absDecl := #[.other], inds := [d171Two, d171One], wantTy := true }
+def d171Match (D : String) : Term :=
+  if D == "Two" then .matchInd (.var 0) "Two" [(⟨"TA"⟩, .zero), (⟨"TB"⟩, .succ .zero)] else .matchInd (.var 0) "One" [(⟨"MkOne"⟩, .zero)]
+def d171Loan : Value := .succ (.loan 1)
+/-- `TA(p; σ1)`, the refinement `ctorRefinement` builds at the parameter `p`. -/
+def d171TA (p : Value) : Value := .ind "Two" 0 ⟨"TA"⟩ [p] [.abs 1]
+
+-- a constructor value holding a loan among its parameters: now D171's error (before: recorded)
+#guard (d171TA d171Loan).hasLoanOrMark && toString (d171TA d171Loan) == "TA(σ1)"
+#guard errAt (refine 100 0 (d171TA d171Loan)) { d171SplitSt "Two" (.succ .zero) with nextAbs := 2, absTy := #[.tInd "Two" [.succ .zero], .tNat] } ==
+  some (d171 "TA(σ1)" "0")
+-- a split on a scrutinee whose stored type holds a loan, through `ctorRefinement`: non-tail (before:
+-- D167's error at the stuck block's function, after the arms were checked under it), tail (before:
+-- accepted), and η in place (`etaInPlace`; before: accepted, `refs` and `etaRefs` recording it)
+#guard errAt (Ochr.eval 100 true (d171Match "Two") none none) (d171SplitSt "Two" d171Loan) == some (d171 "TA(σ1)" "0")
+#guard errAt (checkTail 100 (d171Match "Two") fun _ _ => pure ()) (d171SplitSt "Two" d171Loan) == some (d171 "TA(σ1)" "0")
+#guard errAt (Ochr.eval 100 true (d171Match "One") none none) (d171SplitSt "One" d171Loan) == some (d171 "MkOne(σ1)" "0")
+#guard errAt (checkTail 100 (d171Match "One") fun _ _ => pure ()) (d171SplitSt "One" d171Loan) == some (d171 "MkOne(σ1)" "0")
+#guard errAt (etaInPlace 100 0 d171One [d171Loan]) (d171SplitSt "One" d171Loan) == some (d171 "MkOne(σ1)" "0")
+-- controls, before as after: a clean constructor value; the same splits at `S(0)`
+#guard (okAt (refine 100 0 (d171TA (.succ .zero))) { d171SplitSt "Two" (.succ .zero) with nextAbs := 2, absTy := #[.tInd "Two" [.succ .zero], .tNat] }).map
+  (fun (_, s) => (s.refs.map (toString ·.2), s.env[0]!.binds[0]!.val == d171TA (.succ .zero))) == some (["TA(σ1)"], true)
+#guard match okAt (Ochr.eval 100 true (d171Match "Two") none none) (d171SplitSt "Two" (.succ .zero)) with
+  | some ((.sealed _, some .tNat), s) => s.refs.isEmpty
+  | _ => false
+#guard (okAt (checkTail 100 (d171Match "Two") fun _ _ => pure ()) (d171SplitSt "Two" (.succ .zero))).isSome
+#guard match okAt (Ochr.eval 100 true (d171Match "One") none none) (d171SplitSt "One" (.succ .zero)) with
+  | some ((.zero, some .tNat), s) => s.refs.map (toString ·.2) == ["MkOne(σ1)"] && s.etaRefs.map (toString ·.2) == ["MkOne(σ1)"] &&
+      !s.refs.any (·.2.hasLoanOrMark)
+  | _ => false
+
+end Ochr.Units
