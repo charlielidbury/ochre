@@ -3210,6 +3210,15 @@ def joinTest (t : Term) (stX : MState) (arms : List MState) (where_ : String) (e
       else "M03c (report) a world whose arm has no recorded run DIRECTLY below this tail check (lead80: not 'never checked'; see M03d, M03e)", !arms.any (kernEq stJ ·),
        s!"{where_}; vs the arm entries: {arms.map diff}")]
 
+/-- lead83: `evalAt`'s prefix as a function of the entry state: the one-shot flags it reads and clears, the typing flag,
+the reading (handed down or computed), before `evalCore` runs. -/
+def coreEntryE (st : MState) (typed : Bool) (t : Term) : MState :=
+  let d? := if !st.headEval && !(t matches .val _) then
+      (match st.tailDecl with | some d => some d | none => declOfAt st t) else none
+  { st with headEval := false, tailDecl := none, wantTy := false, wantHere := typed || st.wantTy,
+            deferCallTy := false, deferHere := st.deferCallTy, callTyLater := none,
+            tailNext := false, curTail := st.tailNext, curDecl := d?, typing := typed }
+
 /-- The facts of the two matches at a body's end, at one recorded tail check of a match (`own = none`), and the table's
 facts at every match. -/
 def matchMirror (inv : Bool) (o : OpenE) (armsX : List (Term × MState × Option MState)) : List (String × Bool × String) := Id.run do
@@ -3243,7 +3252,20 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (Term × MState × Option
       if f.2 then
         out := out ++ [("M16 ProofJoinIndG (part 1): an erased match's join moves nothing", (jdMovesAt st o.t).any (!·.isEmpty), "")]
   | _ => pure ()
-  if o.own.isSome then return out
+  if o.own.isSome then
+    -- M11e, M12e (lead86, RULING-86-1, gating): the access's and the type's checker sides at a match NOT at tail (an
+    -- evaluation), from the core's entry: `MatchIndTagG` and `ScrutTypeG` are reused as they stand by the match on a
+    -- constructor value (`MatchOneStepG`); M11/M12 test them at tail checks only
+    if let .matchInd p ty as := o.t then
+      let st := coreEntryE o.st (o.own == some true) o.t
+      if ((runT' (projIn 1000 p) st).bind (·.1)).isNone && (runT' (byTypeMatch ty as) st).map (·.1) == some false then
+        if let some (_, stA) := runT' (do abstractMatchCheck p ty; accessPath 1000 p; accessNeutralHead 1000 p) st then
+          let fv := fragViols inv st stA
+          out := out ++ [("M11e MatchIndTagG (checker side) at a match not at tail: the data scrutinee's access", !fv.isEmpty, s!"{fv}")]
+          if let some (_, stS) := runT' (scrutType 1000 p ty) stA then
+            let fs := fragViols inv stA stS ++ (if envSigE stS.env == envSigE stA.env then [] else ["env changed"])
+            out := out ++ [("M12e ScrutTypeG (checker side) at a match not at tail: the scrutinee's type", !fs.isEmpty, s!"{fs}")]
+    return out
   match o.t with
   | .matchNat p _ _ =>
     if ((runT' (projIn 1000 p) st).bind (·.1)).isSome then return out
@@ -3347,15 +3369,6 @@ def placeDirectE : Place → Bool
   | .deref q => placeDirectE q
   | .field _ q => placeDirectE q
   | .proj _ _ => false
-
-/-- lead83: `evalAt`'s prefix as a function of the entry state: the one-shot flags it reads and clears, the typing flag,
-the reading (handed down or computed), before `evalCore` runs. -/
-def coreEntryE (st : MState) (typed : Bool) (t : Term) : MState :=
-  let d? := if !st.headEval && !(t matches .val _) then
-      (match st.tailDecl with | some d => some d | none => declOfAt st t) else none
-  { st with headEval := false, tailDecl := none, wantTy := false, wantHere := typed || st.wantTy,
-            deferCallTy := false, deferHere := st.deferCallTy, callTyLater := none,
-            tailNext := false, curTail := st.tailNext, curDecl := d?, typing := typed }
 
 /-- lead83: the borrow's type part, `evalCore`'s `.borrow` clause up to `borrowPlace` (the type, D66's tests, [Repack]). -/
 def borTyPartE (n : Nat) (typed want : Bool) (p : Place) : M (Option Value) := do
@@ -3539,6 +3552,31 @@ def asgIndexE (st : MState) : Place → Bool
     | none => false
   | _ => false
 
+/-- A place with a positional step: a projection the checker runs as a one-constructor match (`projIn` some), or only a
+number's `.0` (its predecessor). -/
+def projKindE (st : MState) (q : Place) : String :=
+  match runT' (projIn 1000 q) st with
+  | some (some _, _) => "projection"
+  | _ => "number .0"
+
+/-- lead86: the case the match on an inductive NOT at tail splits on (MI00's path, re-run at the core's entry): one
+constructor or several, and the scrutinee's path ([Proj], by type, else the content after the access). -/
+def matchSubE (st : MState) (typed : Bool) (t : Term) (mq : Place) (mty : String) (marms : List (Hint × Term)) : String :=
+  let stC := coreEntryE st typed t
+  let nC := match st.inds.find? (·.name == mty) with
+    | some d => if d.ctors.length == 1 then "one ctor" else "several" | none => "no decl"
+  let probe : M String := do
+    if (← projIn 1000 mq).isSome then return "[Proj] scrutinee"
+    if ← byTypeMatch mty marms then return "by type (a proof)"
+    accessPath 1000 mq
+    accessNeutralHead 1000 mq
+    let v ← matchContent mq
+    return match v with
+      | .ind .. => "a constructor value" | .abs _ => (if typed then "an unknown (η or split)" else "an unknown (stuck)")
+      | .sealed _ | .loan _ => (if typed then "a neutral (generalised)" else "a neutral (stuck)") | _ => "other"
+  let path := match runT' probe stC with | some (x, _) => x | none => "the probe fails"
+  s!"{nC} | {path}"
+
 /-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
 start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
 place's shape, the call's head, the `let`'s right-hand side. -/
@@ -3547,11 +3585,14 @@ def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
     | some d => if d.isProof then "erased" else "unerased"
     | none => "no reading"
   let sub := match t with
-    | .place q => if placeDirectE q then (match q with | .var _ => "direct var" | _ => "direct below a var") else "projection"
-    | .borrow q => if placeDirectE q then "direct" else "projection"
-    | .assign q _ => if placeDirectE q then "direct" else "projection"
+    -- lead85 (RULING-85-8): a number's `.0` (its predecessor; no [Proj], `projIn` none) apart from a projection
+    | .place q => if placeDirectE q then (match q with | .var _ => "direct var" | _ => "direct below a var") else projKindE st q
+    | .borrow q => if placeDirectE q then "direct" else projKindE st q
+    | .assign q _ => if placeDirectE q then "direct" else projKindE st q
     | .call (.const _) _ _ => "head global" | .call (.place _) _ _ => "head place" | .call .. => "head other"
     | .letIn _ (.call ..) _ => "rhs call" | .letIn .. => "rhs other"
+    -- lead86: the match not at tail by its derivation's case (`stepMatchOne_val`: one constructor, a constructor value)
+    | .matchInd mq mty marms => if own.isNone then "" else matchSubE st (own == some true) t mq mty marms
     | _ => ""
   s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}"
 
@@ -3945,6 +3986,103 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                       (clsOf pg "own") w (exs s!"places {kk}, wrote {wrote}, rebuilt {rebuilt}")
                     tab := noteC tab "I02b (report) at a write: the decision's answer non-empty / openWrite wrote" (kk > 0 || wrote)
                       s!"{ownStr p.own} | places {kk} | wrote {wrote} | rebuilt {rebuilt}" w (exs "")
+    -- MI00 (lead85, RULING-85-8, report): the match on an inductive NOT at tail (an evaluation, not a tail check) at every
+    -- covered run, cut for its derivation: the scrutinee's path (re-run at the core's entry: [Proj] first; by type on a
+    -- proof; else the content after the access: a constructor value, an unknown, a neutral), one constructor or several,
+    -- the arm runs recorded at the match's depth, what the entry does (labels lent or ended between the match's entry and
+    -- its first arm's), what the join does (labels ended and the frame's bindings changed between the last arm's exit and
+    -- the match's exit), a borrow in flight across the join (the arm's value), and a closed-off result (a sealed program)
+    if pg && p.own.isSome then
+      if let .matchInd mq mty marms := p.t then
+        let typed := p.own == some true
+        let stC := coreEntryE p.st typed p.t
+        let nC := match p.st.inds.find? (·.name == mty) with | some d => if d.ctors.length == 1 then "one ctor" else "several" | none => "no decl"
+        let probe : M String := do
+          if (← projIn 1000 mq).isSome then return "[Proj] scrutinee"
+          if ← byTypeMatch mty marms then return "by type (a proof)"
+          accessPath 1000 mq
+          accessNeutralHead 1000 mq
+          let v ← matchContent mq
+          return match v with
+            | .ind .. => "a constructor value" | .abs _ => (if typed then "an unknown (η or split)" else "an unknown (stuck)")
+            | .sealed _ | .loan _ => (if typed then "a neutral (generalised)" else "a neutral (stuck)") | _ => "other"
+        let path := match runT' probe stC with | some (x, _) => x | none => "the probe fails"
+        let armKids := ks.toList.filterMap fun kk => match byId.get? kk with
+          | some (cc, cex) => if cc.st.depth == p.st.depth && cc.st.privateDepth == p.st.privateDepth &&
+              marms.any (fun (_, a) => a == cc.t) then some (cc, cex) else none
+          | none => none
+        let lab0 := liveLabels p.st.env
+        let entryS := match armKids.head? with
+          | some (c0, _) =>
+            let lab1 := liveLabels c0.st.env
+            s!"entry lends {lab1.any (!lab0.contains ·)} ends {lab0.any (!lab1.contains ·)}"
+          | none => "no arm run"
+        let (joinS, flightS, closedS) := match pex?, armKids.getLast? with
+          | some (some (v, _), b), some (_, some (some (av, _), ab)) =>
+            let la := liveLabels ab.env
+            let lb := liveLabels b.env
+            (s!"join ends {la.any (!lb.contains ·)} rebinds {envSigE (ab.env.extract 0 (ab.env.size - 0)) != envSigE b.env}",
+             s!"in flight {av.isBorrow}", s!"closed off {v matches .sealed _}")
+          | some (some (v, _), _), _ => ("no arm exit", "", s!"closed off {v matches .sealed _}")
+          | _, _ => ("failed", "", "")
+        tab := noteC tab "MI00 (report) the match on an inductive not at tail: run | constructors | the scrutinee's path | arms run | entry | join | in flight | closed off" true
+          s!"{ownStr p.own} | {nC} | {path} | arms {armKids.length} | {entryS} | {joinS} | {flightS} | {closedS}" w (exs "")
+        -- MI01 (lead86, RULING-86-1, gating): `MatchOneInvD`'s shadow (the inversion is PROVED by unfolding,
+        -- `Machine.matchOneInvD`): at a successful one-constructor match whose scrutinee holds a constructor value after the
+        -- access, exactly one arm run at the match's depth, and the match has exactly one arm (D146)
+        if nC == "one ctor" && path == "a constructor value" then
+          if let some (some _, _) := pex? then
+            tab := noteC tab "MI01 MatchOneInvD's shadow: a one-constructor match on a constructor value runs exactly one arm at its depth, its one arm"
+              (!(armKids.length == 1 && marms.length == 1)) (clsOf pg "own") w (exs s!"arms run {armKids.length}, arms {marms.length}")
+    -- PJ00, PJ01 (lead85, job 3 (a), reports): a read, borrow or write through a positional projection at every covered run.
+    -- The checker runs it as the one-constructor match `projIn`/`projStep` name (`evalCore`: `evalMatchInd q n [(h, k p')]`);
+    -- the reference resolves `q.i` on the meaning (`Sem.step (.proj i)`). Re-run at the core's entry: the match's path
+    -- (by type on a proof; else the scrutinee's content after the access: a constructor value, an unknown ([Split]), a
+    -- neutral (generalised)), the arm runs recorded, the table's flags of the term against the match's
+    if pg && p.own.isSome then
+      if let some (pl, k) := p.t.placeOperand? then
+        if !placeDirectE pl then
+          let typed := p.own == some true
+          let stC := coreEntryE p.st typed p.t
+          let kindS := match p.t with | .place _ => "read" | .borrow _ => "borrow" | _ => "write"
+          let erS := match declOfAt p.st p.t with | some d => if d.isProof then "erased" else "unerased" | none => "no reading"
+          -- PJ02 (lead85, RULING-85-6 (i)): the table's reading of the projected parent (`placeDecl`, what the reference could
+          -- take the match from) against the checker's choice (`projIn`/`projMatch`, from the parent's STORED type)
+          let readName (q : Place) : String := match runT' (withLive true (placeDecl 1000 [] q)) stC with
+            | some (.ind n _, _) => s!"ind {n}"
+            | some (.alt ds, _) => s!"alt {ds.length}"
+            | some (.prop, _) => "prop" | some (.other, _) => "other" | some (.ref _, _) => "ref"
+            | some (_, _) => "else" | none => "fails"
+          let probe : M (Option (String × Term × Place)) := do
+            let some st ← projIn 1000 pl | return some ("no [Proj]: a step .0 into a number (its predecessor, D81)", .place pl, pl)
+            let (q, n, h, p') ← projStep 1000 st
+            if ← byTypeMatch n [(h, k p')] then return some ("by type (a proof)", .matchInd q n [(h, k p')], q)
+            accessPath 1000 q
+            accessNeutralHead 1000 q
+            let v ← matchContent q
+            let c := match v with
+              | .ind .. => "a constructor value" | .abs _ => "an unknown ([Split])" | .sealed _ => "a sealed program (neutral)"
+              | .loan _ => "a loan (neutral)" | .proof => "⋆" | _ => "other"
+            return some (c, .matchInd q n [(h, k p')], q)
+          match runT' probe stC with
+          | some (some (c, mt, q), _) =>
+            let arms := ks.toList.filter fun kk => match byId.get? kk with
+              | some (cc, _) => cc.st.depth == p.st.depth && (match mt with | .matchInd _ _ [(_, a)] => cc.t == a | _ => false)
+              | none => false
+            let thruD := q.steps.2.any (· matches .deref)
+            let nested := match pl with | .proj _ q' => !placeDirectE q' | _ => true
+            tab := noteC tab "PJ00 (report) a projection at a covered run: the checker's one-constructor match (kind | run | erased | the scrutinee | q through * | arm runs recorded)" true
+              s!"{kindS} | {ownStr p.own} | {erS} | {c} | * {thruD} | arms {arms.length}" w (exs "")
+            let rd := readName q
+            let chk := match mt with | .matchInd _ n _ => s!"ind {n}" | _ => "no [Proj]"
+            tab := noteC tab "PJ02 (report) a projection: the table's reading of the parent does not name the checker's one-constructor inductive (or, at no [Proj], names one)"
+              (if chk == "no [Proj]" then rd.startsWith "ind" else rd != chk) s!"{kindS} | {c} | checker {if chk == "no [Proj]" then chk else "ind"} | reading {rd.takeWhile (· != ' ')}" w
+              (exs s!"checker {chk}, reading {rd}; parent {clip ((Term.place q).pp []) 60}")
+            tab := noteC tab "PJ01 (report) a projection: the table's flags of the term differ from the match's (the reference's erasure of k(q.i) against of the match)"
+              (flagsAt p.st p.t != flagsAt p.st mt) s!"{kindS} | {ownStr p.own} | nested {nested}" w (exs s!"{flagsAt p.st p.t} vs {flagsAt p.st mt}")
+          | _ =>
+            tab := noteC tab "PJ00 (report) a projection at a covered run: the checker's one-constructor match (kind | run | erased | the scrutinee | q through * | arm runs recorded)"
+              true s!"{kindS} | {ownStr p.own} | {erS} | the probe fails" w (exs "")
     -- lead84, task 1 (a): the write through a place at every covered run, cut at the seams of `evalCore`'s `.assign`
     -- clause, re-running the checker's own functions: the prefix from the recorded entry (up to the value's run), the
     -- rest from the value's recorded run (its exit: the push, the check, the access, the old content's end or test, the
