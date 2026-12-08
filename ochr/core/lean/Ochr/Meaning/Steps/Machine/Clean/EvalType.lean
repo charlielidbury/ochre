@@ -28,7 +28,7 @@ def EvalField (n : Nat) : Prop :=
   ∀ (typed : Bool) (t : Term) (hint given : Option Value) (A : MState),
     TermClean A.absTy.size t → OptTyClean A.absTy.size hint → OptTyClean A.absTy.size given →
     CleanIn A (Ochr.eval n typed t hint given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
-      ∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, TyClean s'.absTy.size w)
+      ∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, ValClean s'.absTy.size w)
 
 theorem evalType_succ' (n : Nat) (t : Term) : Ochr.evalType (n + 1) t = inStatement (do
       let (v, T) ← eval n true t

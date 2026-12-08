@@ -47,7 +47,7 @@ def fails (st : MState) : List String :=
   chk "aligned" (st.absTy.size == st.nextAbs) ++
   chk "omega.vals" (binds.all (fun b => valC n b.val) && temps.all (valC n)) ++
   chk "bind.ty" (binds.all fun b => b.ty.all (tyC n)) ++
-  chk "bind.lazy" (binds.all fun b => b.lazyTy.all fun (P, ws, _) => tyC n P && ws.all (tyC n)) ++
+  chk "bind.lazy" (binds.all fun b => b.lazyTy.all fun (P, ws, _) => tyC n P && ws.all (valC n)) ++
   chk "temp.ty" (ttys.all fun o => o.all (tyC n)) ++
   chk "absTy" (st.absTy.toList.all (tyC n)) ++
   chk "goal" (st.goal.all (tyC n)) ++
@@ -58,7 +58,7 @@ def fails (st : MState) : List String :=
     tyC n g.ty && valC n g.val && g.absTys.all (fun (σ, T) => decide (σ < n) && tyC n T) &&
     -- mc6 (F10): a global holds no loan and no mark: its value, its term
     loanFree g.val && g.fn?.all fun f => !(f.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false)) ++
-  chk "callTyLater" (st.callTyLater.all fun (P, ws) => tyC n P && ws.all (tyC n)) ++
+  chk "callTyLater" (st.callTyLater.all fun (P, ws) => tyC n P && ws.all (valC n)) ++
   chk "convStack" (st.convStack.all fun (a, b) => valC n a && valC n b) ++
   chk "recStack" (st.recStack.all fun r => valC n r.fn && r.entries.toList.all fun o => o.all fun i => decide (i < n))
 

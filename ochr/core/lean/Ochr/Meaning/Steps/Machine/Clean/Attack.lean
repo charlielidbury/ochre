@@ -833,4 +833,37 @@ def eqL : Value := .tEq .tNat (.succ (.loan 1)) (.abs 0)
   valOut (Ochr.eval 100 false eqT none none) { stG with globals := [{ gL with val := .succ .zero }] } ==
     some (.tEq .tNat (.succ .zero) (.abs 0), true)
 
+/-! (a) The deferred call's arguments (RULING-mc6-1): `eval`'s field asked clean TYPES of the arguments it records for a
+deferred call's type, FALSE: from a clean state, the untyped `f(S(⌜loan_1⌝))` (an embedded closure, a clean term)
+records the argument `S(loan_1)`, a clean value holding a loan where no type is read. RESTATED: clean VALUES (the state's
+own clause since D328; forcing the type evaluates the codomain in an erased position, where D156's tests read them). -/
+def cloF : Value := .clo [] (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none .zero) []
+def stA : MState := { deferCallTy := true, wantTy := true, env := #[{}] }
+#guard fails stA == [] && (match (runMachine (Ochr.eval 100 false (.call (.val cloF) [.val (.succ (.loan 1))] false) none none)
+    stA 100000).1 with
+  | .ok _ s => (match s.callTyLater with
+    | some (_, [w]) => w == .succ (.loan 1) && valC s.absTy.size w && !tyC s.absTy.size w && fails s == []
+    | _ => false)
+  | _ => false)
+
+/-! (b) The generalisation records: TRUE by D156's tests where a neutral is recorded (`generalizeNeutral`,
+`generalizeFound`): a neutral holding a loan or a mark is the internal [Split] error. -/
+def nL : Value := .sealed (.call (.val (.loan 1)) [] true)
+def stN : MState := { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := some .tNat, val := nL }] }], wantTy := true }
+#guard internalAt "[Split]" (Ochr.generalizeNeutral 100 (.var 0) nL) stN &&
+  internalAt "[Split]" (Ochr.generalizeFound 100 nL .tNat) stN &&
+  internalAt "[Split]" (Ochr.generalizeNeutral 100 (.var 0) (.succ (.gloan 3 .zero))) stN
+
+/-! (c) `depFieldType` returns a clean TYPE: an earlier field holding a dead loan is D156's internal [Access] (the field's
+type reads it erased); a live loan is resolved (D117) and the type holds none. -/
+def dD : IndDecl := { name := "D", ctors := [("MkD", [("n", .nat), ("e", .eq .nat (.place (.var 1)) (.val .zero))])] }
+def dv (n : Value) : Value := .ind "D" 0 ⟨"MkD"⟩ [] [n, .proof]
+def bDx (n : Value) : Binding := { hint := ⟨"x"⟩, ty := some (.tInd "D" []), val := dv n }
+def bDr : Binding := { hint := ⟨"r"⟩, ty := some (.tRef .tNat), val := .borrow 5 (.succ .zero) }
+def stDd : MState := { inds := [dD], env := #[{ binds := #[bDx (.loan 5)] }], nextLoan := 6 }
+def stDl : MState := { inds := [dD], env := #[{ binds := #[bDx (.loan 5), bDr] }], nextLoan := 6 }
+#guard fails stDd == [] && internalAt "[Access]" (Ochr.depFieldType 100 dD [] ⟨"D", 0, 1, "e"⟩ (.var 0)) stDd
+#guard fails stDl == [] && (match (runMachine (Ochr.depFieldType 100 dD [] ⟨"D", 0, 1, "e"⟩ (.var 1)) stDl 100000).1 with
+  | .ok T s => tyC s.absTy.size T | _ => false)
+
 end Ochr.Meaning.Steps.CleanAtk.MC6

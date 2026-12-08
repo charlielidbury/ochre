@@ -288,7 +288,7 @@ theorem eval_clean (hcl : MachineClean) {m : Nat} {typed : Bool} {u : Term} {hin
     {b : Nat} {v₀ : Value} {T₀ : Option Value} (hs : StClean st₀) (hu : TermClean st₀.absTy.size u)
     (hh : OptTyClean st₀.absTy.size hint) (hr : Runs (Ochr.eval m typed u hint) st₀ b (v₀, T₀) st₁) :
     StClean st₁ ∧ ValClean st₁.absTy.size v₀ ∧ OptTyClean st₁.absTy.size T₀ ∧
-      ∀ P ws, st₁.callTyLater = some (P, ws) → TyClean st₁.absTy.size P ∧ ∀ w ∈ ws, TyClean st₁.absTy.size w :=
+      ∀ P ws, st₁.callTyLater = some (P, ws) → TyClean st₁.absTy.size P ∧ ∀ w ∈ ws, ValClean st₁.absTy.size w :=
   let ⟨h₁, h₂, h₃, h₄⟩ := (hcl.eval m typed u hint none st₀ hu hh (optTyClean_none _)).run hs hr
   ⟨h₁.clean, h₂, h₃, h₄⟩
 

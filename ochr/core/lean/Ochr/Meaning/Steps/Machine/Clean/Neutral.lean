@@ -109,7 +109,7 @@ def FEval (n : Nat) : Prop :=
   ∀ (typed : Bool) (t : Term) (hint given : Option Value) (A : MState), TermClean A.absTy.size t →
     OptTyClean A.absTy.size hint → OptTyClean A.absTy.size given →
     CleanInA A (Ochr.eval n typed t hint given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
-      (∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, TyClean s'.absTy.size w) ∧
+      (∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, ValClean s'.absTy.size w) ∧
       -- mc5, job 2: the SECOND clause (`MachineClean.evalErased`'s, here in the generated form): under the anchor's erased
       -- flag (`OnAnchorC.erased` keeps it to the end) the value holds no loan and no mark
       (0 < A.erasedDepth → r.1.anyAtom loanAtom = false))

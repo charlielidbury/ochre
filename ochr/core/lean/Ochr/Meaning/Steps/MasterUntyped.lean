@@ -888,7 +888,7 @@ theorem optTyClean_ite {hint : Option Value} {n : Nat} (c : Bool) (h : OptTyClea
 /-- **Recording a deferred type on the top binding keeps the state clean** (PROVED; lead55, docs/31 D312, the
 orchestrator's condition (3)): at a recorded pair of clean types. -/
 theorem StClean.setLazyTop {st : MState} {lz : Option (Value × List Value × Nat)} (hs : StClean st)
-    (hz : ∀ z, lz = some z → TyClean st.absTy.size z.1 ∧ ∀ w ∈ z.2.1, TyClean st.absTy.size w) :
+    (hz : ∀ z, lz = some z → TyClean st.absTy.size z.1 ∧ ∀ w ∈ z.2.1, ValClean st.absTy.size w) :
     StClean { st with env := st.env.setLazyTop lz } := by
   cases lz with
   | none => exact hs
@@ -908,7 +908,7 @@ theorem StClean.setLazyTop {st : MState} {lz : Option (Value × List Value × Na
       · obtain ⟨h1, h2, -⟩ := hc.2 b₀ hb₀
         refine ⟨h1, h2, fun P' ws' j' e => ?_⟩
         cases e
-        exact ⟨hP, fun w hw => (hws w hw).val⟩
+        exact ⟨hP, hws⟩
 
 -- `hintM_of_none`, `hintM_of_some`, `hintM_congrA`: moved to `Master.lean` (lead48: the goal clause rests on them).
 
@@ -920,7 +920,8 @@ result type `ru.2`, it was FALSE (a recorded `P` that is not a Π-type reads `pa
 call's type; `Rel.skel` compares the binding's type code). The link `hz` is what the call's step must hand on (the
 ruling asked in D180). RESTATED again (lead27, docs/31 D185): the value fits its reading at the new binding
 (`FitsAt`), the hypothesis `LetPushG` lacked too. RESTATED again (lead55, docs/31 D312), as `LetPushG`: the recorded pair
-is CLEAN (the Π-type and the arguments clean types), what the invariant asks of a deferred type and nothing else here gives;
+is CLEAN (the Π-type a clean type, the arguments clean VALUES: mc6, RULING-mc6-1 (a), as the state's clause since D328),
+what the invariant asks of a deferred type and nothing else here gives;
 the step supplies it from `MachineClean.eval` at the call's run, whose postcondition covers the record `callTyLater`. -/
 def LetLazyPushG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ stB : MState) (v₀ : Value)
@@ -931,7 +932,7 @@ def LetLazyPushG : Prop :=
     meanV K ρ (fun l => φ (π l)) ru.2 v₀ = ru.1 → ru.2.label = (Value.heldLabel v₀).map π →
     Strict.GoodRes K.dm.read ru → Strict.LabOk K.dm s₁ ru → LoU s₁ ru.2.label →
     FitsAt K.D K.Γ (DecideScope.topReadings st₁) du v₀ →
-    TyClean st₁.absTy.size z.1 → (∀ w ∈ z.2.1, TyClean st₁.absTy.size w) →
+    TyClean st₁.absTy.size z.1 → (∀ w ∈ z.2.1, ValClean st₁.absTy.size w) →
     Kern { st₁ with env := (Env.pushBindE st₁.env x none v₀ p du).setLazyTop (some z) } stB →
     Pre K ρ stB ∧ Rel K ρ φ π stB (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du })
 

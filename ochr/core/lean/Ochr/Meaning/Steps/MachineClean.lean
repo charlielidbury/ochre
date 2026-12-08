@@ -73,14 +73,17 @@ structure MachineClean : Prop where
   /-- The end-of-body check, at a term whose embedded values are clean, with a continuation keeping cleanliness. -/
   checkTail : ∀ (n : Nat) (t : Term) (k : Value → Value → M Unit) (A : MState),
     TermClean A.absTy.size t → KeepsCleanFrom A k → CleanIn A (Ochr.checkTail n t k)
-  /-- Evaluation: a clean value, a clean type, and the deferred call's record clean (read right after, by the `let`).
+  /-- Evaluation: a clean value, a clean type, and the deferred call's record clean (read right after, by the `let`): its
+  Π-type a clean TYPE, its arguments clean VALUES (mc6, RULING-mc6-1 (a): as first stated it asked clean TYPES of the
+  arguments, FALSE: an argument holding a loan where no type is read, `f(S(⌜loan_1⌝))`, guard `CleanAtk.MC6`; the state's
+  own lazy-type clause has asked clean values since D328).
   FALSE before main's D156 (docs/31 D327): at a fill over a dead hole (a call's returned borrow in flight), a constructor
   whose written parameter reads it returned the type `DP(⌈…loan…⌉)`; since D156 (merged, docs/31 D332) the parameter's
   read (erased) is rejected (`Machine/Clean/Attack.lean`, guarded). -/
   eval : ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (A : MState),
     TermClean A.absTy.size t → OptTyClean A.absTy.size hint → OptTyClean A.absTy.size given →
     CleanIn A (Ochr.eval n typed t hint given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
-      ∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, TyClean s'.absTy.size w)
+      ∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, ValClean s'.absTy.size w)
   /-- Leaf 3: a type's evaluation returns a clean TYPE (no loan). FALSE before main's D156 (docs/31 D326, D327: a fill
   over a dead hole read, captured or borrowed into a type); since D156 every such door is rejected (`Machine/Clean/
   Attack.lean`, guarded). Not independent: it follows from `eval` and `evalErased` (`Machine/Clean/EvalType.lean`,
