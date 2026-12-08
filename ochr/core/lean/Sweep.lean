@@ -3518,6 +3518,7 @@ def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
   let sub := match t with
     | .place q => if placeDirectE q then (match q with | .var _ => "direct var" | _ => "direct below a var") else "projection"
     | .borrow q => if placeDirectE q then "direct" else "projection"
+    | .assign q _ => if placeDirectE q then "direct" else "projection"
     | .call (.const _) _ _ => "head global" | .call (.place _) _ _ => "head place" | .call .. => "head other"
     | .letIn _ (.call ..) _ => "rhs call" | .letIn .. => "rhs other"
     | _ => ""
