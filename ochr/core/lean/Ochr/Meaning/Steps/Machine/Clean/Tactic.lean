@@ -59,6 +59,12 @@ macro "clean_go" : tactic => `(tactic| (
     | exact Ochr.Meaning.Steps.Form.Master.TyClean.val (by assumption)
     | exact Ochr.Meaning.Steps.Form.Master.TyClean.mono (by assumption) (by omega)
     | exact Ochr.Meaning.Steps.Form.Master.OptTyClean.mono (by assumption) (by omega)
+    | exact Ochr.Meaning.Steps.Form.Master.HintClean.none _
+    | exact Ochr.Meaning.Steps.Form.Master.HintClean.mono (by assumption) (by omega)
+    | exact Ochr.Meaning.Steps.Form.Master.HintClean.of_optTyClean (by assumption)
+    | exact Ochr.Meaning.Steps.Form.Master.HintClean.of_optTyClean (Ochr.Meaning.Steps.Form.Master.OptTyClean.mono (by assumption) (by omega))
+    | exact Ochr.Meaning.Steps.Form.Master.HintClean.of_optTyClean (Ochr.Meaning.Steps.Form.Master.OptTyClean.some' (by assumption))
+    | exact Ochr.Meaning.Steps.Form.Master.HintClean.of_optTyClean (Ochr.Meaning.Steps.Form.Master.OptTyClean.some' (Ochr.Meaning.Steps.Form.Master.TyClean.mono (by assumption) (by omega)))
     | exact Ochr.Meaning.Steps.Form.Master.TermClean.mono (by assumption) (by omega)
     | exact Ochr.Meaning.Steps.Form.Master.ValClean.abs' (by omega)
     | exact Ochr.Meaning.Steps.Form.Master.tyClean_of_closed (by decide) (by decide)))

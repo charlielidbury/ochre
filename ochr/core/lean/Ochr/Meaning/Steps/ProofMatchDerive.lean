@@ -332,7 +332,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
   have hrtB : RecTie { K₀ with Δ := Δc } ρc stB :=
     (hrtc.move (Δ' := Δc) (st' := { stc with env := pushArmE stc.env ls }) rfl (Nat.le_refl _) (fun _ _ => rfl)).of_kern hkB
   have hecB : EvalClean K₀.Γ stB arm' none :=
-    ⟨hclB, hvt _ (arms_get_valsOk hget (by simpa [Term.valsOk] using hvc)), fun T h => by cases h⟩
+    ⟨hclB, hvt _ (arms_get_valsOk hget (by simpa [Term.valsOk] using hvc)), HintClean.none _⟩
   have hnhB : arm'.hasHolePrim = false := hht (arms_get_hole hget (by simpa [Term.hasHolePrim] using hnh))
   -- the arm's embedded unknowns are typed at the pushed state (lead76): the old entries are the entry's at the arm's
   -- start (the run's inversion), and the push changes only the environment

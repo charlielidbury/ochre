@@ -724,7 +724,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
           (hue.mono (Nat.le_of_eq hkeptH.size.symm)) (hseamH.2.2.2.2.2.1.of_modeEq ⟨rfl, rfl, rfl, rfl⟩)
           hseamH.2.2.2.2.2.2 (.inl (htdH.trans htd)) (hseamH.1.of_kern hk₀) (hseamH.2.1.of_kern hk₀)
           (hseamH.2.2.1.of_kern hk₀) hseamH.2.2.2.1 hvH
-          (absBelow_mono habA heAll.abs) hembA' ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, hgcH⟩ hnhA (hokA rfl) hDs₁ none
+          (absBelow_mono habA heAll.abs) hembA' ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, .of_optTyClean hgcH⟩ hnhA (hokA rfl) hDs₁ none
           (optTyClean_none _) b₁ hE'
       · have hH : Hf = hintM { K with Δ := ΔH } ρH fh := by rw [hHf, if_neg hO]
         rw [hH] at hokA ⊢
@@ -733,7 +733,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
           (fun _ => htnH.trans htn)
           hseamH.2.2.2.2.2.2 (.inl (htdH.trans htd)) (hseamH.1.of_kern hk₀) (hseamH.2.1.of_kern hk₀)
           (hseamH.2.2.1.of_kern hk₀) hseamH.2.2.2.1 hvH
-          (absBelow_mono habA heAll.abs) hembA' hhbH ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, hgcH⟩ hnhA hokA hDs₁ none
+          (absBelow_mono habA heAll.abs) hembA' hhbH ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, .of_optTyClean hgcH⟩ hnhA hokA hDs₁ none
           (optTyClean_none _) b₁ hE'
     obtain ⟨hOut, hKeptA, hKindA⟩ := hOutA
     obtain ⟨ρ'', Δ'', π'', r, s', heO, hx, hmean, hagr, hlab, hpre, hrel, -, hgoalO⟩ := hOut

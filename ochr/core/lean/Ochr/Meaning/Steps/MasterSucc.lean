@@ -359,14 +359,14 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
       exact (ih m (by omega) K.Δ ρ).2.2 K.uc u (hopen rfl rfl ha) st₀ st₁ Hs v₀ T₀ s π (hue.mono (by simp [hsz₀]))
         (hm.of_modeEq hm₀) (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS
         (by simpa [Term.valsOk] using hv) hab' ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm)
-        ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, hHC⟩ hnh' (hokU rfl)
+        ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hHC⟩ hnh' (hokU rfl)
         (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
     · have hH : Hs = hintM K ρ hu := by rw [hHs, if_neg hO]
       rw [hH] at hokU ⊢
       exact (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (by simp [hsz₀])) (hm.of_modeEq hm₀) (fun _ => htn₀)
         (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS (by simpa [Term.valsOk] using hv) hab'
         ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm) hHB
-        ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, hHC⟩ hnh' hokU
+        ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hHC⟩ hnh' hokU
         (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
   replace hOu := outGK_of_outLK hOu
   rw [htn₀] at hOu

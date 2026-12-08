@@ -50,7 +50,7 @@ FALSE even after D156: at a state whose binding holds a closure with a mark in a
 D156's test and returns the mark (`Machine/Clean/Attack.lean`, `MC2Rd`). -/
 def EvalErasedFree : Prop :=
   ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (s : MState) (b : Nat) (r : Value × Option Value)
-    (s' : MState), StClean s → TermClean s.absTy.size t → OptTyClean s.absTy.size hint → OptTyClean s.absTy.size given →
+    (s' : MState), StClean s → TermClean s.absTy.size t → HintClean s.absTy.size hint → OptTyClean s.absTy.size given →
       0 < s.erasedDepth → Runs (Ochr.eval n typed t hint given) s b r s' → r.1.anyAtom loanAtom = false
 
 /-- **The rewrite's goal is a clean type** (lead60, docs/31 D344, the orchestrator's RULING-MERGE-60 item 2; NAMED, NOT
@@ -81,7 +81,7 @@ structure MachineClean : Prop where
   whose written parameter reads it returned the type `DP(⌈…loan…⌉)`; since D156 (merged, docs/31 D332) the parameter's
   read (erased) is rejected (`Machine/Clean/Attack.lean`, guarded). -/
   eval : ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (A : MState),
-    TermClean A.absTy.size t → OptTyClean A.absTy.size hint → OptTyClean A.absTy.size given →
+    TermClean A.absTy.size t → HintClean A.absTy.size hint → OptTyClean A.absTy.size given →
     CleanIn A (Ochr.eval n typed t hint given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
       ∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, ValClean s'.absTy.size w)
   /-- Leaf 3: a type's evaluation returns a clean TYPE (no loan). FALSE before main's D156 (docs/31 D326, D327: a fill

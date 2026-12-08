@@ -107,7 +107,7 @@ theorem cleanInA_canonNeutral {v : Value} {A : MState} (hv : ValClean A.absTy.si
 /-- `eval`'s field at fuel `n` (as `MachineClean.eval`, in the generator's form). -/
 def FEval (n : Nat) : Prop :=
   ∀ (typed : Bool) (t : Term) (hint given : Option Value) (A : MState), TermClean A.absTy.size t →
-    OptTyClean A.absTy.size hint → OptTyClean A.absTy.size given →
+    HintClean A.absTy.size hint → OptTyClean A.absTy.size given →
     CleanInA A (Ochr.eval n typed t hint given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
       (∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, ValClean s'.absTy.size w) ∧
       -- mc5, job 2: the SECOND clause (`MachineClean.evalErased`'s, here in the generated form): under the anchor's erased
@@ -176,7 +176,7 @@ theorem nfSealed_step {n : Nat} (hev : FEval n) : FNfSealed (n + 1) := by
   case rest =>
     refine cleanInA_bind
       (cleanInA_catchStuck (Q := fun (r : Option Value) s => ∀ v, r = some v → ValClean s.absTy.size v)
-        (cleanInA_bind (hev false t none none s₁ (ht.mono (Nat.le_trans hsv.le hs₁.le)) (optTyClean_none _) (optTyClean_none _))
+        (cleanInA_bind (hev false t none none s₁ (ht.mono (Nat.le_trans hsv.le hs₁.le)) (HintClean.none _) (optTyClean_none _))
           fun p s₂ hs₂ hp => ?ret) fun _ => cleanInA_pure _ fun _ _ v hv => by cases hv) fun r s₃ hs₃ hr => ?k
     case ret =>
       obtain ⟨v, T⟩ := p

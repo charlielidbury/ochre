@@ -127,11 +127,11 @@ theorem tStepOther (hT : TailOtherInv) (K : RunCtx) (φ : Future) : TStepOther K
     exact hp.inv.2.2.2.2.1.1 σ (MState.Refd.goal G hG hσ)
   -- the evaluation starts clean: the state's kernel is the start's, the term's values are the tail's, and the hint is the
   -- goal, a clean type in a clean state (`StClean`'s goal clause; lead55, docs/31 D312)
-  have hec : EvalClean K.Γ st₀ t st.goal :=
-    ⟨hcl.of_kern hk₀, hrf, fun G hG => by rw [← hk₀.absTy]; exact hcl.2.2.1 G hG⟩
+  have hgc : OptTyClean st₀.absTy.size st.goal := fun G hG => by rw [← hk₀.absTy]; exact hcl.2.2.1 G hG
+  have hec : EvalClean K.Γ st₀ t st.goal := ⟨hcl.of_kern hk₀, hrf, .of_optTyClean hgc⟩
   have hO := (ih m (by omega) Δ ρ).1 K.uc t st₀ st₁ true st.goal v (some T) s π (UcEntry.of_none huc) (hm.of_modeEq hme₀)
     (fun _ => htn₀.trans htn) (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne)
-    (Or.inl (htd₀.trans htd)) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv hab₀ (het.of_absTy hk₀.absTy.symm) hgb hec hnh (fun e => by cases e) hD₁ st.goal hec.hintC b₁ hev
+    (Or.inl (htd₀.trans htd)) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv hab₀ (het.of_absTy hk₀.absTy.symm) hgb hec hnh (fun e => by cases e) hD₁ st.goal hgc b₁ hev
   refine TailConcl.of_K huc ⟨st₁, v, T, ⟨b₂, st₂, hkr⟩, ?_, (Kept.of_kern hk₀ hme₀).trans hO.2.1⟩
   rw [runT_tl_indep t ht true st₀.tailNext]
   exact OutG.of_kern hk₀ (Kern.rfl' _) hO.1.outG

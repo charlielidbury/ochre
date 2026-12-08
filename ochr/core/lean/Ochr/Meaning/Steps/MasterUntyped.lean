@@ -964,7 +964,7 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
     revert hok'; simp only [bind, Option.bind]; cases runT K ρ φ false (.plain TyM.err) u s <;> simp
   -- the step for `u`, from the entry state itself
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st st₁ false none v₀ T₀ s π hue hm (fun e => by cases e) hne (.inl htd) hp hrt hr hS
-    hv.1 habu (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])) (hintBelow_none _) ⟨hec.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun _ => by rw [htn]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
+    hv.1 habu (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])) (hintBelow_none _) ⟨hec.clean, hec.vals.1, HintClean.none _⟩ hnhu (fun _ => by rw [htn]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
   -- `u` returns a clean value and type, and the discard keeps the state clean (`MachineClean`, lead55, docs/31 D312)
   obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec.clean ⟨habu, hec.refOk.1⟩ (optTyClean_none _) hru
   have hcl₄ : StClean s₄ := ((hcl.dropValue m v₀ T₀ st₁ hcv₀ hcT₀).run hcl₁ hdv).1.clean
@@ -1010,7 +1010,7 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
       (hTK.1 _ _ _ _ _ { K with Δ := K.Δ } ρ π st st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀)) hp hru he₁ hp₁
         (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])))).of_absTy (show stW.absTy = s₄.absTy from hkW.absTy.symm))
     (hHb.mono habW)
-    ⟨hcl₄.of_kern hkW, hec.vals.2, (optTyClean_ite st.curTail hec.hintC).mono habW⟩ hnhw
+    ⟨hcl₄.of_kern hkW, hec.vals.2, (HintClean.ite st.curTail hec.hintC).mono habW⟩ hnhw
     (fun _ => by rw [htnW, hHM, ← runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hokw) hD none (optTyClean_none _) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
   rw [htnW, hHM] at hOw
@@ -1087,7 +1087,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀
     ((het.sub (fun σ hσ => by rw [Term.anyAtom, hσ, Bool.true_or])).of_absTy hk₀.absTy.symm) (hintBelow_none _)
-    ⟨hec₀.clean, hec.vals.1, optTyClean_none _⟩ hnhu
+    ⟨hec₀.clean, hec.vals.1, HintClean.none _⟩ hnhu
     (fun _ => by rw [htn₀]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
   rw [htn₀] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, -, hglu⟩, hK₁, hkind₁⟩ := hOu
@@ -1153,7 +1153,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
     ((hTK.1 _ _ _ _ _ { K with Δ := K.Δ } ρ π st₀ st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀)) (hp.of_kern hk₀) hru he₁ hp₁
       ((het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm)).of_absTy
       (show stB.absTy = st₁.absTy from hkB.absTy.symm)) (hHb.mono habB)
-    ⟨hclB, hec.vals.2, (optTyClean_ite st.curTail hec.hintC).mono habB⟩ hnhw
+    ⟨hclB, hec.vals.2, (HintClean.ite st.curTail hec.hintC).mono habB⟩ hnhw
     (fun _ => by rw [htnB, hHM, ← runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hokw) hD₂ none (optTyClean_none _) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
   rw [htnB, hHM] at hOw
@@ -1262,7 +1262,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc (.call f as hd) st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀
     ((het.sub (fun σ hσ => by rw [Term.anyAtom, hσ, Bool.true_or])).of_absTy hk₀.absTy.symm) (hintBelow_none _)
-    ⟨hec₀.clean, hec.vals.1, optTyClean_none _⟩ hnhu
+    ⟨hec₀.clean, hec.vals.1, HintClean.none _⟩ hnhu
     (fun _ => by rw [htn₀]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
   rw [htn₀] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, hlat, hglu⟩, hK₁, hkind₁⟩ := hOu
@@ -1354,7 +1354,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
     ((hTK.1 _ _ _ _ _ { K with Δ := K.Δ } ρ π st₀ st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀)) (hp.of_kern hk₀) hru he₁ hp₁
       ((het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm)).of_absTy
       (show stB.absTy = st₁.absTy from hkB.absTy.symm)) (hHb.mono habB)
-    ⟨hclB, hec.vals.2, (optTyClean_ite st.curTail hec.hintC).mono habB⟩ hnhw
+    ⟨hclB, hec.vals.2, (HintClean.ite st.curTail hec.hintC).mono habB⟩ hnhw
     (fun _ => by rw [htnB, hHM, ← runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hokw) hD₂ none (optTyClean_none _) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
   rw [htnB, hHM] at hOw

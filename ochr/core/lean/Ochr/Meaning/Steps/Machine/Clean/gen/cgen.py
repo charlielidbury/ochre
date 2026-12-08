@@ -69,7 +69,7 @@ def from_clean(fn, st):
     bt = ' '.join(f'({n} : {t})' for n, t in bs)
     return (f'∀ {bt}, ∀ A : MState, {rest}' if bs else f'∀ A : MState, {rest}')
 
-PRE = {'ValClean': 'ValClean A.absTy.size {x}', 'TyClean': 'TyClean A.absTy.size {x}', 'OptTyClean': 'OptTyClean A.absTy.size {x}',
+PRE = {'ValClean': 'ValClean A.absTy.size {x}', 'TyClean': 'TyClean A.absTy.size {x}', 'OptTyClean': 'OptTyClean A.absTy.size {x}', 'HintClean': 'HintClean A.absTy.size {x}',
        'OptValClean': '(∀ v, {x} = some v → ValClean A.absTy.size v)', 'TermClean': 'TermClean A.absTy.size {x}',
        'ValClean*': '(∀ w ∈ {x}{tl}, ValClean A.absTy.size w)', 'TyClean*': '(∀ w ∈ {x}{tl}, TyClean A.absTy.size w)',
        'Below': '{x} < A.absTy.size', 'KeepsCleanFrom': 'KeepsCleanFrom A {x}',

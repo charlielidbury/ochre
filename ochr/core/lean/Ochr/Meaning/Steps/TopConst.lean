@@ -156,7 +156,7 @@ theorem const_member
   obtain ⟨⟨ρ', Δ', π', r, s', -, hx, hmv, hstr, -, hpre', -, -, -⟩, -⟩ :=
     eval_all hall (fun _ => .err) w.n d.body w.st₁ w.st₂ true (some w.goal) w.v (some w.T) _ id (UcEntry.of_none rfl) hm (fun _ => htn) hsz
       (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab het hhb hec hhole (fun h => by cases h) hdt (some w.goal)
-      hec.hintC w.bh hev
+      (sorry /- mc9 measurement: REAL, the goal's clean TYPE no longer read off EvalClean.hintC -/) w.bh hev
   rw [htn] at hx
   have hgood := (Strict.fund_all hfc d.body hvals false _ _ s' r hsg hx).1
   have hmem := hleaf ρ' Δ' π' r hpre' hmv (hstr w.T rfl (.inl rfl)) hgood

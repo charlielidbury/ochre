@@ -53,7 +53,7 @@ the value pushed: the temporaries family (nine exits), on which the orchestrator
 whole-checker fact keeping the temporaries' loan-freedom). -/
 def BorrowErased (nf : Nat) (p : Place) : Prop :=
   ∀ (typed : Bool) (hint given : Option Value) (A : MState), TermClean A.absTy.size (.borrow p) →
-    OptTyClean A.absTy.size hint → OptTyClean A.absTy.size given →
+    HintClean A.absTy.size hint → OptTyClean A.absTy.size given →
     CleanInA A (Ochr.evalCore (nf + 1) typed (.borrow p) hint given) (fun r _ => 0 < A.erasedDepth → r.1.anyAtom loanAtom = false)
 
 theorem ecArm_borrow (ih : MachineCleanIH nf) (p : Place) (hE : BorrowErased nf p) : ECArm nf (.borrow p) := by

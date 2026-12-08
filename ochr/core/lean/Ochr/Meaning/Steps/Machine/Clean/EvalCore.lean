@@ -17,14 +17,14 @@ variable {nf : Nat}
 
 /-- `evalCore`'s field's statement at one term (its step at `nf + 1`). -/
 abbrev ECArm (nf : Nat) (t : Term) : Prop :=
-  ∀ (typed : Bool) (hint given : Option Value) (A : MState), TermClean A.absTy.size t → OptTyClean A.absTy.size hint →
+  ∀ (typed : Bool) (hint given : Option Value) (A : MState), TermClean A.absTy.size t → HintClean A.absTy.size hint →
     OptTyClean A.absTy.size given → CleanInA A (Ochr.evalCore (nf + 1) typed t hint given)
       (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ (0 < A.erasedDepth → r.1.anyAtom loanAtom = false))
 
 /-- The arm's statement without the erased run's clause (mc6's form; `&p` is proved in it while its erased clause waits on
 RULING-mc7-3, the temporaries family). -/
 abbrev ECArm2 (nf : Nat) (t : Term) : Prop :=
-  ∀ (typed : Bool) (hint given : Option Value) (A : MState), TermClean A.absTy.size t → OptTyClean A.absTy.size hint →
+  ∀ (typed : Bool) (hint given : Option Value) (A : MState), TermClean A.absTy.size t → HintClean A.absTy.size hint →
     OptTyClean A.absTy.size given → CleanInA A (Ochr.evalCore (nf + 1) typed t hint given)
       (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2)
 

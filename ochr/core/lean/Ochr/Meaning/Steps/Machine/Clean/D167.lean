@@ -237,6 +237,6 @@ theorem sealedTypeQ_step {nf : Nat} (hE : FEval nf)
     case rest =>
       have htU : TermClean s₁.absTy.size t.unHead :=
         (htB.mono hs₁.le).of_sub fun P h => by rw [anyAtom_unHead] at h; exact h
-      refine cleanInA_bind (hE true t.unHead none none s₁ htU (optTyClean_none _) (optTyClean_none _)) fun r s₂ hs₂ hr => ?_
+      refine cleanInA_bind (hE true t.unHead none none s₁ htU (HintClean.none _) (optTyClean_none _)) fun r s₂ hs₂ hr => ?_
       exact cleanInA_pure _ fun s hs => hr.2.1.mono hs.le
 end Ochr.Meaning.Steps.Form.Master

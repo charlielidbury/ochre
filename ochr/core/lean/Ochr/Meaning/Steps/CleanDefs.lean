@@ -145,6 +145,23 @@ theorem optTyClean_none (n : Nat) : OptTyClean n none := fun _ h => by cases h
 theorem OptTyClean.mono {n n' : Nat} {T? : Option Value} (h : OptTyClean n T?) (hn : n ≤ n') : OptTyClean n' T? :=
   fun T hT => let ⟨⟨h1, h2⟩, h3⟩ := h T hT; ⟨⟨fun σ hσ => Nat.lt_of_lt_of_le (h1 σ hσ) hn, h2⟩, h3⟩
 
+/-- **A clean hint** (mc9, RULING-mc9-8): a clean TYPE, or a DEFERRED hint (D124's `hintLater P ws`: a called body's
+declared codomain at its arguments, a thunk) of a clean TYPE `P` and clean VALUES `ws`. The checker tests the thunk's
+content where it can reach a type: where it is forced (`forceHint` → `declCallType` → `evalType`, erased: D156's
+[Access]) and where it is closed over (`closeBlock`'s function, D167), not where it is built. -/
+def HintClean (n : Nat) (h : Option Value) : Prop :=
+  OptTyClean n h ∨ ∃ P ws, h = some (hintLater P ws) ∧ TyClean n P ∧ ∀ w ∈ ws.toList, ValClean n w
+
+theorem HintClean.of_optTyClean {n : Nat} {h : Option Value} (hc : OptTyClean n h) : HintClean n h := Or.inl hc
+
+theorem HintClean.none (n : Nat) : HintClean n none := Or.inl (optTyClean_none n)
+
+theorem HintClean.ite {n : Nat} {h : Option Value} (c : Bool) (hc : HintClean n h) :
+    HintClean n (if c then h else Option.none) := by
+  cases c
+  · rw [if_neg (by decide)]; exact HintClean.none n
+  · rw [if_pos rfl]; exact hc
+
 /-! ## The entry condition on embedded values (lead73, docs/31 D385)
 
 # The entry condition on embedded values (lead73, 2026-12-02; docs/31 D385)
@@ -460,7 +477,7 @@ structure EvalClean (Γ : List IndDecl) (st : MState) (t : Term) (hint : Option 
   /-- every embedded value meets the invariant's per-value clauses (lead73, docs/31 D385; `RefOk` before, which
   `EmbOk.refOk` gives back) -/
   vals : t.valsOk (EmbOk Γ)
-  hintC : OptTyClean st.absTy.size hint
+  hintC : HintClean st.absTy.size hint
 
 /-- A state with the same kernel starts an evaluation as cleanly. -/
 theorem EvalClean.of_kern {Γ : List IndDecl} {st st' : MState} {t : Term} {hint : Option Value} (hk : Kern st st')
@@ -546,6 +563,11 @@ theorem ValClean.mono' {n n' : Nat} {v : Value} (h : ValClean n v) (hn : n ≤ n
 
 theorem TyClean.mono' {n n' : Nat} {v : Value} (h : TyClean n v) (hn : n ≤ n') : TyClean n' v :=
   ⟨h.1.mono' hn, h.2⟩
+
+theorem HintClean.mono {n n' : Nat} {h : Option Value} (hc : HintClean n h) (hn : n ≤ n') : HintClean n' h := by
+  rcases hc with hc | ⟨P, ws, e, hP, hw⟩
+  · exact Or.inl (hc.mono hn)
+  · exact Or.inr ⟨P, ws, e, hP.mono' hn, fun w h => (hw w h).mono' hn⟩
 
 /-- A frame clean at a counter is clean at every larger one. -/
 theorem FrClean.mono {n n' : Nat} {fr : Frame} (h : FrClean n fr) (hn : n ≤ n') : FrClean n' fr :=

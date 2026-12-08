@@ -544,7 +544,7 @@ theorem constG_one (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F it
     · exact .of_noAbs fun σ => by simp [ProgSanity.oneDef, Term.anyAtom]
     · intro T hT σ hσ; cases hT; cases hσ
     · exact ⟨stClean_stB _ _, by simp [ProgSanity.oneDef, Term.valsOk],
-        fun T hT => by cases hT; exact tyClean_of_closed (T := .tNat) (by decide) (by decide)⟩
+        .of_optTyClean fun T hT => by cases hT; exact tyClean_of_closed (T := .tNat) (by decide) (by decide)⟩
   · intro ρ' Δ' π' r' _ hmv _ _
     rw [← hmv, meanV_one]
     exact one_mem _

@@ -142,7 +142,7 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) 
   have hnhw : w.hasHolePrim = false := by simp [Term.hasHolePrim] at hnh; exact hnh.2
   -- the step for `u`, from the entry state itself
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st st₁ true none v₀ T₀ s π hue hm (fun _ => htn) hne (.inl htd) hp hrt hr hS
-    hv.1 habu (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])) (hintBelow_none _) ⟨hec.clean, hec.vals.1, optTyClean_none _⟩ hnhu (fun e => by cases e) hD₁ none (optTyClean_none _) bh₁ hru
+    hv.1 habu (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])) (hintBelow_none _) ⟨hec.clean, hec.vals.1, HintClean.none _⟩ hnhu (fun e => by cases e) hD₁ none (optTyClean_none _) bh₁ hru
   -- `u` returns a clean value and type, and the discard keeps the state clean (`MachineClean`, lead55, docs/31 D312)
   obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec.clean ⟨habu, hec.refOk.1⟩ (optTyClean_none _) hru
   have hcl₄ : StClean s₄ := ((hcl.dropValue m v₀ T₀ st₁ hcv₀ hcT₀).run hcl₁ hdv).1.clean
@@ -181,7 +181,7 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) 
       (hTK.1 m true u none none { K with Δ := K.Δ } ρ π st st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀)) hp hru he₁ hp₁
         (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])))).of_absTy (show stW.absTy = s₄.absTy from hkW.absTy.symm))
     (hintBelow_none _)
-    ⟨hcl₄.of_kern hkW, hec.vals.2, optTyClean_none _⟩ hnhw (fun e => by cases e) hD given (hgc.mono habW) bh₂ hrw
+    ⟨hcl₄.of_kern hkW, hec.vals.2, HintClean.none _⟩ hnhw (fun e => by cases e) hD given (hgc.mono habW) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
   rw [htnW] at hOw
   obtain ⟨⟨ρ₂, Δ₂, π₂, rw', s₃, he₂, hxw, hmw, haw, hlw, hp₂, hr₂, hglw⟩, hK₂, hkind₂⟩ := hOw
