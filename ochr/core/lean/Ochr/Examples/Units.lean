@@ -1708,3 +1708,65 @@ def d171TA (p : Value) : Value := .ind "Two" 0 ⟨"TA"⟩ [p] [.abs 1]
   | _ => false
 
 end Ochr.Units
+
+/-! ## A borrow at a reading that is not a borrow (D172)
+
+D172's test is in two halves, as D131's and D159's are: in a typed run the binding's stored type is a
+borrow type exactly when its reading is one (a program a user writes is rejected: the reading lost the
+borrow behind a function it does not see through), and in every run a borrow value enters a binding
+only at a reading of a borrow (`fitsWhy`'s (F5), an internal error). Pinned on a hand-built term the
+surface also writes: `f` bound to `Id1` at a function type under an ascription, which the reader does
+not see through (D55), so `f(&w)` reads as data, and `y` holds a borrow its reading hides. -/
+
+namespace Ochr.Units
+
+#guard_msgs (drop warning) in
+ochr HiddenBorrowDoor {
+  def Id1 (n : &Nat) : &Nat := n
+}
+
+/-- The state after the library and `HiddenBorrowDoor`, with one empty frame. -/
+def stHB (_ : Unit) : MState :=
+  let p := Ochr.Test.libOf {} 2000000 HiddenBorrowDoor ++ HiddenBorrowDoor.decls
+  let (g, i) := globalsAfter {} (p.filterMap fun d => (resolveProgram p d).toOption)
+  { globals := g, inds := i, env := #[{}] }
+
+/-- The run of `t` from `stHB`, checked (`typed`) or not: its value, or its error. -/
+def hbRun (typed : Bool) (t : Term) : String :=
+  match (runMachine (Ochr.eval 1000 typed t) (stHB ()) 1000000).1 with
+  | .ok (v, _) _ => s!"ok {v}"
+  | .fail (.error m _) => m
+  | .fail (.stuck _) => "stuck"
+  | .exhausted m => s!"exhausted {m}"
+
+/-- `(Π(n : &Nat). &Nat : Type)`: a function type under an ascription, which reads as data. -/
+def hbTy : Term := .ascribe (.pi [⟨"n"⟩] [.ref .nat] (.ref .nat)) (.sort 1)
+/-- `let w = 0; let f = (Id1 : hbTy); let y = f(&w); ()`, `y` annotated `&Nat` when `ann`. -/
+def hbLet (ann : Bool) : Term :=
+  let c : Term := .call (.place (.var 0)) [.borrow (.var 1)] false
+  .letIn ⟨"w"⟩ .zero (.letIn ⟨"f"⟩ (.ascribe (.const "Id1") hbTy)
+    (.letIn ⟨"y"⟩ (if ann then .ascribe c (.ref .nat) else c) .tt))
+
+-- unchecked: (F5); before D172 `ok ()` (a borrow bound at a reading of data)
+#guard hbRun false (hbLet false) ==
+  "INTERNAL [D159] y is bound to borrow_2 0, which does not fit its declared reading other (a borrow at a reading that is not a borrow) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
+-- checked: D172's message; before D172 `ok ()`
+#guard (hbRun true (hbLet false)).startsWith
+  "[D172] y is a borrow (its type &Nat), but its declared type does not read as one"
+-- the way out: annotated, both runs
+#guard hbRun false (hbLet true) == "ok ()"
+#guard hbRun true (hbLet true) == "ok ()"
+
+-- the binding test alone (`fitAt`, an unchecked run's): a borrow at a reading of data, of a
+-- function, of `Unit`, through a mark; a borrow at a reading of a borrow and at an unknown reading
+-- fits, and so does a loan at a reading of data
+#guard fitAt .other (.borrow 1 .zero) ==
+  "INTERNAL [D159] f is bound to borrow_1 0, which does not fit its declared reading other (a borrow at a reading that is not a borrow) (D159: a value enters a binding only where its declared reading fits it; this is a fault of the checker, please report)"
+#guard (fitAt (.pi (.ref .other)) (.borrow 1 .zero)).startsWith "INTERNAL [D159] f is bound to borrow_1 0, which does not fit its declared reading pi ref other (a borrow at a reading that is not a borrow)"
+#guard (fitAt .unit (.borrow 1 .zero)).startsWith "INTERNAL [D159] f is bound to borrow_1 0, which does not fit its declared reading unit (a borrow at a reading that is not a borrow)"
+#guard (fitAt .other (.gloan 2 (.borrow 1 .zero))).startsWith "INTERNAL [D159] f is bound to lent_2 (borrow_1 0), which does not fit its declared reading other (a borrow at a reading that is not a borrow)"
+#guard fitAt (.ref .other) (.borrow 1 .zero) == "ok"
+#guard fitAt .any (.borrow 1 .zero) == "ok"
+#guard fitAt .other (.loan 1) == "ok"
+
+end Ochr.Units
