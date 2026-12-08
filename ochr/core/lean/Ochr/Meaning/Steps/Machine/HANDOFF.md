@@ -1278,6 +1278,52 @@ whole-checker modules (Keeps/StepCall and the like: a merge, a change under `Och
 show 20 GB or more available, else wait (the box's OOM guard killed a 10 GB Lean process when two such builds coincided);
 narrow `Clean/` targets are fine. A docstring containing `/-` (e.g. "mc5-5/-7") opens a nested comment.
 
+### mc6 (2026-12-08): main's D167/D168 merged; `fixPiNoLoan` and `sealedType?`'s step theorems; F10; the evaluator's core begun (branch `spine-mc6`; RULING-mc6-1 to -3)
+
+**The merge** (0863156bf: origin/main 581061a28 into spine 3e81c5fcb; no textual conflict; whole check EXIT 0, "no violation at
+a gated run"). Forced: `Clean/Attack.lean` only (F8a, F8b now also the pi form, F9 flipped to INTERNAL [Capture] /
+[Sealed-type], RECORD lines). machineGrows/machineKeeps and fieldIsLeaf's sim/fwd/fuel lemmas closed the new code by their
+tactics. `fixPiNoLoan : FixPiNoLoan` (`Clean/D167.lean`) by RetK walks of evalCore's two arms; `retK_capture_fix`:
+`capture` of a `fix` returns a `fix` (the loop skipped by `RetK.bind'`), so the fix arm's fallback type is dead.
+**sealedType?'s step** (`sealedTypeQ_step`, D167.lean, HAND in cgen): no stand-in (D167 landed first).
+**Job 1** (RULING-mc6-1): (a) FALSE, the field asked clean TYPES of the deferred call's argument VALUES: restated to
+ValClean (MachineClean.eval, FEval, EvalType; outside the lane LetLazyPushG, StClean.setLazyTop, MasterLet.eval_clean;
+all mechanical); (b) TRUE by D156's tests at both neutral-record sites; (c) TRUE, roles raised (depFieldType TyClean,
+fieldTypeAt OptTyClean with `sol` OptValClean*); (d) cong's sides: the arm runs erased except as a call's HEAD (pre-pass
+skipped) or under a handed-down non-proof reading: proposed `withErased do` at the four proof formers' arms (D169's
+batch; until merged the head case is a named stand-in when the cong arm is reached). Guards CleanAtk.MC6.
+**F10** (RULING-mc6-2): a global's value holding a loan (`g := S(loan_1)`) made `Eq(Nat, g, σ0)` a type holding it (the
+`.const` arm has no D156 test). Clause of "clean": GDefClean asks the value loan/mark-free and a function global's term
+(`fn?`) a clean term holding none (before: nothing of the term). Stand-in at the top level: `CheckDefRecordsClean`
+(`Clean/TopDoor.lean`, D169's assertion where `checkDef` records a global). Repairs mechanical (one outside the lane:
+TopRLinks, R's record).
+**THE GENERATOR BUG** (fixed, roles.py `sigs`): `def valType?` was read as `valType` (the `\b` after `?`), so
+valType/placeType/funType took their `?` forms' result roles (none): their "closed" steps were vacuous. Fixed, with
+roles OptTyClean for placeType?, funType?, forceHint, sealedResultType?; funType in TYPE_RESULT; `given` and `E` type
+roles (TYPE_NAMES: D157's given type, a match's E); capture's role `CaptureOk` = `(IsFixT t → IsFixT r.2.1) ∧` captures
+clean values, code a clean term, recorded types clean TYPES. lgen.drop gains `content?`. COUNT: see the commit.
+**The evaluator's core** (`Clean/EvalCore.lean`, `Clean/EvalCore2.lean`; `ECArm nf t` = evalCore's field at `nf + 1` at
+one term): CLOSED, nothing assumed beyond the IH: (1) `.val` (`ecArm_val`), (2) `.pi` (`ecArm_pi`), `.fix`
+(`ecArm_fix`), (3) `.place` (`ecArm_place`), `.borrow` (`ecArm_borrow`). NOT YET: `.assign` (the walk times out even at
+6,000,000 heartbeats: its early return from `lentProofAssign` duplicates the rest; use the join-point technique:
+`extract_lets`, or split the arm at `if typed then if let some r ← lentProofAssign …` by hand and walk each half), then
+the briefed order: cong/symm/trans (the cong head case: a named stand-in until D169's `withErased`), J and rewrite, the
+call, the matches, the constants (`.const`: F10's clause gives the value loan-free), the rest (letIn, seq, succ, eq,
+ref, id, tind, ctor, prims, ascribe), then the step `evalCore_step` by `cases t` over the arm lemmas (plug into cgen's
+HAND as for valType?).
+THE TECHNIQUE (per arm): `intro typed hint given A ht hh hg; unfold Ochr.evalCore; simp only [Term.placeOperand?,
+err_bind_eq, map_eq_pure_bind, bind_assoc, pure_bind]; clean_walk ih; ec_close`, with `attribute [local cleanA]
+cleanInA_ite_dep in` (an `if` keeps its condition in context: D167's tests are read that way). Facts the walk cannot
+carry are joined in by `cleanInA_of_retK` (a CleanInA with a conditional post plus a RetK: how the loan-freedom of the
+built closure or Π-type enters). The walk prefers the IH field over a local @[cleanA] lemma for the same head, so a
+callee fact the field lacks must be IN THE ROLE (as capture's IsFixT clause), or reached through a head the IH has no
+field for (`inStatement`: `cleanInA_inStatement_capture`). `ec_close` opens read-only leaves (sortOf, isPropV,
+borrowParamCheck; `keep_isBorrowable` for the borrow) to their posts, then `clean_go` and the optional-type lemmas.
+TRAPS: `‹pattern›` and `by …` inside `first` alternatives: their elaboration errors ESCAPE `first` (use `refine … ?_`
+then a tactic; `open_cap` is an elab that opens capture's post without that); a `macro` resolves its identifiers where it
+is DEFINED (define closers after their lemmas); `Slice.keep_go` is not a name: the tactic is `keep_go`; each EvalCore
+file takes 2-4 minutes to elaborate (iterate per file). A docstring `/-` opens a nested comment ("RULING-mc6-1/-2").
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed

@@ -15,7 +15,8 @@ def sigs():
     out = {}
     for f in SRC:
         txt = open(f).read()
-        for m in re.finditer(r'^(?:partial )?def ([A-Za-z0-9_?!]+)\b', txt, re.M):
+        # mc6: the name with its `?`/`!` (before, `\b` cut `valType?` to `valType`, which then took its signature)
+        for m in re.finditer(r'^(?:partial )?def ([A-Za-z0-9_]+[?!]?)(?=[\s(])', txt, re.M):
             name, i, depth, cur, ps, res = m.group(1), m.end(), 0, '', [], None
             while i < len(txt):
                 c = txt[i]
@@ -42,8 +43,8 @@ def sigs():
             if name not in out: out[name] = (params, ' '.join((res or '').split()))
     return out
 
-TYPE_NAMES = {'T', 'A', 'P', 'G', 'hint', 'expected', 'goal', 'T0', 'Tq', 'R', 'fT', 'dom', 'cod'}
-TYPE_RESULT = {'evalType', 'placeType', 'valType', 'callType', 'declCallType', 'absType', 'bindTy'}
+TYPE_NAMES = {'T', 'A', 'P', 'G', 'hint', 'expected', 'goal', 'T0', 'Tq', 'R', 'fT', 'dom', 'cod', 'given', 'E'}  # mc6: `given` (D157: the type a term is checked against) and a match's `E` are types, as MachineClean.eval states
+TYPE_RESULT = {'evalType', 'placeType', 'valType', 'callType', 'declCallType', 'absType', 'bindTy', 'funType'}
 
 def prole(fn, n, ty):
     o = OVERRIDE.get((fn, n))
@@ -95,6 +96,14 @@ OVERRIDE = {
     # telescope, valType? of the content); fieldTypeAt's a clean TYPE if any, at known parameter values that are clean
     # values (it binds them in its frame)
     ('depFieldType', '→'): 'TyClean', ('fieldTypeAt', '→'): 'OptTyClean', ('fieldTypeAt', 'sol'): 'OptValClean*',
+    # mc6 (evalCore's `.val` arm): a hint forced is a clean TYPE if any (a deferred hint: declCallType's result)
+    ('forceHint', '→'): 'OptTyClean',
+    # mc6: with the signature parser fixed (a name keeps its `?`), `placeType`, `valType`, `funType` took their own result
+    # roles (before, `placeType?`'s and the like: none), which ask the type their `?` form returns: a clean TYPE if any
+    ('placeType?', '→'): 'OptTyClean', ('funType?', '→'): 'OptTyClean',
+    # capture's result: the captured values clean, the code a clean term, the recorded types clean TYPES (the Π-type
+    # and closure formers build a type from them)
+    ('capture', '→'): 'CaptureOk',
 }
 
 FIELD_PAT = [  # MachineClean hypothesis text -> role

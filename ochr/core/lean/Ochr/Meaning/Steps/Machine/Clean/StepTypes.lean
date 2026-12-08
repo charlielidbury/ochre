@@ -16,7 +16,7 @@ theorem cstep_convVal (ih : MachineCleanIH nf) :
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_valType (ih : MachineCleanIH nf) :
-    ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → CleanInA S₀ (Ochr.valType (nf + 1) v) := by
+    ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → CleanInA S₀ (Ochr.valType (nf + 1) v) (fun r s' => TyClean s'.absTy.size r) := by
   intro v
   unfold Ochr.valType; clean_walk ih
 

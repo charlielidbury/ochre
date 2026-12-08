@@ -33,7 +33,7 @@
 | `projIn` | — | — |  |
 | `projMatch` | — | — |  |
 | `projStep` | — | — |  |
-| `depFieldType` | ps: TyClean* | ValClean |  |
+| `depFieldType` | ps: TyClean* | TyClean |  |
 | `fieldDeclType` | — | ValClean |  |
 | `packedErr` | v: ValClean, T: TyClean | — |  |
 | `convVal` | v: ValClean, T: TyClean | — |  |
@@ -42,7 +42,7 @@
 | `fieldTypes` | ps: TyClean* | — |  |
 | `fieldTypesOf` | ps: TyClean*, fs: ValClean* | — |  |
 | `fieldsGeneric` | ps: TyClean* | — |  |
-| `fieldTypeAt` | earlier: ValClean* | — |  |
+| `fieldTypeAt` | sol: OptValClean*, earlier: ValClean* | OptTyClean |  |
 | `bindDataFields` | ps: TyClean*, arm: TermClean | TermClean |  |
 | `piSort` | T: TyClean | — |  |
 | `evalType` | t: TermClean | TyClean | field: matches |
@@ -74,7 +74,7 @@
 | `funType` | fv: ValClean, fT: OptTyClean | — |  |
 | `callType` | piTy: ValClean, ws: ValClean* | TyClean |  |
 | `declCallType` | piTy: ValClean, ws: ValClean* | TyClean |  |
-| `forceHint` | hint: OptTyClean | — |  |
+| `forceHint` | hint: OptTyClean | OptTyClean |  |
 | `paramTypes` | piTy: ValClean, ws: ValClean* | — |  |
 | `endBorrowArgs` | — | — |  |
 | `runBody` | fv: ValClean, cs: ValClean*, t: TermClean, ws: ValClean*, B: OptValClean | ValClean |  |

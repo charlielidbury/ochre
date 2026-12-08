@@ -78,7 +78,8 @@ PRE = {'ValClean': 'ValClean A.absTy.size {x}', 'TyClean': 'TyClean A.absTy.size
 POST = {'ValClean': "(fun r s' => ValClean s'.absTy.size r)", 'TyClean': "(fun r s' => TyClean s'.absTy.size r)",
         'ValClean×OptTyClean': "(fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2)",
         'TermClean': "(fun r s' => TermClean s'.absTy.size r)", 'Below': "(fun r s' => r < s'.absTy.size)",
-        'OptTyClean': "(fun r s' => OptTyClean s'.absTy.size r)"}
+        'OptTyClean': "(fun r s' => OptTyClean s'.absTy.size r)",
+        'CaptureOk': "(fun r s' => (IsFixT t → IsFixT r.2.1) ∧ ((∀ v ∈ r.1, ValClean s'.absTy.size v) ∧ TermClean s'.absTy.size r.2.1 ∧ ∀ e ∈ r.2.2.1, TyClean s'.absTy.size e.2))"}
 COMP = {  # a computation parameter's Keeps hypothesis -> its clean form (after ∀ A)
  'hval': '(∀ i v, ∀ B : MState, A.absTy.size ≤ B.absTy.size → CleanInA B (val i v) (fun r s => ValClean s.absTy.size r))',
  'hrun': '(∀ B : MState, A.absTy.size ≤ B.absTy.size → CleanInA B run)',

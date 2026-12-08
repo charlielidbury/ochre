@@ -20,6 +20,12 @@ theorem cstep_repackAt (ih : MachineCleanIH nf) :
   unfold Ochr.repackAt; clean_walk ih
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_bodyReturns (ih : MachineCleanIH nf) :
+    ∀ (what : String) (v : Value) (T : Value) (lent : List Place) (lw : String), ∀ A : MState, ValClean A.absTy.size v → TyClean A.absTy.size T → CleanInA A (Ochr.bodyReturns (nf + 1) what v T lent lw) := by
+  intro what v T lent lw
+  unfold Ochr.bodyReturns; clean_walk ih
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_endAll (ih : MachineCleanIH nf) :
     ∀ S₀ : MState, CleanInA S₀ (Ochr.endAll (nf + 1)) := by
   unfold Ochr.endAll; clean_walk ih

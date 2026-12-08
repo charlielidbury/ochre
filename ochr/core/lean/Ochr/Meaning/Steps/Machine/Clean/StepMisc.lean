@@ -23,10 +23,4 @@ theorem cstep_indValType? (ih : MachineCleanIH nf) :
     ∀ (t : String) (c : Nat) (fs : List Value), ∀ S₀ : MState, (∀ w ∈ fs, ValClean S₀.absTy.size w) → CleanInA S₀ (Ochr.indValType? (nf + 1) t c fs) (fun r s' => OptTyClean s'.absTy.size r) :=
   indValTypeQ_step ih.valType?
 
-set_option maxHeartbeats 1000000 in
-theorem cstep_funType? (ih : MachineCleanIH nf) :
-    ∀ (fv : Value) (fT : Option Value), ∀ S₀ : MState, ValClean S₀.absTy.size fv → OptTyClean S₀.absTy.size fT → CleanInA S₀ (Ochr.funType? (nf + 1) fv fT) := by
-  intro fv fT
-  unfold Ochr.funType?; clean_walk ih
-
 end Ochr.Meaning.Steps.Form.Master

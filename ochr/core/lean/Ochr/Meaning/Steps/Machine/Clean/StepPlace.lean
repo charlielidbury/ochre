@@ -37,7 +37,7 @@ theorem cstep_popBody (ih : MachineCleanIH nf) :
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_placeType (ih : MachineCleanIH nf) :
-    ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.placeType (nf + 1) p) := by
+    ∀ (p : Place), ∀ S₀ : MState, CleanInA S₀ (Ochr.placeType (nf + 1) p) (fun r s' => TyClean s'.absTy.size r) := by
   intro p
   unfold Ochr.placeType; clean_walk ih
 
