@@ -35,6 +35,60 @@ theorem tin_forIn_list_bump' {α β : Type} (xs : List α) (b : β) {body : α �
     (hy : ∀ a b, RetK (body a b) fun r => ∃ b', r = .yield b') (hP : P' = bumpTop xs.length P) :
     TIn s₀ F P F P' (forIn xs b body) := hP ▸ tin_forIn_list_bump xs b hb hy P
 
+/-- A profile moved `n` times by `mv` (the per-iteration move of a loop). -/
+def iterP (mv : List Nat → List Nat) : Nat → List Nat → List Nat
+  | 0, P => P
+  | n + 1, P => iterP mv n (mv P)
+
+/-- **Any loop over a list** (mc9, the fix of mc8's hijack): each iteration moves the profile by the same function `mv`
+of the profile it starts from, which the walk unifies from the body (`id` for a uniform body, `bumpTop 1` for a body
+that pushes one temporary), so one lemma serves every loop of a function and none is hijacked. -/
+theorem tin_forIn_list_mv {α β : Type} (xs : List α) (b : β) {body : α → β → M (ForInStep β)}
+    {mv : List Nat → List Nat} {P P' : List Nat}
+    (hb : ∀ a b Q, TIn s₀ F Q F (mv Q) (body a b))
+    (hy : ∀ a b, RetK (body a b) fun r => ∃ b', r = .yield b') (hP : P' = iterP mv xs.length P) :
+    TIn s₀ F P F P' (forIn xs b body) := by
+  subst hP
+  induction xs generalizing b P with
+  | nil => simp only [List.forIn_nil, List.length_nil, iterP]; exact tin_pure b
+  | cons a as ih =>
+    rw [List.forIn_cons]
+    refine tin_bind_ret (hb a b P) (hy a b) fun r ⟨b', hr⟩ => ?_
+    subst hr
+    apply ih
+
+@[simp] theorem iterate_fix (n : Nat) (P : List Nat) : iterP (fun Q : List Nat => Q) n P = P := by
+  induction n with
+  | zero => rfl
+  | succ n ih => exact ih
+
+@[simp] theorem iterate_id_list (n : Nat) (P : List Nat) : iterP (id : List Nat → List Nat) n P = P := iterate_fix n P
+
+@[simp] theorem iterate_bumpTop (k n : Nat) (P : List Nat) : iterP (bumpTop k) n P = bumpTop (k * n) P := by
+  induction n generalizing P with
+  | zero => simp [iterP]
+  | succ n ih =>
+    show iterP (bumpTop k) n (bumpTop k P) = _
+    rw [ih, bumpTop_bumpTop, Nat.mul_succ, Nat.add_comm]
+
+@[simp] theorem iterate_bumpTop' (k n : Nat) (P : List Nat) : iterP (fun Q => bumpTop k Q) n P = bumpTop (k * n) P :=
+  iterate_bumpTop k n P
+
+/-- `subTop` cancels `bumpTop` with the count in either order (`bumpTop_bumpTop` merges `1 + n`). -/
+@[simp] theorem subTop_bumpTop_one_add (n : Nat) (P : List Nat) : subTop (n + 1) (bumpTop (1 + n) P) = P := by
+  rw [Nat.add_comm 1 n, subTop_bumpTop]
+
+/-- `atLoc` at any anchors (the uniform `tin_atLoc` forced a profile-moving body, `callFn` in `evalCall`, to be
+uniform: mc8's leftover `subTop (n + 1) X = X`). -/
+theorem tin_atLoc_gen {α : Type} {P P' F' : List Nat} (l : Option Loc) {x : M α} (hx : TIn s₀ F P F' P' x) :
+    TIn s₀ F P F' P' (atLoc l x) := by
+  unfold atLoc
+  split
+  · exact hx
+  · unfold locateErrors
+    refine tin_tryCatchThe hx fun e => ?_
+    split <;> exact tin_throwThe _
+
 theorem retK_mapM_list_length {α β : Type} (xs : List α) (f : α → M β) :
     RetK (xs.mapM f) (fun ys => ys.length = xs.length) := by
   induction xs with
