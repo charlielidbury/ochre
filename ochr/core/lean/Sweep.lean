@@ -4034,6 +4034,30 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           if let some (some _, _) := pex? then
             tab := noteC tab "MI01 MatchOneInvD's shadow: a one-constructor match on a constructor value runs exactly one arm at its depth, its one arm"
               (!(armKids.length == 1 && marms.length == 1)) (clsOf pg "own") w (exs s!"arms run {armKids.length}, arms {marms.length}")
+        -- MI02 (lead86, part 2, report: the cut of SEVERAL constructors on a constructor value): the declared type a
+        -- borrow (`joinEnds` lends) or not; the join's drops (the entry-time `staticJoin` at the arm's entry) empty or
+        -- not; where not, whether the value popped after the drops is the arm's value (the waiting value unchanged)
+        if nC == "several" && path == "a constructor value" then
+          if let some (some (mv, _), _) := pex? then
+            let isRefD := match declOfAt p.st p.t with | some (.ref _) => true | _ => false
+            match armKids.getLast? with
+            | some (c0, some (some (av, aT), ab)) =>
+              let dropsS := match runT' (staticJoin 1000 p.t) c0.st with
+                | some ((drops, _), _) =>
+                  if drops.isEmpty then "drops none" else
+                    let dr : M Value := do
+                      pushTemp av aT "joinDrop"
+                      for q in drops do dropAtJoin 1000 (← movedPlace 1000 q)
+                      popTemp
+                    match runT' dr ab with
+                    | some (v₂, _) => s!"drops {drops.length} | popped {if v₂ == av then "same" else "CHANGED"}"
+                    | none => "drops fail"
+                | none => "staticJoin fails"
+              tab := noteC tab "MI02 (report) several constructors on a constructor value: declared borrow | drops | popped value | match value is the arm's"
+                true s!"{ownStr p.own} | declared ref {isRefD} | {dropsS} | out same {mv == av}" w (exs "")
+            | _ =>
+              tab := noteC tab "MI02 (report) several constructors on a constructor value: declared borrow | drops | popped value | match value is the arm's"
+                true s!"{ownStr p.own} | declared ref {isRefD} | no arm exit" w (exs "")
     -- PJ00, PJ01 (lead85, job 3 (a), reports): a read, borrow or write through a positional projection at every covered run.
     -- The checker runs it as the one-constructor match `projIn`/`projStep` name (`evalCore`: `evalMatchInd q n [(h, k p')]`);
     -- the reference resolves `q.i` on the meaning (`Sem.step (.proj i)`). Re-run at the core's entry: the match's path
