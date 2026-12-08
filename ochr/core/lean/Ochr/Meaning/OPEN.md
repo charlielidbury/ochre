@@ -184,7 +184,7 @@ Columns:
 | 115 | `DataFacts` | DataModel/Exists/Assembly.lean | CHECKER | exists_dataModel | none | |  |
 | 116 | `GlobGrowG` | TopAssembly.lean | MIXED | TopLinks | satisfied at R, L | W01 (the clause (e4) at every state) | lead80 (D411): now also owes (e4) `GlobalsOk.written` for the new global (a function: `checkDef`'s own `fnEntry`; a constant holding a function value: its goal a Π written as one) |
 | 117 | `ConstCheckAt` | TopConst.lean | CHECKER | ConstG | satisfied at one, tt | |  |
-| 118 | `ConstStartAt` | TopConst.lean | MIXED | ConstG | satisfied at one, tt | |  |
+| 118 | `ConstStartAt` | TopConst.lean | MIXED | ConstG | satisfied at one, tt | its new clause (the goal a clean TYPE, lead87): E16 (`OptTyClean given` at the body's evaluation, whose given is the goal) | lead87 (RULING-mc9-8): gains `OptTyClean w.st₁.absTy.size (some w.goal)`, no longer read off `EvalClean.hintC` (now `HintClean`); `StClean`'s goal clause cannot give it (`checkDef` resets `goal := none`) |
 | 119 | `ConstLeafAt` | TopConst.lean | MIXED | ConstG | satisfied at one, tt | |  |
 | 120 | `ConstMeanAt` | TopConst.lean | MODEL | ConstG | satisfied at one, tt | |  |
 | 121 | `FixCheckAt` | TopFix.lean | CHECKER | FixG | satisfied at R | |  |

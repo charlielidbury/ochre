@@ -81,14 +81,21 @@ it ran the body at `P.ctx … st'`, the decisions at the state AFTER the constan
 `DecTab (D st') w.st₂`; but at `w.st₂` the checker's `declOf (.const c)` finds no `c` and answers `.any`, while at `st'` it
 reads `c`'s stored type (`TopAttack`, guarded on `def one : Nat := 1`: `.any` against `.other`). So the steps' own
 hypothesis (E9) was unsatisfiable at the top's context of every such constant, and the top vacuous at every program
-holding one. -/
+holding one.
+
+**The goal a clean TYPE, its own clause** (lead87, RULING-mc9-8's one real re-proof): `EvalClean.hintC` asks only
+`HintClean` (a clean type OR a deferred hint of clean values, the form a call's body is handed, D124), so the goal's
+clean TYPE, which `EvalAt` asks of the given (`OptTyClean given`), is no longer read off it. The state's own clause
+(`StClean`'s goal) cannot give it: `checkDef`'s constant branch resets `goal := none` before evaluating the declared type.
+So the start states it: the goal is `evalType d.cod` from the clean empty-frame state (`MachineClean.evalType`); swept
+by E16 (`OptTyClean given`) at the body's evaluation, whose given IS the goal. -/
 def ConstStartAt (P : ProgState) (d : Def) (_st' : MState) (w : ConstWit) : Prop :=
   ∀ (ρ : Assignment) (φ : Future),
     Pre (P.ctx dm D Γ w.st₂) ρ w.st₁ ∧ Rel (P.ctx dm D Γ w.st₂) ρ φ id w.st₁ (SM' (P.ctx dm D Γ w.st₂) ρ w.st₁) ∧
     Strict.SGood dm Γ φ (SM' (P.ctx dm D Γ w.st₂) ρ w.st₁) ∧ d.body.valsOk (Strict.ValsP (P.ctx dm D Γ w.st₂) ρ φ) ∧
     d.body.absBelow w.st₁.absTy.size ∧ d.body.EmbTyped (P.ctx dm D Γ w.st₂) ρ w.st₁ ∧
     HintBelow (some w.goal) w.st₁.absTy.size ∧ EvalClean Γ w.st₁ d.body (some w.goal) ∧
-    d.body.hasHolePrim = false ∧ DecTab (D w.st₂) w.st₂
+    OptTyClean w.st₁.absTy.size (some w.goal) ∧ d.body.hasHolePrim = false ∧ DecTab (D w.st₂) w.st₂
 
 /-- **The constant's leaf** (MIXED; PROVED at `def one : Nat := 1`, `Top.One.constG_one`; in general read true by parts: conversion's soundness at a type (N3), [Return] giving a
 whole result, so its meaning is not `⊥`, the goal of a level-bounded program meaning a type that is not `err`, and the goal
@@ -151,12 +158,12 @@ theorem const_member
   obtain ⟨w, ⟨hm, htn, hsz, htd, hgl, hrs, hev, -, -, -, hfind⟩, hst', hleaf, hmean⟩ :=
     hc P d st' hin hd hrun hP hfaith hcov hΓP
   have hfc : Strict.FundCtx (P.ctx dm D Γ w.st₂) := fundCtx_progCtx dm D Γ P w.st₂ hP.mem hP.lab hsorts
-  obtain ⟨hpre, hrel, hsg, hvals, hab, het, hhb, hec, hhole, hdt⟩ := hst' (fun _ => .err) noFuture
+  obtain ⟨hpre, hrel, hsg, hvals, hab, het, hhb, hec, hgc, hhole, hdt⟩ := hst' (fun _ => .err) noFuture
   have hall := fun u => hsteps (KU (P.ctx dm D Γ w.st₂) u) noFuture ⟨_, rfl⟩ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   obtain ⟨⟨ρ', Δ', π', r, s', -, hx, hmv, hstr, -, hpre', -, -, -⟩, -⟩ :=
     eval_all hall (fun _ => .err) w.n d.body w.st₁ w.st₂ true (some w.goal) w.v (some w.T) _ id (UcEntry.of_none rfl) hm (fun _ => htn) hsz
       (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab het hhb hec hhole (fun h => by cases h) hdt (some w.goal)
-      (sorry /- mc9 measurement: REAL, the goal's clean TYPE no longer read off EvalClean.hintC -/) w.bh hev
+      hgc w.bh hev
   rw [htn] at hx
   have hgood := (Strict.fund_all hfc d.body hvals false _ _ s' r hsg hx).1
   have hmem := hleaf ρ' Δ' π' r hpre' hmv (hstr w.T rfl (.inl rfl)) hgood

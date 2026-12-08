@@ -91,7 +91,7 @@ theorem constG_tt (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F ite
   · intro ρ φ
     rw [hPi] at hf hΓP
     refine ⟨One.pre_stB libInds {} ρ hΓP hcov hf hPm, One.rel_stB _ ρ φ libInds {},
-      One.sgood_stB (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) ρ φ libInds {}, ?_, ?_, ?_, ?_, ?_, rfl,
+      One.sgood_stB (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) ρ φ libInds {}, ?_, ?_, ?_, ?_, ?_, ?_, rfl,
       One.decTab_chain F s₂⟩
     · simp [ttDef, Term.valsOk, Term.valsOkList]
     · intro σ h; simp [ttDef, Term.anyAtom, Term.anyAtomList] at h
@@ -99,6 +99,7 @@ theorem constG_tt (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F ite
     · intro T hT σ hσ; cases hT; cases hσ
     · exact ⟨One.stClean_stB _ _, by simp [ttDef, Term.valsOk, Term.valsOkList],
         .of_optTyClean fun T hT => by cases hT; exact tyClean_of_closed (T := .tInd "True" []) (by decide) (by decide)⟩
+    · exact fun T hT => by cases hT; exact tyClean_of_closed (T := .tInd "True" []) (by decide) (by decide)
   · intro ρ' Δ' π' r' _ hmv _ _
     rw [← hmv, globalTyS_top hT]
     show Sem.proof ∈ₛ[dm.read] dm.tyM trueD []
