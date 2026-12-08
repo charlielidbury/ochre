@@ -64,6 +64,8 @@ theorem subTop_add_bumpTop (j k : Nat) (P : List Nat) : subTop (k + j) (bumpTop 
 @[simp] theorem subTop_succ_bumpTop (k : Nat) (P : List Nat) : subTop (k + 1) (bumpTop 1 P) = subTop k P := by
   rw [show k + 1 = 1 + k from Nat.add_comm _ _, ← subTop_subTop, subTop_bumpTop]
 
+theorem PLe.nil (P : List Nat) : PLe [] P := ⟨Nat.zero_le _, fun f => by simp⟩
+
 theorem PLe.trans {F G P : List Nat} (h₁ : PLe F G) (h₂ : PLe G P) : PLe F P :=
   ⟨Nat.le_trans h₁.1 h₂.1, fun f => Nat.le_trans (h₁.2 f) (h₂.2 f)⟩
 
@@ -200,6 +202,19 @@ theorem tin_stuckNow_bind {α β : Type} (k : α → M β) : TIn s₀ F P F' P' 
   intro s f l b s' f' l' _ h; cases h
 theorem tin_stuckOn_bind {α β : Type} (v : Value) (k : α → M β) : TIn s₀ F P F' P' (stuckOn v >>= k) := by
   intro s f l b s' f' l' _ h; cases h
+theorem tfrom_exhausted {α : Type} (m : String) : TFrom s₀ F' P' (exhausted m : M α) := by
+  intro s f l b s' f' l' h; cases h
+theorem tfrom_throw {α : Type} (e : Fail) : TFrom s₀ F' P' (throw e : M α) := by
+  intro s f l b s' f' l' h; cases h
+
+/-- A read of the state whose continuation ends by restoring it, whatever it runs between (`checkFix`). -/
+theorem tin_get_bind_from {α : Type} {k : MState → M α} (hk : ∀ s, Anc s₀ F P s → TFrom s₀ F P (k s)) :
+    TIn s₀ F P F P (get >>= k) := fun s f l b s' f' l' hs h => hk s hs s f l b s' f' l' h
+
+theorem tfrom_ite {α : Type} {c : Prop} [Decidable c] {x y : M α} (hx : TFrom s₀ F' P' x) (hy : TFrom s₀ F' P' y) :
+    TFrom s₀ F' P' (if c then x else y) := by
+  split <;> assumption
+
 theorem tfrom_err {α : Type} (m : String) : TFrom s₀ F' P' (err m : M α) := by
   intro s f l b s' f' l' h; cases h
 

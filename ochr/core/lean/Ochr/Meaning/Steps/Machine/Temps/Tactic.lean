@@ -42,7 +42,7 @@ macro "prof_simp" : tactic => `(tactic| simp only [subTop_bumpTop, subTop_succ_b
 macro "prof_close" : tactic => `(tactic| first | rfl | (split <;> rfl) | (prof_simp; done) | (prof_simp; rfl) | (prof_simp; omega) | simp_all)
 
 /-- A floor within a profile, from `PLe F P` in context. -/
-macro "ple_close" : tactic => `(tactic| first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _ | (prof_simp; first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _))
+macro "ple_close" : tactic => `(tactic| first | assumption | exact PLe.nil _ | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _ | (prof_simp; first | assumption | exact PLe.bumpTop ‹_› _ | exact PLe.concat ‹_› _))
 
 /-- The `KeepsIn` conclusions a proof `e : T` gives: `T`'s binders and `have`s opened into
 metavariables, and a conjunction split into its two sides. -/
@@ -260,6 +260,63 @@ partial def tinGo (ih? : Option Name) : TacticM Unit := do
     else
       out := out.push g
   setGoals out.toList
+
+/-- The walk of a run that ends by restoring a recorded state (`TFrom`): skip every bind to the restore. -/
+partial def tfromGo : TacticM Unit := do
+  let mut out : Array MVarId := #[]
+  for g in ← getGoals do
+    if ← g.isAssigned then continue
+    setGoals [g]
+    let ok ← (do evalTactic (← `(tactic| first
+      | (apply tfrom_restoreKeep; assumption)
+      | (apply tfrom_bind; intro)
+      | apply tfrom_ite
+      | exact tfrom_err _ | exact tfrom_exhausted _ | exact tfrom_throw _
+      | split
+      | (dsimp only))); pure true) <|> pure false
+    if ok then
+      tfromGo
+      out := out ++ (← getGoals)
+    else out := out.push g
+  setGoals out.toList
+
+elab "tfrom_go" : tactic => tfromGo
+
+/-- `tin_go`, but at a read of the state first try: the rest restores it (`tin_get_bind_from`, the `TFrom` walk). -/
+partial def tinGoRestore (ih : Name) (debug : Bool := false) : TacticM Unit := do
+  let gs ← getGoals
+  let mut out : Array MVarId := #[]
+  for g in gs do
+    if ← g.isAssigned then continue
+    setGoals [g]
+    let s ← saveState
+    let t ← instantiateMVars (← g.getType)
+    let isGetBind := t.consumeMData.isAppOfArity ``TIn 7 &&
+      (let x := t.consumeMData.appArg!.consumeMData
+       x.isAppOfArity ``Bind.bind 6 && (x.getArg! 4).consumeMData.isAppOfArity ``MonadState.get 3 ||
+       x.isAppOfArity ``Bind.bind 6 && (x.getArg! 4).consumeMData.isAppOfArity ``MonadStateOf.get 3)
+    if isGetBind && debug then
+      evalTactic (← `(tactic| apply tin_get_bind_from; intro _ _))
+      tfromGo
+      out := out ++ (← getGoals)
+      continue
+    if isGetBind then
+      let ok ← (do
+        evalTactic (← `(tactic| apply tin_get_bind_from; intro _ _))
+        tfromGo
+        unless (← getGoals).isEmpty do throwError "tfrom: goals left"
+        pure true) <|> (do s.restore; pure false)
+      if ok then continue
+    let ok ← (do tinStep (some ih); pure true) <|> pure false
+    if ok then
+      tinGoRestore ih debug
+      out := out ++ (← getGoals)
+    else
+      out := out.push g
+  setGoals out.toList
+
+elab "tin_go!" ppSpace colGt ih:ident : tactic => tinGoRestore ih.getId
+elab "tin_go!?" ppSpace colGt ih:ident : tactic => tinGoRestore ih.getId true
 
 elab "tin_go" : tactic => tinGo none
 elab "tin_go" ppSpace colGt ih:ident : tactic => tinGo (some ih.getId)
