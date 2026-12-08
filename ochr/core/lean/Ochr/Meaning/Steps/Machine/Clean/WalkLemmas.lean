@@ -98,10 +98,10 @@ theorem FrClean.pushBind {n : Nat} {fr : Frame} {b : Binding} (h : FrClean n fr)
   unfold withLive
   refine cleanInA_get_bind fun s₀ hs₀ => ?_
   refine cleanInA_bind (cleanInA_modify fun s hs =>
-    OnAnchorC.trans hs (OnAnchorC.of_eqs hs.clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)) fun _ s₁ hs₁ _ => ?_
+    OnAnchorC.trans hs (OnAnchorC.of_eqs hs.clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)) fun _ s₁ hs₁ _ => ?_
   refine cleanInA_bind (cleanInA_onFail fun B hB => hx B (by clean_facts; omega)) fun r s₂ hs₂ hr => ?_
   refine cleanInA_bind (cleanInA_modify fun s hs =>
-    OnAnchorC.trans hs (OnAnchorC.of_eqs hs.clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)) fun _ s₃ hs₃ _ => ?_
+    OnAnchorC.trans hs (OnAnchorC.of_eqs hs.clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)) fun _ s₃ hs₃ _ => ?_
   exact cleanInA_pure _ fun s hs => hQ _ _ _ (by clean_facts; omega) hr
 
 /-- An unknown's type in a clean state is a clean type. -/

@@ -120,7 +120,13 @@ record `σ := &Nat`, and `renormAll` (`canonNeutral`, a record's expansion) put 
 `Machine/Clean/Attack.lean`, `CleanAtk.MC3`; every record the checker writes is `refine`'s, whose precondition gives it).
 A refinement record also holds NO LOAN AND NO MARK (mc9, RULING-mc9-3 and RULING-mc9-6: `refine`'s test, D171; what the third
 whole-checker fact's corollary needs of a clean state, `RefsLF`); that conjunct implies `TyClean`'s loan half (`∀ l,
-r.hasLoan l = false`), left in place. -/
+r.hasLoan l = false`), left in place. The [Rec] stack's functions are clean values and their entries name unknowns
+below the counter (mc10, RULING-mc10-4: `recHead`, D162, returns a [Rec] entry's function as a call's head; the clause
+was in the Boolean mirror and not here, so the sweep measured more than the statement said: FINDING, a clean state
+whose [Rec] entry held `fix g : Nat := σ7` returned it). THE MIRRORS LIST THE SAME FIELDS: `CleanAttack.fails` and the
+sweep's `stCleanViols` check exactly these clauses (the frames' values, stored and deferred types; the unknowns' types;
+the goal; the refinement, η and generalisation records; the globals; the counter; the [Rec] stack); a field neither
+checks (`tempTys`, `callTyLater`, `convStack`) reaches no value, each with its reason at `CleanAttack.fails`. -/
 def StClean (st : MState) : Prop :=
   (∀ fr ∈ st.env.erase.toList, (∀ v ∈ fr.temps.toList, ValClean st.absTy.size v) ∧
     ∀ b ∈ fr.binds.toList, ValClean st.absTy.size b.val ∧ (∀ T, b.ty = some T → TyClean st.absTy.size T) ∧
@@ -131,12 +137,13 @@ def StClean (st : MState) : Prop :=
   (∀ σ r, (σ, r) ∈ st.etaRefs → σ < st.absTy.size ∧ TyClean st.absTy.size r ∧ r.isRefV = false) ∧
   (∀ m σ, (m, σ) ∈ st.neutrals → σ < st.absTy.size ∧ TyClean st.absTy.size m) ∧
   (∀ g ∈ st.globals, GDefClean st.absTy.size g) ∧
-  CounterAligned st
+  CounterAligned st ∧
+  (∀ r ∈ st.recStack, ValClean st.absTy.size r.fn ∧ ∀ o ∈ r.entries.toList, ∀ i, o = some i → i < st.absTy.size)
 
 /-- A state with the same kernel is clean alike. -/
 theorem StClean.of_kern {st st' : MState} (hk : Kern st st') (h : StClean st) : StClean st' := by
   unfold StClean CounterAligned at *
-  rw [← hk.env, ← hk.absTy, ← hk.goal, ← hk.refs, ← hk.etaRefs, ← hk.neutrals, ← hk.globals, ← hk.nextAbs]
+  rw [← hk.env, ← hk.absTy, ← hk.goal, ← hk.refs, ← hk.etaRefs, ← hk.neutrals, ← hk.globals, ← hk.nextAbs, ← hk.recStack]
   exact h
 
 /-- No optional type at all is clean. -/

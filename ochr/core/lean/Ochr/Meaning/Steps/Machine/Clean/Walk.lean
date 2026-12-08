@@ -31,8 +31,8 @@ def closeAnchorC (g : MVarId) : TacticM Unit := g.withContext do
     let ty ← instantiateMVars d.type
     if !ty.consumeMData.isAppOfArity ``OnAnchorC 2 then continue
     let h ← Term.exprToSyntax d.toExpr
-    for stx in [← `(tactic| exact OnAnchorC.trans $h (OnAnchorC.of_eqs ($h).clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)),
-                ← `(tactic| exact OnAnchorC.of_eqs ($h).clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl),
+    for stx in [← `(tactic| exact OnAnchorC.trans $h (OnAnchorC.of_eqs ($h).clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)),
+                ← `(tactic| exact OnAnchorC.of_eqs ($h).clean rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl),
                 ← `(tactic| exact $(mkIdent `Ochr.Meaning.Steps.Form.Master.OnAnchorC.withEnv) $h (by assumption)),
                 ← `(tactic| exact $h)] do
       let ok ← (do setGoals [g]; evalTactic stx; pure true) <|> pure false

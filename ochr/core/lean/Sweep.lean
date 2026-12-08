@@ -2608,6 +2608,9 @@ def stCleanViols (st : MState) : List String := Id.run do
   if st.globals.any (fun g => !tyCleanE n g.ty || !valCleanE n g.val || g.absTys.any fun (σ, T) => σ ≥ n || !tyCleanE n T) then
     out := "a global" :: out
   if st.absTy.size != st.nextAbs then out := "CounterAligned" :: out
+  -- mc10 (RULING-mc10-4): the [Rec] stack's functions and entries (`recHead` returns a function as a call's head)
+  if st.recStack.any (fun r => !valCleanE n r.fn || r.entries.any fun o => o.any (· ≥ n)) then
+    out := "a [Rec] entry" :: out
   out.eraseDups
 
 /-- `Term.EmbTyped`'s decidable shadow: every unknown of `Term.AbsReach st t` (the term's unknowns, closed under the

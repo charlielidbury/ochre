@@ -231,9 +231,14 @@ theorem sealedTypeQ_step {nf : Nat} (hE : FEval nf)
       have h := StClean.of_env (E := #[{}]) hs.clean fun fr hfr => Or.inr (by
         simp at hfr; subst hfr; exact ⟨by simp, by simp⟩)
       unfold StClean at h ⊢
-      refine ⟨h.1, h.2.1, ?_, h.2.2.2⟩
-      intro G hG
-      cases hG
+      refine ⟨h.1, h.2.1, ?_, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1, ?_⟩
+      · intro G hG
+        cases hG
+      · -- the [Rec] stack with its tests off (D135): the functions and their entries unchanged
+        intro r hr
+        simp only [List.mem_map] at hr
+        obtain ⟨r', hr', rfl⟩ := hr
+        exact h.2.2.2.2.2.2.2.2 r' hr'
     case rest =>
       have htU : TermClean s₁.absTy.size t.unHead :=
         (htB.mono hs₁.le).of_sub fun P h => by rw [anyAtom_unHead] at h; exact h

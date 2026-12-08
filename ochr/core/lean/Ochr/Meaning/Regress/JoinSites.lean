@@ -1355,7 +1355,7 @@ theorem tyClean_T {T : Value} (hT : T = .tNat ∨ T = .tRef .tNat) : Form.Master
 theorem stClean_M : Form.Master.StClean sJM := by
   refine ⟨fun fr hfr => ?_, fun T h => by simp [sJM] at h, fun G h => by simp [sJM] at h,
     fun σ r h => by simp [sJM] at h, fun σ r h => by simp [sJM] at h, fun m σ h => by simp [sJM] at h,
-    fun g h => by simp [sJM] at h, rfl⟩
+    fun g h => by simp [sJM] at h, rfl, fun r h => by simp [sJM] at h⟩
   simp only [sJM, Env.erase, Frame.erase, envJ] at hfr
   simp at hfr
   subst hfr

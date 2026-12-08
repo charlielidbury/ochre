@@ -78,11 +78,12 @@ theorem cleanAt_onFail {c : M Unit} (hx : CleanAt s x Q) : CleanAt s (onFail x c
 theorem OnAnchorC.of_eqs {s s' : MState} (hs : StClean s) (e₁ : s'.env = s.env) (e₂ : s'.absTy = s.absTy)
     (e₃ : s'.goal = s.goal) (e₄ : s'.refs = s.refs) (e₅ : s'.etaRefs = s.etaRefs) (e₆ : s'.neutrals = s.neutrals)
     (e₇ : s'.globals = s.globals) (e₈ : s'.inds = s.inds) (e₉ : s'.absDecl = s.absDecl) (e₁₀ : s'.nextAbs = s.nextAbs)
-    (e₁₁ : s'.nextLoan = s.nextLoan) (e₁₂ : s'.erasedDepth = s.erasedDepth) : OnAnchorC s s' := by
+    (e₁₁ : s'.nextLoan = s.nextLoan) (e₁₂ : s'.erasedDepth = s.erasedDepth) (e₁₃ : s'.recStack = s.recStack) :
+    OnAnchorC s s' := by
   refine ⟨⟨e₇, e₈, e₉ ▸ Nat.le_refl _, fun _ _ => by rw [e₉], e₁₀ ▸ Nat.le_refl _, e₁₁ ▸ Nat.le_refl _⟩,
     e₂ ▸ Nat.le_refl _, hs, ?_, e₁₂⟩
   unfold StClean CounterAligned at *
-  rw [e₁, e₂, e₃, e₄, e₅, e₆, e₇, e₁₀]
+  rw [e₁, e₂, e₃, e₄, e₅, e₆, e₇, e₁₀, e₁₃]
   exact hs
 
 /-- A postcondition clean at the end's counter is monotone. -/
@@ -139,12 +140,19 @@ theorem StClean.of_merge {saved cur s' : MState} (hsv : StClean saved) (hc : StC
     (hn : saved.absTy.size ≤ cur.absTy.size) (e₁ : s'.env = saved.env)
     (e₂ : s'.absTy = saved.absTy ++ cur.absTy.extract saved.absTy.size cur.absTy.size) (e₃ : s'.goal = saved.goal)
     (e₄ : s'.refs = saved.refs) (e₅ : s'.etaRefs = cur.etaRefs) (e₆ : s'.neutrals = cur.neutrals)
-    (e₇ : s'.globals = saved.globals) (e₈ : s'.nextAbs = cur.nextAbs) : StClean s' := by
+    (e₇ : s'.globals = saved.globals) (e₈ : s'.nextAbs = cur.nextAbs)
+    (e₉ : ∀ r ∈ s'.recStack, ∃ r' ∈ saved.recStack, r.fn = r'.fn ∧ r.entries = r'.entries) : StClean s' := by
   have hsz : s'.absTy.size = cur.absTy.size := by rw [e₂]; exact size_absTy_merge hn
   unfold StClean CounterAligned
   rw [hsz, e₁, e₃, e₄, e₅, e₆, e₇, e₈, e₂]
   refine ⟨fun fr hfr => FrClean.mono (hsv.1 fr hfr) hn, fun T hT => ?_, fun G hG => (hsv.2.2.1 G hG).mono hn,
-    fun σ r hm => ?_, hc.2.2.2.2.1, hc.2.2.2.2.2.1, fun g hg => (hsv.2.2.2.2.2.2.1 g hg).mono hn, hc.2.2.2.2.2.2.2⟩
+    fun σ r hm => ?_, hc.2.2.2.2.1, hc.2.2.2.2.2.1, fun g hg => (hsv.2.2.2.2.2.2.1 g hg).mono hn, hc.2.2.2.2.2.2.2.1,
+    fun r hr => ?_⟩
+  rotate_right
+  · obtain ⟨r', hr', ef, ee⟩ := e₉ r hr
+    obtain ⟨hf, hi⟩ := hsv.2.2.2.2.2.2.2.2 r' hr'
+    rw [ef, ee]
+    exact ⟨hf.mono hn, fun o ho i e => Nat.lt_of_lt_of_le (hi o ho i e) hn⟩
   · rcases mem_absTy_merge hT with h | h
     · exact (hsv.2.1 T h).mono hn
     · exact hc.2.1 T h
@@ -162,7 +170,11 @@ theorem cleanAt_restoreKeep {saved : MState} (hs : StClean s) (hsv : StClean sav
   have e := Machine.runs_modify_inv h
   subst e
   refine ⟨⟨⟨hg.globals.symm, hg.inds.symm, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩,
-    Nat.le_of_eq (size_absTy_merge hn).symm, hs, StClean.of_merge hsv hs hn rfl rfl rfl rfl rfl rfl rfl rfl, he⟩, trivial⟩
+    Nat.le_of_eq (size_absTy_merge hn).symm, hs, StClean.of_merge hsv hs hn rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun r hr => by
+        obtain ⟨r', hr', e⟩ := List.mem_map.1 hr
+        refine ⟨r', hr', ?_⟩
+        subst e; split <;> exact ⟨rfl, rfl⟩), he⟩, trivial⟩
 
 /-- **`privately`** (`onCopy`): the computation runs from the state with the private flag raised, and the copy's exit
 keeps cleanliness; a monotone postcondition of the result survives the exit. -/
@@ -175,7 +187,7 @@ theorem cleanAt_privately (hs : StClean s) (hQ : CMono Q)
       restoreKeep saved
       pure r) := rfl
   rw [e]
-  refine cleanAt_get_bind (cleanAt_modify_bind (OnAnchorC.of_eqs hs rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl) ?_)
+  refine cleanAt_get_bind (cleanAt_modify_bind (OnAnchorC.of_eqs hs rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl) ?_)
   refine cleanAt_bind (cleanAt_onFail hx) fun r s₁ h₁ hq => ?_
   refine cleanAt_bind (P := fun _ _ => True) (cleanAt_restoreKeep h₁.clean hs
     ((⟨rfl, rfl, Nat.le_refl _, fun _ _ => rfl, Nat.le_refl _, Nat.le_refl _⟩ :
