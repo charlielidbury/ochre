@@ -3554,14 +3554,25 @@ def hoByHint (st : MState) : Value → Bool
     | none => false
   | _ => false
 
-/-- HO00 to HO02 at one unchecked sub-run `a` handed no hint, whose run returned type `T?`, where the parent's reference
-hands `H?` (the typed checker's hint there; `none`: not mirrored, or the reference hands none too). -/
+/-- `Term.hintOpen` (`Steps/Master.lean`, D427), with the state's declarations for the context's. -/
+def hoOpen (st : MState) : Term → Bool
+  | .ctor ty _ _ ps _ => !ps.isEmpty || (match st.inds.find? (·.name == ty) with | some d => d.params.isEmpty | none => true)
+  | .val _ => true
+  | .prim n _ => n == "rewrite" || n == "rewriteR" || n == "hole"
+  | _ => false
+
+/-- HO00 to HO02, HO05 at one unchecked sub-run `a` handed no hint, whose run returned type `T?`, where the parent's
+reference hands `H?` (the typed checker's hint there; `none`: the reference hands none too). -/
 def hoTest (tab0 : Std.HashMap String CStat) (cls w ex role : String) (st : MState) (a : Term) (T? : Option Value)
     (H? : Option Value) : Std.HashMap String CStat := Id.run do
   let mut tab := tab0
   let k := hoKind st a
   tab := noteC tab "HO00 (report) an unchecked sub-run handed no hint where the reference hands one: role, form, type returned, the reference's hint mirrored" true
     s!"{role} | {k} | type returned {T?.isSome} | H {if H?.isSome then "mirrored" else "not mirrored"}" w ex
+  -- HO05 (gating; the checker side of the restated `CtorHintG` and `AssignHintG`, and of `argTakesHint_open`, PROVED for
+  -- `S`'s argument): where the checker hands no hint and the reference a type, the form is open (`Term.hintOpen`)
+  tab := noteC tab "HO05 the hint at an unchecked run: the checker hands no hint where the reference hands a type only at an open form"
+    (H?.isSome && !hoOpen st a) cls w (ex ++ s!" | {role} | {k}")
   if let some H := H? then
     let propH := (runT' (isPropV 1000 H) st).map (·.1) == some true
     let testBad := (a matches .val .proof) && !propH
@@ -4006,22 +4017,17 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   -- RESTATED (RULING-84-3): HT01 gates the narrowed clause (an untyped write whose right-hand side reads no hint, where
                   -- the checker hands none); HT02 counts the stated class (`AssignHintUC`: an untyped write whose right-hand side the
                   -- reference reads at the hint, `Term.tailHintFree` false, whatever the checker hands)
-                  if !typed && (u matches .ctor .. | .val _) then
-                    let free : Bool := match u with
-                      | .ctor ty _ _ ps _ => !ps.isEmpty || (match stK.inds.find? (·.name == ty) with
-                          | some d => d.params.isEmpty | none => true)
-                      | .val (.proof) | .val (.sealed _) => false
-                      | .val (.ind ty _ _ [] _) => (match stK.inds.find? (·.name == ty) with
-                          | some d => d.params.isEmpty | none => true)
-                      | _ => true
-                    if free then
-                      if hint.isNone then
-                        tab := noteC tab "HT01 AssignHintG's untyped clause (narrowed, RULING-84-3): an untyped write whose right-hand side reads no hint, where the checker hands none" false
-                          (clsOf pg "own") w (exs s!"{clip (u.pp []) 80}")
-                        tab := cov "HT01 AssignHintG" tab
-                    else
-                      tab := noteC tab "HT02 (report) AssignHintUC, the stated class: an untyped write whose right-hand side the reference reads at the hint" true
-                        s!"checker hint {hint.isSome} | {former u}" w (exs s!"{clip (u.pp []) 80}")
+                  -- HT01, HT02 RESTATED (lead85, D427: `AssignHintUC` DELETED, `AssignHintG`'s untyped clause asked everywhere
+                  -- but at the open case): HT01 gates the clause's checker side (an untyped write's right-hand side handed no
+                  -- hint where the reference hands the place's type is open: HO05 at the write, counted here); HT02 reports
+                  -- the open case at a write (the induction hypothesis's open case at the place's content type)
+                  if !typed && (u matches .ctor .. | .val _) && hint.isNone then
+                    let HT? := (runT' (placeType? n ap) stC).bind (·.1)
+                    tab := noteC tab "HT01 AssignHintG's untyped clause (restated, D427): an untyped write's right-hand side handed no hint where the reference hands the place's type is at an open form"
+                      (HT?.isSome && !hoOpen stC u) (clsOf pg "own") w (exs s!"{clip (u.pp []) 80}")
+                    tab := cov "HT01 AssignHintG" tab
+                    tab := noteC tab "HT02 (report) the open case at a write (D427): the right-hand side runs at the reference's own hint" true
+                      s!"{if hoOpen stC u then "open" else "closed"} | place type {HT?.isSome} | {former u}" w (exs s!"{clip (u.pp []) 80}")
                   -- HO00 to HO02 (lead85, job 1 (a)): the reference hands the place's content type (the typed prefix's
                   -- `placeType?`, re-run at the core's entry), the checker none
                   if !typed && hint.isNone && (u matches .ctor .. | .val _) then
