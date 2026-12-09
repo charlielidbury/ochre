@@ -75,8 +75,8 @@ Columns:
 | 32 | `GenTailG` | MasterMatch.lean | MIXED | both tail matches; lead91: the one-constructor neutral not at tail (stated class, row 200) | none | M04: 162 runs, 0 at gated runs; M04e (GATING, lead91: its checker side at a match NOT at tail): dev 0 in 129 | lead91 (RULING-91-3 (5)): its per-fact clause composed with `EtaTailG`'s at `UnkAttacks91.N1` (accepted; the waiting `⌈Fb(σ0)⌉ ↦ σ1 ↦ MkB(σ2)`) is PROVED by the model's definitions (`Regress/GenEtaNeutral.genEtaN1_tempKept`) |
 | 33 | `MatchReaccessM` | MasterMatch.lean | MODEL | tStepMatchNat_of | PROVED | |  |
 | 34 | `MatchReaccessE` | MasterMatch.lean | MODEL | tStepMatchNat_of | PROVED | |  |
-| 35 | `ProofArmM` | MasterMatch.lean | MODEL | tStepMatchNat_of | none | |  |
-| 36 | `TailProjNatG` | MasterMatch.lean | MIXED | tStepMatchNat_of | unread | |  |
+| 35 | `ProofArmM` | MasterMatch.lean | MODEL | tStepMatchNat_of | read true (MODEL; lead92: an arm of a match the table reads as a proof runs to `(•, prop True)` at the state it started from). ATTEMPTED BY UNFOLDING (lead92): the reference wraps every former but a few in `SM.erasedIf` at the term's OWN flags, so the proof is per former and needs the TABLE's tie that an arm of a match read as a proof is read as one at its own scope (the arm `S m => u` runs one reading deeper): not short. Its truth leans on that tie and on `K₀`'s globals being good (a proof constant means `•` at a true proposition, `FundCtx`), both properties of the instance its consumer has (`ProgTable`, `FundCtx`), not of the statement; TM00 (report) counts the tail matches read as a proof | |  |
+| 36 | `TailProjNatG` | MasterMatch.lean | MIXED | tStepMatchNat_of | unread: MIXED, the step at a PROJECTION scrutinee at the end of a body (a STATED CLASS: the projections, PARKED on `spine-lead85-proj`; lead92: not this lane's job; TM00 (report) counts its covered runs: 'a projection scrutinee') | |  |
 
 ### 4. The match on a data type at a body's end (tStepMatchInd_of, DERIVED; 15)
 
@@ -89,9 +89,9 @@ Columns:
 | 41 | `ScrutTypeG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of; the match not at tail (lead86) | none | M12: 2,071 runs, 0 at gated runs; M12e (checker side at a match not at tail, lead86): dev run 0 in 100 |  |
 | 42 | `WorldRefineIndG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | read true; old-entry part swept (D391, 180,906) | M14, M14b: 2,724 runs, 0 at gated runs |  |
 | 43 | `EtaTailG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of; `stepMatchOne_unk` (lead91, the η not at tail) | none | M13: 535 runs, 0 at gated runs; M13e (GATING, lead91: its checker side at a match NOT at tail): dev 0 in 98 | lead91: reused as it stands (no tail premise); the N1 instance as row 32 |
-| 44 | `ProofArmIndM` | MasterMatchInd.lean | MODEL | tStepMatchInd_of | none | |  |
-| 45 | `ProofMatchTailG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none | |  |
-| 46 | `TailProjIndG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | unread | |  |
+| 44 | `ProofArmIndM` | MasterMatchInd.lean | MODEL | tStepMatchInd_of | read true (MODEL; `ProofArmM`'s at a data match; lead92: the same reading, the same leaning: the table's arm tie at the arm's scope, `K₀`'s globals good) | |  |
+| 45 | `ProofMatchTailG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | none: MIXED, a stated SUB-STEP (the paper's [Tail-prop]: the whole step's conclusion at a match on a proof at the end of a body, `TailConcl`), like `ValKindsG` before its derivation (lead92: no checker half separable from the step; TM00 (report) counts its covered runs: 'a match on a proof') | |  |
+| 46 | `TailProjIndG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of | unread: MIXED, `TailProjNatG`'s at a data match (a STATED CLASS: the projections, PARKED on `spine-lead85-proj`; TM00 counts its runs) | |  |
 
 ### 5. The call of a global (stepCallG_unerased, DERIVED) and through a place (stepCallPlace_unerased)
 

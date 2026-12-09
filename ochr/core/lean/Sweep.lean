@@ -3437,6 +3437,20 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
       -- VK03 (report, the attack's coverage): the embedded value's kind, its run's mode, whether its context wants the
       -- type, and its parent
       tab := noteC tab s!"VK03 (report) an embedded value: kind | mode | wanted | parent | {k} | {typedS} | want {o.own == some true || a.wantTy} | {(o.caller.splitOn " ").headD ""}{gS}" true cls w (exs s!"{clip w0.pp 60}")
+  -- lead92 (job 1, item 5, report): the tail matches' covered runs by the case each of their five untested facts
+  -- governs: a projection scrutinee (`TailProjNatG`, `TailProjIndG`: parked), a match on a proof (`ProofMatchTailG`), a
+  -- match the table reads as a proof (its arm: `ProofArmM`, `ProofArmIndM`), the rest
+  if o.own.isNone && ex?.isSome then
+    let caseOf (p : Place) (proofMatch : Bool) : String :=
+      let proj := (runT' (projIn 1000 p) a).map (·.1.isSome) == some true
+      let fl := (runT' (do let d ← withLive true (declOf 1000 false [] [] t); pure ((← preFlags t d).getD (false, false))) a).map (·.1.2) == some true
+      if proj then "a projection scrutinee" else if proofMatch then "a match on a proof" else if fl then "read as a proof" else "other"
+    match t with
+    | .matchNat p _ _ => tab := noteC tab s!"TM00 (report) a tail match's case | matchNat | {caseOf p false}" true cls w (exs "")
+    | .matchInd p ty arms =>
+      let pm := (runT' (byTypeMatch ty arms) a).map (·.1) == some true
+      tab := noteC tab s!"TM00 (report) a tail match's case | matchInd | {caseOf p pm}" true cls w (exs "")
+    | _ => pure ()
   -- the census of embedded values (`.val w`) at evaluations
   if let (.val v, some _) := (t, o.own) then
     let T? := ex?.bind fun (fl, _) => fl.map (·.2)
