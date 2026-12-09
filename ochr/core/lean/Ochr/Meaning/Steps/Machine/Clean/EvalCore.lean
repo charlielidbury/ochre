@@ -73,6 +73,10 @@ theorem noLoan_of_out {r : Value × Option Value} (h : r.1.hasLoanOrMark = false
 theorem noLoan_of_not {v : Value} (h : ¬ v.hasLoanOrMark = true) : v.anyAtom loanAtom = false := by
   rw [← hasLoanOrMark_eq]; simpa using h
 
+/-- D177's widened test (main, mc12's merge): the closure's or Π-type's walk looks for a borrow too. -/
+theorem noLoan_of_not_lmb {v : Value} (h : ¬ v.hasLoanMarkOrBorrow = true) : v.anyAtom loanAtom = false := by
+  rw [← hasLoanOrMark_eq]; exact lom_of_not_lmb h
+
 /-- The arms' closer for the erased run's clause: a closed value; a callee's clause at its anchor (the anchors keep the
 flag); D156's test kept by `cleanInA_ite_dep`. No `‹…›`: an elaboration error escapes `try`. -/
 macro "ec_erased" : tactic => `(tactic| (
@@ -80,7 +84,8 @@ macro "ec_erased" : tactic => `(tactic| (
   all_goals try rfl
   all_goals try (apply erased_of_conj3; assumption)
   all_goals try (apply erased_of_conj2; assumption)
-  all_goals try (apply noLoan_of_not; assumption)))
+  all_goals try (apply noLoan_of_not; assumption)
+  all_goals try (apply noLoan_of_not_lmb; assumption)))
 
 /-- `tick` (the fuel, below the state) keeps every anchor. -/
 @[cleanA] theorem cleanInA_tick {A : MState} : CleanInA A tick (fun _ _ => True) := by
@@ -240,8 +245,8 @@ macro "ec_close" : tactic => `(tactic| (
     | (refine optTyClean_getD (by clean_go) (TyClean.mono ((‹OptTyClean _ (some _)›) _ rfl) ?_); clean_facts; omega)
     | (refine (tyClean_tPi_cap ‹CapPost _ _› ?_ ‹LoanFreeOut _›.1).val; clean_facts; omega)
     | (refine tyClean_tPi_cap ‹CapPost _ _› ?_ ‹LoanFreeOut _›.1; clean_facts; omega)
-    | (refine (tyClean_tPi_cap ‹CapPost _ _› ?_ (by simpa using ‹¬ _ = true›)).val; clean_facts; omega)
-    | (refine tyClean_tPi_cap ‹CapPost _ _› ?_ (by simpa using ‹¬ _ = true›); clean_facts; omega)))
+    | (refine (tyClean_tPi_cap ‹CapPost _ _› ?_ (lom_of_not_lmb ‹¬ _ = true›)).val; clean_facts; omega)
+    | (refine tyClean_tPi_cap ‹CapPost _ _› ?_ (lom_of_not_lmb ‹¬ _ = true›); clean_facts; omega)))
 
 attribute [local cleanA] cleanInA_inStatement_capture cleanInA_ite_dep in
 set_option maxHeartbeats 1000000 in
@@ -277,9 +282,9 @@ theorem ecArm_fix (ih : MachineCleanIH nf) (f : Hint) (hs : List Hint) (ds : Lis
   all_goals try split
   all_goals try first
     | (refine valClean_clo_cap ‹CapPost _ _› ?_
-        (Bool.eq_false_iff.mpr ‹¬ (Value.clo _ _ _).hasLoanOrMark = true›); clean_facts; omega)
+        (lom_of_not_lmb ‹¬ (Value.clo _ _ _).hasLoanMarkOrBorrow = true›); clean_facts; omega)
     | (refine OptTyClean.some' (tyClean_fixType_cap ‹CapPost _ _› ?_ ‹_ = Term.fix _ _ _ _ _ _›
-        (Bool.eq_false_iff.mpr ‹¬ (Value.clo _ _ _).hasLoanOrMark = true›)); clean_facts; omega)
+        (lom_of_not_lmb ‹¬ (Value.clo _ _ _).hasLoanMarkOrBorrow = true›)); clean_facts; omega)
     | (exfalso; obtain ⟨_, _, _, _, _, _, hfx⟩ := ‹IsFixT (Term.fix _ _ _ _ _ _) → IsFixT _› hfixT
        rename_i hne _ _ _ _ _ _; exact hne _ _ _ _ _ _ hfx)
     | exact (tyClean_of_closed (n := _) (T := .proof) (by decide) (by decide)).val

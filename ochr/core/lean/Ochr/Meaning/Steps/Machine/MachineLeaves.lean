@@ -96,6 +96,9 @@ theorem growsIn_hasDependent_both :
 @[grows] theorem growsIn_borrowParamCheck ds c : GrowsIn G (borrowParamCheck ds c) := by
   unfold borrowParamCheck; grows_go
 @[grows] theorem growsIn_noBorrowParam n v : GrowsIn G (noBorrowParam n v) := by unfold noBorrowParam; grows_go
+-- mc12 (merge of main D177): the two error-raising helpers of D177 (every successful path is none)
+@[grows] theorem growsIn_borrowWrittenErr n vs : GrowsIn G (borrowWrittenErr n vs) := by unfold borrowWrittenErr; grows_go
+@[grows] theorem growsIn_borrowFieldErr fs h ws : GrowsIn G (borrowFieldErr fs h ws) := by unfold borrowFieldErr; grows_go
 @[grows] theorem growsIn_stmtArgIf fuel b a {x : M (Value × Option Value)} (hx : GrowsIn G x) :
     GrowsIn G (stmtArgIf fuel b a x) := by unfold stmtArgIf; grows_go
 @[grows] theorem growsIn_fixOf fv : GrowsIn G (fixOf fv) := by unfold fixOf; grows_go

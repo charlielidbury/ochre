@@ -1803,6 +1803,103 @@ try): the constructor's fields (typed: the field's returned type at the tail; UN
 holds no borrow: by the clause), `refine`'s value, a generalisation (σ), the stored types.
 (2) `callFn`'s own step (mc10's partial proof, `scratchpad/keep/mc10_callFn_partial.lean`; HANDOFF "mc10").
 
+### mc12 (2026-12-09/10): D177 merged; the call family's three quiet facts and LemmaCallRunG's checker half PROVED; the invariant MEASURED, design (α) ruled and NOT done; the four join facts proved before the merge (branch `spine-mc12`; RULING-mc12-1 to -4)
+
+**PROVED (standard axioms only, nothing assumed).**
+- `quietCloseCallG`, `quietLendMarkG`, `quietLendEndedG` (`Temps/Quiet/Discharge.lean`, bb9c6b783): `closeCall` is an
+  eleventh ROOT of the quiet closure (`gen/closure.py`; it brought no other function in, 33 functions); one leaf ported,
+  `qin_callArgPos_bind` (`Quiet/Hand.lean`: `closeCall`'s `setAt (callArgPos …) .bot` are at the call's own arguments,
+  above the floor); the two lends are the leaf `qin_lendEnv` (every op but `.into`). `quiet.py` reads `HC_closeCall`'s
+  heartbeats.
+- `eval_erased_temps` (`Temps/CallFacts.lean`, 6f2589c6f): an evaluation whose classification ends erased
+  (`st'.lastErased = true`) puts every temporary back: LemmaCallRunG's new conjunct (LC01), its checker half. Underneath:
+  `evalAt_erased_env`/`eval_erased_env` (Ω equal, every term). The lead lane's link: the table's reading → the checker's
+  flag (the same link as its `v = .proof`). THE TECHNIQUE (reusable for any "the last lines of a big do-block" fact):
+  `unfold`; one `simp only [bind_assoc, runs_get_bind, runs_modify_bind, runs_pure_bind', pure_bind]` for the leading
+  reads; then `repeat'` of: top-level-only `simp only [runs_modify_bind, runs_setFlags_bind, runs_pure_bind']`,
+  `with_reducible replace h := Runs.ite_inv h; rcases …`, `split at h`, `with_reducible replace h := Runs.bind_inv h;
+  obtain …`; close at `runs_pure_inv`. TRAPS met: `peel` (simp with `bind_assoc` over the whole term) times out on
+  `evalAt`; `rcases Runs.ite_inv h` on a mismatched term ELABORATES TO `sorry` instead of failing (so a `first` loop
+  runs on junk): use `with_reducible replace`; closers tried first in a loop cost a `whnf` per step.
+
+**THE DOORS of "no borrow inside data" (RULING-mc12-1): ONE FAMILY, landed as main's D177.** Probe scratchpad
+`mc12/D1.lean`, enumeration `mc12/doors_enum.txt` (grep of every Value constructor applied to a computed part and every
+place writer). An unchecked run put an evaluation's result that is a borrow below a new root at: `S`'s argument, a
+constructor's fields, a written parameter, an equation's side, an assignment below a root, a closure's code (all six now
+tested by D177: root tests where data is built, the walks of D173/D167 widened); G (a [Rec] entry's function as
+[Close]'s head) and H (a deferred hint's arguments) are clauses of "clean", NOT checker tests.
+
+**THE MERGE (b715d5030: spine b6c0cdf3c + main 8862d5b89, D177): 867 jobs, 132, green.** Forced: leaves for D177's
+`borrowWrittenErr`/`borrowFieldErr` in the four tables; evalCtor's generated step at 4,000,000 (Grows and Keeps,
+`gen/regen.py`); `StepInv.succInvR` and the LEAD LANE's `MasterDepth.succInvD` (the `.succ` test, `runs_door_inv`);
+`AssignDerefInv` (the assignment test); `Clean/MkEq`, CONV LANE `Conv/RefineEq` (mkEqM's third message);
+`Temps/LoanFree` (`lf_tEq_of_lmb`); `Clean/D167` (`lom_of_not_lmb`), `Clean/EvalCore` (`noLoan_of_not_lmb`);
+`Clean/Loops` (`cleanInA_borrowWrittenErr`); LEAD LANE `MasterSucc` (pin re-recorded: the untyped `S(&x)` FAILS now).
+Whole check: pid 3395676, sibling `../ochre-mc12-check` (remove it once the orchestrator has the result), scratchpad
+`mc12/land.log`.
+
+**THE INVARIANT: THE SUCCESSOR'S FIRST JOB, DESIGN (α) (RULING-mc12-4).** `ValClean` and the atom library UNCHANGED.
+Atom-shaped clauses: `TyClean` gains `T.hasBorrow = false` (types and, through `TyClean`, the records), G (`StClean`'s
+[Rec] clause: `r.fn.hasBorrow = false`), H (`HintClean`'s deferred `ws`: `w.hasBorrow = false`; count the lead lane's
+sites: 19 lines in MasterLet, MasterMatchOneStep, MasterMatchSevStep, MasterSeq, MasterUntyped, ProofMatchDerive,
+TempsUniform, TopConst). The ROOT-SENSITIVE clause on its own: `StClean` (Ω's temporaries and bindings' values:
+`borrowBelowRoot = false`), `GDefClean` (the global's value), `TermClean` (a third conjunct: `t.valsOk
+(·.borrowBelowRoot = false)`); and a GENERATED post-clause `r.borrowBelowRoot = false` on the eval role and every
+value-returning role, as mc11 did the loan clause (roles.py / cgen.py POST). `EvalRetLFG`'s second half is then that
+clause at `eval`, a projection of `MachineClean` beside `evalRetLF`. Mirrors (`CleanAttack.valC/tyC/fails`, Sweep's
+`valCleanE/tyCleanE/stCleanViols`; the script `scratchpad/keep/mc12_inv_edit.py` edits them for design (1): adapt). MEASURE
+first on a side branch.
+WHAT THE MEASUREMENT OF DESIGN (1) FOUND (side branch `mc12-inv` df3afd4f0, pushed, NOT for merge; NBR put inside
+`RefOk`): MECHANICAL (11): CleanDefs `EmbOk.refOk` (+ `bbr_of_noBorrow`), `HintClean.mono`; Master.lean
+`StClean.typesClean` (LEAD); MachineClean `tyClean_of_closed` (`badAtom` gains `.borrow`); Clean/Core (the merge's [Rec]
+conjunct); MasterMatch `tyClean_zero/nat/succAbs` (LEAD); TopRLinks (LEAD); Regress/JoinSites `tyClean_T` (LEAD);
+Clean/Tactic `ValClean.abs'`; Clean/Door `loanFree_of_loans`; TopKeeps `tyClean_bot` (LEAD). REAL-LIGHT: MachineClean
+`ValClean.follow` needs `bbr_follow` (a path into a value with no borrow below its root reaches one with none: into a
+borrow it enters the content, borrow-free; elsewhere a part of a borrow-free value; proof on the side branch, 20 lines).
+REAL (3): (1) Clean/EvalType: an evaluated TYPE must hold no borrow AT ITS ROOT; typed runs refuse it ("is not a
+type", probe `mc12/D2.lean`) but `evalType`'s `| none => pure v` passes whatever has no type: the orchestrator is trying
+a ROOT test in `evalType` on main (with D171's walk widened to a borrow), so (α)'s proof leans on that test; (2)
+Clean/Lend `ValClean.of_stable`: a lend keeps a root borrow at the root: TRUE by reading (`lendV`: `.into` renames a
+root borrow in place, marks wrap only loans and marks, `.ended`'s `lentTo` unwraps a mark whose content is borrow-free
+by the premise) but a NEW LEMMA about `lendV`; (3) Clean/Atoms: `valClean_iff` and the constructor `↔` lemmas are
+FALSE once ValClean is root-sensitive (72 uses): the reason for (α). WHERE (α)'s GENERATED POST-CLAUSE HAS REAL PROOFS:
+`evalType` (the test), the lends (lemma (2)), the assignment (D177's root test below a root + Ω's clause), the reads (a
+part of a clean value: `bbr_follow`), and every builder D177 tests (`.succ`, the constructor's two tails, the written
+parameters, mkEqM, fix/pi/closeBlock: the test's branch hypothesis, `cleanInA_ite_dep`). Remove nothing from
+`mc12-inv`: its stubs mark the real ones.
+
+**THE FOUR JOIN FACTS (lead91: `QuietMarkReservedG`, `QuietLendResultG`, `MarkKeepsG`, `LendKeepsG`): PROVED BEFORE THE
+MERGE**, against verbatim copies of `Steps/JoinSegs.lean`'s two definitions (scratchpad `keep/mc12_js_scratch.lean`,
+standard axioms). LAND: `scratchpad/keep/mc12_JoinDischarge.lean` (the copies dropped, imports `Steps/MatchLend.lean`) as
+`Temps/Quiet/JoinDischarge.lean` after merging `origin/spine` once lead91 (e56d09464) is on it; root-import it; check
+names do not clash (`EnvNL`, `NLK`, `nlk_*`, `keep_lend`, `cleanInA_freshLoan`, `markReserved_clean`). Method: quiet by
+`qin_go`; keeps by `NLK` (runs that change only Ω and the loan counter, walked by `nlk_go`; `keep_lend`: `lendV`/`lendT`
+keep the state, induction on fuel with the local walk `kp_go`, since the Slice `keep_go` macro did not fire on them
+from another namespace); clean by the clean walk plus `cleanInA_freshLoan`.
+
+**THE CALL SEGMENTS (A) AND `CallUnderCheckG`'s CLAUSE (RULING-mc12-3, -4): NOT STARTED; the plan.**
+- Segments as definitions whose bodies are the checker's own lines (as lead91's JoinSegs), in a file importing only
+  `Ochr.Machine`, each tied to `callFn`/`runBodyCore` by a `rfl`-checked equation where it can be (the segment IS that
+  sub-term): the FRONT (callTemps … the marks loop … callTemps again), the closed-off TAIL (the `g?`/`r` match with
+  `pushTemp`, `lendEnv (.into k g)` or `(.ended g [])`, `popTemp`; `setFlags`, `setLater`, `etaUnit`), and
+  `runBodyCore`'s PREFIX to the body (pushFrame, pushCaps, takeCallTemps, pushSelf, the parameters' loop, paramTypes and
+  declCallType on private copies, `tailNext := true`).
+- Quiet walks need: `funType`, `funType?`, `callType`, `declCallType` as closure ROOTS (`gen/closure.py`; callType's and
+  declCallType's bodies are cut at `privately <|`), and ONE NEW LEAF for the tail's `.into k g`: with the premise "no
+  vouched waiting value holds `k`" it keeps every vouched value EXACTLY (`lendV`'s first test returns `w` unchanged when
+  no atom of `w` carries `k`: `w` holds no loan or mark, no borrow below its root, and its root label is not `k`).
+  LabelsOwned gives every waiting label `< stc.nextLoan`; `k` is closeCall's fresh label, `≥ stc.nextLoan` (TablesGrow).
+- `CallUnderCheckG`'s composition must reach `closesOff = true`: walk the FRONT at floor `subTop n` (the head below the
+  floor; `.gfn g` holds no label, so KE keeps it exactly), and carry the [Rec] stack's functions (only `restoreKeep`
+  and `recCheck` write the stack in the front, and both keep every `fn`: an `NLK`-like relation on `recStack.map (·.fn)`
+  or a short inversion); then `closeCall` (`quietCloseCallG`) at `subTop (n+1)` (shrink the floor: QAnc at a smaller
+  floor), then the tail leaf.
+
+**THEN (the orchestrator's queue):** `EtaReaccessG` (the lead lane's new checker fact: after `etaInPlace` the match's
+access ends at a constructor value; lead91's notes in `scratchpad/mc10_notes.md`: not short by unfolding, one place's
+content through `refine`'s walk, `renormAll`'s re-runs and the two access functions); then `callFn`'s own step
+(`scratchpad/keep/mc10_callFn_partial.lean`; section "mc10").
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed

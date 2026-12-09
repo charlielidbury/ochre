@@ -83,6 +83,15 @@ theorem tyClean_sort (n l : Nat) : TyClean n (.sort l) :=
       by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩⟩,
     fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
 
+/-- D177's error at a data type's written parameters (main, mc12's merge): it never succeeds. -/
+theorem cleanInA_borrowWrittenErr {A : MState} {Q : Unit → MState → Prop} (n : String) (vs : Array Value) :
+    CleanInA A (borrowWrittenErr n vs) Q := by
+  unfold borrowWrittenErr
+  dsimp only
+  split
+  · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
+  · exact cleanInA_err _
+
 /-- **`evalTInd`'s step** (mc5, job 2): `D(ps)`, its parameters from `evalParams`: clean, no borrow type (D163's test),
 no loan (evaluated in a statement position: `eval`'s second clause), so each `SensOk`; its type a universe. From the
 parameters' field (`FEvalParams`) and `checkParams`' field (a checked run's test of the parameters, clean values in). -/
@@ -105,10 +114,15 @@ theorem evalTInd_step {nf : Nat} (hP : FEvalParams nf)
     ⟨valClean_tInd.2 fun p hp => ⟨(hr.1 p hp).1.mono hs, (hr.1 p hp).2.1, (hr.1 p hp).2.2⟩,
       fun T hT => by cases hT; exact tyClean_sort _ _⟩
   dsimp only
+  -- main's D177 (mc12's merge): the written parameters are not borrows, after `checkParams`, in every run
   split
-  · exact cleanInA_bind (hC d n vs tys s₂ fun w hw => (hr.1 w hw).1) fun _ s₃ hs₃ _ =>
-      cleanInA_pure _ fun s hs => hfin s (Nat.le_trans hs₃.le hs.le)
-  · exact cleanInA_pure _ fun s hs => hfin s hs.le
+  · refine cleanInA_bind (hC d n vs tys s₂ fun w hw => (hr.1 w hw).1) fun _ s₃ hs₃ _ => ?_
+    split
+    · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_borrowWrittenErr _ _) fun _ _ _ h => h.elim
+    · exact cleanInA_pure _ fun s hs => hfin s (Nat.le_trans hs₃.le hs.le)
+  · split
+    · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_borrowWrittenErr _ _) fun _ _ _ h => h.elim
+    · exact cleanInA_pure _ fun s hs => hfin s hs.le
 
 end Ochr.Meaning.Steps.Form.Master
 

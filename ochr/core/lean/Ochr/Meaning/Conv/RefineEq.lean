@@ -129,10 +129,15 @@ theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 
   -- D173's door after D163's (its message `msg2`)
   generalize (s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) holds a loan or a mark (D173: an equation is a type, and a value that enters a type or a record holds no loan and no mark, D156; please report)" : String) = msg2 at h
   -- the last line (its join point, `K`), generalised too: zeta-reduced, it is copied to every exit
+  -- D177 (main 8862d5b89, mc12's merge): the walk also looks for a borrow (its message `msg3`)
+  generalize (s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) holds a borrow (D177: no borrows inside data, tested where data is built; an equation is a type; please report)" : String) = msg3 at h
   generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
       have jp := fun (_ : PUnit) =>
         have jp2 := fun (_ : PUnit) => (pure (A.tEq a b) : M Value)
-        if (A.hasLoanOrMark || a.hasLoanOrMark || b.hasLoanOrMark) = true then (do let r ← err msg2; jp2 r)
+        if (A.hasLoanMarkOrBorrow || a.hasLoanMarkOrBorrow || b.hasLoanMarkOrBorrow) = true then
+          have jp3 := fun (_ : PUnit) => (do let r ← err msg3; jp2 r)
+          if (A.hasLoanOrMark || a.hasLoanOrMark || b.hasLoanOrMark) = true then (do let r ← err msg2; jp3 r)
+          else jp3 PUnit.unit
         else jp2 PUnit.unit
       if cb = true then (do let r ← err msg; jp r) else jp PUnit.unit) = K at h
   -- since D163 (main 6eba343f5) the equation that stays passes the door test for a borrow type first, and since D173
@@ -147,7 +152,9 @@ theorem mkEqOK_step (hk : EqKept R) {n : Nat} (ih : MkEqOK R n) : MkEqOK R (n + 
     · split at h1
       · obtain ⟨_, _, _, h2, _⟩ := Runs.bind_inv h1; exact (runs_err_false h2).elim
       · split at h1
-        · obtain ⟨_, _, _, h2, _⟩ := Runs.bind_inv h1; exact (runs_err_false h2).elim
+        · split at h1
+          · obtain ⟨_, _, _, h2, _⟩ := Runs.bind_inv h1; exact (runs_err_false h2).elim
+          · obtain ⟨_, _, _, h2, _⟩ := Runs.bind_inv h1; exact (runs_err_false h2).elim
         · obtain ⟨rfl, rfl⟩ := runs_pure_inv h1; exact ⟨hr1, .stuck⟩
   clear hK
   have convOK := (allOK R (fun _ => True) n (fun _ _ => trivial)).1

@@ -23,7 +23,8 @@ def q(s):
     s = re.sub(r'\bTIn\b', 'QIn', s)
     return s.replace('(hxr : (∃ l, x = Value.loan l) ∨ r.hasLoanOrMark = false)', '(hx : ∃ l, x = Value.loan l)')
 HB = {}
-for f in ['StepSubst', 'StepBorrow', 'StepPlace', 'StepTypes', 'StepConv', 'StepEval', 'StepCall', 'StepMatch', 'StepJoin', 'StepTail']:
+for f in ['StepSubst', 'StepBorrow', 'StepPlace', 'StepTypes', 'StepConv', 'StepEval', 'StepCall', 'StepMatch', 'StepJoin', 'StepTail',
+          'HC_closeCall']:   # mc12: the hand temps steps of a closure function (closeCall, a root since mc12) give their budget
     for m in re.finditer(r'set_option maxHeartbeats (\d+) in\ntheorem tstep_(\w[\w?!]*)', open(f'Temps/{f}.lean').read()):
         HB[m.group(2)] = m.group(1)
 OPEN = {}

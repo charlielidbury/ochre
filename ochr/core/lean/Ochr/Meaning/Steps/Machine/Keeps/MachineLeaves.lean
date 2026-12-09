@@ -97,6 +97,9 @@ theorem keepsIn_hasDependent_both :
 @[keeps] theorem keepsIn_borrowParamCheck ds c : KeepsIn A (borrowParamCheck ds c) := by
   unfold borrowParamCheck; keeps_go
 @[keeps] theorem keepsIn_noBorrowParam n v : KeepsIn A (noBorrowParam n v) := by unfold noBorrowParam; keeps_go
+-- mc12 (merge of main D177): the two error-raising helpers of D177 (every successful path is none)
+@[keeps] theorem keepsIn_borrowWrittenErr n vs : KeepsIn A (borrowWrittenErr n vs) := by unfold borrowWrittenErr; keeps_go
+@[keeps] theorem keepsIn_borrowFieldErr fs h ws : KeepsIn A (borrowFieldErr fs h ws) := by unfold borrowFieldErr; keeps_go
 @[keeps] theorem keepsIn_stmtArgIf fuel b a {x : M (Value × Option Value)} (hx : ∀ A, KeepsIn A x) :
     KeepsIn A (stmtArgIf fuel b a x) := by unfold stmtArgIf; keeps_go
 @[keeps] theorem keepsIn_fixOf fv : KeepsIn A (fixOf fv) := by unfold fixOf; keeps_go

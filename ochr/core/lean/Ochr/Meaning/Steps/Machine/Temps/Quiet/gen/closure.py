@@ -12,8 +12,9 @@ floor; the proof checks each cut, by the `QFrom` walk to the restore or by `qin_
 Anything else a closure function calls is in the closure: a function added to the checker inside it shows up as a
 missing field of `MachineQuiet` (the generated step's walk finds no rule for it), never as silence."""
 import re, sys
+# mc12 (RULING-mc12-1): `closeCall` added, the lead lane's `QuietCloseCallG` (row KO11); it brought no other function in
 ROOTS = ['dropValue', 'dropTopBind', 'endLoansOfTopBind', 'endLoansOfTopTemp', 'borrowPlace', 'openWrite', 'dropAtJoin',
-         'popFrame', 'assignPlace', 'endBorrowArgs']
+         'popFrame', 'assignPlace', 'endBorrowArgs', 'closeCall']
 src = open('../../../Machine.lean').read().split('\n')
 # the mutual block: from the `mutual` before `def substV` to its `end`
 start = next(i for i, l in enumerate(src) if l.startswith('def substV '))

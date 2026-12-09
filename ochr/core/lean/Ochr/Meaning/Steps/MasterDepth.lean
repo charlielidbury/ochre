@@ -194,12 +194,17 @@ theorem succInvD : SuccInvD := by
     let hint ← if ← Ochr.argTakesHint n typed false u then pure (some Value.tNat) else pure none
     let (v, T) ← Ochr.eval n typed u hint
     if typed then Ochr.expectTy n "the argument of S" T .tNat
+    -- main's D177 (mc12's merge): the argument is not a borrow, in every run
+    if v matches .borrow .. then
+      Ochr.err s!"INTERNAL [Succ] the argument of S is the borrow {v} (D177: no borrows inside data, tested where data is built; please report)"
     pure (Value.succ v, some Value.tNat)) _ _ _ _ at h
   obtain ⟨bt, s₁', b₁', hbt, h⟩ := Runs.bind_inv h
   have := runs_keep (keep_argTakesHint _ _ _ _) hbt; subst this
   have h' : Runs (do
       let (v, T) ← Ochr.eval n typed u (if bt then some Value.tNat else none)
       if typed then Ochr.expectTy n "the argument of S" T .tNat
+      if v matches .borrow .. then
+        Ochr.err s!"INTERNAL [Succ] the argument of S is the borrow {v} (D177: no borrows inside data, tested where data is built; please report)"
       pure (Value.succ v, some Value.tNat)) s₁' b₁' (v, T?) st' := by
     cases bt <;> exact h
   clear h
@@ -210,6 +215,7 @@ theorem succInvD : SuccInvD := by
   | false =>
     simp only [if_false, Bool.false_eq_true] at h₂
     peel h₂
+    obtain ⟨-, h₂⟩ := runs_door_inv h₂
     obtain ⟨hvt, rfl⟩ := runs_pure_inv h₂
     simp only [Prod.mk.injEq] at hvt
     obtain ⟨rfl, rfl⟩ := hvt
@@ -218,6 +224,8 @@ theorem succInvD : SuccInvD := by
   | true =>
     simp only [if_true] at h₂
     obtain ⟨_, s₃, b₄, hx, h₃⟩ := Runs.bind_inv h₂
+    peel h₃
+    obtain ⟨-, h₃⟩ := runs_door_inv h₃
     obtain ⟨hvt, rfl⟩ := runs_pure_inv h₃
     simp only [Prod.mk.injEq] at hvt
     obtain ⟨rfl, rfl⟩ := hvt

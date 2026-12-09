@@ -68,6 +68,7 @@ theorem kstep_checkParams (ih : MachineKeeps nf) :
   intro d n vs tys
   unfold Ochr.checkParams; keeps_go ih
 
+set_option maxHeartbeats 4000000 in
 theorem kstep_evalCtor (ih : MachineKeeps nf) :
     ∀ (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts : List Term) (as : List Term) (hint : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCtor ((nf + 1)) typed ty c h pts as hint) := by
   intro typed ty c h pts as hint

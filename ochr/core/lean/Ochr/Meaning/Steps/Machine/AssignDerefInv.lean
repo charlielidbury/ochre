@@ -177,6 +177,11 @@ theorem runs_assignPlace_deref (hn : DerefAt st i f j bd l w) {k : Nat} {v₀ : 
     (obtain ⟨v', s₆, b₆, hp, h₆⟩ := Runs.bind_inv h₅
      obtain ⟨htop', rfl⟩ := runs_popTemp_inv hp
      have hv' : v' = v₀ := by rw [htop] at htop'; exact (Option.some.inj htop').symm
+     -- main's D177 (mc12's merge): a borrow is not stored below a root; a successful run passed the test
+     split at h₆
+     · obtain ⟨_, _, _, -, h₆⟩ := Runs.bind_inv h₆
+       first | exact (runs_err_bind.mp h₆).elim | exact (runs_err_false h₆).elim
+     try simp only [runs_pure_bind'] at h₆
      obtain ⟨_, s₇, b₇, hle, h₇⟩ := Runs.bind_inv h₆
      obtain ⟨X, rfl⟩ := runs_logEffect_inv hle
      obtain ⟨pos, v'', hp', hu', rfl⟩ := runs_setPlace_inv h₇

@@ -62,4 +62,21 @@ theorem quietEndBorrowArgsG : QuietEndBorrowArgsG := fun nf n =>
   keptOrEnded_of_qin (P' := fun s => Machine.subTop (n + 1) (Machine.prof s)) (fun s => ple_subTop _ _)
     fun s => (machineQuiet nf).endBorrowArgs n s _ _ (Machine.PLe.refl _)
 
+/-! ### The call family's three (lead90, RULING-90-1 (1); mc12, RULING-mc12-1): `closeCall` joined the closure as a root
+(`gen/closure.py`; it brought no other function in), its quiet step by the generated walk with `qin_callArgPos_bind`
+(`Quiet/Hand.lean`: its two writes `setAt (callArgPos …) .bot` are at the call's own arguments, above the floor); the
+lend's two quiet forms are the leaf `qin_lendEnv` itself (every lend but `.into` keeps or ends a waiting value). -/
+
+theorem quietCloseCallG : QuietCloseCallG := fun nf n kind res fills tys =>
+  keptOrEnded_of_qin (P' := fun s => Machine.subTop (n + 1) (Machine.prof s)) (fun s => ple_subTop _ _)
+    fun s => (machineQuiet nf).closeCall n kind res fills tys s _ _ (Machine.PLe.refl _)
+
+theorem quietLendMarkG : QuietLendMarkG := fun nf l g =>
+  keptOrEnded_of_qin (P' := Machine.prof) (fun s => Machine.PLe.refl _) fun s =>
+    Machine.Quiet.qin_lendEnv nf (.mark l g) (by intro _ _ h; cases h)
+
+theorem quietLendEndedG : QuietLendEndedG := fun nf l to =>
+  keptOrEnded_of_qin (P' := Machine.prof) (fun s => Machine.PLe.refl _) fun s =>
+    Machine.Quiet.qin_lendEnv nf (.ended l to) (by intro _ _ h; cases h)
+
 end Ochr.Meaning.Steps.Form.Master

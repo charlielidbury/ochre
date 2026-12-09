@@ -111,10 +111,15 @@ theorem mkEqM_step {n : Nat} (hE : FMkEqM n) (hC : FConv n) (hF : FFieldTypesOf 
     borrowDisagrees.match_1 (fun _ => Bool) b (fun _ => true) (fun _ => false)) = cb
   -- D173's door after D163's (its message `msg2`)
   generalize (s!"INTERNAL [Eq] the equation Eq({T}, {a}, {b}) holds a loan or a mark (D173: an equation is a type, and a value that enters a type or a record holds no loan and no mark, D156; please report)" : String) = msg2
+  -- D177's (main, mc12's merge): the walk also looks for a borrow; its message `msg3`
+  generalize (s!"INTERNAL [Eq] the equation Eq({T}, {a}, {b}) holds a borrow (D177: no borrows inside data, tested where data is built; an equation is a type; please report)" : String) = msg3
   generalize hK : (fun (_ : PUnit) => if distinctCtors a b = true then pure vFalse else
       have jp := fun (_ : PUnit) =>
         have jp2 := fun (_ : PUnit) => (pure (T.tEq a b) : M Value)
-        if (T.hasLoanOrMark || a.hasLoanOrMark || b.hasLoanOrMark) = true then (do let r ← err msg2; jp2 r)
+        if (T.hasLoanMarkOrBorrow || a.hasLoanMarkOrBorrow || b.hasLoanMarkOrBorrow) = true then
+          have jp3 := fun (_ : PUnit) => (do let r ← err msg3; jp2 r)
+          if (T.hasLoanOrMark || a.hasLoanOrMark || b.hasLoanOrMark) = true then (do let r ← err msg2; jp3 r)
+          else jp3 PUnit.unit
         else jp2 PUnit.unit
       if cb = true then (do let r ← err msg; jp r) else jp PUnit.unit) = K
   have hKr : ∀ u (B : MState), A.absTy.size ≤ B.absTy.size →
@@ -125,7 +130,9 @@ theorem mkEqM_step {n : Nat} (hE : FMkEqM n) (hC : FConv n) (hF : FFieldTypesOf 
     split
     · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
     split
-    · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
+    · split
+      · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
+      · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
     rename_i h _
     rw [← hcb] at h
     simp only [Bool.not_eq_true, Bool.or_eq_false_iff] at h

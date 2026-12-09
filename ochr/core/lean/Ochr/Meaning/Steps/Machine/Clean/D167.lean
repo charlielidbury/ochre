@@ -73,6 +73,13 @@ def LoanFreeOut (r : Value × Option Value) : Prop :=
 
 /-! ## The evaluator's two formers (D167's tests in the `fix` and `pi` arms) -/
 
+
+/-- D177's widened test (main, mc12's merge): no loan, no mark and no borrow, so no loan and no mark. -/
+theorem lom_of_not_lmb {v : Value} (h : ¬ v.hasLoanMarkOrBorrow = true) : v.hasLoanOrMark = false := by
+  cases e : v.hasLoanOrMark with
+  | false => rfl
+  | true => exact absurd (Value.anyAtom_mono (fun a ha => by cases a <;> simp_all) v e) h
+
 set_option maxHeartbeats 1000000 in
 /-- **The closure former's test** (D167, the evaluator's `fix` arm): the closure returned (or `⋆`) holds no loan and no
 mark, nor does its Π-type. -/
@@ -96,8 +103,8 @@ theorem retK_evalCore_fix (n : Nat) (typed : Bool) (f : Hint) (hs : List Hint) (
       | (rw [pure_bind])
       | refine RetK.bind' fun _ => ?_
     all_goals
-      have hno : (Value.clo cs (Term.fix f' hs' ds' c' d' b') rd).hasLoanOrMark = false := by
-        simpa using ‹¬ (Value.clo cs (Term.fix f' hs' ds' c' d' b') rd).hasLoanOrMark = true›
+      have hno : (Value.clo cs (Term.fix f' hs' ds' c' d' b') rd).hasLoanOrMark = false :=
+        lom_of_not_lmb ‹¬ (Value.clo cs (Term.fix f' hs' ds' c' d' b') rd).hasLoanMarkOrBorrow = true›
       refine RetK.pure' ⟨?_, ?_⟩
       · first | rfl | exact hno
       · rintro T ⟨⟩; exact hasLoanOrMark_tPi_of_clo hno
@@ -122,7 +129,7 @@ theorem retK_evalCore_pi (n : Nat) (typed : Bool) (hs : List Hint) (ds : List Te
       | (rw [bind_assoc])
       | refine RetK.bind' fun _ => ?_
     all_goals
-      refine RetK.pure' ⟨by simpa using ‹¬ (Value.tPi _ _ _).hasLoanOrMark = true›, ?_⟩
+      refine RetK.pure' ⟨lom_of_not_lmb ‹¬ (Value.tPi _ _ _).hasLoanMarkOrBorrow = true›, ?_⟩
       first
         | (rintro T ⟨⟩; done)
         | (rintro T ⟨⟩; rfl)

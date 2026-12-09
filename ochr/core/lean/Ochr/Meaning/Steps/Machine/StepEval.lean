@@ -68,6 +68,7 @@ theorem step_checkParams (ih : MachineGrows tb nf) :
   intro d n vs tys
   unfold Ochr.checkParams; grows_go ih
 
+set_option maxHeartbeats 4000000 in
 theorem step_evalCtor (ih : MachineGrows tb nf) :
     ∀ (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts : List Term) (as : List Term) (hint : Option Value), GrowsIn tb (Ochr.evalCtor ((nf + 1)) typed ty c h pts as hint) := by
   intro typed ty c h pts as hint
