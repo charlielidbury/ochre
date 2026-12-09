@@ -6920,3 +6920,28 @@ DERIVED from 4 named facts, `MatchIndTagG`, `ScrutTypeG`, `EtaTailG` (MIXED) and
 - The recorded neutral (0 runs): excluded by the class.
 - The generalised one-constructor neutral (0 runs; attack N1, N3): not derived. It needs a second re-access fact after the generalisation.
 - The split closed off (35 runs): PARKED, RULING-91-3 (6). Its simulation is a statement about the stuck block as it is closed off today, which is with the project's owner. It would need the block's master-form statement and would consume `split_coverage` and `exitWorld` (OPEN row 201).
+
+### D437. THE UNTESTED FACTS UNDER THE LARGEST STEPS, FIRST THREE: the embedded value's inversion FALSE at a covered run (a checker repair on trial); `ValKindsG` derived from two narrow facts; the direct read's and `S`'s facts on gating rows, `PlaceInvD` found proved, `SuccMeanG` restated and proved (ninety-second lead, 2026-12-09; `spine-lead92`; RULING-92-1)
+
+**The method.** Each fact: read and split (checker, model, mixed); answer "does its truth lean on something its hypotheses do not say" in OPEN.md; give its runnable half a gating row; attack the likeliest false with accepted programs written for the purpose (`ValAttacks92`, `ReadAttacks92`, `SuccAttacks92`).
+
+**The embedded value (`stepVal`, 30,251 covered runs).**
+- `ValInvG` (the checker's inversion at `.val`) is FALSE at 4 covered runs, `HashMapLookupTests.SlotGetMutRead` and `.SlotGetFind`. There an unchecked `.val` of a sealed program whose context does not want the type returns the HINT untested (`Machine.lean`, `if !want then return (v, hint)`), while the value's own typing (`sealedType?`) errors at that state. Its rows V07 and V08 had tested only its value and state halves; its type half was read. RULING-92-1 (1): the uniform repair is a checker change, on trial (`return (v, none)`, as the place arm and the unchecked ascription already do). Until it is merged the fact stays as stated, FALSE-OF-TODAY'S-CHECKER, and VK01 is a report row.
+- `ValKindsG` is DERIVED (`Steps/StepValKinds.lean`: `evalAt_val_core`, `valKindsG_of`, `stepVal_of3`; standard axioms) from `ValInvG`, `ValAgreeG` (MIXED: the checker's type means the reference's own type, `valT`) and `ValRefG` (MODEL: at a checked run the reference's tests pass). Everything else is PROVED by unfolding at every `EmbOk` value: the meaning at the reference's own type equals the meaning at its hint (top-hint-free) and at any future (no loan); no label; `Pre` and `Rel` with the value in flight.
+- What `ValAgreeG` leans on: at a constructor value, its parameters well-formed in the model (`paramsOk`). The reference types `C[ps](…)` with no `paramsOk` test, while the checker's type means `err` when it fails. RULING-92-1 (3): the uniform model change (`valT` tests `paramsOk`, as the type's meaning does) is being MEASURED on `spine-lead92-valt`.
+- Where embedded values run (VK03, report): as a call's argument or an ascription's inner term. In the development blocks every unchecked run had an unwanted type and every checked run a wanted one. So after the repair `ValAgreeG` is owed at checked runs only.
+
+**The direct read (`stepPlace`, 18,966 runs) and the borrow (6,989).**
+- `PlaceInvD`, listed "satisfied at programs", is PROVED (`Machine.placeInvD`). The map reads the step through `stepPlace_direct5`.
+- Three checker halves are now gating rows:
+  - PT01, `PlaceTypeG`, re-run from the core's entry;
+  - RO01, `ReadOutG`: the value read holds no `⊥` in its data, at a copy as at a move: the shadow of the reference's `whole` test;
+  - PB01, `ProofBindG`.
+- Each is 0 in 32,291 development runs, DepFields and DepVec included.
+- What `ReadOutG` leans on: at a typed run the reference reads only a whole value and a CLOSED member of its type, while `SGood` gives an open member. It leans on D112's invalidation.
+
+**`S` (6,151 runs).**
+- `SuccMeanG` is RESTATED at a top-hint-free value (the invariant's WF10 and WF16 at the argument in flight) and PROVED (`succMeanG`). As first stated, it leaned on a hint-reading sealed program meaning the same number at every hint.
+- SS01 (gating) is `SuccStrictG`'s checker half: a typed `S`'s argument is typed `Nat` itself.
+
+**A row explained (RULING-92-1 (4)).** JM01-03 and JL01-02 test every run that takes the lending path: 14 states. The map's class "several | a constructor value | declared ref" also counts runs in tail position of the body being run, where `joinEnds` runs the drops only. JM00 (report) splits the class by path.
