@@ -114,6 +114,9 @@ theorem tin_hasDependent_both :
 @[temps] theorem tin_borrowParamCheck ds c : TIn s₀ F₀ P₀ F₀ P₀ (borrowParamCheck ds c) := by
   unfold borrowParamCheck; tin_go
 @[temps] theorem tin_noBorrowParam n v : TIn s₀ F₀ P₀ F₀ P₀ (noBorrowParam n v) := by unfold noBorrowParam; tin_go
+-- mc12 (merge of main D177): the two error-raising helpers of D177 (every successful path is none)
+@[temps] theorem tin_borrowWrittenErr n vs : TIn s₀ F₀ P₀ F₀ P₀ (borrowWrittenErr n vs) := by unfold borrowWrittenErr; tin_go
+@[temps] theorem tin_borrowFieldErr fs h ws : TIn s₀ F₀ P₀ F₀ P₀ (borrowFieldErr fs h ws) := by unfold borrowFieldErr; tin_go
 @[temps] theorem tin_stmtArgIf fuel b a {x : M (Value × Option Value)} (hx : ∀ s₀ F₀ P₀, TIn s₀ F₀ P₀ F₀ P₀ x) :
     TIn s₀ F₀ P₀ F₀ P₀ (stmtArgIf fuel b a x) := by unfold stmtArgIf; tin_go
 @[temps] theorem tin_fixOf fv : TIn s₀ F₀ P₀ F₀ P₀ (fixOf fv) := by unfold fixOf; tin_go

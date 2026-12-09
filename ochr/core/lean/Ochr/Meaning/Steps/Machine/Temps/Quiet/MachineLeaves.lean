@@ -116,6 +116,9 @@ theorem qin_hasDependent_both :
 @[quiet] theorem qin_borrowParamCheck ds c : QIn s₀ F₀ P₀ F₀ P₀ (borrowParamCheck ds c) := by
   unfold borrowParamCheck; qin_go
 @[quiet] theorem qin_noBorrowParam n v : QIn s₀ F₀ P₀ F₀ P₀ (noBorrowParam n v) := by unfold noBorrowParam; qin_go
+-- mc12 (merge of main D177): the two error-raising helpers of D177 (every successful path is none)
+@[quiet] theorem qin_borrowWrittenErr n vs : QIn s₀ F₀ P₀ F₀ P₀ (borrowWrittenErr n vs) := by unfold borrowWrittenErr; qin_go
+@[quiet] theorem qin_borrowFieldErr fs h ws : QIn s₀ F₀ P₀ F₀ P₀ (borrowFieldErr fs h ws) := by unfold borrowFieldErr; qin_go
 @[quiet] theorem qin_stmtArgIf fuel b a {x : M (Value × Option Value)} (hx : ∀ s₀ F₀ P₀, QIn s₀ F₀ P₀ F₀ P₀ x) :
     QIn s₀ F₀ P₀ F₀ P₀ (stmtArgIf fuel b a x) := by unfold stmtArgIf; qin_go
 @[quiet] theorem qin_fixOf fv : QIn s₀ F₀ P₀ F₀ P₀ (fixOf fv) := by unfold fixOf; qin_go

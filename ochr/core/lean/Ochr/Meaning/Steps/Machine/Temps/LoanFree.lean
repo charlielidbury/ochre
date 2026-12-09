@@ -40,6 +40,19 @@ theorem lf_tEq_of {A a b : Value} (h : ¬(A.hasLoanOrMark || a.hasLoanOrMark || 
   simp only [Bool.not_eq_true, Bool.or_eq_false_iff, Value.hasLoanOrMark] at h
   simp only [LF, Value.hasLoanOrMark, Value.anyAtom, h.1.1, h.1.2, h.2, Bool.or_false]
 
+/-- D177's form of D173's test (main, mc12's merge): the walk looks for a borrow too, so the equation it lets through holds
+no loan and no mark a fortiori. -/
+theorem lf_tEq_of_lmb {A a b : Value}
+    (h : ¬(A.hasLoanMarkOrBorrow || a.hasLoanMarkOrBorrow || b.hasLoanMarkOrBorrow) = true) : LF (.tEq A a b) := by
+  have m : ∀ v : Value, v.hasLoanOrMark = true → v.hasLoanMarkOrBorrow = true := fun v e =>
+    Value.anyAtom_mono (fun a ha => by cases a <;> simp_all) v e
+  refine lf_tEq_of fun h' => h ?_
+  simp only [Bool.or_eq_true] at h' ⊢
+  rcases h' with (h' | h') | h'
+  · exact .inl (.inl (m _ h'))
+  · exact .inl (.inr (m _ h'))
+  · exact .inr (m _ h')
+
 theorem RetK.err_bind_lf {α β : Type} {m : String} {k : α → M β} {P : β → Prop} : RetK (err m >>= k) P :=
   RetK.bind_of (Q := fun _ => False) RetK.err' fun _ h => h.elim
 
@@ -50,6 +63,7 @@ private theorem retK_ite_dep {α : Type} {c : Prop} [Decidable c] {x y : M α} {
   · rw [if_pos h]; exact hx h
   · rw [if_neg h]; exact hy h
 
+set_option maxHeartbeats 2000000 in
 /-- **`mkEqM` returns no loan and no mark** (D173, by fuel induction over its return paths): `⊥` against a value and
 distinct constructors (`vFalse`), convertible sides (`vTrue`), `S` against `S` (the recursive call), [Eq-inj]
 (`andList` of the recursive calls), and the final `Eq(A, a, b)`, which D173 tests. -/
@@ -71,6 +85,7 @@ theorem mkEqMLoanFree : MkEqMLoanFree := by
       | exact RetK.bind_of (retK_mapM_all (Q := LF) fun x _ => by obtain ⟨T, v, w⟩ := x; exact ih T v w)
           fun eqs heqs => RetK.pure' (lf_andList heqs)
       | exact RetK.pure' (lf_tEq_of ‹_›)
+      | exact RetK.pure' (lf_tEq_of_lmb ‹_›)
       | refine retK_ite_dep (fun _ => ?_) (fun _ => ?_)
       | refine RetK.bind' fun _ => ?_
       | split

@@ -60,7 +60,8 @@ theorem observe_succ (n : Nat) (typed : Bool) (t : Term) (A : Value) (W : List P
         if nm == 'callFn':
             # main's D135 (`underCheck`) doubled the match on the head: 4,000,000 times out (lead31)
             st='set_option maxHeartbeats 16000000 in\n'+st
-        elif nm == 'evalCore':
+        elif nm in ('evalCore', 'evalCtor'):
+            # evalCtor: main's D177 (two field tests, two parameter tests) put it past 200,000 (mc12)
             st='set_option maxHeartbeats 4000000 in\n'+st
         out.append(st)
     out.append('end Ochr.Meaning.Steps.Machine\n')

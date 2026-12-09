@@ -197,9 +197,9 @@ def stB : MState := { env := #[{ binds := #[{ bN with val := .loan 0 },
 -- rejects (below), its UNTYPED run returns a borrow under `S` (`SuccFlightG_old`'s counterexample), and the reference now
 -- FAILS (`ref_succ_borrow_fails`, kernel-checked at every state)
 -- (`Value.exact` compares constructors; a wrong expectation, `S(S(Z))`, fails)
-#guard Value.exact (outVal (Ochr.eval 100 false (.succ (.borrow (.var 0))) none) stN 100000).1 (.succ (.borrow 0 (.succ .zero)))
-#guard !Value.exact (outVal (Ochr.eval 100 false (.succ (.borrow (.var 0))) none) stN 100000).1 (.succ (.succ .zero))
-#guard (outVal (Ochr.eval 100 false (.succ (.borrow (.var 0))) none) stN 100000).2 == some .tNat
+-- RE-RECORDED (mc12, the merge of main's D177): the UNTYPED run no longer returns `S(borrow_0 (S Z))`: D177 (A) refuses a
+-- borrow as `S`'s argument in every run ("INTERNAL [Succ] …"), so the untyped run fails as the typed one does
+#guard !isOk (Ochr.eval 100 false (.succ (.borrow (.var 0))) none) stN 100000
 -- `SuccArgNoBorrowT`: the TYPED runs of `S(&x)` and of `S(y)` at `y : &Nat` are rejected (and `S(x)` is accepted, so the
 -- guard distinguishes)
 #guard !isOk (Ochr.eval 100 true (.succ (.borrow (.var 0))) none) stN 100000
