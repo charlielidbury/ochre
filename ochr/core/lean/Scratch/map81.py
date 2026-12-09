@@ -85,11 +85,18 @@ def open_status():
         names = re.findall(r'`([A-Za-z][A-Za-z0-9_.]*)`', cells[1])
         status, swept = cells[5], cells[6]
         for n in names:
-            st.setdefault(n.split('.')[-1], (status, swept))
+            st.setdefault(n.split('.')[-1], (status, swept, cells[3]))
     return st
 
 
-def classify(status, swept):
+def is_mixed(kind):
+    k = kind.upper()
+    return 'MIXED' in k or ('CHECKER' in k and 'MODEL' in k)
+
+
+def classify(status, swept, kind=''):
+    """lead92 (RULING-92-2 (1)): a MIXED fact whose CHECKER half is swept and whose MODEL half is read or unproved is
+    'half' (unless its status says "model half PROVED"); a fact read true and not swept is 'read'."""
     s = status.upper()
     if s.startswith('DELETED') or s.startswith('FALSE'):
         return 'FALSE'
@@ -98,11 +105,13 @@ def classify(status, swept):
     if s.startswith('DERIVED'):
         return 'derived'
     if re.search(r'\d', swept) and 'gating' in swept.lower() or re.search(r'0 at gated', swept):
+        if is_mixed(kind) and not re.search(r'model half[^.;|]{0,30}PROVED', status, re.I):
+            return 'half'
         return 'swept'
     if 'satisfied at' in status.lower() or 'at programs' in status.lower():
         return 'at programs'
     if 'read true' in status.lower():
-        return 'read true'
+        return 'read'
     return 'untested'
 
 
@@ -127,7 +136,7 @@ def main():
     counts = z00(sys.argv[1])
     st = open_status()
     total = sum(counts.values())
-    rows, proved_runs, clean_runs = [], 0, 0
+    rows, proved_runs, clean_runs, strict_runs = [], 0, 0, 0
     tail_formers = {'let', 'seq', 'matchNat', 'matchInd'}
     for step, former, tail in STEPS32:
         def mine(c):
@@ -160,6 +169,9 @@ def main():
                     f'{h} [{k}]' for h, k in zip(hs, kinds)))
                 if not any(k in ('untested', 'FALSE', 'not in OPEN.md') for k in kinds):
                     clean_runs += cn
+                # (b) STRICT (RULING-92-2 (1)): every fact proved, derived, or swept with no model half outstanding
+                if all(k in ('proved', 'derived', 'swept') for k in kinds):
+                    strict_runs += cn
         if not ders:
             status = 'STATED ONLY'
         elif covered == n:
@@ -176,6 +188,9 @@ def main():
     print(f'\nshare of covered runs under a PROVED step (or case): {proved_runs}/{total} = {100*proved_runs/max(total,1):.1f}%')
     print(f'share under a step (or case) derived from facts none untested or false: {clean_runs}/{total} = '
           f'{100*clean_runs/max(total,1):.1f}% (proved cases counted apart)')
+    print(f'(b) STRICT: share under a step (or case) derived from facts each proved, derived, or swept with no model half '
+          f'outstanding (none untested, false, half, read, at programs): {strict_runs}/{total} = '
+          f'{100*strict_runs/max(total,1):.1f}% (proved cases counted apart)')
 
 
 if __name__ == '__main__':

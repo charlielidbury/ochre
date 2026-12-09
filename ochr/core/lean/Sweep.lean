@@ -4885,6 +4885,31 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           (clsOf pg "own") w (exs s!"changed {ch.take 4}, unreferenced {un.take 4}")
         tab := noteC tab "F10b (report) KeepsTyped (eval): old entries changed" (!ch.isEmpty)
           (clsOf pg "own") w (exs s!"changed {ch.take 4}")
+    -- lead92 (job 1, item 4): EI01 `EvalInvDCall` (CHECKER: `eval` around `evalCore` at a call), re-run: from the core's
+    -- entry (`coreEntryE`, the deferral and wanted flags as the fact concludes them), `evalCore` gives the recorded result
+    -- and ends at the recorded exit's kernel and mode. Classed by whether the erasure pre-pass erases the call (its reading
+    -- a sort, not a block: `preFlags`' `e`) and by the reading's kind. The fact asks it at every call whose reading is not a
+    -- proof (no flags premise).
+    if let (.call .., some (some (v, T?), b)) := (p.t, pex?) then
+      if modeR p.st && p.own.isSome then
+        let d := declOfAt p.st p.t
+        let isPf := d.map (·.isProof) == some true
+        let tdOk := p.st.tailDecl.isNone || p.st.tailDecl == d
+        if !isPf && tdOk then
+          let typedC := p.own == some true
+          let e := match d with
+            | some dd => match runT' (preFlags p.t dd) p.st with
+                | some (some (e0, _), _) => some e0
+                | _ => none
+            | none => none
+          let dk := match d with | some .any => "any" | some (.sort _) => "sort" | some _ => "other" | none => "none"
+          let stC := { coreEntryE p.st typedC p.t with deferHere := p.st.deferCallTy }
+          let bad := match runT' (evalCore 1000 typedC p.t p.hg.1 p.hg.2) stC with
+            | some ((v', T'), st₁) => if (v', T') != (v, T?) then "another result"
+                else if !kernEq st₁ b then "another kernel at the exit" else if st₁.erasedDepth != b.erasedDepth then "another mode" else ""
+            | none => "evalCore fails on re-run"
+          tab := noteC tab s!"EI01 EvalInvDCall (checker): evalCore from the core's entry gives the run's result, exit kernel and mode | pre-pass erases {e} | reading {dk} | {ownStr p.own}"
+            (bad != "") (clsOf pg "own") w (exs s!"{bad}")
     -- batch 5: EvalKindT (a typed run returns a type), InvPushProofG (Inv with ⋆ in flight at a run returning ⋆),
     -- ProofBindValG (a binding read as a proof holds ⋆), SuccFlightG (S's value is S of its argument's)
     if let some (some (v, T?), b) := pex? then
@@ -5393,6 +5418,13 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           if let (.call _ as _, some (vA, TA)) := (p.t, pfl) then
             tab := korArgs tab as.length ps vA TA (clsOf g r) w (exs "the call point")
             tab := korClose tab as.length ps vA TA (clsOf g r) w (exs "the call point")
+            -- lead92: CH01 at this call point too (a sub-run follows the last argument)
+            if let some (_, stc) := runT' (pushTemp vA TA "evalCall") ps then
+              let topN := ((stc.env[stc.env.size - 1]?).map (·.temps.size)).getD 0
+              if topN ≥ as.length + 1 then
+                let vs := (if stc.tailNext then ["tailNext"] else []) ++ stCleanViols stc ++ (if inv then invViolsE stc else [])
+                tab := noteC tab "CH01 CallHeadArgsG (checker half): at the call point the tail flag is clear, the state clean, Inv"
+                  (!vs.isEmpty) (clsOf g r) w (exs s!"{vs.take 3}")
             -- lead90 (RULING-90-1 (3)): `CallEntry.temps`, the front in checker form, to the callee body's start
             if r.startsWith "a run one call below" then
               if let some (_, sc) := runT' (pushTemp vA TA "evalCall") ps then
@@ -5436,6 +5468,15 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       if let .call _ as _ := p.t then
         if prole == "an argument" then
           tab := korArgs tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
+          -- lead92 (job 1, item 4): CH01 `CallHeadArgsG`'s checker half at the CALL POINT (the last argument pushed: the
+          -- head and every argument held as temporaries, D115): the tail flag clear, the state clean and the arguments'
+          -- returned types clean (`CallPtClean`), `Inv`
+          if let some (_, stc) := runT' (pushTemp vL TL "evalCall") ps then
+            let topN := ((stc.env[stc.env.size - 1]?).map (·.temps.size)).getD 0
+            if topN ≥ as.length + 1 then
+              let vs := (if stc.tailNext then ["tailNext"] else []) ++ stCleanViols stc ++ (if inv then invViolsE stc else [])
+              tab := noteC tab "CH01 CallHeadArgsG (checker half): at the call point the tail flag is clear, the state clean, Inv"
+                (!vs.isEmpty) (clsOf gL prole) w (exs s!"{vs.take 3}")
           tab := korClose tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
         -- lead90 (RULING-90-1 (3)): `CallExitG`'s exit segment, from the callee body's end to the call's exit
         if prole.startsWith "a run one call below" then
