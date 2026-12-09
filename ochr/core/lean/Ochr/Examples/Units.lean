@@ -1248,10 +1248,15 @@ def sdVal (f : Value) : Value := .ind "Box" 0 ⟨"MkBox"⟩ [] [f]
 
 def d164 : String := "(D164: the core tests its own doors; no borrows inside data; please report)"
 
--- an unchecked run's solved parameters: from a field's type (`MkBox(x)`, `x` is `.var 1`), from the type the
--- context requires (`MkB`, hinted `B(&Nat)`); typed, `noBorrowParam` (the user's error) as before
-#guard errAt (sdCtor false 1) sdSt ==
+-- an unchecked run's solved parameters: from a field's type (`MkBox((0 : &Nat))`: a field of borrow type
+-- holding no borrow), from the type the context requires (`MkB`, hinted `B(&Nat)`); typed, `noBorrowParam`
+-- (the user's error) as before
+#guard errAt (Ochr.eval 100 false (.ctor "Box" 0 ⟨"MkBox"⟩ [] [.ascribe .zero (.ref .nat)]) none none) sdSt ==
   some s!"INTERNAL [Ctor] the parameter &Nat of Box, solved for MkBox from its fields' types or the type the context requires, is a borrow type {d164}"
+-- ... `MkBox(x)` (`x` is `.var 1`, holding `borrow_1 0`): since D177 the field's own test, first, where the
+-- value is built (before: D164's, above, the parameter solved from the field's type `&Nat`)
+#guard errAt (sdCtor false 1) sdSt ==
+  some "INTERNAL [Ctor] field a of MkBox is the borrow borrow_1 0 (D177: no borrows inside data, tested where data is built; please report)"
 #guard errAt (Ochr.eval 100 false (.ctor "B" 0 ⟨"MkB"⟩ [] []) (some (.tInd "B" [.tRef .tNat])) none) sdSt ==
   some s!"INTERNAL [Ctor] the parameter &Nat of B, solved for MkB from its fields' types or the type the context requires, is a borrow type {d164}"
 #guard (errAt (sdCtor true 1) sdSt).map (·.startsWith "Box at &Nat: no borrows inside data") == some true
@@ -2059,7 +2064,11 @@ def d176G (v T : Value) : MState := { globals := [{ name := "g", ty := T, fn? :=
 #guard errAt (Ochr.nfSealed 100 (.const "g")) (d176G (.borrow 5 .zero) (.tRef .tNat)) == some (d176 "borrow_5 0")
 -- the substitution `σ0 := borrow_5 0` into `⌈σ0⌉` and `⌈S(σ0)⌉` re-runs them (before: returned)
 #guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.val (.abs 0)))) bdSt0 == some (d176 "borrow_5 0")
-#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.succ (.val (.abs 0))))) bdSt0 == some (d176 "S(borrow_5 0)")
+-- ... `⌈S(σ0)⌉`'s re-run meets `S`'s own test since D177, first (before: D176's, `S(borrow_5 0)`); D176's is
+-- reached by the same substitution into the embedded value `⌈⌜S(σ0)⌝⌉`, which the re-run returns as it is
+#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.succ (.val (.abs 0))))) bdSt0 ==
+  some "INTERNAL [Succ] the argument of S is the borrow borrow_5 0 (D177: no borrows inside data, tested where data is built; please report)"
+#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.val (.succ (.abs 0))))) bdSt0 == some (d176 "S(borrow_5 0)")
 -- ... a borrow whose content holds a mark: D163's message, as before
 #guard errAt (Ochr.nfSealed 100 (.const "g")) (d176G (.borrow 5 (.gloan 3 .zero)) (.tRef .tNat)) ==
   some "INTERNAL [Seal] a sealed program's re-run computed borrow_5 (lent_3 0), which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
@@ -2071,5 +2080,116 @@ def d176G (v T : Value) : MState := { globals := [{ name := "g", ty := T, fn? :=
   some .zero
 #guard (okAt (Ochr.nfSealed 100 (.const "g")) (d176G (.succ .zero) .tNat)).map (·.1) == some (.succ .zero)
 #guard (okAt (Ochr.substV 100 (.abs 0) .zero (.sealed (.succ (.val (.abs 0))))) bdSt0).map (·.1) == some (.succ .zero)
+
+end Ochr.Units
+
+/-! ## No borrows inside data, tested where data is built (D177)
+
+A borrow sits only at a value's root (D48: `&` is only ever the whole type of a parameter, a result or
+an annotated term; D111: no borrow below a root in Ω). A checked run refuses a borrow inside data by
+its type checks; an unchecked run (a body run in place, a comparison's generic call, a sealed
+program's re-run) had nothing, and the consistency proof's invariant ("a waiting value has no borrow
+below its root") is a fact about the checker alone. Since D177 the core tests it where data is built,
+in every run, after a checked run's own tests (so a user's type error keeps its message): `S`'s
+argument, a constructor's fields, a data type's or a constructor's written parameters, an equation's
+type and sides, an assignment below a root, and a closure's, a Π-type's or a stuck block's function's
+code (D167's walk, with D176's predicate). Pinned on the proof lane's states (`mc12/D1.lean`), from
+which the checker before D177 built, untyped, `S(borrow_5 0)`, `mk(borrow_5 0)`, `Q.mk` recording the
+parameter `borrow_5 0`, the type `Q(borrow_5 0)`, the equation `Eq(Nat, borrow_5 0, 0)`, left
+`r ↦ borrow_1 (borrow_5 0)` after `*r := &y` and `p ↦ mk(borrow_5 0)` after `p.0 := &y`, and returned
+the closure `fix f (n : Nat) : Nat := borrow_1 0` (the comments say so row by row). Typed, each door
+gives the user's error, as before. Controls: a borrow at a root (a `let`, a value in flight, an
+argument, a binding read through, an equation between borrows' contents, data built from a
+borrow's content) and a borrow assigned to a variable. -/
+
+namespace Ochr.Units
+
+/-- `P := mk(f : Nat)`; `Q (a : Nat) := mk`. -/
+def u177P : IndDecl := { name := "P", ctors := [("mk", [("f", .nat)])] }
+def u177Q : IndDecl := { name := "Q", params := [(⟨"a"⟩, .nat)], ctors := [("mk", [])] }
+def u177B (n : String) (v : Value) (T : Value := .tNat) : Binding := { hint := ⟨n⟩, ty := some T, val := v }
+/-- `x ↦ 0` (variable 1), `y ↦ 0` (variable 0). -/
+def u177St0 : MState := { env := #[{ binds := #[u177B "x" .zero, u177B "y" .zero] }], nextLoan := 5, inds := [u177P, u177Q] }
+/-- `z ↦ loan_1` (variable 2), `r ↦ borrow_1 0 : &Nat` (variable 1), `y ↦ 0` (variable 0). -/
+def u177StR : MState :=
+  { env := #[{ binds := #[u177B "z" (.loan 1), u177B "r" (.borrow 1 .zero) (.tRef .tNat), u177B "y" .zero] }],
+    nextLoan := 5, inds := [u177P, u177Q] }
+/-- `p ↦ mk(0) : P` (variable 1), `y ↦ 0` (variable 0). -/
+def u177StP : MState :=
+  { env := #[{ binds := #[u177B "p" (.ind "P" 0 ⟨"mk"⟩ [] [.zero]) (.tInd "P" []), u177B "y" .zero] }],
+    nextLoan := 5, inds := [u177P, u177Q] }
+def u177Err (typed : Bool) (t : Term) (st : MState) : Option String := errAt (Ochr.eval 100 typed t none none) st
+def u177Ok (typed : Bool) (t : Term) (st : MState) : Option (Value × List Value) :=
+  (okAt (Ochr.eval 100 typed t none none) st).map fun ((v, _), st') =>
+    (v, st'.env.toList.flatMap fun fr => fr.binds.toList.map (·.val))
+def d177 : String := "(D177: no borrows inside data, tested where data is built; "
+/-- No value of Ω holds a borrow below its root (D111). -/
+def u177Clean (vs : List Value) : Bool := vs.all fun v => !v.borrowBelowRoot
+
+-- (A) `S(&x)` (before: `S(borrow_5 0)`); typed, the argument's type
+#guard u177Err false (.succ (.borrow (.var 1))) u177St0 ==
+  some s!"INTERNAL [Succ] the argument of S is the borrow borrow_5 0 {d177}please report)"
+#guard u177Err true (.succ (.borrow (.var 1))) u177St0 == some "the argument of S has type &Nat, expected Nat"
+-- (B) `P.mk(&x)` (before: `mk(borrow_5 0)`); typed, the field's type ([T-Ctor])
+#guard u177Err false (.ctor "P" 0 ⟨"mk"⟩ [] [.borrow (.var 1)]) u177St0 ==
+  some s!"INTERNAL [Ctor] field f of mk is the borrow borrow_5 0 {d177}please report)"
+#guard u177Err true (.ctor "P" 0 ⟨"mk"⟩ [] [.borrow (.var 1)]) u177St0 == some "field f of mk has type &Nat, expected Nat"
+-- (C) a written parameter: `Q.mk[&x]()` (before: `mk` recording `borrow_5 0`) and the type `Q(&x)` (before:
+-- `Q(borrow_5 0)`); typed, the parameter's type (`checkParams`)
+#guard [Term.ctor "Q" 0 ⟨"mk"⟩ [.borrow (.var 1)] [], .tind "Q" [.borrow (.var 1)]].all fun t =>
+  u177Err false t u177St0 == some s!"INTERNAL [Param] the parameter borrow_5 0 of Q is a borrow {d177}please report)" &&
+  u177Err true t u177St0 == some "the parameter a of Q has type &Nat, expected Nat"
+-- (D) an equation's side, left and right (before: `Eq(Nat, borrow_5 0, 0)`); typed, the side's type
+#guard u177Err false (.eq .nat (.borrow (.var 1)) .zero) u177St0 ==
+  some s!"INTERNAL [Eq] the equation Eq(Nat, borrow_5 0, 0) holds a borrow {d177}an equation is a type; please report)"
+#guard u177Err false (.eq .nat .zero (.borrow (.var 1))) u177St0 ==
+  some s!"INTERNAL [Eq] the equation Eq(Nat, 0, borrow_5 0) holds a borrow {d177}an equation is a type; please report)"
+#guard u177Err true (.eq .nat (.borrow (.var 1)) .zero) u177St0 == some "the left side of Eq has type &Nat, expected Nat"
+#guard u177Err true (.eq .nat .zero (.borrow (.var 1))) u177St0 == some "the right side of Eq has type &Nat, expected Nat"
+-- ... below a side's root, an equation rebuilt by a substitution `σ0 := S(borrow_5 0)` (before: built)
+#guard errAt (Ochr.substV 100 (.abs 0) (.succ (.borrow 5 .zero)) (.tEq .tNat (.abs 0) (.abs 1)))
+    { absTy := #[.tNat, .tNat], nextAbs := 2, absDecl := #[.other, .other] } ==
+  some s!"INTERNAL [Eq] the equation Eq(Nat, S(borrow_5 0), σ1) holds a borrow {d177}an equation is a type; please report)"
+-- (E) an assignment below a root: through a borrow, `*r := &y` (before: `r ↦ borrow_1 (borrow_5 0)`), and
+-- into a field, `p.0 := &y` (before: `p ↦ mk(borrow_5 0)`); typed, the assigned value's type
+#guard u177Err false (.seq (.assign (.deref (.var 1)) (.borrow (.var 0))) .tt) u177StR ==
+  some s!"INTERNAL [Assign] the borrow borrow_5 0 is assigned below a root, at *r {d177}a borrow is assigned only to a variable; please report)"
+#guard u177Err true (.seq (.assign (.deref (.var 1)) (.borrow (.var 0))) .tt) u177StR ==
+  some "the assigned value has type &Nat, expected Nat"
+#guard u177Err false (.seq (.assign (.proj 0 (.var 1)) (.borrow (.var 0))) .tt) u177StP ==
+  some s!"INTERNAL [Assign] the borrow borrow_5 0 is assigned below a root, at p.f {d177}a borrow is assigned only to a variable; please report)"
+#guard u177Err true (.seq (.assign (.proj 0 (.var 1)) (.borrow (.var 0))) .tt) u177StP ==
+  some "the assigned value has type &Nat, expected Nat"
+-- (F) a closure's code embedding a borrow (before: the closure returned), typed and untyped (the test
+-- is before `checkFix`); a Π-type's; the stuck block's function, from a branch its arm's run does not take
+#guard [true, false].all fun ty =>
+  u177Err ty (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none (.val (.borrow 1 .zero))) u177St0 ==
+    some s!"INTERNAL [Capture] the closure fix f (n : Nat) : Nat := borrow_1 0 holds a borrow {d177}a closure or a Π-type holds none; please report)" &&
+  u177Err ty (.pi [⟨"n"⟩] [.nat] (.val (.borrow 1 .zero))) u177St0 ==
+    some s!"INTERNAL [Capture] the Π-type Π(n : Nat). borrow_1 0 holds a borrow {d177}a closure or a Π-type holds none; please report)"
+#guard errAt (Ochr.eval 100 true (sbMatch (.letIn ⟨"z"⟩ .zero (.matchNat (.var 0) .zero (.val (.borrow 1 .zero))))) none none) sbSt ==
+  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n \{ Z => let z = 0; match z \{ Z => 0, S _ => borrow_1 0 }, S _ => 0 } holds a borrow {d177}a closure or a Π-type holds none; please report)"
+-- ... a loan beside the borrow: D167's and D173's messages, as before (the walk says which it found)
+#guard u177Err false (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none (.val (.borrow 1 (.gloan 2 .zero)))) u177St0 ==
+  some s!"INTERNAL [Capture] the closure fix f (n : Nat) : Nat := borrow_1 (lent_2 0) {d167}"
+#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 (.loan 2)) (.tEq .tNat (.abs 0) (.abs 1)))
+    { absTy := #[.tNat, .tNat], nextAbs := 2, absDecl := #[.other, .other] } ==
+  some s!"INTERNAL [Eq] the equation Eq(Nat, borrow_5 loan_2, σ1) holds a loan or a mark {d173}"
+
+-- controls, typed and untyped: a borrow at a root is legal everywhere. A `let`; a value in flight; an
+-- argument; a binding read through; data built from a borrow's content; an equation between contents
+#guard [true, false].all fun ty =>
+  u177Ok ty (.letIn ⟨"r"⟩ (.borrow (.var 1)) .tt) u177St0 == some (.unit, [.zero, .zero]) &&
+  (u177Ok ty (.borrow (.var 1)) u177St0).map (·.1) == some (.borrow 5 .zero) &&
+  (u177Ok ty (.call (.fix ⟨"f"⟩ [⟨"q"⟩] [.ref .nat] .nat none .zero) [.borrow (.var 1)] false) u177St0).map (·.1) == some .zero &&
+  (u177Ok ty (.prim "clone" [.place (.deref (.var 1))]) u177StR).map (·.1) == some .zero &&
+  (u177Ok ty (.ctor "P" 0 ⟨"mk"⟩ [] [.prim "clone" [.place (.deref (.var 1))]]) u177StR).map (·.1) ==
+    some (.ind "P" 0 ⟨"mk"⟩ [] [.zero]) &&
+  (u177Ok ty (.succ (.prim "clone" [.place (.deref (.var 1))])) u177StR).map (·.1) == some (.succ .zero)
+-- ... a borrow assigned to a variable: `r := &y` re-points `r` (its old borrow ends, `z` gets its `0` back)
+#guard [true, false].all fun ty =>
+  match u177Ok ty (.seq (.assign (.var 1) (.borrow (.var 0))) .tt) u177StR with
+  | some (.unit, vs) => vs == [.zero, .borrow 5 .zero, .loan 5] && u177Clean vs
+  | _ => false
 
 end Ochr.Units

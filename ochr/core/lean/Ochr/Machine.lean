@@ -593,6 +593,30 @@ def borrowParamCheck (ds : List Term) (c : Term) : M Unit := do
 def noBorrowParam (n : String) (v : Value) : M Unit := do
   if v.typeHasRef then err s!"{n} at {v}: no borrows inside data (a parameter may not be a borrow type)"
 
+/-- D177: no borrows inside data (D48): none of `ws` is a borrow. Each is an evaluation's result,
+which holds no borrow below its root, so its root is tested. It runs at every constructor and data
+type, so it is a pure test its callers make inline and the error is a separate call made only when
+it fires: as a monadic call on every path it cost 0.1% to 0.2% of the case studies' instructions
+(the monad's results allocated and freed), measured; inline it is at the noise. -/
+def Value.anyBorrowRoot (ws : Array Value) : Bool := ws.any (· matches .borrow ..)
+
+/-- D177: the error where a data type's or a constructor's written parameters are built into the
+value (`evalTInd`, `evalCtor`) and one is a borrow (`Value.anyBorrowRoot`), in every run, after a
+checked run's own tests (`checkParams`); D163 tests a parameter for a borrow type in `evalParams`. -/
+def borrowWrittenErr (n : String) (vs : Array Value) : M Unit := do
+  if let some v := vs.find? (· matches .borrow ..) then
+    err s!"INTERNAL [Param] the parameter {v} of {n} is a borrow (D177: no borrows inside data, tested where data is built; please report)"
+  err s!"INTERNAL [Param] a parameter of {n} is a borrow (D177: no borrows inside data, tested where data is built; please report)"
+
+/-- D177: the error where a constructor's value is built (`evalCtor`'s two tails) and a field's value
+is a borrow (`Value.anyBorrowRoot`), in every run, after a checked run's own field tests; the field's
+name is looked up here, only when the test fires. -/
+def borrowFieldErr (fields : List (String × Term)) (h : Hint) (ws : Array Value) : M Unit := do
+  for ((f, _), w) in fields.zip ws.toList do
+    if w matches .borrow .. then
+      err s!"INTERNAL [Ctor] field {f} of {h.name} is the borrow {w} (D177: no borrows inside data, tested where data is built; please report)"
+  err s!"INTERNAL [Ctor] a field of {h.name} is a borrow (D177: no borrows inside data, tested where data is built; please report)"
+
 /-- A statement position (an argument of a statement, a side of `Eq`): it runs on its own private
 copy of the state, by the ordinary rules. An argument of borrow type cannot: the borrow must be
 the real one (a copy's borrow would alias the place it borrows), so it runs in place. Which, is
@@ -1702,6 +1726,11 @@ def assignPlace (fuel : Nat) (p : Place) : M Unit := do
     if !(liveLoansIn (← get).env old).isEmpty then
       err s!"[Drop] the old content of {← ppPlace p} is overwritten while borrowed"
   let v' ← popTemp
+  -- D177: no borrows inside data (D48), tested where data is built, in every run: a borrow is
+  -- assigned only to a variable (re-pointing a borrow binding), never below a root (through a
+  -- borrow, into a field). A checked run refuses it first by the place's type (the user's error)
+  if !(p matches .var _) && (v' matches .borrow ..) then
+    err s!"INTERNAL [Assign] the borrow {v'} is assigned below a root, at {← ppPlace p} (D177: no borrows inside data, tested where data is built; a borrow is assigned only to a variable; please report)"
   logEffect p "assigns"
   setPlace p v'
 termination_by structural fuel
@@ -2687,9 +2716,13 @@ def mkEqM (fuel : Nat) (A a b : Value) : M Value := do
     -- D173: an equation is a type, and a value that enters a type holds no loan and no mark (D156).
     -- Every equation `mkEqM` builds leaves here or is `⊤`, `⊥` or a conjunction of the equations
     -- its recursive calls built (at `S`, and [Eq-inj]'s field equations, whose types `fieldTypesOf`
-    -- evaluates in the run's state, untested before): so every equation it returns is tested
-    if A.hasLoanOrMark || a.hasLoanOrMark || b.hasLoanOrMark then
-      err s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) holds a loan or a mark (D173: an equation is a type, and a value that enters a type or a record holds no loan and no mark, D156; please report)"
+    -- evaluates in the run's state, untested before): so every equation it returns is tested.
+    -- D177: nor a borrow, at its sides' roots or below (no borrows inside data, D48: an equation is a
+    -- type); the same one walk (D176's predicate), which of them it holds read only when it fires
+    if A.hasLoanMarkOrBorrow || a.hasLoanMarkOrBorrow || b.hasLoanMarkOrBorrow then
+      if A.hasLoanOrMark || a.hasLoanOrMark || b.hasLoanOrMark then
+        err s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) holds a loan or a mark (D173: an equation is a type, and a value that enters a type or a record holds no loan and no mark, D156; please report)"
+      err s!"INTERNAL [Eq] the equation Eq({A}, {a}, {b}) holds a borrow (D177: no borrows inside data, tested where data is built; an equation is a type; please report)"
     pure (.tEq A a b)
 termination_by structural fuel
 
@@ -3033,8 +3066,11 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let T := Value.tPi cs t' rd
     -- D167: a Π-type holds no loan and no mark (D156: it is a type), in every run: the captures
     -- (a dead loan the access did not end), the code (a loan an unchecked run copies unevaluated)
-    if T.hasLoanOrMark then
-      err s!"INTERNAL [Capture] the Π-type {T} holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
+    -- D177: nor a borrow (no borrows inside data, D48), by the same one walk; which, read when it fires
+    if T.hasLoanMarkOrBorrow then
+      if T.hasLoanOrMark then
+        err s!"INTERNAL [Capture] the Π-type {T} holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
+      err s!"INTERNAL [Capture] the Π-type {T} holds a borrow (D177: no borrows inside data, tested where data is built; a closure or a Π-type holds none; please report)"
     if !typed then return (T, ← if want then (some ∘ Value.sort) <$> sortOf fuel' T else pure none)
     -- [T-Pi] runs the parameter types and the codomain (typing); the decisions read the same
     -- sort off the terms (`Decide.sortOf`, D55: a type's declared sort is its computed sort).
@@ -3058,8 +3094,11 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     -- D167: a closure holds no loan and no mark (D156: its type is built from it), anywhere (its
     -- captures, its code with the body, its recorded types; `T`'s parts are among `v`'s), in
     -- every run, before the checked run's own tests (`checkFix`)
-    if v.hasLoanOrMark then
-      err s!"INTERNAL [Capture] the closure {v} holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
+    -- D177: nor a borrow (no borrows inside data, D48), by the same one walk; which, read when it fires
+    if v.hasLoanMarkOrBorrow then
+      if v.hasLoanOrMark then
+        err s!"INTERNAL [Capture] the closure {v} holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
+      err s!"INTERNAL [Capture] the closure {v} holds a borrow (D177: no borrows inside data, tested where data is built; a closure or a Π-type holds none; please report)"
     if typed then checkFix fuel' v cs t' capRec rd
     let v ← if ← isPropV fuel' T then pure .proof else pure v
     pure (v, some T)
@@ -3074,6 +3113,11 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let hint ← if ← argTakesHint fuel' typed false u then pure (some Value.tNat) else pure none
     let (v, T) ← eval fuel' typed u hint
     if typed then expectTy fuel' "the argument of S" T .tNat
+    -- D177: no borrows inside data (D48), tested where data is built, in every run, after a checked
+    -- run's own test (the argument's type, the user's error). The argument is an evaluation's result,
+    -- so it holds no borrow below its root; the root is tested here
+    if v matches .borrow .. then
+      err s!"INTERNAL [Succ] the argument of S is the borrow {v} (D177: no borrows inside data, tested where data is built; please report)"
     pure (.succ v, ty .tNat)
   | .eq A a b => inStatement do
     -- each side is a statement position: it runs on its own private copy of the state, so
@@ -3385,6 +3429,8 @@ def evalTInd (fuel : Nat) (typed : Bool) (n : String) (as : List Term) : M (Valu
     err s!"{n} takes {d.params.length} parameters, given {as.length}"
   let (vs, tys) ← evalParams fuel' n as typed
   if typed then checkParams fuel' d n vs tys
+  -- D177: no written parameter is a borrow (`evalParams`' second test), after a checked run's own tests
+  if Value.anyBorrowRoot vs then borrowWrittenErr n vs
   pure (.tInd n vs.toList, some (.sort d.sort))
 termination_by structural fuel
 
@@ -3402,6 +3448,9 @@ def evalParams (fuel : Nat) (n : String) (as : List Term) (typed : Bool) :
     -- checker's fault, as it would be in a checked run, where no surface term computes one
     if v matches .tRef _ then
       err s!"INTERNAL [Param] the parameter {v} of {n} is a borrow type (D163: the core tests its own doors; no borrows inside data; please report)"
+    -- D177: nor is it a borrow VALUE, in every run; tested by both callers (`Value.anyBorrowRoot`) after a
+    -- checked run's own tests (`checkParams`), since the surface reaches here with one in a checked run
+    -- (`let r = &x; Q(r)`), which `checkParams` refuses as the user's type error
     vs := vs.push v
     tys := tys.push T
   pure (vs, tys)
@@ -3440,6 +3489,8 @@ def evalCtor (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts
   if !pts.isEmpty && pts.length != np then err s!"{h.name} takes {np} parameters, given {pts.length}"
   let (evs, etys) ← evalParams fuel' ty pts typed
   if typed && !pts.isEmpty then checkParams fuel' d ty evs etys
+  -- D177: no written parameter is a borrow (`evalParams`' second test), after a checked run's own tests
+  if Value.anyBorrowRoot evs then borrowWrittenErr ty evs
   let hint ← if pts.isEmpty then forceHint fuel' hint else pure hint
   let mut sol : Array (Option Value) := if !pts.isEmpty then evs.map some else match hint with
     | some (.tInd m ps) => if m == ty && ps.length == np then (ps.map some).toArray else Array.replicate np none
@@ -3484,6 +3535,11 @@ def evalCtor (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts
     -- its fields do not determine them (a proof field, a phantom parameter, no fields) the
     -- context's declared type does (D89: the hint, as typing has it)
     let ps := if pts.isEmpty && sol.all (·.isSome) then sol.toList.filterMap id else evs.toList
+    -- D177: no borrows inside data (D48), tested where the value is built, in every run (below, after
+    -- a checked run's own field tests); each field is an evaluation's result, so it holds no borrow
+    -- below its root, and the root is tested. Before D164's test: a borrow field is what solves a
+    -- parameter to a borrow type
+    if Value.anyBorrowRoot ws then borrowFieldErr fields h ws
     -- D164: with none written, the parameters are SOLVED (from the fields' types or the hint) and
     -- recorded, in the value and in its type `T`; a parameter is never a borrow type. A checked
     -- run tests them below (`noBorrowParam`, the user's error); an unchecked run (a body run in
@@ -3505,6 +3561,8 @@ def evalCtor (fuel : Nat) (typed : Bool) (ty : String) (c : Nat) (h : Hint) (pts
   for (T, (fname, FT)) in tys.toList.zip (← fieldTypesOf fuel' d ps.toList c ws.toList) do
     expectTy fuel' s!"field {fname} of {h.name}" T FT
   let ws ← popTemps as.length
+  -- D177: as in the unchecked run above, after the field tests (a user's type error keeps its message)
+  if Value.anyBorrowRoot ws then borrowFieldErr fields h ws
   let v := if proof then Value.proof else .ind ty c h ps.toList ws.toList
   pure (v, some (.tInd ty ps.toList))
 termination_by structural fuel
@@ -5033,8 +5091,11 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
   let anon := Value.clo [] (.fix ⟨"_"⟩ hints.toList domTs (.val B) none body) rd.toList
   -- D167: the stuck block's function is a closure built from new code (the domains, the block's
   -- type, the running match's own text): it holds no loan and no mark, as the evaluator's arms test
-  if anon.hasLoanOrMark then
-    err s!"INTERNAL [Capture] the closure {anon} holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
+  -- D177: nor a borrow (no borrows inside data, D48), by the same one walk; which, read when it fires
+  if anon.hasLoanMarkOrBorrow then
+    if anon.hasLoanOrMark then
+      err s!"INTERNAL [Capture] the closure {anon} holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
+    err s!"INTERNAL [Capture] the closure {anon} holds a borrow (D177: no borrows inside data, tested where data is built; a closure or a Π-type holds none; please report)"
   trace fun _ => s!"[Stuck block] {anon}({", ".intercalate (args.toList.map (·.pp []))})"
   -- v1.7 (D35): the block is erased exactly when its match would be, i.e. at every
   -- instance: when every arm is a proof (finding P2: not read off the computed type B).
