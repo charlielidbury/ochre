@@ -450,10 +450,11 @@ theorem asg_stN (I : List IndDecl) (K : RunCtx) (ρ : Assignment) : Asg K ρ (st
 declarations a prefix of the program's, covered and faithful, the stage's meanings none. -/
 theorem pre_stB {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl} {P : ProgState} {st : MState}
     (I : List IndDecl) (r : MState) (ρ : Assignment) (hI : I <+: Γ) (hcov : ∀ d ∈ Γ, dm.covers d)
-    (hf : DeclsFaithful (P.ctx dm D Γ st) I) (hm : P.means = []) :
+    (hf : DeclsFaithful (P.ctx dm D Γ st) I) (hnr : ∀ d ∈ I, ∀ c j, fieldTermRef d c j = false)
+    (hm : P.means = []) :
     Pre (P.ctx dm D Γ st) ρ (stB I r) := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stB]
-  · refine ⟨hI, hcov, hf, fun n => ?_, GlobalsOk.of_globals (globalsOk_nil _) rfl⟩
+  · refine ⟨hI, hcov, hf, fun n => ?_, GlobalsOk.of_globals (globalsOk_nil _) rfl, hnr⟩
     show (P.globalTy n).label = none
     unfold ProgState.globalTy
     rw [hm]
@@ -536,7 +537,7 @@ theorem constG_one (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F it
   · intro ρ φ
     have hf : DeclsFaithful (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) P.inds :=
       hfaith s₂ hi2 (by rw [hPg]; exact List.nil_prefix)
-    refine ⟨pre_stB P.inds r ρ hΓP hcov hf hPm, rel_stB _ ρ φ P.inds r,
+    refine ⟨pre_stB P.inds r ρ hΓP hcov hf (fun d hd => noRef_indsOf {} F items d (hΓP.subset hd)) hPm, rel_stB _ ρ φ P.inds r,
       sgood_stB (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) ρ φ P.inds r, ?_, ?_, ?_, ?_, ?_, ?_, rfl,
       decTab_chain F s₂⟩
     · simp [ProgSanity.oneDef, Term.valsOk]

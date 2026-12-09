@@ -64,6 +64,11 @@ structure CtxS (K : RunCtx) (st : MState) : Prop where
   faithful : DeclsFaithful K st.inds
   noLabel : ∀ n, (K.C.global n).2.label = none
   globals : GlobalsOk K st
+  /-- no declaration of the state has a field declared a borrow type: D48 said of the declarations (`checkInd`
+  rejects one, `Check.lean` "no borrows inside data"; the named checker fact `CheckIndNoRefG`). What closes case (b)
+  of the twelfth change's clause at a constructor (lead88, RULING-88-3): there an earlier field's borrow ended inside
+  a statement's copy is refused only through the fields' declared types (row E19). -/
+  noRefField : ∀ d ∈ st.inds, ∀ c j, fieldTermRef d c j = false
 
 /-- A function type written as one: a Π-type value whose code is a `pi` term. What `callType` and `declCallType` take
 apart, and what the `let` of a deferred call takes as its record (`if let .tPi _ (.pi …) _`). -/

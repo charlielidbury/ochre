@@ -292,11 +292,10 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
   have hx' : runT K ρ φ st.curTail (tailHint st.curTail (hintM K ρ hint)) a
       (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1 = some (r, s₁) := by
     rw [← hhA, runT_congrA K ΔE ρ ρE φ _ a _ _ hagree]; exact hx₂
-  obtain ⟨-, -, -, hS₁⟩ := Strict.fund_all hc a hvA st.curTail _ _ s₁ r hSE hx'
-  -- the join (its drops, the POPPED value returned), by `JoinDropG`
-  obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃⟩ :=
-    hJD { K with Δ := Δ₂ } ρ₂ φ π₂ stE stE st₁ st' (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1 s₁
-      (.matchInd p ty arms) v₀ v T₀ T? r j b₃ bSJ drops net hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂ hkind hja
+  obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a hvA st.curTail _ _ s₁ r hSE hx'
+  -- the join (its drops, the POPPED value returned), by `JoinDropG` (the popped value's meaning from the clause)
+  obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
+    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (s₁ := s₁) hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂ hkind hgR hja
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1)
       (.matchInd p ty arms) s₁, (heT.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃,

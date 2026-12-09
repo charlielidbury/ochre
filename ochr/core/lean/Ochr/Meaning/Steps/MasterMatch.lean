@@ -857,15 +857,43 @@ place of the join (`blockEntry` → `blockCaptures`, K1(a)), and an arm that mak
 it whole, so `jdMatch` (K1(g)) drops the prefix whole, which exists. It rests on its proof alone: its checker half a
 corollary of the third whole-checker fact (`machineTemps`: the popped value is the pushed one under the five rewrites),
 its model half job 3's meaning half. The instance where the content is real is unreachable after an entry
-(`Regress/JoinDropEta.lean`). -/
+(`Regress/JoinDropEta.lean`).
+THE TWELFTH CHANGE'S SECOND TEST USE (lead88): the popped value's meaning is no longer a conclusion of its own: the
+waiting value is a temporary across the drops like any other, so the fact concludes the clause for it (`TempKept v v₂`:
+the label kept and every meaning kept, case (a); the lending path, a borrow waiting, is case (a) too) and the join's own
+test excluding case (b) (`[Join]`, `Machine.lean` `dropAtJoin`: a drop that would end a borrow a value in flight holds is
+refused at every depth; and a place under a lent prefix has no content, so its drop accesses nothing; rows TL02v 0 in
+6,097, TL01j/TL02j); the meaning follows (`JoinDropG.val`). Its checker half: the popped value is the pushed one under
+the five rewrites at its position (`machineTemps`); its model half: the clause's meaning half at the drops. It gains the
+clause for the temporaries below at the whole profile (`TempsMean`). -/
 def JoinDropG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stA' st₁ st₂ : MState) (sE s₁ : SState) (t : Term)
     (v v₂ : Value) (T? T₂ : Option Value) (r : Res) (m b bS : Nat) (drops net : List Place),
     Runs (Ochr.staticJoin m t) stA bS (drops, net) stA' →
     Pre K ρ (st₁.withTempT v T?) → Rel K ρ φ π (st₁.withTempT v T?) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
     meanV K ρ (fun l => φ (π l)) r.2 v = r.1 → (∀ T, T? = some T → AgreeOwed K v → StrAgree K ρ T r.2) →
-    r.2.label = (Value.heldLabel v).map π → v.KindOf T? →
+    r.2.label = (Value.heldLabel v).map π → v.KindOf T? → Strict.GoodRes K.dm.read r →
     Runs (joinAfter m drops v T?) st₁ b (v₂, T₂) st₂ →
+    T₂ = T? ∧ v₂.KindOf T? ∧ JoinDropOk K φ (movedPlaces φ sE) t s₁ ∧
+    ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
+      Ext K ρ π st₁ st₂ ρ₂ Δ₂ π₂ ∧ Kept st₁ st₂ ∧
+      TempKept K ρ φ π ρ₂ Δ₂ π₂ v v₂ ∧ ((Value.heldLabel v).isSome → v₂ ≠ .bot) ∧
+      (∀ T, T? = some T → AgreeOwed K v₂ → StrAgree { K with Δ := Δ₂ } ρ₂ T r.2) ∧
+      r.2.label = (Value.heldLabel v₂).map π₂ ∧
+      Pre { K with Δ := Δ₂ } ρ₂ (st₂.withTempT v₂ T?) ∧
+      Rel { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT v₂ T?) (joinDrop K φ (movedPlaces φ sE) t s₁) ∧
+      hintM { K with Δ := Δ₂ } ρ₂ st₂.goal = hintM K ρ st₁.goal ∧ TempsMean K ρ φ π st₁ st₂ ρ₂ Δ₂ π₂
+
+/-- **The popped value's meaning, from the clause** (lead88, the twelfth change's second test use, PROVED from
+`JoinDropG`): case (a) of `TempKept` at the reference's good result; case (b) excluded by the join's own test. -/
+theorem JoinDropG.val (h : JoinDropG) {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat}
+    {stA stA' st₁ st₂ : MState} {sE s₁ : SState} {t : Term} {v v₂ : Value} {T? T₂ : Option Value} {r : Res}
+    {m b bS : Nat} {drops net : List Place}
+    (hsj : Runs (Ochr.staticJoin m t) stA bS (drops, net) stA') (hp : Pre K ρ (st₁.withTempT v T?))
+    (hr : Rel K ρ φ π (st₁.withTempT v T?) s₁) (hS : Strict.SGood K.dm K.Γ φ s₁)
+    (hm : meanV K ρ (fun l => φ (π l)) r.2 v = r.1) (ha : ∀ T, T? = some T → AgreeOwed K v → StrAgree K ρ T r.2)
+    (hl : r.2.label = (Value.heldLabel v).map π) (hk : v.KindOf T?) (hg : Strict.GoodRes K.dm.read r)
+    (hj : Runs (joinAfter m drops v T?) st₁ b (v₂, T₂) st₂) :
     T₂ = T? ∧ v₂.KindOf T? ∧ JoinDropOk K φ (movedPlaces φ sE) t s₁ ∧
     ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
       Ext K ρ π st₁ st₂ ρ₂ Δ₂ π₂ ∧ Kept st₁ st₂ ∧
@@ -874,7 +902,13 @@ def JoinDropG : Prop :=
       r.2.label = (Value.heldLabel v₂).map π₂ ∧
       Pre { K with Δ := Δ₂ } ρ₂ (st₂.withTempT v₂ T?) ∧
       Rel { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT v₂ T?) (joinDrop K φ (movedPlaces φ sE) t s₁) ∧
-      hintM { K with Δ := Δ₂ } ρ₂ st₂.goal = hintM K ρ st₁.goal
+      hintM { K with Δ := Δ₂ } ρ₂ st₂.goal = hintM K ρ st₁.goal ∧ TempsMean K ρ φ π st₁ st₂ ρ₂ Δ₂ π₂ := by
+  obtain ⟨hT, hk₂, hok, ρ₂, Δ₂, π₂, he, hK, hkw, hnb, ha₂, hl₂, hp₂, hr₂, hg₂, hTM⟩ :=
+    h K ρ φ π stA stA' st₁ st₂ sE s₁ t v v₂ T? T₂ r m b bS drops net hsj hp hr hS hm ha hl hk hg hj
+  refine ⟨hT, hk₂, hok, ρ₂, Δ₂, π₂, he, hK, ?_, ha₂, hl₂, hp₂, hr₂, hg₂, hTM⟩
+  rcases hkw with ⟨-, -, hm'⟩ | ⟨hs, hb⟩
+  · exact hm' r hg hm
+  · exact (hnb hs hb).elim
 
 /-! `JoinLendG` (mixed): at a match whose declared type is a borrow, `joinEnds`' lending, in two parts around the arm
 (before: a label `g` reserved and the by-move borrow variables' lent places marked for it; after the drops: the result's

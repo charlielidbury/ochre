@@ -38,7 +38,7 @@ theorem T0_misplaced : T0.refMisplaced = true := by decide
 def stP : MState := { st1 with env := Env.pushBindE st1.env ⟨"x"⟩ (some T0) .unit false .unit }
 
 theorem pre_st1 (ρ : Assignment) : Pre K0 ρ st1 :=
-  pre_stB [] {} ρ List.nil_prefix (fun _ h => by cases h) (fun _ h => by cases h) rfl
+  pre_stB [] {} ρ List.nil_prefix (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h) rfl
 
 /-- `()` fits every reading at the empty program (no declaration, and `()` holds no `⋆`). -/
 theorem fits_unit (sc : List DeclInfo) : FitsAt K0.D K0.Γ sc .unit .unit := by

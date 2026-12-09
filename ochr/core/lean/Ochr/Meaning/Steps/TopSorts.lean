@@ -66,9 +66,70 @@ theorem sigAfterFrom_sorts (cfg : Config) (fuel : Nat) :
       | defn d => rw [(hD d rfl).1]; exact h
     · exact h
 
+/-- **`CheckIndNoRefG`, PROVED** (lead88, RULING-88-3, by unfolding through `runs_checkInd_fields`): an accepted
+`checkInd` adds a declaration with no field declared a borrow type. `checkInd` tests every field's term with
+`firstOrderTerm` (D36, "fields are first-order data": its pure mirror `foB` is `false` at `&A`) before its evaluated
+type with `typeHasRef` ("no borrows inside data", `Check.lean`); the first already refuses `&A`. What `CtxS.noRefField`
+asks of each declaration of the state. -/
+theorem runs_checkInd_noRef {d : IndDecl} {st st' : MState} {b : Nat} (h : Runs (checkInd d) st b () st') :
+    ∀ c j, fieldTermRef d c j = false := by
+  intro c j
+  have hF := runs_checkInd_fields h
+  unfold fieldTermRef
+  cases hFT : fieldTerm d c j with
+  | none => rfl
+  | some FT =>
+    cases FT with
+    | ref A =>
+      exfalso
+      unfold fieldTerm at hFT
+      obtain ⟨⟨fname, FT'⟩, h1, h2⟩ := Option.map_eq_some_iff.1 hFT
+      obtain ⟨⟨cn, fields⟩, h3, h4⟩ := Option.bind_eq_some_iff.1 h1
+      simp only at h2
+      subst h2
+      have := (hF c cn fields h3 j fname _ h4).1
+      simp [DataModel.Exists.Knot.foB] at this
+    | _ => rfl
+
+set_option maxHeartbeats 8000000 in
+/-- Along the items, no declaration added has a field declared a borrow type. -/
+theorem sigAfterFrom_noRef (cfg : Config) (fuel : Nat) :
+    ∀ (items : List Item) (start : List GDef × List IndDecl), (∀ d ∈ start.2, ∀ c j, fieldTermRef d c j = false) →
+      ∀ d ∈ (sigAfterFrom cfg fuel start items).2, ∀ c j, fieldTermRef d c j = false
+  | [], _, h => h
+  | it :: items, start, h => by
+    unfold sigAfterFrom
+    rw [List.foldl_cons]
+    apply sigAfterFrom_noRef cfg fuel items
+    split
+    · rename_i st' hst
+      obtain ⟨hI, hD⟩ := checkItem_tables it _ st' fuel hst
+      cases it with
+      | ind d =>
+        rw [(hI d rfl).1]
+        intro e he
+        rcases List.mem_append.1 he with he | he
+        · exact h e he
+        · rw [List.mem_singleton] at he
+          subst he
+          have hr := runs_of_runMachine_fst hst
+          unfold checkItem at hr
+          obtain ⟨_, s₁, b₁, _, h₂⟩ := Runs.bind_inv hr
+          intro c j
+          exact runs_checkInd_noRef h₂ c j
+      | defn d => rw [(hD d rfl).1]; exact h
+    · exact h
+
 end Ochr.Meaning.Steps.Machine
 
 namespace Ochr.Meaning.Steps.Form.Top
+
+/-- **`CtxS.noRefField` at every program's declarations** (PROVED, standard axioms; lead88, RULING-88-3): no list of
+items, at any fuel, has an accepted declaration with a field declared a borrow type. The top's start facts read their
+`CtxS`'s new clause from this. -/
+theorem noRef_indsOf (cfg : Config) (fuel : Nat) (items : List Item) :
+    ∀ d ∈ indsOf cfg fuel items, ∀ c j, fieldTermRef d c j = false :=
+  Steps.Machine.sigAfterFrom_noRef cfg fuel items ([], []) (fun _ h => by cases h)
 
 /-- **`SortsG` at every program** (PROVED, standard axioms): no list of items, at any fuel, has a data declaration at
 `Type₁` among its accepted declarations. -/

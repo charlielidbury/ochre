@@ -57,7 +57,8 @@ theorem fixNG_I (hkt : KeepsTabFixS) (hkc : KeepsCleanFix) (hRet : LeafReturnG) 
   rw [hPg] at hrun'
   obtain ⟨n, bh, u, st₁, hct, hg1, hi1, hg', hi'⟩ := I_check_inv hrun'
   refine ⟨⟨n, st0I P.inds u, st₁, bh, false, none⟩, ?_, fixFits_I P st',
-    fixNStart_I hPg hPm hfaith hcov hΓP _ u rfl hg1 hi1, fixNCongr_I P _, fixNLeaf_I hRet hConv hPop P _ rfl,
+    fixNStart_I hPg hPm hfaith hcov hΓP
+      (fun d hd => Ochr.Meaning.Steps.Form.Top.noRef_indsOf {} F items d (hΓP.subset hd)) _ u rfl hg1 hi1, fixNCongr_I P _, fixNLeaf_I hRet hConv hPop P _ rfl,
     fixNStable_I P st' _, fixParts_I P st', fixClosed_I, fixFlag_I P st'⟩
   exact ⟨⟨rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, rfl, hct,
     fun v T => RT.grows_fixCont n "Sn" none v T, fun v T => hkt n v T, (hkc n "Sn").from _, stClean_st0I P.inds u,

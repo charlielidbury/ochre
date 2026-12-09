@@ -206,11 +206,12 @@ theorem startU_L (K K' : RunCtx) (hd : DecL K.D) (ρ : Assignment) (φ : Future)
 the program's declarations hold the library's `True`). -/
 theorem pre_st0L {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl} {P : ProgState} {st : MState}
     (hpd1 : (D st).placeDecl RIu (.var 1) = .unit) (hΓP : P.inds <+: Γ) (hcov : ∀ d ∈ Γ, dm.covers d)
-    (hf : DeclsFaithful (P.ctx dm D Γ st) P.inds) (hPm : P.means = []) (hT : Γ.find? (·.name == "True") = some trueD)
+    (hf : DeclsFaithful (P.ctx dm D Γ st) P.inds) (hnr : ∀ d ∈ P.inds, ∀ c j, fieldTermRef d c j = false)
+    (hPm : P.means = []) (hT : Γ.find? (·.name == "True") = some trueD)
     (u : Nat) (ρ : Assignment) (hρ : ∃ m, ρ 0 = .el0 Nat m) :
     Pre { P.ctx dm D Γ st with Δ := ΔI } ρ (st0L P.inds u) := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_st0L]
-  · refine ⟨hΓP, hcov, fun d hd Δ ρ' => ?_, fun n => ?_, GlobalsOk.of_globals (globalsOk_nil _) rfl⟩
+  · refine ⟨hΓP, hcov, fun d hd Δ ρ' => ?_, fun n => ?_, GlobalsOk.of_globals (globalsOk_nil _) rfl, hnr⟩
     · obtain ⟨h1, h2, h3⟩ := hf d hd Δ ρ'
       exact ⟨h1, h2, ⟨h3.types, h3.values, h3.smallOnly, h3.leafOk⟩⟩
     show (P.globalTy n).label = none
@@ -245,7 +246,9 @@ theorem fixNStart_L {dm : DataModel} {Γ : List IndDecl} {P : ProgState} (hPg : 
     rw [hw0, SM_st0L]; exact SM_stI_K _ _ _
   refine ⟨ρAt ρ m, ΔI, id, ?_, RecTie.nil rfl (by rw [hw0]; rfl), ?_, ?_, ?_, ?_, ?_, rfl, One.decTab_chain F w.st₁, ?_⟩
   · rw [hw0]
-    exact pre_st0L (IT.pd_slot (One.decTab_chain F w.st₁)) hΓP hcov hf hPm hT u (ρAt ρ m) hρ
+    exact pre_st0L (IT.pd_slot (One.decTab_chain F w.st₁)) hΓP hcov hf
+      (fun d hd => Ochr.Meaning.Steps.Form.Top.noRef_indsOf {} F libItems d (by rw [hPi] at hd; exact hd)) hPm hT u
+      (ρAt ρ m) hρ
   · rw [hst]
     exact Rel.start_noLive _ _ _ _ fun l h => by
       rw [hSM] at h; simp [SState.Live, ColumnI.Aux.liveLabels_SM] at h

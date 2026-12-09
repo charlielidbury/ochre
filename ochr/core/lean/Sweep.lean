@@ -2596,14 +2596,16 @@ def tmViols (a b : MState) : List String := Id.run do
           | some w' => if isB w' then out := out ++ [s!"label appeared ({fl})"]
   out.eraseDups
 
-/-- lead88 (RULING-88-1, 1): the uniform clause's runnable half at the temporaries of the entry that HOLD a label (a
-borrow at their top): (positions) each is at the exit at the same frame and index; (labels) it holds the same label;
-(rewritten) its content differs syntactically; and how many there are. Classed as `tmViols` (the frame's depth from the
-top of the entry), the private depth at entry and exit appended. -/
-def tlScan (a b : MState) : List String × List String × List String × Nat := Id.run do
+/-- lead88 (RULING-88-1, -2, -3): the twelfth change's clause in its two-case form (`TempKept`), runnable half, at the
+temporaries of the entry: (positions) each temporary holding a label is at the exit at the same frame and index;
+(labels) it holds the SAME label (a), or, at a POSITIVE private depth only, it is `⊥` (b: its borrow ended inside a
+copy, where D106's refusal is off); (⊥) a `⊥` temporary is `⊥` at the exit; (rewritten) a label-holder's content
+differs syntactically; the count of label-holders; and the case-(b) instances. Classed as `tmViols`. -/
+def tlScan (a b : MState) : List String × List String × List String × Nat × List String := Id.run do
   let mut pos : List String := []
   let mut lab : List String := []
   let mut rw : List String := []
+  let mut bc : List String := []
   let mut n := 0
   let pd := s!"pd {a.privateDepth}→{b.privateDepth}"
   for h : f in [0:a.env.size] do
@@ -2612,6 +2614,12 @@ def tlScan (a b : MState) : List String × List String × List String × Nat := 
     let fl := if d == 0 then "top" else s!"top-{d}"
     for hi : i in [0:fa.temps.size] do
       let w := fa.temps[i]
+      let w'? := (b.env[f]?).bind (·.temps[i]?)
+      if w == .bot then
+        match w'? with
+        | some .bot => pure ()
+        | some w' => lab := lab ++ [s!"⊥ not kept: {clip w'.pp 30} ({fl}; {pd})"]
+        | none => pure ()
       if let .borrow l _ := w then
         n := n + 1
         match b.env[f]? with
@@ -2621,9 +2629,11 @@ def tlScan (a b : MState) : List String × List String × List String × Nat := 
           | some w' =>
             match w' with
             | .borrow l' _ => if l' != l then lab := lab ++ [s!"label changed ({fl}; {pd})"]
+            | .bot => if a.privateDepth > 0 then bc := bc ++ [s!"ended ({fl}; {pd})"]
+                      else lab := lab ++ [s!"label lost to ⊥ at depth 0 ({fl}; {pd})"]
             | _ => lab := lab ++ [s!"label lost to {clip w'.pp 30} ({fl}; {pd})"]
             if w' != w then rw := rw ++ [s!"{clip w.pp 60} ↦ {clip w'.pp 60} ({pd})"]
-  (pos.eraseDups, lab.eraseDups, rw, n)
+  (pos.eraseDups, lab.eraseDups, rw, n, bc.eraseDups)
 
 /-- mc7 ((L0)): the temporaries present at entry holding no loan and no mark that hold one at exit (where they remain). -/
 def tempsLoanViols (a b : MState) : List String := Id.run do
@@ -3011,16 +3021,17 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     tab := noteC tab s!"{ex0}TM05 (report) a waiting label-free temporary rewritten across the run" (!rw.isEmpty) cls w
       (exs s!"{rw.take 2}")
     let tv := tmViols a b
-    tab := noteC tab s!"{ex0}TM0{if P == "T" then "2" else "1"} (report) the twelfth change's positions: a label-free temporary of the entry at the exit, same frame and index, label-free"
+    tab := noteC tab s!"{ex0}TM0{if P == "T" then "2" else "1"} the twelfth change's positions: a label-free temporary of the entry at the exit, same frame and index, label-free"
       (!tv.isEmpty) (s!"{cls} | {tv.take 2}") w (exs s!"{tv.take 3}")
     -- lead88 (RULING-88-1, 1): the uniform clause at the temporaries holding a label
-    let (tlp, tll, tlr, tln) := tlScan a b
+    let (tlp, tll, tlr, tln, tlb) := tlScan a b
     tab := noteC tab s!"{ex0}TL00{P} (report) a waiting temporary holding a label at entry" (tln > 0) cls w (exs s!"{tln}")
+    tab := noteC tab s!"{ex0}TL02{P} the two-case clause: a label-holder holds the SAME label at the exit, or ⊥ only at a positive private depth; ⊥ kept ⊥"
+      (!tll.isEmpty) (s!"{cls} | {tll.take 2}") w (exs s!"{tll.take 3}")
+    tab := noteC tab s!"{ex0}TL05{P} (report) case (b): a label-holder ended inside a copy" (!tlb.isEmpty) (s!"{cls} | {tlb.take 2}") w (exs s!"{tlb.take 3}")
     if tln > 0 then
-      tab := noteC tab s!"{ex0}TL01{P} (report) a label-holding temporary of the entry at the exit, same frame and index"
+      tab := noteC tab s!"{ex0}TL01{P} a label-holding temporary of the entry at the exit, same frame and index"
         (!tlp.isEmpty) (s!"{cls} | {tlp.take 2}") w (exs s!"{tlp.take 3}")
-      tab := noteC tab s!"{ex0}TL02{P} (report) a label-holding temporary of the entry holds the SAME label at the exit"
-        (!tll.isEmpty) (s!"{cls} | {tll.take 2}") w (exs s!"{tll.take 3}")
       tab := noteC tab s!"{ex0}TL03{P} (report) a label-holding temporary of the entry rewritten across the run"
         (!tlr.isEmpty) cls w (exs s!"{tlr.take 2}")
       -- TL04 (report): a waiting label-holding temporary whose CONTENT holds a loan or a mark at entry (its meaning read
@@ -3032,6 +3043,10 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
   -- `CtxS.inds`'s shadow: the state's declarations are a prefix of the whole program's (`gamma`, by name)
   tab := noteC tab s!"{ex0}{P}18 CtxS.inds's shadow (the declarations a prefix of the program's)"
     (!(a.inds.map (·.name)).isPrefixOf gamma) cls w (exs s!"{a.inds.map (·.name)} against {gamma}")
+  -- lead88 (RULING-88-3): `CtxS.noRefField`'s shadow: no declaration of the state has a field declared a borrow type
+  let refF := a.inds.filter fun d => d.ctors.any fun (_, fs) => fs.any fun (_, FT) => FT matches .ref _
+  tab := noteC tab s!"{ex0}{P}19 CtxS.noRefField's shadow (no declaration has a field declared a borrow type)"
+    (!refF.isEmpty) cls w (exs s!"{refF.map (·.name)}")
   -- `TailAt`'s conclusion at the LEAF where the continuation runs: this evaluation is the tail check's own
   -- `eval t; k v T`, so its exit is the leaf, compared with the tail check's entry `st0`
   match o.tailEntry, ex? with
@@ -3042,13 +3057,13 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     tab := noteC tab s!"{ex0}L02 leaf: Kept.mode" bad1 cls w (exs "")
     tab := noteC tab s!"{ex0}L03 leaf: Kept.size" (st0.env.size != b.env.size) cls w (exs s!"{st0.env.size}→{b.env.size}")
     let tvL := tmViols st0 b
-    tab := noteC tab s!"{ex0}TM02L (report) the twelfth change's positions at the tail check's LEAF (entry to leaf)"
+    tab := noteC tab s!"{ex0}TM02L the twelfth change's positions at the tail check's LEAF (entry to leaf)"
       (!tvL.isEmpty) (s!"{cls} | {tvL.take 2}") w (exs s!"{tvL.take 3}")
-    let (tlpL, tllL, tlrL, tlnL) := tlScan st0 b
+    let (tlpL, tllL, tlrL, tlnL, _) := tlScan st0 b
     if tlnL > 0 then
-      tab := noteC tab s!"{ex0}TL01L (report) a label-holding temporary at the tail check's LEAF, same frame and index"
+      tab := noteC tab s!"{ex0}TL01L a label-holding temporary at the tail check's LEAF, same frame and index"
         (!tlpL.isEmpty) (s!"{cls} | {tlpL.take 2}") w (exs s!"{tlpL.take 3}")
-      tab := noteC tab s!"{ex0}TL02L (report) a label-holding temporary at the tail check's LEAF, the SAME label"
+      tab := noteC tab s!"{ex0}TL02L the two-case clause at the tail check's LEAF: the SAME label, or ⊥ only at a positive private depth; ⊥ kept ⊥"
         (!tllL.isEmpty) (s!"{cls} | {tllL.take 2}") w (exs s!"{tllL.take 3}")
       tab := noteC tab s!"{ex0}TL03L (report) a label-holding temporary rewritten from the tail check's entry to its LEAF"
         (!tlrL.isEmpty) cls w (exs s!"{tlrL.take 2}")
@@ -3874,7 +3889,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                 !(x == y) && (held x != held y || !((List.range bx.absTy.size).any fun σ =>
                   (x.hasAbs σ && newRef σ) || (y.hasAbs σ && newGen σ)))
               let changed := (before.zip after).any fun (x, y) => !(x == y)
-              tab := noteC tab "Q11 EvalKeepsTempsG (restated, RULING-82-F9): a field's run keeps the temporaries it started over in exact number, each equal or rewritten only by a recorded substitution (refs/etaRefs/neutrals), same held label"
+              tab := noteC tab "Q11 (report: F9 DELETED by lead88, the twelfth change) EvalKeepsTempsG (restated, RULING-82-F9): a field's run keeps the temporaries it started over in exact number, each equal or rewritten only by a recorded substitution (refs/etaRefs/neutrals), same held label"
                 badK (clsOf pg "own") w (exs s!"field {j}")
               tab := noteC tab "Q11b (report) a field's run rewrote a temporary it started over (by a recorded substitution)" changed
                 (clsOf pg "own") w (exs s!"field {j}")
@@ -3944,14 +3959,15 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                 stI := withFlight b (some (fv, Tf))
                 earlier := earlier ++ [fv]
               | _ => break
-          -- Q04 (CtorFieldKindT): at a typed run, a field value that is a borrow sits at a field declared a borrow type
+          -- Q04 (CtorFieldKindT, RESTATED by lead88 about the returned TYPES): at a typed run, a field whose returned type
+          -- is a borrow type is declared a borrow type
           if p.own == some true then
             if let some d := b.inds.find? (·.name == cty) then
               for ((c, cex), j) in fieldRuns.toList.zipIdx do
-                if let some (some (fv, _), _) := cex then
-                  if fv.isBorrow then
+                if let some (some (fv, Tf), _) := cex then
+                  if Tf matches some (.tRef _) then
                     let isRef := match ((d.ctors[cc]?).bind (·.2[j]?)).map (·.2) with | some (.ref _) => true | _ => false
-                    tab := noteC tab "Q04 CtorFieldKindT: at a typed constructor a borrow sits only at a field declared a borrow"
+                    tab := noteC tab "Q04 CtorFieldKindT (restated): at a typed constructor a field's returned type is a borrow type only at a field declared a borrow"
                       (!isRef) (clsOf pg "own") w (exs s!"field {j}: {clip fv.pp 60}; term {clip (c.t.pp []) 60}")
           -- Q05 (CtorSolG's lean): at an untyped run whose parameters are neither written nor the hint's, every field run
           -- returns its type
@@ -4807,21 +4823,21 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                     (v₂ != v) (clsOf g r) w (exs s!"{drops.length} drops")
                   -- lead87 (RULING-87-6 (a)): TM03j, the clause's positions across the join's drops (arm's exit to after)
                   let tvJ := tmViols stX st₂
-                  tab := noteC tab "TM03j (report) the twelfth change's positions across the join's drops"
+                  tab := noteC tab "TM03j the twelfth change's positions across the join's drops"
                     (!tvJ.isEmpty) (s!"{clsOf g r} | {tvJ.take 2}") w (exs s!"{tvJ.take 3}")
                   -- lead88 (RULING-88-1, 1): the uniform clause across the join's drops, the temporaries below and the
                   -- waiting value itself (pushed `v`, popped `v₂`)
-                  let (tlpJ, tllJ, tlrJ, tlnJ) := tlScan stX st₂
+                  let (tlpJ, tllJ, tlrJ, tlnJ, _) := tlScan stX st₂
                   if tlnJ > 0 then
-                    tab := noteC tab "TL01j (report) a label-holding temporary below the join, same frame and index"
+                    tab := noteC tab "TL01j a label-holding temporary below the join, same frame and index"
                       (!tlpJ.isEmpty) (s!"{clsOf g r} | {tlpJ.take 2}") w (exs s!"{tlpJ.take 3}")
-                    tab := noteC tab "TL02j (report) a label-holding temporary below the join, the SAME label"
+                    tab := noteC tab "TL02j the two-case clause below the join: the SAME label, or ⊥ only at a positive private depth; ⊥ kept ⊥"
                       (!tllJ.isEmpty) (s!"{clsOf g r} | {tllJ.take 2}") w (exs s!"{tllJ.take 3}")
                     tab := noteC tab "TL03j (report) a label-holding temporary below the join rewritten"
                       (!tlrJ.isEmpty) (clsOf g r) w (exs s!"{tlrJ.take 2}")
                   if let .borrow lv _ := v then
-                    let keep := match v₂ with | .borrow l₂ _ => l₂ == lv | _ => false
-                    tab := noteC tab "TL02v (report) the join's waiting value holding a label: the popped value holds the SAME label"
+                    let keep := match v₂ with | .borrow l₂ _ => l₂ == lv | .bot => stX.privateDepth > 0 | _ => false
+                    tab := noteC tab "TL02v the join's waiting value holding a label: the popped value holds the SAME label, or ⊥ only at a positive private depth"
                       (!keep) (clsOf g r) w (exs s!"{clip v.pp 60} ↦ {clip v₂.pp 60}")
                     tab := noteC tab "TL03v (report) the join's waiting value holding a label: rewritten"
                       (v₂ != v) (clsOf g r) w (exs s!"{clip v.pp 60} ↦ {clip v₂.pp 60}")

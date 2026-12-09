@@ -130,8 +130,8 @@ theorem ctxS_uc (st : MState) : CtxS (KU K u) st ↔ CtxS K st := by
   have hf : DeclsFaithful (KU K u) st.inds ↔ DeclsFaithful K st.inds :=
     ⟨fun h d hd => (declFaithful_uc K u d).1 (h d hd), fun h d hd => (declFaithful_uc K u d).2 (h d hd)⟩
   constructor
-  · rintro ⟨h1, h2, h3, h4, h5⟩; exact ⟨h1, h2, hf.1 h3, h4, (globalsOk_uc K u st).1 h5⟩
-  · rintro ⟨h1, h2, h3, h4, h5⟩; exact ⟨h1, h2, hf.2 h3, h4, (globalsOk_uc K u st).2 h5⟩
+  · rintro ⟨h1, h2, h3, h4, h5, h6⟩; exact ⟨h1, h2, hf.1 h3, h4, (globalsOk_uc K u st).1 h5, h6⟩
+  · rintro ⟨h1, h2, h3, h4, h5, h6⟩; exact ⟨h1, h2, hf.2 h3, h4, (globalsOk_uc K u st).2 h5, h6⟩
 
 theorem deltaOk_uc (ρ : Assignment) (st : MState) : DeltaOk (KU K u) ρ st ↔ DeltaOk K ρ st := by
   unfold DeltaOk deltaOf; rw [codeMeaning_uc]

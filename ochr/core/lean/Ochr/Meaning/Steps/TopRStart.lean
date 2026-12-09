@@ -102,6 +102,70 @@ theorem stage_declNok {dm : DataModel} {D : MState → Decisions} {Γ : List Ind
     rw [hp, hc]
     exact hn'
 
+/-- The declaration declares no field a borrow type (lead88, `CtxS.noRefField` at `R`'s stage). -/
+def declNoRef (d : IndDecl) : Bool := d.ctors.all (fun c => c.2.all (fun f => !(f.2 matches .ref _)))
+
+/-- `declNoRef` at a resolved item (`true` off an inductive declaration). -/
+def itemNoRef : Except Exhausted (Except String Item) → Bool
+  | .ok (.ok (.ind d)) => declNoRef d
+  | _ => true
+
+set_option maxRecDepth 100000 in
+theorem res_noRef : itemNoRef (resAt 0) = true ∧ itemNoRef (resAt 1) = true ∧ itemNoRef (resAt 2) = true ∧
+    itemNoRef (resAt 3) = true := by decide +kernel
+
+theorem fieldTermRef_of_declNoRef {d : IndDecl} (h : declNoRef d = true) (c j : Nat) : fieldTermRef d c j = false := by
+  unfold fieldTermRef fieldTerm
+  cases hc : d.ctors[c]? with
+  | none => simp
+  | some cf =>
+    cases hf : cf.2[j]? with
+    | none => simp [hf]
+    | some f =>
+      have hf' := List.all_eq_true.1 (List.all_eq_true.1 h cf (List.mem_of_getElem? hc)) f (List.mem_of_getElem? hf)
+      simp only [Option.bind_some, hf, Option.map_some]
+      revert hf'
+      cases f.2 <;> simp
+
+theorem stage_noRef {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl} {items : List Item}
+    (hr : ResolvesTo pq F items) {P : ProgState} (hin : AtStage dm D Γ F items P (.defn defR)) :
+    ∀ d ∈ P.inds, declNoRef d = true := by
+  obtain ⟨hl, hind, h4⟩ := items_shape hr
+  obtain ⟨k, hk, rfl⟩ := hin
+  have hk4 : k = 4 := by
+    have hk5 : k < 5 := hl ▸ (List.getElem?_eq_some_iff.1 hk).1
+    rcases Nat.lt_or_ge k 4 with h | h
+    · obtain ⟨d', hd'⟩ := hind k h _ hk
+      cases hd'
+    · omega
+  subst hk4
+  have htake : ∀ it ∈ items.take 4, ∃ d, it = .ind d := by
+    intro it hit
+    obtain ⟨i, hi, e⟩ := List.getElem_of_mem hit
+    rw [List.getElem_take] at e
+    simp only [List.length_take] at hi
+    exact hind i (by omega) it (by rw [← e]; exact List.getElem?_eq_getElem _)
+  intro d' hd'
+  rcases inds_ind_items dm D Γ (fun _ => .err) {} F (items.take 4) {} htake d' hd' with h | ⟨d, hm, hp, hc⟩
+  · simp at h
+  · obtain ⟨i, hi, e⟩ := List.getElem_of_mem hm
+    simp only [List.length_take] at hi
+    rw [List.getElem_take] at e
+    have hi4 : i < 4 := by omega
+    have hres := items_at hr i (.ind d) (by rw [← e]; exact List.getElem?_eq_getElem (by omega))
+    obtain ⟨h0, h1, h2, h3⟩ := res_noRef
+    have hn : itemNoRef (resAt i) = true := by
+      match i, hi4 with
+      | 0, _ => exact h0
+      | 1, _ => exact h1
+      | 2, _ => exact h2
+      | 3, _ => exact h3
+    rw [hres] at hn
+    have hn' : declNoRef d = true := hn
+    unfold declNoRef at hn' ⊢
+    rw [hc]
+    exact hn'
+
 theorem nok_field {d : IndDecl} (h : declNok d = true) {c i : Nat} {FT : Term} (hf : fieldTerm d c i = some FT) :
     Term.nok NG FT = true := by
   unfold declNok at h
@@ -437,11 +501,12 @@ theorem pre_B (P : ProgState) (st : MState) (hd : DecR (KS dm Γ P st).D)
     (hpd1 : (KS dm Γ P st).D.placeDecl ColumnP.RI (.var 1) = .pi .other) (ρ : Assignment) (φ : Future) (b : Nat)
     (hgb : GoodBelow dm.read b (fnB (dm := dm) (Γ := Γ) P st ρ φ b)) (hPm : P.means = [])
     (hΓP : P.inds <+: Γ) (hcov : ∀ d ∈ Γ, dm.covers d) (hfaith : DeclsFaithful (KS dm Γ P st) P.inds)
-    (hnok : ∀ d ∈ P.inds, declNok d = true) (u : Nat) (ρa : Assignment) (hρ : ∃ m, ρa 0 = .el0 Nat m) :
+    (hnok : ∀ d ∈ P.inds, declNok d = true) (hnr : ∀ d ∈ P.inds, declNoRef d = true) (u : Nat) (ρa : Assignment)
+    (hρ : ∃ m, ρa 0 = .el0 Nat m) :
     Pre (KB (dm := dm) (Γ := Γ) P st ρ φ b ColumnP.ΔP) ρa (st0R P.inds u) := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_st0R]
   · refine ⟨hΓP, hcov, fun d hdm => declFaithful_C (K := KS dm Γ P st) (hnok d hdm) (ctxB dm (chainDecisions F) Γ P defR st ρ φ b).C (some ("R", b)) ColumnP.ΔP (hfaith d hdm), fun n => ?_,
-      globalsOk_B P st hd ρ φ b _ hgb rfl⟩
+      globalsOk_B P st hd ρ φ b _ hgb rfl, fun d hd c j => fieldTermRef_of_declNoRef (hnr d hd) c j⟩
     show (if n = "R" then _ else P.baseC.global n).2.label = none
     split
     · rfl
@@ -668,7 +733,7 @@ theorem fixStart_R {dm : DataModel} {Γ : List IndDecl} {items : List Item} (hr 
   refine ⟨ρAt ρ m, ColumnP.ΔP, id, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, ?_⟩
   · rw [hw0]
     exact pre_B P st' hd hpd1 ρ φ b hgb hPm hΓP hcov (hfaith st' hi' (by rw [hPg]; exact List.nil_prefix))
-      (stage_declNok hr hin) u (ρAt ρ m) hρ
+      (stage_declNok hr hin) (stage_noRef hr hin) u (ρAt ρ m) hρ
   · rw [hw0]
     exact recTie_B P st' ρ φ b ColumnP.ΔP P.inds u m
       (by simpa [fixRank, defR, semRank, semHeight, Sem.asNat_el0] using hlt)

@@ -855,6 +855,7 @@ theorem ctxS_nJ (K : RunCtx) (hΓ : K.Γ = []) (hnl : ∀ n, (K.C.global n).2.la
   inds := List.nil_prefix
   covers := fun d h => by rw [hΓ] at h; exact absurd h List.not_mem_nil
   faithful := fun _ h => absurd h List.not_mem_nil
+  noRefField := fun _ h => absurd h List.not_mem_nil
   noLabel := hnl
   globals := {
     ty := fun n g hf => by simp [nJ] at hf
@@ -1190,6 +1191,7 @@ theorem pre_X (K : RunCtx) (ρ : Assignment) (hΓ : K.Γ = []) (hnl : ∀ n, (K.
       inds := List.nil_prefix
       covers := fun d h => by rw [hΓ] at h; exact absurd h List.not_mem_nil
       faithful := fun _ h => absurd h List.not_mem_nil
+      noRefField := fun _ h => absurd h List.not_mem_nil
       noLabel := hnl
       globals := {
         ty := fun n g hf => by simp [nX] at hf

@@ -172,11 +172,11 @@ covered and faithful (at every Δ, so at `ΔI`), the stage's meanings none so no
 `GlobalsOk` holds vacuously, the invariant, the assignment. -/
 theorem pre_st0I {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl} {P : ProgState} {st : MState}
     (hpd1 : (D st).placeDecl RIu (.var 1) = .unit) (hΓP : P.inds <+: Γ) (hcov : ∀ d ∈ Γ, dm.covers d)
-    (hf : DeclsFaithful (P.ctx dm D Γ st) P.inds) (hPm : P.means = []) (u : Nat) (ρ : Assignment)
-    (hρ : ∃ m, ρ 0 = .el0 Nat m) :
+    (hf : DeclsFaithful (P.ctx dm D Γ st) P.inds) (hnr : ∀ d ∈ P.inds, ∀ c j, fieldTermRef d c j = false)
+    (hPm : P.means = []) (u : Nat) (ρ : Assignment) (hρ : ∃ m, ρ 0 = .el0 Nat m) :
     Pre { P.ctx dm D Γ st with Δ := ΔI } ρ (st0I P.inds u) := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_st0I]
-  · refine ⟨hΓP, hcov, fun d hd Δ ρ' => ?_, fun n => ?_, GlobalsOk.of_globals (globalsOk_nil _) rfl⟩
+  · refine ⟨hΓP, hcov, fun d hd Δ ρ' => ?_, fun n => ?_, GlobalsOk.of_globals (globalsOk_nil _) rfl, hnr⟩
     · obtain ⟨h1, h2, h3⟩ := hf d hd Δ ρ'
       exact ⟨h1, h2, ⟨h3.types, h3.values, h3.smallOnly, h3.leafOk⟩⟩
     show (P.globalTy n).label = none
@@ -225,6 +225,7 @@ no function under check, an empty stack), the start relation (`Rel.start_noLive`
 closed, the table the chain's at the state the check ends in, the hint the codomain `Nat`. -/
 theorem fixNStart_I {dm : DataModel} {Γ : List IndDecl} {P : ProgState} (hPg : P.globals = []) (hPm : P.means = [])
     (hfaith : DataFaithful dm (chainDecisions F) Γ P) (hcov : ∀ d ∈ Γ, dm.covers d) (hΓP : P.inds <+: Γ)
+    (hnr : ∀ d ∈ P.inds, ∀ c j, fieldTermRef d c j = false)
     (w : FixWit) (u : Nat) (hw0 : w.st₀ = st0I P.inds u) (hg1 : w.st₁.globals = []) (hi1 : w.st₁.inds = P.inds) :
     FixNStartAt dm (chainDecisions F) Γ P defId w := by
   intro ρ φ a ha
@@ -242,7 +243,7 @@ theorem fixNStart_I {dm : DataModel} {Γ : List IndDecl} {P : ProgState} (hPg : 
   refine ⟨ρAt ρ m, ΔI, id, ?_, RecTie.nil rfl (by rw [hw0]; rfl), ?_, ?_, ?_, ?_, ?_, rfl, One.decTab_chain F w.st₁, ?_⟩
   · rw [hw0]
     exact pre_st0I (pd_slot (One.decTab_chain F w.st₁)) hΓP hcov
-      (hfaith w.st₁ hi1 (by rw [hPg]; exact List.nil_prefix)) hPm u (ρAt ρ m) hρ
+      (hfaith w.st₁ hi1 (by rw [hPg]; exact List.nil_prefix)) hnr hPm u (ρAt ρ m) hρ
   · rw [hst]
     exact Rel.start_noLive _ _ _ _ fun l h => by
       rw [hSM] at h; simp [SState.Live, ColumnI.Aux.liveLabels_SM] at h

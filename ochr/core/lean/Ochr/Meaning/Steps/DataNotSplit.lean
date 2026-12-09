@@ -75,6 +75,10 @@ theorem ctxS_Not (hdm : DataModelB dm D rest) (Δ : Nat → TyS) {st : MState} (
     · exact hdm.1
     · exact hdm.2.1 d h
   faithful := hi ▸ hdm.2.2 φ Δ
+  noRefField := fun d h c j => by
+    rw [hi, List.mem_singleton] at h; subst h
+    unfold fieldTermRef fieldTerm
+    rcases c with _ | _ | c <;> simp [declB]
   noLabel := fun n => by simp only [KNot, CN]; split <;> rfl
   globals := {
     ty := fun n g hf hc => by rw [hg] at hf; exact absurd (by rw [(find_gNot hf).1]; rfl) hc

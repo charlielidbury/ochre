@@ -632,6 +632,7 @@ theorem ctxS_R (Δ : Nat → TyS) (hGl : G.2.label = none) (hMB : ∀ Δ, MemBel
   inds := hi ▸ List.nil_prefix
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
+  noRefField := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KR, CR]; split; exact hGl; rfl
   globals := {
     ty := fun n g hf hc => by rw [hg] at hf; exact absurd (by rw [(find_gR hf).1]; rfl) hc

@@ -530,6 +530,7 @@ theorem ctxS_P (Δ : Nat → TyS) {st : MState} (hg : st.globals = []) (hi : st.
   inds := hi ▸ List.nil_prefix
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
+  noRefField := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KP, CP]; split <;> rfl
   globals := {
     ty := fun n g hf _ => by rw [hg] at hf; cases hf

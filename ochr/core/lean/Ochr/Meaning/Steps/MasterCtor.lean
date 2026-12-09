@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.MasterSucc
 import Ochr.Meaning.Steps.MasterKind
 import Ochr.Meaning.Steps.MatchModel
+import Ochr.Meaning.Steps.Machine.Temps.Kept
 
 /-!
 # The constructor application, unerased (lead81, task 3; docs/31 D418)
@@ -259,19 +260,19 @@ def CtorTailG : Prop :=
       res.2.label = none ∧ Pre K ρ (st'.withTempT v T?) ∧ Rel K ρ φ π (st'.withTempT v T?) sE' ∧ Kept stE st' ∧
       st'.goal = stE.goal
 
-/-- **F6. `CtorFieldKindT`: at a typed constructor a borrow sits only at a field declared a borrow** (CHECKER alone;
-row Q04). Its truth leans on the tail's check (`expectTy` of the field's returned type, a borrow type by the field's
-kind, against its declared type) failing at a declared type that is no borrow type: a field term not written `&A`
-never evaluates to a borrow type (no borrows inside data, D48). -/
+/-- **F6. `CtorFieldKindT`: at a typed constructor a field's returned type is a borrow type only at a field declared a
+borrow** (CHECKER alone; row Q04; RESTATED by lead88 about the returned TYPES, which no rewrite touches: as first
+stated, about the values on the stack, it said nothing of a field whose borrow a later field ended inside a statement's
+copy, `⊥` at a borrow type, case (b) of the twelfth change; `TLAttacks88b.C1`, `C2`). Its truth leans on the tail's
+check (`expectTy` of the field's returned type against its declared type at the solved parameters, each no borrow type,
+`noBorrowParam`) failing at a declared type that is no borrow type: a field term not written `&A` never evaluates to a
+borrow type (no borrows inside data, D48). -/
 def CtorFieldKindT : Prop :=
   ∀ (m : Nat) (want : Bool) (ty : String) (c : Nat) (h : Hint) (d : IndDecl) (pts : List Term) (evs : Array Value)
-    (sol : Array (Option Value)) (ws : List Value) (tys : List (Option Value)) (stE st' : MState) (b : Nat)
+    (sol : Array (Option Value)) (tys : List (Option Value)) (k : Nat) (stE st' : MState) (b : Nat)
     (v : Value) (T? : Option Value),
-    TopTempsAre stE ws → tys.length = ws.length →
-    (∀ (j : Nat) (w T : Value), ws[j]? = some w → tys[j]? = some (some T) → w.KindOf (some T)) →
-    (∀ (j : Nat) (T : Option Value), tys[j]? = some T → T.isSome) →
-    Runs (ctorTail m true want ty c h d pts evs sol tys ws.length) stE b (v, T?) st' →
-    ∀ (j : Nat) (w : Value), ws[j]? = some w → w.isBorrow = true → fieldTermRef d c j = true
+    Runs (ctorTail m true want ty c h d pts evs sol tys k) stE b (v, T?) st' →
+    ∀ (j : Nat) (A : Value), tys[j]? = some (some (.tRef A)) → fieldTermRef d c j = true
 
 
 /-! ## The derivation (lead81, task 3 (d); docs/31 D420)
@@ -362,36 +363,11 @@ theorem ctorTypedKept_of (h : OldTyKeptM) :
   ⟨fun m typed ty c hh pts as hint => keepsTyped_of_keepsOldTy (h.2.2.2.2.1 m typed ty c hh pts as hint),
    fun m typed d sol c i earlier a => keepsTyped_of_keepsOldTy (h.2.2.2.2.2 m typed d sol c i earlier a)⟩
 
-/-- **F9. `EvalKeepsTempsG`: a run of `eval` keeps the temporaries below it, in number, place, label and meaning**
-(MIXED; RESTATED on RULING-82-F9, docs/31 D421; row Q11, gating: its checker shadow, the frame's count exact and each
-temporary equal or rewritten only by a substitution the run RECORDED (`refs`/`etaRefs`/`neutrals`), the held label the
-same). The last temporaries `ts` of the top frame at the run's start, meaning the results `rs` (each at its own type,
-the label renamed), are at its end the last temporaries `ts'`, as many, meaning the same results under the run's
-extension. Not equality: a [Split] on a place holding a neutral GENERALISES it through Ω, an earlier field's temporary
-included (`TempsAttacks.G1` in `SweepProbes.lean`: `⌈Fz(σ0)⌉` becomes `σ1`, record `(⌈Fz(σ0)⌉, σ1)` in `neutrals`; first
-stated by lead81 as equality up to `refs`/`etaRefs` records, FALSE there). Its truth LEANS ON:
-- a run of `eval` pops what it pushes (the count);
-- THE BORROW CASE: nothing in the hypotheses excludes an earlier temporary holding a borrow. It is covered by the
-  checker's rejections (RULING-82-F9's condition 2, probe `TempsAttacks` in `SweepProbes.lean`): a field declared a
-  borrow type is rejected at its declaration (`RB`), and a later run that reads, writes, matches on or ends through the
-  lender of a borrow a temporary holds fails ([Access], D106: `B1` to `B4`, each rejected INSIDE the later field's
-  run). So at a successful run a held borrow is never ended and keeps its label, and its meaning (its content's) changes
-  only by a recorded substitution;
-- a rewrite of Ω is a substitution the run records, and the assignment's clauses (`TypedAssignment.neutral`, `.refs`,
-  `.eta`, in `Pre` at the end) give the new unknown the meaning of what it replaced, at the unknown's type;
-- at a sealed program (its meaning is its run at the hint, D89), the type `x.2` the result is read at being the one
-  the generalised unknown gets (at `G1`: `Nat` on both sides). -/
-def EvalKeepsTempsG : Prop :=
-  ∀ (K : RunCtx) (ρ ρ' : Assignment) (Δ' : Nat → TyS) (φ : Future) (π π' : Nat → Nat) (n : Nat) (typed : Bool)
-    (t : Term) (hint given : Option Value) (st st' : MState) (bh : Nat) (r : Value × Option Value)
-    (ts : List Value) (rs : List Res),
-    Runs (Ochr.eval n typed t hint given) st bh r st' → Pre K ρ st → Ext K ρ π st st' ρ' Δ' π' →
-    Pre { K with Δ := Δ' } ρ' (st'.withTempT r.1 r.2) → TopTempsAre st ts → ts.length = rs.length →
-    (∀ (j : Nat) (w : Value) (x : Res), ts[j]? = some w → rs[j]? = some x →
-      meanV K ρ (fun l => φ (π l)) x.2 w = x.1 ∧ x.2.label = (Value.heldLabel w).map π) →
-    ∃ ts' : List Value, TopTempsAre st' ts' ∧ ts'.length = ts.length ∧
-      ∀ (j : Nat) (w : Value) (x : Res), ts'[j]? = some w → rs[j]? = some x →
-        meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) x.2 w = x.1 ∧ x.2.label = (Value.heldLabel w).map π'
+/-! F9 (`EvalKeepsTempsG`, "a field's run keeps the temporaries below it", MIXED, OPEN row 158) is DELETED (lead88,
+the twelfth change's first test use): the count of the earlier fields from the third whole-checker fact
+(`Machine.machineTemps`), each one's meaning from the field run's own clause (`TempsMean`, `StackOk.across`). What it
+ASSUMED is now stated: the borrow case (a field holding a label) is excluded by the fields' declared types
+(`CtxS.noRefField`, the tail's check `CtorFieldKindT`), a rewrite's meaning by the clause. -/
 
 /-- What every term of the fields satisfies at the constructor's entry (the parts of `EvalAt`'s entry conditions the
 constructor's own give each field). -/
@@ -615,6 +591,98 @@ theorem runFields_cons_inv {K : RunCtx} {ρ : Assignment} {φ : Future} {d : Ind
       intro hok; cases o <;> simp_all
   · cases hok
 
+/-- `runFields`' label test at its first field (lead88): the field's result holds no label, or the field is declared
+a borrow type. -/
+theorem runFields_cons_label {K : RunCtx} {ρ : Assignment} {φ : Future} {d : IndDecl} {c : Nat} {rh : Option Rec}
+    {i : Nat} {msol : List (Option Sem)} {earlier : List Sem} {a : Term} {as : List Term} {s s₁ : SState} {FT : Term}
+    {r : Res} (hFT : fieldTerm d c i = some FT) (hok : (runFields K ρ φ false d c i rh msol earlier (a :: as) s).isSome)
+    (hx : runT K ρ φ false (fieldHintR K d c i rh msol earlier a) a s = some (r, s₁)) :
+    r.2.label = none ∨ fieldTermRef d c i = true := by
+  simp only [fieldHintR, hFT] at hx
+  simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT] at hok
+  split at hok
+  · rename_i r' s' heq
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hx.symm.trans heq))
+    by_cases hc : (r.2.label.isSome && !fieldTermRef d c i) = true
+    · rw [if_pos hc] at hok; cases hok
+    · cases hl : r.2.label with
+      | none => exact .inl rfl
+      | some l => right; rw [hl] at hc; simpa using hc
+  · cases hok
+
+/-- The head looked its declaration up in the state's declarations. -/
+theorem ctorHead_found {m : Nat} {typed : Bool} {ty : String} {c : Nat} {h : Hint} {pts as : List Term}
+    {hint : Option Value} {st st' : MState} {b : Nat} {r : IndDecl × Array (Option Value) × Array Value × Bool × Bool}
+    (hh : Runs (ctorHead m typed ty c h pts as hint) st b r st') : ∃ d₀, st.inds.find? (·.name == ty) = some d₀ := by
+  unfold ctorHead at hh
+  obtain ⟨d₀, s₁, b₁, hl, -⟩ := Runs.bind_inv hh
+  exact ⟨d₀, (runs_lookupInd_inv hl).2⟩
+
+/-- The loop's types are an extension of its entry's. -/
+theorem ctorLoop_tys {m : Nat} {typed stmtC wantFields : Bool} {d : IndDecl} {c : Nat} :
+    ∀ {i : Nat} {sol solF : Array (Option Value)} {ws0 wsF : List Value} {tys tysF : List (Option Value)}
+      {as : List Term} {st stF : MState},
+    CtorLoop m typed stmtC wantFields d c i sol ws0 tys as st solF wsF tysF stF → ∃ rest, tysF = tys ++ rest := by
+  intro i sol solF ws0 wsF tys tysF as st stF hl
+  induction hl with
+  | nil => exact ⟨[], (List.append_nil _).symm⟩
+  | cons _ _ _ _ _ ih =>
+    obtain ⟨rest, h⟩ := ih
+    exact ⟨_ :: rest, by rw [h, List.append_assoc]; rfl⟩
+
+/-- **The earlier fields across a field's run** (lead88, the twelfth change's first test use; `EvalKeepsTempsG`
+DELETED): the COUNT from the third whole-checker fact (`TempsKept`: the profile kept, so the top frame holds as many
+temporaries), each one's MEANING from the run's own clause (`TempsMean`: case (a), since a field held at no label
+cannot be in case (b)). -/
+theorem StackOk.across {K : RunCtx} {ρ ρ' : Assignment} {Δ' : Nat → TyS} {φ : Future} {π π' : Nat → Nat}
+    {st st' : MState} {ts : List Value} {mres : List Res} (h : StackOk K ρ φ π st ts mres)
+    (hlf : ∀ (j : Nat) (x : Res), mres[j]? = some x → x.2.label = none ∧ Strict.GoodRes K.dm.read x)
+    (hkt : Machine.TempsKept st st') (hTM : TempsMean K ρ φ π st st' ρ' Δ' π') :
+    ∃ ts' : List Value, TopTempsAre st' ts' ∧ ts'.length = ts.length ∧
+      ∀ (j : Nat) (w : Value) (x : Res), ts'[j]? = some w → mres[j]? = some x →
+        meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) x.2 w = x.1 ∧ x.2.label = (Value.heldLabel w).map π' := by
+  obtain ⟨fr, hfr, hle, hdrop⟩ := h.1
+  have hp := hkt.1
+  have hsz : st'.env.size = st.env.size := by
+    have := congrArg List.length hp
+    simpa [Machine.prof] using this
+  have hpos : st.env.size - 1 < st.env.size := (Array.getElem?_eq_some_iff.1 hfr).1
+  obtain ⟨fr', hfr'⟩ : ∃ fr', st'.env[st'.env.size - 1]? = some fr' :=
+    ⟨_, Array.getElem?_eq_getElem (by omega)⟩
+  have htsz : fr'.temps.size = fr.temps.size := by
+    have := congrArg (fun P : List Nat => P[st.env.size - 1]?) hp
+    simp only [Machine.prof, List.getElem?_map, Array.getElem?_toList] at this
+    rw [← hsz, hfr', hsz, hfr] at this
+    simpa using this
+  have hlen' : (fr'.temps.toList.drop (fr'.temps.size - ts.length)).length = ts.length := by simp; omega
+  refine ⟨fr'.temps.toList.drop (fr'.temps.size - ts.length), ⟨fr', hfr', by omega, by rw [hlen']⟩, hlen', ?_⟩
+  · intro j w' x hw' hx
+    have hj : j < ts.length := by
+      have := List.getElem?_eq_some_iff.1 hw' |>.1
+      simp at this; omega
+    obtain ⟨w, hw⟩ : ∃ w, ts[j]? = some w := ⟨_, List.getElem?_eq_getElem hj⟩
+    have hk₀ : tempAtM st (st.env.size - 1) (fr.temps.size - ts.length + j) = some w := by
+      rw [← hdrop, List.getElem?_drop] at hw
+      simp only [tempAtM, hfr, Option.bind_some]
+      simpa using hw
+    have hk₁ : tempAtM st' (st.env.size - 1) (fr.temps.size - ts.length + j) = some w' := by
+      rw [List.getElem?_drop, htsz] at hw'
+      simp only [tempAtM, ← hsz, hfr', Option.bind_some]
+      simpa using hw'
+    have hlt : fr.temps.size - ts.length + j < (profM st).getD (st.env.size - 1) 0 := by
+      simp only [profM, List.getD_eq_getElem?_getD, List.getElem?_map, Array.getElem?_toList, hfr]
+      simp; omega
+    obtain ⟨w'', hw'', hkw⟩ := hTM _ _ w hlt hk₀
+    rw [hk₁] at hw''
+    cases hw''
+    obtain ⟨hmean, hlab⟩ := h.2.2 j w x hw hx
+    obtain ⟨hln, hgood⟩ := hlf j x hx
+    have hhl : Value.heldLabel w = none := by
+      rw [hln] at hlab; exact Option.map_eq_none_iff.1 hlab.symm
+    rcases hkw with ⟨hl', -, hm'⟩ | ⟨hs, -⟩
+    · exact ⟨hm' x hgood hmean, by rw [hln, hl', hhl]; rfl⟩
+    · rw [hhl] at hs; cases hs
+
 theorem getElem?_append_one {α : Type _} {l : List α} {x y : α} {j : Nat} (h : (l ++ [x])[j]? = some y) :
     (j < l.length ∧ l[j]? = some y) ∨ (j = l.length ∧ y = x) := by
   rcases Nat.lt_or_ge j l.length with hj | hj
@@ -634,10 +702,10 @@ runs RETURNED (`ws0`, what each hint is computed from: in the alignment, moved a
 under `EarlierBound`), and the earlier fields AS THE STACK HOLDS THEM (`ts0`, which a later field's run may rewrite by
 a recorded substitution: `StackOk`, carried by `EvalKeepsTempsG`); the value is built from the second. -/
 theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG)
-    (hTK : TypedKeptG) (hOT : OldTyKeptM) (hKT : EvalKeepsTempsG) (hcl : MachineClean) {K : RunCtx}
+    (hTK : TypedKeptG) (hOT : OldTyKeptM) (hT : Machine.MachineTempsAll) (hcl : MachineClean) {K : RunCtx}
     (hc : Strict.FundCtx K) {φ : Future} {m : Nat}
     (ih : IH K φ (m + 1)) {ρ₀ : Assignment} {π₀ : Nat → Nat} {st₀ : MState} {typed wantFields : Bool}
-    {d : IndDecl} {c : Nat} :
+    {d : IndDecl} {c : Nat} (hnr : ∀ j, fieldTermRef d c j = false) :
     ∀ {i : Nat} {sol solF : Array (Option Value)} {ws0 wsF : List Value} {tys tysF : List (Option Value)}
       {as : List Term} {st stF : MState},
     CtorLoop m typed false wantFields d c i sol ws0 tys as st solF wsF tysF stF →
@@ -651,6 +719,8 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
     (typed = true → ∀ (j : Nat) (T : Option Value), tys[j]? = some T → T.isSome) →
     FieldsOk K ρ₀ φ st₀ as → (∀ a ∈ as, a.EmbTyped { K with Δ := Δ } ρ st) →
     (typed = false → (runFields K ρ₀ φ false d c i rh msol (mres.map (·.1)) as s).isSome) →
+    (typed = true → ∀ (j : Nat) (A : Value), tysF[j]? = some (some (.tRef A)) → False) →
+    (∀ (j : Nat) (x : Res), mres[j]? = some x → x.2.label = none ∧ Strict.GoodRes K.dm.read x) →
     ∃ (ΔF : Nat → TyS) (ρF : Assignment) (πF : Nat → Nat) (rs : List Res) (msolF : List (Option Sem)) (sF : SState)
       (tsF : List Value),
       RefFields K ρ₀ φ d c rh i msol (mres.map (·.1)) as s rs msolF sF ∧
@@ -660,15 +730,16 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       hintM { K with Δ := ΔF } ρF stF.goal = hintM { K with Δ := Δ } ρ st.goal ∧
       (∀ (j : Nat) (w T : Value), tsF[j]? = some w → tysF[j]? = some (some T) → w.KindOf (some T)) ∧
       (typed = true → ∀ (j : Nat) (T : Option Value), tysF[j]? = some T → T.isSome) ∧
-      tysF.length = wsF.length ∧ wsF.length = i + as.length ∧ rs.length = as.length := by
+      tysF.length = wsF.length ∧ wsF.length = i + as.length ∧ rs.length = as.length ∧
+      (∀ (j : Nat) (x : Res), (mres ++ rs)[j]? = some x → x.2.label = none ∧ Strict.GoodRes K.dm.read x) := by
   intro i sol solF ws0 wsF tys tysF as st stF hl
   induction hl with
   | nil =>
-    intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hok
+    intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hok hnoB hlf
     refine ⟨Δ, ρ, π, [], msol, s, ts0, .nil, he, hseam, htn, htd, by simpa using hal, by simpa using hstk,
-      Kept.rfl' _, rfl, hkind, htyT, by rw [hw, ht], by simp [hw], rfl⟩
+      Kept.rfl' _, rfl, hkind, htyT, by rw [hw, ht], by simp [hw], rfl, fun j x hj => hlf j x (by simpa using hj)⟩
   | @cons i sol sol' solF ws0 wsF tys tysF a as st sH s₁ s₂ stF fh w T FT bH b₁ b₂ hFT hHr hE hS hrest ihL =>
-    intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hok
+    intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hok hnoB hlf
     -- the field's entry conditions at the constructor's entry context, narrowed from `FieldsOk`
     obtain ⟨hvA, habA, -, hembA, hnhA⟩ := hfo a (List.mem_cons_self ..)
     have hfoR : FieldsOk K ρ₀ φ st₀ as := fun a' ha' => hfo a' (List.mem_cons_of_mem _ ha')
@@ -743,16 +814,43 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
     rw [htnH'] at hx
     have hx' : runT K ρ₀ φ false (fieldHintR K d c i rh msol (mres.map (·.1)) a) a s = some (r, s') := by
       rw [heqA]; exact hx
-    obtain ⟨-, -, -, hS'⟩ := Strict.fund_all (K := { K with Δ := ΔH }) ⟨hc.globals, hc.sorts⟩ a hvH false _ s s' r
+    obtain ⟨hgr, -, -, hS'⟩ := Strict.fund_all (K := { K with Δ := ΔH }) ⟨hc.globals, hc.sorts⟩ a hvH false _ s s' r
       hseamH.2.2.2.1 hx
     obtain ⟨hcl₁, hcv, -, -⟩ := eval_clean hcl (hseamH.2.2.2.2.1.of_kern hk₀)
       ⟨absBelow_mono habA heAll.abs, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hembA⟩ hgcH hE'
     have heO' : Ext { K with Δ := ΔH } ρH πH sH s₁ ρ'' Δ'' π'' := ⟨heO.abs, heO.lab, heO.agree, heO.ren⟩
     have hmr : mres.length = i := hal.2.2.2.2.2.1.symm.trans hw
-    -- (4) the earlier fields on the stack, across the hint's run and the field's (`EvalKeepsTempsG`)
+    -- the field's value holds no label (lead88): typed, its returned type is no borrow type (the tail's check,
+    -- `hnoB`); unchecked, the reference's label test at a field not declared a borrow (`hnr`, `CtxS.noRefField`)
+    have hlr : r.2.label = none := by
+      cases typed with
+      | false =>
+        rcases runFields_cons_label hFT (hok rfl) hx' with h0 | h0
+        · exact h0
+        · rw [hnr i] at h0; cases h0
+      | true =>
+        rw [hlab]
+        cases hh : Value.heldLabel w with
+        | none => rfl
+        | some l =>
+          exfalso
+          obtain ⟨c', hwc⟩ : ∃ c', w = .borrow l c' := by
+            cases w with
+            | borrow l0 c0 => simp only [Value.heldLabel, Option.some.injEq] at hh; exact ⟨c0, by rw [hh]⟩
+            | _ => simp [Value.heldLabel] at hh
+          obtain ⟨T', hT'⟩ := Option.isSome_iff_exists.1
+            (hTT { K with Δ := ΔH } ρH m a fh _ s₁ b₁ w T (hseamH.1.of_kern hk₀) hE')
+          obtain ⟨A, hA⟩ := hKindA T' hT' l c' hwc
+          obtain ⟨rest, hrest'⟩ := ctorLoop_tys hrest
+          exact hnoB rfl tys.length A (by rw [hrest', hT', hA]; simp)
+    -- (4) the earlier fields on the stack, across the hint's run and the field's: the count from the third
+    -- whole-checker fact (`machineTemps`), each one's meaning from the field run's own clause (`hTO`, the twelfth
+    -- change, case (a)); `EvalKeepsTempsG` (F9) DELETED (lead88)
     have hstkH := hstk.ext hseam.1 heH (httH _ hstk.1)
-    obtain ⟨ts1, htt1, hlen1, hm1⟩ := hKT { K with Δ := ΔH } ρH ρ'' Δ'' φ πH π'' m typed a fh none _ s₁ b₁ (w, T)
-      ts0 mres hE' (hseamH.1.of_kern hk₀) heO hpre hstkH.1 hstk.2.1 hstkH.2.2
+    have hRL : Machine.RefsLF { sH with wantTy := wantFields } :=
+      fun p hp => ((hseamH.2.2.2.2.1.of_kern hk₀).2.2.2.1 p.1 p.2 hp).2.2.2
+    obtain ⟨hkt, -⟩ := Machine.keepsTemps_eval hT m typed a fh none _ b₁ (w, T) s₁ hRL hE'
+    obtain ⟨ts1, htt1, hlen1, hm1⟩ := StackOk.across (st := { sH with wantTy := wantFields }) hstkH hlf hkt hTO
     -- (5) the parameters solved after the field (`CtorSolG`), the alignment moved across the field's extension first
     have halO := CtorAlign.ext halH heO' (fun n => hK n) (heb.mono heH.abs heH.lab)
     obtain ⟨hs₂, halS⟩ := hSo { K with Δ := Δ'' } ρ'' (fun l => φ (π'' l)) m d c i FT sol sol' ws0 w T rh msol mres r
@@ -811,6 +909,11 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
           hseam.1 hHr heH hseamH.1 (het a' (List.mem_cons_of_mem _ ha'))).of_absTy
           (show ({ sH with wantTy := wantFields } : MState).absTy = sH.absTy from rfl))).of_absTy
         (show (s₁.withTempT w T).absTy = s₁.absTy from rfl))
+    have hlfN : ∀ (j : Nat) (x : Res), (mres ++ [r])[j]? = some x → x.2.label = none ∧ Strict.GoodRes K.dm.read x := by
+      intro j x hx
+      rcases getElem?_append_one hx with ⟨-, h'⟩ | ⟨-, rfl⟩
+      · exact hlf j x h'
+      · exact ⟨hlr, hgr⟩
     have hokR : typed = false → (runFields K ρ₀ φ false d c (i + 1) rh (unifyTyS K.dm d.params.length FT r.2 msol)
         ((mres ++ [r]).map (·.1)) as s').isSome := by
       intro hty
@@ -820,18 +923,19 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       simpa [List.map_append] using hrest0
     -- (7) the rest of the fields, and the whole
     obtain ⟨ΔF, ρF, πF, rs, msolF, sF, tsF, hrefR, heF, hseamF, htnF, htdF, halF, hstkF, hkeptF, hgoalF, hkindF,
-        htyF, hlenT, hlenW, hlenR⟩ :=
+        htyF, hlenT, hlenW, hlenR, hlfF⟩ :=
       ihL Δ'' ρ'' π'' s' rh (unifyTyS K.dm d.params.length FT r.2 msol) (mres ++ [r]) (ts1 ++ [w]) (by simp [hw])
         (by simp [ht]) (hue.mono (Nat.le_of_eq hszN.symm)) hD heN hseamN htn₁ htd₁ halS hebN hstkN hkindN htyTN
-        hfoR hetN hokR
+        hfoR hetN hokR hnoB hlfN
     have hkeptN : Kept st (s₁.withTempT w T) :=
       hkeptH.trans ((Kept.of_kern hk₀ ⟨rfl, rfl, rfl, rfl⟩).trans (hKeptA.trans
         ⟨⟨rfl, rfl, rfl, rfl⟩, by simp [MState.withTempT], topReadings_withTempT _ _ _, rfl⟩))
     refine ⟨ΔF, ρF, πF, r :: rs, msolF, sF, tsF, .cons hFT hx' (by simpa [List.map_append] using hrefR), heF,
       hseamF, htnF, htdF, ?_, ?_, hkeptN.trans hkeptF, hgoalF.trans (hgoalO.trans hgoalH), hkindF, htyF, hlenT,
-      by rw [hlenW, List.length_cons]; omega, by simp [hlenR]⟩
+      by rw [hlenW, List.length_cons]; omega, by simp [hlenR], ?_⟩
     · rw [show mres ++ r :: rs = mres ++ [r] ++ rs by simp]; exact halF
     · rw [show mres ++ r :: rs = mres ++ [r] ++ rs by simp]; exact hstkF
+    · rw [show mres ++ r :: rs = mres ++ [r] ++ rs by simp]; exact hlfF
 
 /-- G1 (the reference's `.ctor` clause, inverted at a data declaration the table reads as no proof). -/
 theorem runT_ctor_inv {K : RunCtx} {ρ : Assignment} {φ : Future} {tl : Bool} {hintT : TyS} {ty : String} {c : Nat}
@@ -1003,7 +1107,7 @@ set_option maxHeartbeats 1000000 in
 the induction hypothesis, outside the excluded case of D419. -/
 theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : CtorSolG) (hT : CtorTailG)
     (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG) (hTK : TypedKeptG) (hOT : OldTyKeptM)
-    (hKT : EvalKeepsTempsG) (hcl : MachineClean) {K : RunCtx} (hc : Strict.FundCtx K) {φ : Future} {ρ : Assignment}
+    (hMT : Machine.MachineTempsAll) (hcl : MachineClean) {K : RunCtx} (hc : Strict.FundCtx K) {φ : Future} {ρ : Assignment}
     {m : Nat} {ty : String} {c : Nat} {h : Hint} {pts as : List Term} (ih : IH K φ (m + 1)) :
     CoreSimK K ρ φ (m + 1) (.ctor ty c h pts as)
       (fun st => 0 < st.env.size) := by
@@ -1029,16 +1133,32 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     rw [hpar] at hp'
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hp')
     rw [hf']; rfl
+  -- no field of `d` is declared a borrow type (`CtxS.noRefField`: `d` is the declaration the head looked up in the
+  -- state), so at a typed constructor no field's returned type is a borrow type (the tail's check, `CtorFieldKindT`)
+  have hnr : ∀ j, fieldTermRef d c j = false := by
+    obtain ⟨d₀, hf₀⟩ := ctorHead_found hhead
+    have hd₀ : d = d₀ := by
+      obtain ⟨t, ht⟩ := hp.ctx.inds
+      have h2 : K.Γ.find? (·.name == ty) = some d₀ := by
+        rw [← ht, List.find?_append, show st.norm.inds = st.inds from rfl, hf₀]; rfl
+      rw [hfind] at h2; exact Option.some.inj h2
+    subst hd₀
+    exact hp.ctx.noRefField d (List.mem_of_find?_eq_some hf₀) c
+  have hnoB : typed = true → ∀ (j : Nat) (A : Value), tys[j]? = some (some (.tRef A)) → False := by
+    intro hty j A hj
+    subst hty
+    have := hFK m want ty c h d pts evs solF tys as.length stE st' b₁ v T? htail j A hj
+    rw [hnr j] at this; cases this
   obtain ⟨ΔF, ρF, πF, rs, msolF, sF, ts, href, heF, hseamF, htnF, htdF, halignF, hstkF, hkeptL, hgoalL, hkindF, htyF,
-      hlenT, hlenW, hlenR⟩ :=
-    ctorLoop_sim hH hSo hEF hTT hTK hOT hKT hcl hc (fun k hk => ih k (by omega)) hloop Δ₁ ρ₁ π₁ s₁ _ _ [] []
+      hlenT, hlenW, hlenR, hlfF⟩ :=
+    ctorLoop_sim hH hSo hEF hTT hTK hOT hMT hcl hc (fun k hk => ih k (by omega)) hnr hloop Δ₁ ρ₁ π₁ s₁ _ _ [] []
       rfl rfl (hue.mono (Nat.le_of_eq hkept₁.size.symm)) (decTab_ctorTail hD htail) he₁ hseam₁ (htn₁.trans htn)
       (htd₁.trans htd) halign₁ (fun w hw => by simp at hw) ⟨htt₁, rfl, fun j w x hj => by simp at hj⟩
       (fun j w T hj => by simp at hj) (fun _ j T hj => by simp at hj) (fieldsOk_of_ctor hv hab het hec hnh)
       (fun a ha => (ctorTypedKept_of hOT).1 m typed ty c h pts as hint K ρ π st stF b₀ _ ρ₁ Δ₁ π₁ a none none hp hhead
         he₁ hseam₁.1 (het.sub fun σ hσ => by
           simp only [Term.anyAtom, Bool.or_eq_true]; exact .inr (anyAtomList_of_mem ha hσ)))
-      hokF
+      hokF hnoB (fun j x hj => by simp at hj)
   -- the value is built from the fields AS THE STACK HOLDS THEM (`ts`), which mean the reference's results
   have hlenTs : ts.length = as.length := by rw [hstkF.2.1, List.nil_append, hlenR]
   have halignT := halignF.restack hstkF.2.1 fun j w x hw hx => (hstkF.2.2 j w x hw hx).1
@@ -1051,22 +1171,8 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     cases typed with
     | false => exact runFields_of_ref' href (hokF rfl)
     | true =>
-      refine runFields_of_ref href fun j r hj => ?_
-      have hjr : j < rs.length := by
-        rcases Nat.lt_or_ge j rs.length with h' | h'
-        · exact h'
-        · rw [List.getElem?_eq_none h'] at hj; cases hj
-      obtain ⟨w, hw⟩ : ∃ w, ts[j]? = some w := ⟨ts[j]'(by omega), List.getElem?_eq_getElem _⟩
-      have hl := (hstkF.2.2 j w r hw (by simpa using hj)).2
-      cases hb : w.isBorrow
-      · left
-        have hh : Value.heldLabel w = none := by
-          cases w <;> first | rfl | (simp [Value.isBorrow] at hb)
-        rw [hl, hh]; rfl
-      · right
-        rw [Nat.zero_add]
-        exact hFK m want ty c h d pts evs solF ts tys stE st' b₁ v T? hstkF.1 (by rw [hlenT, hlenW, hlenTs]; omega)
-          hkindF (htyF rfl) htail' j w hw hb
+      -- every field's result holds no label (the loop's carried clause: `CtxS.noRefField` and the tail's check)
+      exact runFields_of_ref href fun j r hj => .inl (hlfF j r (by simpa using hj)).1
   obtain ⟨hgrT, ps, ws', rfl⟩ := ctorTail_grows htail'
   -- the reference's last step, where untyped, from its own success
   have hinv : typed = false → (pts.isEmpty ∨ paramsOk K.dm d psM) ∧
@@ -1108,7 +1214,7 @@ embedding a `⋆` or a sealed program, handed no hint) is DERIVED since the gene
 docs/31 D427): such a field takes the induction hypothesis's open case at the reference's own hint. -/
 theorem stepCtor_unerased (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : CtorSolG) (hT : CtorTailG)
     (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG) (hTK : TypedKeptG) (hOT : OldTyKeptM)
-    (hKT : EvalKeepsTempsG) (hcl : MachineClean) {K : RunCtx} (hc : Strict.FundCtx K) {φ : Future} :
+    (hMT : Machine.MachineTempsAll) (hcl : MachineClean) {K : RunCtx} (hc : Strict.FundCtx K) {φ : Future} :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (ty : String) (c : Nat) (h : Hint) (pts as : List Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.ctor ty c h pts as)
         (fun st => 0 < st.env.size ∧
@@ -1123,7 +1229,7 @@ theorem stepCtor_unerased (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hS
       (fun st => 0 < st.env.size ∧
         K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as)).isProof = false) :=
-    fun st st' typed hint v T? s π hue hP => ctor_coreG (K := { K with Δ := Δ }) hR hHd hH hSo hT hFK hEF hTT hTK hOT hKT hcl
+    fun st st' typed hint v T? s π hue hP => ctor_coreG (K := { K with Δ := Δ }) hR hHd hH hSo hT hFK hEF hTT hTK hOT hMT hcl
       ⟨hc.globals, hc.sorts⟩
       (fun k hk Δ' ρ' => ih k (by omega) Δ' ρ') st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD

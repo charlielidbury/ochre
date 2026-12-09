@@ -243,6 +243,7 @@ theorem ctxS_stI : CtxS (KI dm D φ) stI where
   inds := List.prefix_refl _
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => absurd h List.not_mem_nil
+  noRefField := fun _ h => absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KI, CI]; split <;> rfl
   globals := {
     ty := fun n g hf _ => (find_none hf).elim
