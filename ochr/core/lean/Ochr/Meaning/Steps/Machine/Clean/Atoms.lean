@@ -185,6 +185,22 @@ theorem NoLoan.of_tyClean {n : Nat} {T : Value} (h : TyClean n T) : NoLoan T := 
         rw [h.2.1 m] at h1; cases h1
       | _ => simp at ha
 
+theorem NoLoan.of_hasLoan {T : Value} (h : ∀ l, T.hasLoan l = false) : NoLoan T := by
+  refine anyAtom_false_of (Q := fun a => match a with | .loan m | .gloan m _ => true | _ => false) ?_ ?_
+  · intro a ha; cases a <;> simp_all [loanAtom]
+  · cases e : T.anyAtom (fun a => match a with | .loan m | .gloan m _ => true | _ => false)
+    · rfl
+    · exfalso
+      obtain ⟨a, ha, hq⟩ := anyAtom_exists T e
+      cases a with
+      | loan m =>
+        have h1 : Value.hasLoan m T = true := hq _ (by simp)
+        rw [h m] at h1; cases h1
+      | gloan m w =>
+        have h1 : Value.hasLoan m T = true := hq _ (by simp)
+        rw [h m] at h1; cases h1
+      | _ => simp at ha
+
 /-- A clean type: clean, no loan or mark, and (mc13, design (α)) no borrow. -/
 theorem tyClean_iff {n : Nat} {T : Value} : TyClean n T ↔ ValClean n T ∧ NoLoan T ∧ T.hasBorrow = false :=
   ⟨fun h => ⟨h.1, NoLoan.of_tyClean h, h.2.2⟩, fun ⟨h1, h2, h3⟩ => ⟨h1, fun l => anyAtom_false_of

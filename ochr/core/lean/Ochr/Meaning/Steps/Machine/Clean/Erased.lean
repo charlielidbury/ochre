@@ -27,7 +27,8 @@ theorem refsLF_of_stClean {s : MState} (h : StClean s) : RefsLF s := fun p hp =>
 temporaries' role; under the raised flag a pushed value with no loan and no mark comes back with none. -/
 theorem cleanInA_push_run_pop (hT : MachineTempsAll) {A : MState} {b : Value} {R : Option Value}
     {site : String} {x : M Unit} (hx : CleanInA A x) (hxT : TKeeps x) {β : Type} {k : Value → M β}
-    {Q : β → MState → Prop} (hbc : ValClean A.absTy.size b) (hb : b.anyAtom loanAtom = false)
+    {Q : β → MState → Prop} (hbc : ValClean A.absTy.size b) (hbr : b.borrowBelowRoot = false)
+    (hb : b.anyAtom loanAtom = false)
     (hk : ∀ w, w.anyAtom loanAtom = false → CleanInA A (k w) Q) :
     CleanInA A (pushTemp b R site >>= fun _ => x >>= fun _ => popTemp >>= k) Q := by
   intro s f l a s' f' l' hs e
@@ -41,7 +42,7 @@ theorem cleanInA_push_run_pop (hT : MachineTempsAll) {A : MState} {b : Value} {R
   rw [runAll_bind] at e; revert e
   rcases e₃ : runAll popTemp s₂ ⟨b₂⟩ l₂ with ⟨⟨_ | _ | ⟨w, s₃⟩, f₃⟩, l₃⟩ <;> intro e <;> try cases e
   dsimp only at e
-  have hs₁ := (cleanInA_pushTemp (A := A) b R site hbc s ⟨b₀⟩ l u₁ s₁ ⟨b₁⟩ l₁ hs e₁).1
+  have hs₁ := (cleanInA_pushTemp (A := A) b R site hbc hbr s ⟨b₀⟩ l u₁ s₁ ⟨b₁⟩ l₁ hs e₁).1
   have hs₂ := (hx s₁ ⟨b₁⟩ l₁ u₂ s₂ ⟨b₂⟩ l₂ hs₁ e₂).1
   have hs₃ := (cleanInA_popTemp (A := A) s₂ ⟨b₂⟩ l₂ w s₃ f₃ l₃ hs₂ e₃).1
   refine hk w ?_ s₃ f₃ l₃ a s' f' l' hs₃ e
@@ -53,10 +54,11 @@ theorem cleanInA_push_run_pop (hT : MachineTempsAll) {A : MState} {b : Value} {R
 temporaries' role by `machineTemps`). The walk applies it (local `cleanA`), leaving `ih`, `hT` as goals. -/
 theorem cleanInA_push_openWrite_pop {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll)
     {A : MState} {b : Value} {R : Option Value} {site : String} {p : Place} {β : Type} {k : Value → M β}
-    {Q : β → MState → Prop} (hbc : ValClean A.absTy.size b) (hb : b.anyAtom loanAtom = false)
+    {Q : β → MState → Prop} (hbc : ValClean A.absTy.size b) (hbr : b.borrowBelowRoot = false)
+    (hb : b.anyAtom loanAtom = false)
     (hk : ∀ w, w.anyAtom loanAtom = false → CleanInA A (k w) Q) :
     CleanInA A (pushTemp b R site >>= fun _ => Ochr.openWrite nf p >>= fun _ => popTemp >>= k) Q :=
-  cleanInA_push_run_pop hT (ih.openWrite p A) (fun s₀ F P => (hT nf).openWrite p s₀ F P) hbc hb hk
+  cleanInA_push_run_pop hT (ih.openWrite p A) (fun s₀ F P => (hT nf).openWrite p s₀ F P) hbc hbr hb hk
 
 attribute [local cleanA] cleanInA_ite_dep cleanInA_push_openWrite_pop in
 set_option maxHeartbeats 4000000 in

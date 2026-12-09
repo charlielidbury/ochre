@@ -132,26 +132,26 @@ theorem tyClean_bot (n : Nat) : TyClean n .bot :=
 
 /-- **The `let`'s continuation keeps cleanliness where the given one does**: PROVED from `MachineClean`. -/
 theorem letTailContClean (hcl : MachineClean) : LetTailContClean := by
-  intro n k B hk r R A hBA hr hR
+  intro n k B hk r R A hBA hr hrr hR
   unfold letTailCont
   exact cleanIn_bind (hcl.getFlags A) fun fl s₁ h₁ _ =>
-    cleanIn_bind (hcl.pushTemp r (some R) "checkTail" s₁ (hr.mono h₁.le)) fun _ s₂ h₂ _ =>
+    cleanIn_bind (hcl.pushTemp r (some R) "checkTail" s₁ (hr.mono h₁.le) hrr) fun _ s₂ h₂ _ =>
     cleanIn_bind (hcl.dropTopBind n s₂) fun _ s₃ h₃ _ =>
     cleanIn_bind (hcl.setFlags fl s₃) fun _ s₄ h₄ _ =>
     cleanIn_bind (hcl.popTemp s₄) fun r' s₅ h₅ hr' =>
     have h15 := Nat.le_trans h₁.le (Nat.le_trans h₂.le (Nat.le_trans h₃.le (Nat.le_trans h₄.le h₅.le)))
-    hk r' R s₅ (Nat.le_trans hBA h15) hr' (hR.mono h15)
+    hk r' R s₅ (Nat.le_trans hBA h15) hr'.1 hr'.2 (hR.mono h15)
 
 /-- **`checkFix`'s continuation keeps cleanliness** (`KeepsCleanFix`): PROVED from `MachineClean`: [Return]
 (`wholeReturned`, `bodyReturns`), the frame's pop (`popBody`, from no start environment), the read of the goal (clean, a
 clean state's), the conversion of the leaf's clean type with it (`conv`'s side condition), an error otherwise. -/
 theorem keepsCleanFix (hcl : MachineClean) : KeepsCleanFix := by
-  intro n name v T A hv hT
+  intro n name v T A hv hvr hT
   unfold fixCont
   refine cleanIn_bind (hcl.wholeReturned v A) fun _ s₁ h₁ _ => ?_
   refine cleanIn_bind (hcl.bodyReturns n _ v T [] "" s₁ (hv.mono h₁.le) (hT.mono h₁.le)) fun _ s₂ h₂ _ => ?_
   have h12 := Nat.le_trans h₁.le h₂.le
-  refine cleanIn_bind (cleanIn_discard (hcl.popBody n none v (some T) "checkFix" s₂ (hv.mono h12)
+  refine cleanIn_bind (cleanIn_discard (hcl.popBody n none v (some T) "checkFix" s₂ (hv.mono h12) hvr
     (fun T' e => by cases e; exact hT.mono h12) (fun env e => by cases e))) fun _ s₃ h₃ _ => ?_
   refine cleanIn_get_bind fun s₄ h₄ => ?_
   refine cleanIn_bind (hcl.trace _ s₄) fun _ s₅ h₅ _ => ?_
@@ -169,7 +169,7 @@ environment `B.env` (main's D142), which `popBody`'s field asks clean in the anc
 counter below the anchor's). Over every anchor it is FALSE at `start = some B.env` (`CleanAtk.env0`, `KeepsCleanAttack`). -/
 theorem keepsCleanFixFrom (hcl : MachineClean) {B : MState} (hB : StClean B) {start : Option Env}
     (hs : start = none ∨ start = some B.env) (n : Nat) (name : String) : KeepsCleanFrom B (fixCont n name start) := by
-  intro v T A hBA hv hT
+  intro v T A hBA hv hvr hT
   unfold fixCont
   refine cleanIn_bind (hcl.wholeReturned v A) fun _ s₁ h₁ _ => ?_
   refine cleanIn_bind (hcl.bodyReturns n _ v T [] "" s₁ (hv.mono h₁.le) (hT.mono h₁.le)) fun _ s₂ h₂ _ => ?_
@@ -178,7 +178,7 @@ theorem keepsCleanFixFrom (hcl : MachineClean) {B : MState} (hB : StClean B) {st
     rcases hs with rfl | rfl
     · cases e
     · cases e; exact h₂.clean.withEnv hB (Nat.le_trans hBA h12)
-  refine cleanIn_bind (cleanIn_discard (hcl.popBody n start v (some T) "checkFix" s₂ (hv.mono h12)
+  refine cleanIn_bind (cleanIn_discard (hcl.popBody n start v (some T) "checkFix" s₂ (hv.mono h12) hvr
     (fun T' e => by cases e; exact hT.mono h12) hpop)) fun _ s₃ h₃ _ => ?_
   refine cleanIn_get_bind fun s₄ h₄ => ?_
   refine cleanIn_bind (hcl.trace _ s₄) fun _ s₅ h₅ _ => ?_

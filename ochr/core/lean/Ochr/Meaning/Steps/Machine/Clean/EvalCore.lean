@@ -65,6 +65,18 @@ theorem erased_of_conj3 {n : Nat} {v : Value} {T : Option Value}
 theorem erased_of_conj2 {n : Nat} {v : Value} (h : ValClean n v ∧ v.anyAtom loanAtom = false) :
     v.anyAtom loanAtom = false := h.2
 
+/-- mc13: the clauses with the root clause after the loan clause (the '+erased' roles' new form). -/
+theorem erased_of_conj4 {A B C : Prop} {v : Value} (h : A ∧ B ∧ v.anyAtom loanAtom = false ∧ C) :
+    v.anyAtom loanAtom = false := h.2.2.1
+theorem erased_of_conj3' {A C : Prop} {v : Value} (h : A ∧ v.anyAtom loanAtom = false ∧ C) :
+    v.anyAtom loanAtom = false := h.2.1
+theorem bbr_of_conj5 {A B C D : Prop} {v : Value} (h : A ∧ B ∧ C ∧ D ∧ v.borrowBelowRoot = false) :
+    v.borrowBelowRoot = false := h.2.2.2.2
+theorem bbr_of_conj4 {A B C : Prop} {v : Value} (h : A ∧ B ∧ C ∧ v.borrowBelowRoot = false) :
+    v.borrowBelowRoot = false := h.2.2.2
+theorem bbr_of_conj3 {A B : Prop} {v : Value} (h : A ∧ B ∧ v.borrowBelowRoot = false) : v.borrowBelowRoot = false :=
+  h.2.2
+
 /-- D167's two former tests (`LoanFreeOut`, from the arm's `RetK`): the value returned holds no loan and no mark. -/
 theorem noLoan_of_out {r : Value × Option Value} (h : r.1.hasLoanOrMark = false ∧ ∀ T, r.2 = some T → T.hasLoanOrMark = false) :
     r.1.anyAtom loanAtom = false := by rw [← hasLoanOrMark_eq]; exact h.1
@@ -72,6 +84,9 @@ theorem noLoan_of_out {r : Value × Option Value} (h : r.1.hasLoanOrMark = false
 /-- A former's test passed (D167's, kept by `cleanInA_ite_dep`). -/
 theorem noLoan_of_not {v : Value} (h : ¬ v.hasLoanOrMark = true) : v.anyAtom loanAtom = false := by
   rw [← hasLoanOrMark_eq]; simpa using h
+
+/-- What a former's walk gives of the value (mc13): no borrow below its root. -/
+theorem bbr_of_out {r : Value × Option Value} (h : LoanFreeOut r) : r.1.borrowBelowRoot = false := bbr_of_noBorrow h.2.2.1
 
 /-- D177's widened test (main, mc12's merge): the closure's or Π-type's walk looks for a borrow too. -/
 theorem noLoan_of_not_lmb {v : Value} (h : ¬ v.hasLoanMarkOrBorrow = true) : v.anyAtom loanAtom = false := by
@@ -84,8 +99,15 @@ macro "ec_erased" : tactic => `(tactic| (
   all_goals try rfl
   all_goals try (apply erased_of_conj3; assumption)
   all_goals try (apply erased_of_conj2; assumption)
+  all_goals try (apply erased_of_conj4; assumption)
+  all_goals try (apply erased_of_conj3'; assumption)
+  all_goals try (apply bbr_of_conj5; assumption)
+  all_goals try (apply bbr_of_conj4; assumption)
+  all_goals try (apply bbr_of_conj3; assumption)
   all_goals try (apply noLoan_of_not; assumption)
-  all_goals try (apply noLoan_of_not_lmb; assumption)))
+  all_goals try (apply noLoan_of_not_lmb; assumption)
+  all_goals try (apply bbr_of_noBorrow; apply nb_of_not_lmb; assumption)
+  all_goals try (apply bbr_of_out; assumption)))
 
 /-- `tick` (the fuel, below the state) keeps every anchor. -/
 @[cleanA] theorem cleanInA_tick {A : MState} : CleanInA A tick (fun _ _ => True) := by
@@ -125,7 +147,8 @@ set_option maxHeartbeats 1000000 in
 /-- **(1) The embedded value.** -/
 theorem ecArm_val (ih : MachineCleanIH nf) (v : Value) : ECArm nf (.val v) := by
   intro typed hint given A ht hh hg
-  have hv : ValClean A.absTy.size v := termClean_val.1 ht
+  have hv : ValClean A.absTy.size v := (termClean_val.1 ht).1
+  have hvr : v.borrowBelowRoot = false := (termClean_val.1 ht).2
   unfold Ochr.evalCore
   simp only [Term.placeOperand?, err_bind_eq]
   clean_walk ih
@@ -148,10 +171,11 @@ theorem cleanInA_of_retK {A : MState} {α : Type} {x : M α} {Q : α → MState 
 /-- A Π-type built from clean parts and holding no loan or mark (D167's test) is a clean TYPE. -/
 theorem tyClean_tPi_of {n : Nat} {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)}
     (hcs : ∀ c ∈ cs, ValClean n c) (ht : TermClean n t) (hrd : ∀ e ∈ rd, TyClean n e.2)
-    (h : (Value.tPi cs t rd).hasLoanOrMark = false) : TyClean n (.tPi cs t rd) := by
+    (h : (Value.tPi cs t rd).hasLoanOrMark = false) (hb : (Value.tPi cs t rd).anyAtom borrowAtom = false) :
+    TyClean n (.tPi cs t rd) := by
   have hnl : NoLoan (.tPi cs t rd) := by unfold NoLoan; rw [← hasLoanOrMark_eq]; exact h
   obtain ⟨hcsl, htl, hrdl⟩ := noLoan_tPi.1 hnl
-  exact tyClean_iff.2 ⟨valClean_tPi.2 ⟨hcs, ht, fun e he => (hrd e he).val, hrdl, hcsl, htl⟩, hnl⟩
+  exact tyClean_iff.2 ⟨valClean_tPi.2 ⟨hcs, ht.atoms, fun e he => (hrd e he).val, hrdl, hcsl, htl⟩, hnl, hb⟩
 
 /-- `capture`'s postcondition (its field's: the role `CaptureOk`). -/
 abbrev CapPost (r : List Value × Term × List (DeclInfo × Value) × List Nat) (s' : MState) : Prop :=
@@ -162,9 +186,10 @@ theorem capPost_mono : CMono CapPost := fun _ _ _ h hq =>
 
 /-- The Π-type of a capture's parts, at a later counter, holding no loan or mark: a clean TYPE. -/
 theorem tyClean_tPi_cap {m : Nat} {r : List Value × Term × List (DeclInfo × Value) × List Nat} {s : MState}
-    (hc : CapPost r s) (hs : s.absTy.size ≤ m) (hl : (Value.tPi r.1 r.2.1 r.2.2.1).hasLoanOrMark = false) :
+    (hc : CapPost r s) (hs : s.absTy.size ≤ m) (hl : (Value.tPi r.1 r.2.1 r.2.2.1).hasLoanOrMark = false)
+    (hb : (Value.tPi r.1 r.2.1 r.2.2.1).anyAtom borrowAtom = false) :
     TyClean m (.tPi r.1 r.2.1 r.2.2.1) :=
-  tyClean_tPi_of (fun v hv => (hc.1 v hv).mono hs) (hc.2.1.mono hs) (fun e he => (hc.2.2 e he).mono hs) hl
+  tyClean_tPi_of (fun v hv => (hc.1 v hv).mono hs) (hc.2.1.mono hs) (fun e he => (hc.2.2 e he).mono hs) hl hb
 
 theorem cleanInA_borrowParamCheck {A : MState} {ds : List Term} {c : Term} {Q : Unit → MState → Prop}
     (hQ : ∀ s, OnAnchorC A s → Q () s) : CleanInA A (borrowParamCheck ds c) Q := by
@@ -196,20 +221,21 @@ theorem valClean_clo_cap {m : Nat} {r : List Value × Term × List (DeclInfo × 
     ValClean m (.clo r.1 r.2.1 r.2.2.1) := by
   have hnl : NoLoan (.clo r.1 r.2.1 r.2.2.1) := by unfold NoLoan; rw [← hasLoanOrMark_eq]; exact hl
   obtain ⟨hcsl, htl, hrdl⟩ := noLoan_clo.1 hnl
-  exact valClean_clo.2 ⟨fun v hv => (hc.1 v hv).mono hs, hc.2.1.mono hs, fun e he => (hc.2.2 e he).val.mono hs, hrdl,
+  exact valClean_clo.2 ⟨fun v hv => (hc.1 v hv).mono hs, (hc.2.1.mono hs).atoms, fun e he => (hc.2.2 e he).val.mono hs, hrdl,
     hcsl, htl⟩
 
 /-- The closure former's type: its captures, the CAPTURED code's parameter types and codomain, its recorded types. -/
 theorem tyClean_fixType_cap {m : Nat} {r : List Value × Term × List (DeclInfo × Value) × List Nat} {s : MState}
     (hc : CapPost r s) (hs : s.absTy.size ≤ m) {f : Hint} {hs' hh : List Hint} {ds' : List Term} {c' : Term}
     {d' : Option Nat} {b' : Term} (heq : r.2.1 = .fix f hs' ds' c' d' b')
-    (hl : (Value.clo r.1 r.2.1 r.2.2.1).hasLoanOrMark = false) : TyClean m (.tPi r.1 (.pi hh ds' c') r.2.2.1) := by
-  rw [heq] at hl
+    (hl : (Value.clo r.1 r.2.1 r.2.2.1).hasLoanOrMark = false)
+    (hb : (Value.clo r.1 r.2.1 r.2.2.1).anyAtom borrowAtom = false) : TyClean m (.tPi r.1 (.pi hh ds' c') r.2.2.1) := by
+  rw [heq] at hl hb
   have hsub : ∀ P, (Term.pi hh ds' c').anyAtom P = true → (Term.fix f hs' ds' c' d' b').anyAtom P = true := by
     intro P hP; simp only [Term.anyAtom, Bool.or_eq_true_iff] at hP ⊢; rcases hP with hP | hP <;> simp [hP]
   have ht : TermClean s.absTy.size (Term.fix f hs' ds' c' d' b') := heq ▸ hc.2.1
   exact tyClean_tPi_of (fun v hv => (hc.1 v hv).mono hs) ((ht.of_sub hsub).mono hs) (fun e he => (hc.2.2 e he).mono hs)
-    (hasLoanOrMark_tPi_of_clo hl)
+    (hasLoanOrMark_tPi_of_clo hl) (nb_tPi_of_clo hb)
 
 open Lean Elab Tactic Meta in
 /-- Open `capture`'s postcondition (`(IsFixT t → IsFixT r.2.1) ∧ CapPost r s`) wherever it is a hypothesis. -/
@@ -243,10 +269,12 @@ macro "ec_close" : tactic => `(tactic| (
     | exact optTyClean_orElse (by clean_go) (by clean_go)
     | exact optTyClean_getD (by clean_go) (by clean_go)
     | (refine optTyClean_getD (by clean_go) (TyClean.mono ((‹OptTyClean _ (some _)›) _ rfl) ?_); clean_facts; omega)
-    | (refine (tyClean_tPi_cap ‹CapPost _ _› ?_ ‹LoanFreeOut _›.1).val; clean_facts; omega)
-    | (refine tyClean_tPi_cap ‹CapPost _ _› ?_ ‹LoanFreeOut _›.1; clean_facts; omega)
-    | (refine (tyClean_tPi_cap ‹CapPost _ _› ?_ (lom_of_not_lmb ‹¬ _ = true›)).val; clean_facts; omega)
-    | (refine tyClean_tPi_cap ‹CapPost _ _› ?_ (lom_of_not_lmb ‹¬ _ = true›); clean_facts; omega)))
+    | (refine (tyClean_tPi_cap ‹CapPost _ _› ?_ ‹LoanFreeOut _›.1 ‹LoanFreeOut _›.2.2.1).val; clean_facts; omega)
+    | (refine tyClean_tPi_cap ‹CapPost _ _› ?_ ‹LoanFreeOut _›.1 ‹LoanFreeOut _›.2.2.1; clean_facts; omega)
+    | (refine (tyClean_tPi_cap ‹CapPost _ _› ?_ (lom_of_not_lmb ‹¬ _ = true›) (nb_of_not_lmb ‹¬ _ = true›)).val;
+       clean_facts; omega)
+    | (refine tyClean_tPi_cap ‹CapPost _ _› ?_ (lom_of_not_lmb ‹¬ _ = true›) (nb_of_not_lmb ‹¬ _ = true›);
+       clean_facts; omega)))
 
 attribute [local cleanA] cleanInA_inStatement_capture cleanInA_ite_dep in
 set_option maxHeartbeats 1000000 in
@@ -284,7 +312,8 @@ theorem ecArm_fix (ih : MachineCleanIH nf) (f : Hint) (hs : List Hint) (ds : Lis
     | (refine valClean_clo_cap ‹CapPost _ _› ?_
         (lom_of_not_lmb ‹¬ (Value.clo _ _ _).hasLoanMarkOrBorrow = true›); clean_facts; omega)
     | (refine OptTyClean.some' (tyClean_fixType_cap ‹CapPost _ _› ?_ ‹_ = Term.fix _ _ _ _ _ _›
-        (lom_of_not_lmb ‹¬ (Value.clo _ _ _).hasLoanMarkOrBorrow = true›)); clean_facts; omega)
+        (lom_of_not_lmb ‹¬ (Value.clo _ _ _).hasLoanMarkOrBorrow = true›)
+        (nb_of_not_lmb ‹¬ (Value.clo _ _ _).hasLoanMarkOrBorrow = true›)); clean_facts; omega)
     | (exfalso; obtain ⟨_, _, _, _, _, _, hfx⟩ := ‹IsFixT (Term.fix _ _ _ _ _ _) → IsFixT _› hfixT
        rename_i hne _ _ _ _ _ _; exact hne _ _ _ _ _ _ hfx)
     | exact (tyClean_of_closed (n := _) (T := .proof) (by decide) (by decide)).val

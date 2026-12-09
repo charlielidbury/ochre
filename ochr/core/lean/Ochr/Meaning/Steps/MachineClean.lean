@@ -162,11 +162,13 @@ structure MachineClean : Prop where
     ValClean A.absTy.size v → TyClean A.absTy.size T → CleanIn A (Ochr.bodyReturns n what v T lent lw)
   /-- The body's frame popped (from the body's start environment `env` for an erased body: clean at the anchor). -/
   popBody : ∀ (n : Nat) (start : Option Env) (v : Value) (T : Option Value) (site : String) (A : MState),
-    ValClean A.absTy.size v → OptTyClean A.absTy.size T → (∀ env, start = some env → StClean { A with env := env }) →
+    ValClean A.absTy.size v → v.borrowBelowRoot = false → OptTyClean A.absTy.size T →
+    (∀ env, start = some env → StClean { A with env := env }) →
     CleanIn A (Ochr.popBody n start v T site) (fun r s' => ValClean s'.absTy.size r)
   pushTemp : ∀ (v : Value) (T : Option Value) (site : String) (A : MState), ValClean A.absTy.size v →
-    CleanIn A (Ochr.pushTemp v T site)
-  popTemp : ∀ (A : MState), CleanIn A Ochr.popTemp (fun v s' => ValClean s'.absTy.size v)
+    v.borrowBelowRoot = false → CleanIn A (Ochr.pushTemp v T site)
+  /-- A temporary popped: clean, and (mc13, Ω's root clause) no borrow below its root. -/
+  popTemp : ∀ (A : MState), CleanIn A Ochr.popTemp (fun v s' => ValClean s'.absTy.size v ∧ v.borrowBelowRoot = false)
   dropTopBind : ∀ (n : Nat) (A : MState), CleanIn A (Ochr.dropTopBind n)
   getFlags : ∀ (A : MState), CleanIn A Ochr.getFlags
   setFlags : ∀ (f : Bool × Bool) (A : MState), CleanIn A (Ochr.setFlags f)
@@ -244,14 +246,14 @@ theorem cleanIn_ite {A : MState} {α : Type} {c : Prop} [Decidable c] {x y : M �
 
 /-- `KeepsClean` at a continuation's run: re-anchored at the run's start. -/
 theorem KeepsClean.run {k : Value → Value → M Unit} (hk : KeepsClean k) {v T : Value} {s s' : MState} {b : Nat}
-    (hs : StClean s) (hv : ValClean s.absTy.size v) (hT : TyClean s.absTy.size T) (h : Runs (k v T) s b () s') :
-    StClean s' := ((hk v T s hv hT) s b () s' (OnAnchorC.refl hs) h).1.clean
+    (hs : StClean s) (hv : ValClean s.absTy.size v) (hvr : v.borrowBelowRoot = false) (hT : TyClean s.absTy.size T)
+    (h : Runs (k v T) s b () s') : StClean s' := ((hk v T s hv hvr hT) s b () s' (OnAnchorC.refl hs) h).1.clean
 
 /-- `KeepsCleanFrom` at a continuation's run from a state grown from the base: re-anchored at the run's start. -/
 theorem KeepsCleanFrom.run {B : MState} {k : Value → Value → M Unit} (hk : KeepsCleanFrom B k) {v T : Value}
     {s s' : MState} {b : Nat} (hB : B.absTy.size ≤ s.absTy.size) (hs : StClean s) (hv : ValClean s.absTy.size v)
-    (hT : TyClean s.absTy.size T) (h : Runs (k v T) s b () s') : StClean s' :=
-  ((hk v T s hB hv hT) s b () s' (OnAnchorC.refl hs) h).1.clean
+    (hvr : v.borrowBelowRoot = false) (hT : TyClean s.absTy.size T) (h : Runs (k v T) s b () s') : StClean s' :=
+  ((hk v T s hB hv hvr hT) s b () s' (OnAnchorC.refl hs) h).1.clean
 
 /-- A run of a computation keeping cleanliness from a clean state ends clean and grew. -/
 theorem CleanIn.run {α : Type} {x : M α} {P : α → MState → Prop} {s s' : MState} {b : Nat} {a : α}

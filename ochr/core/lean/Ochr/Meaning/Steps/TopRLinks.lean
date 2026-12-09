@@ -58,7 +58,7 @@ theorem stClean_st0R (I : List IndDecl) (u : Nat) : StClean (st0R I u) := by
     simp only [gR, Option.some.injEq] at hf; subst hf
     refine ⟨⟨fun σ h => ?_, ?_⟩, ?_⟩
     · revert h; simp [fixR, bodyR, Term.anyAtom, Term.anyAtomList]
-    · simp [fixR, bodyR, Term.valsOk, Term.valsOkList]
+    · simp [fixR, bodyR, Term.valsOk, Term.valsOkList, Term.anyAtom, Term.anyAtomList]
     · simp [fixR, bodyR, Term.anyAtom, Term.anyAtomList]
 
 /-- **`FixG` at `R`'s program** (PROVED but for `KeepsTabFixR`, itself PROVED, `keepsTabFixR`, and `KeepsCleanFix`, NOT

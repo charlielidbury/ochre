@@ -77,7 +77,11 @@ PRE = {'ValClean': 'ValClean A.absTy.size {x}', 'TyClean': 'TyClean A.absTy.size
        'Below': '{x} < A.absTy.size', 'KeepsCleanFrom': 'KeepsCleanFrom A {x}',
        'TermClean*': '(∀ a ∈ {x}, TermClean A.absTy.size a)',
        'OptValClean*': '(∀ o ∈ {x}.toList, ∀ v, o = some v → ValClean A.absTy.size v)',
-       'GivenCod': '(∀ B, givenCod {x} = some B → ValClean A.absTy.size B)'}
+       'GivenCod': '(∀ B, givenCod {x} = some B → ValClean A.absTy.size B)',
+       # mc13 (design (α)): a value with Ω's root clause, no borrow below its root
+       'ValClean+root': 'ValClean A.absTy.size {x} → {x}.borrowBelowRoot = false',
+       'ValClean*+root': '(∀ w ∈ {x}{tl}, ValClean A.absTy.size w ∧ w.borrowBelowRoot = false)',
+       'TermClean+nb': 'TermClean A.absTy.size {x} → {x}.anyAtom borrowAtom = false'}
 # '+erased' (the name is mc7's: the clause began as the erased run's) = a value an evaluation returns: it holds no loan and
 # no mark (mc11, D175) and NO BORROW BELOW ITS ROOT (mc13, design (α), RULING-mc12-4: D111/D177's generated post-clause)
 POST = {'ValClean': "(fun r s' => ValClean s'.absTy.size r)", 'TyClean': "(fun r s' => TyClean s'.absTy.size r)",

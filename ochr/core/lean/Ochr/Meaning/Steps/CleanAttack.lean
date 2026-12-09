@@ -34,20 +34,24 @@ def loanFree (v : Value) : Bool := !(v.anyAtom fun | .loan _ | .gloan _ _ => tru
 /-- A clean value: only unknowns below `n`, no misplaced `&`, no loan or mark at a `&`-sensitive position (the third
 clause, mc1, docs/31 D329). -/
 def valC (n : Nat) (v : Value) : Bool := absOk n v && !v.refMisplaced && !v.loanMisplaced
-/-- A clean type: a clean value holding no loan. -/
-def tyC (n : Nat) (T : Value) : Bool := valC n T && loanFree T
+/-- A clean type: a clean value holding no loan, and (mc13, design (α)) no borrow. -/
+def tyC (n : Nat) (T : Value) : Bool := valC n T && loanFree T && !T.hasBorrow
+/-- A value Ω holds (mc13, design (α)): clean, and no borrow below its root. -/
+def rootC (n : Nat) (v : Value) : Bool := valC n v && !v.borrowBelowRoot
 
 /-- The parts of a state that are not clean, by name (`n` the number of typed unknowns): `StClean`'s clauses (CleanDefs),
-the SAME fields (mc10, RULING-mc10-4: the mirror had three more and the statement one fewer, the [Rec] stack). -/
+the SAME fields (mc10, RULING-mc10-4: the mirror had three more and the statement one fewer, the [Rec] stack; mc13,
+design (α): Ω's values and a deferred type's arguments with the root clause (`rootC`), the types and records holding no
+borrow (`tyC`), a global's value with the root clause, a [Rec] entry's function holding no borrow at all). -/
 def fails (st : MState) : List String :=
   let n := st.absTy.size
   let binds := st.env.toList.flatMap (·.binds.toList)
   let temps := st.env.toList.flatMap (·.temps.toList)
   let chk (nm : String) (b : Bool) : List String := if b then [] else [nm]
   chk "aligned" (st.absTy.size == st.nextAbs) ++
-  chk "omega.vals" (binds.all (fun b => valC n b.val) && temps.all (valC n)) ++
+  chk "omega.vals" (binds.all (fun b => rootC n b.val) && temps.all (rootC n)) ++
   chk "bind.ty" (binds.all fun b => b.ty.all (tyC n)) ++
-  chk "bind.lazy" (binds.all fun b => b.lazyTy.all fun (P, ws, _) => tyC n P && ws.all (valC n)) ++
+  chk "bind.lazy" (binds.all fun b => b.lazyTy.all fun (P, ws, _) => tyC n P && ws.all (rootC n)) ++
   -- not `temp.ty`: a temporary's stored type (`Frame.tempTys`, D104) is read by nothing in the checker, so it reaches no
   -- value; `StClean` reads Ω through `env.erase`, which drops it (mc10, RULING-mc10-4)
   chk "absTy" (st.absTy.toList.all (tyC n)) ++
@@ -58,12 +62,13 @@ def fails (st : MState) : List String :=
   chk "globals" (st.globals.all fun g =>
     tyC n g.ty && valC n g.val && g.absTys.all (fun (σ, T) => decide (σ < n) && tyC n T) &&
     -- mc6 (F10): a global holds no loan and no mark: its value, its term
-    loanFree g.val && g.fn?.all fun f => !(f.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false)) ++
+    loanFree g.val && !g.val.borrowBelowRoot && g.fn?.all fun f => !(f.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false)) ++
   -- not `callTyLater`: a deferred call's type is reset by `evalAt` at entry and read only by the `let` of the call that
   -- wrote it, within one evaluation, so eval's postcondition carries it (`MachineClean.eval`), not the state (mc10)
   -- not `convStack`: the pairs being compared are read only by a membership test (`conv`'s hit, a `Bool`), so they reach
   -- no value (mc10)
-  chk "recStack" (st.recStack.all fun r => valC n r.fn && r.entries.toList.all fun o => o.all fun i => decide (i < n))
+  chk "recStack" (st.recStack.all fun r => valC n r.fn && !r.fn.hasBorrow &&
+    r.entries.toList.all fun o => o.all fun i => decide (i < n))
 
 /-- Every recorded state of a block is clean, and some were recorded. -/
 def allClean (b : Surface.Block) : Bool :=

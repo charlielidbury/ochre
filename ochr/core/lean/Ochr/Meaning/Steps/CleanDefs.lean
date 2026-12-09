@@ -667,29 +667,43 @@ def CleanIn (A : MState) {α : Type} (x : M α) (post : α → MState → Prop :
 clean at the anchor's counter, every run of `k v T` keeps cleanliness. The leaf's type `T` is asked clean: `fixCont`'s
 conversion types fresh unknowns from it (D310 (c) 2). -/
 def KeepsClean (k : Value → Value → M Unit) : Prop :=
-  ∀ (v T : Value) (A : MState), ValClean A.absTy.size v → TyClean A.absTy.size T → CleanIn A (k v T)
+  ∀ (v T : Value) (A : MState), ValClean A.absTy.size v → v.borrowBelowRoot = false → TyClean A.absTy.size T →
+    CleanIn A (k v T)
 
-/-- **A continuation keeps cleanliness from anchors grown from `B`** (lead55, docs/31 D314, the orchestrator's ruling): as
+/-- **A continuation keeps cleanliness from anchors grown from `B`** (mc13: at a value with Ω's root clause, which every
+evaluation's value carries: the continuation pushes or binds it) (lead55, docs/31 D314, the orchestrator's ruling): as
 `KeepsClean`, at every anchor whose counter is at least `B`'s. `KeepsClean` quantified over EVERY anchor is FALSE at
 `checkFix`'s continuation for a function whose calls are erased: it restores the body's start environment, which names the
 start's unknowns, clean only at anchors whose counter covers them (`KeepsCleanAttack`). Consumed only at states grown from
 the check's start, so the relative form is what is used; `KeepsClean` gives it at every `B` (`KeepsClean.from`). -/
 def KeepsCleanFrom (B : MState) (k : Value → Value → M Unit) : Prop :=
-  ∀ (v T : Value) (A : MState), B.absTy.size ≤ A.absTy.size → ValClean A.absTy.size v → TyClean A.absTy.size T →
-    CleanIn A (k v T)
+  ∀ (v T : Value) (A : MState), B.absTy.size ≤ A.absTy.size → ValClean A.absTy.size v → v.borrowBelowRoot = false →
+    TyClean A.absTy.size T → CleanIn A (k v T)
 
 theorem KeepsClean.from {k : Value → Value → M Unit} (h : KeepsClean k) (B : MState) : KeepsCleanFrom B k :=
-  fun v T A _ hv hT => h v T A hv hT
+  fun v T A _ hv hvr hT => h v T A hv hvr hT
 
 /-- From a later base (a counter at least as large). -/
 theorem KeepsCleanFrom.mono {B B' : MState} {k : Value → Value → M Unit} (h : KeepsCleanFrom B k)
     (hn : B.absTy.size ≤ B'.absTy.size) : KeepsCleanFrom B' k :=
-  fun v T A hA hv hT => h v T A (Nat.le_trans hn hA) hv hT
+  fun v T A hA hv hvr hT => h v T A (Nat.le_trans hn hA) hv hvr hT
 
 theorem ValClean.mono' {n n' : Nat} {v : Value} (h : ValClean n v) (hn : n ≤ n') : ValClean n' v :=
   ⟨fun σ hσ => Nat.lt_of_lt_of_le (h.1 σ hσ) hn, h.2⟩
 
 theorem TyClean.mono' {n n' : Nat} {v : Value} (h : TyClean n v) (hn : n ≤ n') : TyClean n' v :=
+  ⟨h.1.mono' hn, h.2⟩
+
+/-- **A side of an equation, or a value compared** (mc13, design (α)): clean, no loan or mark, and no borrow BELOW ITS
+ROOT, what an evaluation returns. A clean TYPE is one (`TyClean.side`); a side may be a borrow at its root, which
+`mkEqM`'s D177 walk refuses, so it is not asked to be a clean TYPE. -/
+def SideClean (n : Nat) (v : Value) : Prop := ValClean n v ∧ (∀ l, v.hasLoan l = false) ∧ v.borrowBelowRoot = false
+
+theorem TyClean.side {n : Nat} {v : Value} (h : TyClean n v) : SideClean n v := ⟨h.1, h.2.1, bbr_of_noBorrow h.2.2⟩
+
+theorem TyClean.bbr {n : Nat} {v : Value} (h : TyClean n v) : v.borrowBelowRoot = false := bbr_of_noBorrow h.2.2
+
+theorem SideClean.mono {n n' : Nat} {v : Value} (h : SideClean n v) (hn : n ≤ n') : SideClean n' v :=
   ⟨h.1.mono' hn, h.2⟩
 
 theorem HintClean.mono {n n' : Nat} {h : Option Value} (hc : HintClean n h) (hn : n ≤ n') : HintClean n' h := by

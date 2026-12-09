@@ -57,7 +57,7 @@ theorem evalParams_step {n : Nat} (hev : FEval n) : FEvalParams (n + 1) := by
       (Q := fun (p : Value × Option Value) s => ValClean s.absTy.size p.1 ∧ OptTyClean s.absTy.size p.2 ∧ NoLoan p.1)
       (fun _ _ _ h hq => ⟨hq.1.mono h, hq.2.1.mono h, hq.2.2⟩)
       fun B' hB' he => (hev typed a none none B' ((has a ha).mono (Nat.le_trans hB hB')) (HintClean.none _)
-        (optTyClean_none _)).post' fun r s h => ⟨h.1, h.2.1, h.2.2.2⟩) fun p s₂ hs₂ hp => ?_
+        (optTyClean_none _)).post' fun r s h => ⟨h.1, h.2.1, h.2.2.2.1⟩) fun p s₂ hs₂ hp => ?_
     have hacc2 : (∀ v ∈ acc.1.toList, ValClean s₂.absTy.size v ∧ v.isRefV = false ∧ NoLoan v) ∧
         ∀ T ∈ acc.2.toList, OptTyClean s₂.absTy.size T :=
       ⟨fun v hv => ⟨(hacc.1 v hv).1.mono hs₂.le, (hacc.1 v hv).2⟩, fun T hT => (hacc.2 T hT).mono hs₂.le⟩
@@ -81,7 +81,7 @@ theorem tyClean_sort (n l : Nat) : TyClean n (.sort l) :=
   ⟨⟨fun σ h => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h,
     ⟨by simp [Value.refMisplaced, Value.anyAtom],
       by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩⟩,
-    fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
+    fun l => by simp [Value.hasLoan, Value.anyAtom], by simp [Value.hasBorrow, Value.anyAtom]⟩
 
 /-- D177's error at a data type's written parameters (main, mc12's merge): it never succeeds. -/
 theorem cleanInA_borrowWrittenErr {A : MState} {Q : Unit → MState → Prop} (n : String) (vs : Array Value) :
@@ -136,6 +136,16 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 theorem TermClean.of_sub {n : Nat} {t u : Term} (h : TermClean n t)
     (hs : ∀ P, u.anyAtom P = true → t.anyAtom P = true) : TermClean n u := by
   rw [termClean_iff] at h ⊢
+  have k : ∀ P, t.anyAtom P = false → u.anyAtom P = false := fun P ht => by
+    cases e : u.anyAtom P
+    · rfl
+    · rw [hs P e] at ht; cases ht
+  exact ⟨fun σ hσ => k _ (h.1 σ hσ), k _ h.2.1, k _ h.2.2.1, k _ h.2.2.2.1, k _ h.2.2.2.2.1, k _ h.2.2.2.2.2⟩
+
+/-- The atom half alike (mc13). -/
+theorem TermCleanA.of_sub {n : Nat} {t u : Term} (h : TermCleanA n t)
+    (hs : ∀ P, u.anyAtom P = true → t.anyAtom P = true) : TermCleanA n u := by
+  rw [termCleanA_iff] at h ⊢
   have k : ∀ P, t.anyAtom P = false → u.anyAtom P = false := fun P ht => by
     cases e : u.anyAtom P
     · rfl
@@ -242,25 +252,104 @@ theorem ValClean.updAt {n : Nat} {f : Value → Value} (hf : ∀ w, ValClean n w
       · cases hw'
     · cases hw'
 
-@[cleanA] theorem cleanInA_setPlace {A : MState} (p : Place) (new : Value) (hn : ValClean A.absTy.size new) :
+theorem nb_updUnderGloans {k : Value → Option Value}
+    (hk : ∀ w w', w.anyAtom borrowAtom = false → k w = some w' → w'.anyAtom borrowAtom = false) {v v' : Value}
+    (hv : v.anyAtom borrowAtom = false) (h : Value.updUnderGloans k v = some v') : v'.anyAtom borrowAtom = false := by
+  revert v'
+  fun_induction Value.updUnderGloans k v <;> intro v' h
+  · rename_i ih
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+    simp only [Value.anyAtom, borrowAtom, Bool.false_or] at hv ⊢
+    exact ih hv hx
+  · exact hk _ _ hv h
+
+/-- A write along a path into a value holding no borrow, of a value holding none, leaves none (mc13). -/
+theorem nb_updAt {f : Value → Value} (hf : ∀ w, (f w).anyAtom borrowAtom = false) :
+    ∀ (ss : List Step) {v v' : Value}, v.anyAtom borrowAtom = false → v.updAt f ss = some v' →
+      v'.anyAtom borrowAtom = false
+  | [], v, v', hv, h => by simp only [Value.updAt, Option.some.injEq] at h; subst h; exact hf v
+  | s :: ss, v, v', hv, h => by
+    simp only [Value.updAt] at h
+    refine nb_updUnderGloans (fun w w' hw hw' => ?_) hv h
+    split at hw'
+    · simp [Value.anyAtom, borrowAtom] at hw
+    · obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hw'
+      simp only [Value.anyAtom, borrowAtom, Bool.false_or] at hw ⊢
+      exact nb_updAt hf ss hw hx
+    · split at hw'
+      · rename_i v0 hv0
+        obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hw'
+        have h2 := noBorrow_ind.1 hw
+        exact noBorrow_ind.2 ⟨h2.1, fun g hg => by
+          rcases List.mem_or_eq_of_mem_set hg with hg | rfl
+          · exact h2.2 g hg
+          · exact nb_updAt hf ss (h2.2 v0 (List.mem_of_getElem? hv0)) hx⟩
+      · cases hw'
+    · split at hw'
+      · rename_i v0 hv0
+        obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hw'
+        have h2 := noBorrow_ind.1 hw
+        have hv0b : v0.anyAtom borrowAtom = false := by
+          split at hv0
+          · exact h2.2 _ (List.mem_of_getElem? hv0)
+          · cases hv0
+        exact noBorrow_ind.2 ⟨h2.1, fun g hg => by
+          rcases List.mem_or_eq_of_mem_set hg with hg | rfl
+          · exact h2.2 g hg
+          · exact nb_updAt hf ss hv0b hx⟩
+      · cases hw'
+    · cases hw'
+
+/-- **A write along a place's path keeps Ω's root clause** (mc13): at the root, a value with no borrow below its root;
+below it, a value holding no borrow (D177's test in `assignPlace`: a borrow is assigned only to a variable). -/
+theorem bbr_updAt {f : Value → Value} (ss : List Step) {v v' : Value} (hv : v.borrowBelowRoot = false)
+    (hf0 : ss = [] → (f v).borrowBelowRoot = false) (hf1 : ss ≠ [] → ∀ w, (f w).anyAtom borrowAtom = false)
+    (h : v.updAt f ss = some v') : v'.borrowBelowRoot = false := by
+  cases ss with
+  | nil => simp only [Value.updAt, Option.some.injEq] at h; subst h; exact hf0 rfl
+  | cons s ss =>
+    have hf := hf1 (List.cons_ne_nil _ _)
+    cases v with
+    | borrow l w =>
+      have hw : w.anyAtom borrowAtom = false := by simpa only [Value.borrowBelowRoot, hasBorrow_eq] using hv
+      cases s with
+      | deref =>
+        simp only [Value.updAt, Value.updUnderGloans] at h
+        obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+        simpa only [Value.borrowBelowRoot, hasBorrow_eq] using nb_updAt hf ss hw hx
+      | proj i => cases i <;> simp [Value.updAt, Value.updUnderGloans] at h
+      | field g => simp [Value.updAt, Value.updUnderGloans] at h
+    | _ =>
+      exact bbr_of_noBorrow (nb_updAt hf (s :: ss) (by simpa only [Value.borrowBelowRoot, hasBorrow_eq] using hv) h)
+
+@[cleanA] theorem cleanInA_setPlace {A : MState} (p : Place) (new : Value) (hn : ValClean A.absTy.size new)
+    (hnr : new.anyAtom borrowAtom = false ∨ (p.steps.2 = [] ∧ new.borrowBelowRoot = false)) :
     CleanInA A (setPlace p new) := by
   unfold setPlace
   refine cleanInA_bind (cleanInA_leaf_varPos _) fun pos s₁ hs₁ _ => ?_
-  refine cleanInA_bind (cleanInA_getAt pos) fun v s₂ hs₂ hv => ?_
+  refine cleanInA_bind (cleanInA_getAt' pos) fun v s₂ hs₂ hv => ?_
   split
   · rename_i v' hv'
-    exact cleanInA_setAt pos (ValClean.updAt (fun _ _ => hn.mono (by clean_facts; omega)) _ hv hv')
+    refine cleanInA_setAt pos (ValClean.updAt (fun _ _ => hn.mono (by clean_facts; omega)) _ hv.1 hv') ?_
+    refine bbr_updAt _ hv.2 (fun e => ?_) (fun e _ => ?_) hv'
+    · rcases hnr with h | h
+      · exact bbr_of_noBorrow h
+      · exact h.2
+    · rcases hnr with h | h
+      · exact h
+      · exact absurd h.1 e
   · exact cleanInA_bind_err
 
 /-! ## The type of a value (mc5: `valType?`'s postcondition, a clean TYPE) -/
 
 theorem tyClean_tUnit' {n : Nat} : TyClean n .tUnit :=
   tyClean_iff.2 ⟨valClean_iff.2 (by simp [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, BEq.beq, Value.beq]),
-    by simp [NoLoan, Value.anyAtom, loanAtom]⟩
+    by simp [NoLoan, Value.anyAtom, loanAtom], by simp [Value.hasBorrow, Value.anyAtom]⟩
 
 /-- A clean closure's type is a clean TYPE (F8's clause: its captures and code hold no loan). -/
 theorem tyClean_cloType {n : Nat} {cs : List Value} {f : Hint} {hs : List Hint} {ds : List Term} {c : Term}
-    {d : Option Nat} {b : Term} {rd : List (DeclInfo × Value)} (h : ValClean n (.clo cs (.fix f hs ds c d b) rd)) :
+    {d : Option Nat} {b : Term} {rd : List (DeclInfo × Value)} (h : ValClean n (.clo cs (.fix f hs ds c d b) rd))
+    (hb : (Value.clo cs (.fix f hs ds c d b) rd).anyAtom borrowAtom = false) :
     TyClean n (.tPi cs (.pi hs ds c) rd) := by
   obtain ⟨hcs, ht, hrd, hrdl, hcsl, htl⟩ := valClean_clo.1 h
   have hsub : ∀ P, (Term.pi hs ds c).anyAtom P = true → (Term.fix f hs ds c d b).anyAtom P = true := by
@@ -269,26 +358,37 @@ theorem tyClean_cloType {n : Nat} {cs : List Value} {f : Hint} {hs : List Hint} 
     cases e : (Term.pi hs ds c).anyAtom loanAtom
     · rfl
     · rw [hsub _ e] at htl; cases htl
-  exact tyClean_iff.2 ⟨valClean_tPi.2 ⟨hcs, ht.of_sub hsub, hrd, hrdl, hcsl, hpl⟩, noLoan_tPi.2 ⟨hcsl, hpl, hrdl⟩⟩
+  have hnb := noBorrow_clo.1 hb
+  have hpb : (Term.pi hs ds c).anyAtom borrowAtom = false := by
+    cases e : (Term.pi hs ds c).anyAtom borrowAtom
+    · rfl
+    · rw [hsub _ e] at hnb; cases hnb.2.1
+  exact tyClean_iff.2 ⟨valClean_tPi.2 ⟨hcs, ht.of_sub hsub, hrd, hrdl, hcsl, hpl⟩, noLoan_tPi.2 ⟨hcsl, hpl, hrdl⟩,
+    noBorrow_tPi.2 ⟨hnb.1, hpb, hnb.2.2⟩⟩
 
 /-- A clean constructor value recording its parameters has a clean TYPE. -/
 theorem tyClean_indType {n : Nat} {t : String} {c : Nat} {h : Hint} {ps fs : List Value}
-    (hv : ValClean n (.ind t c h ps fs)) : TyClean n (.tInd t ps) := by
+    (hv : ValClean n (.ind t c h ps fs)) (hb : (Value.ind t c h ps fs).anyAtom borrowAtom = false) :
+    TyClean n (.tInd t ps) := by
   have hps := (valClean_ind.1 hv).1
-  exact tyClean_iff.2 ⟨valClean_tInd.2 hps, noLoan_tInd.2 fun p hp => (hps p hp).2.2⟩
+  exact tyClean_iff.2 ⟨valClean_tInd.2 hps, noLoan_tInd.2 fun p hp => (hps p hp).2.2,
+    noBorrow_tInd.2 (noBorrow_ind.1 hb).1⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **`valType?`'s step** (mc5, job 1): the type of a clean value is a clean TYPE. -/
 theorem valTypeQ_step {nf : Nat}
-    (hV : ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v →
+    (hV : ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → v.borrowBelowRoot = false →
       CleanInA S₀ (Ochr.valType? nf v) (fun r s' => OptTyClean s'.absTy.size r))
-    (hI : ∀ (t : String) (c : Nat) (fs : List Value), ∀ S₀ : MState, (∀ w ∈ fs, ValClean S₀.absTy.size w) →
+    (hI : ∀ (t : String) (c : Nat) (fs : List Value), ∀ S₀ : MState,
+      (∀ w ∈ fs, ValClean S₀.absTy.size w ∧ w.borrowBelowRoot = false) →
       CleanInA S₀ (Ochr.indValType? nf t c fs) (fun r s' => OptTyClean s'.absTy.size r))
-    (hS : ∀ (t : Term), ∀ S₀ : MState, TermClean S₀.absTy.size t →
+    (hS : ∀ (t : Term), ∀ S₀ : MState, TermClean S₀.absTy.size t → t.anyAtom borrowAtom = false →
       CleanInA S₀ (Ochr.sealedType? nf t) (fun r s' => OptTyClean s'.absTy.size r)) :
-    ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v →
+    ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → v.borrowBelowRoot = false →
       CleanInA S₀ (Ochr.valType? (nf + 1) v) (fun r s' => OptTyClean s'.absTy.size r) := by
-  intro v A hv
+  intro v A hv hvr
+  have hnb : (∀ l w, v ≠ .borrow l w) → v.anyAtom borrowAtom = false := fun hn => by
+    rw [← bbr_iff_of_ne hn]; exact hvr
   have hmono : CMono (fun (r : Option Value) (s' : MState) => OptTyClean s'.absTy.size r) :=
     fun _ _ _ h hq => hq.mono h
   unfold Ochr.valType?
@@ -296,7 +396,8 @@ theorem valTypeQ_step {nf : Nat}
   split
   all_goals first
     | -- a borrow: the content's type, through the tested constructor (D166)
-      (refine cleanInA_bind (hV _ _ (valClean_borrow.1 hv)) fun T? s₁ hs₁ hT => ?_
+      (refine cleanInA_bind (hV _ _ (valClean_borrow.1 hv)
+        (bbr_of_noBorrow (by simpa only [Value.borrowBelowRoot, hasBorrow_eq] using hvr))) fun T? s₁ hs₁ hT => ?_
        split
        · exact cleanInA_map _ hmono ((cleanInA_refTy (hT _ rfl)).post' fun R s h => OptTyClean.some' h)
        · exact cleanInA_pure _ fun _ _ => optTyClean_none _)
@@ -310,6 +411,7 @@ theorem valTypeQ_step {nf : Nat}
        · rename_i c rest heq
          obtain ⟨p, -, hb⟩ := Option.bind_eq_some_iff.1 heq
          exact hV _ _ (valClean_takeBorrow (hs0.clean.valAt_clean p) hb).1
+           (bbr_of_noBorrow (takeBorrow_root (hs0.clean.valAt_root p) hb).1)
        · exact cleanInA_pure _ fun _ _ => optTyClean_none _)
     | (clean_walk
        all_goals first
@@ -317,11 +419,16 @@ theorem valTypeQ_step {nf : Nat}
          | exact OptTyClean.some' tyClean_tUnit'
          | exact cleanInA_map _ hmono ((cleanInA_absType _).post' fun T s h => OptTyClean.some' h)
          | exact cleanInA_of_keep ((Slice.decideKeep nf).2.2.2.2.2.2.1 _) fun a s _ => tyClean_sort _ _
-         | exact hS _ _ (valClean_sealed.1 hv)
-         | exact hI _ _ _ _ (valClean_ind.1 hv).2
+         | exact hS _ _ ⟨(valClean_sealed.1 hv).1, (valClean_sealed.1 hv).2,
+             termAnyAtom_bbr_of_nb (noBorrow_sealed.1 (hnb fun _ _ h => by cases h))⟩
+             (noBorrow_sealed.1 (hnb fun _ _ h => by cases h))
+         | exact hI _ _ _ _ fun w hw => ⟨(valClean_ind.1 hv).2 w hw,
+             bbr_of_noBorrow ((noBorrow_ind.1 (hnb fun _ _ h => by cases h)).2 w hw)⟩
          | exact hV _ _ (valClean_gloan.1 hv)
-         | exact OptTyClean.some' (tyClean_cloType (hv.mono (‹OnAnchorC _ _›).le))
-         | exact OptTyClean.some' (tyClean_indType (hv.mono (‹OnAnchorC _ _›).le))
+             (bbr_of_noBorrow (by simpa only [Value.borrowBelowRoot, hasBorrow_eq, Value.anyAtom, borrowAtom,
+               Bool.false_or] using hvr))
+         | exact OptTyClean.some' (tyClean_cloType (hv.mono (‹OnAnchorC _ _›).le) (hnb fun _ _ h => by cases h))
+         | exact OptTyClean.some' (tyClean_indType (hv.mono (‹OnAnchorC _ _›).le) (hnb fun _ _ h => by cases h))
        done)
 
 /-! ## The type of a constructor value recording no parameters (mc5: `indValType?`, D164's second door) -/
@@ -357,7 +464,7 @@ def SolOk (n : Nat) (sol : Array (Option Value)) : Prop := ∀ x ∈ sol.toList,
 theorem tyClean_tInd_args {n : Nat} {m : String} {vs : List Value} (h : TyClean n (.tInd m vs)) :
     ∀ v ∈ vs, TyClean n v := fun v hv =>
   have hs := valClean_tInd.1 (tyClean_iff.1 h).1 v hv
-  tyClean_iff.2 ⟨hs.1, hs.2.2⟩
+  tyClean_iff.2 ⟨hs.1, hs.2.2, noBorrow_tInd.1 (tyClean_iff.1 h).2.2 v hv⟩
 
 /-- **`unifyParams` fills an entry only with `T` or a parameter of a data type inside `T`**: from a clean TYPE, every
 entry it adds is a clean TYPE. -/
@@ -418,9 +525,10 @@ set_option maxHeartbeats 1000000 in
 parameters are solved (`unifyParams`) from its fields' types, clean TYPES by `valType?`'s field, so every solved entry is
 one (`solOk_unifyParams`), and none is a borrow type (D164's test). -/
 theorem indValTypeQ_step {nf : Nat}
-    (hV : ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v →
+    (hV : ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → v.borrowBelowRoot = false →
       CleanInA S₀ (Ochr.valType? nf v) (fun r s' => OptTyClean s'.absTy.size r)) :
-    ∀ (t : String) (c : Nat) (fs : List Value), ∀ S₀ : MState, (∀ w ∈ fs, ValClean S₀.absTy.size w) →
+    ∀ (t : String) (c : Nat) (fs : List Value), ∀ S₀ : MState,
+      (∀ w ∈ fs, ValClean S₀.absTy.size w ∧ w.borrowBelowRoot = false) →
       CleanInA S₀ (Ochr.indValType? (nf + 1) t c fs) (fun r s' => OptTyClean s'.absTy.size r) := by
   intro t c fs A hfs
   unfold Ochr.indValType?
@@ -430,7 +538,7 @@ theorem indValTypeQ_step {nf : Nat}
   · exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
   split
   · exact cleanInA_pure _ fun s hs =>
-      OptTyClean.some' (tyClean_iff.2 ⟨valClean_tInd.2 (by simp), noLoan_tInd.2 (by simp)⟩)
+      OptTyClean.some' (tyClean_iff.2 ⟨valClean_tInd.2 (by simp), noLoan_tInd.2 (by simp), noBorrow_tInd.2 (by simp)⟩)
   split
   · rename_i fields _
     refine cleanInA_bind (cleanInA_forIn_list_inv
@@ -447,8 +555,8 @@ theorem indValTypeQ_step {nf : Nat}
       rw [hx.2] at hy; cases hy
     case body =>
       intro x hx acc B hB hacc
-      have hx1 : ValClean B.absTy.size x.1 := (hfs x.1 (List.of_mem_zip hx).1).mono (Nat.le_trans hs₁.le hB)
-      refine cleanInA_bind (hV _ _ hx1) fun T? s₃ hs₃ hT => ?_
+      have hx1 : ValClean B.absTy.size x.1 := (hfs x.1 (List.of_mem_zip hx).1).1.mono (Nat.le_trans hs₁.le hB)
+      refine cleanInA_bind (hV _ _ hx1 (hfs x.1 (List.of_mem_zip hx).1).2) fun T? s₃ hs₃ hT => ?_
       split
       · rename_i T
         refine cleanInA_bind (cleanInA_of_keep (Q := fun _ _ => True) (keep_inferFrom _ _) fun _ _ _ => trivial)
@@ -476,7 +584,8 @@ theorem indValTypeQ_step {nf : Nat}
             rw [hps]
             exact OptTyClean.some' (tyClean_iff.2
               ⟨valClean_tInd.2 fun p hp => ⟨(tyClean_iff.1 ((hcl p hp).mono hs.le)).1, hnr p hp,
-                (tyClean_iff.1 (hcl p hp)).2⟩, noLoan_tInd.2 fun p hp => (tyClean_iff.1 (hcl p hp)).2⟩)
+                (tyClean_iff.1 (hcl p hp)).2.1⟩, noLoan_tInd.2 fun p hp => (tyClean_iff.1 (hcl p hp)).2.1,
+                noBorrow_tInd.2 fun p hp => (tyClean_iff.1 (hcl p hp)).2.2⟩)
         · rename_i hnone
           refine cleanInA_pure _ fun s hs => ?_
           cases e : List.mapM id acc.snd.toList with

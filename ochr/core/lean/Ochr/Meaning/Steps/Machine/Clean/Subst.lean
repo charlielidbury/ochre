@@ -322,7 +322,7 @@ def FNfSealed (n : Nat) : Prop :=
 /-- `mkEqM`'s field: at a clean type and two clean sides, none holding a loan, an equation clean where a type is read,
 holding no borrow (mc13: D177's walk at its last line, `retK_mkEqM_nb`). -/
 def FMkEqM (n : Nat) : Prop :=
-  ∀ (T a b : Value) (A : MState), TyClean A.absTy.size T → TyClean A.absTy.size a → TyClean A.absTy.size b →
+  ∀ (T a b : Value) (A : MState), TyClean A.absTy.size T → SideClean A.absTy.size a → SideClean A.absTy.size b →
     CleanInA A (Ochr.mkEqM n T a b) (fun r s' => SensOk s'.absTy.size r ∧ r.anyAtom borrowAtom = false)
 
 /-! ## Combinators -/
@@ -532,7 +532,7 @@ theorem substV_step {n : Nat} (hV : FSubstV n) (hT : FSubstT n) (hN : FNfSealed 
     have t1 := tyClean_iff.2 ⟨(hB'.1.mono (hs₂.trans hs₃).le), hB'.2.1 hB.2.2, hB'.2.2.2.2 hnb.1.1⟩
     have t2 := tyClean_iff.2 ⟨(ha'.1.mono hs₃.le), ha'.2.1 ha.2.2, ha'.2.2.2.2 hnb.1.2⟩
     have t3 := tyClean_iff.2 ⟨hb'.1, hb'.2.1 hb.2.2, hb'.2.2.2.2 hnb.2⟩
-    exact (hE B' a' b' s₃ t1 t2 t3).post' fun w s hw =>
+    exact (hE B' a' b' s₃ t1 t2.side t3.side).post' fun w s hw =>
       ⟨hw.1.1, fun _ => hw.1.2.2, fun _ _ => hw.1.2.1, bbr_of_noBorrow hw.2, fun _ => hw.2⟩
   case isFalse.isFalse.tInd k as =>
     have hnb : ∀ c ∈ as, c.anyAtom borrowAtom = false := by

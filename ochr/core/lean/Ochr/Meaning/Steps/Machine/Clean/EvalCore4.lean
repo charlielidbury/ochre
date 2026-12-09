@@ -34,10 +34,26 @@ macro "erased_pos" : tactic => `(tactic| (erased_facts; simp only at *; omega))
 
 /-- A value returned under the erased flag (a field's three clauses) is a clean TYPE further on. -/
 theorem tyClean_of_erased {n m : Nat} {v : Value} {T : Option Value}
-    (h : ValClean n v ∧ OptTyClean n T ∧ v.anyAtom loanAtom = false) (hle : n ≤ m) : TyClean m v :=
-  tyClean_iff.2 ⟨h.1.mono hle, by unfold NoLoan; exact h.2.2⟩
+    (h : ValClean n v ∧ OptTyClean n T ∧ v.anyAtom loanAtom = false) (hb : v.anyAtom borrowAtom = false) (hle : n ≤ m) :
+    TyClean m v :=
+  tyClean_iff.2 ⟨h.1.mono hle, by unfold NoLoan; exact h.2.2, hb⟩
 
-theorem tyClean_of_sensOk {n : Nat} {v : Value} (h : SensOk n v) : TyClean n v := tyClean_iff.2 ⟨h.1, h.2.2⟩
+/-- A value returned under the erased flag is an equation's side further on (mc13: no borrow below its root). -/
+theorem sideClean_of_erased {n m : Nat} {v : Value} {T : Option Value}
+    (h : ValClean n v ∧ OptTyClean n T ∧ v.anyAtom loanAtom = false ∧ v.borrowBelowRoot = false) (hle : n ≤ m) :
+    SideClean m v := by
+  refine ⟨h.1.mono hle, fun l => ?_, h.2.2.2⟩
+  cases e : v.hasLoan l
+  · rfl
+  · have := Value.anyAtom_mono (Q := loanAtom) (fun a ha => by cases a <;> simp_all [loanAtom]) v e
+    rw [h.2.2.1] at this; cases this
+
+theorem tyClean_of_sensOk {n : Nat} {v : Value} (h : SensOk n v) (hb : v.anyAtom borrowAtom = false) : TyClean n v :=
+  tyClean_iff.2 ⟨h.1, h.2.2, hb⟩
+
+/-- `mkEqM`'s result (mc13: its post, a type sensible where read and holding no borrow) is a clean TYPE. -/
+theorem tyClean_of_sensOkNB {n m : Nat} {v : Value} (h : SensOk n v ∧ v.anyAtom borrowAtom = false) (hle : n ≤ m) :
+    TyClean m v := tyClean_of_sensOk (h.1.mono hle) h.2
 
 theorem sensOk_of_tyClean {n : Nat} {v : Value} (h : TyClean n v) (hr : v.isRefV = false) : SensOk n v :=
   ⟨h.1, hr, NoLoan.of_tyClean h⟩
@@ -53,14 +69,25 @@ theorem sensOk_unitTop {n : Nat} : ∀ (v : Value), SensOk n v → SensOk n (uni
     exact sensOk_mkAnd (ihp (hv p (by simp))) (ihq (hv q (by simp)))
   | case2 v hv => intro h; rw [Ochr.unitTop.eq_2 v hv]; exact h
 
+theorem nb_unitTop : ∀ (v : Value), v.anyAtom borrowAtom = false → (unitTop v).anyAtom borrowAtom = false := by
+  intro v
+  induction v using unitTop.induct with
+  | case1 p q ihp ihq =>
+    intro h
+    rw [Ochr.unitTop]
+    have hv := noBorrow_tInd.1 h
+    exact nb_mkAnd (ihp (hv p (by simp))) (ihq (hv q (by simp)))
+  | case2 v hv => intro h; rw [Ochr.unitTop.eq_2 v hv]; exact h
+
 theorem tyClean_unitTop {n : Nat} : ∀ (v : Value), TyClean n v → TyClean n (unitTop v) := by
   intro v
   induction v using unitTop.induct with
   | case1 p q _ _ =>
     intro h
-    rw [Ochr.unitTop]
+    have hnb := nb_unitTop _ h.2.2
+    rw [Ochr.unitTop] at hnb ⊢
     have hv := valClean_tInd.1 h.1
-    exact tyClean_of_sensOk (sensOk_mkAnd (sensOk_unitTop p (hv p (by simp))) (sensOk_unitTop q (hv q (by simp))))
+    exact tyClean_of_sensOk (sensOk_mkAnd (sensOk_unitTop p (hv p (by simp))) (sensOk_unitTop q (hv q (by simp)))) hnb
   | case2 v hv => intro h; rw [Ochr.unitTop.eq_2 v hv]; exact h
 
 /-- A proof's type read through `unitTop` (the match of the proof formers) is a clean type. -/
@@ -77,7 +104,10 @@ theorem tyClean_of_unitTop_conj {n : Nat} {r : Value × Option Value} {R : Prop}
 theorem tyClean_tEq_parts {n : Nat} {A a b : Value} (h : TyClean n (.tEq A a b)) :
     TyClean n A ∧ TyClean n a ∧ TyClean n b := by
   have := valClean_tEq.1 h.1
-  exact ⟨tyClean_of_sensOk this.1, tyClean_of_sensOk this.2.1, tyClean_of_sensOk this.2.2⟩
+  have hb : (A.anyAtom borrowAtom = false ∧ a.anyAtom borrowAtom = false) ∧ b.anyAtom borrowAtom = false := by
+    have := h.2.2
+    simpa only [hasBorrow_eq, Value.anyAtom, borrowAtom, Bool.false_or, Bool.or_eq_false_iff] using this
+  exact ⟨tyClean_of_sensOk this.1 hb.1.1, tyClean_of_sensOk this.2.1 hb.1.2, tyClean_of_sensOk this.2.2 hb.2⟩
 
 theorem optTy_of_conj {n : Nat} {r : Value × Option Value} {R : Prop} (h : ValClean n r.1 ∧ OptTyClean n r.2 ∧ R) :
     OptTyClean n r.2 := h.2.1
@@ -134,10 +164,10 @@ macro "pf_close" : tactic => `(tactic| (
                  (intro P hP; simp [Term.anyAtom, Term.anyAtomList, hP]); (clean_facts; simp only at *; omega))
   all_goals try (apply TermClean.mono; apply TermClean.of_sub (t := Term.prim _ _); assumption
                  (intro P hP; simp [Term.anyAtom, Term.anyAtomList, hP]); (clean_facts; simp only at *; omega))
-  all_goals try (apply tyClean_of_erased; assumption; (clean_facts; simp only at *; omega))
+  all_goals try (apply sideClean_of_erased; assumption; (clean_facts; simp only at *; omega))
   all_goals try (apply tyClean_get!; apply OptTyClean.mono; apply optTy_of_conj; assumption
                  (clean_facts; simp only at *; omega); (apply tyClean_of_closed <;> decide))
-  all_goals try (apply OptTyClean.some'; apply tyClean_of_sensOk; apply SensOk.mono; assumption
+  all_goals try (apply OptTyClean.some'; apply tyClean_of_sensOkNB; assumption
                  (clean_facts; simp only at *; omega))
   all_goals try (unit_facts; clean_go)
   -- `withErased`'s monotonicity at the three clauses (the third is the anchor's, independent of the state)

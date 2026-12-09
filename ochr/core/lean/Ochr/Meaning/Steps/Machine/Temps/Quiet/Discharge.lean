@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.TempsUniform
 import Ochr.Meaning.Steps.Machine.Temps.Quiet.All
+import Ochr.Meaning.Steps.MachineClean
 
 /-!
 # The ten quiet operations keep or end the waiting temporaries: the lead lane's hypotheses, PROVED (mc11)
@@ -78,5 +79,14 @@ theorem quietLendMarkG : QuietLendMarkG := fun nf l g =>
 theorem quietLendEndedG : QuietLendEndedG := fun nf l to =>
   keptOrEnded_of_qin (P' := Machine.prof) (fun s => Machine.PLe.refl _) fun s =>
     Machine.Quiet.qin_lendEnv nf (.ended l to) (by intro _ _ h; cases h)
+
+/-- **`EvalRetLFG`, both halves, is a projection of `MachineClean` at `eval`** (mc13, design (α), RULING-mc12-4): the
+loan-free half is the field `evalRetLF` (D175), the no-borrow-below-the-root half `eval`'s generated post-clause. It
+closes as the whole-checker table closes (`MachineClean` is the table's conclusion). -/
+theorem evalRetLFG_of_machineClean (hcl : MachineClean) : EvalRetLFG := by
+  intro n typed t hint given s b r s' hs ht hh hg hr
+  refine ⟨?_, ((hcl.eval n typed t hint given s ht hh hg).run hs hr).2.2.2.2⟩
+  have h := hcl.evalRetLF n typed t hint given s b r s' hs ht hh hg hr
+  exact h
 
 end Ochr.Meaning.Steps.Form.Master

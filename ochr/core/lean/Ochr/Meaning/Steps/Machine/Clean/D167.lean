@@ -67,9 +67,20 @@ theorem hasLoanOrMark_tPi_of_clo {cs : List Value} {f : Hint} {hs hs' : List Hin
   simp only [Term.anyAtom, Bool.or_eq_false_iff, Bool.false_or] at h ⊢
   exact ⟨⟨h.1.1, h.1.2.1⟩, h.2⟩
 
-/-- What D167's two former tests give: the value and the type returned hold no loan and no mark. -/
+theorem nb_tPi_of_clo {cs : List Value} {f : Hint} {hs hs' : List Hint} {ds : List Term} {c : Term}
+    {d : Option Nat} {b : Term} {rd : List (DeclInfo × Value)}
+    (h : (Value.clo cs (.fix f hs ds c d b) rd).anyAtom borrowAtom = false) :
+    (Value.tPi cs (.pi hs' ds c) rd).anyAtom borrowAtom = false := by
+  rw [Value.anyAtom.eq_def] at h
+  rw [Value.anyAtom.eq_def]
+  simp only [Term.anyAtom, Bool.or_eq_false_iff, Bool.false_or, borrowAtom] at h ⊢
+  exact ⟨⟨h.1.1, h.1.2.1⟩, h.2⟩
+
+/-- What D167's two former tests give: the value and the type returned hold no loan and no mark; and (mc13, D177's
+widened walk) no borrow. -/
 def LoanFreeOut (r : Value × Option Value) : Prop :=
-  r.1.hasLoanOrMark = false ∧ ∀ T, r.2 = some T → T.hasLoanOrMark = false
+  r.1.hasLoanOrMark = false ∧ (∀ T, r.2 = some T → T.hasLoanOrMark = false) ∧
+    r.1.anyAtom borrowAtom = false ∧ ∀ T, r.2 = some T → T.anyAtom borrowAtom = false
 
 /-! ## The evaluator's two formers (D167's tests in the `fix` and `pi` arms) -/
 
@@ -79,6 +90,10 @@ theorem lom_of_not_lmb {v : Value} (h : ¬ v.hasLoanMarkOrBorrow = true) : v.has
   cases e : v.hasLoanOrMark with
   | false => rfl
   | true => exact absurd (Value.anyAtom_mono (fun a ha => by cases a <;> simp_all) v e) h
+
+/-- D177's walk found nothing: no borrow (mc13). -/
+theorem nb_of_not_lmb {v : Value} (h : ¬ v.hasLoanMarkOrBorrow = true) : v.anyAtom borrowAtom = false :=
+  nb_of_lmb (by simpa using h)
 
 set_option maxHeartbeats 1000000 in
 /-- **The closure former's test** (D167, the evaluator's `fix` arm): the closure returned (or `⋆`) holds no loan and no
@@ -103,11 +118,14 @@ theorem retK_evalCore_fix (n : Nat) (typed : Bool) (f : Hint) (hs : List Hint) (
       | (rw [pure_bind])
       | refine RetK.bind' fun _ => ?_
     all_goals
-      have hno : (Value.clo cs (Term.fix f' hs' ds' c' d' b') rd).hasLoanOrMark = false :=
-        lom_of_not_lmb ‹¬ (Value.clo cs (Term.fix f' hs' ds' c' d' b') rd).hasLoanMarkOrBorrow = true›
-      refine RetK.pure' ⟨?_, ?_⟩
+      have hlmb := ‹¬ (Value.clo cs (Term.fix f' hs' ds' c' d' b') rd).hasLoanMarkOrBorrow = true›
+      have hno : (Value.clo cs (Term.fix f' hs' ds' c' d' b') rd).hasLoanOrMark = false := lom_of_not_lmb hlmb
+      have hnb := nb_of_not_lmb hlmb
+      refine RetK.pure' ⟨?_, ?_, ?_, ?_⟩
       · first | rfl | exact hno
       · rintro T ⟨⟩; exact hasLoanOrMark_tPi_of_clo hno
+      · first | rfl | exact hnb
+      · rintro T ⟨⟩; exact nb_tPi_of_clo hnb
 
 set_option maxHeartbeats 1000000 in
 /-- **The Π-type former's test** (D167, the evaluator's `pi` arm): the Π-type returned holds no loan and no mark. -/
@@ -129,8 +147,9 @@ theorem retK_evalCore_pi (n : Nat) (typed : Bool) (hs : List Hint) (ds : List Te
       | (rw [bind_assoc])
       | refine RetK.bind' fun _ => ?_
     all_goals
-      refine RetK.pure' ⟨lom_of_not_lmb ‹¬ (Value.tPi _ _ _).hasLoanMarkOrBorrow = true›, ?_⟩
-      first
+      refine RetK.pure' ⟨lom_of_not_lmb ‹¬ (Value.tPi _ _ _).hasLoanMarkOrBorrow = true›, ?_,
+        nb_of_not_lmb ‹¬ (Value.tPi _ _ _).hasLoanMarkOrBorrow = true›, ?_⟩
+      all_goals first
         | (rintro T ⟨⟩; done)
         | (rintro T ⟨⟩; rfl)
 
@@ -157,8 +176,10 @@ tests. Nothing assumed. -/
 theorem fixPiNoLoan : FixPiNoLoan := by
   intro n typed t hint given s b r s' ht hr
   rcases ht with ⟨f, hs, ds, c, d, body, rfl⟩ | ⟨hs, ds, c, rfl⟩
-  · exact (retK_evalCore_fix n typed f hs ds c d body hint given).runs' hr
-  · exact (retK_evalCore_pi n typed hs ds c hint given).runs' hr
+  · exact ⟨((retK_evalCore_fix n typed f hs ds c d body hint given).runs' hr).1,
+      ((retK_evalCore_fix n typed f hs ds c d body hint given).runs' hr).2.1⟩
+  · exact ⟨((retK_evalCore_pi n typed hs ds c hint given).runs' hr).1,
+      ((retK_evalCore_pi n typed hs ds c hint given).runs' hr).2.1⟩
 
 /-! ## A sealed program's text: its parts -/
 
@@ -182,16 +203,25 @@ theorem termClean_letChain {n : Nat} {t u : Term} {i : Nat} (ht : TermClean n t)
 
 /-- The cell's type `sealedType?` reads off a text, tested by D167: a clean TYPE. -/
 theorem tyClean_sealedCell {n : Nat} {t : Term} {i : Nat} {v T : Value} (ht : TermClean n t)
+    (htb : t.anyAtom borrowAtom = false)
     (hb : t.letChain.fst[i]? = some ((Term.val v).ascribe (Term.val T))) (hT : ¬ T.hasLoanOrMark = true) :
     TyClean n T := by
   have hc : TermClean n (.val T) :=
     (termClean_letChain ht hb).of_sub fun P h => by
       simp only [Term.anyAtom, Bool.or_eq_true] at h ⊢; exact Or.inr h
-  exact tyClean_iff.2 ⟨termClean_val.1 hc, by unfold NoLoan; rw [← hasLoanOrMark_eq]; simpa using hT⟩
+  -- mc13: the text holds no borrow (a sealed value's, with Ω's root clause), so neither does the cell's type
+  have hTb : T.anyAtom borrowAtom = false := by
+    cases e : T.anyAtom borrowAtom
+    · rfl
+    · have h1 : ((Term.val v).ascribe (Term.val T)).anyAtom borrowAtom = true := by
+        simp only [Term.anyAtom, Bool.or_eq_true]; exact Or.inr e
+      rw [anyAtom_letChain borrowAtom t _ (List.mem_of_getElem? hb) h1] at htb; cases htb
+  exact tyClean_iff.2 ⟨(termClean_val.1 hc).1, by unfold NoLoan; rw [← hasLoanOrMark_eq]; simpa using hT, hTb⟩
 
 theorem tyClean_of_tRef {n : Nat} {T : Value} (h : TyClean n (.tRef T)) : TyClean n T := by
   have h' := valClean_tRef.1 (tyClean_iff.1 h).1
-  exact tyClean_iff.2 ⟨h'.1, h'.2.2⟩
+  exact tyClean_iff.2 ⟨h'.1, h'.2.2, by
+    simpa only [hasBorrow_eq, Value.anyAtom, borrowAtom, Bool.false_or] using (tyClean_iff.1 h).2.2⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **`sealedType?`'s step** (mc6): the type of a sealed program is a clean TYPE. A text holding a loan is not run: the
@@ -199,13 +229,13 @@ cell's ascribed type is D167's test (F9 was its counterexample before D167), a b
 the head's codomain `sealedResultType?`'s (its role raised to a clean type if any); otherwise the unheaded text is
 evaluated, typed, at a cleared state (`eval`'s field). -/
 theorem sealedTypeQ_step {nf : Nat} (hE : FEval nf)
-    (hV : ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v →
+    (hV : ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → v.borrowBelowRoot = false →
       CleanInA S₀ (Ochr.valType? nf v) (fun r s' => OptTyClean s'.absTy.size r))
     (hR : ∀ (t : Term), ∀ S₀ : MState, TermClean S₀.absTy.size t →
       CleanInA S₀ (Ochr.sealedResultType? nf t) (fun r s' => OptTyClean s'.absTy.size r)) :
-    ∀ (t : Term), ∀ S₀ : MState, TermClean S₀.absTy.size t →
+    ∀ (t : Term), ∀ S₀ : MState, TermClean S₀.absTy.size t → t.anyAtom borrowAtom = false →
       CleanInA S₀ (Ochr.sealedType? (nf + 1) t) (fun r s' => OptTyClean s'.absTy.size r) := by
-  intro t A ht
+  intro t A ht htb
   have hmono : CMono (fun (r : Option Value) (s' : MState) => OptTyClean s'.absTy.size r) :=
     fun _ _ _ h hq => hq.mono h
   unfold Ochr.sealedType?
@@ -220,9 +250,9 @@ theorem sealedTypeQ_step {nf : Nat} (hE : FEval nf)
       | (refine cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim)
       | split)
     -- the cell's type read off the text: tested by D167, an embedded value of the text
-    case h_1.isFalse => exact cleanInA_pure _ fun s hs => OptTyClean.some' ((tyClean_sealedCell htB ‹_› ‹_›).mono hs.le)
+    case h_1.isFalse => exact cleanInA_pure _ fun s hs => OptTyClean.some' ((tyClean_sealedCell htB htb ‹_› ‹_›).mono hs.le)
     -- a bound value's type
-    case h_2 => exact hV _ _ (termClean_val.1 (termClean_letChain htB ‹_›))
+    case h_2 => exact hV _ _ (termClean_val.1 (termClean_letChain htB ‹_›)).1 (termClean_val.1 (termClean_letChain htB ‹_›)).2
     -- a borrow result's content: the head's declared codomain, a borrow type; its content
     case h_1 =>
       refine cleanInA_bind (hR _ B (termClean_letChain htB ‹_›)) fun r s₁ hs₁ hr => cleanInA_pure _ fun s hs => ?_

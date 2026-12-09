@@ -324,7 +324,7 @@ theorem renormV_step {n : Nat} (hV : FRenormV n) (hT : FRenormT n) (hN : FNfSeal
     have t1 := tyClean_iff.2 ⟨(hB'.1.mono (hs₂.trans hs₃).le), hB'.2.1 hB.2.2, hB'.2.2.2.2 hnb.1.1⟩
     have t2 := tyClean_iff.2 ⟨(ha'.1.mono hs₃.le), ha'.2.1 ha.2.2, ha'.2.2.2.2 hnb.1.2⟩
     have t3 := tyClean_iff.2 ⟨hb'.1, hb'.2.1 hb.2.2, hb'.2.2.2.2 hnb.2⟩
-    exact (hE B' a' b' s₃ t1 t2 t3).post' fun w s hw =>
+    exact (hE B' a' b' s₃ t1 t2.side t3.side).post' fun w s hw =>
       ⟨hw.1.1, fun _ => hw.1.2.2, fun _ _ => hw.1.2.1, bbr_of_noBorrow hw.2, fun _ => hw.2⟩
   case isFalse.tInd k as =>
     have hnb : ∀ c ∈ as, c.anyAtom borrowAtom = false :=

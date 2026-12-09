@@ -52,7 +52,12 @@ macro "clean_go" : tactic => `(tactic| (
     | assumption
     | omega
     | rfl
-    | exact And.right (by assumption)
+    | (apply And.right; assumption)
+    | exact Or.inl rfl
+    | (apply Ochr.Meaning.Steps.Form.Master.TyClean.bbr; assumption)
+    | (apply Ochr.Meaning.Steps.Form.Master.TyClean.side; assumption)
+    | (apply Ochr.Meaning.Steps.Form.Master.TyClean.side; apply Ochr.Meaning.Steps.Form.Master.TyClean.mono;
+       assumption; omega)
     | exact Ochr.Meaning.Steps.Form.Master.optTyClean_none _
     | exact Ochr.Meaning.Steps.Form.Master.OptTyClean.some' (by assumption)
     | exact Ochr.Meaning.Steps.Form.Master.OptTyClean.some' (Ochr.Meaning.Steps.Form.Master.TyClean.mono (by assumption) (by omega))

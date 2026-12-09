@@ -35,9 +35,9 @@ theorem cleanInA_callTemps_vals {A : MState} (f n : Nat) :
     refine cleanInA_pure _ fun s hs => ⟨?_, fun w hw => ?_⟩
     · have hlt : s₁.env[f]!.temps.size - (n + 1) < s₁.env[f]!.temps.size := by omega
       rw [getElem!_pos (s₁.env[f]!.temps) _ hlt]
-      exact (hfr.1 _ (Array.getElem_mem_toList ..)).mono hs.le
+      exact (hfr.1 _ (Array.getElem_mem_toList ..)).1.mono hs.le
     · rw [Array.toList_extract, List.extract_eq_take_drop] at hw
-      exact (hfr.1 w (List.mem_of_mem_drop (List.mem_of_mem_take hw))).mono hs.le
+      exact (hfr.1 w (List.mem_of_mem_drop (List.mem_of_mem_take hw))).1.mono hs.le
 
 section CallFnLeaves
 open Ochr.Meaning.Steps.Slice Ochr.Meaning.Steps.Machine
@@ -60,7 +60,7 @@ set_option maxHeartbeats 4000000 in
 /-- **`evalCall`'s step** (mc10): from the induction hypothesis (`eval`, `argHint`, `stmtCallee`, `callFn`) and the
 call's leaves. -/
 theorem evalCall_step (ih : MachineCleanIH nf) :
-    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)), ∀ S₀ : MState, TermClean S₀.absTy.size f → (∀ a ∈ as, TermClean S₀.absTy.size a) → (∀ B, givenCod given = some B → ValClean S₀.absTy.size B) → CleanInA S₀ (Ochr.evalCall (nf + 1) typed f as head cls? res? given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false) := by
+    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)), ∀ S₀ : MState, TermClean S₀.absTy.size f → (∀ a ∈ as, TermClean S₀.absTy.size a) → (∀ B, givenCod given = some B → ValClean S₀.absTy.size B) → CleanInA S₀ (Ochr.evalCall (nf + 1) typed f as head cls? res? given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false ∧ r.1.borrowBelowRoot = false) := by
   intro typed f as head cls? res? given S₀ hf has hg
   unfold Ochr.evalCall
   extract_lets tys0 ws00 ender0 resTy jpR
@@ -68,7 +68,7 @@ theorem evalCall_step (ih : MachineCleanIH nf) :
   clear_value resTy
   have hR : ∀ res (B : MState), B.erasedDepth = S₀.erasedDepth → S₀.absTy.size ≤ B.absTy.size →
       CleanInA B (jpR res) (fun r s' => ValClean s'.absTy.size r.fst ∧ OptTyClean s'.absTy.size r.snd ∧
-        Value.anyAtom loanAtom r.fst = false) := by
+        Value.anyAtom loanAtom r.fst = false ∧ r.fst.borrowBelowRoot = false) := by
     intro res B hBe hBn
     simp (config := {zeta := false}) only [jpR]
     refine cleanInA_bind (P := fun _ _ => True) ?_ fun argDecls B1 hB1 _ => ?_
@@ -81,7 +81,7 @@ theorem evalCall_step (ih : MachineCleanIH nf) :
     extract_lets jpU
     have hU : ∀ u (C : MState), C.erasedDepth = S₀.erasedDepth → S₀.absTy.size ≤ C.absTy.size →
         CleanInA C (jpU u) (fun r s' => ValClean s'.absTy.size r.fst ∧ OptTyClean s'.absTy.size r.snd ∧
-          Value.anyAtom loanAtom r.fst = false) := by
+          Value.anyAtom loanAtom r.fst = false ∧ r.fst.borrowBelowRoot = false) := by
       intro u C hCe hCn
       simp (config := {zeta := false}) only [jpU]
       refine cleanInA_bind (P := fun _ _ => True) (by clean_walk ih) fun want C1 hC1 _ => ?_
@@ -93,12 +93,12 @@ theorem evalCall_step (ih : MachineCleanIH nf) :
       refine cleanInA_bind (ih.eval typed f none none C2 (hf.mono hsz) (HintClean.none _) (optTyClean_none _))
         fun p C3 hC3 hp => ?_
       obtain ⟨fv, fT⟩ := p
-      obtain ⟨hfv, hfT, -, -⟩ := hp
+      obtain ⟨hfv, hfT, -, -, hfvr⟩ := hp
       dsimp only
       refine cleanInA_bind (P := fun _ _ => True) (by clean_walk ih) fun _ C4 hC4 _ => ?_
-      refine cleanInA_bind (cleanInA_recHead (hfv.mono hC4.le)) fun fv' C5 hC5 hfv' => ?_
-      refine cleanInA_bind (P := fun _ _ => True) (cleanInA_pushTemp _ _ _ hfv') fun _ C6 hC6 _ => ?_
-      have hfv6 : ValClean C6.absTy.size fv' := hfv'.mono hC6.le
+      refine cleanInA_bind (cleanInA_recHead' (hfv.mono hC4.le) hfvr) fun fv' C5 hC5 hfv' => ?_
+      refine cleanInA_bind (P := fun _ _ => True) (cleanInA_pushTemp _ _ _ hfv'.1 hfv'.2) fun _ C6 hC6 _ => ?_
+      have hfv6 : ValClean C6.absTy.size fv' := hfv'.1.mono hC6.le
       have hfT6 : OptTyClean C6.absTy.size fT := hfT.mono (Nat.le_trans hC4.le (Nat.le_trans hC5.le hC6.le))
       refine cleanInA_bind (P := fun _ _ => True) (ih.stmtCallee fv' fT cls? C6 hfv6 hfT6)
         fun stmt C7 hC7 _ => ?_
@@ -131,11 +131,13 @@ theorem evalCall_step (ih : MachineCleanIH nf) :
         all_goals
           have hB2s : B.absTy.size ≤ B2.absTy.size := Nat.le_trans hB1s hB2.le
           refine cleanInA_bind (P := fun _ _ => True) (by clean_walk ih) fun _ D1 hD1 _ => ?_
-          refine cleanInA_bind (cleanInA_stmtArgIf cmono_val fun D hD =>
+          refine cleanInA_bind (cleanInA_stmtArgIf
+              (Q := fun (p : Value × Option Value) s => ValClean s.absTy.size p.1 ∧ p.1.borrowBelowRoot = false)
+              (fun _ _ _ h hq => ⟨hq.1.mono h, hq.2⟩) fun D hD =>
               CleanInA.post' (ih.eval typed a hint none D ((has a ha).mono (Nat.le_trans hsB (Nat.le_trans hB2s
                 (Nat.le_trans hD1.le hD)))) ((hh.mono (Nat.le_trans hD1.le hD))) (optTyClean_none _))
-              fun r s hr => hr.1) fun p D2 hD2 hp => ?_
-          refine cleanInA_bind (P := fun _ _ => True) (cleanInA_pushTemp _ _ _ hp) fun _ D3 hD3 _ => ?_
+              fun r s hr => ⟨hr.1, hr.2.2.2.2⟩) fun p D2 hD2 hp => ?_
+          refine cleanInA_bind (P := fun _ _ => True) (cleanInA_pushTemp _ _ _ hp.1 hp.2) fun _ D3 hD3 _ => ?_
           refine cleanInA_bind (P := fun _ _ => True) (cleanInA_noteEnders _ _) fun _ D4 hD4 _ => ?_
           refine cleanInA_pure _ fun s hs => ?_
           intro w' hw'
@@ -144,7 +146,7 @@ theorem evalCall_step (ih : MachineCleanIH nf) :
             (Nat.le_trans hD3.le (Nat.le_trans hD4.le hs.le))))
           rcases hw' with hw' | rfl
           · exact (hacc w' hw').mono hle
-          · exact hp.mono (Nat.le_trans hD3.le (Nat.le_trans hD4.le hs.le))
+          · exact hp.1.mono (Nat.le_trans hD3.le (Nat.le_trans hD4.le hs.le))
       case rest =>
         refine cleanInA_bind (P := fun _ _ => True) (by clean_walk ih) fun i C9 hC9 _ => ?_
         refine cleanInA_bind (P := fun _ _ => True) (by clean_walk ih) fun ws C10 hC10 _ => ?_

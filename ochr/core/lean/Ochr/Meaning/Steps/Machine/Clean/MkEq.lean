@@ -15,7 +15,7 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.S
 
 /-- `conv`'s field at fuel `n` (as `MachineClean.conv`). -/
 def FConv (n : Nat) : Prop :=
-  ∀ (v w : Value) (A : MState), TyClean A.absTy.size v → TyClean A.absTy.size w → CleanInA A (Ochr.conv n v w)
+  ∀ (v w : Value) (A : MState), SideClean A.absTy.size v → SideClean A.absTy.size w → CleanInA A (Ochr.conv n v w)
 
 /-- `fieldTypesOf`'s field at fuel `n`, with the OVERRIDE `mkEqM` needs: at clean parameters and clean fields, the field
 types it returns are clean TYPES. -/
@@ -53,6 +53,19 @@ theorem tyClean_tNat' : TyClean n .tNat :=
   tyClean_iff.2 ⟨valClean_iff.2 (by simp [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, BEq.beq, Value.beq]), by simp [NoLoan, Value.anyAtom,
     loanAtom], by simp [Value.hasBorrow, Value.anyAtom]⟩
 
+/-- A side's predecessor holds no borrow at all (below the root): a clean TYPE (mc13). -/
+theorem SideClean.succ_inv {w : Value} (h : SideClean n (.succ w)) : TyClean n w := by
+  have hb : w.anyAtom borrowAtom = false := by
+    simpa only [Value.borrowBelowRoot, hasBorrow_eq, Value.anyAtom, borrowAtom, Bool.false_or] using h.2.2
+  have hl : NoLoan (.succ w) := NoLoan.of_hasLoan h.2.1
+  exact tyClean_iff.2 ⟨valClean_succ.1 h.1, by simpa [NoLoan, Value.anyAtom, loanAtom] using hl, hb⟩
+
+/-- A side's fields hold no borrow at all: clean TYPES (mc13). -/
+theorem SideClean.ind_fields {ty : String} {c : Nat} {hh : Hint} {ps fs : List Value}
+    (h : SideClean n (.ind ty c hh ps fs)) : ∀ f ∈ fs, TyClean n f := fun f hf => by
+  have hb := noBorrow_ind.1 (by simpa only [Value.borrowBelowRoot, hasBorrow_eq] using h.2.2)
+  exact tyClean_iff.2 ⟨(valClean_ind.1 h.1).2 f hf, (noLoan_ind.1 (NoLoan.of_hasLoan h.2.1)).2 f hf, hb.2 f hf⟩
+
 theorem TyClean.succ_inv {w : Value} (h : TyClean n (.succ w)) : TyClean n w := by
   rw [tyClean_iff] at h ⊢
   exact ⟨valClean_succ.1 h.1, by simpa [NoLoan, Value.anyAtom, loanAtom] using h.2.1,
@@ -74,11 +87,11 @@ theorem TyClean.getD {fs : List Value} (h : ∀ f ∈ fs, TyClean n f) (j : Nat)
   | some f => exact h f (List.mem_of_getElem? e)
 
 /-- An `Eq` of three clean types, none a borrow type, is clean where a type is read. -/
-theorem sensOk_tEq {T a b : Value} (hT : TyClean n T) (ha : TyClean n a) (hb : TyClean n b) (rT : T.isRefV = false)
+theorem sensOk_tEq {T a b : Value} (hT : TyClean n T) (ha : SideClean n a) (hb : SideClean n b) (rT : T.isRefV = false)
     (ra : a.isRefV = false) (rb : b.isRefV = false) : SensOk n (.tEq T a b) := by
   have sT : SensOk n T := ⟨hT.1, rT, NoLoan.of_tyClean hT⟩
-  have sa : SensOk n a := ⟨ha.1, ra, NoLoan.of_tyClean ha⟩
-  have sb : SensOk n b := ⟨hb.1, rb, NoLoan.of_tyClean hb⟩
+  have sa : SensOk n a := ⟨ha.1, ra, NoLoan.of_hasLoan ha.2.1⟩
+  have sb : SensOk n b := ⟨hb.1, rb, NoLoan.of_hasLoan hb.2.1⟩
   refine ⟨valClean_tEq.2 ⟨sT, sa, sb⟩, rfl, ?_⟩
   simp only [NoLoan, Value.anyAtom, loanAtom, Bool.false_or, Bool.or_eq_false_iff]
   exact ⟨⟨sT.2.2, sa.2.2⟩, sb.2.2⟩
@@ -108,8 +121,8 @@ theorem mkEqM_step {n : Nat} (hE : FMkEqM n) (hC : FConv n) (hF : FFieldTypesOf 
   intro T a b A hT ha hb
   -- mc13: no borrow in what it returns, a run-level fact (D177's walk at the last line, `retK_mkEqM_nb`)
   refine CleanInA.and_retK (R := fun (r : Value) => r.anyAtom borrowAtom = false) ?_ (retK_mkEqM_nb (n + 1) T a b)
-  replace hE : ∀ (T a b : Value) (A : MState), TyClean A.absTy.size T → TyClean A.absTy.size a →
-      TyClean A.absTy.size b → CleanInA A (Ochr.mkEqM n T a b) (fun r s' => SensOk s'.absTy.size r) :=
+  replace hE : ∀ (T a b : Value) (A : MState), TyClean A.absTy.size T → SideClean A.absTy.size a →
+      SideClean A.absTy.size b → CleanInA A (Ochr.mkEqM n T a b) (fun r s' => SensOk s'.absTy.size r) :=
     fun T a b A h1 h2 h3 => (hE T a b A h1 h2 h3).post' fun _ _ h => h.1
   unfold Ochr.mkEqM
   -- the last line (a join point), generalised with its door's message and test (as in `retK_mkEqM`)
@@ -156,7 +169,7 @@ theorem mkEqM_step {n : Nat} (hE : FMkEqM n) (hC : FConv n) (hF : FFieldTypesOf 
   split
   · -- `S(a') = S(b')`: the equation of the predecessors
     rename_i a' b' _
-    exact hE .tNat a' b' s₁ tyClean_tNat' (ha.succ_inv.mono hs₁.le) (hb.succ_inv.mono hs₁.le)
+    exact hE .tNat a' b' s₁ tyClean_tNat' (ha.succ_inv.mono hs₁.le).side (hb.succ_inv.mono hs₁.le).side
   · -- two constructor values
     rename_i t c hh ps fs u d hh' qs gs _
     have hfs := ha.ind_fields
@@ -179,7 +192,7 @@ theorem mkEqM_step {n : Nat} (hE : FMkEqM n) (hC : FConv n) (hF : FFieldTypesOf 
           (R := fun (x : Value × Value × Value) (B' : MState) => TyClean B'.absTy.size x.1 ∧ TyClean B'.absTy.size x.2.1 ∧ TyClean B'.absTy.size x.2.2)
           (S := fun (e : Value) (s : MState) => SensOk s.absTy.size e)
           (fun _ _ _ hs h => ⟨h.1.mono hs.le, h.2.1.mono hs.le, h.2.2.mono hs.le⟩) (fun _ _ _ hs h => h.mono hs.le)
-          (fun x B' hx => hE x.1 x.2.1 x.2.2 B' hx.1 hx.2.1 hx.2.2) _ s₂ ?_)
+          (fun x B' hx => hE x.1 x.2.1 x.2.2 B' hx.1 hx.2.1.side hx.2.2.side) _ s₂ ?_)
           fun eqs s₃ hs₃ heqs => cleanInA_pure _ fun s hs => sensOk_andList fun e he => (heqs e he).mono hs.le
         intro x hx
         obtain ⟨h1, h2⟩ := List.of_mem_zip hx
@@ -203,7 +216,7 @@ theorem mkEqM_step {n : Nat} (hE : FMkEqM n) (hC : FConv n) (hF : FFieldTypesOf 
         have hB2 : A.absTy.size ≤ s₂.absTy.size := Nat.le_trans hs₁.le hs₂.le
         split
         · refine cleanInA_bind (cleanInA_anyM (A := A) (fun j B hB => cleanInA_bind
-            (hC _ _ B ((TyClean.getD hfs j).mono hB) ((TyClean.getD hgs j).mono hB)) fun _ _ _ _ =>
+            (hC _ _ B ((TyClean.getD hfs j).mono hB).side ((TyClean.getD hgs j).mono hB).side) fun _ _ _ _ =>
               cleanInA_pure _ fun _ _ => trivial) _ s₂ hB2) fun bl s₃ hs₃ _ => ?_
           repeat' first
             | exact hX dd args _ (by clean_facts; omega) hTa

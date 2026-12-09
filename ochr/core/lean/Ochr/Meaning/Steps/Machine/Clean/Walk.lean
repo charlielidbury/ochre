@@ -229,6 +229,13 @@ def cleanStep (ih? : Option Name) (mvTrue : Bool := false) : TacticM Unit := do
         mv.assign v
         evalTactic (← `(tactic| trivial))
         return
+    -- mc13 (design (α)): a side or a compared value (`SideClean`) is asked as a clean TYPE first, which every step closed
+    -- before the change proved; an evaluation's value (no borrow below its root only) is then the hand proof's
+    let g ← (do
+      setGoals [g]
+      evalTactic (← `(tactic| refine Ochr.Meaning.Steps.Form.Master.TyClean.side ?_))
+      getMainGoal) <|> pure g
+    setGoals [g]
     let popB := mkIdent `Ochr.Meaning.Steps.Form.Master.FrClean.popBind
     let ok ← (do evalTactic (← `(tactic| first
       | clean_go
