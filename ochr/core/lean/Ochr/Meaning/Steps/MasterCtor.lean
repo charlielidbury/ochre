@@ -187,7 +187,9 @@ def CtorHeadG : Prop :=
       stF.tailNext = st.tailNext ∧ stF.tailDecl = st.tailDecl ∧ TopTempsAre stF [] ∧
       runParams K ρ φ d 0 [] pts s = some (psM, s₁) ∧ (typed = true → pts.isEmpty ∨ paramsOk K.dm d psM) ∧
       CtorAlign { K with Δ := Δ' } ρ' (fun l => φ (π' l)) stF d sol₀ [] (ctorRecBefore K d ty pts psM (hintM K ρ hint))
-        (if !pts.isEmpty then psM.map some else List.replicate d.params.length none) []
+        (if !pts.isEmpty then psM.map some else List.replicate d.params.length none) [] ∧
+      -- the twelfth change (lead89, per-fact: the parameters' runs may refine): the head's clause
+      TempsMean K ρ φ π st stF ρ' Δ' π'
 
 /-- **F3. `CtorHintG`: a field's hint** (MIXED; row Q02: where present, a clean type below the counter). The private
 computation of field `i`'s hint (`ctorHintRun`: `fieldTypeAt` binds the earlier fields WITHOUT their reading, so the
@@ -215,7 +217,9 @@ def CtorHintG : Prop :=
       -- the hint: the two runs differ in the result's type; no covered run)
       (¬ (typed = false ∧ fh = none ∧ a.hintOpen K.Γ = true) →
         ∀ (tl : Bool) (s₀ : SState), runT K ρ φ tl (fieldHintR K d c i rh msol (mres.map (·.1)) a) a s₀ =
-          runT { K with Δ := Δ' } ρ' φ tl (hintM { K with Δ := Δ' } ρ' fh) a s₀)
+          runT { K with Δ := Δ' } ρ' φ tl (hintM { K with Δ := Δ' } ρ' fh) a s₀) ∧
+      -- the twelfth change (lead89, per-fact: the hint's reading may refine): the hint's clause
+      TempsMean K ρ φ π st sH ρ' Δ' π'
 
 /-- **F4. `CtorSolG`: the parameters solved after a field** (MIXED). The checker's `ctorSolStep` (a decision:
 `inferFrom`, then `unifyParams`) keeps the state, and, where field `i`'s value means the reference's result and its
@@ -258,7 +262,9 @@ def CtorTailG : Prop :=
         (rh <|> (if msol.all (·.isSome) then some (K.dm.recOf d (solved msol)) else none))) sE = some (res, sE') ∧
       meanV K ρ (fun l => φ (π l)) res.2 v = res.1 ∧ (∀ T, T? = some T → StrAgree K ρ T res.2) ∧
       res.2.label = none ∧ Pre K ρ (st'.withTempT v T?) ∧ Rel K ρ φ π (st'.withTempT v T?) sE' ∧ Kept stE st' ∧
-      st'.goal = stE.goal
+      st'.goal = stE.goal ∧
+      -- the twelfth change (lead89, per-fact): the tail pops the fields, so the clause below the EXIT's profile
+      TempsMeanBelow (profM st') K ρ φ π stE st' ρ K.Δ π
 
 /-- **F6. `CtorFieldKindT`: at a typed constructor a field's returned type is a borrow type only at a field declared a
 borrow** (CHECKER alone; row Q04; RESTATED by lead88 about the returned TYPES, which no rewrite touches: as first
@@ -733,13 +739,15 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       (∀ (j : Nat) (w T : Value), tsF[j]? = some w → tysF[j]? = some (some T) → w.KindOf (some T)) ∧
       (typed = true → ∀ (j : Nat) (T : Option Value), tysF[j]? = some T → T.isSome) ∧
       tysF.length = wsF.length ∧ wsF.length = i + as.length ∧ rs.length = as.length ∧
-      (∀ (j : Nat) (x : Res), (mres ++ rs)[j]? = some x → x.2.label = none ∧ Strict.GoodRes K.dm.read x) := by
+      (∀ (j : Nat) (x : Res), (mres ++ rs)[j]? = some x → x.2.label = none ∧ Strict.GoodRes K.dm.read x) ∧
+      TempsMean { K with Δ := Δ } ρ φ π st stF ρF ΔF πF := by
   intro i sol solF ws0 wsF tys tysF as st stF hl
   induction hl with
   | nil =>
     intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hok hnoB hlf
     refine ⟨Δ, ρ, π, [], msol, s, ts0, .nil, he, hseam, htn, htd, by simpa using hal, by simpa using hstk,
-      Kept.rfl' _, rfl, hkind, htyT, by rw [hw, ht], by simp [hw], rfl, fun j x hj => hlf j x (by simpa using hj)⟩
+      Kept.rfl' _, rfl, hkind, htyT, by rw [hw, ht], by simp [hw], rfl, fun j x hj => hlf j x (by simpa using hj),
+      TempsMean.refl _ _ _ _ _⟩
   | @cons i sol sol' solF ws0 wsF tys tysF a as st sH s₁ s₂ stF fh w T FT bH b₁ b₂ hFT hHr hE hS hrest ihL =>
     intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hok hnoB hlf
     -- the field's entry conditions at the constructor's entry context, narrowed from `FieldsOk`
@@ -747,7 +755,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
     have hfoR : FieldsOk K ρ₀ φ st₀ as := fun a' ha' => hfo a' (List.mem_cons_of_mem _ ha')
     have hK : ∀ n, (K.C.global n).2.label = none := fun n => (hc.globals n).2
     -- (1) the hint, `CtorHintG`: under an extension, the entry conditions, the alignment, a clean hint
-    obtain ⟨ρH, ΔH, πH, heH, hseamH, hkeptH, hgoalH, htnH, htdH, httH, halH, hhbH, hgcH, heqH⟩ :=
+    obtain ⟨ρH, ΔH, πH, heH, hseamH, hkeptH, hgoalH, htnH, htdH, httH, halH, hhbH, hgcH, heqH, hTH⟩ :=
       hH { K with Δ := Δ } ρ φ π m typed d sol c i ws0 a st sH s bH fh rh msol mres hseam hal
         (valsCongrA K Δ ρ₀ ρ φ a (fun σ hσ => let ⟨e1, e2⟩ := he.agree σ (habA σ hσ); ⟨e1.symm, e2.symm⟩) hvA)
         (absBelow_mono habA he.abs) hHr
@@ -928,7 +936,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       simpa [List.map_append] using hrest0
     -- (7) the rest of the fields, and the whole
     obtain ⟨ΔF, ρF, πF, rs, msolF, sF, tsF, hrefR, heF, hseamF, htnF, htdF, halF, hstkF, hkeptF, hgoalF, hkindF,
-        htyF, hlenT, hlenW, hlenR, hlfF⟩ :=
+        htyF, hlenT, hlenW, hlenR, hlfF, hTF⟩ :=
       ihL Δ'' ρ'' π'' s' rh (unifyTyS K.dm d.params.length FT r.2 msol) (mres ++ [r]) (ts1 ++ [w]) (by simp [hw])
         (by simp [ht]) (hue.mono (Nat.le_of_eq hszN.symm)) hD heN hseamN htn₁ htd₁ halS hebN hstkN hkindN htyTN
         hfoR hetN hokR hnoB hlfN
@@ -937,10 +945,14 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
         ⟨⟨rfl, rfl, rfl, rfl⟩, by simp [MState.withTempT], topReadings_withTempT _ _ _, rfl⟩))
     refine ⟨ΔF, ρF, πF, r :: rs, msolF, sF, tsF, .cons hFT hx' (by simpa [List.map_append] using hrefR), heF,
       hseamF, htnF, htdF, ?_, ?_, hkeptN.trans hkeptF, hgoalF.trans (hgoalO.trans hgoalH), hkindF, htyF, hlenT,
-      by rw [hlenW, List.length_cons]; omega, by simp [hlenR], ?_⟩
+      by rw [hlenW, List.length_cons]; omega, by simp [hlenR], ?_, ?_⟩
     · rw [show mres ++ r :: rs = mres ++ [r] ++ rs by simp]; exact halF
     · rw [show mres ++ r :: rs = mres ++ [r] ++ rs by simp]; exact hstkF
     · rw [show mres ++ r :: rs = mres ++ [r] ++ rs by simp]; exact hlfF
+    · -- the twelfth change: the hint's clause (per-fact), the field's run (the induction hypothesis's clause), the
+      -- field pushed (no temporary moved), the rest of the loop
+      exact hTH.trans' ((TempsMean.of_kern (Kern.rfl' _) hk₀ (TempsMean.refl _ _ _ _ _)).trans'
+        (hTO.trans' (TempsMean.withTempT.trans' hTF)))
 
 /-- G1 (the reference's `.ctor` clause, inverted at a data declaration the table reads as no proof). -/
 theorem runT_ctor_inv {K : RunCtx} {ρ : Assignment} {φ : Future} {tl : Bool} {hintT : TyS} {ty : String} {c : Nat}
@@ -1126,7 +1138,8 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
   | succ m =>
   obtain ⟨d, sol₀, solF, evs, stmtC, want, stF, stE, ws, tys, b₀, b₁, hhead, hloop, htail⟩ :=
     hR m typed ty c h pts as hint st st' b v T? hctor
-  obtain ⟨hfind, hsort, rfl, ρ₁, Δ₁, π₁, psM, s₁, he₁, hseam₁, hkept₁, hgoal₁, htn₁, htd₁, htt₁, hpar, hpok, halign₁⟩ :=
+  obtain ⟨hfind, hsort, rfl, ρ₁, Δ₁, π₁, psM, s₁, he₁, hseam₁, hkept₁, hgoal₁, htn₁, htd₁, htt₁, hpar, hpok, halign₁,
+    hTHd⟩ :=
     hHd K ρ φ π m typed ty c h pts as hint st stF s b₀ d sol₀ evs stmtC want
       ⟨hp, hrt, hr, hS, hec.clean, hm, hP⟩ hec hhb hv hab hfl hok hhead
   -- the reference's fields, from its own success where untyped
@@ -1155,7 +1168,7 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     have := hFK m want ty c h d pts evs solF tys as.length stE st' b₁ v T? htail j A hj
     rw [hnr j] at this; cases this
   obtain ⟨ΔF, ρF, πF, rs, msolF, sF, ts, href, heF, hseamF, htnF, htdF, halignF, hstkF, hkeptL, hgoalL, hkindF, htyF,
-      hlenT, hlenW, hlenR, hlfF⟩ :=
+      hlenT, hlenW, hlenR, hlfF, hTL⟩ :=
     ctorLoop_sim hH hSo hEF hTT hTK hOT hMT hcl hRet hc (fun k hk => ih k (by omega)) hnr hloop Δ₁ ρ₁ π₁ s₁ _ _ [] []
       rfl rfl (hue.mono (Nat.le_of_eq hkept₁.size.symm)) (decTab_ctorTail hD htail) he₁ hseam₁ (htn₁.trans htn)
       (htd₁.trans htd) halign₁ (fun w hw => by simp at hw) ⟨htt₁, rfl, fun j w x hj => by simp at hj⟩
@@ -1191,7 +1204,7 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     rw [hrunF] at hf'
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := Prod.mk.inj (Option.some.inj hf')
     exact ⟨hpo, by rw [hst']; rfl⟩
-  obtain ⟨res, sE', hst, hmean, hagr, hlabv, hpreE, hrelE, hkeptT, hgoalT⟩ :=
+  obtain ⟨res, sE', hst, hmean, hagr, hlabv, hpreE, hrelE, hkeptT, hgoalT, hTTl⟩ :=
     hT { K with Δ := ΔF } ρF φ πF m typed want ty c h d pts evs solF ts tys stE _ sF b₁ _ T? _ msolF ([] ++ rs)
       hfind hsort hseamF halignT hstkF.1 hkindF htail' (fun ht => by simpa using (hinv ht).2)
   have hpok' : pts.isEmpty ∨ paramsOk K.dm d psM := by
@@ -1211,7 +1224,9 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     hkept₁.trans (hkeptL.trans hkeptT), Value.KindOf.of_notBorrow (fun l c' e => by cases e)⟩
   · rw [hlabv]; rfl
   · exact ⟨by rw [hgoalT, hgoalL, hgoal₁],
-      sorry /- TM MECH: the head (`CtorHeadG` gains it) ∘ the loop (`ctorLoop_sim` concludes it from each field's hTO) ∘ the tail (`CtorTailG` gains it: pops only the fields above the entry's profile) -/⟩
+      -- the twelfth change: the head's clause (per-fact), the loop's (each field's run, its hint's, its push), the
+      -- tail's below the exit's profile (it pops only the fields: the whole run keeps the profile, the third fact)
+      (hTHd.trans' hTL).trans_below (profM_le_of_evalCore (refsLF_of_clean hec.clean) hrun) hTTl⟩
 
 /-- **The step for a constructor application, unerased** (`StepCtor` at a constructor the table reads as neither `.any`
 nor a proof). ASSUMES the seven facts F1 to F7 and the induction hypothesis. D419's excluded class (an unchecked field
