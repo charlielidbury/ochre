@@ -191,7 +191,7 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
     · exact Machine.growsM_of_growsIn (fun _ => (Machine.machineGrows (j + 2)).scrutType p ty) stA _ dps stS hsc
   have hDA : DecTab K.D stA := DecTab.back hDS hgAS
   -- the tag
-  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
+  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st stA s p ty d (j + 2) bA (fun m' hm' => ih m' (by omega)) hm hne hp hr hS hDA hfind hsort hacc
   obtain rfl : c = cT := hcTk c hh ps fs hcon
   have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
@@ -199,45 +199,50 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
   have hetA := hTK.2.2.2.1 (j + 2) p ty K ρ π st stA bA () ρA ΔA πA _ none none hp hacc heA hpA het
   have hclA : StClean stA := (indAccess_clean hcl hec.clean hacc).clean
   -- the scrutinee's type (typed)
-  obtain ⟨ρS, ΔS, heS, hKS, htdS, hgS, hpS, hrS, hetS, hclS⟩ : ∃ (ρS : Assignment) (ΔS : Nat → TyS),
+  obtain ⟨ρS, ΔS, heS, hKS, htdS, hgS, hpS, hrS, hetS, hclS, hTS⟩ : ∃ (ρS : Assignment) (ΔS : Nat → TyS),
       Ext { K with Δ := ΔA } ρA πA stA stS ρS ΔS πA ∧ Kept stA stS ∧ stS.tailDecl = stA.tailDecl ∧
       hintM { K with Δ := ΔS } ρS stS.goal = hintM { K with Δ := ΔA } ρA stA.goal ∧
       Pre { K with Δ := ΔS } ρS stS ∧ Rel { K with Δ := ΔS } ρS φ πA stS sA ∧
-      (Term.matchInd p ty arms).EmbTyped { K with Δ := ΔS } ρS stS ∧ StClean stS := by
+      (Term.matchInd p ty arms).EmbTyped { K with Δ := ΔS } ρS stS ∧ StClean stS ∧
+      TempsMean { K with Δ := ΔA } ρA φ πA stA stS ρS ΔS πA := by
     cases typed with
     | true =>
       obtain ⟨dps, hsc⟩ := hscT rfl
-      obtain ⟨ρS, ΔS, heS, hKS, -, -, htdS, hgS, hpS, hrS⟩ :=
+      obtain ⟨ρS, ΔS, heS, hKS, henvS, -, htdS, hgS, hpS, hrS⟩ :=
         hST { K with Δ := ΔA } ρA φ πA stA stS sA p ty dps (j + 2) bS (ih.lower (by omega) ΔA) hneA hpA hrA hSA hDS hsc
       exact ⟨ρS, ΔS, heS, hKS, htdS, hgS, hpS, hrS,
         hTK.2.2.2.2.2.1 (j + 2) p ty { K with Δ := ΔA } ρA πA stA stS bS dps ρS ΔS πA _ none none hpA hsc heS hpS hetA,
-        ((hcl.scrutType (j + 2) p ty stA).run hclA hsc).1.clean⟩
+        ((hcl.scrutType (j + 2) p ty stA).run hclA hsc).1.clean,
+        -- the scrutinee's type leaves Ω as it was (`ScrutTypeG`): the clause by (α)
+        TempsMean.of_same hpA.ctx.noLabel heS (fun f i w hw => by unfold tempAtM at hw ⊢; rw [henvS]; exact hw)
+          (tempBounds_of_pre hpA)⟩
     | false =>
       obtain rfl := hscU rfl
-      exact ⟨ρA, ΔA, Ext.refl _ _ _ _, Kept.rfl' _, rfl, rfl, hpA, hrA, hetA, hclA⟩
+      exact ⟨ρA, ΔA, Ext.refl _ _ _ _, Kept.rfl' _, rfl, rfl, hpA, hrA, hetA, hclA, TempsMean.refl _ _ _ _ _⟩
   have hneS : 0 < stS.env.size := by rw [hKS.size]; exact hneA
   -- the entry (out of tail position)
-  obtain ⟨ρE, ΔE, πE, heE, hKE, htdE, htnE, hgE, hpE, hrE, hetE, hclE, hme⟩ : ∃ (ρE : Assignment) (ΔE : Nat → TyS)
+  obtain ⟨ρE, ΔE, πE, heE, hKE, htdE, htnE, hgE, hpE, hrE, hetE, hclE, hme, hTE⟩ : ∃ (ρE : Assignment) (ΔE : Nat → TyS)
       (πE : Nat → Nat), Ext { K with Δ := ΔS } ρS πA stS stE ρE ΔE πE ∧ Kept stS stE ∧ stE.tailDecl = stS.tailDecl ∧
       stE.tailNext = stS.tailNext ∧
       hintM { K with Δ := ΔE } ρE stE.goal = hintM { K with Δ := ΔS } ρS stS.goal ∧
       Pre { K with Δ := ΔE } ρE stE ∧
       Rel { K with Δ := ΔE } ρE φ πE stE (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1 ∧
       (Term.matchInd p ty arms).EmbTyped { K with Δ := ΔE } ρE stE ∧ StClean stE ∧
-      MatchEntryOk K φ (!st.curTail) (.matchInd p ty arms) sA := by
+      MatchEntryOk K φ (!st.curTail) (.matchInd p ty arms) sA ∧
+      TempsMean { K with Δ := ΔS } ρS φ πA stS stE ρE ΔE πE := by
     rcases hentE with ⟨htl, rfl⟩ | ⟨htl, caps, bE, hbe⟩
     · rw [htl]
       exact ⟨ρS, ΔS, πA, Ext.refl _ _ _ _, Kept.rfl' _, rfl, rfl, rfl, hpS, by simpa [matchEntry] using hrS, hetS, hclS,
-        fun e => by cases e⟩
+        (fun e => by cases e), TempsMean.refl _ _ _ _ _⟩
     · rw [htl]
-      obtain ⟨hme, ρE, ΔE, πE, heE, hKE, hpE, hrE, hgE⟩ :=
+      obtain ⟨hme, ρE, ΔE, πE, heE, hKE, hpE, hrE, hgE, hTE⟩ :=
         hEnt { K with Δ := ΔS } ρS φ πA stS stE sA _ caps (j + 1) bE hneS hpS hrS hSA hDE hbe
       obtain ⟨htdE, htnE, hold⟩ := hEK _ _ _ _ _ _ hbe
       exact ⟨ρE, ΔE, πE, heE, hKE, htdE, htnE, hgE, hpE, hrE,
         keepsTyped_of_keepsOldTy (fun st₁ st₂ b₁ a₁ h₁ => (hEK _ _ _ _ _ _ h₁).2.2.1) { K with Δ := ΔS } ρS πA stS stE
           bE caps ρE ΔE πE _ none none hpS hbe heE hpE hetS,
         (hEK _ _ _ _ _ _ hbe).2.2.2 ⟨fun σ hσ => Nat.lt_of_lt_of_le (hab σ hσ) (heA.trans heS).abs,
-          valsOk_mono (fun _ h => EmbOk.refOk h) _ hec.vals⟩ hclS, hme⟩
+          valsOk_mono (fun _ h => EmbOk.refOk h) _ hec.vals⟩ hclS, hme, hTE⟩
   have heT : Ext K ρ π st stE ρE ΔE πE := (heA.trans heS).trans heE
   have hK₀ : Kept st { stE with wantTy := stS.wantHere, tailNext := st.curTail } :=
     ((hKA.trans hKS).trans hKE).trans (Kept.of_kern hk₀ hme₀)
@@ -303,7 +308,10 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1)
       (.matchInd p ty arms) s₁, (heT.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃,
     hg₃.trans (hg₂.trans (hgE.trans (hgS.trans hgA))),
-    sorry /- TM MECH: access ∘ scrutType (`MatchIndTagG`, `ScrutTypeG`) ∘ the entry (`MatchEntryG`) ∘ hT₂ (the arm) ∘ the join (`JoinDropG`): each fact gains it -/⟩,
+    -- the twelfth change: the access's (per-fact), the scrutinee's type (Ω as it was), the entry's (per-fact), the
+    -- arm's, the join's (`JoinDropG`)
+    hTA.trans' (hTS.trans' (hTE.trans' ((TempsMean.of_kern (Kern.rfl' _) hk₀ (TempsMean.refl _ _ _ _ _)).trans'
+      (hT₂.trans' hT₃))))⟩,
     (hK₀.trans hK₂).trans hK₃, hk₃⟩
   rw [runT_matchSev_val hone hfl hTok htag hnp hcT hme (by rw [runArm_get arms c h' a hget]; exact hx') hjok, hlend]
 

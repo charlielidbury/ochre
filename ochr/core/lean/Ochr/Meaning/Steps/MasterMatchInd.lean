@@ -171,6 +171,8 @@ def MatchIndTagG : Prop :=
       stA.tailNext = st.tailNext ∧ stA.tailDecl = st.tailDecl ∧
       hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal ∧
       Pre { K with Δ := ΔA } ρA stA ∧ Rel { K with Δ := ΔA } ρA φ πA stA sA ∧
+      -- the twelfth change (lead89, per-fact: the access may refine): the access's clause
+      TempsMean K ρ φ π st stA ρA ΔA πA ∧
       tg ≠ .proof ∧ ∃ c, tg.asNat = some c ∧ c < d.ctors.length ∧
         ∀ c' h ps fs, ckContent stA.env p = some (.ind ty c' h ps fs) → c' = c
 
@@ -535,7 +537,7 @@ theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : M
     Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.le)
   have harmR : ∀ {c : Nat} {x : Hint} {a : Term}, arms[c]? = some (x, a) → a.valsOk (EmbOk K.Γ) := fun hget =>
     arms_get_valsOk hget (by simpa [Term.valsOk] using hrM)
-  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
+  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA
       (by rw [← hk₀.inds]; exact hfind) hsort hacc
@@ -737,7 +739,7 @@ theorem tStepMatchInd_proofRead (hInv : TailMatchIndInv) (hJI : JoinContInv) (hP
     Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.le)
   have harmR : ∀ {c : Nat} {x : Hint} {a : Term}, arms[c]? = some (x, a) → a.valsOk (EmbOk K.Γ) := fun hget =>
     arms_get_valsOk hget (by simpa [Term.valsOk] using hrM)
-  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
+  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA
       (by rw [← hk₀.inds]; exact hfind) hsort hacc

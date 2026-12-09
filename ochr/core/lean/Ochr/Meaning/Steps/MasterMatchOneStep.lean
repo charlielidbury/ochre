@@ -153,7 +153,7 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
     | false => rw [hscU rfl]; exact TablesGrow.refl _
   have hDA : DecTab K.D stA := DecTab.back hDS hgS₀
   -- the tag
-  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
+  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st stA s p ty d n bA (fun m' hm' => ih m' (by omega)) hm hne hp hr hS hDA hfind hsort hacc
   obtain rfl : cT = 0 := by omega
   have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
@@ -161,22 +161,26 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
   have hetA := hTK.2.2.2.1 n p ty K ρ π st stA bA () ρA ΔA πA _ none none hp hacc heA hpA het
   have hclA : StClean stA := (indAccess_clean hcl hec.clean hacc).clean
   -- the scrutinee's type (typed); untyped, nothing between the access and the arm
-  obtain ⟨ρS, ΔS, heS, hKS, htdS, hgS, hpS, hrS, hetS, hclS⟩ : ∃ (ρS : Assignment) (ΔS : Nat → TyS),
+  obtain ⟨ρS, ΔS, heS, hKS, htdS, hgS, hpS, hrS, hetS, hclS, hTS⟩ : ∃ (ρS : Assignment) (ΔS : Nat → TyS),
       Ext { K with Δ := ΔA } ρA πA stA stS ρS ΔS πA ∧ Kept stA stS ∧ stS.tailDecl = stA.tailDecl ∧
       hintM { K with Δ := ΔS } ρS stS.goal = hintM { K with Δ := ΔA } ρA stA.goal ∧
       Pre { K with Δ := ΔS } ρS stS ∧ Rel { K with Δ := ΔS } ρS φ πA stS sA ∧
-      (Term.matchInd p ty [(h', a)]).EmbTyped { K with Δ := ΔS } ρS stS ∧ StClean stS := by
+      (Term.matchInd p ty [(h', a)]).EmbTyped { K with Δ := ΔS } ρS stS ∧ StClean stS ∧
+      TempsMean { K with Δ := ΔA } ρA φ πA stA stS ρS ΔS πA := by
     cases typed with
     | true =>
       obtain ⟨dps, hsc⟩ := hscT rfl
-      obtain ⟨ρS, ΔS, heS, hKS, -, -, htdS, hgS, hpS, hrS⟩ :=
+      obtain ⟨ρS, ΔS, heS, hKS, henvS, -, htdS, hgS, hpS, hrS⟩ :=
         hST { K with Δ := ΔA } ρA φ πA stA stS sA p ty dps n bS (ih.lower (by omega) ΔA) hneA hpA hrA hSA hDS hsc
       exact ⟨ρS, ΔS, heS, hKS, htdS, hgS, hpS, hrS,
         hTK.2.2.2.2.2.1 n p ty { K with Δ := ΔA } ρA πA stA stS bS dps ρS ΔS πA _ none none hpA hsc heS hpS hetA,
-        ((hcl.scrutType n p ty stA).run hclA hsc).1.clean⟩
+        ((hcl.scrutType n p ty stA).run hclA hsc).1.clean,
+        -- the scrutinee's type leaves Ω as it was (`ScrutTypeG`): the clause by (α)
+        TempsMean.of_same hpA.ctx.noLabel heS (fun f i w hw => by unfold tempAtM at hw ⊢; rw [henvS]; exact hw)
+          (tempBounds_of_pre hpA)⟩
     | false =>
       obtain rfl := hscU rfl
-      exact ⟨ρA, ΔA, Ext.refl _ _ _ _, Kept.rfl' _, rfl, rfl, hpA, hrA, hetA, hclA⟩
+      exact ⟨ρA, ΔA, Ext.refl _ _ _ _, Kept.rfl' _, rfl, rfl, hpA, hrA, hetA, hclA, TempsMean.refl _ _ _ _ _⟩
   have heT : Ext K ρ π st stS ρS ΔS πA := heA.trans heS
   have hK₀ : Kept st { stS with wantTy := stS.wantHere, tailNext := st.curTail } :=
     (hKA.trans hKS).trans (Kept.of_kern hk₀ hme₀)
@@ -223,7 +227,9 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
   obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hT₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
   refine ⟨⟨ρ₂, Δ₂, π₂, r, s₂, heT.trans (Ext.of_kern_left hk₀ he₂), ?_, hm₂, ha₂, hl₂, hp₂, hr₂,
     hg₂.trans (hgS.trans hgA),
-    sorry /- TM MECH: access ∘ scrutType (`MatchIndTagG`, `ScrutTypeG` gain it) ∘ hT₂ (the arm) -/⟩, hK₀.trans hK₂, hkind⟩
+    -- the twelfth change: the access's clause (`MatchIndTagG`, per-fact), the scrutinee's type (Ω as it was), the arm's
+    hTA.trans' (hTS.trans' ((TempsMean.of_kern (Kern.rfl' _) hk₀ (TempsMean.refl _ _ _ _ _)).trans' hT₂))⟩,
+    hK₀.trans hK₂, hkind⟩
   rw [hmatch, ← hhA, runT_congrA K ΔS ρ ρS φ _ a _ _ hagree]
   exact hx₂
 

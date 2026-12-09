@@ -252,6 +252,8 @@ def MatchTagG : Prop :=
       stA.tailNext = st.tailNext ∧ stA.tailDecl = st.tailDecl ∧
       hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal ∧
       Pre { K with Δ := ΔA } ρA stA ∧ Rel { K with Δ := ΔA } ρA φ πA stA sA ∧
+      -- the twelfth change (lead89, per-fact: the scrutinee's access may refine or generalise): the access's clause
+      TempsMean K ρ φ π st stA ρA ΔA πA ∧
       (ckContent stA.env p = some .zero → tg.asNat = some 0) ∧
       (∀ w, ckContent stA.env p = some (.succ w) → tg.asNat = some 1) ∧
       (∀ σ, ckContent stA.env p = some (.abs σ) → ∃ c, tg.asNat = some c ∧ c < 2)
@@ -458,7 +460,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
   have hclA : StClean stA := hacA.clean
   have habA : (Term.matchNat p z u).absBelow stA.absTy.size := fun σ hσ =>
     Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.le)
-  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hZ, hSu, hAb⟩ :=
+  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hTA, hZ, hSu, hAb⟩ :=
     hTag K ρ φ π st₀ stA s p m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA hacc
   -- from the step's own start (the chain starts at a state with its kernel, `locatedTail` aside)
@@ -695,7 +697,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
   have hclA : StClean stA := hacA.clean
   have habA : (Term.matchNat p z u).absBelow stA.absTy.size := fun σ hσ =>
     Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.le)
-  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hZ, hSu, hAb⟩ :=
+  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hTA, hZ, hSu, hAb⟩ :=
     hTag K ρ φ π st₀ stA s p m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA hacc
   -- from the step's own start (the chain starts at a state with its kernel, `locatedTail` aside)
@@ -819,7 +821,9 @@ def MatchEntryG : Prop :=
     MatchEntryOk K φ true t sA ∧ ∃ (ρE : Assignment) (ΔE : Nat → TyS) (πE : Nat → Nat),
       Ext K ρ π stA stE ρE ΔE πE ∧ Kept stA stE ∧
       Pre { K with Δ := ΔE } ρE stE ∧ Rel { K with Δ := ΔE } ρE φ πE stE (matchEntry K φ true t sA).1 ∧
-      hintM { K with Δ := ΔE } ρE stE.goal = hintM K ρ stA.goal
+      hintM { K with Δ := ΔE } ρE stE.goal = hintM K ρ stA.goal ∧
+      -- the twelfth change (lead89, per-fact: the entry's `movedPlace` refines and generalises): the entry's clause
+      TempsMean K ρ φ π stA stE ρE ΔE πE
 
 /-- The join's drops with the arm's value waiting: `Machine.joinDrop`'s lines after a non-empty list (the value held as a
 temporary across the drops, the value POPPED returned). -/
