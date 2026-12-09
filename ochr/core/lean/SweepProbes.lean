@@ -874,10 +874,35 @@ ochr TLAttacks88 uses Nats {
   reject def A11 (y : Nat) : Prop := Id(&Nat, &y, (let z = clone(y); &y))
 }
 
+-- ## `TLAttacks88b` (lead88, RULING-88-2, 2): case (b) of the two-case clause, at every parent that holds a value across
+-- a sub-run: a later sub-term's access ends the waiting borrow INSIDE a statement (an `Eq` side), where D106's refusal is
+-- off; each with its depth-0 twin.
+ochr TLAttacks88b uses Nats {
+  inductive P2 := MkP2(a : Nat, b : Nat)
+  inductive Bx (A : Type) := MkBx(a : A, b : Nat)
+  inductive Two := Lo | Hi
+  def W (p : &Nat) (n : Nat) : Nat := clone(n)
+  reject def C0 (y : Nat) : Nat := (let z = MkBx(&y, clone(y)); 0)
+  reject def C1 (y : Nat) : Prop := Eq(Nat, (let z = MkBx(&y, clone(y)); 0), 0)
+  reject def C2 (y : Nat) : Prop := Eq(Nat, (let z = MkP2(&y, clone(y)); 0), 0)
+  reject def H0 (f : &(Π(x : Nat). Nat)) (y : Nat) : Nat := f(clone(y))
+  reject def L0 (y : Nat) : Nat := (let r = (let t = clone(y); &t); clone(*r))
+  reject def L1 (y : Nat) : Prop := Eq(Nat, (let r = (let t = clone(y); &t); clone(*r)), 0)
+  reject def J2 (p : P2) : Prop := Eq(Nat, (let k = Lo; let r = match k { Lo => &p, Hi => (let a = p.1; &p), }; clone((*r).0)), 0)
+  reject def J3z (r : &P2) (t : &P2) : Nat := (let k = Lo; let s = match k { Lo => &*r, Hi => (let a = (*r).1; &*t), }; clone((*s).0))
+  reject def J3 (r : &P2) (t : &P2) : Prop := Eq(Nat, (let k = Lo; let s = match k { Lo => &*r, Hi => (let a = (*r).1; &*t), }; clone((*s).0)), 0)
+  def J4z (r : &P2) (t : &P2) : Nat := (let k = Lo; let s = match k { Lo => &*r, Hi => (let a = r; &*t), }; clone((*s).0))
+  def RunJ4z : Nat := (let u = MkP2(1, 2); let v = MkP2(3, 4); J4z(&u, &v))
+  def J4 (r : &P2) (t : &P2) : Prop := Eq(Nat, (let k = Lo; let s = match k { Lo => &*r, Hi => (let a = r; &*t), }; clone((*s).0)), 0)
+  def S0 (r : &Nat) : Nat := (r := &*r; clone(*r))
+  def RunS0 : Nat := (let u = 5; S0(&u))
+  def S1 (r : &Nat) : Prop := Eq(Nat, (r := &*r; clone(*r)), 0)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
 
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b)]
 
 end Sweep
