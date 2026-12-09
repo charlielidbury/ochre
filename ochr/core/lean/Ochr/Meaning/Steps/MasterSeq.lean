@@ -130,7 +130,8 @@ section
 variable {K : RunCtx} {φ : Future}
 
 /-- **A typed, unerased `u; w`, at `evalCore`, in general.** -/
-theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K)
+theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean)
+    (hQ : QuietDropValueG) (hc : Strict.FundCtx K)
     {ρ : Assignment} {m : Nat} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.seq u w) (fun st => 0 < st.env.size) (· = true) := by
   intro st st' typed hint v T? s π hue hne hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl _ hD given hgc bh h
@@ -193,7 +194,10 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) 
   have hgoal : hintM { K with Δ := Δ₂ } ρ₂ st'.goal = hintM K ρ st.goal := by
     rw [hglw, ← hkW.goal, hg₄]; exact hglu
   refine ⟨⟨ρ₂, Δ₂, π₂, rw', s₃, hext, ?_, hmw, haw, hlw, hp₂, hr₂, hgoal,
-    sorry /- TM MECH: hTu (u) ∘ the discard (`SeqDropG`-side fact gains it) ∘ hTw (w) -/⟩, hKW.trans hK₂, hkind₂⟩
+    -- the twelfth change: `u`'s clause, the discard's (a quiet operation, `KeptOrEnded`, at `u`'s assignment), `w`'s
+    hTu.trans' ((TempsMean.of_kern (Kern.rfl' _) hkW
+      (tempsMean_quiet (K := { K with Δ := Δ₁ }) (ρ := ρ₁) (π := π₁) (hQ m v₀ T₀) hp₁ hcl₁ hga hgl hdv)).trans' hTw)⟩,
+    hKW.trans hK₂, hkind₂⟩
   -- the reference's sequence: a typed sequence is not in tail position (`hctl`), so its tail runs at no hint
   have hth : tailHint st.curTail (hintM K ρ hint) = .plain TyM.err := by rw [hctl rfl]; rfl
   rw [runT_seq _ _ u w s hfl]
@@ -207,7 +211,8 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) 
 /-- **The step for a typed `;` the table reads as decided data, in general**, with what the run keeps.
 ASSUMES 3 facts: `SeqTailDecl` (table), `DropValueG` (part checker, part model), `ValsCongrA` (model); and
 `Strict.FundCtx K`; and, since lead55 (docs/31 D312), `MachineClean` (at `u`'s run and the discard's: `w` starts clean). -/
-theorem stepSeq_typed (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+theorem stepSeq_typed (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean)
+    (hQ : QuietDropValueG) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.seq u w)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.seq u w) ≠ .any ∧
@@ -220,7 +225,7 @@ theorem stepSeq_typed (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKep
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.seq u w)
       (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.seq u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.seq u w)).isProof = false) (· = true) :=
-    fun st st' typed hint v T? s π hue hP => seq_coreK (K := { K with Δ := Δ }) hST hDV hTK hVC hcl ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hue hP => seq_coreK (K := { K with Δ := Δ }) hST hDV hTK hVC hcl hQ ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,

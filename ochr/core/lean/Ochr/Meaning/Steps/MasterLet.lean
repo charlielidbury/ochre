@@ -306,7 +306,8 @@ variable {K : RunCtx} {φ : Future}
 /-- **A typed, unerased `let`, at `evalCore`, in general.** From the induction hypothesis at the fuel of the
 `let`'s `eval` and the facts above. -/
 theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
-    (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term} (ih : IH K φ (m + 3)) :
+    (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hQB : QuietDropTopBindG)
+    (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size) (· = true) := by
   intro st st' typed hint v T? s π hue hne hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl _ hD given hgc bh h
   subst hty
@@ -392,6 +393,9 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   replace hOw := outGK_of_outLK hOw
   rw [htnB] at hOw
   obtain ⟨⟨ρ₂, Δ₂, π₂, rw', s₂, he₂, hxw, hmw, haw, hlw, hp₂, hr₂, hglw, hTw⟩, hK₂, hkind₂⟩ := hOw
+  -- the records stay loan-free across `w`'s run (the third fact), so the drop's run starts at its anchor
+  have hRL₂ : Machine.RefsLF (st₂.withTempT r T?) :=
+    (Machine.keepsTemps_eval Machine.machineTemps _ _ _ _ _ _ _ _ _ (refsLF_of_clean hclB) hrw).2
   have hxw' : runT K ρ φ st.curTail (.plain TyM.err) w
       (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du }) = some (rw', s₂) := by
     rw [runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hxw
@@ -427,7 +431,13 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
     show hintM { K with Δ := Δ₁ } ρ₁ st₁.goal = _
     rw [hglu, ← hk₀.goal]
   refine ⟨⟨ρ₂, Δ₂, π₂, rw', s₃, hext, ?_, hmw, haw, hlw, hP₃.of_kern hk₃, hR₃.of_kern hk₃, hgoal,
-    sorry /- TM MECH: hTu (u) ∘ the push (temps unchanged) ∘ hTw (w) ∘ LetDropG's clause (the drop: STATEMENT gains it) -/⟩,
+    -- the twelfth change: `u`'s clause; the binding pushed and the result held (no temporary moved); `w`'s clause; the
+    -- drop (a quiet operation, `KeptOrEnded`); the result popped (the profile kept: the third fact)
+    (((TempsMean.of_kern (Kern.rfl' _) hk₀ (TempsMean.refl K ρ φ π st)).trans' (hTu.trans'
+      ((TempsMean.of_kern (Kern.rfl' _) hkB TempsMean.pushBind).trans' (hTw.trans'
+      (TempsMean.withTempT.trans' (TempsMean.of_kern (Kern.rfl' _) hk₃
+        (tempsMean_of_quiet_same (hQB m) hRL₂ hrd))))))).pop
+      (profM_le_of_evalCore (refsLF_of_clean hec.clean) h))⟩,
     hkept, hkind₂⟩
   -- the reference's `let`
   -- a typed `let` is not in tail position (`hctl`): its tail runs with no hint on both sides (D156)
@@ -445,7 +455,8 @@ unerased), with what the run keeps (`EvalSimK`). ASSUMES 4 facts: `DeclOfScopeG`
 (docs/31 D312), `MachineClean` (applied to the right-hand side's run: its returned type, stored by the push, is clean, and
 so is the state the body starts from). -/
 theorem stepLetIn_typed (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
-    (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+    (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hQB : QuietDropTopBindG)
+    (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
@@ -458,7 +469,7 @@ theorem stepLetIn_typed (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
       (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = true) :=
-    fun st st' typed hint v T? s π hue hP => letIn_core (K := { K with Δ := Δ }) hDS hPu hDr hTK hVC hFT hcl ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hue hP => letIn_core (K := { K with Δ := Δ }) hDS hPu hDr hTK hVC hFT hcl hQB ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hue hP.1.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,

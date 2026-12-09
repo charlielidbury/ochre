@@ -210,7 +210,9 @@ theorem tempAtM_withTempT {st : MState} {v : Value} {T : Option Value} {f i : Na
     simp only [Option.bind_some] at h
     have hi : i < fr.temps.size := (Array.getElem?_eq_some_iff.1 h).1
     simp only [MState.withTempT, Array.getElem?_modify, hf]
-    split <;> simp [Array.getElem?_push, hi, h]
+    split
+    · simp only [Option.map_some, Option.bind_some]; rw [Array.getElem?_push_lt hi, ← Array.getElem?_eq_getElem hi]; exact h
+    · simpa using h
 
 /-- The bounds of a state's temporaries, from `Pre` at the state with a value in flight. -/
 theorem tempBounds_of_pre_withTempT {K : RunCtx} {ρ : Assignment} {st : MState} {v : Value} {T : Option Value}
@@ -230,5 +232,80 @@ theorem tempsMean_quiet {α : Type} {x : M α} (hq : KeptOrEnded x Machine.prof)
     (hgl : st.nextLoan ≤ st'.nextLoan) (hr : Runs x st b a st') : TempsMean K ρ φ π st st' ρ K.Δ π :=
   tempsMeanBelow_of_quiet hq hp.ctx.noLabel ⟨hga, hgl, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
     (tempBounds_of_pre_withTempT hp) (refsLF_of_clean hcl) hr
+
+/-- **A quiet operation at the same assignment** (no bounds needed: case (a) is the same value at the same meaning). -/
+theorem tempsMeanBelow_of_quiet_same {α : Type} {x : M α} {Fn : MState → List Nat} (hq : KeptOrEnded x Fn)
+    {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {b : Nat} {a : α}
+    (hRL : Machine.RefsLF st) (hr : Runs x st b a st') : TempsMeanBelow (Fn st) K ρ φ π st st' ρ K.Δ π :=
+  fun f i w hi hw ho => by
+    obtain ⟨w', hw', h⟩ := hq st b a st' hRL hr f i w hi hw ho.1 ho.2
+    rcases h with rfl | ⟨hs, rfl⟩
+    · exact ⟨w', hw', TempKept.refl K ρ φ π ho⟩
+    · exact ⟨.bot, hw', .inr ⟨hs, rfl⟩⟩
+
+theorem tempsMean_of_quiet_same {α : Type} {x : M α} (hq : KeptOrEnded x Machine.prof)
+    {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {b : Nat} {a : α}
+    (hRL : Machine.RefsLF st) (hr : Runs x st b a st') : TempsMean K ρ φ π st st' ρ K.Δ π :=
+  tempsMeanBelow_of_quiet_same hq hRL hr
+
+/-- **A run that leaves every temporary where it was** (a push of a binding, of a value in flight): the clause at the
+same assignment. -/
+theorem TempsMean.of_tempAt {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState}
+    (h : ∀ f i w, tempAtM st f i = some w → tempAtM st' f i = some w) : TempsMean K ρ φ π st st' ρ K.Δ π :=
+  fun f i w _ hw ho => ⟨w, h f i w hw, TempKept.refl K ρ φ π ho⟩
+
+/-- A value pushed in flight leaves the temporaries below it. -/
+theorem TempsMean.withTempT {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {v : Value}
+    {T : Option Value} : TempsMean K ρ φ π st (st.withTempT v T) ρ K.Δ π :=
+  TempsMean.of_tempAt fun _ _ _ => tempAtM_withTempT
+
+/-- A binding pushed leaves the temporaries. -/
+theorem tempAtM_pushBindE {st : MState} {h : Hint} {T : Option Value} {v : Value} {p : Bool} {d : DeclInfo}
+    {f i : Nat} {w : Value} (hw : tempAtM st f i = some w) :
+    tempAtM { st with env := Env.pushBindE st.env h T v p d } f i = some w := by
+  unfold tempAtM at hw ⊢
+  simp only [Env.pushBindE, Array.getElem?_modify]
+  cases hf : st.env[f]? with
+  | none => rw [hf] at hw; cases hw
+  | some fr => rw [hf] at hw; split <;> simpa using hw
+
+theorem TempsMean.pushBind {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {h : Hint}
+    {T : Option Value} {v : Value} {p : Bool} {d : DeclInfo} :
+    TempsMean K ρ φ π st { st with env := Env.pushBindE st.env h T v p d } ρ K.Δ π :=
+  TempsMean.of_tempAt fun _ _ _ hw => tempAtM_pushBindE hw
+
+/-- The value in flight popped: a temporary of `st'.withTempT v T` below `st'`'s profile is one of `st'`. -/
+theorem tempAtM_of_withTempT {st : MState} {v : Value} {T : Option Value} {f i : Nat} {w : Value}
+    (h : tempAtM (st.withTempT v T) f i = some w) (hi : i < (profM st).getD f 0) : tempAtM st f i = some w := by
+  unfold tempAtM at h ⊢
+  simp only [MState.withTempT, Array.getElem?_modify] at h
+  cases hf : st.env[f]? with
+  | none => rw [hf] at h; simp at h
+  | some fr =>
+    rw [hf] at h
+    have hi' : i < fr.temps.size := by
+      simpa [profM, List.getD_eq_getElem?_getD, Array.getElem?_toList, hf] using hi
+    simp only [Option.bind_some]
+    split at h
+    · simp only [Option.map_some, Option.bind_some] at h
+      rw [Array.getElem?_push_lt hi'] at h; rw [Array.getElem?_eq_getElem hi']; exact h
+    · simpa using h
+
+/-- **The value in flight popped at the end** (each step's run ends with its value popped off the state its facts speak
+of): where the profile reaches the entry's (the third fact: an evaluation keeps the profile). -/
+theorem TempsMean.pop {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {Δ' : Nat → TyS}
+    {st st' : MState} {v : Value} {T : Option Value} (h : TempsMean K ρ φ π st (st'.withTempT v T) ρ' Δ' π')
+    (hP : ∀ f, (profM st).getD f 0 ≤ (profM st').getD f 0) : TempsMean K ρ φ π st st' ρ' Δ' π' :=
+  fun f i w hi hw ho => by
+    obtain ⟨w', hw', hk⟩ := h f i w hi hw ho
+    exact ⟨w', tempAtM_of_withTempT hw' (Nat.lt_of_lt_of_le hi (hP f)), hk⟩
+
+/-- An evaluation keeps the profile (the third whole-checker fact, `machineTemps`, PROVED). -/
+theorem profM_le_of_evalCore {n : Nat} {typed : Bool} {t : Term} {hint given : Option Value} {st st' : MState}
+    {b : Nat} {r : Value × Option Value} (hRL : Machine.RefsLF st)
+    (h : Runs (Ochr.evalCore n typed t hint given) st b r st') : ∀ f, (profM st).getD f 0 ≤ (profM st').getD f 0 :=
+  fun f => by
+    have e := (Machine.keepsTemps_evalCore Machine.machineTemps n typed t hint given st b r st' hRL h).1.1
+    rw [profM_eq, profM_eq, e]; exact Nat.le_refl _
 
 end Ochr.Meaning.Steps.Form.Master
