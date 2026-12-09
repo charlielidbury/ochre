@@ -4487,6 +4487,19 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               | _ => "other content"
             tab := noteC tab "MI03 (report) the unknown and the neutral scrutinee, by scrutType's declaration: what the checker does"
               true s!"{ownStr p.own} | {cut}" w (exs "")
+            -- MI04 (lead91, RULING-91-3 (3), gating): `EtaReaccessG`: after the η in place (an unknown, `scrutType`'s
+            -- declaration of one constructor), the match's access ends at a constructor value (a failing access is outside
+            -- the fact's premise)
+            if let some (.abs σ) := ((runT' (matchContent mq) stA).map (·.1) : Option Value) then
+              if let some ((d, ps), stS) := runT' (scrutType 1000 mq mty) stA then
+                if d.ctors.length == 1 then
+                  if let some (_, stE) := runT' (etaInPlace 1000 σ d ps) stS then
+                    let reAcc4 : M Value := do
+                      abstractMatchCheck mq mty; accessPath 1000 mq; accessNeutralHead 1000 mq; matchContent mq
+                    let ok := match ((runT' reAcc4 stE).map (·.1) : Option Value) with
+                      | some (.ind ..) => true | none => true | _ => false
+                    tab := noteC tab "MI04 EtaReaccessG: after the η in place, the match's access ends at a constructor value"
+                      (!ok) (clsOf pg "own") w (exs "")
     -- PJ00, PJ01 (lead85, job 3 (a), reports): a read, borrow or write through a positional projection at every covered run.
     -- The checker runs it as the one-constructor match `projIn`/`projStep` name (`evalCore`: `evalMatchInd q n [(h, k p')]`);
     -- the reference resolves `q.i` on the meaning (`Sem.step (.proj i)`). Re-run at the core's entry: the match's path

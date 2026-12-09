@@ -48,6 +48,9 @@ CASES = {
                   lambda c: 'unerased' in c and 'one ctor' in c and 'a constructor value' in c),
                  ('stepMatchSev_val', 'MasterMatchSevStep.lean',
                   lambda c: 'unerased' in c and 'several' in c and 'a constructor value' in c and 'declared other' in c),
+                 # lead91 (job 2): one constructor, an unknown: the η in place, then the match again
+                 ('stepMatchOne_unk', 'MasterMatchUnkStep.lean',
+                  lambda c: 'unerased' in c and 'one ctor' in c and 'an unknown' in c),
                  # lead91: the lending path (the declared type a borrow)
                  ('stepMatchSev_lend', 'MasterMatchLendStep.lean',
                   lambda c: 'unerased' in c and 'several' in c and 'a constructor value' in c and 'declared ref' in c)],

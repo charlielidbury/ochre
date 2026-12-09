@@ -6889,3 +6889,34 @@ Nothing happens to a waiting value. KO16 (new report: from the arm's exit, throu
 **The step.** `stepMatchSev_lend` (`Steps/MasterMatchLendStep.lean`): `EvalSimK` at a match on several constructors not at tail, a constructor value after the access, its declared type a borrow (the TABLE's reading: no class premise about runs; the checker's reading at the entry's end is tied to it by `DecTab`, `declOf_eq_of_runs`, PROVED; the reference's by `Rel`'s scope, `matchEntry_lend_ref`, PROVED). Out of tail position the lending path (`sevLend_coreK`): the entry, the marking (the clause from `QuietMarkReservedG` by stability under the identity extension), the arm (the induction hypothesis from the marking's end), the drops (`JoinDropG.val`), the reserved label kept (`ReservedKeptG`: its marks still the snapshot), the lending (`JoinLendG`; the clause from `QuietLendResultG` with the bounds of `Pre` with the value in flight). In tail position neither side lends: `sevVal_coreK`'s class gains `st.curTail = true` (`sevRef_coreK`). DERIVED from 12 named facts (`MatchIndTagG`, `ScrutTypeG`, `MatchEntryG`, `JoinDropG`, `EntryKeepsG`, `JoinMarkG`, `ReservedKeptG`, `JoinLendG` and the four above), with `TypedKeptG`, `ValsCongrA`, `MachineClean`, `EvalRetLFG`, `Strict.FundCtx K`; no `sorry` beneath; standard axioms.
 
 **Rows** (gating; dev on `LendAttacks90`, `MatchSevAttacks86`, `JoinDropAttacks87`, all 0): EN03 (56), JM01 `MarkKeepsG` (12), JM02 `QuietMarkReservedG` (8), JM03 `JoinMarkG`'s checker half (12; the state between the entry and the marking is now re-run from the entry's end), JL01 `LendKeepsG` (12), JL02 `QuietLendResultG` (8), B01 re-pointed (20), KO16 promoted to gating (9). The map gains the class "several | a constructor value | declared ref" (`stepMatchSev_lend`).
+
+### D436. THE ONE-CONSTRUCTOR MATCH ON AN UNKNOWN DERIVED: the η in place, then the match again; the class tied by syntax; the split closed off parked (ninety-first lead, 2026-12-09; `spine-lead91`; RULING-91-2, -91-3)
+
+**The cut** (the map's classes at the last landing; report row MI03, in the uniform form by `scrutType`'s declaration):
+- one constructor, an unknown: 72 runs, the η in place, then the match re-entered on a constructor value;
+- several, an unknown: 31 runs, split and closed off (21 sealed results);
+- several, a neutral: 4 runs, generalised, then split and closed off;
+- the one-constructor neutral and the recorded neutral: 0 covered runs.
+All covered runs are checked: an untyped unknown or neutral is stuck.
+
+**The attack** (`UnkAttacks91`, 13 accepted definitions, each with a value waiting below the match):
+- An η under a lent place through `*`: nothing happens to the waiting value.
+- A waiting value mentioning the scrutinee's unknown cannot be built: reading its field η-refines it first.
+- A generalisation whose neutral a waiting value holds is ACCEPTED and REWRITES the waiting value: at N1, `⌈Fb(σ0)⌉ ↦ σ1 ↦ MkB(σ2)`; at N2, `↦ σ1`.
+- The twelfth change's clause at N1 is case (a) by meaning. PROVED by the model's definitions (`Regress/GenEtaNeutral.genEtaN1_tempKept`): the η's record, a parameter-free constructor value reading no hint (`meanV_ind_hint`), and the generalisation's record with lead90's (β). `GenTailG`'s and `EtaTailG`'s per-fact clauses compose there.
+
+**The class (RULING-91-3 (2)).** `scrutType` returns the match's own declaration whenever its name is not `""` (`runs_scrutType_decl`, PROVED by unfolding its own name test). So the several-constructor branch is excluded by SYNTAX (`ty ≠ ""`, `oneCtor`), with no premise about a run. At `""` exactly this tie fails (`Regress/MatchOneEmptyName`). The content class (`MatchUnkAt`: the access ends at an unknown) is a premise about the run, as `MatchValAt`'s is.
+
+**The step.** `stepMatchOne_unk` (`Steps/MasterMatchUnkStep.lean`), derived through these pieces:
+- The inversion: `matchValInv_gen`'s new `UnkEtaRun`, PROVED.
+- The access's tag (`MatchIndTagG`), the scrutinee's type (`ScrutTypeG`), and the η in place (`EtaTailG`, reused: no tail premise).
+- The re-entry one fuel down, by the constructor-value path factored out of `matchOneVal_coreK` (`matchOneVal_mi`), its class at its start from `EtaReaccessG`.
+- The reference's re-access (`matchIndReaccessM`, PROVED).
+DERIVED from 4 named facts, `MatchIndTagG`, `ScrutTypeG`, `EtaTailG` (MIXED) and `EtaReaccessG` (CHECKER, NEW: after the η the re-access ends at a constructor value). `EtaReaccessG` was attempted by unfolding first and is not a short proof: there is no content lemma through `substEnv`'s walk, `renormAll` or the access; it is the other lane's. No `sorry` beneath; standard axioms.
+
+**Rows.** M13e and M04e (gating): `EtaTailG`'s and `GenTailG`'s checker sides at a match not at tail; M13/M04 test them at tail checks only. MI04 (gating): `EtaReaccessG`. MI03 (report): the cut. Dev runs: M13e 0 in 98, M04e 0 in 129, MI04 0 in 24. The map gains "one ctor | an unknown" (`stepMatchOne_unk`).
+
+**Stated classes.**
+- The recorded neutral (0 runs): excluded by the class.
+- The generalised one-constructor neutral (0 runs; attack N1, N3): not derived. It needs a second re-access fact after the generalisation.
+- The split closed off (35 runs): PARKED, RULING-91-3 (6). Its simulation is a statement about the stuck block as it is closed off today, which is with the project's owner. It would need the block's master-form statement and would consume `split_coverage` and `exitWorld` (OPEN row 201).
