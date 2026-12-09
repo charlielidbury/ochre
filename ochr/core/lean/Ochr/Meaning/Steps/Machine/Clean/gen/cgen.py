@@ -16,7 +16,7 @@ HAND = {  # function -> (field type at fuel F, step proof at nf + 1 from ih)
  'renormT': ('FRenormT F', 'renormT_step ih.renormV ih.renormT'),
  'renormAll': ('FRenormAll F', 'renormAll_step ih.renormV'),
  'refine': (None, 'fun σ r A hσ hr hnr => refine_step (fun x r A hr hnr => ih.substEnv x r true A hr.1 (fun _ => ⟨hr, hnr⟩) (fun h => by cases h)) ih.renormAll σ r A hσ hr hnr'),
- 'endBorrow': (None, 'fun l A => endBorrow_step ih.repackCheck (fun l r B hr => ih.substEnv (.loan l) r false B hr (fun h => by cases h) (fun _ => ⟨l, rfl⟩)) l A'),
+ 'endBorrow': (None, 'fun l A => endBorrow_step ih.repackCheck (fun l r B hr hrb => ih.substEnv (.loan l) r false B hr (fun h => by cases h) (fun _ => ⟨⟨l, rfl⟩, hrb⟩)) l A'),
  'eval': ('FEval F', None), 'conv': ('FConv F', None), 'fieldTypesOf': ('FFieldTypesOf F', None),
  'repackCheck': ('FRepackCheck F', None),
  'evalParams': ('FEvalParams F', 'evalParams_step ih.eval'),

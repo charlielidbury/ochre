@@ -98,7 +98,8 @@ structure MachineClean : Prop where
   eval : ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (A : MState),
     TermClean A.absTy.size t → HintClean A.absTy.size hint → OptTyClean A.absTy.size given →
     CleanIn A (Ochr.eval n typed t hint given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
-      (∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, ValClean s'.absTy.size w) ∧
+      (∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧
+        ∀ w ∈ ws, ValClean s'.absTy.size w ∧ w.borrowBelowRoot = false) ∧
       r.1.borrowBelowRoot = false)
   /-- Leaf 3: a type's evaluation returns a clean TYPE (no loan). FALSE before main's D156 (docs/31 D326, D327: a fill
   over a dead hole read, captured or borrowed into a type); since D156 every such door is rejected (`Machine/Clean/
@@ -113,9 +114,10 @@ structure MachineClean : Prop where
   Into Ω's values only: of a LOAN (what [End] and the fills substitute), at any clean replacement: a loan never sits at a
   `&`-sensitive position (`ValClean`'s third clause), so the replacement lands where a type is not read (docs/31 D329;
   as first stated it asked `r.isRefV = false` always, which [End]'s caller, substituting a borrow's content, cannot
-  supply: `Machine/Clean/Attack.lean`, section (ii), the regression). -/
+  supply: `Machine/Clean/Attack.lean`, section (ii), the regression). A loan's fill holds NO BORROW (mc13, design (α):
+  it is a borrow's content, which holds none by Ω's root clause; a type holds none by `TyClean`). -/
   substEnv : ∀ (n : Nat) (x r : Value) (types : Bool) (A : MState), ValClean A.absTy.size r →
-    (types = true → TyClean A.absTy.size r ∧ r.isRefV = false) → (types = false → ∃ l, x = .loan l) →
+    (types = true → TyClean A.absTy.size r ∧ r.isRefV = false) → (types = false → (∃ l, x = .loan l) ∧ r.hasBorrow = false) →
     CleanIn A (Ochr.substEnv n x r types)
   /-- A refinement `σ := r` (through `substEnv … true`), of an unknown below the counter, at a clean refinement that is
   not a borrow type. `σ < A.absTy.size` added by mc2 (docs/31 D334): as first stated any `σ` was allowed, and the record

@@ -25,13 +25,14 @@ variable {A : MState}
   unfold modifyFrame
   exact cleanInA_modify fun s hs => hs.modifyFrame f fun fr hfr => hg _ fr hs.le hfr
 
-theorem FrClean.pushTemp {n : Nat} {fr : Frame} {v : Value} {T : Option Value} (h : FrClean n fr) (hv : ValClean n v) :
+theorem FrClean.pushTemp {n : Nat} {fr : Frame} {v : Value} {T : Option Value} (h : FrClean n fr) (hv : ValClean n v)
+    (hvr : v.borrowBelowRoot = false) :
     FrClean n { fr with temps := fr.temps.push v, tempTys := fr.tempTys.push T } := by
   refine ⟨fun w hw => ?_, h.2⟩
   simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hw
   rcases hw with hw | rfl
   · exact h.1 w hw
-  · exact hv
+  · exact ⟨hv, hvr⟩
 
 theorem FrClean.popTemp {n : Nat} {fr : Frame} (h : FrClean n fr) :
     FrClean n { fr with temps := fr.temps.pop, tempTys := fr.tempTys.pop } := by
@@ -46,30 +47,30 @@ theorem FrClean.extractTemps {n : Nat} {fr : Frame} (h : FrClean n fr) (base : N
   exact List.mem_of_mem_drop (List.mem_of_mem_take hw)
 
 theorem FrClean.pushBind {n : Nat} {fr : Frame} {b : Binding} (h : FrClean n fr) (hv : ValClean n b.val)
-    (hT : ∀ T, b.ty = some T → TyClean n T) (hL : b.lazyTy = none) :
+    (hvr : b.val.borrowBelowRoot = false) (hT : ∀ T, b.ty = some T → TyClean n T) (hL : b.lazyTy = none) :
     FrClean n { fr with binds := fr.binds.push b } := by
   refine ⟨h.1, fun b' hb' => ?_⟩
   simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hb'
   rcases hb' with hb' | rfl
   · exact h.2 b' hb'
-  · exact ⟨hv, hT, fun P ws j e => by rw [hL] at e; cases e⟩
+  · exact ⟨⟨hv, hvr⟩, hT, fun P ws j e => by rw [hL] at e; cases e⟩
 
 @[cleanA] theorem cleanInA_notePush (site : String) (v : Value) (T : Option Value) : CleanInA A (notePush site v T) := by
   unfold notePush; clean_walk
 
-@[cleanA] theorem cleanInA_pushTemp (v : Value) (T : Option Value) (site : String) (hv : ValClean A.absTy.size v) :
-    CleanInA A (pushTemp v T site) := by
+@[cleanA] theorem cleanInA_pushTemp (v : Value) (T : Option Value) (site : String) (hv : ValClean A.absTy.size v)
+    (hvr : v.borrowBelowRoot = false) : CleanInA A (pushTemp v T site) := by
   unfold pushTemp
   refine cleanInA_bind (cleanInA_notePush _ _ _) fun _ s₁ hs₁ _ => ?_
   unfold topIdx
   refine cleanInA_get_bind fun s₂ hs₂ => ?_
-  exact cleanInA_modifyFrame _ fun n fr hn hfr => hfr.pushTemp (hv.mono (by clean_facts; omega))
+  exact cleanInA_modifyFrame _ fun n fr hn hfr => hfr.pushTemp (hv.mono (by clean_facts; omega)) hvr
 
 @[cleanA] theorem cleanInA_pushTempAt (f : Nat) (v : Value) (T : Option Value) (site : String)
-    (hv : ValClean A.absTy.size v) : CleanInA A (pushTempAt f v T site) := by
+    (hv : ValClean A.absTy.size v) (hvr : v.borrowBelowRoot = false) : CleanInA A (pushTempAt f v T site) := by
   unfold pushTempAt
   refine cleanInA_bind (cleanInA_notePush _ _ _) fun _ s₁ hs₁ _ => ?_
-  exact cleanInA_modifyFrame _ fun n fr hn hfr => hfr.pushTemp (hv.mono (by clean_facts; omega))
+  exact cleanInA_modifyFrame _ fun n fr hn hfr => hfr.pushTemp (hv.mono (by clean_facts; omega)) hvr
 
 @[cleanA] theorem cleanInA_popTemp : CleanInA A popTemp (fun v s => ValClean s.absTy.size v) := by
   unfold popTemp topIdx
@@ -81,9 +82,9 @@ theorem FrClean.pushBind {n : Nat} {fr : Frame} {b : Binding} (h : FrClean n fr)
       by_cases hf : s₁.env.size - 1 < s₂.env.size
       · rw [getElem!_pos s₂.env _ hf]; exact hs₂.clean.frame (Array.getElem_mem_toList ..)
       · rw [getElem!_neg s₂.env _ hf]; exact FrClean.default _
-    have hvc : ValClean s₂.absTy.size v := hfr.1 v (by
+    have hvc : ValClean s₂.absTy.size v := (hfr.1 v (by
       rw [Array.back?_eq_getElem?] at hv
-      exact Array.mem_toList_iff.2 (Array.mem_of_getElem? hv))
+      exact Array.mem_toList_iff.2 (Array.mem_of_getElem? hv))).1
     exact cleanInA_bind (cleanInA_modifyFrame _ fun n fr hn hfr => hfr.popTemp) fun _ s₃ hs₃ _ =>
       cleanInA_pure _ fun s hs => hvc.mono (by clean_facts; omega)
   · exact cleanInA_err _

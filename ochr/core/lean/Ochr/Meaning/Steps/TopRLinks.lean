@@ -39,8 +39,8 @@ theorem stClean_st0R (I : List IndDecl) (u : Nat) : StClean (st0R I u) := by
       intro b hb
       simp [selfRu, selfR, nB] at hb
       rcases hb with rfl | rfl
-      · exact ⟨hg.1, fun T e => by cases e; exact hpi, fun P ws j e => by cases e⟩
-      · exact ⟨ha, fun T e => by cases e; exact hnat, fun P ws j e => by cases e⟩
+      · exact ⟨⟨hg.1, rfl⟩, fun T e => by cases e; exact hpi, fun P ws j e => by cases e⟩
+      · exact ⟨⟨ha, rfl⟩, fun T e => by cases e; exact hnat, fun P ws j e => by cases e⟩
   · intro T hT; simp [st0R, stR] at hT; subst hT; exact hnat
   · intro G hG; simp [st0R, stR] at hG; subst hG; exact hnat
   · intro σ r h; simp [st0R, stR] at h
@@ -50,11 +50,11 @@ theorem stClean_st0R (I : List IndDecl) (u : Nat) : StClean (st0R I u) := by
     case rec =>
       -- mc10 (the [Rec] stack in "clean", RULING-mc10-4): `R`'s entry, its function `gfn R`, its entry σ0
       simp [st0R, stR] at hr; subst hr
-      exact ⟨hg.1, fun o ho i e => by simp [rcR] at ho; subst ho; cases e; simp [st0R, stR]⟩
+      exact ⟨hg.1, rfl, fun o ho i e => by simp [rcR] at ho; subst ho; cases e; simp [st0R, stR]⟩
     simp [st0R, stR] at hg'
     subst hg'
     -- mc6 (F10's clause): `R`'s record holds no loan and no mark: its value `gfn R`, its code (value-free)
-    refine ⟨hpi, hg.1, fun σ T h => by simp [gR] at h, rfl, fun f hf => ?_⟩
+    refine ⟨hpi, hg.1, fun σ T h => by simp [gR] at h, rfl, rfl, fun f hf => ?_⟩
     simp only [gR, Option.some.injEq] at hf; subst hf
     refine ⟨⟨fun σ h => ?_, ?_⟩, ?_⟩
     · revert h; simp [fixR, bodyR, Term.anyAtom, Term.anyAtomList]

@@ -290,7 +290,8 @@ theorem eval_clean (hcl : MachineClean) {m : Nat} {typed : Bool} {u : Term} {hin
     {b : Nat} {v₀ : Value} {T₀ : Option Value} (hs : StClean st₀) (hu : TermClean st₀.absTy.size u)
     (hh : OptTyClean st₀.absTy.size hint) (hr : Runs (Ochr.eval m typed u hint) st₀ b (v₀, T₀) st₁) :
     StClean st₁ ∧ ValClean st₁.absTy.size v₀ ∧ OptTyClean st₁.absTy.size T₀ ∧
-      (∀ P ws, st₁.callTyLater = some (P, ws) → TyClean st₁.absTy.size P ∧ ∀ w ∈ ws, ValClean st₁.absTy.size w) ∧
+      (∀ P ws, st₁.callTyLater = some (P, ws) → TyClean st₁.absTy.size P ∧
+        ∀ w ∈ ws, ValClean st₁.absTy.size w ∧ w.borrowBelowRoot = false) ∧
       v₀.borrowBelowRoot = false :=
   let ⟨h₁, h₂, h₃, h₄, h₅⟩ := (hcl.eval m typed u hint none st₀ hu (.of_optTyClean hh) (optTyClean_none _)).run hs hr
   ⟨h₁.clean, h₂, h₃, h₄, h₅⟩
@@ -327,7 +328,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have habu₀ : u.absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
   have hetu₀ : u.EmbTyped K ρ st₀ := (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm
   have hetw₀ : w.EmbTyped K ρ st₀ := (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm
-  obtain ⟨hcl₁, hcv₀, hcT₀, -, hvr₀⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1, hec.bbr.1⟩ (optTyClean_none _) hru
+  obtain ⟨hcl₁, hcv₀, hcT₀, -, hvr₀⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1, embOk_bbr hec.vals.1⟩ (optTyClean_none _) hru
   -- the step for `u`
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ true none v₀ T₀ s π (UcEntry.of_none huc) (hm.of_modeEq hm₀) (fun _ => htn₀) (by omega) (.inl htd₀)
     (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ hetu₀ (hintBelow_none _)

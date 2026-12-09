@@ -13,11 +13,12 @@ section
 variable {A : MState}
 
 @[cleanA] theorem cleanInA_pushBind (h : Hint) (ty : Option Value) (v : Value) (proof : Bool) (decl : DeclInfo)
-    (hv : ValClean A.absTy.size v) (hT : OptTyClean A.absTy.size ty) : CleanInA A (pushBind h ty v proof decl) := by
+    (hv : ValClean A.absTy.size v) (hvr : v.borrowBelowRoot = false) (hT : OptTyClean A.absTy.size ty) :
+    CleanInA A (pushBind h ty v proof decl) := by
   unfold pushBind topIdx
   refine cleanInA_get_bind fun s₁ hs₁ => ?_
   exact cleanInA_modifyFrame _ fun n fr hn hfr =>
-    hfr.pushBind (hv.mono (Nat.le_trans hs₁.le hn)) (fun T e => (hT T e).mono (Nat.le_trans hs₁.le hn)) rfl
+    hfr.pushBind (hv.mono (Nat.le_trans hs₁.le hn)) hvr (fun T e => (hT T e).mono (Nat.le_trans hs₁.le hn)) rfl
 
 /-- A state with its environment replaced by one whose frames are old ones or clean ones keeps the anchor. -/
 theorem OnAnchorC.setEnv {B s : MState} (h : OnAnchorC B s) {E : Env}
@@ -103,9 +104,10 @@ borrow type (its test), and writes nothing. -/
     refine cleanInA_pure _ fun s hs => ?_
     have hT' := hT.mono hs.le
     have hnr : T.isRefV = false := by cases T <;> first | rfl | exact absurd rfl (hm _)
-    have hnl : NoLoan T := (tyClean_iff.1 hT').2
+    have hnl : NoLoan T := (tyClean_iff.1 hT').2.1
     exact tyClean_iff.2 ⟨valClean_tRef.2 ⟨(tyClean_iff.1 hT').1, hnr, hnl⟩,
-      by simpa [NoLoan, Value.anyAtom, loanAtom] using hnl⟩
+      by simpa [NoLoan, Value.anyAtom, loanAtom] using hnl,
+      by simpa only [hasBorrow_eq, Value.anyAtom, borrowAtom, Bool.false_or] using (tyClean_iff.1 hT').2.2⟩
 
 end
 

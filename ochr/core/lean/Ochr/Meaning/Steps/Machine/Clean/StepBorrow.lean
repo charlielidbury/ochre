@@ -11,7 +11,7 @@ variable {nf : Nat}
 set_option maxHeartbeats 1000000 in
 theorem cstep_endBorrow (ih : MachineCleanIH nf) :
     ∀ (l : Nat), ∀ S₀ : MState, CleanInA S₀ (Ochr.endBorrow (nf + 1) l) :=
-  fun l A => endBorrow_step ih.repackCheck (fun l r B hr => ih.substEnv (.loan l) r false B hr (fun h => by cases h) (fun _ => ⟨l, rfl⟩)) l A
+  fun l A => endBorrow_step ih.repackCheck (fun l r B hr hrb => ih.substEnv (.loan l) r false B hr (fun h => by cases h) (fun _ => ⟨⟨l, rfl⟩, hrb⟩)) l A
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_repackAt (ih : MachineCleanIH nf) :

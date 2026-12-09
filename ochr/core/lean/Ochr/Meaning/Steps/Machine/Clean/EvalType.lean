@@ -28,7 +28,8 @@ def EvalField (n : Nat) : Prop :=
   ∀ (typed : Bool) (t : Term) (hint given : Option Value) (A : MState),
     TermClean A.absTy.size t → HintClean A.absTy.size hint → OptTyClean A.absTy.size given →
     CleanIn A (Ochr.eval n typed t hint given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
-      (∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, ValClean s'.absTy.size w) ∧
+      (∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧
+        ∀ w ∈ ws, ValClean s'.absTy.size w ∧ w.borrowBelowRoot = false) ∧
       r.1.borrowBelowRoot = false)
 
 /-- **STAND-IN (mc13, design (α), RULING-mc12-4; NAMED, NOT proved): a type's evaluation does not return a borrow.**

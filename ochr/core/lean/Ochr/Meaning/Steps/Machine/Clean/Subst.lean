@@ -125,6 +125,50 @@ theorem retK_mkEqM : ∀ (n : Nat) (A a b : Value), RetK (Ochr.mkEqM n A a b) Eq
       | refine RetK.bind' fun _ => ?_
       | split
 
+/-- D176's (D177's) walk found nothing: no borrow (mc13). -/
+theorem nb_of_lmb {v : Value} (h : v.hasLoanMarkOrBorrow = false) : v.anyAtom borrowAtom = false := by
+  unfold Value.hasLoanMarkOrBorrow at h
+  exact anyAtom_false_of (fun a ha => by cases a <;> simp_all [borrowAtom]) h
+
+theorem nb_mkAnd {p q : Value} (hp : p.anyAtom borrowAtom = false) (hq : q.anyAtom borrowAtom = false) :
+    (mkAnd p q).anyAtom borrowAtom = false := by
+  unfold mkAnd; split <;> first | assumption | simp [Value.anyAtom, Value.anyAtomList, borrowAtom, hp, hq]
+
+theorem nb_andList : ∀ {es : List Value}, (∀ e ∈ es, e.anyAtom borrowAtom = false) →
+    (andList es).anyAtom borrowAtom = false
+  | [], _ => rfl
+  | [e], h => h e (by simp)
+  | e :: e' :: es, h => by
+    simp only [andList]
+    exact nb_mkAnd (h e (by simp)) (nb_andList fun x hx => h x (List.mem_cons_of_mem _ hx))
+
+theorem nb_tEq_of_lmb {A a b : Value}
+    (h : ¬(A.hasLoanMarkOrBorrow || a.hasLoanMarkOrBorrow || b.hasLoanMarkOrBorrow) = true) :
+    (Value.tEq A a b).anyAtom borrowAtom = false := by
+  simp only [Bool.not_eq_true, Bool.or_eq_false_iff] at h
+  simp only [Value.anyAtom, borrowAtom, Bool.false_or, Bool.or_eq_false_iff]
+  exact ⟨⟨nb_of_lmb h.1.1, nb_of_lmb h.1.2⟩, nb_of_lmb h.2⟩
+
+/-- **`mkEqM` returns no borrow** (mc13, design (α): D177's walk at its last line; the other exits return `⊤`, `⊥`, a
+recursive call's equation, or `andList` of recursive calls' equations). -/
+theorem retK_mkEqM_nb : ∀ (n : Nat) (A a b : Value), RetK (Ochr.mkEqM n A a b) (·.anyAtom borrowAtom = false)
+  | 0, _, _, _ => by unfold Ochr.mkEqM; exact RetK.exhausted'
+  | n + 1, A, a, b => by
+    unfold Ochr.mkEqM
+    simp only
+    repeat' first
+      | exact RetK.err'
+      | exact RetK.exhausted'
+      | exact RetK.err_bind
+      | exact RetK.pure' rfl
+      | exact retK_mkEqM_nb n _ _ _
+      | exact RetK.bind_of (RetK.mapM_all (fun x => by obtain ⟨T, v, w⟩ := x; exact retK_mkEqM_nb n T v w) _)
+          fun eqs (heqs : ∀ e ∈ eqs, e.anyAtom borrowAtom = false) => RetK.pure' (nb_andList heqs)
+      | exact RetK.pure' (nb_tEq_of_lmb ‹_›)
+      | refine retK_ite_dep (fun _ => ?_) (fun _ => ?_)
+      | refine RetK.bind' fun _ => ?_
+      | split
+
 /-- **No parameter `evalParams` returns is a borrow type** (D163's test after each parameter's evaluation, every run). -/
 theorem retK_evalParams (n : Nat) (nm : String) (as : List Term) (typed : Bool) :
     RetK (Ochr.evalParams n nm as typed) (fun r => ∀ v ∈ r.1.toList, v.isRefV = false) := by
@@ -307,6 +351,12 @@ theorem CleanInA.and_runs {A : MState} {α : Type} {x : M α} {P : α → MState
   let ⟨h1, h2⟩ := h s f l a s' f' l' hs e
   ⟨h1, h2, by obtain ⟨b⟩ := f; exact hR s b a s' hs.clean (runs_of_runAll e)⟩
 
+
+/-- A run-level fact (`RetK`) joined to a postcondition (mc13). -/
+theorem CleanInA.and_retK {A : MState} {α : Type} {x : M α} {P : α → MState → Prop} {R : α → Prop}
+    (h : CleanInA A x P) (hR : RetK x R) : CleanInA A x (fun a s => P a s ∧ R a) := fun s f l a s' f' l' hs e =>
+  let ⟨h1, h2⟩ := h s f l a s' f' l' hs e
+  ⟨h1, h2, hR.run _ _ _ _ _ _ _ e⟩
 
 /-! ## `substV`'s step -/
 
@@ -507,7 +557,7 @@ theorem substV_step {n : Nat} (hV : FSubstV n) (hT : FSubstT n) (hN : FNfSealed 
   case isFalse.isFalse.sealed t =>
     have ht := valClean_sealed.1 hv
     have htb : t.anyAtom borrowAtom = false := noBorrow_sealed.1 (by simpa only [Value.borrowBelowRoot, hasBorrow_eq] using hb)
-    refine cleanInA_bind (hT x r t A hx ⟨ht.1, ht.2, valsOk_bbr_of_noBorrow htb⟩) fun t' s₁ hs₁ ht' => ?_
+    refine cleanInA_bind (hT x r t A hx ⟨ht.1, ht.2, termAnyAtom_bbr_of_nb htb⟩) fun t' s₁ hs₁ ht' => ?_
     exact (hN t' s₁ ht'.1).post' fun w s hw =>
       ⟨hw.1, fun hL => hw.2.2.1 (ht'.2.1 (noLoan_sealed.1 hL)), fun _ _ => hw.2.1,
         bbr_of_noBorrow (hw.2.2.2 (ht'.2.2 htb)), fun _ => hw.2.2.2 (ht'.2.2 htb)⟩
@@ -531,7 +581,7 @@ theorem substV_step {n : Nat} (hV : FSubstV n) (hT : FSubstT n) (hN : FNfSealed 
       refine cleanInA_bind (hList (NoLoan (.clo cs t rd)) cs s₁ (hx.mono hs₁.le)
         fun c hc => ⟨(hcs c hc).mono hs₁.le, fun hL => (noLoan_clo.1 hL).1 c hc, hnb.1 c hc⟩) fun cs' s₂ hs₂ hcs' => ?_
       refine cleanInA_bind (hT x r t s₂ (hx.mono (hs₁.trans hs₂).le)
-        (TermClean.mono (t := t) ⟨ht.1, ht.2, valsOk_bbr_of_noBorrow hnb.2.1⟩ (hs₁.trans hs₂).le))
+        (TermClean.mono (t := t) ⟨ht.1, ht.2, termAnyAtom_bbr_of_nb hnb.2.1⟩ (hs₁.trans hs₂).le))
         fun t' s₃ hs₃ ht' => cleanInA_pure _ fun s hs => ?_
       have hn : (Value.clo cs' t' rd').anyAtom borrowAtom = false :=
         noBorrow_clo.2 ⟨fun c hc => (hcs' c hc).2.2, ht'.2.2 hnb.2.1, fun e he => (hrd' e he).2.2⟩
@@ -560,7 +610,7 @@ theorem substV_step {n : Nat} (hV : FSubstV n) (hT : FSubstT n) (hN : FNfSealed 
       refine cleanInA_bind (hList (NoLoan (.tPi cs t rd)) cs s₁ (hx.mono hs₁.le)
         fun c hc => ⟨(hcs c hc).mono hs₁.le, fun hL => (noLoan_tPi.1 hL).1 c hc, hnb.1 c hc⟩) fun cs' s₂ hs₂ hcs' => ?_
       refine cleanInA_bind (hT x r t s₂ (hx.mono (hs₁.trans hs₂).le)
-        (TermClean.mono (t := t) ⟨ht.1, ht.2, valsOk_bbr_of_noBorrow hnb.2.1⟩ (hs₁.trans hs₂).le))
+        (TermClean.mono (t := t) ⟨ht.1, ht.2, termAnyAtom_bbr_of_nb hnb.2.1⟩ (hs₁.trans hs₂).le))
         fun t' s₃ hs₃ ht' => cleanInA_pure _ fun s hs => ?_
       have hn : (Value.tPi cs' t' rd').anyAtom borrowAtom = false :=
         noBorrow_tPi.2 ⟨fun c hc => (hcs' c hc).2.2, ht'.2.2 hnb.2.1, fun e he => (hrd' e he).2.2⟩

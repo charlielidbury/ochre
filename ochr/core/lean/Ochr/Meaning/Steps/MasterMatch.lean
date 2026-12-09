@@ -153,16 +153,14 @@ theorem natAccess_clean (hcl : MachineClean) {m : Nat} {p : Place} {s s' : MStat
 theorem natArm_clean {Γ : List IndDecl} {p : Place} {z u : Term} {n : Nat} (hab : (Term.matchNat p z u).absBelow n)
     (href' : (Term.matchNat p z u).valsOk (EmbOk Γ)) : ∀ c a, natArm z u c = some a → TermClean n a := by
   have href : (Term.matchNat p z u).valsOk RefOk := valsOk_mono (fun _ h => EmbOk.refOk h) _ href'
-  have hbbr : (Term.matchNat p z u).valsOk (·.borrowBelowRoot = false) :=
-    valsOk_mono (fun _ h => bbr_of_noBorrow (EmbOk.noBorrow h)) _ href'
   intro c a h
   unfold natArm at h
   split at h
   · injection h with h
     subst h
     split
-    · exact ⟨fun σ hσ => hab σ (by simp [Term.anyAtom, hσ]), href.1, hbbr.1⟩
-    · exact ⟨fun σ hσ => hab σ (by simp [Term.anyAtom, hσ]), href.2, hbbr.2⟩
+    · exact ⟨fun σ hσ => hab σ (by simp [Term.anyAtom, hσ]), href.1, embOk_bbr href'.1⟩
+    · exact ⟨fun σ hσ => hab σ (by simp [Term.anyAtom, hσ]), href.2, embOk_bbr href'.2⟩
   · cases h
 
 /-- **`checkTail` of a match on a number, inverted** (a fact about the checker alone, NEW, for the machine lane;

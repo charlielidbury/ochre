@@ -242,7 +242,7 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
         keepsTyped_of_keepsOldTy (fun st₁ st₂ b₁ a₁ h₁ => (hEK _ _ _ _ _ _ h₁).2.2.1) { K with Δ := ΔS } ρS πA stS stE
           bE caps ρE ΔE πE _ none none hpS hbe heE hpE hetS,
         (hEK _ _ _ _ _ _ hbe).2.2.2 ⟨fun σ hσ => Nat.lt_of_lt_of_le (hab σ hσ) (heA.trans heS).abs,
-          valsOk_mono (fun _ h => EmbOk.refOk h) _ hec.vals⟩ hclS, hme, hTE⟩
+          valsOk_mono (fun _ h => EmbOk.refOk h) _ hec.vals, embOk_bbr hec.vals⟩ hclS, hme, hTE⟩
   have heT : Ext K ρ π st stE ρE ΔE πE := (heA.trans heS).trans heE
   have hK₀ : Kept st { stE with wantTy := stS.wantHere, tailNext := st.curTail } :=
     ((hKA.trans hKS).trans hKE).trans (Kept.of_kern hk₀ hme₀)
@@ -303,7 +303,7 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
   obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
     hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (s₁ := s₁) hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂ hkind hgR
       (hRet _ typed a _ none _ b₂ (v₀, T₀) st₁ (hclE.of_kern hk₀)
-        ⟨absBelow_mono habA habE, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA⟩ hcA (optTyClean_none _) harm') hja
+        ⟨absBelow_mono habA habE, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA, embOk_bbr hecA⟩ hcA (optTyClean_none _) harm') hja
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1)
       (.matchInd p ty arms) s₁, (heT.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃,

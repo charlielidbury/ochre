@@ -47,22 +47,25 @@ theorem sensOk_andList : ∀ {es : List Value}, (∀ e ∈ es, SensOk n e) → S
 
 theorem tyClean_bot' : TyClean n .bot :=
   tyClean_iff.2 ⟨valClean_iff.2 (by simp [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, BEq.beq, Value.beq]), by simp [NoLoan, Value.anyAtom,
-    loanAtom]⟩
+    loanAtom], by simp [Value.hasBorrow, Value.anyAtom]⟩
 
 theorem tyClean_tNat' : TyClean n .tNat :=
   tyClean_iff.2 ⟨valClean_iff.2 (by simp [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, BEq.beq, Value.beq]), by simp [NoLoan, Value.anyAtom,
-    loanAtom]⟩
+    loanAtom], by simp [Value.hasBorrow, Value.anyAtom]⟩
 
 theorem TyClean.succ_inv {w : Value} (h : TyClean n (.succ w)) : TyClean n w := by
   rw [tyClean_iff] at h ⊢
-  exact ⟨valClean_succ.1 h.1, by simpa [NoLoan, Value.anyAtom, loanAtom] using h.2⟩
+  exact ⟨valClean_succ.1 h.1, by simpa [NoLoan, Value.anyAtom, loanAtom] using h.2.1,
+    by simpa only [hasBorrow_eq, Value.anyAtom, borrowAtom, Bool.false_or] using h.2.2⟩
 
 theorem TyClean.ind_fields {ty : String} {c : Nat} {hh : Hint} {ps fs : List Value} (h : TyClean n (.ind ty c hh ps fs)) :
     ∀ f ∈ fs, TyClean n f := fun f hf =>
-  tyClean_iff.2 ⟨(valClean_ind.1 (tyClean_iff.1 h).1).2 f hf, (noLoan_ind.1 (tyClean_iff.1 h).2).2 f hf⟩
+  tyClean_iff.2 ⟨(valClean_ind.1 (tyClean_iff.1 h).1).2 f hf, (noLoan_ind.1 (tyClean_iff.1 h).2.1).2 f hf,
+    (noBorrow_ind.1 (tyClean_iff.1 h).2.2).2 f hf⟩
 
 theorem TyClean.tInd_params {k : String} {ps : List Value} (h : TyClean n (.tInd k ps)) : ∀ p ∈ ps, TyClean n p :=
-  fun p hp => let s := valClean_tInd.1 (tyClean_iff.1 h).1 p hp; tyClean_iff.2 ⟨s.1, s.2.2⟩
+  fun p hp => let s := valClean_tInd.1 (tyClean_iff.1 h).1 p hp
+    tyClean_iff.2 ⟨s.1, s.2.2, noBorrow_tInd.1 (tyClean_iff.1 h).2.2 p hp⟩
 
 theorem TyClean.getD {fs : List Value} (h : ∀ f ∈ fs, TyClean n f) (j : Nat) : TyClean n (fs.getD j .bot) := by
   rw [List.getD_eq_getElem?_getD]
@@ -103,6 +106,11 @@ theorem cleanInA_anyM {γ : Type} {A : MState} {f : γ → M Bool}
 /-- **`mkEqM`'s step**: from its own field, `conv`'s and `fieldTypesOf`'s (with the override) at the fuel below. -/
 theorem mkEqM_step {n : Nat} (hE : FMkEqM n) (hC : FConv n) (hF : FFieldTypesOf n) : FMkEqM (n + 1) := by
   intro T a b A hT ha hb
+  -- mc13: no borrow in what it returns, a run-level fact (D177's walk at the last line, `retK_mkEqM_nb`)
+  refine CleanInA.and_retK (R := fun (r : Value) => r.anyAtom borrowAtom = false) ?_ (retK_mkEqM_nb (n + 1) T a b)
+  replace hE : ∀ (T a b : Value) (A : MState), TyClean A.absTy.size T → TyClean A.absTy.size a →
+      TyClean A.absTy.size b → CleanInA A (Ochr.mkEqM n T a b) (fun r s' => SensOk s'.absTy.size r) :=
+    fun T a b A h1 h2 h3 => (hE T a b A h1 h2 h3).post' fun _ _ h => h.1
   unfold Ochr.mkEqM
   -- the last line (a join point), generalised with its door's message and test (as in `retK_mkEqM`)
   generalize (s!"INTERNAL [Eq] the equation Eq({T}, {a}, {b}) has a borrow type as its type or a side (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)" : String) = msg

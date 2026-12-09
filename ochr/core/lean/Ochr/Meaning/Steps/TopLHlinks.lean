@@ -287,8 +287,8 @@ theorem stClean_st0L (I : List IndDecl) (u : Nat) : StClean (st0L I u) := by
       intro b hb
       simp [unitB, nB] at hb
       rcases hb with rfl | rfl
-      · exact ⟨hu.1, fun T e => by cases e; exact hunit, fun P ws j e => by cases e⟩
-      · exact ⟨ha, fun T e => by cases e; exact hnat, fun P ws j e => by cases e⟩
+      · exact ⟨⟨hu.1, rfl⟩, fun T e => by cases e; exact hunit, fun P ws j e => by cases e⟩
+      · exact ⟨⟨ha, rfl⟩, fun T e => by cases e; exact hnat, fun P ws j e => by cases e⟩
   · intro T hT; simp [st0L, stI] at hT; subst hT; exact hnat
   · intro G hG; simp [st0L, stI] at hG; subst hG; exact htop
   · intro σ r h; simp [st0L, stI] at h

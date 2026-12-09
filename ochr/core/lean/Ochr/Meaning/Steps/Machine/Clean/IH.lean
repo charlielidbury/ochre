@@ -11,7 +11,7 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 structure MachineCleanIH (nf : Nat) : Prop where
   substV : FSubstV nf
   substT : FSubstT nf
-  substEnv : ∀ (x : Value) (r : Value) (types : Bool), ∀ A : MState, ValClean A.absTy.size r → (types = true → TyClean A.absTy.size r ∧ r.isRefV = false) → (types = false → ∃ l, x = .loan l) → CleanInA A (Ochr.substEnv nf x r types)
+  substEnv : ∀ (x : Value) (r : Value) (types : Bool), ∀ A : MState, ValClean A.absTy.size r → (types = true → TyClean A.absTy.size r ∧ r.isRefV = false) → (types = false → (∃ l, x = .loan l) ∧ r.hasBorrow = false) → CleanInA A (Ochr.substEnv nf x r types)
   nfSealed : FNfSealed nf
   endBorrow : ∀ (l : Nat), ∀ S₀ : MState, CleanInA S₀ (Ochr.endBorrow nf l)
   lentUnknown : ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → CleanInA S₀ (Ochr.lentUnknown nf v) (fun r s' => ValClean s'.absTy.size r)

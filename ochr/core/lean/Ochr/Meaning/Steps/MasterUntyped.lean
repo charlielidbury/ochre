@@ -901,7 +901,8 @@ theorem optTyClean_ite {hint : Option Value} {n : Nat} (c : Bool) (h : OptTyClea
 /-- **Recording a deferred type on the top binding keeps the state clean** (PROVED; lead55, docs/31 D312, the
 orchestrator's condition (3)): at a recorded pair of clean types. -/
 theorem StClean.setLazyTop {st : MState} {lz : Option (Value × List Value × Nat)} (hs : StClean st)
-    (hz : ∀ z, lz = some z → TyClean st.absTy.size z.1 ∧ ∀ w ∈ z.2.1, ValClean st.absTy.size w) :
+    (hz : ∀ z, lz = some z → TyClean st.absTy.size z.1 ∧
+      ∀ w ∈ z.2.1, ValClean st.absTy.size w ∧ w.borrowBelowRoot = false) :
     StClean { st with env := st.env.setLazyTop lz } := by
   cases lz with
   | none => exact hs
@@ -979,7 +980,7 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st st₁ false none v₀ T₀ s π hue hm (fun e => by cases e) hne (.inl htd) hp hrt hr hS
     hv.1 habu (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])) (hintBelow_none _) ⟨hec.clean, hec.vals.1, HintClean.none _⟩ hnhu (fun _ => by rw [htn]; exact hoku) hD₁ none (optTyClean_none _) bh₁ hru
   -- `u` returns a clean value and type, and the discard keeps the state clean (`MachineClean`, lead55, docs/31 D312)
-  obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec.clean ⟨habu, hec.refOk.1, hec.bbr.1⟩ (optTyClean_none _) hru
+  obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec.clean ⟨habu, hec.refOk.1, embOk_bbr hec.vals.1⟩ (optTyClean_none _) hru
   have hcl₄ : StClean s₄ := ((hcl.dropValue m v₀ T₀ st₁ hcv₀ hcT₀).run hcl₁ hdv).1.clean
   replace hOu := outGK_of_outLK hOu
   rw [htn] at hOu
@@ -1099,7 +1100,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
   -- the right-hand side starts clean, and returns a clean value and type (`MachineClean.eval` at its run)
   have hec₀ := hec.of_kern hk₀
   have habu₀ : u.absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
-  obtain ⟨hcl₁, hcv₀, hcT₀, -, hvr₀⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1, hec.bbr.1⟩ (optTyClean_none _) hru
+  obtain ⟨hcl₁, hcv₀, hcT₀, -, hvr₀⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1, embOk_bbr hec.vals.1⟩ (optTyClean_none _) hru
   -- the step for `u`
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀
@@ -1284,7 +1285,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   -- run)
   have hec₀ := hec.of_kern hk₀
   have habu₀ : (Term.call f as hd).absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
-  obtain ⟨hcl₁, hcv₀, hcT₀, hcz, hvr₀⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1, hec.bbr.1⟩ (optTyClean_none _) hru
+  obtain ⟨hcl₁, hcv₀, hcT₀, hcz, hvr₀⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1, embOk_bbr hec.vals.1⟩ (optTyClean_none _) hru
   -- the step for `u`
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc (.call f as hd) st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀
@@ -1317,7 +1318,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
         hgu hlabu hlouu hfit hkind₁ hcT₀ hkB
     · have hz := hlat ⟨f, as, hd, rfl⟩ hdf₀ caps hs ds cod rd ws hrec
       exact hPL { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ x p du _ ru s₁ hz hne₁ hp₁ hr₁ hS₁ hmu hlu
-        hgu hlabu hlouu hfit (hcz _ _ hrec).1 (hcz _ _ hrec).2 hkB
+        hgu hlabu hlouu hfit (hcz _ _ hrec).1 (fun w hw => ((hcz _ _ hrec).2 w hw).1) hkB
     · -- main's D132: a call the pre-pass erases is not deferred; it runs wanted with the flag clear, so a missing type
       -- reads as the reference's `err` (the call's own `OutL`). Since D158 no type missing: the `let` binds at a type
       exact hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (hue.below.mono (by omega)) hp₁ hr₁ hS₁ hmu hau

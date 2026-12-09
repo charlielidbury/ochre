@@ -19,10 +19,35 @@ def FRepackCheck (n : Nat) : Prop :=
 
 /-- `substEnv … false`'s field at fuel `n` (`MachineClean.substEnv` without types: a loan filled by a clean value). -/
 def FSubstEnvF (n : Nat) : Prop :=
-  ∀ (l : Nat) (r : Value) (A : MState), ValClean A.absTy.size r → CleanInA A (Ochr.substEnv n (.loan l) r false)
+  ∀ (l : Nat) (r : Value) (A : MState), ValClean A.absTy.size r → r.hasBorrow = false →
+    CleanInA A (Ochr.substEnv n (.loan l) r false)
 
 theorem substEnvF_step {n : Nat} (hV : FSubstV n) : FSubstEnvF (n + 1) :=
-  fun l _ A hr => substEnv_vals_step hV _ _ A ⟨hr, Or.inr ⟨l, rfl⟩⟩
+  fun l _ A hr hrb => substEnv_vals_step hV _ _ A ⟨hr, Or.inr ⟨l, rfl⟩, hrb⟩
+
+theorem takeBorrow_none_nb {l : Nat} : ∀ {w : Value}, w.hasBorrow = false → w.takeBorrow l = none
+  | .borrow _ _, h => by simp [Value.hasBorrow, Value.anyAtom] at h
+  | .succ w, h => by
+    have : w.hasBorrow = false := by simpa [Value.hasBorrow, Value.anyAtom] using h
+    simp [Value.takeBorrow, takeBorrow_none_nb this]
+  | .zero, _ | .unit, _ | .gfn _, _ | .clo _ _ _, _ | .tPi _ _ _, _ | .loan _, _ | .gloan _ _, _ | .bot, _
+  | .abs _, _ | .proof, _ | .tNat, _ | .tUnit, _ | .sort _, _ | .tRef _, _ | .tEq _ _ _, _ | .sealed _, _
+  | .tInd _ _, _ | .ind _ _ _ _ _, _ => by simp [Value.takeBorrow]
+
+/-- With no borrow below its root, a value gives up the borrow `ℓ` only at its root, leaving `⊥` (mc13: the copy of the
+temporaries lane's `takeBorrow_nbbr`, which this lane does not import); the content holds no borrow. -/
+theorem takeBorrow_root {l : Nat} {w c r : Value} (hb : w.borrowBelowRoot = false) (h : w.takeBorrow l = some (c, r)) :
+    c.hasBorrow = false ∧ r = .bot := by
+  cases w with
+  | borrow m w =>
+    simp only [Value.borrowBelowRoot] at hb
+    simp only [Value.takeBorrow, takeBorrow_none_nb hb, Option.map_none] at h
+    split at h
+    · cases h; exact ⟨hb, rfl⟩
+    · cases h
+  | _ =>
+    simp only [Value.borrowBelowRoot] at hb
+    rw [takeBorrow_none_nb hb] at h; cases h
 
 /-- The borrow's content and what is left behind are clean when the value was. -/
 theorem valClean_takeBorrow {n l : Nat} {v c rest : Value} (hv : ValClean n v) (h : v.takeBorrow l = some (c, rest)) :
@@ -66,15 +91,15 @@ theorem endBorrow_step {n : Nat} (hR : FRepackCheck n) (hS : FSubstEnvF n) (l : 
   refine cleanInA_get_bind fun s0 hs0 => ?_
   -- the content's fill and the loans' re-marking, after the place is written
   have hTail : ∀ (p : Pos) (c rest : Value) (B : MState), s0.absTy.size ≤ B.absTy.size →
-      ValClean s0.absTy.size c → ValClean s0.absTy.size rest →
+      ValClean s0.absTy.size c → ValClean s0.absTy.size rest → c.hasBorrow = false → rest.borrowBelowRoot = false →
       CleanInA B (do
         setAt p rest
         Ochr.substEnv n (Value.loan l) c false
         let s ← get
         lendEnv n (LendOp.ended l (liveLoansIn s.env c))) := by
-    intro p c rest B hB hc hr
-    refine cleanInA_bind (cleanInA_setAt p (hr.mono hB)) fun _ s₁ hs₁ _ => ?_
-    refine cleanInA_bind (hS l c s₁ (hc.mono (Nat.le_trans hB hs₁.le))) fun _ s₂ hs₂ _ => ?_
+    intro p c rest B hB hc hr hcb hrb
+    refine cleanInA_bind (cleanInA_setAt p (hr.mono hB) hrb) fun _ s₁ hs₁ _ => ?_
+    refine cleanInA_bind (hS l c s₁ (hc.mono (Nat.le_trans hB hs₁.le)) hcb) fun _ s₂ hs₂ _ => ?_
     exact cleanInA_get_bind fun s₃ _ => cleanInA_lendEnv _ _
   have herr : ∀ {β : Type} (m : String) (k : PUnit → M β) (B : MState), CleanInA B (err m >>= k) :=
     fun m k B => cleanInA_bind (P := fun _ _ => False) (cleanInA_err m) fun _ _ _ h => h.elim
@@ -83,6 +108,7 @@ theorem endBorrow_step {n : Nat} (hR : FRepackCheck n) (hS : FSubstEnvF n) (l : 
   · exact cleanInA_pure _ fun _ _ => trivial
   rename_i p hp
   have hv : ValClean s0.absTy.size (valAt env p) := hs0.clean.valAt_clean p
+  have hvr : (valAt env p).borrowBelowRoot = false := hs0.clean.valAt_root p
   clear_value env
   refine cleanInA_get_bind fun s1 hs1 => ?_
   extract_lets jp
@@ -94,12 +120,13 @@ theorem endBorrow_step {n : Nat} (hR : FRepackCheck n) (hS : FSubstEnvF n) (l : 
     · exact cleanInA_pure _ fun _ _ => trivial
     rename_i c rest hcr
     obtain ⟨hc, hrest⟩ := valClean_takeBorrow hv hcr
+    obtain ⟨hcb, hrb⟩ := takeBorrow_root hvr hcr
     refine cleanInA_get_bind fun s2 hs2 => ?_
     extract_lets jpTail jpErr jpHole
     have hTl : ∀ u (B' : MState), s0.absTy.size ≤ B'.absTy.size → CleanInA B' (jpTail u) := by
       intro u B' hB'
       simp (config := { zeta := false }) only [jpTail]
-      exact hTail p c rest B' hB' hc hrest
+      exact hTail p c rest B' hB' hc hrest hcb (by rw [hrb]; rfl)
     clear_value jpTail
     have hEr : ∀ u (B' : MState), CleanInA B' (jpErr u) := by
       intro u B'
@@ -122,7 +149,8 @@ theorem endBorrow_step {n : Nat} (hR : FRepackCheck n) (hS : FSubstEnvF n) (l : 
         simp only [Prod.mk.injEq] at heqT
         have hTA := tyClean_iff.1 (hT _ heqT.2)
         have sA := valClean_tRef.1 hTA.1
-        refine cleanInA_bind (hR _ c A' s3 (hc.mono (by clean_facts; omega)) (tyClean_iff.2 ⟨sA.1, sA.2.2⟩))
+        refine cleanInA_bind (hR _ c A' s3 (hc.mono (by clean_facts; omega)) (tyClean_iff.2 ⟨sA.1, sA.2.2,
+          by simpa only [hasBorrow_eq, Value.anyAtom, borrowAtom, Bool.false_or] using hTA.2.2⟩))
           fun _ _ _ _ => hHo _ _ (by clean_facts; omega)
       · exact hHo _ _ (by clean_facts; omega)
     · exact hHo _ _ (by clean_facts; omega)

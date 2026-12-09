@@ -51,6 +51,8 @@ macro "clean_go" : tactic => `(tactic| (
   first
     | assumption
     | omega
+    | rfl
+    | exact And.right (by assumption)
     | exact Ochr.Meaning.Steps.Form.Master.optTyClean_none _
     | exact Ochr.Meaning.Steps.Form.Master.OptTyClean.some' (by assumption)
     | exact Ochr.Meaning.Steps.Form.Master.OptTyClean.some' (Ochr.Meaning.Steps.Form.Master.TyClean.mono (by assumption) (by omega))
