@@ -75,19 +75,9 @@ def CallUnderCheckG (K : RunCtx) (φ : Future) : Prop :=
       hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal) ∧
     Kept stc st₁
 
-/-- **The re-run starts in the runtime mode** (CHECKER; lead87, job 3 (γ); a HYPOTHESIS, never swept: FALSE of today's checker at 19 covered
-definitions (a re-run with `copying = true` inside an `Id` observation's copy read, the orchestrator's probe); AWAITING D174,
-`nfSealed`'s start reset of these six fields, after which it is a theorem by unfolding): `nfSealed` resets only `env`, `obsFrame` and `depth`, and evaluates the text from
-the state it was called in, so the mode flags (`headEval`, `copying`, `inPlace`) and the pending tail reading
-(`tailDecl`, which `evalAt` reads as the text's reading) are the refining context's. `EvalAt`'s entry asks `ModeR` and
-`tailDecl = none`, and the re-run's reference run is at tl = false (`tailNext = false`) with no inherited deferral of its
-call's type (`deferCallTy = false`, which `evalAt` reads as the term's own, D130): this fact says every run of `nfSealed` that runs its text (no hole, D97) is called from such a state.
-The uniform repair, if it is false somewhere: `nfSealed` starts from the runtime mode (D53's own words), resetting the
-flags as it resets `env`; then this fact is a one-line lemma. Not used yet (the renormalisation's clause will rest on it
-with `SealRerunG`). -/
-def RerunModeG : Prop :=
-  ∀ (n : Nat) (t : Term) (st st' : MState) (b : Nat) (v : Value), Runs (Ochr.nfSealed (n + 1) t) st b v st' →
-    t.hasLoanAtom = false → ModeR st ∧ st.tailDecl = none ∧ st.tailNext = false ∧ st.deferCallTy = false
+/- `RerunModeG` (stated by lead87 about the CALLER's state, FALSE at 19 covered definitions) is DELETED as a hypothesis
+(lead89, RULING-89-3): restated at the re-run's own start state and PROVED, `Steps/RerunModeR.lean` (`rerunModeR`,
+from the other lane's `Machine.rerunMode` and `Machine.runs_nfSealed_rerun`, D174). -/
 
 /-- **The re-run of a sealed program** (MIXED; Task 1 (b); principle 7: a sealed program means the run of its text, and
 is re-run exactly when an input changes, its head never re-closed; principle 8: the refinement that triggers it is met by

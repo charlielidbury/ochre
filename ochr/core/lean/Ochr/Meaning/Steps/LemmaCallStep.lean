@@ -257,7 +257,7 @@ PROVED), the elimination (`piTyAt0_elim_mem`, PROVED) and the head's membership 
 At an UNTYPED run the type's truth is not owed (the run has a boundary, the value is `⋆`: `UcEntry.not_owed_tok`), so
 (F3u) is gone. -/
 theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (hH : LemmaHeadG K φ)
-    (hT : LemmaCallTypeG K φ) : LemmaCallStepG K φ := by
+    (hT : LemmaCallTypeG K φ) (hCT : CallTempsG K φ) : LemmaCallStepG K φ := by
   intro n ih Δ ρ g as hd hcur st st' typed hint v T? s π hue hQ hm htn hne _ hp hrt hr hS hv hab het hhb hec hnh _ hD given
     hgc bh h
   obtain ⟨rfl, hkept, -, ρc, Δc, πc, stc, ws, tys, asR, sc, fT, ρ', Δ', -, hargs, hpt, hfT, hTsrc, hext', hTag, hp',
@@ -274,7 +274,8 @@ theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (h
   have hmem : (K.C.global g).1 ∈ₛ[K.dm.read] piTyAt K.dm.read 0 ds out := by
     rw [← hty]; exact hp.ctx.globals.mem g gd hfind hcur
   refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, hext', hrun, rfl, ?_, rfl, hp', hr', laterOk_of_clear hlater, hgm,
-    sorry /- TM MECH: the lemma call's erased run (the arguments' runs and the call fact give it) -/⟩, hkept, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
+    -- the twelfth change: the call's clause (`CallTempsG`, the FLAGGED DEBT of RULING-89-3)
+    hCT Δ ρ π _ typed _ as hd hint given st st' bh _ _ hp h ρ' Δ' π hext' hp'⟩, hkept, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   -- (R3): the checker's type means the TRUE proposition
   intro T e hg
   obtain ⟨m, bh', st₂, hsrc⟩ := hTsrc T e

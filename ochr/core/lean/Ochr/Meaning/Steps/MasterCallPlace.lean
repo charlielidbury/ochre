@@ -263,7 +263,7 @@ theorem runT_callPlace (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) 
 `CallHeadArgsPlaceG` and `CallFnVG` (mixed), all three unproved; `stepCallG_unerased`'s twin, at the same class of states:
 a frame, the table not reading the call as a proof). Concludes `Out` and `Kept`. -/
 theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : CallHeadArgsPlaceG K φ)
-    (hF : CallFnVG K φ) :
+    (hF : CallFnVG K φ) (hCT : CallTempsG K φ) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (as : List Term) (hd : Bool),
       EvalSimK { K with Δ := Δ } ρ φ n (.call (.place p) as hd)
         (fun st => 0 < st.env.size ∧
@@ -300,7 +300,11 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
   have hO : OutG { K with Δ := Δ } ρ φ π st₀ st₂ s
       (runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.call (.place p) as hd)) v T? :=
     ⟨ρ', Δ', π', r, s', hext.trans hext', by rw [hrunT]; exact hx, hm', (fun T e _ => ha T e), hl, hp', hr', hg'.trans hgc,
-      sorry /- TM MECH: the head place's read and the arguments (their facts/IH give it) ∘ the call fact (gains it) -/⟩
+      -- the twelfth change: the call's clause (`CallTempsG`, the FLAGGED DEBT of RULING-89-3), moved to the kernels
+      TempsMean.of_kern hk₀.symm (hk₂.trans hk₁).symm
+        (hCT Δ ρ π _ typed _ as hd hint given st st' bh v T? hp h ρ' Δ' π'
+          ((hext.trans hext').congr hk₀.absTy hk₀.nextLoan (hk₂.trans hk₁).absTy (hk₂.trans hk₁).nextLoan)
+          (hp'.of_kern ((hk₂.trans hk₁).withTempT v T?)))⟩
   exact ⟨OutG.of_kern hk₀ (hk₂.trans hk₁) hO,
     ((((Kept.of_kern hk₀ hm₀).trans hkc).trans hkept).trans (Kept.of_kern hk₂ hm₂)).trans (Kept.of_kern hk₁ hm₁), hkind⟩
 

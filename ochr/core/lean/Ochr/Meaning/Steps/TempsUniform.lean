@@ -341,4 +341,18 @@ theorem subTop_one_profM_withTempT (st : MState) (v : Value) (T : Option Value) 
     Array.size_modify]
   split <;> (cases st.env[f]? <;> simp_all)
 
+/-- **The call's clause: a FLAGGED DEBT** (lead89, RULING-89-3). Stated ONLY because of the landing's timing: the
+clause across a whole call (its head's and arguments' runs and its call phase), at every extension the exit's `Pre`
+accepts. It is OWED by derivation, the successor's FIRST job: `CallConcl` gains the clause below the exit's profile;
+the in-place path from `CallEntry`/`CallEnterG` (the entry's positions below `subTop (n+1)`) and the body's own clause
+(the induction hypothesis, already there, unused) through `CallExitG`; `CallClosedG` and `CallUnderCheckG` gain it as
+stated facts; `CallHeadArgsG` gains its clause; then the call steps chain them. Row: TM03c/TL03c (the positions and
+labels across the call). -/
+def CallTempsG (K : RunCtx) (φ : Future) : Prop :=
+  ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (n : Nat) (typed : Bool) (f : Term) (as : List Term) (hd : Bool)
+    (hint given : Option Value) (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value),
+    Pre { K with Δ := Δ } ρ st → Runs (Ochr.eval n typed (.call f as hd) hint given) st bh (v, T?) st' →
+    ∀ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat), Ext { K with Δ := Δ } ρ π st st' ρ' Δ' π' →
+      Pre { K with Δ := Δ' } ρ' (st'.withTempT v T?) → TempsMean { K with Δ := Δ } ρ φ π st st' ρ' Δ' π'
+
 end Ochr.Meaning.Steps.Form.Master

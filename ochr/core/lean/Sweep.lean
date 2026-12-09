@@ -3086,6 +3086,13 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     tab := noteC tab s!"{ex0}TL02{P} the two-case clause: a label-holder holds the SAME label at the exit, or ⊥ only at a positive private depth; ⊥ kept ⊥"
       (!tll.isEmpty) (s!"{cls} | {tll.take 2}") w (exs s!"{tll.take 3}")
     tab := noteC tab s!"{ex0}TL05{P} (report) case (b): a label-holder ended inside a copy" (!tlb.isEmpty) (s!"{cls} | {tlb.take 2}") w (exs s!"{tlb.take 3}")
+    -- lead89 (RULING-89-3): `CallTempsG`'s runnable half (the FLAGGED DEBT): across a whole call, the entry's temporaries
+    -- at the same positions, label-free ones label-free, label-holders the same label or ⊥ only inside a copy
+    if t matches .call .. then
+      tab := noteC tab s!"{ex0}TM03c CallTempsG: across a call, every label-free temporary at the same position, label-free"
+        (!tv.isEmpty) (s!"{cls} | {tv.take 2}") w (exs s!"{tv.take 3}")
+      tab := noteC tab s!"{ex0}TL03c CallTempsG: across a call, a label-holder at the same position with the SAME label, or ⊥ only at a positive private depth"
+        (!tlp.isEmpty || !tll.isEmpty) (s!"{cls} | {tlp.take 1} {tll.take 1}") w (exs s!"{tlp.take 2} {tll.take 2}")
     if tln > 0 then
       tab := noteC tab s!"{ex0}TL01{P} a label-holding temporary of the entry at the exit, same frame and index"
         (!tlp.isEmpty) (s!"{cls} | {tlp.take 2}") w (exs s!"{tlp.take 3}")

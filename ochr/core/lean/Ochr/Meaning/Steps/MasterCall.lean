@@ -252,7 +252,8 @@ states the other proved steps use: a frame, and the table not reading the call a
 `EvalInvDCall` (checker), `CallHeadArgsG` and `CallFnG` (mixed), all three unproved. Concludes `Out` and `Kept`;
 `CallFnG`'s deferred and promised types are not yet carried to `OutL` (they need `evalAt`'s bookkeeping after
 `evalCore` to keep `callTyLater`, which `EvalInvDCall` does not yet say). -/
-theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : CallHeadArgsG K φ) (hF : CallFnG K φ) :
+theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : CallHeadArgsG K φ) (hF : CallFnG K φ)
+    (hCT : CallTempsG K φ) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (g : String) (as : List Term) (hd : Bool),
       EvalSimK { K with Δ := Δ } ρ φ n (.call (.const g) as hd)
         (fun st => 0 < st.env.size ∧
@@ -290,7 +291,11 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
   have hO : OutG { K with Δ := Δ } ρ φ π st₀ st₂ s
       (runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.call (.const g) as hd)) v T? :=
     ⟨ρ', Δ', π', r, s', hext.trans hext', by rw [hrunT]; exact hx, hm', (fun T e _ => ha T e), hl, hp', hr', hg'.trans hgc,
-      sorry /- TM MECH: the head's and arguments' runs before the call (their facts/IH give it) ∘ the call fact `hF` (gains it) -/⟩
+      -- the twelfth change: the call's clause (`CallTempsG`, the FLAGGED DEBT of RULING-89-3), moved to the kernels
+      TempsMean.of_kern hk₀.symm (hk₂.trans hk₁).symm
+        (hCT Δ ρ π _ typed _ as hd hint given st st' bh v T? hp h ρ' Δ' π'
+          ((hext.trans hext').congr hk₀.absTy hk₀.nextLoan (hk₂.trans hk₁).absTy (hk₂.trans hk₁).nextLoan)
+          (hp'.of_kern ((hk₂.trans hk₁).withTempT v T?)))⟩
   exact ⟨OutG.of_kern hk₀ (hk₂.trans hk₁) hO,
     ((((Kept.of_kern hk₀ hm₀).trans hkc).trans hkept).trans (Kept.of_kern hk₂ hm₂)).trans (Kept.of_kern hk₁ hm₁), hkind⟩
 
