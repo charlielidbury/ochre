@@ -41,6 +41,7 @@ theorem machineQuiet_zero : MachineQuiet 0 where
   convList := qzero_convList
   mkEqM := qzero_mkEqM
   endBorrowArgs := qzero_endBorrowArgs
+  closeCall := qzero_closeCall
   dropAtJoin := qzero_dropAtJoin
 
 theorem machineQuiet_succ (nf : Nat) (ih : MachineQuiet nf) : MachineQuiet (nf + 1) where
@@ -75,6 +76,7 @@ theorem machineQuiet_succ (nf : Nat) (ih : MachineQuiet nf) : MachineQuiet (nf +
   convList := qstep_convList ih
   mkEqM := qstep_mkEqM ih
   endBorrowArgs := qstep_endBorrowArgs ih
+  closeCall := qstep_closeCall ih
   dropAtJoin := qstep_dropAtJoin ih
 
 /-- **The quiet operations' fact**: every function of the closure has its quiet role at every fuel. -/

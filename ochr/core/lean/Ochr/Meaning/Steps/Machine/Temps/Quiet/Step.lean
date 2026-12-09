@@ -220,6 +220,13 @@ theorem qstep_endBorrowArgs (ih : MachineQuiet nf) :
   refine QIn.of_ple fun hFP => ?_
   unfold Ochr.endBorrowArgs; qin_go ih
 
+set_option maxHeartbeats 16000000 in
+theorem qstep_closeCall (ih : MachineQuiet nf) :
+    ∀ (n : Nat) (kind : Kind) (res : DeclInfo) (fills : Array Bool) (tys : Array (Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (n + 1) P₀) → QIn s₀ F₀ P₀ F₀ (subTop (n + 1) P₀) (Ochr.closeCall (nf + 1) n kind res fills tys) := by
+  intros
+  refine QIn.of_ple fun hFP => ?_
+  unfold Ochr.closeCall; qin_go ih
+
 set_option maxHeartbeats 1000000 in
 theorem qstep_dropAtJoin (ih : MachineQuiet nf) :
     ∀ (q : Place), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.dropAtJoin (nf + 1) q) := by

@@ -44,5 +44,6 @@ structure MachineQuiet (nf : Nat) : Prop where
   convList : ∀ (as : List Value) (bs : List Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.convList nf as bs)
   mkEqM : ∀ (A : Value) (a : Value) (b : Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.mkEqM nf A a b)
   endBorrowArgs : ∀ (n : Nat), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (n + 1) P₀) → QIn s₀ F₀ P₀ F₀ (subTop (n + 1) P₀) (Ochr.endBorrowArgs nf n)
+  closeCall : ∀ (n : Nat) (kind : Kind) (res : DeclInfo) (fills : Array Bool) (tys : Array (Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (n + 1) P₀) → QIn s₀ F₀ P₀ F₀ (subTop (n + 1) P₀) (Ochr.closeCall nf n kind res fills tys)
   dropAtJoin : ∀ (q : Place), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.dropAtJoin nf q)
 end Ochr.Meaning.Steps.Machine.Quiet

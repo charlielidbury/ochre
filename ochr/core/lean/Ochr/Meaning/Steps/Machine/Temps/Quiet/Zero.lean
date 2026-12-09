@@ -227,6 +227,13 @@ theorem qzero_endBorrowArgs :
   refine QIn.of_ple fun hFP => ?_
   unfold Ochr.endBorrowArgs; qin_go
 
+set_option maxHeartbeats 16000000 in
+theorem qzero_closeCall :
+    ∀ (n : Nat) (kind : Kind) (res : DeclInfo) (fills : Array Bool) (tys : Array (Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (n + 1) P₀) → QIn s₀ F₀ P₀ F₀ (subTop (n + 1) P₀) (Ochr.closeCall 0 n kind res fills tys) := by
+  intros
+  refine QIn.of_ple fun hFP => ?_
+  unfold Ochr.closeCall; qin_go
+
 set_option maxHeartbeats 1000000 in
 theorem qzero_dropAtJoin :
     ∀ (q : Place), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.dropAtJoin 0 q) := by
