@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.Machine.MatchOneInv
 import Ochr.Meaning.Steps.Machine.StaticJoinKeep
+import Ochr.Meaning.Steps.JoinSegs
 
 /-!
 # The match on several constructors, on a constructor value: `joinEnds` and `joinDrop` unfolded (lead86, part 2)
@@ -10,33 +11,6 @@ lends after the join: the lending path, `MatchLend.lean`), then `joinDrop`. `joi
 keeps the state: `runs_staticJoin_keep`), runs the arm, and drops nothing if the join's list is empty; else it holds the
 arm's value as a temporary across the drops and returns the value it pops (`joinTail`): the WAITING VALUE.
 -/
-
-namespace Ochr.Meaning.Steps.Form.Master
-
-open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
-
-/-- `joinEnds`' marking before the arm (after `blockEntry`), at a match whose declared type is a borrow (moved here from
-`MatchLend.lean` by lead91, so that `joinEnds`' inversion exposes it: `Machine.runs_joinEnds_inv`). -/
-def markReserved (m : Nat) (caps : Array (Place × Nat)) : M Nat := do
-  let g ← Ochr.freshLoan
-  for (q, mode) in caps do
-    if mode == 2 then
-      if let some (.borrow j _) ← Ochr.content? q then Ochr.lendEnv m (.mark j g)
-  pure g
-
-/-- `joinEnds`' lending after the arm and the drops, the result `v : T` held as a temporary. -/
-def lendResult (m g : Nat) (caps : Array (Place × Nat)) (v : Value) (T : Option Value) : M (Value × Option Value) := do
-  Ochr.pushTemp v T "joinEnds"
-  match v with
-  | .borrow k _ =>
-    for (q, mode) in caps do
-      if mode == 1 then
-        if let some w ← Ochr.content? q then Ochr.setPlace q (Ochr.lentTo [k] w)
-    Ochr.lendEnv m (.ended g [k])
-  | _ => Ochr.lendEnv m (.ended g [])
-  pure (← Ochr.popTemp, T)
-
-end Ochr.Meaning.Steps.Form.Master
 
 namespace Ochr.Meaning.Steps.Machine
 

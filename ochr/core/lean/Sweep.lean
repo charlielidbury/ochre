@@ -1,5 +1,7 @@
 import Ochr.Examples.Registry
 import Ochr.Meaning.Invalidated
+import Ochr.Meaning.DecideScope
+import Ochr.Meaning.Steps.JoinSegs
 import SweepProbes
 
 /-!
@@ -3490,6 +3492,14 @@ def joinTest (t : Term) (stX : MState) (arms : List MState) (where_ : String) (e
       else "M03c (report) a world whose arm has no recorded run DIRECTLY below this tail check (lead80: not 'never checked'; see M03d, M03e)", !arms.any (kernEq stJ ·),
        s!"{where_}; vs the arm entries: {arms.map diff}")]
 
+/-- `Steps.entryOf` (Statements.lean), mirrored EXACTLY (lead91): the checker's entry set of a match, the places of the
+top frame whose content is `⊥` (what the table's `blockCaps` reads as the places already moved). -/
+def entryOfS (st : MState) : List Place :=
+  match st.env.back? with
+  | some fr => (List.range fr.binds.size).flatMap fun o =>
+      botPlaces (fr.binds[fr.binds.size - 1 - o]!).val (.var o)
+  | none => []
+
 /-- lead83: `evalAt`'s prefix as a function of the entry state: the one-shot flags it reads and clears, the typing flag,
 the reading (handed down or computed), before `evalCore` runs. -/
 def coreEntryE (st : MState) (typed : Bool) (t : Term) : MState :=
@@ -4372,6 +4382,57 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             | _ =>
               tab := noteC tab "MI02 (report) several constructors on a constructor value: declared borrow | drops | popped value | match value is the arm's"
                 true s!"{ownStr p.own} | declared ref {isRefD} | no arm exit" w (exs "")
+        -- lead91 (RULING-91-1, gating): at a match on several constructors on a constructor value, not in tail position,
+        -- re-run from the match's entry: EN03 (`MatchEntryG`'s new conclusion: the entry's captures are the table's
+        -- `blockCaps` at the access's end, its readings and its entry set); where the declared type is a borrow, the
+        -- MARKING from the entry's end (the state between the entry and the marking, recorded here): JM01 (`MarkKeepsG`),
+        -- JM02 (`QuietMarkReservedG`), JM03 (`JoinMarkG`'s checker half: Kept, the label reserved, Inv); and the LENDING
+        -- from the recorded arm's exit after the join's drops: JL01 (`LendKeepsG`), JL02 (`QuietLendResultG`)
+        if nC == "several" && path == "a constructor value" && !p.st.tailNext then
+          let typedE := p.own == some true
+          let stC := coreEntryE p.st typedE p.t
+          let pre : M Unit := do
+            abstractMatchCheck mq mty; accessPath 1000 mq; accessNeutralHead 1000 mq
+            if typedE then discard (scrutType 1000 mq mty)
+          if let some (_, stS) := runT' pre stC then
+            if let some (caps, stE) := runT' (blockEntry 1000 p.t) stS then
+              let tbl := ((Ochr.Meaning.checkerDecisions stS 1000).blockCaps (Ochr.Meaning.DecideScope.topReadings stS)
+                (entryOfS stS) p.t).2
+              tab := noteC tab "EN03 MatchEntryG (its captures): the entry's captures are the table's blockCaps at the access's end"
+                (caps.toList != tbl) (clsOf pg "own") w (exs s!"checker {caps.toList.length}, table {tbl.length}")
+              if declOfAt stE p.t matches some (.ref _) then
+                if let some (gR, stM) := runT' (Ochr.Meaning.Steps.Form.Master.markReserved 1000 caps) stE then
+                  let cl0 := stCleanViols stE
+                  tab := noteC tab "JM01 MarkKeepsG: the marking keeps the tail flags, the unknowns' types, the goal and cleanliness"
+                    (!(stM.tailDecl == stE.tailDecl && stM.tailNext == stE.tailNext && stM.absTy == stE.absTy &&
+                      stM.goal == stE.goal && (!cl0.isEmpty || (stCleanViols stM).isEmpty))) (clsOf pg "own") w (exs "")
+                  tab := korNote tab "JM02" "markReserved (whole profile)" (profS stE) stE stM (clsOf pg "own") w (exs "the marking")
+                  let occR (st : MState) (l : Nat) : Bool := (posVals st.env).any fun (_, v) =>
+                    v.anyAtom fun a => a == .loan l || (match a with | .borrow l' _ => l' == l | _ => false)
+                  let vsM := keptE stE stM ++ (if gR < stM.nextLoan && !occR stM gR then [] else ["not reserved"]) ++
+                    (if inv then invViolsE stM else [])
+                  tab := noteC tab "JM03 JoinMarkG (checker half): the marking keeps Kept and Inv and reserves its label"
+                    (!vsM.isEmpty) (clsOf pg "own") w (exs s!"{vsM}")
+                  match pex?, armKids.getLast? with
+                  | some (some _, _), some (c0, some (some (av, aT), ab)) =>
+                    let st2 : Option (Value × MState) := match runT' (staticJoin 1000 p.t) c0.st with
+                      | some ((drops, _), _) =>
+                        if drops.isEmpty then some (av, ab) else
+                        runT' (do
+                          let fl ← getFlags
+                          pushTemp av aT "joinDrop"
+                          for q in drops do dropAtJoin 1000 (← movedPlace 1000 q)
+                          let v ← popTemp
+                          setFlags fl
+                          pure v) ab
+                      | none => none
+                    if let some (v₂, s2) := st2 then
+                      if let some (_, s3) := runT' (Ochr.Meaning.Steps.Form.Master.lendResult 1000 gR caps v₂ aT) s2 then
+                        tab := noteC tab "JL01 LendKeepsG: the lending keeps the goal and the unknowns' types"
+                          (!(s3.goal == s2.goal && s3.absTy == s2.absTy)) (clsOf pg "own") w (exs "")
+                        tab := korNote tab "JL02" "lendResult (whole profile)" (profS s2) s2 s3 (clsOf pg "own") w
+                          (exs "the lending")
+                  | _, _ => pure ()
     -- PJ00, PJ01 (lead85, job 3 (a), reports): a read, borrow or write through a positional projection at every covered run.
     -- The checker runs it as the one-constructor match `projIn`/`projStep` name (`evalCore`: `evalMatchInd q n [(h, k p')]`);
     -- the reference resolves `q.i` on the meaning (`Sem.step (.proj i)`). Re-run at the core's entry: the match's path
@@ -4945,11 +5006,26 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             let G := (List.range c.st.nextLoan).filter fun l => l ≥ p.st.nextLoan && !occ c.st l
             tab := noteC tab s!"B00 (report) an evaluated match's sub-run starts with a label reserved since the match's entry | {r}" (!G.isEmpty) (clsOf g r) w (exs s!"{G}")
             if !G.isEmpty then
-              if let some (_, stX) := cex? then
+              if let some (cv?, stX) := cex? then
                 let key (x : Site) := (x.pos, pathKey x.path, x.fill)
-                let badG := G.filter fun l => occ stX l || (envSitesOf stX.env l).length != (envSitesOf c.st.env l).length ||
-                  !((envSitesOf stX.env l).map key).all (((envSitesOf c.st.env l).map key).contains ·)
-                tab := noteC tab "B01 ReservedKeptG (the arm's run): a reserved label stays reserved with the same marks"
+                -- lead91 (RULING-91-1): re-pointed at the restated `ReservedKeptG`, `joinDrop`'s run as the checker runs it
+                -- (the arm at its own fuel, then the join's drops): from the arm's start to the drops' end. As first
+                -- stated (one fuel for both) no run met the fact; the row, on the checker's own runs, could not show it.
+                let stJ : MState := match cv?, runT' (staticJoin 1000 p.t) c.st with
+                  | some (av, aT), some ((drops, _), _) =>
+                    if drops.isEmpty then stX else
+                    match runT' (do
+                        let fl ← getFlags
+                        pushTemp av aT "joinDrop"
+                        for q in drops do dropAtJoin 1000 (← movedPlace 1000 q)
+                        discard popTemp
+                        setFlags fl) stX with
+                    | some (_, s) => s
+                    | none => stX
+                  | _, _ => stX
+                let badG := G.filter fun l => occ stJ l || (envSitesOf stJ.env l).length != (envSitesOf c.st.env l).length ||
+                  !((envSitesOf stJ.env l).map key).all (((envSitesOf c.st.env l).map key).contains ·)
+                tab := noteC tab "B01 ReservedKeptG (the arm and the join's drops): a reserved label stays reserved with the same marks"
                   (!badG.isEmpty) (clsOf g r) w (exs s!"reserved {G}, changed {badG}")
                 let d0 := (runT' (staticJoin 1000 p.t) c.st).map (·.1.1)
                 let d1 := (runT' (staticJoin 1000 p.t) stX).map (·.1.1)
@@ -5131,11 +5207,12 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               if let some (_, s3) := runT' (openWrite 1000 pl) s2 then
                 tab := korNote tab "KO06" "openWrite (whole profile)" (profS s2) s2 s3 (clsOf gL prole) w (exs "after the write")
       -- lead90 (job 3): the lending path's join (the drops, then `lendResult`) at a match whose declared type is a
-      -- borrow, from the arm's exit to the match's exit, every vouched temporary below the same or ended (report)
+      -- borrow, from the arm's exit to the match's exit, every vouched temporary below the same or ended (gating since
+      -- lead91, RULING-91-1)
       if ((p.t matches .matchInd ..) || (p.t matches .matchNat ..)) && (prole.startsWith "arm" || prole.startsWith "an arm") &&
           (declOfAt p.st p.t matches some (.ref _)) then
         if let some (_, pb) := pex? then
-          tab := korNote tab "KO16" "(report) a borrow-typed match's join, the drops then the lend, from the arm's exit (whole profile)"
+          tab := korNote tab "KO16" "a borrow-typed match's join, the drops then the lend, from the arm's exit (whole profile)"
             (profS ps) ps pb (clsOf gL prole) w (exs "the join")
       if let .call _ as _ := p.t then
         if prole == "an argument" then

@@ -47,7 +47,10 @@ CASES = {
     'matchInd': [('stepMatchOne_val', 'MasterMatchOneStep.lean',
                   lambda c: 'unerased' in c and 'one ctor' in c and 'a constructor value' in c),
                  ('stepMatchSev_val', 'MasterMatchSevStep.lean',
-                  lambda c: 'unerased' in c and 'several' in c and 'a constructor value' in c and 'declared other' in c)],
+                  lambda c: 'unerased' in c and 'several' in c and 'a constructor value' in c and 'declared other' in c),
+                 # lead91: the lending path (the declared type a borrow)
+                 ('stepMatchSev_lend', 'MasterMatchLendStep.lean',
+                  lambda c: 'unerased' in c and 'several' in c and 'a constructor value' in c and 'declared ref' in c)],
     'tMatchNat': [('tStepMatchNat_of', 'MasterMatch.lean', ALL)],
     'tMatchInd': [('tStepMatchInd_of', 'MasterMatchInd.lean', ALL)],
     'tOther': [('tStepOther_free', 'Machine/TailOther.lean', ALL)],

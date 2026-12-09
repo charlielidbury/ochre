@@ -28,7 +28,7 @@ namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
--- `markReserved` and `lendResult` (the marking and the lending, as the checker writes them): `Machine/MatchSevInv.lean`
+-- `markReserved` and `lendResult` (the marking and the lending, as the checker writes them): `Steps/JoinSegs.lean`
 -- (lead91), where `joinEnds`' inversion exposes them.
 
 /-- A label RESERVED and not issued: below the counter, and no borrow or loan of it anywhere (only marks). -/
