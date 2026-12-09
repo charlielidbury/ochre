@@ -1742,6 +1742,32 @@ hints domTs (.val B)) rd, doms)) = some B`, so `ValClean n B` from B's TyClean);
 arm lemmas (TWELVE closed with `.call`: `.val`, `.pi`, `.fix`, `.place`, `&p`, assign, cong, symm, trans, rewrite,
 rewriteR, `.call`; J open. CORRECTION: 329d6712f's message and this section's call paragraph said thirteen: a miscount).
 
+### mc11 (2026-12-09): the ten quiet operations PROVED (`Temps/Quiet/`); `EvalRetLFG` FALSE; (R) parked (branch `spine-mc11`; RULING-mc11-1)
+
+**THE TEN, PROVED** (nothing assumed, standard axioms): `Temps/Quiet/Discharge.lean` proves the lead lane's ten
+`Quiet…G` (`Steps/TempsUniform.lean`) as theorems of exactly those statements (`quietDropValueG`, …, `quietEndBorrowArgsG`),
+from `machineQuiet` (`Temps/Quiet/All.lean`): a FOURTH ROLE TABLE over the CLOSURE only, the 32 functions of the block the
+ten reach outside a private copy (`gen/closure.py`, from the block's call graph; cut points: `privately`/`inStatement`,
+and `let saved ← get` … `restoreKeep/restoreNames saved`), each with its temps role and the relation `KE` ("kept or
+ended": a value with no loan, no mark and no borrow below its root is the same, or held a borrow and is `⊥`) in place of
+`TSteps`. The three writes below the floor are the leaves with content (`Quiet/Values.lean`): the remainder
+(`KE.remainder`), the fill (`retK_substV_ke`), the lend other than `.into` (`retK_lendV_ke`). The machinery is the temps
+lane's, renamed (`gen/rename.py`; patches listed in `Quiet/Defs.lean`'s doc). Root-imported. Builds in seconds (the whole
+Step module 8 s). The attack table (hand-built states; premises dropped one at a time fail exactly there) is in
+`reports/mc11.md` and scratchpad `mc11/K1.lean`.
+**`EvalRetLFG` IS FALSE OF TODAY'S CHECKER** (at states a checked program does not reach; RULING-mc11-1): runtime mode,
+untyped, `fails s = []`: from the empty state `eval 100 false (.val (.loan 5))` returns `loan_5` (`.val (lent_5 0)`
+returns `lent_5 0`); a binding `x := lent_5 0` (a dead mark) read as `x` or `&x` returns it (`borrow_0 (lent_5 0)`); a
+binding `x := ⌈S(loan_5)⌉` (a dead hole) likewise. The family: the two D156 tests gated on the erased flag
+(Machine.lean ~1544 `accessInside`'s dead-loan test; ~3006 the `.val` arm). The orchestrator is trying repair (a) (both
+tests at every flag) on main; until it lands, `EvalRetLFG` stays the lead lane's hypothesis; after, it is the erased
+clause with the flag's premise dropped (a regeneration of the roles). Probe: scratchpad `mc11/E1run.lean`.
+**(R) PARKED** ("no borrow below the root is kept by the five rewrites"): FALSE of `TStep` as defined (`S(σ0)` ↦
+`S(borrow_1 0)` by a subst at σ0 := `borrow_1 0`; hxr asks only no loan/mark). True of the checker by reading only with
+three facts nothing carries: REFINE'S VALUE HOLDS NO BORROW (its callers hand 0, Sσ', C(p̄; σ̄)); THE RECORDS HOLD NO
+BORROW (StClean has only `isRefV = false`); A RE-RUN'S VALUE HOLDS NO BORROW (D163 tests a borrow TYPE and loans; widening
+its one `anyAtom` predicate to borrows costs no extra walk). The ten do not need it.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed

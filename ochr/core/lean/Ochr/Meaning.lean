@@ -507,6 +507,7 @@ import Ochr.Meaning.Steps.Machine.Temps.LoanFree
 import Ochr.Meaning.Steps.Machine.Clean.Erased
 import Ochr.Meaning.Steps.Machine.RerunMode
 import Ochr.Meaning.Steps.RerunModeR
+import Ochr.Meaning.Steps.Machine.Temps.Quiet.Discharge
 
 /-!
 # The consistency spine (`ochr/docs/18`, `ochr/docs/31`)

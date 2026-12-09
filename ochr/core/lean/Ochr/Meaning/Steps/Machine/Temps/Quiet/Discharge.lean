@@ -1,0 +1,65 @@
+import Ochr.Meaning.Steps.TempsUniform
+import Ochr.Meaning.Steps.Machine.Temps.Quiet.All
+
+/-!
+# The ten quiet operations keep or end the waiting temporaries: the lead lane's hypotheses, PROVED (mc11)
+
+`Steps/TempsUniform.lean` (lead89, RULING-89-1) states ten checker-alone hypotheses `Quiet…G`, each `KeptOrEnded x F`: from
+a state whose records hold no loan and no mark, every temporary below the floor `F` that holds no loan, no mark and no
+borrow below its root is, after a successful run of `x`, the same value at the same frame and index, or it held a borrow
+and is `⊥`. Each is the quiet role (`machineQuiet`, `Quiet/All.lean`) at the anchor `(st, F st, prof st)`: the role's
+relation `KE` is exactly that conclusion. Nothing is assumed.
+-/
+
+namespace Ochr.Meaning.Steps.Form.Master
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
+open Ochr.Meaning.Steps.Machine.Quiet (QIn KE machineQuiet)
+
+/-- A quiet role at the anchor `(st, F st, prof st)` gives `KeptOrEnded` at the floor `F`. -/
+theorem keptOrEnded_of_qin {α : Type} {x : M α} {F P' : MState → List Nat}
+    (hF : ∀ s, Machine.PLe (F s) (Machine.prof s)) (h : ∀ s, QIn s (F s) (Machine.prof s) (F s) (P' s) x) :
+    KeptOrEnded x F := by
+  intro st b a st' hr hrun f i w hi hw hl hb
+  obtain ⟨fu, lg, fu', lg', e⟩ := Machine.runAll_of_runs hrun
+  have hA := h st st fu lg a st' fu' lg' ⟨rfl, hF st, Machine.Quiet.QBelow.refl _ _, hr⟩ e
+  obtain ⟨w', hw', hk⟩ := hA.2.2.1 f i w hi hw
+  refine ⟨w', hw', ?_⟩
+  rcases hk hl hb with rfl | ⟨⟨l, c, rfl⟩, rfl⟩
+  · exact .inl rfl
+  · exact .inr ⟨rfl, rfl⟩
+
+theorem quietDropValueG : QuietDropValueG := fun nf v T =>
+  keptOrEnded_of_qin (P' := Machine.prof) (fun s => Machine.PLe.refl _) fun s => (machineQuiet nf).dropValue v T s _ _
+
+theorem quietDropTopBindG : QuietDropTopBindG := fun nf =>
+  keptOrEnded_of_qin (P' := Machine.prof) (fun s => Machine.PLe.refl _) fun s => (machineQuiet nf).dropTopBind s _ _
+
+theorem quietEndLoansOfTopBindG : QuietEndLoansOfTopBindG := fun nf f =>
+  keptOrEnded_of_qin (P' := Machine.prof) (fun s => Machine.PLe.refl _) fun s => (machineQuiet nf).endLoansOfTopBind f s _ _
+
+theorem quietEndLoansOfTopTempG : QuietEndLoansOfTopTempG := fun nf =>
+  keptOrEnded_of_qin (P' := Machine.prof) (fun s => Machine.PLe.refl _) fun s => (machineQuiet nf).endLoansOfTopTemp s _ _
+
+theorem quietBorrowPlaceG : QuietBorrowPlaceG := fun nf p =>
+  keptOrEnded_of_qin (P' := Machine.prof) (fun s => Machine.PLe.refl _) fun s => (machineQuiet nf).borrowPlace p s _ _
+
+theorem quietOpenWriteG : QuietOpenWriteG := fun nf p =>
+  keptOrEnded_of_qin (P' := Machine.prof) (fun s => Machine.PLe.refl _) fun s => (machineQuiet nf).openWrite p s _ _
+
+theorem quietDropAtJoinG : QuietDropAtJoinG := fun nf q =>
+  keptOrEnded_of_qin (P' := Machine.prof) (fun s => Machine.PLe.refl _) fun s => (machineQuiet nf).dropAtJoin q s _ _
+
+theorem quietPopFrameG : QuietPopFrameG := fun nf =>
+  keptOrEnded_of_qin (P' := fun s => (Machine.prof s).dropLast) (fun s => ple_dropLast _)
+    fun s => (machineQuiet nf).popFrame s _ _ (Machine.PLe.refl _)
+
+theorem quietAssignPlaceG : QuietAssignPlaceG := fun nf p =>
+  keptOrEnded_of_qin (P' := fun s => Machine.subTop 1 (Machine.prof s)) (fun s => ple_subTop _ _)
+    fun s => (machineQuiet nf).assignPlace p s _ _ (Machine.PLe.refl _)
+
+theorem quietEndBorrowArgsG : QuietEndBorrowArgsG := fun nf n =>
+  keptOrEnded_of_qin (P' := fun s => Machine.subTop (n + 1) (Machine.prof s)) (fun s => ple_subTop _ _)
+    fun s => (machineQuiet nf).endBorrowArgs n s _ _ (Machine.PLe.refl _)
+
+end Ochr.Meaning.Steps.Form.Master
