@@ -295,7 +295,9 @@ def ErasedVarLazyG : Prop :=
       Pre { K with Δ := Δ' } ρ' (st'.withTempT .proof (some T)) ∧
       Rel { K with Δ := Δ' } ρ' φ π (st'.withTempT .proof (some T)) s ∧
       (K.uc = none →
-        StrAgree { K with Δ := Δ' } ρ' T (Env.hintAt K.dm K.M K.Γ ρ st.env (.bind (st.env.size - 1) (fr.binds.size - 1 - x))))
+        StrAgree { K with Δ := Δ' } ρ' T (Env.hintAt K.dm K.M K.Γ ρ st.env (.bind (st.env.size - 1) (fr.binds.size - 1 - x)))) ∧
+      -- the twelfth change (lead89, per-fact: the deferred type's computation): the read's clause
+      TempsMean K ρ φ π st st' ρ' Δ' π
 
 /-- The erased wrapper, where it succeeds (moved here from `ProofMatchDerive` by lead65), gives `•` at `prop True` at the state it started from. -/
 theorem erasedIf_eq_of_isSome {fl : Bool × Bool} {x : SM (Sem × TyS)} {s : SState} (hfl : fl.2 = true)
@@ -370,11 +372,12 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hPB : ProofBindG)
         simp only [Env.hintAt, hb', ← hT] at ht1
         exact ht1
   · obtain ⟨T, rfl⟩ : ∃ T, T? = some T := Option.isSome_iff_exists.mp hTs
-    obtain ⟨ρ', Δ', he, hp', hr', hag⟩ :=
+    obtain ⟨ρ', Δ', he, hp', hr', hag, hTL⟩ :=
       hLz _ ρ φ π n typed x hint st st' bh T s fr b hm hne hp hr hS hD hfr hx hb hbv hty h'
     refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, he, hrun, rfl, ?_, rfl, hp', hr',
       laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp he hgoal,
-      sorry /- TM MECH: the lazy proof variable's read (`hLz`'s fact gains it; temps unchanged) -/⟩, hkept, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
+      -- the twelfth change: the read's clause (`ErasedVarLazyG`, per-fact)
+      hTL⟩, hkept, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
     intro T' e hg
     cases e
     have hu : K.uc = none := hg.resolve_right (by simp [tokVal])
