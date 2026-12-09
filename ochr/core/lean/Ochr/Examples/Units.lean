@@ -2193,3 +2193,78 @@ def u177Clean (vs : List Value) : Bool := vs.all fun v => !v.borrowBelowRoot
   | _ => false
 
 end Ochr.Units
+
+/-! ## A type is not a borrow value; a refinement holds no borrow (D178)
+
+The two places D177's enumeration left (no borrows inside data, tested where data is built). (i)
+`evalType` returns, where the typed evaluation of a term gives it no type, the value as it is, as a
+type; since D178 that value is tested at its root (a borrow is an internal error; below its root it is
+an evaluation's result, D177's invariant). Every arm of the typed evaluator returns a type or fails, so
+no run reaches that branch (the consistency proof cannot see that: its tables carry no such typing
+fact); pinned here are the branches around it, before as after: a term whose type is not a sort (a
+borrow value, a borrow, a number) is the user's error, and a term whose type is a sort is a type by
+that typing (a binding at a sort holding a borrow, a hand-built state no program reaches, is returned:
+the proof's invariant, a value is a member of its stored type, not this test). (ii) `refine` tests the
+value it substitutes into every position of the state and records (D171's walk, now D176's predicate):
+a borrow at the root, below it, among a constructor value's parameters (which the printer does not
+show: `TA(σ1)` there is `TA(borrow_5 0; σ1)`) or its fields, now D178's error (before: `y ↦ borrow_5 0`,
+the temporary `S(borrow_5 0)` and `refs` recording it; with an equation among the stored types, D177's
+test met it at the equation's rebuild). A loan or a mark beside the borrow keeps D171's message.
+Through `ctorRefinement`, a scrutinee whose stored type holds a borrow: a split not in tail position
+(before: D177's closure test, at the stuck block's function), in tail position and η in place,
+evaluated, in tail position and `etaInPlace` itself (before: each accepted, `refs` and `etaRefs`
+recording it). Controls: `0`, `S σ'`, the same splits at `S(0)`. -/
+
+namespace Ochr.Units
+
+def d178R (r σ : String) : String :=
+  s!"INTERNAL [Split] the refinement {r} of σ{σ} holds a borrow (D178: a value that enters a record holds no borrow; no borrows inside data or types; please report)"
+/-- A binding `x : T` holding `v`. -/
+def u178B (T v : Value) : MState := { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := some T, val := v }] }] }
+def u178Ty (t : Term) (st : MState) : Option Value := (okAt (evalType 100 t) st).map (·.1)
+
+-- (i) the branches around the tested one, before as after: a type that is not a sort, the user's error;
+-- a sort, a type by its typing (the value at a sort is the invariant's)
+#guard errAt (evalType 100 (.val (.borrow 5 .zero))) {} == some "borrow_5 0 is not a type (it has type &Nat)"
+#guard errAt (evalType 100 (.borrow (.var 0))) (u178B .tNat .zero) == some "&#0 is not a type (it has type &Nat)"
+#guard errAt (evalType 100 (.place (.var 0))) (u178B .tNat .zero) == some "#0 is not a type (it has type Nat)"
+#guard u178Ty (.place (.var 0)) (u178B (.sort 1) (.borrow 5 .zero)) == some (.borrow 5 .zero)
+#guard u178Ty .nat {} == some .tNat
+
+/-- D171's state without the equation: `y : Nat` holding `σ0`, a waiting temporary `S(σ0) : Nat`. -/
+def d178St : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"y"⟩, ty := some .tNat, val := .abs 0 }], temps := #[.succ (.abs 0)], tempTys := #[some .tNat] }],
+    absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], goal := some .tNat }
+def d178B : Value := .borrow 5 .zero
+/-- `d171SplitSt`'s state at `Two(S(0))`, with `σ1` declared. -/
+def d178TwoSt : MState := { d171SplitSt "Two" (.succ .zero) with nextAbs := 2, absTy := #[.tInd "Two" [.succ .zero], .tNat] }
+
+-- (ii) a borrow at the root and below it: now D178's error (before: `y ↦ borrow_5 0`, the temporary
+-- `S(borrow_5 0)`, recorded; `y ↦ S(borrow_5 0)`, `S(S(borrow_5 0))`, recorded)
+#guard errAt (refine 100 0 d178B) d178St == some (d178R "borrow_5 0" "0")
+#guard errAt (refine 100 0 (.succ d178B)) d178St == some (d178R "S(borrow_5 0)" "0")
+-- ... with an equation among the stored types, now D178's error first (before: D177's, at its rebuild)
+#guard errAt (refine 100 0 d178B) d171St == some (d178R "borrow_5 0" "0")
+-- ... among a constructor value's parameters and in its fields (before: recorded)
+#guard errAt (refine 100 0 (d171TA d178B)) d178TwoSt == some (d178R "TA(σ1)" "0")
+#guard errAt (refine 100 0 (.ind "Two" 0 ⟨"TA"⟩ [.succ .zero] [d178B])) d178TwoSt == some (d178R "TA(borrow_5 0)" "0")
+-- ... a loan or a mark beside the borrow: D171's message, as before
+#guard errAt (refine 100 0 (.succ (.borrow 5 (.loan 1)))) d178St == some (d171 "S(borrow_5 loan_1)" "0")
+#guard errAt (refine 100 0 (.succ (.borrow 5 (.gloan 1 .zero)))) d178St == some (d171 "S(borrow_5 (lent_1 0))" "0")
+-- through `ctorRefinement`, a scrutinee whose stored type holds a borrow: a split not in tail position
+-- (before: D177's closure test), in tail position, η in place evaluated, in tail position and itself
+-- (before: each accepted)
+#guard errAt (Ochr.eval 100 true (d171Match "Two") none none) (d171SplitSt "Two" d178B) == some (d178R "TA(σ1)" "0")
+#guard errAt (checkTail 100 (d171Match "Two") fun _ _ => pure ()) (d171SplitSt "Two" d178B) == some (d178R "TA(σ1)" "0")
+#guard errAt (Ochr.eval 100 true (d171Match "One") none none) (d171SplitSt "One" d178B) == some (d178R "MkOne(σ1)" "0")
+#guard errAt (checkTail 100 (d171Match "One") fun _ _ => pure ()) (d171SplitSt "One" d178B) == some (d178R "MkOne(σ1)" "0")
+#guard errAt (etaInPlace 100 0 d171One [d178B]) (d171SplitSt "One" d178B) == some (d178R "MkOne(σ1)" "0")
+-- controls, before as after: `0`; the splits at `S(0)` (D171's section has `S σ'` and the clean value)
+#guard (okAt (refine 100 0 .zero) d178St).map (fun (_, s) => (s.env[0]!.binds[0]!.val, s.env[0]!.temps[0]!, s.refs)) ==
+  some (.zero, .succ .zero, [(0, .zero)])
+#guard (okAt (Ochr.eval 100 true (d171Match "Two") none none) (d171SplitSt "Two" (.succ .zero))).isSome
+#guard match okAt (checkTail 100 (d171Match "One") fun _ _ => pure ()) (d171SplitSt "One" (.succ .zero)) with
+  | some (_, s) => s.refs.map (toString ·.2) == ["MkOne(σ1)"] && !s.refs.any (·.2.hasLoanMarkOrBorrow)
+  | none => false
+
+end Ochr.Units

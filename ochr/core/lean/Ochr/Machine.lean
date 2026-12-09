@@ -2335,14 +2335,22 @@ def piSort (fuel : Nat) (T : Value) : M Nat := do
     pure (if lb == 0 then 0 else max l lb)
 termination_by structural fuel
 
-/-- Evaluate a type (P2: once, against the current Ω, on a private copy). -/
+/-- Evaluate a type (P2: once, against the current Ω, on a private copy).
+
+D178: a type is not a borrow value. A term whose type is not a sort is refused, the user's error ("is
+not a type"); a term the typed evaluation returns with no type would be returned as it is, so there
+its value is tested at the root (an internal error). Below its root it holds no borrow: it is an
+evaluation's result (D177's invariant). A term with a sort for its type is a type by that typing. -/
 def evalType (fuel : Nat) (t : Term) : M Value := inStatement do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let (v, T) ← eval fuel' true t
   match T with
   | some (.sort _) => pure v
   | some T => err s!"{t.pp []} is not a type (it has type {T})"
-  | none => pure v
+  | none =>
+    if v matches .borrow .. then
+      err s!"INTERNAL [Type] {t.pp []} is the borrow {v}, taken as a type (D178: a type is not a borrow value; no borrows inside data or types; please report)"
+    pure v
 termination_by structural fuel
 
 /-- Close a `pi`/`fix` term over the current values of its free variables (P2: a
@@ -4086,11 +4094,17 @@ values in flight included, so it holds no loan and no mark (D156): an internal e
 hand it `0`, `S σ'` (fresh) or a constructor value `C(p̄; σ̄)` (`ctorRefinement`, at parameters read
 off the scrutinee's stored type or the split call's result type, or the same world's η-record,
 `etaRefs`); the one other writer of a refinement, `etaInPlace`'s `etaRefs`, records only what it
-refines here next. -/
+refines here next.
+
+D178: nor a borrow, anywhere in it (no borrows inside data or types: `r` stands for a value of a data
+type wherever `σ` stood, a binding's, a field's, a stored type's), by the same one walk (D176's
+predicate); which it found is read when it fires, so a loan or a mark keeps D171's message. -/
 def refine (fuel : Nat) (σ : Nat) (r : Value) : M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  if r.hasLoanOrMark then
-    err s!"INTERNAL [Split] the refinement {r} of σ{σ} holds a loan or a mark (D171: a value that enters a record holds none; please report)"
+  if r.hasLoanMarkOrBorrow then
+    if r.hasLoanOrMark then
+      err s!"INTERNAL [Split] the refinement {r} of σ{σ} holds a loan or a mark (D171: a value that enters a record holds none; please report)"
+    err s!"INTERNAL [Split] the refinement {r} of σ{σ} holds a borrow (D178: a value that enters a record holds no borrow; no borrows inside data or types; please report)"
   substEnv fuel' (.abs σ) r true
   modify fun s => { s with refs := (σ, r) :: s.refs }
   if (← get).neutrals.any (·.2 == σ) then renormAll fuel'
