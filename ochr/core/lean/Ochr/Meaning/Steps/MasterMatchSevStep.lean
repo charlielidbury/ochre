@@ -154,7 +154,7 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
         stE bJ (v, T?) st' := by
     rcases Machine.runs_joinEnds_inv hrun with ⟨htl, bJ, hj⟩ | ⟨htl, caps, bE, stE, dd, bD, hbe, hdo, hj⟩
     · exact ⟨stS, .inl ⟨htl, rfl⟩, bJ, hj⟩
-    · rcases hj with ⟨-, bJ, hj⟩ | ⟨x, rfl⟩
+    · rcases hj with ⟨-, bJ, hj⟩ | ⟨⟨x, rfl⟩, -⟩
       · exact ⟨stE, .inr ⟨htl, caps, bE, hbe⟩, bJ, hj⟩
       · exact absurd rfl ((hje st (Kern.rfl' st) j bA stA stS stE hacc hSS (.inr ⟨bE, caps, hbe⟩)) _ bD hdo x)
   clear hrun
@@ -235,7 +235,7 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
       exact ⟨ρS, ΔS, πA, Ext.refl _ _ _ _, Kept.rfl' _, rfl, rfl, rfl, hpS, by simpa [matchEntry] using hrS, hetS, hclS,
         (fun e => by cases e), TempsMean.refl _ _ _ _ _⟩
     · rw [htl]
-      obtain ⟨hme, ρE, ΔE, πE, heE, hKE, hpE, hrE, hgE, hTE⟩ :=
+      obtain ⟨hme, -, ρE, ΔE, πE, heE, hKE, hpE, hrE, hgE, hTE⟩ :=
         hEnt { K with Δ := ΔS } ρS φ πA stS stE sA _ caps (j + 1) bE hneS hpS hrS hSA hDE hbe
       obtain ⟨htdE, htnE, hold⟩ := hEK _ _ _ _ _ _ hbe
       exact ⟨ρE, ΔE, πE, heE, hKE, htdE, htnE, hgE, hpE, hrE,

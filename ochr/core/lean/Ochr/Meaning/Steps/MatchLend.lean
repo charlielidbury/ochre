@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.MasterMatch
 import Ochr.Meaning.Steps.FrameMatch
+import Ochr.Meaning.Steps.Machine.MatchSevInv
 
 /-!
 # A borrow-typed match's static ends, stated (lead75; docs/31 D388)
@@ -27,25 +28,8 @@ namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
-/-- `joinEnds`' marking before the arm (after `blockEntry`), at a match whose declared type is a borrow. -/
-def markReserved (m : Nat) (caps : Array (Place × Nat)) : M Nat := do
-  let g ← Ochr.freshLoan
-  for (q, mode) in caps do
-    if mode == 2 then
-      if let some (.borrow j _) ← Ochr.content? q then Ochr.lendEnv m (.mark j g)
-  pure g
-
-/-- `joinEnds`' lending after the arm and the drops, the result `v : T` held as a temporary. -/
-def lendResult (m g : Nat) (caps : Array (Place × Nat)) (v : Value) (T : Option Value) : M (Value × Option Value) := do
-  Ochr.pushTemp v T "joinEnds"
-  match v with
-  | .borrow k _ =>
-    for (q, mode) in caps do
-      if mode == 1 then
-        if let some w ← Ochr.content? q then Ochr.setPlace q (Ochr.lentTo [k] w)
-    Ochr.lendEnv m (.ended g [k])
-  | _ => Ochr.lendEnv m (.ended g [])
-  pure (← Ochr.popTemp, T)
+-- `markReserved` and `lendResult` (the marking and the lending, as the checker writes them): `Machine/MatchSevInv.lean`
+-- (lead91), where `joinEnds`' inversion exposes them.
 
 /-- A label RESERVED and not issued: below the counter, and no borrow or loan of it anywhere (only marks). -/
 def Reserved (g : Nat) (st : MState) : Prop := g < st.nextLoan ∧ ¬ st.Occurs g
@@ -56,31 +40,31 @@ def MarksAre (g : Nat) (snap : List Site) (env : Env) : Prop := ∀ x, x ∈ sna
 /-- **The marking before the arm** (mixed, NEW, lead75; the first half of the prose `JoinLendG`): from the state after
 the entry (related to the reference's after `matchEntry`'s access, `sE`), the checker's marking keeps `Pre` and the
 relation to the SAME reference state (no clause reads a reserved label, D386), and the reserved label's marks are the
-snapshot the reference takes at `sE`. The captures are the table's (`bc`, `Decisions.blockCaps`). 
-GAINS (lead90, job 3, docs/31 D434) the twelfth change's clause in CHECKER form: every vouched temporary of `stE` is at
-`stM` the same value, or ended (`TempsSame` at the whole profile). The marking is quiet: `freshLoan`, `content?` reads,
-`lendEnv (.mark j g)` (`QuietLendMarkG`); its eventual proof is the loop's inversion and that fact. No rename, so no
-premise. Row: none at the marking itself (the state between the entry and the marking is not recorded); KO16 and TM05
-across the match.-/
+snapshot the reference takes at `sE`. The captures are the table's (`bc`, `Decisions.blockCaps`; `MatchEntryG` concludes
+the alignment, lead91).
+lead90 (D434) gave it the twelfth change's clause in CHECKER form (`TempsSame`); lead91 SPLIT it off: the checker half is
+`QuietMarkReservedG` (below; the marking as the checker writes it, the other lane's), the step derives the clause from it.
+Row: none at the marking itself (the state between the entry and the marking is not recorded); KO16 and TM05 across the
+match. -/
 def JoinMarkG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stE stM : MState) (sE : SState)
     (bc : List Place × List (Place × Nat)) (caps : Array (Place × Nat)) (m b g : Nat),
     0 < stE.env.size → Pre K ρ stE → Rel K ρ φ π stE sE → Strict.SGood K.dm K.Γ φ sE → caps.toList = bc.2 →
     Runs (markReserved m caps) stE b g stM →
-    Pre K ρ stM ∧ Rel K ρ φ π stM sE ∧ Kept stE stM ∧ Reserved g stM ∧ MarksAre g (entrySnapshot bc sE) stM.env ∧
-    -- lead90 (job 3, docs/31 D434): the waiting temporaries in CHECKER form (the marking is quiet)
-    TempsSame (profM stE) stE stM
+    Pre K ρ stM ∧ Rel K ρ φ π stM sE ∧ Kept stE stM ∧ Reserved g stM ∧ MarksAre g (entrySnapshot bc sE) stM.env
 
 /-- **The reserved label is untouched by the arm and the drops** (a fact about the checker alone, NEW, lead75; READ
 TRUE: only `joinEnds` and a call's static ends hand on marks, each its own label, issued later): `joinDrop` running an
 arm keeps the label reserved and its marks where they were. -/
 -- lead79 (RULING-79-B1 item 3; docs/31 D406): gains the hypothesis its consumer holds at the arm (`EvalClean.vals`:
 -- the arm's text embeds no label), without which a hand-built arm embedding a loan of `g` makes `g` occur.
+-- lead91: the join's fuel `m` and the arm's `n` apart (`joinEnds (k + 1)` runs `joinDrop k` around `eval (k + 1)`); as
+-- stated (one fuel) no run of the checker met it.
 def ReservedKeptG : Prop :=
-  ∀ (Γ : List IndDecl) (m b g : Nat) (t a : Term) (typed tl w : Bool) (e : Option Value) (stM st₂ : MState)
+  ∀ (Γ : List IndDecl) (m n b g : Nat) (t a : Term) (typed tl w : Bool) (e : Option Value) (stM st₂ : MState)
     (r : Value × Option Value),
     a.valsOk (EmbOk Γ) → Reserved g stM →
-    Runs (Ochr.joinDrop m t (do Ochr.demand w; modify fun s => { s with tailNext := tl }; Ochr.eval m typed a e))
+    Runs (Ochr.joinDrop m t (do Ochr.demand w; modify fun s => { s with tailNext := tl }; Ochr.eval n typed a e))
       stM b r st₂ →
     Reserved g st₂ ∧ ∀ x, x ∈ Env.sitesOf st₂.env g ↔ x ∈ Env.sitesOf stM.env g
 
@@ -90,25 +74,51 @@ repaired model makes true): from the state after the drops, the result `v` in fl
 handed to `k`) returns `v` and keeps `Pre`, and the relation holds to the reference's `entryLend` at the result's
 label, under the same renaming (the lending makes no unknown and issues no label). FALSE under the old lend at `W1`
 (`Regress/JoinSites.not_rel_E`); its model half is PROVED below. 
-GAINS (lead90, job 3, docs/31 D434) the twelfth change's clause in CHECKER form (`TempsSame` at the whole profile of the
-state after the drops). The lending is quiet: the result pushed and popped above the floor; `setPlace` writes the
-`&`-captures' places, positions of bindings (`varPos`), never a temporary; `lendEnv (.ended g [k])` hands `g`'s marks to
-`k` (`QuietLendEndedG`). It renames no held label (no `.into`): the result keeps its own label `k`, and the marks move.
-So it needs no rename premise. Row KO16 (report, the drops then the lend).-/
+lead90 (D434) gave it the twelfth change's clause in CHECKER form (`TempsSame`); lead91 SPLIT it off: the checker half
+is `QuietLendResultG` (below). lead91: the type agreement as `JoinDropG` concludes it (where owed, `AgreeOwed`); as stated
+(unconditional) the drops' conclusion did not meet it. Row KO16 (report, the drops then the lend). -/
 def JoinLendG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₂ st₃ : MState) (s₂ : SState)
     (bc : List Place × List (Place × Nat)) (snap : List Site) (caps : Array (Place × Nat))
     (v : Value) (T? : Option Value) (r : Res) (out : Value × Option Value) (m b g : Nat),
     caps.toList = bc.2 →
     Pre K ρ (st₂.withTempT v T?) → Rel K ρ φ π (st₂.withTempT v T?) s₂ → Strict.SGood K.dm K.Γ φ s₂ →
-    meanV K ρ (fun l => φ (π l)) r.2 v = r.1 → (∀ T, T? = some T → StrAgree K ρ T r.2) →
+    meanV K ρ (fun l => φ (π l)) r.2 v = r.1 → (∀ T, T? = some T → AgreeOwed K v → StrAgree K ρ T r.2) →
     r.2.label = (Value.heldLabel v).map π →
     Reserved g st₂ → MarksAre g snap st₂.env →
     Runs (lendResult m g caps v T?) st₂ b out st₃ →
     out = (v, T?) ∧ Kept st₂ st₃ ∧
-      Pre K ρ (st₃.withTempT v T?) ∧ Rel K ρ φ π (st₃.withTempT v T?) (entryLend bc snap r.2.label s₂) ∧
-      -- lead90 (job 3, docs/31 D434): the waiting temporaries in CHECKER form (the lending is quiet)
-      TempsSame (profM st₂) st₂ st₃
+      Pre K ρ (st₃.withTempT v T?) ∧ Rel K ρ φ π (st₃.withTempT v T?) (entryLend bc snap r.2.label s₂)
+
+/-! ## The two segments as the checker writes them: checker facts (lead91; the other lane's)
+
+`Machine.runs_joinEnds_inv` exposes the lending path's run at its segment boundaries, each segment a definition whose
+body is `joinEnds`' own lines (`markReserved`, `lendResult`; equal to them by the monad laws). The facts below are about
+exactly those terms. -/
+
+/-- **The marking is quiet** (CHECKER, NEW, lead91; the other lane's, by its quiet walk: `freshLoan`, the loop's
+`content?` reads, `lendEnv (.mark j g)` (`QuietLendMarkG`)): the waiting temporaries kept or ended at the whole profile.
+No rename, so no premise. -/
+def QuietMarkReservedG : Prop := ∀ nf caps, KeptOrEnded (markReserved nf caps) Machine.prof
+
+/-- **The lending is quiet** (CHECKER, NEW, lead91; the other lane's: the result pushed and popped above the floor;
+`setPlace` at the `&`-captures' places, binding positions; `lendEnv (.ended g [k])` or `(.ended g [])`,
+`QuietLendEndedG`). No rename (no `.into`). -/
+def QuietLendResultG : Prop := ∀ nf g caps v T, KeptOrEnded (lendResult nf g caps v T) Machine.prof
+
+/-- **The marking keeps the arm's entry conditions** (CHECKER, NEW, lead91; as `EntryKeepsG` for `blockEntry`): the tail
+flags, the table of unknowns' types and the goal as they were (`freshLoan` writes the counter; `lendEnv` maps Ω's values
+only, `mapState … false`; `lendV` reads nothing and writes nothing), and a clean state stays clean. -/
+def MarkKeepsG : Prop :=
+  ∀ (m : Nat) (caps : Array (Place × Nat)) (st st' : MState) (b g : Nat), Runs (markReserved m caps) st b g st' →
+    st'.tailDecl = st.tailDecl ∧ st'.tailNext = st.tailNext ∧ st'.absTy = st.absTy ∧ st'.goal = st.goal ∧
+      (StClean st → StClean st')
+
+/-- **The lending keeps the goal** (CHECKER, NEW, lead91): `pushTemp`, `setPlace`, `lendEnv` (Ω's values only) and
+`popTemp` do not write it. -/
+def LendKeepsG : Prop :=
+  ∀ (m g : Nat) (caps : Array (Place × Nat)) (v : Value) (T : Option Value) (st st' : MState) (b : Nat)
+    (out : Value × Option Value), Runs (lendResult m g caps v T) st b out st' → st'.goal = st.goal
 
 /-! ## `JoinLendG`'s model half (PROVED) -/
 

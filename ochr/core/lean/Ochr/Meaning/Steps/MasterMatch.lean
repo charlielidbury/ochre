@@ -823,13 +823,17 @@ scrutinee closes off as a stuck block in a typed run (out of scope: decision (b)
 captures and modes the same on both sides (`blockCaps` aligned with `blockCaptures`, the moved places by `joinEntry_stmt`),
 each access `AccessG`'s, the re-rootings `movedPlace`'s. With the goal's meaning kept (the goal clause, lead48, docs/31
 D290; READ TRUE: the entry's η-refinement of a captured one-constructor prefix writes the goal, `G[C(σ̄)/σ]`, under an
-extension naming the fields of `σ`'s value, D288; no consumer yet). -/
+extension naming the fields of `σ`'s value, D288; no consumer yet).
+lead91: CONCLUDES the captures' alignment its relation already rests on (`caps.toList` is the second half of the table's
+`blockCaps` at the reference's entry, in order, with the modes: what the lending path's marking and lending read,
+`JoinMarkG`, `JoinLendG`); M7's [Entry] captures, at the state where the block is entered (measured equal at 335 of the
+suite's 338 block entries, the rest rejections). -/
 def MatchEntryG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stE : MState) (sA : SState) (t : Term)
     (caps : Array (Place × Nat)) (m bE : Nat),
     0 < stA.env.size → Pre K ρ stA → Rel K ρ φ π stA sA → Strict.SGood K.dm K.Γ φ sA → DecTab K.D stE →
     Runs (Ochr.blockEntry m t) stA bE caps stE →
-    MatchEntryOk K φ true t sA ∧ ∃ (ρE : Assignment) (ΔE : Nat → TyS) (πE : Nat → Nat),
+    MatchEntryOk K φ true t sA ∧ caps.toList = (K.D.blockCaps (scopeOf sA) (movedPlaces φ sA) t).2 ∧ ∃ (ρE : Assignment) (ΔE : Nat → TyS) (πE : Nat → Nat),
       Ext K ρ π stA stE ρE ΔE πE ∧ Kept stA stE ∧
       Pre { K with Δ := ΔE } ρE stE ∧ Rel { K with Δ := ΔE } ρE φ πE stE (matchEntry K φ true t sA).1 ∧
       hintM { K with Δ := ΔE } ρE stE.goal = hintM K ρ stA.goal ∧
