@@ -849,10 +849,35 @@ ochr TMAttacks87 uses Nats {
   def RunCallArg : Nat := CallArg(5)
 }
 
+-- ## `TLAttacks88` (lead88, RULING-88-1, 2): the uniform clause at a waiting temporary that HOLDS a label: a later
+-- sub-term whose access would end the waiting borrow. Each checked, and run by a call where accepted.
+ochr TLAttacks88 uses Nats {
+  inductive P2 := MkP2(a : Nat, b : Nat)
+  def U (p : &Nat) (n : Nat) : Nat := clone(*p)
+  def W (p : &Nat) (n : Nat) : Nat := clone(n)
+  def V (p : &Nat) (q : &Nat) : Nat := clone(*q)
+  reject def A1 (x : Nat) : Nat := U(&x, clone(x))
+  reject def A1m (x : Nat) : Nat := U(&x, x)
+  reject def A2 (p : P2) : Nat := U(&p.0, clone(p.0))
+  def A2b (p : P2) : Nat := U(&p.0, clone(p.1))
+  def RunA2b : Nat := A2b(MkP2(1, 2))
+  reject def A3 (x : Nat) : Nat := (let q = &x; U(&*q, clone(*q)))
+  reject def A3b (x : Nat) : Nat := (let q = &x; U(q, clone(x)))
+  reject def A4 (x : Nat) : Nat := (let q = &x; U(&*q, (let w = q; 0)))
+  reject def A4w (x : Nat) : Nat := (let q = &x; U(&*q, (*q := 3; 0)))
+  reject def A5 (x : Nat) : Nat := V(&x, &x)
+  def A5b (p : P2) : Nat := V(&p.0, &p.1)
+  def RunA5b : Nat := A5b(MkP2(1, 2))
+  reject def A8 (y : Nat) : Prop := Eq(Nat, W(&y, clone(y)), 0)
+  reject def A9 (y : Nat) : Prop := Eq(Nat, U(&y, clone(y)), 0)
+  reject def A10 (y : Nat) : Prop := Eq(&Nat, &y, (let z = clone(y); &y))
+  reject def A11 (y : Nat) : Prop := Id(&Nat, &y, (let z = clone(y); &y))
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
 
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88)]
 
 end Sweep
