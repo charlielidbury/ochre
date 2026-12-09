@@ -18,6 +18,44 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
 variable {nf : Nat}
 
+/-- **The call's temporaries** (`callTemps`, D115): the head and the arguments read off the frame's last temporaries,
+clean values of a clean state. -/
+theorem cleanInA_callTemps_vals {A : MState} (f n : Nat) :
+    CleanInA A (callTemps f n) (fun r s => ValClean s.absTy.size r.1 ∧ ∀ w ∈ r.2.toList, ValClean s.absTy.size w) := by
+  unfold callTemps
+  refine cleanInA_get_bind fun s₁ hs₁ => ?_
+  have hfr : FrClean s₁.absTy.size s₁.env[f]! := by
+    by_cases hf : f < s₁.env.size
+    · rw [getElem!_pos s₁.env _ hf]; exact hs₁.clean.frame (Array.getElem_mem_toList ..)
+    · rw [getElem!_neg s₁.env _ hf]; exact FrClean.default _
+  dsimp only
+  split
+  · exact cleanInA_bind (cleanInA_err (Q := fun _ _ => False) _) fun _ _ _ h => h.elim
+  · rename_i hsz
+    refine cleanInA_pure _ fun s hs => ⟨?_, fun w hw => ?_⟩
+    · have hlt : s₁.env[f]!.temps.size - (n + 1) < s₁.env[f]!.temps.size := by omega
+      rw [getElem!_pos (s₁.env[f]!.temps) _ hlt]
+      exact (hfr.1 _ (Array.getElem_mem_toList ..)).mono hs.le
+    · rw [Array.toList_extract, List.extract_eq_take_drop] at hw
+      exact (hfr.1 w (List.mem_of_mem_drop (List.mem_of_mem_take hw))).mono hs.le
+
+section CallFnLeaves
+open Ochr.Meaning.Steps.Slice Ochr.Meaning.Steps.Machine
+variable {A : MState}
+
+theorem keep_kindOf' (fuel : Nat) (B : Value) : Keep (kindOf fuel B) := by
+  cases fuel <;> (unfold kindOf; keep_go)
+  all_goals exact (Slice.decideKeep _).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 _
+
+theorem keep_declKind' (fuel : Nat) (T : Value) : Keep (declKind fuel T) := by
+  cases fuel <;> (unfold declKind; keep_go)
+  all_goals exact keep_kindOf' _ _
+
+@[cleanA] theorem cleanInA_declKind (fuel : Nat) (T : Value) : CleanInA A (declKind fuel T) :=
+  cleanInA_of_keep (keep_declKind' fuel T) fun _ _ _ => trivial
+
+end CallFnLeaves
+
 set_option maxHeartbeats 4000000 in
 /-- **`evalCall`'s step** (mc10): from the induction hypothesis (`eval`, `argHint`, `stmtCallee`, `callFn`) and the
 call's leaves. -/

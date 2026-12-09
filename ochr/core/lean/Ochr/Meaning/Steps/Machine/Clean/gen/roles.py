@@ -129,6 +129,10 @@ OVERRIDE = {
     # mc10: a stuck block's call holds its result at the codomain of the function type `closeBlock` assembled
     # (`given`); callFn's role asks that result type a clean value (`givenCod`, Clean/Hint.lean)
     ('evalCall', 'given'): 'GivenCod',
+    # mc10 (callFn's own step): the values callFn returns come from the body's run or the closed-off call; each carries
+    # the erased clause (owed by runBody's step through runBodyCore's, and by closeCall's: [Close]'s C8, its inputs
+    # loan-free and whole, asserted)
+    ('runBody', '→'): 'ValClean+erased', ('closeCall', '→'): 'ValClean+erased',
 }
 
 FIELD_PAT = [  # MachineClean hypothesis text -> role

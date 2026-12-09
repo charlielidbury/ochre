@@ -1,3 +1,1 @@
-endBorrow repackAt bodyReturns endAll accessPath accessNeutralHead funType mkEqM expectTy jMotiveAt evalTInd evalParams blockEntry entryAccess refine natScrutinee renormAll renormV renormT valType? sealedType? indValType? dropTopBind endLoansOfTopBind endLoansOfTopTemp popFrame popBody placeType natPlace projIn projMatch projStep substV substT nfSealed convVal valType fieldTypes
-forceHint
-evalCall
+endBorrow repackAt bodyReturns endAll accessPath accessNeutralHead evalCall funType forceHint mkEqM expectTy jMotiveAt evalTInd evalParams blockEntry entryAccess refine natScrutinee renormAll renormV renormT valType? sealedType? indValType? dropTopBind endLoansOfTopBind endLoansOfTopTemp popFrame popBody placeType natPlace projIn projMatch projStep substV substT nfSealed convVal valType fieldTypes

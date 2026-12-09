@@ -1690,8 +1690,57 @@ checker's `resTy` expression; OWED by closeBlock's step, its only caller with a 
 `callFn` at the end via `cleanInA_atLoc`. New leaves (Clean/Hint.lean, `@[cleanA]`): argTakesHint, callRecUid,
 noteEnders, enderLoc, the declared readings' mapM, wanted, topIdx, callTemps, atLoc, stmtArgIf (on its copy or in
 place), and `cleanInA_recHead` (D162; from the [Rec] clause). **THE ARM**: `ecArm_call` (Clean/EvalCore6.lean): the
-standard arm tactic plus `termClean_call_args`. Thirteen arms of evalCore closed. Count: 40 of 120 (forceHint,
+standard arm tactic plus `termClean_call_args`. Twelve arms of evalCore closed (329d6712f's message says thirteen: a
+miscount). Count: 40 of 120 (forceHint,
 evalCall by hand; the stuck steps not re-run).
+
+**`callFn`'s OWN STEP: ATTEMPTED, NOT CLOSED (no falsity found)** (RULING-mc10-5). The partial proof is
+`scratchpad/mc10/callFn_partial.lean` (the session's scratchpad; copy it before it is cleaned). What is in Lean:
+- ROLES (roles.py, IH regenerated): `runBody`'s and `closeCall`'s results gain the erased clause (callFn returns their
+  values; owed by runBody's step through runBodyCore's, and by closeCall's: [Close]'s C8, its inputs asserted
+  loan-free and whole).
+- LEAVES (Clean/Call.lean): `cleanInA_callTemps_vals` (the head and arguments read off the frame are clean values of a
+  clean state), `keep_kindOf'`, `keep_declKind'`, `cleanInA_declKind`.
+- THE PARTIAL PROOF'S METHOD (as evalCall's): `extract_lets` at each level, a fact `∀ args C, C.erasedDepth =
+  S₀.erasedDepth → (size ≥ the level's) → … → CleanInA C (jp args) Q` per join point, explicit `cleanInA_bind` steps.
+  DONE in the partial file: the proof exit (`fv == ⋆`: funType, callType/declCallType, the jp `jpB`: endBorrowArgs,
+  setFlags, `(⋆, B)`), the [Call] ⊥ test, `funType`, the `later` deferral and the B computation (`jpL`), the B jp
+  (`jpB2`: setLater, the typed run's trace and `recCheck`), funType?, declKind, the class's match (`jpC`).
+  TRAP: `extract_lets` lifts EVERY let that no binder captures, in an order you must read off (`extract_lets` with no
+  names, then `trace_state`, read the `name✝ : T :=` lines, then name them all in that order): at the class point it
+  lifts `kind'`, `lent`, the class jp, not the jp you expect.
+- WHAT IS LEFT (the class jp's body): `wholeBorrowArgs` (leaf to write, a read), the `cls == 2` exit (as the proof
+  exit), `lent`, `freshLoan` (in lgen.drop: leaf to write; it advances `nextLoan`: TablesGrow), `fire`, the `lendEnv` loop
+  over `lent` (`cleanInA_lendEnv` exists), `callTemps` again (`cleanInA_callTemps_vals`), `underCheck` (a read of the
+  [Rec] stack: leaf to write), `closeCall` (role, with its new erased clause) or `fixOf` (leaf to write: its `cs`, `t`,
+  `rd` clean from `fv`'s ValClean or the global's GDefClean) + `catchStuck (runBody …)` (`cleanInA_catchStuck`, role
+  with the erased clause), the lend through the temporaries `pushTemp r; lendEnv (.into k g | .ended g []); popTemp`
+  (`cleanInA_push_run_pop`, Clean/Erased.lean: needs `machineTemps` as `hT`: import Temps.All into Clean.Call, or take
+  `hT` as an argument registered in cgen's HAND body), `setFlags`, `setLater`, `etaUnit res r` (ValClean and loan-free
+  of `.unit` or `r`). AND `recCheck`'s leaf `cleanInA_recCheck` (in the partial file as a `sorry`): it `set`s the state
+  read at its start with `recStack := frames`, where the loop keeps each entry's `fn` and `entries` (only `cands`
+  filtered): StClean's [Rec] clause by that invariant (the loop body is a Keep: `filterM` over `expandRefs`,
+  `keep_expandRefs`, MachineLeaves.lean).
+- callFn's step then registers like evalCall's (cgen HAND `'callFn': (None, 'callFn_step ih')`, closed.txt).
+**THE SUCCESSOR'S FIRST JOB AFTER callFn: THE SEVEN SINGLE PUSH…POP EXITS AND THE CONSTRUCTOR** (each an arm or step that
+returns a value through the temporaries): the `let` (Machine.lean ~2910), `joinDrop`, `joinCont`, `joinEnds`,
+`observe`, `checkTailAt`, `convFnRun`: each `pushTemp v; x; popTemp` around a uniform run, served by
+`cleanInA_push_run_pop` (Clean/Erased.lean; `x`'s `TKeeps` from `machineTemps`); `evalCtor`'s arguments (`popTemps n`
+after n pushes interleaved with evaluations) need a MULTI-PUSH form of it (`push_run_pop_lf`'s argument at each pushed
+index: `RelBelow` covers every index below the floor at once).
+**`J`'s THREE GAPS** (mc7, unchanged; D170 merged: its two motive calls run erased, covered by callFn's erased clause once
+callFn's step is closed): (1) `jErased` has no leaf (lgen.drop: a Keep through `withLive (declOf …)`, as
+`cleanInA_declOf`); (2) FEval's four-clause post at `inStatement (eval …)`: the endpoints `av`, `bv` are clean TYPES for
+mkEqM by the erased clause at the raised flag (a closer like `tyClean_of_erased` for four conjuncts); (3) joinDrop's and
+closeBlock's erased clauses (roles; joinDrop's returns through a temporary: the family above).
+**WHAT EACH OPEN STEP WAITS FOR** (the large ones): `callFn` (above); `runBody` → `runBodyCore` (the frame binding the
+call's temporaries, `takeCallTemps`, the hint `hintLater` of clean VALUES (HintClean), the body's run, its erased
+clause by `withErasedIf`); `closeCall` (C8's assertions, the erased clause); `closeBlock` (its D167 test gives the
+block's type B a clean TYPE; it now also OWES `evalCall`'s `GivenCod` at the call it makes: `givenCod (some (.tPi [] (.pi
+hints domTs (.val B)) rd, doms)) = some B`, so `ValClean n B` from B's TyClean); the matches (`evalMatch*`,
+`splitThenClose`, `splitArmsThenClose`: their `expected` is HintClean); the constants; `evalCore_step` by cases over the
+arm lemmas (TWELVE closed with `.call`: `.val`, `.pi`, `.fix`, `.place`, `&p`, assign, cong, symm, trans, rewrite,
+rewriteR, `.call`; J open. CORRECTION: 329d6712f's message and this section's call paragraph said thirteen: a miscount).
 
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
