@@ -899,10 +899,41 @@ ochr TLAttacks88b uses Nats {
   def S1 (r : &Nat) : Prop := Eq(Nat, (r := &*r; clone(*r)), 0)
 }
 
+-- ## `CallAttacks90` (lead90, job 1): the call family's two closed-off facts attacked: a value WAITING below a call that
+-- closes off, where the closing-off substitutes a fill for an argument's loan, ends the argument's marks, reserves and
+-- renames into a borrow result's label. (C) a stuck body (an accepted global's, `CallClosedG`); (R) the global under
+-- check (`CallUnderCheckG`). Waiting: a copy of another place, a copy of the lent place, a borrow (a label-holder), an
+-- earlier closed-off call's sealed result, a waiting value inside a statement's copy.
+ochr CallAttacks90 uses Nats {
+  inductive P2 := MkP2(a : Nat, b : Nat)
+  inductive P3 := MkP3(a : Nat, b : Nat, c : Nat)
+  def F (n : Nat) : Nat := match n { Z => 0, S(m) => 1, }
+  def Inc (p : &Nat) : Nat := match *p { Z => (*p := 1; 0), S(m) => 1, }
+  def Get (p : &Nat) : &Nat := match *p { Z => p, S(m) => p, }
+  def U (p : &Nat) (n : Nat) : Nat := clone(*p)
+  def W (n : Nat) (p : &Nat) : Nat := clone(n)
+  def G2 (a : Nat) (b : Nat) : Nat := match a { Z => clone(b), S(m) => 0, }
+  def C1 (n : Nat) (y : Nat) : P2 := MkP2(clone(y), F(clone(n)))
+  def C2 (x : Nat) (y : Nat) : P3 := MkP3(clone(y), clone(x), Inc(&x))
+  def C3 (x : Nat) (y : Nat) : Nat := U(&y, Inc(&x))
+  def C4 (x : Nat) : P2 := MkP2(Inc(&x), Inc(&x))
+  def C5 (x : Nat) (y : Nat) : Nat := W(clone(y), Get(&x))
+  def C6 (x : Nat) (y : Nat) : Prop := Eq(Nat, U(&y, Inc(&x)), 0)
+  def C7 (x : Nat) (y : Nat) : Nat := G2(F(clone(x)), Inc(&y))
+  def R1 (n : Nat) : Nat by n := match n { Z => 0, S(m) => G2(clone(m), R1(clone(m))), }
+  def R2 (x : &Nat) (n : Nat) : Nat by n := match n { Z => 0, S(m) => G2(clone(*x), R2(&*x, clone(m))), }
+  def R3 (x : &Nat) (n : Nat) : Nat by n := match n { Z => 0, S(m) => (let z = 0; U(&z, R3(&*x, clone(m)))), }
+  def Pick (k : Nat) (p : &Nat) : &Nat := p
+  def R4 (x : &Nat) (n : Nat) : &Nat by n := match n { Z => x, S(m) => Pick(clone(m), R4(x, clone(m))), }
+  def R5 (x : &Nat) (n : Nat) : Nat by n := match n { Z => 0, S(m) => G2(R5(&*x, clone(m)), R5(&*x, clone(m))), }
+  def RunC2 : P3 := C2(0, 4)
+  def RunR3 : Nat := (let u = 2; R3(&u, 3))
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
 
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b), ("CallAttacks90", CallAttacks90)]
 
 end Sweep

@@ -2867,6 +2867,28 @@ def korArgs (tab : Std.HashMap String CStat) (n : Nat) (ps : MState) (v : Value)
       let P := profS s1
       korNote tab "KO10" "endBorrowArgs (subTop (n+1))" (P.modify (P.length - 1) (· - (n + 1))) s1 s2 cls w ex
 
+/-- lead90 (job 1's attack on the call family's closed-off facts): is [Close] a quiet operation in disguise? From the call
+point (the last argument `v` pushed on `ps`), at the floor `subTop (n+1)`: (KO11) `closeCall n` FORCED at every call point,
+at both kinds (a datum; a borrow result, with its fresh label), a nearby state for the closed-off branch of an accepted
+global (`CallClosedG`: a stuck body, the partial run discarded, then `closeCall` from the call point); (KO12) the whole
+call phase (`callFn`, untyped) where it closes off at once, a head under check (`CallUnderCheckG`). -/
+def korClose (tab : Std.HashMap String CStat) (n : Nat) (ps : MState) (v : Value) (T : Option Value) (cls w ex : String) :
+    Std.HashMap String CStat := Id.run do
+  let mut tab := tab
+  let some (_, s1) := runT' (pushTemp v T "evalCall") ps | return tab
+  let topN := ((s1.env[s1.env.size - 1]?).map (·.temps.size)).getD 0
+  if topN < n + 1 then return tab
+  let P := profS s1
+  let F := P.modify (P.length - 1) (· - (n + 1))
+  for k in [Kind.data, Kind.ref] do
+    if let some (_, s2) := runT' (closeCall 1000 n k) s1 then
+      tab := korNote tab "KO11" s!"closeCall, {if k == .ref then "a borrow result" else "a datum"} (subTop (n+1))" F s1 s2 cls w ex
+  let f0 := s1.env.size - 1
+  if let some (true, _) := runT' (do let (fv, _) ← callTemps f0 n; underCheck fv) s1 then
+    if let some (_, s2) := runT' (callFn 1000 false none n #[] false) s1 then
+      tab := korNote tab "KO12" "callFn closing off at once, a head under check (subTop (n+1))" F s1 s2 cls w ex
+  return tab
+
 /-- The decision procedure's reading of `t` at `st` (`DecTab.declOf` at the top frame's scope). -/
 def declOfAt (st : MState) (t : Term) : Option DeclInfo := (runT' (withLive true (declOf 1000 false [] [] t)) st).map (·.1)
 
@@ -5038,6 +5060,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         if (p.t matches .call ..) && prole == "an argument" && r != "an argument" then
           if let (.call _ as _, some (vA, TA)) := (p.t, pfl) then
             tab := korArgs tab as.length ps vA TA (clsOf g r) w (exs "the call point")
+            tab := korClose tab as.length ps vA TA (clsOf g r) w (exs "the call point")
       prev := match cex? with
         | some (fl, b) => some (b, fl, r, !cXB, some c)
         | none => none
@@ -5067,6 +5090,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       if let .call _ as _ := p.t then
         if prole == "an argument" then
           tab := korArgs tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
+          tab := korClose tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
     if let (some (_, pb), some (ps, _, prole, pinv, _)) := (pex?, prev) then
       if prole != "entry" then
         let sk := s!"{former p.t}: {prole} → exit"
