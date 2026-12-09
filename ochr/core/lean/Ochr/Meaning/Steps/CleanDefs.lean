@@ -79,8 +79,10 @@ def _root_.Ochr.Value.loanMisplaced (v : Value) : Bool :=
   v.sensAny (·.anyAtom loanAtom) || v.rdAny (·.anyAtom loanAtom) || v.closAny loanAtom
 
 /-- No misplaced `&` and no loan or mark at a `&`-sensitive position: the part of `ValClean` that does not read the
-counter (D329: the second half added). -/
-def RefOk (v : Value) : Prop := v.refMisplaced = false ∧ v.loanMisplaced = false
+counter (D329: the second half added). AND NO BORROW BELOW THE ROOT (mc12, RULING-mc11-3 and RULING-mc12-1: D111 as an
+invariant of "clean"; a borrow is a whole position's value, D48: every value Ω holds, every embedded value of a clean term,
+every global's value, and every value an evaluation returns; the checker tests its doors where data is built, D177). -/
+def RefOk (v : Value) : Prop := v.refMisplaced = false ∧ v.loanMisplaced = false ∧ v.borrowBelowRoot = false
 
 /-- **A clean value**: it names only unknowns below `n` (WF6's content), has no misplaced `&` (WF8's) and no loan or
 mark at a `&`-sensitive position (docs/31 D329) or in a recorded capture type (D333). It may hold loans elsewhere (a
@@ -89,8 +91,14 @@ def ValClean (n : Nat) (v : Value) : Prop := (∀ σ, v.hasAbs σ = true → σ 
 
 instance (v : Value) : Decidable (RefOk v) := inferInstanceAs (Decidable (_ ∧ _))
 
-/-- **A clean type**: a clean value holding no loan anywhere, a sealed program's holes included (WF11's content). -/
-def TyClean (n : Nat) (T : Value) : Prop := ValClean n T ∧ ∀ l, T.hasLoan l = false
+/-- A value holding no borrow at all holds none below its root (mc12). -/
+theorem bbr_of_noBorrow {v : Value} (h : v.hasBorrow = false) : v.borrowBelowRoot = false := by
+  cases v <;> simp_all [Value.borrowBelowRoot, Value.hasBorrow, Value.anyAtom]
+
+/-- **A clean type**: a clean value holding no loan anywhere, a sealed program's holes included (WF11's content), and
+NO BORROW VALUE anywhere (mc12, RULING-mc11-3: D111's intent, never inside a type; so the records, which are clean types,
+hold no borrow either). -/
+def TyClean (n : Nat) (T : Value) : Prop := ValClean n T ∧ (∀ l, T.hasLoan l = false) ∧ T.hasBorrow = false
 
 
 /-- **A clean term**: its embedded values name only unknowns below `n` and have no misplaced `&` (`absBelow` and
@@ -138,7 +146,8 @@ def StClean (st : MState) : Prop :=
   (∀ m σ, (m, σ) ∈ st.neutrals → σ < st.absTy.size ∧ TyClean st.absTy.size m) ∧
   (∀ g ∈ st.globals, GDefClean st.absTy.size g) ∧
   CounterAligned st ∧
-  (∀ r ∈ st.recStack, ValClean st.absTy.size r.fn ∧ ∀ o ∈ r.entries.toList, ∀ i, o = some i → i < st.absTy.size)
+  (∀ r ∈ st.recStack, ValClean st.absTy.size r.fn ∧ r.fn.hasBorrow = false ∧
+    ∀ o ∈ r.entries.toList, ∀ i, o = some i → i < st.absTy.size)
 
 /-- A state with the same kernel is clean alike. -/
 theorem StClean.of_kern {st st' : MState} (hk : Kern st st') (h : StClean st) : StClean st' := by
@@ -157,7 +166,7 @@ declared codomain at its arguments, a thunk) of a clean TYPE `P` and clean VALUE
 content where it can reach a type: where it is forced (`forceHint` → `declCallType` → `evalType`, erased: D156's
 [Access]) and where it is closed over (`closeBlock`'s function, D167), not where it is built. -/
 def HintClean (n : Nat) (h : Option Value) : Prop :=
-  OptTyClean n h ∨ ∃ P ws, h = some (hintLater P ws) ∧ TyClean n P ∧ ∀ w ∈ ws.toList, ValClean n w
+  OptTyClean n h ∨ ∃ P ws, h = some (hintLater P ws) ∧ TyClean n P ∧ ∀ w ∈ ws.toList, ValClean n w ∧ w.hasBorrow = false
 
 theorem HintClean.of_optTyClean {n : Nat} {h : Option Value} (hc : OptTyClean n h) : HintClean n h := Or.inl hc
 
@@ -431,7 +440,7 @@ theorem EmbOk.ctors : v.anyAtom (dataCtorBad Γ) = false :=
 
 /-- What `EvalClean.vals` asked: no misplaced `&`, no loan or mark at a `&`-sensitive position or a recorded type. -/
 theorem EmbOk.refOk : RefOk v := by
-  refine ⟨h.wf8, ?_⟩
+  refine ⟨h.wf8, ?_, bbr_of_noBorrow h.noBorrow⟩
   have h1 : v.sensAny (·.anyAtom loanAtom) = false :=
     anyAtom_false_of (fun a ha => by
       have : sensLoanAtom a = true := by cases a <;> simp_all [sensLoanAtom]
@@ -574,7 +583,7 @@ theorem TyClean.mono' {n n' : Nat} {v : Value} (h : TyClean n v) (hn : n ≤ n')
 theorem HintClean.mono {n n' : Nat} {h : Option Value} (hc : HintClean n h) (hn : n ≤ n') : HintClean n' h := by
   rcases hc with hc | ⟨P, ws, e, hP, hw⟩
   · exact Or.inl (hc.mono hn)
-  · exact Or.inr ⟨P, ws, e, hP.mono' hn, fun w h => (hw w h).mono' hn⟩
+  · exact Or.inr ⟨P, ws, e, hP.mono' hn, fun w h => ⟨(hw w h).1.mono' hn, (hw w h).2⟩⟩
 
 /-- A frame clean at a counter is clean at every larger one. -/
 theorem FrClean.mono {n n' : Nat} {fr : Frame} (h : FrClean n fr) (hn : n ≤ n') : FrClean n' fr :=

@@ -24,7 +24,8 @@ theorem OptTyClean.some' {n : Nat} {T : Value} (h : TyClean n T) : OptTyClean n 
 
 theorem ValClean.abs' {n σ : Nat} (h : σ < n) : ValClean n (.abs σ) :=
   ⟨fun σ' h' => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h'; omega,
-    by simp [Value.refMisplaced, Value.anyAtom], by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩
+    by simp [Value.refMisplaced, Value.anyAtom], by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom],
+    by simp [Value.borrowBelowRoot, Value.hasBorrow, Value.anyAtom]⟩
 
 
 end Ochr.Meaning.Steps.Form.Master

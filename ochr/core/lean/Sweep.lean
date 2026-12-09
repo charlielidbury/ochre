@@ -2557,9 +2557,9 @@ def scopeUndeclE (st : MState) : List DeclInfo :=
 
 /-- `ValClean n v` (`CleanDefs`): unknowns below `n`, and `RefOk` (no misplaced `&`, no loan or mark at a
 `&`-sensitive position or a recorded type). -/
-def valCleanE (n : Nat) (v : Value) : Bool := !absAbove n v && !refMisplaced v && !loanMisplacedS v
+def valCleanE (n : Nat) (v : Value) : Bool := !absAbove n v && !refMisplaced v && !loanMisplacedS v && !v.borrowBelowRoot
 /-- `TyClean n T`: clean, and no loan or mark anywhere (`Value.hasLoan` reads `.loan` and `.gloan`). -/
-def tyCleanE (n : Nat) (T : Value) : Bool := valCleanE n T && !T.anyAtom isLoanAtom
+def tyCleanE (n : Nat) (T : Value) : Bool := valCleanE n T && !T.anyAtom isLoanAtom && !T.hasBorrow
 def optTyCleanE (n : Nat) : Option Value → Bool | some T => tyCleanE n T | none => true
 /-- `Value.KindOf`'s mirror: a borrow held at a stored type is held at a borrow type (lead87). -/
 def kindOkE : Value → Option Value → Bool
@@ -2702,7 +2702,7 @@ def stCleanViols (st : MState) : List String := Id.run do
     out := "a global" :: out
   if st.absTy.size != st.nextAbs then out := "CounterAligned" :: out
   -- mc10 (RULING-mc10-4): the [Rec] stack's functions and entries (`recHead` returns a function as a call's head)
-  if st.recStack.any (fun r => !valCleanE n r.fn || r.entries.any fun o => o.any (· ≥ n)) then
+  if st.recStack.any (fun r => !valCleanE n r.fn || r.fn.hasBorrow || r.entries.any fun o => o.any (· ≥ n)) then
     out := "a [Rec] entry" :: out
   out.eraseDups
 

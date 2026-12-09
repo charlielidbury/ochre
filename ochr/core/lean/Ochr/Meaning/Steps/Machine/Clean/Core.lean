@@ -150,9 +150,9 @@ theorem StClean.of_merge {saved cur s' : MState} (hsv : StClean saved) (hc : StC
     fun r hr => ?_⟩
   rotate_right
   · obtain ⟨r', hr', ef, ee⟩ := e₉ r hr
-    obtain ⟨hf, hi⟩ := hsv.2.2.2.2.2.2.2.2 r' hr'
+    obtain ⟨hf, hb, hi⟩ := hsv.2.2.2.2.2.2.2.2 r' hr'
     rw [ef, ee]
-    exact ⟨hf.mono hn, fun o ho i e => Nat.lt_of_lt_of_le (hi o ho i e) hn⟩
+    exact ⟨hf.mono hn, hb, fun o ho i e => Nat.lt_of_lt_of_le (hi o ho i e) hn⟩
   · rcases mem_absTy_merge hT with h | h
     · exact (hsv.2.1 T h).mono hn
     · exact hc.2.1 T h

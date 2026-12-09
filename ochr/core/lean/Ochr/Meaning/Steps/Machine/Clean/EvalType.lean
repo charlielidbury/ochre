@@ -51,7 +51,9 @@ theorem evalType_body {n : Nat} (hev : EvalField n) (hE : EvalErasedFree) {t : T
   obtain ⟨v, T?⟩ := r
   obtain ⟨⟨hv, _⟩, hfree⟩ := hr
   have hfin : CleanAt s₁ (pure v : M Value) (fun T s' => TyClean s'.absTy.size T) :=
-    cleanAt_pure v h₁.clean ⟨hv, fun l => hasLoan_of_loanAtom hfree l⟩
+    cleanAt_pure v h₁.clean ⟨hv, fun l => hasLoan_of_loanAtom hfree l,
+      sorry /- MEASUREMENT REAL #1 (mc12): an evaluated TYPE holds no borrow at all: `hv` gives none below its root; at
+      its root, nothing in the table says a type is not a borrow -/⟩
   rcases T? with _ | ⟨_ | _⟩
   all_goals first | exact hfin | exact cleanAt_err _
 

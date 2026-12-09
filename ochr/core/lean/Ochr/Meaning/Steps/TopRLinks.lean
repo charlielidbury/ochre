@@ -50,7 +50,7 @@ theorem stClean_st0R (I : List IndDecl) (u : Nat) : StClean (st0R I u) := by
     case rec =>
       -- mc10 (the [Rec] stack in "clean", RULING-mc10-4): `R`'s entry, its function `gfn R`, its entry σ0
       simp [st0R, stR] at hr; subst hr
-      exact ⟨hg.1, fun o ho i e => by simp [rcR] at ho; subst ho; cases e; simp [st0R, stR]⟩
+      exact ⟨hg.1, rfl, fun o ho i e => by simp [rcR] at ho; subst ho; cases e; simp [st0R, stR]⟩
     simp [st0R, stR] at hg'
     subst hg'
     -- mc6 (F10's clause): `R`'s record holds no loan and no mark: its value `gfn R`, its code (value-free)

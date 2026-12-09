@@ -342,8 +342,9 @@ theorem loanMisplaced_eq (v : Value) :
 theorem ValClean.of_stable {n : Nat} {v r : Value} (hv : ValClean n v)
     (h : ∀ P, LendStable P → v.anyAtom P = false → r.anyAtom P = false)
     (hc : v.anyAtom closAtom = false → r.anyAtom closAtom = false) : ValClean n r := by
-  obtain ⟨ha, hr, hl⟩ := hv
-  refine ⟨fun σ hσ => ?_, ?_, ?_⟩
+  obtain ⟨ha, hr, hl, hbb⟩ := hv
+  refine ⟨fun σ hσ => ?_, ?_, ?_, sorry /- MEASUREMENT REAL #2 (mc12): a change keeping every lend-stable atom test
+    false keeps "no borrow below the root" only if it keeps a root borrow at the root: for `lendV`, a new lemma -/⟩
   · refine Nat.lt_of_not_le fun hle => ?_
     have : v.hasAbs σ = false := by
       cases e : v.hasAbs σ

@@ -1349,9 +1349,10 @@ theorem valClean_vals {v : Value} (hv : v = .loan 0 ∨ v = vR ∨ v = .zero) : 
   · rcases hv with rfl | rfl | rfl <;> decide
 
 theorem tyClean_T {T : Value} (hT : T = .tNat ∨ T = .tRef .tNat) : Form.Master.TyClean 0 T := by
-  refine ⟨⟨fun σ h => ?_, ?_⟩, fun l => ?_⟩
+  refine ⟨⟨fun σ h => ?_, ?_⟩, fun l => ?_, ?_⟩
   · rcases hT with rfl | rfl <;> simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h
   · rcases hT with rfl | rfl <;> decide
+  · rcases hT with rfl | rfl <;> rfl
   · rcases hT with rfl | rfl <;> rfl
 
 theorem stClean_M : Form.Master.StClean sJM := by

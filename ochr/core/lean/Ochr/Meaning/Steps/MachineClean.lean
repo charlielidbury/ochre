@@ -256,16 +256,21 @@ theorem CleanIn.run {α : Type} {x : M α} {P : α → MState → Prop} {s s' : 
 theorem TermClean.mono {n n' : Nat} {t : Term} (h : TermClean n t) (hn : n ≤ n') : TermClean n' t :=
   ⟨fun σ hσ => Nat.lt_of_lt_of_le (h.1 σ hσ) hn, h.2⟩
 
-/-- The atoms a clean type may not hold: an unknown, a loan. -/
+/-- The atoms a clean type may not hold: an unknown, a loan, a borrow (mc12: D111's clause). -/
 def badAtom : Value → Bool
-  | .abs _ | .loan _ | .gloan _ _ => true
+  | .abs _ | .loan _ | .gloan _ _ | .borrow _ _ => true
   | _ => false
 
 /-- A value with no unknown, no loan and no misplaced `&` is a clean type at every counter (for concrete states: both
 hypotheses by `decide`; the third, no loan at a sensitive position, by `decide` by default). -/
 theorem tyClean_of_closed {n : Nat} {T : Value} (h : T.anyAtom badAtom = false) (hm : T.refMisplaced = false)
     (hl : T.loanMisplaced = false := by decide) : TyClean n T := by
-  refine ⟨⟨fun σ hσ => ?_, hm, hl⟩, fun l => ?_⟩
+  have hb : T.hasBorrow = false := by
+    cases e : T.hasBorrow
+    · rfl
+    · have := Value.anyAtom_mono (Q := badAtom) (fun a ha => by cases a <;> simp_all [badAtom]) T e
+      rw [h] at this; cases this
+  refine ⟨⟨fun σ hσ => ?_, hm, hl, bbr_of_noBorrow hb⟩, fun l => ?_, hb⟩
   · have := Value.anyAtom_mono (Q := badAtom) (fun a ha => by
       cases a <;> simp_all [BEq.beq, Value.beq, badAtom]) T hσ
     rw [h] at this; cases this
@@ -286,11 +291,33 @@ theorem anyAtom_follow_false {P : Value → Bool} {ss : List Step} {v u : Value}
   · rfl
   · rw [anyAtom_of_follow ss v u hf e] at h; cases h
 
+/-- A sub-value at a path of a value with no borrow below its root has none below its own (mc12): a path into a borrow
+enters its content, which holds none; into anything else, a part of a value holding none. -/
+theorem bbr_follow {ss : List Step} {v u : Value} (hb : v.borrowBelowRoot = false) (hf : v.follow ss = some u) :
+    u.borrowBelowRoot = false := by
+  cases ss with
+  | nil => simp only [Value.follow, Option.some.injEq] at hf; subst hf; exact hb
+  | cons s ss =>
+    apply bbr_of_noBorrow
+    cases e : u.hasBorrow
+    · rfl
+    · exfalso
+      cases v with
+      | borrow l w =>
+        cases s <;> simp only [Value.follow, stepV, Option.bind_some, Option.bind_none, reduceCtorEq] at hf
+        have := anyAtom_of_follow ss w u hf e
+        simp only [Value.borrowBelowRoot] at hb
+        rw [Value.hasBorrow] at hb; rw [hb] at this; cases this
+      | _ =>
+        have := anyAtom_of_follow (s :: ss) _ u hf e
+        simp only [Value.borrowBelowRoot] at hb
+        rw [Value.hasBorrow] at hb; rw [hb] at this; cases this
+
 /-- A sub-value at a path of a clean value is clean: each clause is an atom-walk. -/
 theorem ValClean.follow {n : Nat} {ss : List Step} {v u : Value} (h : ValClean n v) (hf : v.follow ss = some u) :
     ValClean n u := by
-  obtain ⟨h1, h2, h3⟩ := h
-  refine ⟨fun σ hσ => h1 σ (anyAtom_of_follow ss v u hf hσ), ?_, ?_⟩
+  obtain ⟨h1, h2, h3, h4⟩ := h
+  refine ⟨fun σ hσ => h1 σ (anyAtom_of_follow ss v u hf hσ), ?_, ?_, bbr_follow h4 hf⟩
   · exact anyAtom_follow_false hf h2
   · unfold Value.loanMisplaced Value.sensAny Value.rdAny Value.closAny at h3 ⊢
     simp only [Bool.or_eq_false_iff] at h3 ⊢

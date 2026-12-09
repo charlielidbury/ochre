@@ -118,7 +118,7 @@ end
 /-- A clean value whose loan list is empty holds no loan atom anywhere (its recorded types hold none: D333). -/
 theorem ValClean.loanFree_of_loans {n : Nat} {v : Value} (h : ValClean n v) (hl : v.loans = []) :
     v.anyAtom loanAtom = false := by
-  have h3 := h.2.2
+  have h3 := h.2.2.1
   unfold Value.loanMisplaced at h3
   simp only [Bool.or_eq_false_iff] at h3
   exact anyAtom_loan_of_loans v hl (by rw [← rdAny_eq]; exact h3.1.2)

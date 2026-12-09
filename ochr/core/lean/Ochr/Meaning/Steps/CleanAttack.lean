@@ -33,9 +33,9 @@ def absOk (n : Nat) (v : Value) : Bool := !(v.anyAtom fun | .abs i => decide (n 
 def loanFree (v : Value) : Bool := !(v.anyAtom fun | .loan _ | .gloan _ _ => true | _ => false)
 /-- A clean value: only unknowns below `n`, no misplaced `&`, no loan or mark at a `&`-sensitive position (the third
 clause, mc1, docs/31 D329). -/
-def valC (n : Nat) (v : Value) : Bool := absOk n v && !v.refMisplaced && !v.loanMisplaced
+def valC (n : Nat) (v : Value) : Bool := absOk n v && !v.refMisplaced && !v.loanMisplaced && !v.borrowBelowRoot
 /-- A clean type: a clean value holding no loan. -/
-def tyC (n : Nat) (T : Value) : Bool := valC n T && loanFree T
+def tyC (n : Nat) (T : Value) : Bool := valC n T && loanFree T && !T.hasBorrow
 
 /-- The parts of a state that are not clean, by name (`n` the number of typed unknowns): `StClean`'s clauses (CleanDefs),
 the SAME fields (mc10, RULING-mc10-4: the mirror had three more and the statement one fewer, the [Rec] stack). -/
@@ -63,7 +63,7 @@ def fails (st : MState) : List String :=
   -- wrote it, within one evaluation, so eval's postcondition carries it (`MachineClean.eval`), not the state (mc10)
   -- not `convStack`: the pairs being compared are read only by a membership test (`conv`'s hit, a `Bool`), so they reach
   -- no value (mc10)
-  chk "recStack" (st.recStack.all fun r => valC n r.fn && r.entries.toList.all fun o => o.all fun i => decide (i < n))
+  chk "recStack" (st.recStack.all fun r => valC n r.fn && !r.fn.hasBorrow && r.entries.toList.all fun o => o.all fun i => decide (i < n))
 
 /-- Every recorded state of a block is clean, and some were recorded. -/
 def allClean (b : Surface.Block) : Bool :=
