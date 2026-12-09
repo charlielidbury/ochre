@@ -2706,6 +2706,27 @@ def stCleanViols (st : MState) : List String := Id.run do
     out := "a [Rec] entry" :: out
   out.eraseDups
 
+/-- mc11 (RULING-mc11-3 (3)): the candidate clauses of D111 as an invariant of "clean", MIRROR ONLY (not yet in
+`StClean`): one name per clause, at the state `st` and the evaluated term `t`. -/
+def d111Viols (st : MState) (t : Term) : List String := Id.run do
+  let mut out : List String := []
+  let bbr (v : Value) : Bool := v.borrowBelowRoot
+  let ty (T : Value) : Bool := T.hasBorrow
+  for fr in st.env.toList do
+    if fr.temps.any bbr || fr.binds.any (bbr ·.val) then out := "a borrow below a root in Ω" :: out
+    for b in fr.binds.toList do
+      if let some T := b.ty then if ty T then out := "a borrow value in a type" :: out
+      if let some (P, ws, _) := b.lazyTy then
+        if ty P then out := "a borrow value in a type" :: out
+        if ws.any bbr then out := "a borrow below a root in Ω" :: out
+  if (termCodeVals t).any bbr then out := "a borrow below a root in an embedded value" :: out
+  if st.globals.any (fun g => bbr g.val || (g.fn?.any fun f => (termCodeVals f).any bbr)) then
+    out := "a borrow below a root in a global" :: out
+  if st.globals.any (fun g => ty g.ty) || st.absTy.any ty || st.goal.any ty then out := "a borrow value in a type" :: out
+  if st.refs.any (ty ·.2) || st.etaRefs.any (ty ·.2) || st.neutrals.any (ty ·.1) then
+    out := "a borrow in a record" :: out
+  out.eraseDups
+
 /-- `Term.EmbTyped`'s decidable shadow: every unknown of `Term.AbsReach st t` (the term's unknowns, closed under the
 unknowns their table types name) is below the counter. Lists `n` for an embedded value naming an unknown at or above the
 counter `n`, and `σ` for a reached unknown whose table type names one. -/
@@ -3014,6 +3035,10 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
   tab := noteC tab s!"{ex0}{P}10 EmbTyped's shadow (AbsReach below the counter)" (!ra.isEmpty) cls w (exs s!"{ra}")
   let sc := stCleanViols a
   tab := noteC tab s!"{ex0}{P}12 StClean" (!sc.isEmpty) cls w (exs s!"{sc}")
+  let dv := d111Viols a t
+  for nm in ["a borrow below a root in Ω", "a borrow below a root in an embedded value", "a borrow below a root in a global",
+      "a borrow in a record", "a borrow value in a type"] do
+    tab := noteC tab s!"{ex0}{P}12d D111 invariant: {nm} (report)" (dv.contains nm) cls w (exs "")
   let ev := (termCodeVals t).flatMap fun v => (evTests a v).map (· ++ s!" in {clip v.pp 80}")
   tab := noteC tab s!"{ex0}{P}13 valsOk EmbOk" (!ev.isEmpty) cls w (exs s!"{ev.take 2}")
   tab := noteC tab s!"{ex0}{P}15 hasHolePrim = false" (hasHoleE t) cls w (exs "")

@@ -415,11 +415,10 @@ theorem accessInside_exit (p : Place) : ∀ (fuel : Nat) {st st' : MState} {b : 
     -- the `unless`: a `fire`, or nothing; then the loop's match, the same in both
     have hm : ∃ b₃, Runs (match liveIn st.env v.loans with
         | l :: _ => do Ochr.endTopLoan fuel l "accessInside" (some p); Ochr.accessInside fuel p
-        | [] => do
-          let d ← get
-          if (!false && !v.loans.isEmpty && decide (d.erasedDepth > 0)) = true then do
+        | [] =>
+          if (!false && !v.loans.isEmpty) = true then do
             let s ← ppPlace p
-            err (toString "INTERNAL [Access] " ++ toString s ++ toString ", read in an erased position, holds a loan or a mark whose borrow is not in Ω (D156: a value that enters a type or a record holds no loan and no mark; please report)")
+            err (toString "INTERNAL [Access] " ++ toString s ++ toString " holds a loan or a mark whose borrow is not in Ω (D175: every loan and mark a read, a borrow or a capture reaches is live, inside a sealed program too, as D111 asks of a loan outside one; please report)")
           else pure ()) st b₃ u st' := by
       split at h2
       · exact ⟨_, h2⟩
@@ -431,16 +430,14 @@ theorem accessInside_exit (p : Place) : ∀ (fuel : Nat) {st st' : MState} {b : 
     · obtain ⟨u₂, st₄, b₄, he, h4⟩ := Runs.bind_inv h3
       exact accessInside_exit p fuel h4
     · rename_i hnil
-      obtain ⟨x, st₅, b₅, hg5, h3⟩ := Runs.bind_inv h3
-      obtain ⟨hx5, hst₅⟩ := runs_get_inv hg5
-      subst x; subst st₅
       split at h3
       · obtain ⟨_, _, _, -, h5⟩ := Runs.bind_inv h3
         exact (runs_err_false h5).elim
       · rename_i hcond
         rw [(runs_pure_inv h3).2]
-        refine ⟨v, hcv, by simpa [liveLoansIn] using hnil, fun hd => ?_⟩
-        simpa [hd] using hcond
+        -- D175: the test runs in every position (the conclusion's flag premise is now idle)
+        refine ⟨v, hcv, by simpa [liveLoansIn] using hnil, fun _ => ?_⟩
+        simpa using hcond
 
 /-- `accessInside` stops where the place's content holds no live loan. -/
 theorem accessInside_final (p : Place) (fuel : Nat) {st st' : MState} {b : Nat} {u : Unit}

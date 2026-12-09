@@ -876,7 +876,9 @@ the fill. Against the checker before D156 (f7ed21c6f) every door succeeds, retur
 leaving a record that holds the dead loan or the mark, and the guard on every recorded state
 fails at the call's exit. In an erased read D156's test runs before D111's assertion and covers
 it (a dead loan outside a sealed program is a loan): at a lender holding a bare dead loan the
-erased read reports D156 and the runtime read D111. -/
+erased read reported D156 and the runtime read D111. Since D175 the access's test and the
+embedded value's run in every position (section D175 below), so the runtime read reports it too,
+and the two messages name D175. -/
 
 namespace Ochr.Units
 
@@ -919,9 +921,12 @@ def okAt {α : Type} (x : M α) (st : MState) : Option (α × MState) :=
   | _ => none
 
 def d156 : String := "(D156: a value that enters a type or a record holds no loan and no mark; please report)"
+/-- The access's test and the embedded value's (D156's two tests, in every position since D175,
+whose messages they now give). -/
 def d156Access (p : String) : String :=
-  s!"INTERNAL [Access] {p}, read in an erased position, holds a loan or a mark whose borrow is not in Ω {d156}"
-def d156Val : String := s!"INTERNAL [Val] an embedded value in an erased position holds a loan or a mark {d156}"
+  s!"INTERNAL [Access] {p} holds a loan or a mark whose borrow is not in Ω (D175: every loan and mark a read, a borrow or a capture reaches is live, inside a sealed program too, as D111 asks of a loan outside one; please report)"
+def d156Val : String :=
+  "INTERNAL [Val] an embedded value holds a loan or a mark (D175: a value an evaluation returns holds none, in every position, D156; please report)"
 def d156Split : String := s!"INTERNAL [Split] the neutral at a, generalised and recorded, holds a loan or a mark {d156}"
 def d156Found : String := s!"INTERNAL [Split] the neutral found in the goal, generalised and recorded, holds a loan or a mark {d156}"
 
@@ -952,10 +957,11 @@ def eqA (t : Term) : Term := .eq .nat t .zero
 #guard errAt (evalType 1000 (eqA (.matchNat (.var 0) .zero (.succ .zero)))) (doorSt ()) == some d156Split
 #guard errAt (generalizeNeutral 1000 (.var 0) (fillA ())) (doorSt ()) == some d156Split
 #guard errAt (generalizeFound 1000 (fillA ()) .tNat) (doorSt ()) == some d156Found
--- an erased read of `a`; a runtime read is not a door (its value enters Ω, not a type) and
--- returns the fill; a type not reading the lender is evaluated
+-- an erased read of `a`; since D175 a runtime read too (before, it returned the fill with its dead
+-- hole: what an evaluation returns holds no loan and no mark, in every position); a type not
+-- reading the lender is evaluated
 #guard errAt (eval 1000 true (.place (.var 0))) { doorSt () with erasedDepth := 1 } == some (d156Access "a")
-#guard (okAt (eval 1000 true (.place (.var 0))) (doorSt ())).map (·.1.1) == some (fillA ())
+#guard errAt (eval 1000 true (.place (.var 0))) (doorSt ()) == some (d156Access "a")
 #guard (okAt (evalType 1000 (eqA .zero)) (doorSt ())).isSome
 -- at every recorded state and every variable bound there, the type `Eq(Nat, x_i, 0)` is
 -- rejected or holds no loan and no mark, and no record does after it
@@ -964,14 +970,14 @@ def eqA (t : Term) : Term := .eq .nat t .zero
   | some (T, st') => !T.hasLoanOrMark && !st'.neutrals.any (·.1.hasLoanOrMark)
   | none => true
 -- D111 at a lender holding a bare dead loan (`a = loan_0` at an exit with `borrow_0` in flight):
--- an erased read meets D156's test first, a runtime read D111's assertion
+-- an erased read and, since D175, a runtime read meet the access's test first (before D175 the
+-- runtime read met D111's assertion: "INTERNAL [Read] a holds a loan whose borrow is not in Ω")
 /-- The recorded exits with `borrow_0` in flight where `a` (variable 0) holds `loan_0`. -/
 def bareSts (_ : Unit) : List MState := (exitsWith 0).filter fun st =>
   st.env.back!.binds.back!.hint.name == "a" && st.env.back!.binds.back!.val == .loan 0
 #guard !(bareSts ()).isEmpty && (bareSts ()).all fun st =>
   errAt (evalType 1000 (eqA (.place (.var 0)))) st == some (d156Access "a") &&
-  errAt (eval 1000 true (.place (.var 0))) st ==
-    some "INTERNAL [Read] a holds a loan whose borrow is not in Ω (D111: every loan outside a sealed program is live; please report)"
+  errAt (eval 1000 true (.place (.var 0))) st == some (d156Access "a")
 
 /-! The access's test reads the content's loan list (`Value.loans`), which does not look at the
 declared types a closure or Π-type records for its captures: each is the result of an erased
@@ -1183,9 +1189,15 @@ def d163Param : String :=
 #guard errAt (Ochr.substEnv 100 (.abs 0) .zero true) bdSt1 == some d163Seal
 #guard errAt (Ochr.refine 100 0 .zero) bdSt1 == some d163Seal
 -- ... and a re-run's value holds no loan and no mark (its text has no hole and it starts from an
--- empty state, so every borrow it makes ends inside it): a mark embedded in the text, returned
-#guard errAt (Ochr.nfSealed 100 (.val (.gloan 3 .zero))) bdSt0 ==
-  some s!"INTERNAL [Seal] a sealed program's re-run computed lent_3 0, which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
+-- empty state, so every borrow it makes ends inside it): a mark embedded in the text is refused
+-- at the embedded value since D175 (before, returned and refused here); a mark a hand-built
+-- global holds, read by the constant's arm (untested there: D169 tests a global where it is
+-- recorded), is refused here
+def d163Mark : String :=
+  "INTERNAL [Seal] a sealed program's re-run computed lent_3 0, which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
+#guard errAt (Ochr.nfSealed 100 (.val (.gloan 3 .zero))) bdSt0 == some d156Val
+#guard errAt (Ochr.nfSealed 100 (.const "g"))
+    { bdSt0 with globals := [{ name := "g", ty := .tNat, fn? := none, val := .gloan 3 .zero }] } == some d163Mark
 -- ... where runs go, the borrow of the run's own local ends at the local's drop, or the run
 -- reads the local back with no loan
 #guard (errAt (Ochr.nfSealed 100 (.letIn ⟨"x"⟩ .zero (.borrow (.var 0)))) bdSt0).map (·.startsWith "[Drop] x dies") == some true
@@ -1335,25 +1347,28 @@ def d167 : String := "holds a loan or a mark (D167: a closure or a Π-type holds
 def d167Sealed : String :=
   "INTERNAL [Sealed-type] the type loan_1, read off a sealed program's text, holds a loan or a mark (D167: a type the core does not evaluate is tested where it is read; please report)"
 
--- (F8a) a dead loan, a dead mark, captured: typed and untyped, the closure's test, first
+-- (F8a) a dead loan, a dead mark, captured: typed and untyped, since D175 the capture's access
+-- (before, the closure's test: "INTERNAL [Capture] the closure fix f (y : Nat) : Nat := κ1 where
+-- κ1 = loan_5 holds a loan or a mark", and `lent_5 0` likewise)
 #guard [true, false].all fun ty =>
-  errAt (Ochr.eval 100 ty cloX none none) (cloSt (.loan 5)) ==
-    some s!"INTERNAL [Capture] the closure fix f (y : Nat) : Nat := κ1 where κ1 = loan_5 {d167}" &&
-  errAt (Ochr.eval 100 ty cloX none none) (cloSt (.gloan 5 .zero)) ==
-    some s!"INTERNAL [Capture] the closure fix f (y : Nat) : Nat := κ1 where κ1 = lent_5 0 {d167}"
+  errAt (Ochr.eval 100 ty cloX none none) (cloSt (.loan 5)) == some (d156Access "x") &&
+  errAt (Ochr.eval 100 ty cloX none none) (cloSt (.gloan 5 .zero)) == some (d156Access "x")
 -- (F8b) a loan in a domain: the closure (typed: before the domain's evaluation, D156) and the Π-type
 #guard [true, false].all fun ty =>
   errAt (Ochr.eval 100 ty (.fix ⟨"f"⟩ [⟨"y"⟩] [.val (.loan 1)] .nat none .zero) none none) rtSt0 ==
     some s!"INTERNAL [Capture] the closure fix f (y : loan_1) : Nat := 0 {d167}" &&
   errAt (Ochr.eval 100 ty (.pi [⟨"y"⟩] [.val (.loan 1)] .nat) none none) rtSt0 ==
     some s!"INTERNAL [Capture] the Π-type Π(y : loan_1). Nat {d167}"
--- (F9) a type read off a sealed program's text: `valType?`, and the embedded value typed and untyped
+-- (F9) a type read off a sealed program's text: `valType?`; the same program embedded, typed and
+-- untyped, is refused at the embedded value since D175 (before, here: `d167Sealed`)
 #guard errAt (Ochr.valType? 100 (cloFill .zero (.loan 1))) rtSt0 == some d167Sealed
-#guard [true, false].all fun ty => errAt (Ochr.eval 100 ty (.val (cloFill .zero (.loan 1))) none none) rtSt0 == some d167Sealed
--- ... controls: a fill whose cell holds the hole and is typed `Nat` (the text's type, read off it)
+#guard [true, false].all fun ty => errAt (Ochr.eval 100 ty (.val (cloFill .zero (.loan 1))) none none) rtSt0 == some d156Val
+-- ... controls: a fill whose cell holds the hole and is typed `Nat` (the text's type, read off it);
+-- embedded, since D175 refused at the embedded value, its hole dead (before, typed `Nat`): a text
+-- with a hole is never run (D97), so no run meets one
 #guard (okAt (Ochr.valType? 100 (cloFill (.loan 1) .tNat)) rtSt0).map (·.1) == some (some .tNat)
 #guard [true, false].all fun ty =>
-  (okAt (Ochr.eval 100 ty (.val (cloFill (.loan 1) .tNat)) none none) rtSt0).map (·.1.2) == some (some .tNat)
+  errAt (Ochr.eval 100 ty (.val (cloFill (.loan 1) .tNat)) none none) rtSt0 == some d156Val
 -- ... a closure capturing a number
 #guard [true, false].all fun ty =>
   (okAt (Ochr.eval 100 ty cloXc none none) (cloSt .zero)).map (·.1) ==
@@ -1432,13 +1447,18 @@ def sbSt : MState :=
 /-- `match n { Z => a, S _ => 0 }`. -/
 def sbMatch (a : Term) : Term := .matchNat (.var 0) a .zero
 
--- a mark, an ascribed loan in an arm's text: the stuck block's function's test
-#guard errAt (Ochr.eval 100 true (sbMatch (.val (.gloan 1 .zero))) none none) sbSt ==
-  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n \{ Z => lent_1 0, S _ => 0 } {d167}"
-#guard errAt (Ochr.eval 100 true (sbMatch (.ascribe (.val (.loan 1)) .nat)) none none) sbSt ==
-  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n \{ Z => (loan_1 : Nat), S _ => 0 } {d167}"
--- ... a bare loan fails the arm's typing first; unchecked, the match is stuck (no error, no value)
-#guard errAt (Ochr.eval 100 true (sbMatch (.val (.loan 1))) none none) sbSt == some "cannot infer the type of the value loan_1"
+-- a mark, an ascribed loan, a bare loan in an arm's text: since D175 the arm's run refuses the
+-- embedded value before the block's function is built (before: the function's test, "INTERNAL
+-- [Capture] the closure fix _ (n : Nat) : Nat := match n { Z => lent_1 0, S _ => 0 } holds a loan
+-- or a mark", likewise `(loan_1 : Nat)`; the bare loan failed the arm's typing, "cannot infer the
+-- type of the value loan_1")
+#guard [sbMatch (.val (.gloan 1 .zero)), sbMatch (.ascribe (.val (.loan 1)) .nat), sbMatch (.val (.loan 1))].all
+  fun m => errAt (Ochr.eval 100 true m none none) sbSt == some d156Val
+-- ... the function's test, where the arm's run does not reach the mark: in the branch of an inner
+-- match on a known `0` that the run does not take
+#guard errAt (Ochr.eval 100 true (sbMatch (.letIn ⟨"z"⟩ .zero (.matchNat (.var 0) .zero (.val (.gloan 1 .zero))))) none none) sbSt ==
+  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n \{ Z => let z = 0; match z \{ Z => 0, S _ => lent_1 0 }, S _ => 0 } {d167}"
+-- ... unchecked, the match is stuck (no error, no value)
 #guard [sbMatch (.val (.gloan 1 .zero)), sbMatch (.ascribe (.val (.loan 1)) .nat)].all fun m =>
   match (runMachine (Ochr.eval 100 false m none none) sbSt 100000).1 with
   | .fail (.stuck _) => true
@@ -1474,20 +1494,23 @@ def d169 (what n : String) : String :=
 def d169C (b : Term) (cod : Term := .nat) : Def := { name := "g", hs := [], doms := [], cod := cod, body := b }
 def d169F (b : Term) : Def := { name := "f", hs := [⟨"x"⟩], doms := [.nat], cod := .nat, body := b }
 
--- (F10) a constant whose value holds a loan or a mark: the value's test
-#guard errAt (checkDef (d169C (.val (.succ (.loan 1))))) {} == some (d169 "the value S(loan_1)" "g")
-#guard errAt (checkDef (d169C (.val (.succ (.gloan 1 .zero))))) {} == some (d169 "the value S(lent_1 0)" "g")
-#guard errAt (checkDef (d169C (.succ (.val (.loan 1))))) {} == some (d169 "the value S(loan_1)" "g")
-#guard errAt (checkDef (d169C (.ascribe (.val (.succ (.loan 1))) .nat))) {} == some (d169 "the value S(loan_1)" "g")
+-- (F10) a constant whose value holds a loan or a mark: since D175 the body's run refuses the
+-- embedded value (before, the value's test here: `d169 "the value S(loan_1)" "g"`, and
+-- `S(lent_1 0)` likewise); the value's test, where the value comes from a hand-built global the
+-- constant's arm reads untested
+#guard [d169C (.val (.succ (.loan 1))), d169C (.val (.succ (.gloan 1 .zero))), d169C (.succ (.val (.loan 1))),
+    d169C (.ascribe (.val (.succ (.loan 1))) .nat)].all fun d => errAt (checkDef d) {} == some d156Val
+#guard errAt (checkDef (d169C (.const "h"))) { globals := [{ name := "h", ty := .tNat, fn? := none, val := .succ (.loan 1) }] } ==
+  some (d169 "the value S(loan_1)" "g")
 -- ... a function whose term holds one: the term's test
 #guard errAt (checkDef (d169F (.val (.succ (.loan 1))))) {} == some (d169 "the term fix f (x : Nat) : Nat := S(loan_1)" "f")
 #guard errAt (checkDef (d169F (.seq (.val (.gloan 1 .zero)) (.place (.var 0))))) {} ==
   some (d169 "the term fix f (x : Nat) : Nat := lent_1 0; x" "f")
--- ... a loan written where a type is: D55's syntactic test, first, as before; a bound one, D111's read
+-- ... a loan written where a type is: D55's syntactic test, first, as before; a bound one, since D175
+-- the embedded value (before, D111's read: "INTERNAL [Read] y holds a loan whose borrow is not in Ω")
 #guard errAt (checkDef (d169C .zero (.val (.loan 1)))) {} ==
   some "[D55] loan_1 is written where a type is expected, but its declared type is not a sort (it is a type only by computation)"
-#guard errAt (checkDef (d169C (.letIn ⟨"y"⟩ (.val (.succ (.loan 1))) (.place (.var 0))))) {} ==
-  some "INTERNAL [Read] y holds a loan whose borrow is not in Ω (D111: every loan outside a sealed program is live; please report)"
+#guard errAt (checkDef (d169C (.letIn ⟨"y"⟩ (.val (.succ (.loan 1))) (.place (.var 0))))) {} == some d156Val
 -- ... controls: recorded, holding none
 #guard (okAt (checkDef (d169C (.val (.succ .zero)))) {}).map (·.2.globals.map (·.val)) == some [.succ .zero]
 #guard (okAt (checkDef (d169F (.place (.var 0)))) {}).map (·.2.globals.map (·.fn?)) ==
@@ -1920,5 +1943,133 @@ def d174NoR : String := "error no such place *r: its path does not exist in ⊥"
 #guard d174Ty { deferHere := true } d174Id == some none
 #guard d174Ty { callTyLater := some (.tUnit, []) } d174Id == some none
 #guard d174Res { callTyLater := some (.tUnit, []) } d174Twice == d174Moved
+
+end Ochr.Units
+
+/-! ## The two loan tests of D156 in every position (D175)
+
+D156 tested two things in an erased position only: that what an access leaves at a place it reads,
+borrows or captures holds no loan and no mark (`accessInside`, once it has ended every live one: one
+left is dead), and that an embedded value holds none (`evalCore`'s `.val`). In the runtime mode
+nothing stood there but `readPlace`'s D111 assertion, which looks at loans outside sealed programs
+and not at marks, so from a hand-built state the evaluator RETURNED a dead loan or mark (the proof
+lane's states): `loan_5` from the empty state, a binding's dead mark `lent_5 0` read or borrowed
+with the mark inside, a sealed program with a dead hole likewise. Since D175 both tests run in every
+position. Pinned here, with the erased flag down, from states with no borrow in Ω (every loan and
+mark dead): the proof lane's states, and a read, a borrow, a capture and an embedded value each of
+a dead loan, a dead mark and a sealed program with a dead hole, typed and untyped. The comments say
+what the checker before D175 (f81ed0543) did. Controls: the same places LIVE-lent (the access ends
+the borrow and returns what the borrow left; nothing fires), among them a sealed program whose hole
+is still lent (never run while lent, D97: the access ends its borrow, which fills the hole and runs
+it), a copying read (erased, so tested before D175 too), and clean values. No program reaches a dead
+loan or mark at a read or an embedded value: every verdict, message and derivation line of the
+suite and the case studies is the same. -/
+
+namespace Ochr.Units
+
+/-- `x ↦ v`, `x : Nat`, variable 0; with `live`, also `r ↦ borrow_5 0 : &Nat` (variable 1), so that a
+loan or a mark labelled 5 in `v` is live; without it, dead. -/
+def d175St (v : Value) (live : Bool := false) : MState :=
+  { nextLoan := 6,
+    env := #[{ binds := (if live then #[{ hint := ⟨"r"⟩, ty := some (.tRef .tNat), val := .borrow 5 .zero }] else #[]) ++
+      #[{ hint := ⟨"x"⟩, ty := some .tNat, val := v }] }] }
+/-- A dead loan, a dead mark, a sealed program with a dead hole (each labelled 5). -/
+def d175Dead : List Value := [.loan 5, .gloan 5 .zero, .sealed (.succ (.val (.loan 5)))]
+/-- A read of `x`, its borrow, a closure capturing it (`cloXc`, whose body clones it). -/
+def d175Ops : List Term := [.place (.var 0), .borrow (.var 0), cloXc]
+
+-- the proof lane's states (from the empty state, or `x ↦ v` with no stored type; untyped): an
+-- embedded loan, an embedded mark (before: returned, `loan_5`, `lent_5 0`); a binding holding a
+-- dead mark or a sealed program with a dead hole, read and borrowed (before: returned, `lent_5 0`
+-- and `borrow_0 (lent_5 0)`, the program and its borrow); an embedded loan beside the dead mark
+def d175E (v : Value) : MState := { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := none, val := v }] }] }
+#guard [Value.loan 5, .gloan 5 .zero].all fun v => errAt (Ochr.eval 100 false (.val v) none none) {} == some d156Val
+#guard [Value.gloan 5 .zero, .sealed (.succ (.val (.loan 5)))].all fun v =>
+  [Term.place (.var 0), .borrow (.var 0)].all fun t => errAt (Ochr.eval 100 false t none none) (d175E v) == some (d156Access "x")
+#guard errAt (Ochr.eval 100 false (.val (.loan 5)) none none) (d175E (.gloan 5 .zero)) == some d156Val
+-- a read, a borrow and a capture of each dead value, typed and untyped: the access's test (before: the
+-- read of the dead loan met D111's assertion, the reads of the mark and of the program returned them,
+-- each borrow returned `borrow_6 v`, each capture met the closure's test, D167)
+#guard [true, false].all fun ty => d175Dead.all fun v => d175Ops.all fun t =>
+  errAt (Ochr.eval 100 ty t none none) (d175St v) == some (d156Access "x")
+-- ... each embedded, typed and untyped: the embedded value's test (before: returned untyped; typed,
+-- the loan and the program failed "cannot infer the type of the value …", the mark was returned at
+-- `Nat`)
+#guard [true, false].all fun ty => d175Dead.all fun v =>
+  errAt (Ochr.eval 100 ty (.val v) none none) (d175St v) == some d156Val
+-- ... a copying read of the dead mark: erased, so the access's test before D175 too (its message then
+-- D156's)
+#guard [true, false].all fun ty =>
+  errAt (Ochr.eval 100 ty (.prim "clone" [.place (.var 0)]) none none) (d175St (.gloan 5 .zero)) == some (d156Access "x")
+
+/-- What the run of `t` from `st` returns, if it succeeds. -/
+def d175Ok (ty : Bool) (t : Term) (st : MState) : Option Value := (okAt (Ochr.eval 100 ty t none none) st).map (·.1.1)
+
+-- controls, LIVE-lent (`r ↦ borrow_5 0`): the access ends borrow 5 and nothing fires. The loan and the
+-- mark leave `0`; the sealed program's hole is filled with `0` and the program runs, `S(0)`
+#guard [true, false].all fun ty => [(Value.loan 5, Value.zero), (.gloan 5 .zero, .zero),
+    (.sealed (.succ (.val (.loan 5))), .succ .zero)].all fun (v, c) =>
+  d175Ok ty (.place (.var 0)) (d175St v true) == some c &&
+  d175Ok ty (.borrow (.var 0)) (d175St v true) == some (.borrow 6 c) &&
+  (match d175Ok ty cloXc (d175St v true) with
+   | some (.clo cs _ _) => cs == [c]
+   | _ => false)
+-- ... an embedded loan is refused live or dead (before: returned): a text with a hole is never run
+-- (D97), so no run meets one
+#guard [true, false].all fun ty => errAt (Ochr.eval 100 ty (.val (.loan 5)) none none) (d175St .zero true) == some d156Val
+-- ... clean values: read, borrowed, captured, embedded
+#guard [true, false].all fun ty =>
+  d175Ok ty (.place (.var 0)) (d175St .zero) == some .zero &&
+  d175Ok ty (.borrow (.var 0)) (d175St .zero) == some (.borrow 6 .zero) &&
+  (match d175Ok ty cloXc (d175St .zero) with
+   | some (.clo cs _ _) => cs == [.zero]
+   | _ => false) &&
+  d175Ok ty (.val (.succ .zero)) (d175St .zero) == some (.succ .zero)
+
+end Ochr.Units
+
+/-! ## A sealed program's re-run returns no borrow (D176)
+
+D163 tests, where a re-run's value goes back where the sealed program stood, that it is not a borrow
+type and holds no loan and no mark. A borrow VALUE in it was not tested, and the consistency proof's
+fact that a value waiting on the temporary stack holds no borrow below its root, kept by the
+checker's rewrites, rests on a re-run's value holding none (the proof lane's finding (R): `S(σ0)`
+became `S(borrow_1 0)` under the substitution `σ0 := borrow_1 0`). Since D176 the one walk looks for a
+loan, a mark or a borrow, and the message says which. No re-run of a program returns one: [Close]'s
+texts end in a copying read of a cell (a fill's, a borrow result's `peek(*r)`) or in the call of a
+result that is not a borrow, data holds no borrow (D48), and a borrow the run makes ends at its
+local's drop at the latest (pinned in section D163). Pinned from hand-built texts and globals, the
+comments saying what the checker before D176 (D175's) did: an embedded borrow at the root and below
+it, a global holding one read by the constant's arm (the embedded value's test, D175, looks for
+loans and marks only), and a substitution of a borrow for an unknown re-running the text; a borrow
+holding a mark gives D163's message. Controls: a re-run computing `0`, through a borrow it makes
+and ends, a global holding a number. -/
+
+namespace Ochr.Units
+
+def d176 (v : String) : String :=
+  s!"INTERNAL [Seal] a sealed program's re-run computed {v}, which holds a borrow (D176: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it and none comes back; please report)"
+/-- The globals `g ↦ v`, `g : T`. -/
+def d176G (v T : Value) : MState := { globals := [{ name := "g", ty := T, fn? := none, val := v }] }
+
+-- an embedded borrow at the root and below it (before: returned, `borrow_5 0`, `S(borrow_5 0)`)
+#guard errAt (Ochr.nfSealed 100 (.val (.borrow 5 .zero))) {} == some (d176 "borrow_5 0")
+#guard errAt (Ochr.nfSealed 100 (.val (.succ (.borrow 5 .zero)))) {} == some (d176 "S(borrow_5 0)")
+-- a global holding one, read by the constant's arm (before: returned)
+#guard errAt (Ochr.nfSealed 100 (.const "g")) (d176G (.borrow 5 .zero) (.tRef .tNat)) == some (d176 "borrow_5 0")
+-- the substitution `σ0 := borrow_5 0` into `⌈σ0⌉` and `⌈S(σ0)⌉` re-runs them (before: returned)
+#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.val (.abs 0)))) bdSt0 == some (d176 "borrow_5 0")
+#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.succ (.val (.abs 0))))) bdSt0 == some (d176 "S(borrow_5 0)")
+-- ... a borrow whose content holds a mark: D163's message, as before
+#guard errAt (Ochr.nfSealed 100 (.const "g")) (d176G (.borrow 5 (.gloan 3 .zero)) (.tRef .tNat)) ==
+  some "INTERNAL [Seal] a sealed program's re-run computed borrow_5 (lent_3 0), which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
+-- controls: a re-run computing `0` (directly; through a borrow of its own cell, read back by `peek`
+-- and ended at the drop, as [Close]'s borrow result's text does); a global holding a number; the
+-- substitution `σ0 := 0`
+#guard (okAt (Ochr.nfSealed 100 .zero) {}).map (·.1) == some .zero
+#guard (okAt (Ochr.nfSealed 100 (.letIn ⟨"c"⟩ .zero (.letIn ⟨"r"⟩ (.borrow (.var 0)) (.prim "peek" [.place (.deref (.var 0))])))) {}).map (·.1) ==
+  some .zero
+#guard (okAt (Ochr.nfSealed 100 (.const "g")) (d176G (.succ .zero) .tNat)).map (·.1) == some (.succ .zero)
+#guard (okAt (Ochr.substV 100 (.abs 0) .zero (.sealed (.succ (.val (.abs 0))))) bdSt0).map (·.1) == some (.succ .zero)
 
 end Ochr.Units

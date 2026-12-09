@@ -238,6 +238,15 @@ theorem lf_canonNeutral (v : Value) (hv : LF v) : RetKR (Ochr.canonNeutral v) LF
     · exact RetKR.of_retK (RetK.pure' hv)
   · exact RetKR.of_retK (RetK.pure' hv)
 
+/-- D176: a value refused by `hasLoanMarkOrBorrow` holds no loan and no mark (its atoms include `hasLoanOrMark`'s). -/
+theorem lf_of_not_lmb {v : Value} (h : ¬ v.hasLoanMarkOrBorrow = true) : LF v := by
+  cases e : v.hasLoanOrMark with
+  | false => exact e
+  | true =>
+    have : v.hasLoanMarkOrBorrow = true :=
+      Value.anyAtom_mono (fun a ha => by cases a <;> simp_all) v e
+    exact absurd this h
+
 /-- **`nfSealed` returns a value with no loan and no mark** from a text with none: the text with a hole is left as it
 is; a completed re-run is tested (D163); a stuck one is `⌈t⌉`, or the recorded neutral's refined value, expanded from
 the records `restoreKeep` puts back (the start's, loan-free). -/
@@ -258,6 +267,7 @@ theorem lf_nfSealed (nf : Nat) (t : Term) (ht : TLF t) : RetKR (Ochr.nfSealed nf
     repeat (first
       | exact RetK.bind_of (RetK.err' (P := fun _ => False)) fun _ h => h.elim
       | exact RetK.pure' (by simpa using ‹¬v.hasLoanOrMark = true›)
+      | exact RetK.pure' (lf_of_not_lmb ‹_›)
       | split)
   · exact lf_canonNeutral _ (by lfs)
 

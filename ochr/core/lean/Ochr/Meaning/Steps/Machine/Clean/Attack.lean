@@ -48,8 +48,10 @@ def errOf {α : Type} (f : M α) (st : MState) : String :=
   | .fail (.error m _) => m
   | _ => ""
 
-/-- The run is rejected by one of main's D156 tests. -/
-def byD156 {α : Type} (f : M α) (st : MState) : Bool := ((errOf f st).splitOn "D156").length > 1
+/-- The run is rejected by one of main's D156 tests: since main's D175 (merged by mc11) the access's test runs in every position and names D175
+in its message (the `.val` arm's message names both). -/
+def byD156 {α : Type} (f : M α) (st : MState) : Bool :=
+  ((errOf f st).splitOn "D156").length > 1 || ((errOf f st).splitOn "D175").length > 1
 
 /-- The type `Eq(Nat, x_i, 0)`. -/
 def tyA (i : Nat) : Term := .eq .nat (.place (.var i)) .zero
@@ -117,9 +119,10 @@ def tyBad (t : Term) : Bool := byD156 (Ochr.evalType 1000 t) doorSt
 #guard tyBad (.tind "DP" [.place (.var 0)])
 -- `eval`'s field: a constructor with a written parameter reading `a` (evaluated erased) is rejected
 #guard byD156 (Ochr.eval 1000 true (.ctor "DP" 0 ⟨"MkDP"⟩ [.place (.var 0)] [.zero])) doorSt
--- the controls: the runtime read returns the fill (not a door); a type not reading `a` evaluates, clean
-#guard isOk (Ochr.eval 1000 true (.place (.var 0))) doorSt 100000 &&
-  (outVal (Ochr.eval 1000 true (.place (.var 0))) doorSt 100000).1.hasLoan 2
+-- the controls: a type not reading `a` evaluates, clean
+-- RECORD (main's D175, merged by mc11): the runtime read of `a` (the fill over the dead `loan_2`) RETURNED the fill, holding `loan_2`;
+-- since D175 it is the access's test (`INTERNAL [Access]`), as the erased read always was
+#guard byD156 (Ochr.eval 1000 true (.place (.var 0))) doorSt
 #guard isOk (Ochr.evalType 1000 (.eq .nat .zero .zero)) doorSt 100000 &&
   tyC doorSt.absTy.size (outVal (Ochr.evalType 1000 (.eq .nat .zero .zero)) doorSt 100000)
 
@@ -417,7 +420,9 @@ holes (inside sealed programs, not at a sensitive position): clean. STANDING. -/
 /-! **`checkTail`, `bodyReturns`, `exitWorld`, `joinCont`**: the fill read at the tail; returned with `a` lent; a world
 left after a fresh unknown and a refinement (the counter aligned, the records restored); a join's continuation built and
 run. STANDING. -/
-#guard runsC (Ochr.checkTail 1000 (.place (.var 0)) (fun _ _ => pure ())) st2
+-- RECORD (main's D175, merged by mc11): `checkTail` of the fill (its hole dead at `st2`) RAN, returning the fill; since D175 the
+-- read at the tail meets the access's test
+#guard byD156 (Ochr.checkTail 1000 (.place (.var 0)) (fun _ _ => pure ())) st2
 #guard runsC (Ochr.bodyReturns 1000 "t" fillA .tNat [.var 0] "lw") st2
 def stA : MState := outSt (do let σ ← Ochr.freshAbsR 1000 .tNat; Ochr.refine 1000 σ .zero) st2 100000
 #guard (fails stA).isEmpty && stA.refs.length == st2.refs.length + 1 &&
@@ -745,9 +750,10 @@ not a clean TYPE (`TyClean` asks no loan). `MachineClean.eval` is FALSE as state
 def clL : Value := .clo [.loan 1] (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none (.place (.var 0))) []
 -- RECORD before F8's clause (mc5, side branch spine-mc5-f8): `clL` was clean and the guard below held with `valC 0 clL`;
 -- since the clause `clL` is NOT clean (a loan in a closure's capture), so F8's state is excluded by "clean"
+-- RECORD (main's D175, merged by mc11): `.val clL` (typed and untyped) RETURNED the closure with its Π-type holding `loan_1`; since
+-- D175 the embedded value's test refuses it (`INTERNAL [Val]`, every position)
 #guard !Ochr.Meaning.Steps.CleanAtk.valC 0 clL && fails st0 == [] && [true, false].all fun ty =>
-  match tyOut (Ochr.eval 100 ty (.val clL) none none) st0 with
-  | some (some T, false) => (T matches .tPi ..) | _ => false
+  internalAt "[Val]" (Ochr.eval 100 ty (.val clL) none none) st0
 #guard (match (runMachine (Ochr.valType? 100 clL) st0 100000).1 with
   | .ok (some T) _ => !tyC 0 T | _ => false)
 
@@ -773,8 +779,10 @@ d813005f5, merged into the proof line by mc6) each run, typed and untyped, is th
 closure tested where it is built, before `checkFix`); the same states are pinned on main in `Examples/Units.lean`,
 section D167. -/
 -- (F8a) a dead loan, a dead mark: clean states; the closure former's test, typed and untyped
+-- RECORD (main's D175, merged by mc11): each was the closure former's `INTERNAL [Capture]` (D167); since D175 the capture's access
+-- refuses the dead loan or mark first (`INTERNAL [Access]`)
 #guard [Value.loan 5, .gloan 5 .zero].all fun v => fails (stX v) == [] &&
-  [true, false].all fun ty => internalAt "[Capture]" (Ochr.eval 100 ty fx2 none none) (stX v)
+  [true, false].all fun ty => internalAt "[Access]" (Ochr.eval 100 ty fx2 none none) (stX v)
 -- (F8b) a loan in a domain: the closure former's test, typed and untyped; the Π-type former's likewise
 #guard [true, false].all fun ty =>
   internalAt "[Capture]" (Ochr.eval 100 ty (.fix ⟨"f"⟩ [⟨"y"⟩] [.val (.loan 1)] .nat none .zero) none none) st0 &&
@@ -793,7 +801,9 @@ def txF9 : Term := .letIn ⟨"c"⟩ (.ascribe (.val .zero) (.val (.loan 1))) (.p
 where it is read). -/
 #guard Ochr.Meaning.Steps.CleanAtk.valC 0 (.sealed txF9) && fails st0 == [] &&
   internalAt "[Sealed-type]" (Ochr.valType? 100 (.sealed txF9)) st0 &&
-  [true, false].all fun ty => internalAt "[Sealed-type]" (Ochr.eval 100 ty (.val (.sealed txF9)) none none) st0
+  [true, false].all fun ty => internalAt "[Val]" (Ochr.eval 100 ty (.val (.sealed txF9)) none none) st0
+-- RECORD (main's D175, merged by mc11): `eval` of `.val ⌈txF9⌉` was `sealedType?`'s `INTERNAL [Sealed-type]`; since D175 the
+-- embedded value's test refuses it first (`INTERNAL [Val]`); `valType?` on it directly still meets D167's
 
 end Ochr.Meaning.Steps.CleanAtk.MC5
 
@@ -844,12 +854,10 @@ records the argument `S(loan_1)`, a clean value holding a loan where no type is 
 own clause since D328; forcing the type evaluates the codomain in an erased position, where D156's tests read them). -/
 def cloF : Value := .clo [] (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none .zero) []
 def stA : MState := { deferCallTy := true, wantTy := true, env := #[{}] }
-#guard fails stA == [] && (match (runMachine (Ochr.eval 100 false (.call (.val cloF) [.val (.succ (.loan 1))] false) none none)
-    stA 100000).1 with
-  | .ok _ s => (match s.callTyLater with
-    | some (_, [w]) => w == .succ (.loan 1) && valC s.absTy.size w && !tyC s.absTy.size w && fails s == []
-    | _ => false)
-  | _ => false)
+-- RECORD (main's D175, merged by mc11): the untyped call RECORDED the argument `S(loan_1)` for the deferred type (a clean value
+-- holding a loan); since D175 the embedded argument `S(⌜loan_1⌝)` is refused by the embedded value's test
+#guard fails stA == [] &&
+  internalAt "[Val]" (Ochr.eval 100 false (.call (.val cloF) [.val (.succ (.loan 1))] false) none none) stA
 
 /-! (b) The generalisation records: TRUE by D156's tests where a neutral is recorded (`generalizeNeutral`,
 `generalizeFound`): a neutral holding a loan or a mark is the internal [Split] error. -/
@@ -889,7 +897,10 @@ open Ochr.Meaning.Steps.CleanAtk.MC3 (internalAt)
 
 def dG : Def := { name := "g", hs := [], doms := [], cod := .nat, body := .val (.succ (.loan 1)) }
 def dF : Def := { name := "f", hs := [⟨"x"⟩], doms := [.nat], cod := .nat, body := .val (.succ (.loan 1)) }
-#guard internalAt "[Def]" (Ochr.checkDef dG) {} && internalAt "[Def]" (Ochr.checkDef dF) {}
+-- RECORD (main's D175, merged by mc11): the constant `g` was `checkDef`'s value test `INTERNAL [Def]` (D169); since D175
+-- its body's run meets the embedded value's test first (`INTERNAL [Val]`); the function `f` is unchanged (its term is
+-- tested before any run, D169)
+#guard internalAt "[Val]" (Ochr.checkDef dG) {} && internalAt "[Def]" (Ochr.checkDef dF) {}
 def idC : Value := .clo [] (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none (.place (.var 0))) []
 #guard [true, false].all fun ty =>
   internalAt "[Val]" (Ochr.eval 100 ty (.cong (.val idC) (.val (.succ (.loan 1)))) none none)

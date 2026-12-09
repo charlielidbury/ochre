@@ -426,10 +426,10 @@ theorem nsAt_accessInside_num {n i f j : Nat} {bd : Binding} {o : Bool} {st : MS
     obtain ⟨rfl, rfl⟩ := runs_content_var hn h
     have hl : bd.val.loans = [] := Value.Num.loans_nil hn.num
     have ho : bd.val.ownedLoans = [] := Value.Num.ownedLoans_nil hn.num
-    -- D156's exit test reads the loan list, empty here
+    -- D156's exit test (D175: in every position, no read of the flag) reads the loan list, empty here
     cases o <;> refine nsAt_get_bind ?_ <;> simp only [hl, ho, liveIn, List.foldl_nil, Bool.false_eq_true, if_false,
       if_true, ↓reduceIte, ite_true, ite_false, List.isEmpty_nil, Bool.not_true, Bool.not_false, Bool.true_and,
-      Bool.false_and, Bool.and_false] <;> refine nsAt_get_bind ?_ <;> exact ns_pure _ _
+      Bool.false_and, Bool.and_false] <;> exact ns_pure _ _
 
 set_option maxHeartbeats 4000000 in
 theorem nsAt_readPlace_num {n i f j : Nat} {bd : Binding} {st : MState} (hn : NumAt st i f j bd) :

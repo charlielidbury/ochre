@@ -149,6 +149,14 @@ theorem cleanInA_fire {A : MState} (r : Rule) (msg : Unit → String) :
 theorem hasLoanOrMark_eq (v : Value) : v.hasLoanOrMark = v.anyAtom loanAtom := by
   unfold Value.hasLoanOrMark; congr 1
 
+/-- D176: no loan, no mark and no borrow, so no loan and no mark. -/
+theorem lom_of_lmb {v : Value} (h : v.hasLoanMarkOrBorrow = false) : v.hasLoanOrMark = false := by
+  cases e : v.hasLoanOrMark with
+  | false => rfl
+  | true =>
+    have : v.hasLoanMarkOrBorrow = true := Value.anyAtom_mono (fun a ha => by cases a <;> simp_all) v e
+    rw [h] at this; cases this
+
 /-- **`nfSealed`'s step**, from `eval`'s field at the fuel below ALONE. A re-run's result is not a borrow type and holds no
 loan: D163's two tests at `| some v` (main 6eba343f5: `v matches .tRef _`, `v.hasLoanOrMark`, each an INTERNAL error);
 the stuck branch's expansion by a record of the state AFTER the run (`canonNeutral`), clean there by the anchor (F2's
@@ -198,6 +206,7 @@ theorem nfSealed_step {n : Nat} (hev : FEval n) : FNfSealed (n + 1) := by
         all_goals refine cleanInA_pure _ fun s hs => ⟨(hr v rfl).mono (hs₄.trans hs).le, ?_, fun _ => ?_⟩
         all_goals first
           | (unfold NoLoan; rw [← hasLoanOrMark_eq]; simpa using ‹¬ v.hasLoanOrMark = true›)
+          | (unfold NoLoan; rw [← hasLoanOrMark_eq]; exact lom_of_lmb (by simpa using ‹¬ v.hasLoanMarkOrBorrow = true›))
           | (cases v <;> simp_all [Value.isRefV])
       | none =>
         exact (cleanInA_canonNeutral (valClean_sealed.2 (ht.mono (Nat.le_trans (Nat.le_trans (Nat.le_trans hsv.le hs₁.le)

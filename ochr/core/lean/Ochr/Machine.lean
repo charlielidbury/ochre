@@ -1301,12 +1301,15 @@ def nfSealed (fuel : Nat) (t : Term) : M Value := do
     -- D163: the re-run's value goes back where the sealed program stood, a type's position among
     -- them; a borrow type stands only at the top of a declared type (D48), and no surface term
     -- computes one (the parser reads `&X` in a term as a borrow of a place). Nor does it hold a
-    -- loan or a mark: the text holds no hole (D97, above) and the run starts from an empty state,
-    -- so every borrow it makes ends inside it (the walk costs at most +0.015%: it runs only here)
+    -- loan, a mark (D163) or a borrow (D176): the text holds no hole (D97, above) and the run starts
+    -- from an empty state, so every borrow it makes ends inside it. One walk (at most +0.015%: it
+    -- runs only here); which of them it holds is read only when it fires
     if v matches .tRef _ then
       err s!"INTERNAL [Seal] a sealed program's re-run computed the borrow type {v} (D163: the core tests its own doors; a borrow type stands only at the top of a declared type; please report)"
-    if v.hasLoanOrMark then
-      err s!"INTERNAL [Seal] a sealed program's re-run computed {v}, which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
+    if v.hasLoanMarkOrBorrow then
+      if v.hasLoanOrMark then
+        err s!"INTERNAL [Seal] a sealed program's re-run computed {v}, which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
+      err s!"INTERNAL [Seal] a sealed program's re-run computed {v}, which holds a borrow (D176: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it and none comes back; please report)"
     pure v
   | none => canonNeutral (.sealed t)
 termination_by structural fuel
@@ -1519,13 +1522,14 @@ termination_by structural fuel
 
 /-- [Access], content part: end every borrow whose loan occurs inside `content(p)`.
 
-D156: in an erased position (every type is evaluated in one), when the loop ends and the access
-is not an assignment's, the content's loans (`Value.loans`: every `loan_ℓ` and mark `lent_ℓ`,
-inside sealed programs, closures' and Π-types' code and captured values, data and types) must be
-none: the loop ended every live one, so one left is dead (a fill whose borrow is in flight, a
-mark whose borrow is gone) and would enter what the evaluation returns. A read, a borrow and a
-capture all take the content after this access, so a successful erased access returns a content
-`v` with `v.loans = []`. It is the loop's own list, so the test walks nothing more (the walk
+D156, D175: in every position (D156 tested only an erased one, where every type is evaluated),
+when the loop ends and the access is not an assignment's, the content's loans (`Value.loans`:
+every `loan_ℓ` and mark `lent_ℓ`, inside sealed programs, closures' and Π-types' code and captured
+values, data and types) must be none: the loop ended every live one, so one left is dead (a fill
+whose borrow is in flight, a mark whose borrow is gone) and would enter what the evaluation
+returns. A read, a borrow and a capture all take the content after this access, so a successful
+access returns a content `v` with `v.loans = []`; D111's assertion in `readPlace`, after it, asks
+less (a dead loan outside a sealed program). It is the loop's own list, so the test walks nothing more (the walk
 `Value.hasLoanOrMark` here cost +0.41% on `Quicksort`; DECISIONS D156). Not walked: the declared
 types a closure or Π-type records for its captures, each made by an erased evaluation, through
 these doors. Not before an assignment (`owned`: a held borrow's loans stay, D67). -/
@@ -1540,9 +1544,10 @@ def accessInside (fuel : Nat) (p : Place) (owned : Bool := false) : M Unit := do
   match ls with
   | l :: _ => endTopLoan fuel' l "accessInside" (some p); accessInside fuel' p owned
   | [] =>
-    -- D156: every loan left is dead; in an erased position none may be left
-    if !owned && !all.isEmpty && (← get).erasedDepth > 0 then
-      err s!"INTERNAL [Access] {← ppPlace p}, read in an erased position, holds a loan or a mark whose borrow is not in Ω (D156: a value that enters a type or a record holds no loan and no mark; please report)"
+    -- D156, D175: every loan left is dead, and none may be left, in every position: what a read,
+    -- a borrow or a capture takes is returned by the evaluation, or enters a type or a record
+    if !owned && !all.isEmpty then
+      err s!"INTERNAL [Access] {← ppPlace p} holds a loan or a mark whose borrow is not in Ω (D175: every loan and mark a read, a borrow or a capture reaches is live, inside a sealed program too, as D111 asks of a loan outside one; please report)"
 termination_by structural fuel
 
 /-- D64 [Open], D112: a write or borrow through an index field of a dependent constructor value
@@ -3002,9 +3007,10 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let v ← if ← isPropV fuel' g.ty then pure .proof else pure g.val
     pure (v, some g.ty)
   | .val v =>
-    -- D156: an embedded value in an erased position enters what the evaluation returns
-    if (← get).erasedDepth > 0 && v.hasLoanOrMark then
-      err s!"INTERNAL [Val] an embedded value in an erased position holds a loan or a mark (D156: a value that enters a type or a record holds no loan and no mark; please report)"
+    -- D156, D175: an embedded value is what the evaluation returns, in every position, so it holds
+    -- no loan and no mark (a hole is filled by substitution before its text runs, D97)
+    if v.hasLoanOrMark then
+      err s!"INTERNAL [Val] an embedded value holds a loan or a mark (D175: a value an evaluation returns holds none, in every position, D156; please report)"
     -- an embedded value is typed by the position it was embedded at (the hint), as below
     let hint ← forceHint fuel' hint
     -- D124, an embedded value's type: the untyped run types it as the typed check does (below), by
