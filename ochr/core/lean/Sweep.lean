@@ -2872,9 +2872,10 @@ temporary below the floor holding a label at or above the counter, or not that l
 def labelsOwnedViols (F : List Nat) (st : MState) : List String :=
   let holders (l : Nat) : Nat := ((posVals st.env).filter fun (_, v) => match v with
     | .borrow m _ => m == l | _ => false).length
-  (List.range st.env.size).flatMap fun f => match st.env[f]? with
-    | some fr => (List.range (min (F.getD f 0) fr.temps.size)).filterMap fun i => match fr.temps[i]? with
-      | some w@(.borrow l _) =>
+  (List.range st.env.size).flatMap fun f => match (st.env[f]? : Option Frame) with
+    | some fr => (List.range (min (F.getD f 0) fr.temps.size)).filterMap fun i => match (fr.temps[i]? : Option Value) with
+      | some (Value.borrow l u) =>
+        let w := Value.borrow l u
         if !w.anyAtom isLoanAtom && !w.borrowBelowRoot && (l ≥ st.nextLoan || holders l != 1) then
           some s!"#{f}.{i} ℓ{l} (counter {st.nextLoan}, holders {holders l})" else none
       | _ => none
@@ -3163,8 +3164,8 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     -- at the same positions, label-free ones label-free, label-holders the same label or ⊥ only inside a copy
     if t matches .call .. then
       -- lead90: `LemmaCallRunG`'s checker conjunct: a call read as a proof runs on a private copy and leaves every
-      -- temporary of the entry as it was
-      if (declOfAt a t).map (·.isProof) == some true then
+      -- temporary of the entry as it was (an evaluation, E: a tail check's own exit pops its frame)
+      if P == "E" && (declOfAt a t).map (·.isProof) == some true then
         let lc := (List.range a.env.size).flatMap fun f => match a.env[f]?, b.env[f]? with
           | some fa, some fb => (List.range fa.temps.size).filterMap fun i =>
               if fa.temps[i]? == fb.temps[i]? then none else some s!"#{f}.{i}"
@@ -5132,12 +5133,12 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       if let .call _ as _ := p.t then
         if prole == "an argument" then
           tab := korArgs tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
+          tab := korClose tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
         -- lead90 (RULING-90-1 (3)): `CallExitG`'s exit segment, from the callee body's end to the call's exit
         if prole.startsWith "a run one call below" then
           if let some (_, pb) := pex? then
             tab := korNote tab "KO15" "(report) the call's exit, from the callee body's end (the exit's profile)"
               (profS pb) ps pb (clsOf gL prole) w (exs "the exit")
-          tab := korClose tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
     if let (some (_, pb), some (ps, _, prole, pinv, _)) := (pex?, prev) then
       if prole != "entry" then
         let sk := s!"{former p.t}: {prole} → exit"
