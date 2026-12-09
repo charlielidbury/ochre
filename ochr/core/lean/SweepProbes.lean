@@ -1038,10 +1038,25 @@ ochr ReadAttacks92 uses Nats, Logic {
   def D4 (k : Nat) (h : Eq(Nat, k, k)) : Nat := (let b = MkB(1); let P : Prop = Eq(Nat, GetR(clone(k), &b), GetR(clone(k), &b)); let c = b; let Q : Prop = P; 0)
 }
 
+-- ## `SuccAttacks92` (lead92, job 1, item 3): `SuccStrictG` attacked: a typed `S` whose argument's type is Nat only
+-- through a computation (a type function at a numeral, a function's declared return type, a sealed program of type
+-- Nat, an unknown at Nat refined), so the checker's conversion, not the form, would carry the strict test.
+ochr SuccAttacks92 uses Nats {
+  def G (n : Nat) : Type := match n { Z => Nat, S _ => Unit }
+  def F (n : Nat) : G(0) := n
+  def A1 (x : G(0)) : Nat := S(x)
+  def A2 (n : Nat) : Nat := S(F(clone(n)))
+  def Pick (n : Nat) (a : Nat) (b : Nat) : Nat := match n { Z => a, S _ => b }
+  def A3 (n : Nat) : Nat := S(Pick(clone(n), 1, 2))
+  def A4 (n : Nat) : Nat := (let k : G(0) = clone(n); S(k))
+  def A5 (n : Nat) : Nat := match n { Z => S(Z), S m => S(S(m)) }
+  def A1R : Nat := A1(3)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
 
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b), ("CallAttacks90", CallAttacks90), ("LendAttacks90", LendAttacks90), ("UnkAttacks91", UnkAttacks91), ("ValAttacks92", ValAttacks92), ("ReadAttacks92", ReadAttacks92)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b), ("CallAttacks90", CallAttacks90), ("LendAttacks90", LendAttacks90), ("UnkAttacks91", UnkAttacks91), ("ValAttacks92", ValAttacks92), ("ReadAttacks92", ReadAttacks92), ("SuccAttacks92", SuccAttacks92)]
 
 end Sweep

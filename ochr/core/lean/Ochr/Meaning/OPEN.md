@@ -131,8 +131,8 @@ Columns:
 
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
-| 71 | `SuccStrictG` | MasterSucc.lean | MIXED | stepSucc | none | |  |
-| 72 | `SuccMeanG` | MasterSucc.lean | MODEL | stepSucc | none | |  |
+| 71 | `SuccStrictG` | MasterSucc.lean | MIXED | stepSucc | MIXED; its CHECKER HALF swept (lead92: SS01, at a typed `S(u)` the argument's type that `expectTy _ Nat` passed is `Nat` ITSELF, its value not `⊥` and of a numeric kind); its MODEL half (from `StrAgree`, `GoodRes` and the meaning: `Nat`'s code is `nat`, a member's successor a member) read true. ATTACKED (`SuccAttacks92`: the argument's type Nat only through a type function at a numeral, a declared return type, a sealed program, a refined unknown): 0. Its truth would LEAN on the checker's conversion being sound at another form of `Nat`; SS01 shows the form is `Nat` itself at every typed run, so it leans on nothing unsaid | SS01 (gating): dev 193 runs, 0 |  |
+| 72 | `SuccMeanG` | MasterSucc.lean | MODEL | stepSucc | PROVED (lead92, `succMeanG`, standard axioms) as RESTATED: at a TOP-HINT-FREE value (the invariant's (WF10), (WF16) at the argument in flight, supplied in `succ_coreG`), which means the same at every hint (`meanV_hintIndep`). As first stated (every value) its truth leaned on a sealed program with a hint-reading tail meaning the same number at `Nat` as at the reference's type, which no hypothesis said | |  |
 | 73 | `SuccFlightG` | MasterSucc.lean | MIXED | stepSucc | none | G01: 12,770 runs, 0 at gated runs | restated |
 | 74 | `SuccArgNoBorrowT` | MasterSucc.lean | CHECKER | stepSucc | DERIVED (`succArgNoBorrowT_of`) from `EvalTypedTyG` + ExpectRefNat, the argument's kind now a hypothesis given by `EvalAt`'s conclusion (R3, D412) (PROVED) | |  |
 | 75 | `EvalKindT` → `EvalTypedTyG` (lead80, D412) | MasterKind.lean | CHECKER | SuccArgNoBorrowT | swept (its type half only: "a typed run returns a type"; the borrow half is `EvalAt`'s conclusion, R3; `EvalKindT` was FALSE in general at `gb`) | F13: gating, 0 in 623,551 (whole check, lead82, D422) | not false at `gb` (`callGB` returns `Nat`) |

@@ -4901,6 +4901,18 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           if let some v0 := argEx.getLast? then
             tab := noteC tab "G01 SuccFlightG (checker side): S(u)'s value is S of its argument's" (v != .succ v0)
               (clsOf pg "own") w (exs s!"{clip v0.pp 60} ↦ {clip v.pp 60}")
+          -- lead92 (job 1, item 3): SS01 `SuccStrictG`'s checker half at a TYPED `S(u)`: the argument's type, which
+          -- `expectTy _ Nat` passed, is `Nat` itself (so the model half is that `Nat` means `nat`, not that the checker's
+          -- conversion is sound at another form), and its value is not `⊥` and of a kind that can mean a number (a
+          -- numeral, `S` of a value, an unknown, a sealed program)
+          if p.own == some true then
+            let argT := ks.toList.filterMap fun k => match byId.get? k with
+              | some (c, some (some (v0, T0), _)) => if c.t == u && c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth then some (v0, T0) else none
+              | _ => none
+            if let some (v0, T0) := argT.getLast? then
+              let numKind := match v0 with | .zero | .succ _ | .abs _ | .sealed _ => true | _ => false
+              tab := noteC tab "SS01 SuccStrictG (checker half): a typed S's argument is typed Nat itself, its value not ⊥ and of a numeric kind"
+                (!(T0 == some .tNat && numKind)) (clsOf pg "own") w (exs s!"{clip v0.pp 60} : {T0.map (clip ·.pp 60)}")
           -- HO00 to HO02 (lead85, job 1 (a)): an unchecked `S`'s argument handed no hint at an argument form, where the
           -- reference hands `Nat` (`Term.succHint`)
           if p.own == some false && (u matches .ctor .. | .val _ | .prim "rewrite" _ | .prim "rewriteR" _) then
