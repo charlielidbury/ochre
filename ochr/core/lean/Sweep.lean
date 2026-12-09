@@ -3407,7 +3407,9 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
                 | _, _ => some "a type value whose sort or propositionhood the checker cannot read"
               else none
         if owed && !bare then
-          tab := noteC tab s!"VK01 ValAgreeG (checker half): the type returned is the kind's own form | {k} | {typedS}{gS}"
+          -- RULING-92-1 (1): a REPORT row until the checker's repair (an unwanted unchecked `.val` returns no type) is
+          -- merged: today it fails at 4 covered runs (HashMapLookupTests.SlotGetMutRead, .SlotGetFind), where `ValInvG` is FALSE
+          tab := noteC tab s!"VK01 (report until the repair) ValAgreeG (checker half): the type returned is the kind's own form | {k} | {typedS}{gS}"
             vk.isSome cls w (exs s!"{vk.getD ""}: {clip w0.pp 60} : {clip T.pp 60} (hint {o.hg.1.map (clip ·.pp 60)}; wantTy {a.wantTy})")
         -- VK01c (report): an unchecked run whose context does not want the type (`wantHere` false) returns the hint
         -- untested (Machine.lean's `.val`: `if !want then return (v, hint)`), by kind
@@ -4460,6 +4462,25 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         -- MARKING from the entry's end (the state between the entry and the marking, recorded here): JM01 (`MarkKeepsG`),
         -- JM02 (`QuietMarkReservedG`), JM03 (`JoinMarkG`'s checker half: Kept, the label reserved, Inv); and the LENDING
         -- from the recorded arm's exit after the join's drops: JL01 (`LendKeepsG`), JL02 (`QuietLendResultG`)
+        -- JM00 (lead92, RULING-92-1 (4), report): the runs of the map's class "several | a constructor value | declared
+        -- ref" by the path their join takes. In tail position of the body being run (`curTail`, here the entry's
+        -- `tailNext`) `joinEnds` runs the drops only (no entry, no marking, no lending: the derivation's `sevVal_coreK`
+        -- case, JoinDropG's rows); elsewhere the entry, the marking and the lending, where JM01-03 and JL01-02 test it.
+        if nC == "several" && path == "a constructor value" && (declOfAt p.st p.t matches some (.ref _)) then
+          let typedE := p.own == some true
+          let stC := coreEntryE p.st typedE p.t
+          let pre : M Unit := do
+            abstractMatchCheck mq mty; accessPath 1000 mq; accessNeutralHead 1000 mq
+            if typedE then discard (scrutType 1000 mq mty)
+          let stage : String := if p.st.tailNext then "in tail position: the drops only" else match runT' pre stC with
+            | none => "the access fails on re-run"
+            | some (_, stS) => match runT' (blockEntry 1000 p.t) stS with
+              | none => "the entry fails on re-run"
+              | some (caps, stE) => if !(declOfAt stE p.t matches some (.ref _)) then "not a borrow at the entry's end"
+                else match runT' (Ochr.Meaning.Steps.Form.Master.markReserved 1000 caps) stE with
+                  | none => "the marking fails on re-run" | some _ => "the lending path: JM01-03 test it"
+          tab := noteC tab "JM00 (report) a several-constructor match on a constructor value declared a borrow: its join's path" true
+            s!"{ownStr p.own} | {stage}" w (exs "")
         if nC == "several" && path == "a constructor value" && !p.st.tailNext then
           let typedE := p.own == some true
           let stC := coreEntryE p.st typedE p.t

@@ -34,7 +34,8 @@ CASES = {
     'assign': [('stepAssign_direct', 'MasterAssign.lean', lambda c: 'unerased' in c and 'direct' in c)],
     'letIn': [('stepLetIn_unerasedAll', 'MasterUntyped.lean', lambda c: 'unerased' in c)],
     'seq': [('stepSeq_unerased', 'MasterUntyped.lean', lambda c: 'unerased' in c)],
-    'val': [('stepVal_of', 'StepValDerive.lean', ALL)],
+    # lead92 (D437): ValKindsG derived from ValAgreeG and ValRefG
+    'val': [('stepVal_of3', 'StepValKinds.lean', ALL)],
     'call': [('stepCallG_unerased', 'MasterCall.lean', lambda c: 'unerased' in c and 'head global' in c),
              ('stepCallPlace_unerased', 'MasterCallPlace.lean', lambda c: 'unerased' in c and 'head place' in c)],
     'nat': [('stepNat', 'MasterType.lean', ALL)],
