@@ -105,27 +105,36 @@ theorem hintArm_eq {K : RunCtx} {ρ ρ' : Assignment} {Δ' : Nat → TyS} {typed
 section
 variable {K : RunCtx} {φ : Future}
 
-/-- **The one-constructor match not at tail on a constructor value, `CoreSimK`** (DERIVED): ASSUMES `MatchIndTagG`,
-`ScrutTypeG` (MIXED), `TypedKeptG`, `ValsCongrA`, `MachineClean`; the inversion and the reference's clause PROVED. -/
-theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKeptG) (hVC : ValsCongrA)
-    (hcl : MachineClean) {ρ : Assignment} {m : Nat} {p : Place} {ty : String} {arms : List (Hint × Term)}
-    (ih : IH K φ (m + 3)) (hdir : p.Direct) (hone : oneCtor K.Γ ty = true) :
-    CoreSimK K ρ φ (m + 1) (.matchInd p ty arms) (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st) := by
-  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
-  obtain ⟨hne, hcls⟩ := hP
-  obtain ⟨hnb, hval⟩ := hcls st (Kern.rfl' st)
-  obtain ⟨b₀, h₀⟩ := Machine.runs_evalCore_matchInd hnb h
-  clear h
-  obtain ⟨n, rfl⟩ : ∃ n, m = n + 1 := by
-    cases m with
-    | zero => unfold Ochr.evalMatchInd at h₀; simp only [Machine.runs_exhausted_iff] at h₀
-    | succ n => exact ⟨n, rfl⟩
+/-- **The one-constructor match on a constructor value, from `evalMatchInd`'s run** (DERIVED; lead91, factored out of
+`matchOneVal_coreK` so that the η path's re-entry, which calls `evalMatchInd` directly, reuses it): at any tail flag
+`tl`, the class at the run's own start (`byTypeMatch` false, the access ending at a constructor value), the induction
+hypothesis above the fuel. -/
+theorem matchOneVal_mi (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKeptG) (hVC : ValsCongrA)
+    (hcl : MachineClean) {ρ : Assignment} {n N : Nat} {p : Place} {ty : String} {arms : List (Hint × Term)}
+    (ih : IH K φ N) (hN : n + 1 < N) (hdir : p.Direct) (hone : oneCtor K.Γ ty = true)
+    {st st' : MState} {typed : Bool} {hint : Option Value} {tl : Bool} {v : Value} {T? : Option Value} {s : SState}
+    {π : Nat → Nat}
+    (hnb : ∀ b st₁ r, Runs (Ochr.byTypeMatch ty arms) st b r st₁ → r = false)
+    (hval : ∀ m bA stA, Runs (do Ochr.abstractMatchCheck p ty; Ochr.accessPath m p; Ochr.accessNeutralHead m p) st bA () stA →
+      ∃ t c h ps fs, ckContent stA.env p = some (.ind t c h ps fs))
+    (hne : 0 < st.env.size) (hue : UcEntry K typed st) (hm : ModeR st) (hctl : typed = true → tl = false)
+    (htd : st.tailDecl = none) (hp : Pre K ρ st) (hrt : RecTie K ρ st) (hr : Rel K ρ φ π st s)
+    (hS : Strict.SGood K.dm K.Γ φ s) (hv : (Term.matchInd p ty arms).valsOk (Strict.ValsP K ρ φ))
+    (hab : (Term.matchInd p ty arms).absBelow st.absTy.size) (het : (Term.matchInd p ty arms).EmbTyped K ρ st)
+    (hhb : HintBelow hint st.absTy.size) (hec : EvalClean K.Γ st (.matchInd p ty arms) hint)
+    (hnh : (Term.matchInd p ty arms).hasHolePrim = false)
+    (hfl : K.D.flags (scopeOf s) (.matchInd p ty arms) = (false, false))
+    (hok : typed = false → (runT K ρ φ tl (hintM K ρ hint) (.matchInd p ty arms) s).isSome)
+    (hD : DecTab K.D st') {b₀ : Nat}
+    (h₀ : Runs (Ochr.evalMatchInd (n + 1) typed p ty arms (if typed then none else if tl then hint else none) tl)
+      st b₀ (v, T?) st') :
+    OutG K ρ φ π st st' s (runT K ρ φ tl (hintM K ρ hint) (.matchInd p ty arms)) v T? ∧ Kept st st' ∧ v.KindOf T? := by
   have hone' : ∀ d, st.inds.find? (·.name == ty) = some d → d.ctors.length = 1 := fun d hd => by
     have h1 := find_of_prefix' hp.ctx.inds hd
     simp only [oneCtor, h1, beq_iff_eq] at hone
     exact hone
   obtain ⟨d, stA, bA, hfind, hsort, hlen, hacc, hcases⟩ :=
-    Machine.matchOneInvD n typed p ty arms _ st.curTail st st' b₀ v T? hone' hdir hnb h₀
+    Machine.matchOneInvD n typed p ty arms _ tl st st' b₀ v T? hone' hdir hnb h₀
   rcases hcases with ⟨c, hh, ps, fs, stS, carms, h', a, bS, b₁, hcon, hscT, hscU, ⟨bC, hca⟩, hget, harm⟩ |
       ⟨-, u, hu, hcu⟩
   rotate_left
@@ -135,14 +144,14 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
   obtain ⟨rfl, -, hlA⟩ := Machine.runs_ctorArms_inv hca
   obtain ⟨rfl, rfl⟩ := arms_one (hlA.trans hlen) hget
   -- the arm's entry: `scrutType`'s end (typed) or the access's (untyped), its want flag and tail flag set
-  have harm' : Runs (Ochr.eval n typed a (if typed then none else if st.curTail then hint else none))
-      { stS with wantTy := stS.wantHere, tailNext := st.curTail } b₁ (v, T?) st' := by
+  have harm' : Runs (Ochr.eval n typed a (if typed then none else if tl then hint else none))
+      { stS with wantTy := stS.wantHere, tailNext := tl } b₁ (v, T?) st' := by
     cases typed <;> exact harm
   clear harm
-  have hk₀ : Kern stS { stS with wantTy := stS.wantHere, tailNext := st.curTail } :=
+  have hk₀ : Kern stS { stS with wantTy := stS.wantHere, tailNext := tl } :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hme₀ : ModeEq stS { stS with wantTy := stS.wantHere, tailNext := st.curTail } := ⟨rfl, rfl, rfl, rfl⟩
-  have hD₀ : DecTab K.D { stS with wantTy := stS.wantHere, tailNext := st.curTail } :=
+  have hme₀ : ModeEq stS { stS with wantTy := stS.wantHere, tailNext := tl } := ⟨rfl, rfl, rfl, rfl⟩
+  have hD₀ : DecTab K.D { stS with wantTy := stS.wantHere, tailNext := tl } :=
     DecTab.back hD (Runs.grows (grows_eval _ _ _ _) harm')
   have hDS : DecTab K.D stS := DecTab.of_kern hk₀.symm hD₀
   have hgS₀ : TablesGrow stA stS := by
@@ -182,7 +191,7 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
       obtain rfl := hscU rfl
       exact ⟨ρA, ΔA, Ext.refl _ _ _ _, Kept.rfl' _, rfl, rfl, hpA, hrA, hetA, hclA, TempsMean.refl _ _ _ _ _⟩
   have heT : Ext K ρ π st stS ρS ΔS πA := heA.trans heS
-  have hK₀ : Kept st { stS with wantTy := stS.wantHere, tailNext := st.curTail } :=
+  have hK₀ : Kept st { stS with wantTy := stS.wantHere, tailNext := tl } :=
     (hKA.trans hKS).trans (Kept.of_kern hk₀ hme₀)
   have habS : st.absTy.size ≤ stS.absTy.size := heT.abs
   have hagree : ∀ σ, a.anyAtom (· == .abs σ) = true → AgreeA K ΔS ρ ρS σ := fun σ hσ => by
@@ -193,21 +202,21 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
   have hnhA : a.hasHolePrim = false := arms_get_hole hget (by simpa [Term.hasHolePrim] using hnh)
   have habA : a.absBelow st.absTy.size := fun σ hσ => hab σ (by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
   -- the reference: the tag, then the arm at `tailHint`; the arm's hint is the reference's
-  have hmatch : ∀ H, runT K ρ φ st.curTail H (.matchInd p ty [(h', a)]) s =
-      runT K ρ φ st.curTail (tailHint st.curTail H) a sA := fun H => runT_matchOne_val hone hfl hTok htag hnp hcT
-  have hhA := hintArm_eq (K := K) (ρ := ρ) (ρ' := ρS) (Δ' := ΔS) (typed := typed) (tl := st.curTail) hhb heT.agree hctl
-  have hokA : typed = false → (runT { K with Δ := ΔS } ρS φ st.curTail
-      (hintM { K with Δ := ΔS } ρS (if typed then none else if st.curTail then hint else none)) a sA).isSome := fun e => by
+  have hmatch : ∀ H, runT K ρ φ tl H (.matchInd p ty [(h', a)]) s =
+      runT K ρ φ tl (tailHint tl H) a sA := fun H => runT_matchOne_val hone hfl hTok htag hnp hcT
+  have hhA := hintArm_eq (K := K) (ρ := ρ) (ρ' := ρS) (Δ' := ΔS) (typed := typed) (tl := tl) hhb heT.agree hctl
+  have hokA : typed = false → (runT { K with Δ := ΔS } ρS φ tl
+      (hintM { K with Δ := ΔS } ρS (if typed then none else if tl then hint else none)) a sA).isSome := fun e => by
     have h1 := hok e
     rw [hmatch, ← hhA, runT_congrA K ΔS ρ ρS φ _ a _ _ hagree] at h1
     exact h1
-  have hhbA : HintBelow (if typed then none else if st.curTail then hint else none) stS.absTy.size := by
+  have hhbA : HintBelow (if typed then none else if tl then hint else none) stS.absTy.size := by
     split
     · exact hintBelow_none _
     · split
       · exact hhb.mono habS
       · exact hintBelow_none _
-  have hcA : HintClean stS.absTy.size (if typed then none else if st.curTail then hint else none) := by
+  have hcA : HintClean stS.absTy.size (if typed then none else if tl then hint else none) := by
     split
     · exact HintClean.none _
     · split
@@ -216,13 +225,13 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
   have hetArm : a.EmbTyped { K with Δ := ΔS } ρS stS :=
     hetS.sub (fun σ hσ => by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
   -- the arm, by the induction hypothesis
-  have hO := (ih n (by omega) ΔS ρS).1 K.uc a { stS with wantTy := stS.wantHere, tailNext := st.curTail } st' typed
-    (if typed then none else if st.curTail then hint else none) v T? sA πA
+  have hO := (ih n (by omega) ΔS ρS).1 K.uc a { stS with wantTy := stS.wantHere, tailNext := tl } st' typed
+    (if typed then none else if tl then hint else none) v T? sA πA
     (hue.mono (Nat.le_of_eq hK₀.size.symm)) (hm.of_modeEq hK₀.mode) hctl (by rw [hK₀.size]; exact hne)
     (.inl (show stS.tailDecl = none by rw [htdS, htdA, htd]))
     (hpS.of_kern hk₀) (hrt.move hK₀.stack habS fun σ hσ => (heT.agree σ hσ).1) (hrS.of_kern hk₀) hSA
     (hVC K ΔS ρ ρS φ a hagree hvA) (absBelow_mono habA habS)
-    (Term.EmbTyped.of_absTy (st := stS) (st₀ := { stS with wantTy := stS.wantHere, tailNext := st.curTail }) rfl hetArm) hhbA
+    (Term.EmbTyped.of_absTy (st := stS) (st₀ := { stS with wantTy := stS.wantHere, tailNext := tl }) rfl hetArm) hhbA
     ⟨hclS.of_kern hk₀, hecA, hcA⟩ hnhA hokA hD none (optTyClean_none _) b₁ harm'
   obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hT₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
   refine ⟨⟨ρ₂, Δ₂, π₂, r, s₂, heT.trans (Ext.of_kern_left hk₀ he₂), ?_, hm₂, ha₂, hl₂, hp₂, hr₂,
@@ -232,6 +241,24 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
     hK₀.trans hK₂, hkind⟩
   rw [hmatch, ← hhA, runT_congrA K ΔS ρ ρS φ _ a _ _ hagree]
   exact hx₂
+
+/-- **The one-constructor match not at tail on a constructor value, `CoreSimK`** (DERIVED): ASSUMES `MatchIndTagG`,
+`ScrutTypeG` (MIXED), `TypedKeptG`, `ValsCongrA`, `MachineClean`; the inversion and the reference's clause PROVED. -/
+theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKeptG) (hVC : ValsCongrA)
+    (hcl : MachineClean) {ρ : Assignment} {m : Nat} {p : Place} {ty : String} {arms : List (Hint × Term)}
+    (ih : IH K φ (m + 3)) (hdir : p.Direct) (hone : oneCtor K.Γ ty = true) :
+    CoreSimK K ρ φ (m + 1) (.matchInd p ty arms) (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st) := by
+  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
+  obtain ⟨hne, hcls⟩ := hP
+  obtain ⟨hnb, hval⟩ := hcls st (Kern.rfl' st)
+  obtain ⟨b₀, h₀⟩ := Machine.runs_evalCore_matchInd hnb h
+  clear h
+  obtain ⟨n, rfl⟩ : ∃ n, m = n + 1 := by
+    cases m with
+    | zero => unfold Ochr.evalMatchInd at h₀; simp only [Machine.runs_exhausted_iff] at h₀
+    | succ n => exact ⟨n, rfl⟩
+  exact matchOneVal_mi hTag hST hTK hVC hcl ih (by omega) hdir hone hnb hval hne hue hm hctl htd hp hrt hr hS hv hab het
+    hhb hec hnh hfl hok hD h₀
 
 /-- **The step for a one-constructor match not at tail on a constructor value** (`EvalSimK`, the class `MatchValAt`
 with the reading not `any` and not a proof, as `eval_of_coreK` asks), typed or untyped. ASSUMES 2 named facts,

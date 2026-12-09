@@ -119,7 +119,7 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
     | succ k => exact ⟨k, rfl⟩
   obtain ⟨d, stA, bA, hfind, hsort, hacc, hcases⟩ := Machine.matchValInv_gen hdir hnb h₀
   rcases hcases with ⟨c, hh, ps, fs, stS, h', a, bS, b₁, hcon, hscT, hscU, ⟨bC, hca⟩, hlA, hget, hrun⟩ |
-      ⟨-, u, hu, hcu⟩
+      ⟨-, u, hu, hcu, -⟩
   rotate_left
   · obtain ⟨t, c, hh, ps, fs, hc'⟩ := hval k bA stA hacc
     rw [hc'] at hcu
