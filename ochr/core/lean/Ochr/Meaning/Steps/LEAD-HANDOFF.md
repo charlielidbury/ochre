@@ -1,5 +1,37 @@
 # Lead handoff (eighty-eighth lead, lead88, 2026-12-09; eighty-seventh lead, lead87, 2026-12-08; eighty-fifth lead, lead85, 2026-12-08; eighty-fourth lead, lead84, 2026-12-08; seventy-ninth lead, lead79, 2026-12-02; seventy-eighth lead, lead78, 2026-12-02; seventy-seventh lead, lead77, 2026-12-02; seventy-sixth lead, lead76, 2026-12-02; seventy-fifth lead, lead75, 2026-12-02; seventy-fourth lead, lead74, 2026-12-02; seventy-third lead, lead73, 2026-12-02; seventy-second lead, lead72, 2026-12-02; seventy-first lead, lead71, 2026-12-01; seventieth lead, lead70, 2026-12-01; sixty-ninth lead, lead69, 2026-12-01; sixty-eighth lead, lead68, 2026-12-01; sixty-seventh lead, lead67, 2026-12-01; sixty-sixth lead, lead66, 2026-12-01; sixty-fifth lead, lead65, 2026-12-01; sixty-fourth lead, lead64, 2026-12-01; sixty-third lead, lead63, 2026-12-01; sixty-second lead, lead62, 2026-12-01; sixty-first lead, lead61, 2026-11-30; sixtieth lead, lead60, 2026-11-30; fifty-ninth lead, lead59, 2026-11-30; fifty-eighth lead, lead58, 2026-11-30; fifty-seventh lead, lead57, 2026-11-30; fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
 
+## NINETIETH LEAD (lead90, 2026-12-09; `spine-lead90` in `../ochre-lead13`, on ea5f357a4; LANDED d0ffb1869 (the orchestrator's check running); RULING-90-1, -90-2; STOPPED at the bundle attacked and stated, at about 600k)
+
+**Landed** (docs/31 D433; OPEN rows 48, 49, 52, 53, 61, 62, 95, 149, 185-191):
+- THE CALL FAMILY'S CLAUSE DERIVED, `CallTempsG` DELETED.
+- The attack found closing off quiet (`CallAttacks90`; KO11 0/23,920 at each kind, KO12 0/29).
+- RULING-90-1: the two closed-off facts (`CallUnderCheckG`, `CallEnterG`'s closed-off half) conclude `TempsSame` (CHECKER: the same value or ended) under the explicit rename's premise `LabelsOwned`. The steps supply the premise from `Pre` (`labelsOwned_of_pre`, PROVED). The model clause follows by stability (`TempsMeanBelow.of_same`, `CallConcl.of_same`, `callFn_floor` from `profM_callFn`).
+- The in-place path: `CallEntry.temps` (checker form), the body (the induction hypothesis's, `tempsMeanBelow_uc`), and `CallExitG` (MIXED, read).
+- `lemmaCallStep_of`'s clause comes from `LemmaCallRunG`'s new checker conjunct (the copy's restore).
+- New CHECKER hypotheses for the other lane: `QuietCloseCallG`, `QuietLendMarkG`, `QuietLendEndedG`.
+- Housekeeping:
+  - the ten quiet theorems are fed to the top steps (`BorrowInvD.lean`'s `stepBorrow_direct6` lost the parameter `stepBorrow_direct` no longer takes);
+  - `nestedStart` is `rerunStart`;
+  - the GenField instantiation is PROVED (`Regress/GenFieldNeutral.lean`).
+- Rows: KO11-KO16, KOp, LC01.
+- Lesson: an edit to the sweep had moved a row's call under another branch; the dev run caught it (KO12 6 → 0). Always dev-run a changed seam block before the whole check.
+
+**Job 3 (THE LENDING PATH), stopped at the bundle attacked and stated** (docs/31 D434; OPEN rows 65-67, 69):
+- `LendAttacks90`: 12 accepted programs; nothing happens to a waiting value (KO16, B01, B03d, TM05 all 0).
+- The marking (`markReserved`) and the lending (`lendResult`) are quiet and rename no held label. `.ended g [k]` moves `g`'s marks to the result's own label; `setPlace` writes binding positions only. So they need NO rename premise.
+- `JoinMarkG` and `JoinLendG` GAIN `TempsSame` at the whole profile (no Lean consumer; the W1 instances are concrete).
+
+**FOR THE SUCCESSOR, IN THIS ORDER:**
+(i) THE LENDING PATH'S DERIVATION:
+  1. Extend `Machine.runs_joinEnds_inv` (Steps/Machine/MatchSevInv.lean, the lead lane's) past `∃ x, dd = .ref x` into the lending branch: `markReserved`, then `joinDrop` (the arm and the drops), then `lendResult` (Machine.lean `joinEnds`; the lead's copies in MatchLend.lean).
+  2. Write `stepMatchSev_val`'s twin without `NoLendAt`, by `sevVal_coreK`'s shape. Use `JoinMarkG`, then the arm (the induction hypothesis) with `ReservedKeptG`, then `JoinDropG` (the waiting borrow, case (a)), then `JoinLendG`, and the reference's `entryLend` (model half PROVED).
+  3. The clause: the marking's and the lending's by `TempsMeanBelow.of_same` (the identity extension, counters grown), the arm's and the drops' as in `sevVal_coreK`.
+  4. The map's `declared borrow` class (map81.py's predicate `declared other`).
+(ii) Promote KO16 to gating once a whole-suite run is clean. Give `JoinMarkG` a row: re-run `markReserved` at the arm's entry minus the reservation, or record the state after `blockEntry`.
+(iii) THE UNKNOWN AND THE NEUTRAL SCRUTINEE (~95 runs; brief job 4).
+
+"For the theory": items 227 to 230 in `reports/lead90.md` (scratchpad).
+
 ## EIGHTY-NINTH LEAD (lead89, 2026-12-09; `spine-lead89` in `../ochre-lead87-temps`, on 4319f4bbb; LANDED eb9099053 (the orchestrator's check running); RULING-89-1 to -4; STOPPED for good)
 
 **Landed** (docs/31 D432; OPEN rows 183, 185-188): the twelfth change with all 26 chain sites closed, default target 132. The clause asks `WaitOk` (no loan, no mark, no borrow below the root) of each temporary it speaks of and concludes it of the exit value (the parent vouches; `EvalRetLFG` for a pushed returned value). Ten QUIET operations by one checker-alone form `KeptOrEnded` (rows KO01-KO10 gating, KOr a report), their clause PROVED from it (`TempsUniform.lean`: `tempsMeanBelow_of_quiet`, `tempsMean_of_quiet_same`); the refining operations by PER-FACT clauses (row 188); the call family by ONE FLAGGED hypothesis `CallTempsG` (row 187); `RerunModeG` DELETED, `rerunModeR` PROVED (`Steps/RerunModeR.lean`). Helpers in `TempsUniform.lean`: `trans'`, `trans_mean`, `trans_below`, `.pop` (with `profM_le_of_evalCore`), `.withTempT`, `.pushBind`, `.of_eraseEq`, `.of_tempAt`, `refsLF_after`, `subTop_one_profM_withTempT`, `eval_waitOk`.

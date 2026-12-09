@@ -6834,3 +6834,42 @@ Attacked (`AssignAttacks84`: a strong update to the same declaration at other pa
 - THE GenField INSTANTIATION (`Regress/GenFieldNeutral.lean`, PROVED). A sealed text of closeCall's shapes reads no hint at `tl = false` (`runT_sealedTop_hint`: at the top, a let or a sequence runs its tail at `err`, and a call's clause reads no hint). The unknown a loan-free such text is generalised to means what the text meant, under the `neutral` clause and the agreement at the text's unknowns (`gen_keeps_meaning`). At `TMAttacks87.GenField`'s `⌈F(σ0)⌉ ↦ σ1` this is the twelfth change's case (a) (`genField_tempKept`). This is the first instance of the meaning half for the generalisation rewrite.
 
 **The count.** Default target green, 132 `sorry` warnings. New rows: KOp (report: the premise's failures), KO12 (tested where the premise holds), KO13, KO14, KO15 (report), LC01; TM03c/TL03c renamed. Dev run (6 blocks): all 0. The landing's whole-suite numbers are in its log and in the report.
+
+### D434. THE LENDING PATH'S BUNDLE ATTACKED AND STATED: the join's marking and lending are quiet, rename nothing, and gain the twelfth change's clause in checker form; the derivation is the successor's (ninetieth lead, 2026-12-09; `spine-lead90`; job 3)
+
+**The bundle today.**
+- `JoinDropG`: rows B03 (0 in 127,270) and TL02v; the lending path's waiting borrow is its case (a).
+- `JoinMarkG`: satisfied at W1, no row. The state between the entry and the marking is not recorded.
+- `ReservedKeptG`: CHECKER, row B01 (0 in 345).
+- `JoinLendG`: model half PROVED; checker half satisfied at W1, Y05 only.
+
+None leans on anything its hypotheses do not say:
+- the snapshot comes from `Rel`'s sites clause at the entry;
+- the reservation comes from `Pre`'s counter bound;
+- the arm's text embeds no loan of the reserved label (lead79's hypothesis);
+- the lending's relation is stated at the repaired `entryLend`.
+
+What none of them said was the twelfth change's clause across the marking and across the lending.
+
+**The attack** (`LendAttacks90`, SweepProbes). Twelve accepted definitions, each a borrow-typed match below a waiting value (an earlier argument):
+- the arm's borrow crossing a join that drops (the other arm moves a field);
+- arms returning moved borrow variables (the reservation handed to a label made before the match);
+- two arms borrowing different lenders;
+- the entry lending and the join lending again (a nested borrow-typed match);
+- a reborrow through a borrow;
+- inside an `Eq`'s copy;
+- a borrow scrutinee.
+
+Nothing happens to a waiting value. KO16 (new report: from the arm's exit, through the drops and the lend, every vouched temporary below the same or ended) 0 in 9; B01 0 in 13; B03d 0 in 12; TM05 and TL03E 0.
+
+**Quiet in disguise, with no rename.**
+- `markReserved`: `freshLoan`, `content?` reads, and `lendEnv (.mark j g)` (`QuietLendMarkG`).
+- `lendResult`: the result pushed and popped above the floor; `setPlace` writes the `&`-captures' places, which are binding positions (`varPos`), never a temporary; `lendEnv (.ended g [k])` (`QuietLendEndedG`).
+- The join renames no held label. The result keeps its own label `k`, and `g`'s marks move to it. So unlike the call's `.into`, it needs no rename premise.
+
+`JoinMarkG` and `JoinLendG` GAIN the clause in CHECKER form (`TempsSame` at the whole profile). No Lean consumer existed (the W1 instances are concrete statements), so the restatement cost nothing.
+
+**Not done (the successor's).**
+- The inversion of `joinEnds`' lending branch (`Machine.runs_joinEnds_inv` stops at `∃ x, dd = .ref x`): the marking, `joinDrop`, `lendResult`. MatchSevInv.lean is the lead lane's.
+- The derivation of the lending class (`stepMatchSev_val`'s twin without `NoLendAt`). Its model clause comes from the checker forms by stability (`TempsMeanBelow.of_same`). The extension across the marking and the lending is the identity on the assignment, and the counters grow.
+- The map's `declared borrow` class.

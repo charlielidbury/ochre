@@ -5130,6 +5130,13 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               tab := korNote tab "KO09" "assignPlace (subTop 1)" (profS ps) s1 s2 (clsOf gL prole) w (exs "the write")
               if let some (_, s3) := runT' (openWrite 1000 pl) s2 then
                 tab := korNote tab "KO06" "openWrite (whole profile)" (profS s2) s2 s3 (clsOf gL prole) w (exs "after the write")
+      -- lead90 (job 3): the lending path's join (the drops, then `lendResult`) at a match whose declared type is a
+      -- borrow, from the arm's exit to the match's exit, every vouched temporary below the same or ended (report)
+      if ((p.t matches .matchInd ..) || (p.t matches .matchNat ..)) && (prole.startsWith "arm" || prole.startsWith "an arm") &&
+          (declOfAt p.st p.t matches some (.ref _)) then
+        if let some (_, pb) := pex? then
+          tab := korNote tab "KO16" "(report) a borrow-typed match's join, the drops then the lend, from the arm's exit (whole profile)"
+            (profS ps) ps pb (clsOf gL prole) w (exs "the join")
       if let .call _ as _ := p.t then
         if prole == "an argument" then
           tab := korArgs tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
