@@ -1529,7 +1529,10 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
               (match hint.data with | some (n, r) => if n = ty then some r else none | none => none)
             else some (K.dm.recOf d (meanParams d 0 [] ps))
           match r? with
-          | some r => .plain (K.dm.tyR d r)
+          -- lead92 (RULING-92-1 (3), MEASURED on a side branch): written parameters (or none declared) are typed as
+          -- the type value `D(ps)` means (`Value.mean`'s `.tInd`): `err` unless `paramsOk`, as the constructor term tests
+          | some r => if ps.isEmpty && !d.params.isEmpty then .plain (K.dm.tyR d r)
+              else if paramsOk K.dm d (meanParams d 0 [] ps) then .plain (K.dm.tyR d r) else .plain TyM.err
           | none => hint
         | none => hint
       | .clo caps t rd => match runT false (.plain TyM.err) t (stateOf 0 (capsState (capsVals caps) (capsTys rd))) with
