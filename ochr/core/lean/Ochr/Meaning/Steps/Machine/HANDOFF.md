@@ -1900,6 +1900,115 @@ access ends at a constructor value; lead91's notes in `scratchpad/mc10_notes.md`
 content through `refine`'s walk, `renormAll`'s re-runs and the two access functions); then `callFn`'s own step
 (`scratchpad/keep/mc10_callFn_partial.lean`; section "mc10").
 
+### mc13 (2026-12-09/10): "no borrow inside data" IN by design (α); every closed step re-proved; `EvalRetLFG` a theorem from `MachineClean` (branch `spine-mc13`; RULING-mc13-1)
+
+**THE COMMIT: 268ccdd3b (spine-mc13, pushed): `lake build` 867 jobs, 132 sorry warnings (unchanged), `lake build sweep`
+green; 40 of 120 closed steps, ALL re-proved under the new clauses (closed.txt unchanged).** Whole check: scratchpad
+`mc13/land.sh` (mc12's, paths changed), pid 3566870, log `mc13/land.log`. No step was FALSE at a clean state. NOT merged
+with the line: the lead lane is landing D177 and the four join facts on `spine` meanwhile (see the queue).
+
+**THE CLAUSES AS ADOPTED (RULING-mc12-4, design (α); `ValClean`, `RefOk` and the value atom library UNCHANGED).**
+- `TyClean` (CleanDefs): a third conjunct `T.hasBorrow = false` (types; the records, which are clean types). `tyClean_iff`
+  (Clean/Atoms): `ValClean ∧ NoLoan ∧ hasBorrow = false`; `TyClean.side`, `TyClean.bbr` (CleanDefs: they are in
+  `clean_go`, and a macro resolves names where it is DEFINED: Tactic imports CleanDefs, not Atoms; a closer whose lemma
+  lives in Atoms silently fails).
+- `StClean`'s frame clause = `FrClean` (CleanDefs): a temporary `ValClean v ∧ v.borrowBelowRoot = false`; a binding
+  `(ValClean b.val ∧ b.val.borrowBelowRoot = false) ∧ (ty) ∧ (lazy)`, a deferred type's arguments `ValClean w ∧
+  w.borrowBelowRoot = false` (they are a call's arguments, which `mapState` substitutes into: `callFn`'s `setLater` does
+  not filter borrows); the [Rec] clause `ValClean r.fn ∧ r.fn.hasBorrow = false ∧ entries` (door G). Readers:
+  `StClean.valAt'`, `valAt_root`, `cleanInA_getAt'` (Clean/State), `StClean.content'`/`contentRoot` (MachineClean,
+  `bbr_follow`). Writers ask it: `FrClean.setVal/setTemp/pushTemp/pushBind/setLazy`, `StClean.setAtE`, `cleanInA_setAt`,
+  `cleanInA_pushTemp(At)`, `cleanInA_pushBind`, `cleanInA_setPlace` (its pre: `new` holds no borrow, or the place is a
+  variable and `new` has the root clause: D177 (E); `bbr_updAt`, `nb_updAt` in Clean/Loops).
+- `GDefClean`: `g.val.borrowBelowRoot = false` after the loan conjunct (so the term clause moved to `.2.2.2.2.2`).
+- `TermClean` (CleanDefs): third conjunct `t.anyAtom Value.borrowBelowRoot = false`, an ATOM WALK, the same as the
+  per-value root clause (`anyAtom_bbr_iff`: a part below the root of a value with no borrow below its root holds no
+  borrow). Why: the term atom library (`termClean_iff`, now six atoms; `termClean_one`…`termClean_arms`) and the walk's
+  sub-term step (`TermClean.of_sub`, also in Walk.lean's `trySub`) carry it as one more atom. `termClean_val`:
+  `ValClean v ∧ v.borrowBelowRoot = false`. `TermCleanA` (Atoms) = the old two-conjunct form, what a closure's / Π-type's
+  / sealed program's `ValClean` asks of its code (`valClean_clo/tPi/sealed`); `termClean_split`, `TermClean.atoms`.
+  Lead lane's terms: `EvalClean.bbr`, `embOk_bbr` (CleanDefs, from D385's `EmbOk.noBorrow`).
+- `HintClean`: the deferred `ws` `ValClean w ∧ w.hasBorrow = false` (door H); `hintClean_forced` gives it in both cases.
+- Beyond the list, FORCED: (a) `KeepsClean`/`KeepsCleanFrom` (CleanDefs): the continuation's value has the root clause
+  (fixCont and letTailCont push it); (b) `SideClean` (CleanDefs): `ValClean ∧ (∀ l, hasLoan l = false) ∧
+  borrowBelowRoot = false`, for an equation's sides and compared values: `FMkEqM` (T a clean TYPE, the sides SideClean)
+  and `FConv` (both SideClean; `MachineClean.conv` unchanged, still TyClean). A side may be a borrow at its root (cong's
+  call returning one): mkEqM's D177 (D) walk refuses it, so it is not asked to be a clean TYPE.
+- Mirrors: `CleanAttack.fails` (`rootC` at Ω's values and deferred arguments, `tyC` with no borrow, the global's value,
+  the [Rec] function), Sweep's `tyCleanE`, `stCleanViols` (same fields).
+
+**THE ROLES (Clean/gen/roles.py, cgen.py; regenerate with `python3 Clean/gen/cgen.py --closed`).** POST: the '+erased'
+roles (a value an evaluation returns: evalCore, evalAt, evalMatchInd, readPlace, borrowPlace, callFn, evalCall, runBody,
+closeCall) and `OptRet` gain `r.borrowBelowRoot = false`; `FEval` (Clean/Neutral) and `MachineClean.eval` likewise (and
+`callTyLater`'s arguments the root clause). PRE: `ValClean+root` (`ValClean x → x.borrowBelowRoot = false`) at valType?'s
+v, valType's v, convVal's v, jMotiveAt's av, popBody's v, pushTemp's v; `ValClean*+root` at indValType?'s fs;
+`TermClean+nb` at sealedType?'s t (its only caller reads a sealed VALUE's text, which holds no borrow). roles.py parses
+`x.borrowBelowRoot = false` hypotheses as '+root'. MachineClean fields changed: `eval` (post), `popBody`/`pushTemp` (pre),
+`popTemp` (post `ValClean ∧ root`), `substEnv` (third premise `(∃ l, x = loan l) ∧ r.hasBorrow = false`: a loan's fill
+is a borrow's content). roles.py's three MISMATCH rows (eval, ctorRefinement, etaInPlace) are the old ones.
+
+**THE REAL PROOFS (where).** Lends: `lendAt_borrow` (copy of `lendAt_loan`), `cleanInA_lendV_bbr` (Clean/Lend).
+Substitution family (Clean/Subst, Neutral): `SubstOk` (+ `r.anyAtom borrowAtom = false`), `SubstVPost` (+ root clause,
+borrow-freeness kept), FSubstV/FRenormV ask the root clause, FSubstT/FRenormT/FNfSealed keep borrow-freeness (nfSealed:
+D176's test, `nb_of_lmb`), `retK_mkEqM_nb` (D177 (D)), `cleanInA_canonNeutral` keeps it, `expandRefsF_clean`. [End]:
+`takeBorrow_root` (Clean/End). evalCall: `cleanInA_recHead'` (G), the arguments by eval's post (Clean/Call). Formers:
+`LoanFreeOut` carries D177 (F)'s no-borrow (`nb_of_not_lmb`, `nb_tPi_of_clo`; Clean/D167, EvalCore). valType?:
+`tyClean_cloType`/`tyClean_indType` take the value's no-borrow (Clean/Loops). Proof formers (EvalCore4):
+`sideClean_of_erased`, `tyClean_of_sensOkNB`, `nb_unitTop`. Tactic: `clean_go` gained `rfl`, `(apply And.right;
+assumption)`, `exact Or.inl rfl`, the TyClean.bbr/side closers; the walk asks a `SideClean` goal as a clean TYPE first
+(every step closed before proved one); `ec_erased` gained conj4/conj5 projections. TRAP MET: `exact f (by assumption)`
+inside a `first` LOGS the inner failure and "succeeds" — use `(apply f; assumption)`.
+
+**THE STAND-IN `EvalTypeNotBorrowG` (Clean/EvalType.lean)**: `∀ n t s b v s', Runs (Ochr.evalType n t) s b v s' → ∀ l w,
+v ≠ .borrow l w`. `evalType_step`/`evalType_field`/`MachineClean.evalType_of` take it (hR). WHEN D178 (the root test in
+`evalType`: "a type is not a borrow", every run) LANDS: prove `evalType_notBorrow : EvalTypeNotBorrowG` by unfolding
+`evalType` (`evalType_succ'` is the rfl equation to restate with the test) and inverting the run at the test's branch
+(`Runs.ite_inv`/`Runs.bind_inv`, mc12's technique for "the last lines of a do-block"; fuel 0 is `exhausted`); or,
+simpler, put the test's branch hypothesis into `evalType_body`'s post (`cleanInA_ite_dep`-style) and DROP hR from
+`evalType_step` — then `hasBorrow_of_root` closes `TyClean` there and the stand-in is deleted.
+
+**`evalRetLFG_of_machineClean (hcl : MachineClean) : EvalRetLFG`** (Temps/Quiet/Discharge.lean, imports MachineClean):
+the loan half is `evalRetLF`, the root half `eval`'s post. The lead lane replaces its hypothesis by this where it holds
+`MachineClean`. GIVEN BY closed steps: evalCall, mkEqM, nfSealed, substV/T, renormV/T, and the hand arms (val, pi, fix,
+cong, symm, trans, rewrite, call). OWED BY open steps (each supplier in Lean): evalCore's own step (let/seq bodies:
+eval's post; constructor fields; J; constants: GDefClean's root clause); evalAt, eval (FEval); readPlace (`content'`);
+borrowPlace (D48's root test + `content'`); callFn, runBody, runBodyCore, closeCall (the body's value relabelled by
+lendEnv: `cleanInA_lendV_bbr`); evalMatchInd and the matches.
+
+**THE FOURTEEN LEAD-LANE FILES (the merge's conflicts, by rule).** Kinds: (1) `TyClean` literals gained `, by simp
+[Value.hasBorrow, Value.anyAtom]` / `rfl`, `.2 l` → `.2.1 l`: Master (`StClean.typesClean`), MasterMatch
+(`tyClean_zero/nat/succAbs`), TopKeeps (`tyClean_bot`), Regress/JoinSites (`tyClean_T`). (2) A binding's value in a
+literal frame became `⟨hv, rfl⟩` (root clause of a constant): TopRLinks, TopIFix, TopSFix, TopLHlinks, JoinSites
+(`stClean_M`); TopRLinks also the [Rec] entry (`⟨hg.1, rfl, …⟩`), the global (`…, rfl, rfl, fun f hf => …`) and the
+fix's TermClean (simp set + `Term.anyAtom, Term.anyAtomList`). (3) A TermClean built from D385's terms gained the third
+component `embOk_bbr <the term's EmbOk>`: MasterLet, MasterSeq, MasterUntyped (`⟨…, hec.refOk.1, embOk_bbr hec.vals.1⟩`),
+MasterMatch (`natArm_clean`), MasterMatchInd (`indArm_clean`), MasterCtor, MasterMatchSevStep. (4) eval's root clause
+threaded: MasterLet `eval_clean` (fifth conjunct `v₀.borrowBelowRoot = false`; callTyLater's arguments the root clause),
+`StClean.pushBindE` (+ `hvr`); MasterUntyped (`obtain ⟨…, hvr₀⟩`, `pushBindE … hvr₀`, `StClean.setLazyTop`'s `hz` with
+the root clause, `(fun w hw => ((hcz _ _ hrec).2 w hw).1)` where a lemma wants ValClean only); MasterCtor
+(`StClean.withTempT` + `hvr`, `eval_clean`'s fifth). (5) TopKeeps: `keepsCleanFix`/`keepsCleanFixFrom`/`letTailContClean`
+intro the continuation's `hvr` and pass it to `hcl.popBody`/`hcl.pushTemp`; `hcl.popTemp`'s post is a pair. RULE at a
+conflict: take the line's new code, then re-apply the kind above (each is local and mechanical).
+
+**THE PROBE OWED AT `joinEnds`' MARKING.** `joinEnds` (Machine.lean ~4709): for a block whose declared type is a borrow,
+each capture `(q, 1)` (taken by `&`) gets `setPlace q (lentTo [k] w)` with `w ← content? q`. If `w` is a borrow,
+`lentTo [k] w = lent_k(borrow …)`: a borrow below a root (Ω's clause FALSE). Tried (scratchpad `mc13/J1.lean`, real runs):
+(i) `r := borrow_1 0` declared Nat, an arm `r := 0` untaken: blockEntry's `openWrite` ended r's borrow (r := ⊥); (ii) an
+arm `r := &w` taken (n = S 0), r declared Nat: no mark appeared (the match on a concrete scrutinee does not reach the
+marking: `declOf` / caps not as assumed). What would reach it: a stuck match (an unknown scrutinee) whose declared type
+reads `ref`, a mode-1 capture q whose content is a borrow at the join (q declared non-borrow, so (b) of `blockCaptures`
+does not make it mode 2), the arm run leaving the borrow there. If reachable: the smallest repair is a checker test at the
+marking (a borrow content is the mode-2 path), or `setPlace`'s pre showing `w` holds no borrow from `blockEntry`.
+
+**THE QUEUE FOR THE SUCCESSOR, IN ORDER.**
+1. THE MERGE: `origin/spine` (the lead lane's D177 + join-facts landings) and `main` into `spine-mc13`; the fourteen
+   files by the rule above; land the four join facts (`scratchpad/keep/mc12_JoinDischarge.lean` →
+   `Temps/Quiet/JoinDischarge.lean`, section "mc12"); `free -g` ≥ 20 before; whole check under nohup.
+2. The call's segment lemmas and `CallUnderCheckG`'s clause (section "mc12", the plan).
+3. `EtaReaccessG` (section "mc12", THEN).
+4. `callFn`'s own step (`scratchpad/keep/mc10_callFn_partial.lean`; section "mc10").
+5. The open steps that owe `EvalRetLFG` (list above), and the stand-in's discharge once D178 is on main.
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
