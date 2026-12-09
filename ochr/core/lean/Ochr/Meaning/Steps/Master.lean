@@ -329,18 +329,50 @@ across a sub-evaluation keep their meanings -/
 /-- The temporary at frame `f`, index `i` (`Temps.tempAt`'s reading, stated here to keep the import light). -/
 def tempAtM (s : MState) (f i : Nat) : Option Value := (s.env[f]?).bind fun fr => fr.temps[i]?
 
-/-- **A waiting temporary keeps its meaning** (the TWELFTH change, MEASURED): every temporary of the entry state that holds
-no label, read by its parent at a good reference result `r` (it means `r.1` at `r.2`), is at the exit at the same frame
-and index, holds no label, and means `r.1` at `r.2` under the exit's assignment, `Δ` and renaming. About the checker's two
-states and the two assignments alone (RULING-87-4: no temporary added to the reference's state); stated pointwise, so a
-parent hands any list of (frame, index, result) it holds (the frame-rule form: the constructor's earlier fields and their
-results, a call's head and arguments). A temporary holding a label is the relation's (`SimEq`'s temporaries' clauses). -/
+/-- **What a waiting temporary becomes across a run** (the TWELFTH change, ADOPTED in its two-case form, RULING-88-1,
+-2): from `w` at the entry to `w'` at the exit, EITHER
+(a) the same held label, `⊥` kept `⊥`, and every meaning the parent reads it at kept: read at a good reference result `r`
+    (it means `r.1` at `r.2` under the entry's ρ, Δ, π), it means `r.1` at `r.2` under the exit's ρ', Δ', π'; OR
+(b) the entry value held a label and the exit value is `⊥`: its borrow was ENDED. The checker does this only inside a
+    private copy, where [Access]'s refusal to end a borrow a value in flight holds is off (D106, `Machine.lean`
+    `endTopLoan`, `if (← get).privateDepth == 0`): `CurrentState.TwoPhase`, `SubM(&*x, 0, LeZero(*x))`, accepted, ends
+    the waiting `&*x` inside the proof's copy; the copy's restore (`restoreKeep`: `env := saved.env`) puts it back. Every
+    parent that holds a value across a sub-run refuses case (b) by its own test, at every depth (lead88's attack,
+    `TLAttacks88`, `TLAttacks88b`): the call ([Call] `callFn`: an argument `⊥` at the call point), the constructor (its
+    tail: a field's returned borrow TYPE at a field not declared one; no field declared a borrow). So the clause does
+    not carry the private depth: no step consumes "(b) never at depth 0" (rows TL02 record it).
+About the checker's two states and two assignments alone (RULING-87-4). NOT a corollary of `Rel`: `SimEq` ties a
+label-holder to the reference's parked temporary (`pushTempShaped (fun _ => v) l`, a constant, the parent's `r.1`) at
+the ADMISSIBLE futures and at the checker's STORED type; this clause speaks at the run's future and at `r.2` (OPEN.md). -/
+def TempKept (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (ρ' : Assignment) (Δ' : Nat → TyS)
+    (π' : Nat → Nat) (w w' : Value) : Prop :=
+  (Value.heldLabel w' = Value.heldLabel w ∧ (w = .bot → w' = .bot) ∧
+    ∀ r : Res, Strict.GoodRes K.dm.read r → meanV K ρ (fun l => φ (π l)) r.2 w = r.1 →
+      meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 w' = r.1) ∨
+  ((Value.heldLabel w).isSome ∧ w' = .bot)
+
+theorem TempKept.refl (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (w : Value) :
+    TempKept K ρ φ π ρ K.Δ π w w :=
+  .inl ⟨rfl, id, fun _ _ h => h⟩
+
+theorem TempKept.trans {K : RunCtx} {ρ ρ₁ ρ₂ : Assignment} {φ : Future} {π π₁ π₂ : Nat → Nat} {Δ₁ Δ₂ : Nat → TyS}
+    {w w₁ w₂ : Value} (h₁ : TempKept K ρ φ π ρ₁ Δ₁ π₁ w w₁) (h₂ : TempKept { K with Δ := Δ₁ } ρ₁ φ π₁ ρ₂ Δ₂ π₂ w₁ w₂) :
+    TempKept K ρ φ π ρ₂ Δ₂ π₂ w w₂ := by
+  rcases h₁ with ⟨hl₁, hb₁, hm₁⟩ | ⟨hs₁, rfl⟩
+  · rcases h₂ with ⟨hl₂, hb₂, hm₂⟩ | ⟨hs₂, rfl⟩
+    · exact .inl ⟨hl₂.trans hl₁, fun h => hb₂ (hb₁ h), fun r hg hm => hm₂ r hg (hm₁ r hg hm)⟩
+    · exact .inr ⟨hl₁ ▸ hs₂, rfl⟩
+  · rcases h₂ with ⟨-, hb₂, -⟩ | ⟨hs₂, rfl⟩
+    · exact .inr ⟨hs₁, hb₂ rfl⟩
+    · exact .inr ⟨hs₁, rfl⟩
+
+/-- **The waiting temporaries across a run** (the TWELFTH change): every temporary of `st` below the profile `F` is at
+`st'` at the SAME frame and index, and is what `TempKept` allows (a pointwise frame rule: a parent reads any list of
+(frame, index, result) it holds, the constructor's earlier fields, a call's head and arguments). -/
 def TempsMeanBelow (F : List Nat) (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState)
     (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) : Prop :=
-  ∀ (f i : Nat) (w : Value) (r : Res), i < F.getD f 0 → tempAtM st f i = some w → Value.heldLabel w = none →
-    Strict.GoodRes K.dm.read r → meanV K ρ (fun l => φ (π l)) r.2 w = r.1 →
-    ∃ w', tempAtM st' f i = some w' ∧ Value.heldLabel w' = none ∧
-      meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 w' = r.1
+  ∀ (f i : Nat) (w : Value), i < F.getD f 0 → tempAtM st f i = some w →
+    ∃ w', tempAtM st' f i = some w' ∧ TempKept K ρ φ π ρ' Δ' π' w w'
 
 /-- The profile: each frame's number of temporaries (`Temps.prof`). -/
 def profM (s : MState) : List Nat := s.env.toList.map (·.temps.size)
@@ -358,15 +390,16 @@ def TempsMean (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (s
 theorem TempsMeanBelow.mono {F F' : List Nat} {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat}
     {st st' : MState} {Δ' : Nat → TyS} (hF : ∀ f, F'.getD f 0 ≤ F.getD f 0)
     (h : TempsMeanBelow F K ρ φ π st st' ρ' Δ' π') : TempsMeanBelow F' K ρ φ π st st' ρ' Δ' π' :=
-  fun f i w r hi => h f i w r (Nat.lt_of_lt_of_le hi (hF f))
+  fun f i w hi => h f i w (Nat.lt_of_lt_of_le hi (hF f))
 
 /-- At one floor the clause is transitive. -/
 theorem TempsMeanBelow.trans {F : List Nat} {K : RunCtx} {ρ ρ₁ ρ₂ : Assignment} {φ : Future} {π π₁ π₂ : Nat → Nat}
     {st st₁ st₂ : MState} {Δ₁ Δ₂ : Nat → TyS} (h₁ : TempsMeanBelow F K ρ φ π st st₁ ρ₁ Δ₁ π₁)
     (h₂ : TempsMeanBelow F { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st₂ ρ₂ Δ₂ π₂) : TempsMeanBelow F K ρ φ π st st₂ ρ₂ Δ₂ π₂ :=
-  fun f i w r hi hw hl hg hm => by
-    obtain ⟨w₁, hw₁, hl₁, hm₁⟩ := h₁ f i w r hi hw hl hg hm
-    exact h₂ f i w₁ r hi hw₁ hl₁ hg hm₁
+  fun f i w hi hw => by
+    obtain ⟨w₁, hw₁, hk₁⟩ := h₁ f i w hi hw
+    obtain ⟨w₂, hw₂, hk₂⟩ := h₂ f i w₁ hi hw₁
+    exact ⟨w₂, hw₂, hk₁.trans hk₂⟩
 
 /-- The whole-profile clause chains where the middle state's profile covers the entry's (an evaluation keeps the profile:
 the third fact, `TempsKept`). -/
@@ -386,14 +419,14 @@ theorem tempAtM_of_kern {a b : MState} (hk : Kern a b) (f i : Nat) : tempAtM a f
 theorem TempsMean.of_kern {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {st₀ st₁ st st' : MState}
     {Δ' : Nat → TyS} (h₀ : Kern st st₀) (h₁ : Kern st₁ st') (h : TempsMean K ρ φ π st₀ st₁ ρ' Δ' π') :
     TempsMean K ρ φ π st st' ρ' Δ' π' :=
-  fun f i w r hi hw hl hg hm => by
+  fun f i w hi hw => by
     have hp : profM st = profM st₀ := by
       have := congrArg (fun e : Env => e.toList.map (·.temps.size)) h₀.env
       simpa [profM, Env.erase, Frame.erase, Function.comp_def] using this
     rw [tempAtM_of_kern h₀] at hw
     rw [hp] at hi
-    obtain ⟨w', hw', hl', hm'⟩ := h f i w r hi hw hl hg hm
-    exact ⟨w', by rw [← tempAtM_of_kern h₁]; exact hw', hl', hm'⟩
+    obtain ⟨w', hw', hk'⟩ := h f i w hi hw
+    exact ⟨w', by rw [← tempAtM_of_kern h₁]; exact hw', hk'⟩
 
 /-- **(α) A value's meaning is stable under an extension the run produces** (lead87, PROVED): its unknowns below the
 entry's counter, its loans below the entry's label counter; from `meanV_congrA` (the assignment and `Δ`) and
@@ -429,7 +462,7 @@ theorem tempBounds_of_pre {K : RunCtx} {ρ : Assignment} {st : MState} (hp : Pre
 /-- The clause at a run that changes nothing (the same state, no extension). -/
 theorem TempsMean.refl (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) :
     TempsMean K ρ φ π st st ρ K.Δ π :=
-  fun _ _ w _ _ hw hl _ hm => ⟨w, hw, hl, hm⟩
+  fun _ _ w _ hw => ⟨w, hw, TempKept.refl K ρ φ π w⟩
 
 /-- **The clause where the run leaves the waiting temporaries as they are** (by (α)): every temporary of the entry at
 the exit unchanged, its unknowns and loans below the entry's counters. -/
@@ -439,8 +472,8 @@ theorem TempsMean.of_same {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π �
     (hb : ∀ f i w, tempAtM st f i = some w →
       (∀ σ, w.anyAtom (· == .abs σ) = true → σ < st.absTy.size) ∧ (∀ l, w.hasLoanM l → l < st.nextLoan)) :
     TempsMean K ρ φ π st st' ρ' Δ' π' :=
-  fun f i w r _ hw hl _ hm => ⟨w, hsame f i w hw, hl, by
-    rw [meanV_ext_stable φ hK he r.2 w (hb f i w hw).1 (hb f i w hw).2]; exact hm⟩
+  fun f i w _ hw => ⟨w, hsame f i w hw, .inl ⟨rfl, id, fun r _ hm => by
+    rw [meanV_ext_stable φ hK he r.2 w (hb f i w hw).1 (hb f i w hw).2]; exact hm⟩⟩
 
 /-- The same, the bounds from `Pre` at the entry and the globals unlabelled from its context. -/
 theorem TempsMean.of_pre {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {st st' : MState}
