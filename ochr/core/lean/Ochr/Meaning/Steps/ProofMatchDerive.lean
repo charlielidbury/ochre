@@ -212,7 +212,11 @@ def ProofMatchRunG (K₀ : RunCtx) (φ : Future) : Prop :=
     (typed = true → ∃ E : Value, given = some E ∧ T? = some E ∧
       ProofMatchArmsAt K₀ φ Δ ρ n p arms st s sA π E fun ρ' Δ' =>
         Pre { K₀ with Δ := Δ' } ρ' (st'.withTempT .proof (some E)) ∧
-        Rel { K₀ with Δ := Δ' } ρ' φ π (st'.withTempT .proof (some E)) s)
+        Rel { K₀ with Δ := Δ' } ρ' φ π (st'.withTempT .proof (some E)) s) ∧
+    -- the twelfth change (lead89, per-fact: the scrutinee's access may refine; the arms' checks run on copies): the
+    -- clause at every extension the exit's `Pre` accepts (the untyped run's own, the typed run's witness)
+    (∀ (ρ' : Assignment) (Δ' : Nat → TyS) (T : Option Value), Ext { K₀ with Δ := Δ } ρ π st st' ρ' Δ' π →
+      Pre { K₀ with Δ := Δ' } ρ' (st'.withTempT .proof T) → TempsMean { K₀ with Δ := Δ } ρ φ π st st' ρ' Δ' π)
 
 /-- **An arm's fresh unknowns are not in the given type's support** (PROVED; the orchestrator's brief, task 2): the given
 type names only unknowns below the counter where the match is entered (`EvalAt`'s entry condition on `given`), and every
@@ -382,7 +386,7 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   intro n ih Δ ρ p ty arms hns st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh _ hD given hgc
     bh hrun
   obtain ⟨hfl2, -⟩ := hQ
-  obtain ⟨hvp, hK, hgoal, habs, hlab, hTok, sA, htag, hU, hT⟩ :=
+  obtain ⟨hvp, hK, hgoal, habs, hlab, hTok, sA, htag, hU, hT, hTM⟩ :=
     hRun Δ ρ n p ty arms st st' typed hint given v T? s π bh hns hfl2 hm htl hne hp hrt hr hS hec.clean hgc hD hrun
   subst hvp
   cases typed with
@@ -393,7 +397,8 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   exact ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s, hExt0,
     runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, rfl, (fun T h _ => by cases h), rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt0 hgoal,
-    sorry /- TM MECH: the proof match erased (no arm runs; the access's fact gains it) -/⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
+    -- the twelfth change: the run's clause at its extension (`ProofMatchRunG`, per-fact)
+    hTM ρ Δ _ hExt0 hpE⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   | true =>
   -- TYPED: at the given type `E`, the shared callee's content
   obtain ⟨E, rfl, rfl, hA⟩ := hT rfl
@@ -403,7 +408,8 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   refine ⟨⟨ρa, Δa, π, (.proof, .plain (TyM.prop True)), s, hExt,
     runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, rfl, ?_, rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt hgoal,
-    sorry /- TM MECH: the proof match erased (no arm runs; the access's fact gains it) -/⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
+    -- the twelfth change: the run's clause at its extension (`ProofMatchRunG`, per-fact)
+    hTM ρa Δa _ hExt hpE⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   intro T e _
   cases e
   exact hB_true
@@ -463,7 +469,11 @@ def AscribeProofMatchRunG (K₀ : RunCtx) (φ : Future) : Prop :=
       TA.asTy = (Value.tyS K₀.dm ({ K₀ with Δ := Δ } : RunCtx).M K₀.Γ ρ E).m ∧
       ProofMatchArmsAt K₀ φ Δ ρ n p arms st s sA π E fun ρ' Δ' =>
         Pre { K₀ with Δ := Δ' } ρ' (st'.withTempT .proof (some E)) ∧
-        Rel { K₀ with Δ := Δ' } ρ' φ π (st'.withTempT .proof (some E)) s)
+        Rel { K₀ with Δ := Δ' } ρ' φ π (st'.withTempT .proof (some E)) s) ∧
+    -- the twelfth change (lead89, per-fact: the scrutinee's access may refine; the arms' checks run on copies): the
+    -- clause at every extension the exit's `Pre` accepts (the untyped run's own, the typed run's witness)
+    (∀ (ρ' : Assignment) (Δ' : Nat → TyS) (T : Option Value), Ext { K₀ with Δ := Δ } ρ π st st' ρ' Δ' π →
+      Pre { K₀ with Δ := Δ' } ρ' (st'.withTempT .proof T) → TempsMean { K₀ with Δ := Δ } ρ φ π st st' ρ' Δ' π)
 
 /-- **The ascription's step at a match on a proof of a non-subsingleton** (lead61, docs/31 D348): `StepAscribe`'s case at
 `u = .matchInd p ty arms` (the brief's form `let r : E = match h {…}`), at the reference states where the table reads the
@@ -487,7 +497,7 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
   intro n ih Δ ρ p ty arms A hns st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hsome hD
     given hgc bh hrun
   obtain ⟨hfl, -⟩ := hQ
-  obtain ⟨hvp, hK, hgoal, habs, hlab, hfl2, hTok, sA, htag, hU, hT⟩ :=
+  obtain ⟨hvp, hK, hgoal, habs, hlab, hfl2, hTok, sA, htag, hU, hT, hTM⟩ :=
     hRun Δ ρ n p ty arms A st st' typed hint given v T? s π bh hns hfl hm htl hne hp hrt hr hS hec.clean hD hrun
   subst hvp
   cases typed with
@@ -502,7 +512,8 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
     exact erasedIf_eq_of_isSome hfl h
   exact ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s, hExt0, hx, rfl, (fun _ _ hg => absurd hg hue.not_owed_tok), rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt0 hgoal,
-    sorry /- TM MECH: the proof match erased (no arm runs; the access's fact gains it) -/⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
+    -- the twelfth change: the run's clause at its extension (`ProofMatchRunG`, per-fact)
+    hTM ρ Δ _ hExt0 hpE⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   | true =>
   obtain ⟨E, TA, RA, sC, rfl, hEc, hAr, hTA, hA⟩ := hT rfl
   have hvm : (Term.matchInd p ty arms).valsOk (Strict.ValsP { K₀ with Δ := Δ } ρ φ) := by
@@ -526,7 +537,8 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
   refine ⟨⟨ρa, Δa, π, (.proof, .plain (TyM.prop True)), s, hExt,
     runT_ascribe_proofMatch _ _ p ty arms A hfl hfl2 hTok htag hns hAr hTA', rfl, ?_, rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt hgoal,
-    sorry /- TM MECH: the proof match erased (no arm runs; the access's fact gains it) -/⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
+    -- the twelfth change: the run's clause at its extension (`ProofMatchRunG`, per-fact)
+    hTM ρa Δa _ hExt hpE⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   intro T e _
   cases e
   exact hB_true

@@ -434,7 +434,9 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     · rw [← hq.recStack, hK₁.stack, ← hk₀.recStack]
   refine ⟨⟨ρ₁, Δ₁, π₁, (r.1.succ, .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, hmv, fun T hT _ => ?_,
     by rw [heldLabel_succ]; rfl, hpF, hrF, by rw [← hq.goal, hglu, ← hk₀.goal],
-    sorry /- TM MECH: hTu (the argument) ∘ `S`'s wrap (temps unchanged, (α)) -/⟩, hkept,
+    -- the twelfth change: the argument's clause, then `S`'s wrap (a quiet stretch: Ω as it was)
+    (TempsMean.of_kern (Kern.rfl' _) hk₀ (TempsMean.refl _ _ _ _ _)).trans' (hTu.trans' (TempsMean.of_eraseEq hq.env))⟩,
+    hkept,
     Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   · rw [hk₀.absTy]; exact Nat.le_trans he₁.abs hq.absSize
   · rw [hk₀.nextLoan]; exact Nat.le_trans he₁.lab hq.nextLoan
