@@ -98,7 +98,7 @@ theorem grows_joinAfter (j : Nat) (drops : List Place) (v : Value) (T : Option V
           Machine.growsIn_bind (Machine.growsIn_setFlags fl) fun _ => Machine.growsIn_pure _
 
 /-- **The match on several constructors not at tail, on a constructor value, `CoreSimK`**
-(DERIVED): ASSUMES `MatchIndTagG`, `ScrutTypeG`, `MatchEntryG`, `JoinDropG` (MIXED) with `TypedKeptG`, `ValsCongrA`,
+(DERIVED; lead91: also at a core in tail position whatever the declared type, where neither side lends): ASSUMES `MatchIndTagG`, `ScrutTypeG`, `MatchEntryG`, `JoinDropG` (MIXED) with `TypedKeptG`, `ValsCongrA`,
 `MachineClean`, `Strict.FundCtx K`; the inversions and the reference's clause PROVED. -/
 theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
     (hEK : EntryKeepsG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hRet : EvalRetLFG)
@@ -106,9 +106,10 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
     {p : Place} {ty : String} {arms : List (Hint × Term)} (ih : IH K φ (m + 3)) (hdir : p.Direct)
     (hone : oneCtor K.Γ ty = false) :
     CoreSimK K ρ φ (m + 1) (.matchInd p ty arms) (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧
-      NoLendAt p ty arms st ∧ ∀ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .ref x) := by
+      (st.curTail = true ∨
+        NoLendAt p ty arms st ∧ ∀ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .ref x)) := by
   intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
-  obtain ⟨hne, hcls, hje, hnr⟩ := hP
+  obtain ⟨hne, hcls, hnl⟩ := hP
   obtain ⟨hnb, hval⟩ := hcls st (Kern.rfl' st)
   obtain ⟨b₀, h₀⟩ := Machine.runs_evalCore_matchInd hnb h
   clear h
@@ -156,7 +157,9 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
     · exact ⟨stS, .inl ⟨htl, rfl⟩, bJ, hj⟩
     · rcases hj with ⟨-, bJ, hj⟩ | ⟨⟨x, rfl⟩, -⟩
       · exact ⟨stE, .inr ⟨htl, caps, bE, hbe⟩, bJ, hj⟩
-      · exact absurd rfl ((hje st (Kern.rfl' st) j bA stA stS stE hacc hSS (.inr ⟨bE, caps, hbe⟩)) _ bD hdo x)
+      · rcases hnl with h1 | ⟨hje, -⟩
+        · rw [h1] at htl; cases htl
+        · exact absurd rfl ((hje st (Kern.rfl' st) j bA stA stS stE hacc hSS (.inr ⟨bE, caps, hbe⟩)) _ bD hdo x)
   clear hrun
   obtain ⟨bJ, hjd⟩ := hjd
   obtain ⟨drops, net, bSJ, v₀, T₀, st₁, b₂, hsj, harm, b₃, hja⟩ := Machine.runs_joinDrop_inv hjd
@@ -257,6 +260,8 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
   have hSE : Strict.SGood K.dm K.Γ φ (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1 :=
     Strict.sgood_matchEntry hSA _ _ hme
   have hlend : ∀ lab s₂, (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).2 lab s₂ = s₂ := by
+    rcases hnl with h1 | ⟨-, hnr⟩
+    · intro lab s₂; rw [h1]; rfl
     refine matchEntry_lend_id ?_
     rw [scopeOf_rel hrE, ((hKA.trans hKS).trans hKE).top]
     cases hd : K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) <;> first | rfl | exact absurd hd (hnr _)
@@ -340,7 +345,7 @@ theorem stepMatchSev_val (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchE
         K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms)).isProof = false) :=
     fun st st' typed hint v T? s π hue hP => sevVal_coreK (K := { K with Δ := Δ }) hTag hST hEnt hJD hEK hTK hVC hcl hRet
-      ⟨hc.globals, hc.sorts⟩ ih hdir hone st st' typed hint v T? s π hue ⟨hP.1, hP.2.1, hP.2.2.1, hP.2.2.2.1⟩
+      ⟨hc.globals, hc.sorts⟩ ih hdir hone st st' typed hint v T? s π hue ⟨hP.1, hP.2.1, .inr ⟨hP.2.2.1, hP.2.2.2.1⟩⟩
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1, ha.2.1.of_kern hk, ha.2.2.1.of_kern hk,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2.2.1, by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2.2.2⟩)

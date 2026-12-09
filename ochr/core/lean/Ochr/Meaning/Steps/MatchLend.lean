@@ -114,11 +114,12 @@ def MarkKeepsG : Prop :=
     st'.tailDecl = st.tailDecl ∧ st'.tailNext = st.tailNext ∧ st'.absTy = st.absTy ∧ st'.goal = st.goal ∧
       (StClean st → StClean st')
 
-/-- **The lending keeps the goal** (CHECKER, NEW, lead91): `pushTemp`, `setPlace`, `lendEnv` (Ω's values only) and
-`popTemp` do not write it. -/
+/-- **The lending keeps the goal and the table of unknowns' types** (CHECKER, NEW, lead91): `pushTemp`, `setPlace`,
+`lendEnv` (Ω's values only) and `popTemp` write neither. -/
 def LendKeepsG : Prop :=
   ∀ (m g : Nat) (caps : Array (Place × Nat)) (v : Value) (T : Option Value) (st st' : MState) (b : Nat)
-    (out : Value × Option Value), Runs (lendResult m g caps v T) st b out st' → st'.goal = st.goal
+    (out : Value × Option Value), Runs (lendResult m g caps v T) st b out st' →
+    st'.goal = st.goal ∧ st'.absTy = st.absTy
 
 /-! ## `JoinLendG`'s model half (PROVED) -/
 
