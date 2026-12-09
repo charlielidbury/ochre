@@ -2027,3 +2027,49 @@ def d175Ok (ty : Bool) (t : Term) (st : MState) : Option Value := (okAt (Ochr.ev
   d175Ok ty (.val (.succ .zero)) (d175St .zero) == some (.succ .zero)
 
 end Ochr.Units
+
+/-! ## A sealed program's re-run returns no borrow (D176)
+
+D163 tests, where a re-run's value goes back where the sealed program stood, that it is not a borrow
+type and holds no loan and no mark. A borrow VALUE in it was not tested, and the consistency proof's
+fact that a value waiting on the temporary stack holds no borrow below its root, kept by the
+checker's rewrites, rests on a re-run's value holding none (the proof lane's finding (R): `S(σ0)`
+became `S(borrow_1 0)` under the substitution `σ0 := borrow_1 0`). Since D176 the one walk looks for a
+loan, a mark or a borrow, and the message says which. No re-run of a program returns one: [Close]'s
+texts end in a copying read of a cell (a fill's, a borrow result's `peek(*r)`) or in the call of a
+result that is not a borrow, data holds no borrow (D48), and a borrow the run makes ends at its
+local's drop at the latest (pinned in section D163). Pinned from hand-built texts and globals, the
+comments saying what the checker before D176 (D175's) did: an embedded borrow at the root and below
+it, a global holding one read by the constant's arm (the embedded value's test, D175, looks for
+loans and marks only), and a substitution of a borrow for an unknown re-running the text; a borrow
+holding a mark gives D163's message. Controls: a re-run computing `0`, through a borrow it makes
+and ends, a global holding a number. -/
+
+namespace Ochr.Units
+
+def d176 (v : String) : String :=
+  s!"INTERNAL [Seal] a sealed program's re-run computed {v}, which holds a borrow (D176: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it and none comes back; please report)"
+/-- The globals `g ↦ v`, `g : T`. -/
+def d176G (v T : Value) : MState := { globals := [{ name := "g", ty := T, fn? := none, val := v }] }
+
+-- an embedded borrow at the root and below it (before: returned, `borrow_5 0`, `S(borrow_5 0)`)
+#guard errAt (Ochr.nfSealed 100 (.val (.borrow 5 .zero))) {} == some (d176 "borrow_5 0")
+#guard errAt (Ochr.nfSealed 100 (.val (.succ (.borrow 5 .zero)))) {} == some (d176 "S(borrow_5 0)")
+-- a global holding one, read by the constant's arm (before: returned)
+#guard errAt (Ochr.nfSealed 100 (.const "g")) (d176G (.borrow 5 .zero) (.tRef .tNat)) == some (d176 "borrow_5 0")
+-- the substitution `σ0 := borrow_5 0` into `⌈σ0⌉` and `⌈S(σ0)⌉` re-runs them (before: returned)
+#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.val (.abs 0)))) bdSt0 == some (d176 "borrow_5 0")
+#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.succ (.val (.abs 0))))) bdSt0 == some (d176 "S(borrow_5 0)")
+-- ... a borrow whose content holds a mark: D163's message, as before
+#guard errAt (Ochr.nfSealed 100 (.const "g")) (d176G (.borrow 5 (.gloan 3 .zero)) (.tRef .tNat)) ==
+  some "INTERNAL [Seal] a sealed program's re-run computed borrow_5 (lent_3 0), which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
+-- controls: a re-run computing `0` (directly; through a borrow of its own cell, read back by `peek`
+-- and ended at the drop, as [Close]'s borrow result's text does); a global holding a number; the
+-- substitution `σ0 := 0`
+#guard (okAt (Ochr.nfSealed 100 .zero) {}).map (·.1) == some .zero
+#guard (okAt (Ochr.nfSealed 100 (.letIn ⟨"c"⟩ .zero (.letIn ⟨"r"⟩ (.borrow (.var 0)) (.prim "peek" [.place (.deref (.var 0))])))) {}).map (·.1) ==
+  some .zero
+#guard (okAt (Ochr.nfSealed 100 (.const "g")) (d176G (.succ .zero) .tNat)).map (·.1) == some (.succ .zero)
+#guard (okAt (Ochr.substV 100 (.abs 0) .zero (.sealed (.succ (.val (.abs 0))))) bdSt0).map (·.1) == some (.succ .zero)
+
+end Ochr.Units
