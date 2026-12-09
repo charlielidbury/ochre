@@ -984,10 +984,64 @@ ochr UnkAttacks91 uses Nats {
   def RunS1 : Nat := S1(Som(1), MkPr(2, 3), 4)
 }
 
+-- ## `ValAttacks92` (lead92, RULING-92-1 (2)): `ValAgreeG` and `ValRefG` attacked: embedded values of every kind the
+-- checker embeds (a number, a constructor value with written and with solved parameters, a type, a closure, a sealed
+-- program inside a sealed program, a proof at a proposition, `⊥` in a field, a global) in checked and unchecked
+-- positions, wanted (a `let`'s right-hand side) and unwanted (under an ascription, a call's argument), each through a
+-- stuck call or match closed off (its block embeds the captures) and the refined re-run.
+ochr ValAttacks92 uses Nats, Logic {
+  inductive Opt (A : Type) := None | Some(v : A)
+  inductive Box := MkB(n : Nat)
+  inductive P2 := MkP2(a : Box, b : Box)
+  inductive IsZ (n : Nat) : Prop := MkIsZ(h : Eq(Nat, n, 0))
+  def Pick (n : Nat) (a : Nat) (b : Nat) : Nat := match n { Z => a, S _ => b }
+  def PickO (n : Nat) (a : Opt(Nat)) (b : Opt(Nat)) : Opt(Nat) := match n { Z => a, S _ => b }
+  def PickB (n : Nat) (a : Box) (b : Box) : Box := match n { Z => a, S _ => b }
+  def PickT (n : Nat) (a : Type) (b : Type) : Type := match n { Z => a, S _ => b }
+  def C1 (n : Nat) : Opt(Nat) := PickO(clone(n), Some[Nat](1), None[Nat])
+  def C1R : Eq(Opt(Nat), C1(0), Some[Nat](1)) := refl
+  def C2 (n : Nat) : Opt(Nat) := PickO(clone(n), Some(1), None[Nat])
+  def C2R : Eq(Opt(Nat), C2(1), None[Nat]) := refl
+  def C3 (n : Nat) : Nat := (let o = (PickO(clone(n), Some[Nat](2), None[Nat]) : Opt(Nat)); 0)
+  def C4 (n : Nat) : Nat := (let o = PickO(clone(n), Some[Nat](2), None[Nat]); match o { None => 0, Some(v) => clone(v) })
+  def C4R : Eq(Nat, C4(0), 2) := refl
+  def C5 (n : Nat) (m : Nat) : Box := PickB(clone(n), PickB(clone(m), MkB(1), MkB(2)), MkB(3))
+  def C5R : Eq(Box, C5(0, 1), MkB(2)) := refl
+  def T1 (n : Nat) : Type := PickT(clone(n), Nat, Opt(Nat))
+  def T2 (n : Nat) : Nat := (let T : Type = PickT(clone(n), Nat, Unit); 0)
+  def K1 (n : Nat) : Nat := (let f = (λ(u : Unit) : Nat => 3); let k = match n { Z => f(()), S _ => 0 }; k)
+  def K1R : Eq(Nat, K1(0), 3) := refl
+  def K2 (n : Nat) : Nat := (let o = Some[Nat](4); let f = (λ(u : Unit) : Nat => match o { None => 0, Some(x) => clone(x) }); Pick(clone(n), f(()), 5))
+  def K2R : Eq(Nat, K2(0), 4) := refl
+  def S1 (n : Nat) (m : Nat) : Nat := Pick(clone(n), Pick(clone(m), 1, 2), 3)
+  def S1R : Eq(Nat, S1(0, 1), 2) := refl
+  def S2 (n : Nat) (m : Nat) : Nat := (let k = (Pick(clone(n), Pick(clone(m), 1, 2), 3) : Nat); k)
+  def Q1 (n : Nat) (w : IsZ(n)) : Eq(Nat, n, 0) := match w { MkIsZ(h) => h }
+  def Q2 (n : Nat) (w : IsZ(n)) : Nat := (let e = Q1(clone(n), w); Pick(clone(n), 1, 2))
+  def B1 (n : Nat) : Nat := (let p = MkP2(MkB(1), MkB(2)); let x = p.0; match n { Z => match p.1 { MkB(m) => clone(m) }, S _ => match x { MkB(m) => clone(m) } })
+  def B1R : Eq(Nat, B1(0), 2) := refl
+  def B2 (n : Nat) : Box := (let p = MkP2(MkB(1), MkB(2)); let x = p.0; PickB(clone(n), p.1, x))
+  def B2R : Eq(Box, B2(1), MkB(1)) := refl
+}
+
+-- ## `ReadAttacks92` (lead92, job 1, item 2): the direct read's mixed facts attacked: a COPY read of a proposition whose
+-- stuck equation mentions a moved place (D68: the checker reads a copy-type value whole whatever it holds; the reference
+-- reads only whole, good values), checked and unchecked; a read of a dependent record refilled through a borrow; a read
+-- of a field whose type an earlier field gives, under a borrow.
+ochr ReadAttacks92 uses Nats, Logic {
+  inductive B := MkB(n : Nat)
+  def GetR (k : Nat) (r : &B) : Nat := match k { Z => 0, S(m) => match *r { MkB(j) => clone(j) } }
+  def D1 (k : Nat) : Nat := (let b = MkB(1); let P : Prop = Eq(Nat, GetR(clone(k), &b), 0); let c = b; let Q : Prop = P; 0)
+  def D1R : Nat := D1(1)
+  def D3 (k : Nat) : Nat := (let b = MkB(1); let n = GetR(clone(k), &b); let c = b; let m = clone(n); 0)
+  def D3R : Nat := D3(2)
+  def D4 (k : Nat) (h : Eq(Nat, k, k)) : Nat := (let b = MkB(1); let P : Prop = Eq(Nat, GetR(clone(k), &b), GetR(clone(k), &b)); let c = b; let Q : Prop = P; 0)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
 
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b), ("CallAttacks90", CallAttacks90), ("LendAttacks90", LendAttacks90), ("UnkAttacks91", UnkAttacks91)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b), ("CallAttacks90", CallAttacks90), ("LendAttacks90", LendAttacks90), ("UnkAttacks91", UnkAttacks91), ("ValAttacks92", ValAttacks92), ("ReadAttacks92", ReadAttacks92)]
 
 end Sweep

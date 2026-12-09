@@ -3409,7 +3409,7 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         if owed && !bare then
           -- RULING-92-1 (1): a REPORT row until the checker's repair (an unwanted unchecked `.val` returns no type) is
           -- merged: today it fails at 4 covered runs (HashMapLookupTests.SlotGetMutRead, .SlotGetFind), where `ValInvG` is FALSE
-          tab := noteC tab s!"VK01 (report until the repair) ValAgreeG (checker half): the type returned is the kind's own form | {k} | {typedS}{gS}"
+          tab := noteC tab s!"VK01 (report) (gating once the repair is merged) ValAgreeG (checker half): the type returned is the kind's own form | {k} | {typedS}{gS}"
             vk.isSome cls w (exs s!"{vk.getD ""}: {clip w0.pp 60} : {clip T.pp 60} (hint {o.hg.1.map (clip ·.pp 60)}; wantTy {a.wantTy})")
         -- VK01c (report): an unchecked run whose context does not want the type (`wantHere` false) returns the hint
         -- untested (Machine.lean's `.val`: `if !want then return (v, hint)`), by kind
@@ -3434,6 +3434,9 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         tab := noteC tab s!"VK02 ValRefG (checker half): a checked .val whose test the hint cannot pass | {k} | hint {if o.hg.1.isSome then "some" else "none"}{gS}"
           bad2 cls w (exs s!"{clip w0.pp 60} (hint {o.hg.1.map (clip ·.pp 60)})")
         tab := noteC tab s!"VK02b (report) the kinds a checked .val meets | {k}{gS}" true cls w (exs s!"{clip w0.pp 60}")
+      -- VK03 (report, the attack's coverage): the embedded value's kind, its run's mode, whether its context wants the
+      -- type, and its parent
+      tab := noteC tab s!"VK03 (report) an embedded value: kind | mode | wanted | parent | {k} | {typedS} | want {o.own == some true || a.wantTy} | {(o.caller.splitOn " ").headD ""}{gS}" true cls w (exs s!"{clip w0.pp 60}")
   -- the census of embedded values (`.val w`) at evaluations
   if let (.val v, some _) := (t, o.own) then
     let T? := ex?.bind fun (fl, _) => fl.map (·.2)
@@ -3479,6 +3482,16 @@ def topBind? (st : MState) : Option Binding :=
 
 def topBinds (st : MState) : Nat := match st.env[st.env.size - 1]? with | some fr => fr.binds.size | none => 0
 def topTempsN (st : MState) : Nat := match st.env[st.env.size - 1]? with | some fr => fr.temps.size | none => 0
+
+/-- lead92 (RO01): a `⊥` in a value's DATA: the value itself, a constructor's field, a borrow's or a mark's content (the
+model's `whole` reads those; a type's or a sealed program's `⊥` is no data). -/
+def dataHole : Nat → Value → Bool
+  | 0, _ => false
+  | _ + 1, .bot => true
+  | k + 1, .ind _ _ _ _ fs => fs.any (dataHole k)
+  | k + 1, .borrow _ c => dataHole k c
+  | k + 1, .gloan _ c => dataHole k c
+  | _ + 1, _ => false
 
 /-- `Kept` between two states (mode, frames, the top frame's readings, the [Rec] stack). -/
 def keptE (a b : MState) : List String :=
@@ -4972,6 +4985,17 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               | none => false
             tab := noteC tab "F16 ErasedVarInvG (E1): an erased read of a variable returns its binding's value (not ⊥, lead80), Kept, the goal, the kernel or a deferred type"
               (!ok) (clsOf pg "own") w (exs s!"{clip v.pp 60}, kept {keptE p.st b}")
+            -- lead92 (job 1, item 2): PB01 `ProofBindG`'s checker half at a CHECKED read of a variable holding `⋆` (no
+            -- boundary: every frame checked): the binding is no [Rec] entry's, and its type is a proposition (its stored
+            -- type `isPropV`) or deferred (a parameter of a body run in place, read at arguments)
+            if p.own == some true then
+              if let some bd := bd? then
+                if bd.val matches .proof then
+                  let tyOk := match bd.ty with
+                    | some T => (runT' (isPropV 1000 T) p.st).map (·.1) == some true
+                    | none => bd.lazyTy.isSome
+                  tab := noteC tab "PB01 ProofBindG (checker half): a checked frame's binding holding ⋆ is no [Rec] entry's, its type a proposition or deferred"
+                    (!(bd.recUid.isNone && tyOk)) (clsOf pg "own") w (exs s!"{bd.hint.name} : {bd.ty.map (clip ·.pp 60)}, rec {bd.recUid}")
         if !b.lastErased && !(v matches .proof) then
           match runT' (do accessPath 1000 q; accessInside 1000 q) p.st with
           | some (_, stA) =>
@@ -4981,6 +5005,44 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             tab := noteC tab "F18 ReadInvD (checker side): a read returns the place's content after its access, no ⊥, Kept from the access"
               bad (clsOf pg "own") w (exs s!"content {c.map (clip ·.pp 60)}, value {clip v.pp 60}, kept {keptE stA b}")
           | none => pure ()
+        -- lead92 (job 1, item 2): the direct read's two mixed facts, their checker halves, at an unerased read the table
+        -- reads as data (no projection: `projIn` finds none), re-run from the entry. PT01 `PlaceTypeG`: the type part
+        -- (`placeTyPart` at the entry's wanted flag) gives a type in a typed run, keeps Kept, the typing flag and the goal,
+        -- keeps Inv, names only unknowns below its counter, and the value the read returns has its kind (a borrow at a
+        -- borrow type). RO01 `ReadOutG`: the value read holds no `⊥` in its DATA (the reference's read tests the value
+        -- whole: a constructor's fields, a borrow's or a mark's content; a `⊥` inside a type or a sealed program is no
+        -- data, D68), at a copy as at a move.
+        let noProj := (runT' (projIn 1000 q) p.st).map (·.1.isNone) == some true
+        if noProj && !b.lastErased && !(v matches .proof) && flagsAt p.st p.t == some (false, false) then
+          let typedR := p.own == some true
+          -- from the core's entry (`coreEntryE`: eval's prelude, the wanted flag `typed || wantTy`)
+          let stC := coreEntryE p.st typedR p.t
+          let tyPart : M (Option Value) := do
+            let T ← if typedR then some <$> placeType 1000 q else if stC.wantHere then placeType? 1000 q else pure none
+            if typedR then if let some T := T then repackAt 1000 q T "read whole"
+            pure T
+          match runT' tyPart stC with
+          | some (T?', st₁) =>
+            let kindOk := match v, T?' with | .borrow .., some T => (T matches .tRef _) | _, _ => true
+            let below := match T?' with
+              | some T => !(T.anyAtom fun a => match a with | .abs σ => σ ≥ st₁.absTy.size | _ => false)
+              | none => true
+            let vs := (if typedR && T?'.isNone then ["no type in a typed run"] else []) ++ keptE stC st₁ ++
+              (if st₁.goal != stC.goal then ["goal"] else []) ++ (if st₁.typing != stC.typing then ["typing"] else []) ++
+              (if inv then invViolsE st₁ else []) ++ (if below then [] else ["an unknown above the counter"]) ++
+              (if kindOk then [] else ["a borrow read at a type that is no borrow type"])
+            tab := noteC tab "PT01 PlaceTypeG (checker half): the type part keeps Kept, typing, goal, Inv; typed it gives a type; unknowns below; the value's kind"
+              (!vs.isEmpty) (clsOf pg "own") w (exs s!"{vs}: {T?'.map (clip ·.pp 60)}")
+          | none =>
+            tab := noteC tab "PT01 PlaceTypeG (checker half): the type part keeps Kept, typing, goal, Inv; typed it gives a type; unknowns below; the value's kind"
+              true (clsOf pg "own") w (exs s!"the type part fails on re-run: {match runMachine tyPart stC 200000 with
+                | (.fail (.error m _), _, _) => clip m 160 | (.fail (.stuck _), _, _) => "stuck" | (.exhausted m, _, _) => s!"exhausted {m}" | _ => "?"}")
+          tab := noteC tab "RO01 ReadOutG (checker half): the value read holds no ⊥ in its data (the reference reads only whole values)"
+            (dataHole 12 v) (clsOf pg "own") w (exs s!"{clip v.pp 80}")
+          -- RO01b (report, the attack's target): a value read holding `⊥` outside its data (inside a type or a sealed
+          -- program: D68's copy read of a proposition whose stuck equation mentions a moved place), by mode
+          tab := noteC tab s!"RO01b (report) a value read holding ⊥ outside its data (D68) | {ownStr p.own}"
+            (v.hasHole && !dataHole 12 v) (clsOf pg "own") w (exs s!"{clip v.pp 120}")
     if inv && !pEB && modeR p.st && (stCleanViols p.st).isEmpty then
       let ev := embeddedVals.check (normE p.st)
       tab := noteC tab "F17 KernelEmbOkG's shadow: (EV)'s per-value tests at every value a term the state holds embeds, at a clean state meeting Inv"

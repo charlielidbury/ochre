@@ -28,7 +28,8 @@ STEPS32 = [
 
 ALL = lambda c: True
 CASES = {
-    'place': [('stepPlace_direct', 'MasterPlace.lean', lambda c: 'unerased' in c and 'direct' in c),
+    # lead92: the direct read through stepPlace_direct5 (PlaceInvD and EvalInvDT PROVED, discharged)
+    'place': [('stepPlace_direct5', 'Machine/PlaceInv.lean', lambda c: 'unerased' in c and 'direct' in c),
               ('stepPlace_proofVar', 'ErasedWrap.lean', lambda c: 'erased' in c and 'unerased' not in c and 'direct var' in c)],
     'borrow': [('stepBorrow_direct', 'MasterBorrow.lean', lambda c: 'unerased' in c and 'direct' in c)],
     'assign': [('stepAssign_direct', 'MasterAssign.lean', lambda c: 'unerased' in c and 'direct' in c)],
