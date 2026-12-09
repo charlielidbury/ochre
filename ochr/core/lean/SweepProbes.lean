@@ -952,10 +952,42 @@ ochr LendAttacks90 uses Nats {
   def RunL3 : Nat := L3(1, 2, 3)
 }
 
+-- ## `UnkAttacks91` (lead91, job 2): the match not at tail on an unknown or a neutral scrutinee, attacked, each with a
+-- value waiting below the match (an earlier argument): an η in place under a lent place reached through `*`; an η whose
+-- refined unknown a waiting value mentions (a field of the scrutinee read before, a sealed program over it); a neutral of
+-- a one-constructor type generalised (no covered run before) while a waiting value holds the SAME sealed program (the
+-- generalisation substitutes through Ω); the same at several constructors (split, closed off); a split closed off at a
+-- match whose arms disagree on what they move.
+ochr UnkAttacks91 uses Nats {
+  inductive Box := MkB(v : Nat)
+  inductive Opt := Non | Som(v : Nat)
+  inductive Pr := MkPr(a : Nat, b : Nat)
+  def W (n : Nat) (m : Nat) : Nat := clone(m)
+  def Wr (p : &Nat) (m : Nat) : Nat := clone(m)
+  def Wb (b : Box) (m : Nat) : Nat := clone(m)
+  def Wo (o : Opt) (m : Nat) : Nat := clone(m)
+  def Fb (n : Nat) : Box by n := match n { Z => MkB(Z), S m => Fb(m), }
+  def Fo (n : Nat) : Opt by n := match n { Z => Non, S m => Fo(m), }
+  def Gb (n : Nat) : Nat by n := match n { Z => Z, S m => Gb(m), }
+  def U1 (r : &Box) (n : Nat) : Nat := W(clone(n), match *r { MkB(v) => clone(v), })
+  def U2 (p : Pr) (n : Nat) : Nat := Wr(&p.0, match p { MkPr(a, b) => clone(b), })
+  def U3 (p : Pr) (n : Nat) : Nat := W(clone(p.1), match p { MkPr(a, b) => clone(a), })
+  def U4 (b : Box) (n : Nat) : Nat := W(Gb(clone(b.0)), match b { MkB(v) => clone(v), })
+  def U5 (r : &Pr) (n : Nat) : Nat := Wr(&(*r).1, match *r { MkPr(a, b) => clone(a), })
+  def N1 (x : Nat) : Nat := (let y = Fb(clone(x)); Wb(Fb(clone(x)), match y { MkB(v) => clone(v), }))
+  def N2 (x : Nat) : Nat := (let y = Fo(clone(x)); Wo(Fo(clone(x)), match y { Non => 0, Som(v) => clone(v), }))
+  def N3 (x : Nat) (n : Nat) : Nat := (let y = Fb(x); W(clone(n), match y { MkB(v) => clone(v), }))
+  def S1 (o : Opt) (p : Pr) (n : Nat) : Nat := W(clone(n), match o { Non => (let a = p.0; 0), Som(v) => clone(v), })
+  def S2 (o : Opt) (p : Pr) (n : Nat) : Nat := Wr(&p.1, match o { Non => (let a = p.0; 0), Som(v) => clone(v), })
+  def RunU2 : Nat := U2(MkPr(1, 2), 3)
+  def RunN1 : Nat := N1(2)
+  def RunS1 : Nat := S1(Som(1), MkPr(2, 3), 4)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
 
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b), ("CallAttacks90", CallAttacks90), ("LendAttacks90", LendAttacks90)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b), ("CallAttacks90", CallAttacks90), ("LendAttacks90", LendAttacks90), ("UnkAttacks91", UnkAttacks91)]
 
 end Sweep

@@ -3552,9 +3552,24 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (Term × MState × Option
         if let some (_, stA) := runT' (do abstractMatchCheck p ty; accessPath 1000 p; accessNeutralHead 1000 p) st then
           let fv := fragViols inv st stA
           out := out ++ [("M11e MatchIndTagG (checker side) at a match not at tail: the data scrutinee's access", !fv.isEmpty, s!"{fv}")]
-          if let some (_, stS) := runT' (scrutType 1000 p ty) stA then
+          if let some ((d, ps), stS) := runT' (scrutType 1000 p ty) stA then
             let fs := fragViols inv stA stS ++ (if envSigE stS.env == envSigE stA.env then [] else ["env changed"])
             out := out ++ [("M12e ScrutTypeG (checker side) at a match not at tail: the scrutinee's type", !fs.isEmpty, s!"{fs}")]
+            -- M13e (lead91, job 2, gating): `EtaTailG`'s checker side at a match NOT at tail (M13 tests it at tail checks
+            -- only): an unknown whose declaration (`scrutType`'s, the uniform form) has one constructor, refined in place
+            if let some (.abs σ) := ((runT' (matchContent p) stS).map (·.1) : Option Value) then
+              if d.ctors.length == 1 then
+                if let some (_, stE) := runT' (etaInPlace 1000 σ d ps) stS then
+                  let fe := fragViols inv stS stE
+                  out := out ++ [("M13e EtaTailG (checker side) at a match not at tail: a one-constructor unknown refined in place",
+                    !fe.isEmpty, s!"{fe}")]
+          -- M04e (lead91, job 2, gating): `GenTailG`'s checker side at a match NOT at tail (M04 at tail checks only)
+          if let some v := ((runT' (matchContent p) stA).map (·.1) : Option Value) then
+            if (v matches .sealed _) || (v matches .loan _) then
+              if let some (_, stG) := runT' (generalizeNeutral 1000 p v) stA then
+                let fg := fragViols inv stA stG
+                out := out ++ [("M04e GenTailG (checker side) at a match not at tail: the generalisation of a neutral scrutinee",
+                  !fg.isEmpty, s!"{fg}")]
     return out
   match o.t with
   | .matchNat p _ _ =>
@@ -4433,6 +4448,45 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                         tab := korNote tab "JL02" "lendResult (whole profile)" (profS s2) s2 s3 (clsOf pg "own") w
                           (exs "the lending")
                   | _, _ => pure ()
+        -- MI03 (lead91, job 2, report): the unknown and the neutral scrutinee cut in the UNIFORM form (by `scrutType`'s
+        -- declaration, not the name), re-run at the core's entry: an unknown of a one-constructor declaration refined in
+        -- place (its η record already made or fresh), the match re-entered (its access then: a constructor value?); at
+        -- several, split and closed off; a neutral already recorded (substituted, re-entered) or generalised; and whether
+        -- a WAITING temporary (Ω's temporaries) mentions the unknown or holds the neutral (the twelfth change's clause there)
+        if path == "an unknown (η or split)" || path == "a neutral (generalised)" then
+          let typedU := p.own == some true
+          let stCU := coreEntryE p.st typedU p.t
+          let preU : M Unit := do abstractMatchCheck mq mty; accessPath 1000 mq; accessNeutralHead 1000 mq
+          if let some (_, stA) := runT' preU stCU then
+            let waitsOn (st : MState) (q : Value → Bool) : Bool :=
+              st.env.toList.any fun fr => fr.temps.toList.any q
+            let reAcc : M Value := do accessPath 1000 mq; accessNeutralHead 1000 mq; matchContent mq
+            let cut : String := match ((runT' (matchContent mq) stA).map (·.1) : Option Value) with
+              | some (.abs σ) =>
+                match runT' (scrutType 1000 mq mty) stA with
+                | some ((d, ps), stS) =>
+                  if d.ctors.length == 1 then
+                    let recd := (stS.etaRefs.lookup σ).isSome
+                    let wt := waitsOn stS fun v => v.anyAtom (· == .abs σ)
+                    match runT' (etaInPlace 1000 σ d ps) stS with
+                    | some (_, stE) =>
+                      let after := match ((runT' reAcc stE).map (·.1) : Option Value) with
+                        | some (.ind ..) => "re-entry on a constructor value" | some _ => "re-entry on another content"
+                        | none => "re-entry's access fails"
+                      s!"unknown | one ctor (scrutType) | η {if recd then "recorded" else "fresh"} | {after} | waiting mentions σ {wt}"
+                    | none => "unknown | one ctor (scrutType) | η fails"
+                  else s!"unknown | several (scrutType) | split closed off | name one ctor {nC == "one ctor"}"
+                | none => "unknown | scrutType fails"
+              | some v@(.sealed _) | some v@(.loan _) =>
+                let wt := waitsOn stA fun w => w == v || w.anyAtom (· == v)
+                let recd := match runT' (recordedNeutral v) stA with | some (some _, _) => "recorded" | _ => "generalised"
+                let dS := match runT' (scrutType 1000 mq mty) stA with
+                  | some ((d, _), _) => if d.ctors.length == 1 then "one ctor (scrutType)" else "several (scrutType): split closed off"
+                  | none => "scrutType fails"
+                s!"neutral | {recd} | {dS} | waiting holds it {wt}"
+              | _ => "other content"
+            tab := noteC tab "MI03 (report) the unknown and the neutral scrutinee, by scrutType's declaration: what the checker does"
+              true s!"{ownStr p.own} | {cut}" w (exs "")
     -- PJ00, PJ01 (lead85, job 3 (a), reports): a read, borrow or write through a positional projection at every covered run.
     -- The checker runs it as the one-constructor match `projIn`/`projStep` name (`evalCore`: `evalMatchInd q n [(h, k p')]`);
     -- the reference resolves `q.i` on the meaning (`Sem.step (.proj i)`). Re-run at the core's entry: the match's path
