@@ -3375,6 +3375,63 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
           | _ => true
         tab := noteC tab s!"V10a (report) as landed by the eleventh change: not good at the checker's hint | {sk} | hint {if o.hg.1.isSome then "some" else "none"}{gS}"
           (hintTyped11 && !good11) cls w (exs s!"{clip w0.pp 60} (hint {o.hg.1.map (clip ·.pp 60)})")
+      -- lead92 (docs/31 D437): VK01 (GATING) `ValAgreeG`'s checker half. Where the agreement is owed (a checked run, or a
+      -- value that is not `⋆`), the type returned is the form whose meaning the model half equates with the reference's
+      -- own type of the value (`valT`), by kind: a constructor value its own parameters; a type value `Sort` of its sort,
+      -- the sort 0 exactly at a proposition (V11's); a sealed program its own typing (`sealedType?`, never the hint: the
+      -- reference types it by its own run); a closure its Π-type; a global its declaration's type; `S` of anything `Nat`;
+      -- `⋆` and `⊥` the hint, a hint that is not deferred (`hintM` reads a deferred one off the Π, `tyS` off the value).
+      -- A bare constructor value (no parameters written, some declared) is refused by `EmbOk`: counted apart (VK01b).
+      if let some T := T? then
+        let owed := o.own == some true || !(w0 matches .proof)
+        let deferred (U : Value) : Bool := match U with | .sealed (.prim "⋄hint" (.val _ :: _)) => true | _ => false
+        let bare : Bool := match w0 with
+          | .ind ty _ _ [] _ => match a.inds.find? (·.name == ty) with | some d => !d.params.isEmpty | none => false
+          | _ => false
+        let vk : Option String := match w0 with
+          | .ind ty _ _ ps _ => if T == .tInd ty ps then none else some "a constructor value not typed by its own parameters"
+          | .sealed tt => if (runT' (sealedType? 1000 tt) a).map (·.1) == some (some T) then none
+              else some s!"a sealed program typed otherwise than by its own typing ({match runT' (sealedType? 1000 tt) a with | some (some U, _) => clip U.pp 60 | some (none, _) => "none" | none => match runMachine (sealedType? 1000 tt) a 200000 with
+                | (.fail (.stuck _), _, _) => "stuck" | (.fail (.error m _), _, _) => s!"error: {clip m 120}"
+                | (.exhausted m, _, _) => s!"exhausted: {clip m 60}" | _ => "?"})"
+          | .clo cs (.fix _ hs ds c _ _) rd => if T == .tPi cs (.pi hs ds c) rd then none else some "a closure not typed by its Π-type"
+          | .clo .. => some "a closure whose code is no fix"
+          | .gfn g => if (runT' (lookupGlobal g) a).map (·.1.ty) == some T then none else some "a global not typed by its declaration"
+          | .succ _ | .zero => if T == .tNat then none else some "a number not typed Nat"
+          | .unit => if T == .tUnit then none else some "() not typed Unit"
+          | .proof | .bot => if some T == o.hg.1 && !deferred T then none else some "⋆ or ⊥ not typed by the hint, or at a deferred hint"
+          | u0 => if u0.isTyValS then
+                match (runT' (sortOf 1000 u0) a).map (·.1), (runT' (isPropV 1000 u0) a).map (·.1) with
+                | some l, some p => if T == .sort l && (l == 0) == p then none
+                    else some "a type value not typed by Sort of its sort, or its sort 0 not exactly at a proposition"
+                | _, _ => some "a type value whose sort or propositionhood the checker cannot read"
+              else none
+        if owed && !bare then
+          tab := noteC tab s!"VK01 ValAgreeG (checker half): the type returned is the kind's own form | {k} | {typedS}{gS}"
+            vk.isSome cls w (exs s!"{vk.getD ""}: {clip w0.pp 60} : {clip T.pp 60} (hint {o.hg.1.map (clip ·.pp 60)}; wantTy {a.wantTy})")
+        -- VK01c (report): an unchecked run whose context does not want the type (`wantHere` false) returns the hint
+        -- untested (Machine.lean's `.val`: `if !want then return (v, hint)`), by kind
+        if o.own == some false && !a.wantTy then
+          tab := noteC tab s!"VK01c (report) an unwanted unchecked .val (wantTy false) not typed by its own typing | {k}{gS}" vk.isSome cls w
+            (exs s!"{vk.getD ""}: {clip w0.pp 60} : {clip T.pp 60}")
+        tab := noteC tab s!"VK01b (report) a bare constructor value at a .val (refused by EmbOk) | {typedS}{gS}" bare cls w
+          (exs s!"{clip w0.pp 60} : {clip T.pp 60}")
+      -- VK02 (GATING) `ValRefG`'s checker half: at a CHECKED run the reference's test at the value can pass at the hint:
+      -- `⋆` at no hint or a proposition's; a sealed program or a closure the checker can type. VK02b (report): the kinds a
+      -- checked run meets.
+      if o.own == some true then
+        let propHint := match o.hg.1 with
+          | some h => (runT' (isPropV 1000 h) a).map (·.1) == some true
+          | none => true
+        let bad2 := match w0 with
+          | .proof => !propHint
+          | .sealed tt => !((runT' (sealedType? 1000 tt) a).map (·.1) matches some (some _))
+          | .clo _ (.fix ..) _ => false
+          | .clo .. => true
+          | _ => false
+        tab := noteC tab s!"VK02 ValRefG (checker half): a checked .val whose test the hint cannot pass | {k} | hint {if o.hg.1.isSome then "some" else "none"}{gS}"
+          bad2 cls w (exs s!"{clip w0.pp 60} (hint {o.hg.1.map (clip ·.pp 60)})")
+        tab := noteC tab s!"VK02b (report) the kinds a checked .val meets | {k}{gS}" true cls w (exs s!"{clip w0.pp 60}")
   -- the census of embedded values (`.val w`) at evaluations
   if let (.val v, some _) := (t, o.own) then
     let T? := ex?.bind fun (fl, _) => fl.map (·.2)
