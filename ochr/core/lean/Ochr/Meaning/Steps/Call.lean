@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.CallAsm
+import Ochr.Meaning.Steps.Machine.RerunMode
 
 /-!
 # Step lemmas, calls: `callFn`, `runBody`, `closeCall`, `callType`, `recCheck` (milestone 3)
@@ -104,8 +105,13 @@ theorem callOf_inPlace_rel (fuel : Nat) (st st' : MState) (fv : Value) (cs : Lis
         Good K'.dm K'.M K'.Γ ρ' st'' → Rel K' ρ' φ π' st'' s₁ → Rel K' ρ' φ π' st'' s' := by
   sorry
 
+/-- **The nested run's start is the re-run's** (lead90, D174): `nestedStart` (where `nestedRun_sim` starts) is
+`Machine.rerunStart`, the start record `nfSealed` runs a text from (`Machine.runs_nfSealed_rerun`). -/
+theorem nestedStart_eq (st : MState) : nestedStart st = Machine.rerunStart st := rfl
+
 /-- **The nested run of a re-normalised sealed program, for a program with no hole** (`nfSealed`'s
-`eval fuel' false t` on the state with an empty environment; docs/31 D62, D63). Its result means the
+`eval fuel' false t` on the state with an empty environment, since D174 the re-run's own start record `rerunStart`,
+`nestedStart_eq`, lead90; docs/31 D62, D63). Its result means the
 sealed program, under an assignment extending `ρ` at the unknowns it creates, and the state
 `restoreKeep` makes of it is `Good`.
 
@@ -125,8 +131,7 @@ theorem nestedRun_sim (fuel : Nat) (ih : StepsIHBelow fuel) (st st₁ : MState) 
     (hg : Good K.dm K.M K.Γ ρ st) (hctx : CtxOk K ρ st)
     (hfree : t.loans = []) (htf : Term.tailHintFree K.Γ t = true)
     (hok : ∀ ψ, (runT K ρ ψ false hint t (emptyState 0)).isSome) (hD : DecTab K.D st₁)
-    (bh : Nat) (h : Runs (Ochr.eval fuel false t none)
-      { st with env := #[{}], obsFrame := none, depth := st.depth + 1 } bh (v, T?) st₁) :
+    (bh : Nat) (h : Runs (Ochr.eval fuel false t none) (nestedStart st) bh (v, T?) st₁) :
     NestedOut K ρ st st₁ t v hint := by
   refine nestedRun_sim_asm K ρ fuel ih st st₁ t v T? hint hg hctx hfree htf (fun ψ => ?_) hD bh h
   -- the induction hypothesis's run is at the empty hint and the outer counter: the same success

@@ -2867,11 +2867,26 @@ def korArgs (tab : Std.HashMap String CStat) (n : Nat) (ps : MState) (v : Value)
       let P := profS s1
       korNote tab "KO10" "endBorrowArgs (subTop (n+1))" (P.modify (P.length - 1) (· - (n + 1))) s1 s2 cls w ex
 
-/-- lead90 (job 1's attack on the call family's closed-off facts): is [Close] a quiet operation in disguise? From the call
-point (the last argument `v` pushed on `ps`), at the floor `subTop (n+1)`: (KO11) `closeCall n` FORCED at every call point,
-at both kinds (a datum; a borrow result, with its fresh label), a nearby state for the closed-off branch of an accepted
-global (`CallClosedG`: a stuck body, the partial run discarded, then `closeCall` from the call point); (KO12) the whole
-call phase (`callFn`, untyped) where it closes off at once, a head under check (`CallUnderCheckG`). -/
+/-- lead90 (RULING-90-1 (2)): the rename's premise `LabelsOwned F st` (`TempsUniform.lean`), its violations: a vouched
+temporary below the floor holding a label at or above the counter, or not that label's one holder in Ω. -/
+def labelsOwnedViols (F : List Nat) (st : MState) : List String :=
+  let holders (l : Nat) : Nat := ((posVals st.env).filter fun (_, v) => match v with
+    | .borrow m _ => m == l | _ => false).length
+  (List.range st.env.size).flatMap fun f => match st.env[f]? with
+    | some fr => (List.range (min (F.getD f 0) fr.temps.size)).filterMap fun i => match fr.temps[i]? with
+      | some w@(.borrow l _) =>
+        if !w.anyAtom isLoanAtom && !w.borrowBelowRoot && (l ≥ st.nextLoan || holders l != 1) then
+          some s!"#{f}.{i} ℓ{l} (counter {st.nextLoan}, holders {holders l})" else none
+      | _ => none
+    | none => []
+
+/-- lead90 (job 1; RULING-90-1): the call family's checker-form rows, from the call point (the last argument `v` pushed on
+`ps`), at the floor `subTop (n+1)`: KO11 `closeCall n` FORCED at every call point at both kinds (a datum; a borrow result:
+`QuietCloseCallG`; the closed-off branch of an accepted global, `CallEnterG`'s, is `closeCall` from the call point after
+the stuck body's run is discarded); KO12 the whole call phase (`callFn`, untyped) where it closes off at once, a head
+under check (`CallUnderCheckG`'s checker clause), tested where the rename's premise holds; KOp (report) where the premise
+fails (expected never); KO13 [Lend]'s marks and the end of an argument's label (`lendEnv .mark`/`.ended`, the whole
+profile: `QuietLendMarkG`, `QuietLendEndedG`). -/
 def korClose (tab : Std.HashMap String CStat) (n : Nat) (ps : MState) (v : Value) (T : Option Value) (cls w ex : String) :
     Std.HashMap String CStat := Id.run do
   let mut tab := tab
@@ -2883,10 +2898,21 @@ def korClose (tab : Std.HashMap String CStat) (n : Nat) (ps : MState) (v : Value
   for k in [Kind.data, Kind.ref] do
     if let some (_, s2) := runT' (closeCall 1000 n k) s1 then
       tab := korNote tab "KO11" s!"closeCall, {if k == .ref then "a borrow result" else "a datum"} (subTop (n+1))" F s1 s2 cls w ex
+  let lv := labelsOwnedViols F s1
+  tab := noteC tab "KOp (report) the rename's premise fails at a call point (LabelsOwned below the call's own)"
+    (!lv.isEmpty) cls w s!"{ex}: {lv.take 2}"
   let f0 := s1.env.size - 1
-  if let some (true, _) := runT' (do let (fv, _) ← callTemps f0 n; underCheck fv) s1 then
-    if let some (_, s2) := runT' (callFn 1000 false none n #[] false) s1 then
-      tab := korNote tab "KO12" "callFn closing off at once, a head under check (subTop (n+1))" F s1 s2 cls w ex
+  if lv.isEmpty then
+    if let some (true, _) := runT' (do let (fv, _) ← callTemps f0 n; underCheck fv) s1 then
+      if let some (_, s2) := runT' (callFn 1000 false none n #[] false) s1 then
+        tab := korNote tab "KO12" "callFn closing off at once, a head under check (subTop (n+1))" F s1 s2 cls w ex
+  if let some ((_, ws), _) := runT' (callTemps f0 n) s1 then
+    for u in ws do
+      if let .borrow l _ := u then
+        if let some (_, s2) := runT' (lendEnv 1000 (.mark l s1.nextLoan)) s1 then
+          tab := korNote tab "KO13" "lendEnv .mark (whole profile)" P s1 s2 cls w ex
+        if let some (_, s2) := runT' (lendEnv 1000 (.ended l [])) s1 then
+          tab := korNote tab "KO13" "lendEnv .ended (whole profile)" P s1 s2 cls w ex
   return tab
 
 /-- The decision procedure's reading of `t` at `st` (`DecTab.declOf` at the top frame's scope). -/
@@ -3133,12 +3159,22 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     tab := noteC tab s!"{ex0}TL02{P} the two-case clause: a label-holder holds the SAME label at the exit, or ⊥ only at a positive private depth; ⊥ kept ⊥"
       (!tll.isEmpty) (s!"{cls} | {tll.take 2}") w (exs s!"{tll.take 3}")
     tab := noteC tab s!"{ex0}TL05{P} (report) case (b): a label-holder ended inside a copy" (!tlb.isEmpty) (s!"{cls} | {tlb.take 2}") w (exs s!"{tlb.take 3}")
-    -- lead89 (RULING-89-3): `CallTempsG`'s runnable half (the FLAGGED DEBT): across a whole call, the entry's temporaries
+    -- lead89 (RULING-89-3), lead90: the call's clause's runnable half (DERIVED since lead90): across a whole call, the entry's temporaries
     -- at the same positions, label-free ones label-free, label-holders the same label or ⊥ only inside a copy
     if t matches .call .. then
-      tab := noteC tab s!"{ex0}TM03c CallTempsG: across a call, every label-free temporary at the same position, label-free"
+      -- lead90: `LemmaCallRunG`'s checker conjunct: a call read as a proof runs on a private copy and leaves every
+      -- temporary of the entry as it was
+      if (declOfAt a t).map (·.isProof) == some true then
+        let lc := (List.range a.env.size).flatMap fun f => match a.env[f]?, b.env[f]? with
+          | some fa, some fb => (List.range fa.temps.size).filterMap fun i =>
+              if fa.temps[i]? == fb.temps[i]? then none else some s!"#{f}.{i}"
+          | some _, none => [s!"frame {f} gone"]
+          | _, _ => []
+        tab := noteC tab s!"{ex0}LC01 LemmaCallRunG: a call read as a proof leaves every temporary of the entry as it was"
+          (!lc.isEmpty) cls w (exs s!"{lc.take 3}")
+      tab := noteC tab s!"{ex0}TM03c the call's clause (derived, lead90): across a call, every label-free temporary at the same position, label-free"
         (!tv.isEmpty) (s!"{cls} | {tv.take 2}") w (exs s!"{tv.take 3}")
-      tab := noteC tab s!"{ex0}TL03c CallTempsG: across a call, a label-holder at the same position with the SAME label, or ⊥ only at a positive private depth"
+      tab := noteC tab s!"{ex0}TL03c the call's clause (derived, lead90): across a call, a label-holder at the same position with the SAME label, or ⊥ only at a positive private depth"
         (!tlp.isEmpty || !tll.isEmpty) (s!"{cls} | {tlp.take 1} {tll.take 1}") w (exs s!"{tlp.take 2} {tll.take 2}")
     if tln > 0 then
       tab := noteC tab s!"{ex0}TL01{P} a label-holding temporary of the entry at the exit, same frame and index"
@@ -5061,6 +5097,12 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           if let (.call _ as _, some (vA, TA)) := (p.t, pfl) then
             tab := korArgs tab as.length ps vA TA (clsOf g r) w (exs "the call point")
             tab := korClose tab as.length ps vA TA (clsOf g r) w (exs "the call point")
+            -- lead90 (RULING-90-1 (3)): `CallEntry.temps`, the front in checker form, to the callee body's start
+            if r.startsWith "a run one call below" then
+              if let some (_, sc) := runT' (pushTemp vA TA "evalCall") ps then
+                let P := profS sc
+                tab := korNote tab "KO14" "the call's front, to the callee body's start (subTop (n+1))"
+                  (P.modify (P.length - 1) (· - (as.length + 1))) sc c.st (clsOf g r) w (exs "the front")
       prev := match cex? with
         | some (fl, b) => some (b, fl, r, !cXB, some c)
         | none => none
@@ -5090,6 +5132,11 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       if let .call _ as _ := p.t then
         if prole == "an argument" then
           tab := korArgs tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
+        -- lead90 (RULING-90-1 (3)): `CallExitG`'s exit segment, from the callee body's end to the call's exit
+        if prole.startsWith "a run one call below" then
+          if let some (_, pb) := pex? then
+            tab := korNote tab "KO15" "(report) the call's exit, from the callee body's end (the exit's profile)"
+              (profS pb) ps pb (clsOf gL prole) w (exs "the exit")
           tab := korClose tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
     if let (some (_, pb), some (ps, _, prole, pinv, _)) := (pex?, prev) then
       if prole != "entry" then

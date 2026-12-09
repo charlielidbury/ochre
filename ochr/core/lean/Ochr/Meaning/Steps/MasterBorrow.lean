@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.MasterPlace
+import Ochr.Meaning.Steps.Machine.Temps.Quiet.Discharge
 import Ochr.Meaning.Steps.MasterCtor
 import Ochr.Meaning.Steps.ColumnBorrow
 import Ochr.Meaning.Steps.Invalidate
@@ -310,7 +311,7 @@ handed down (`EvalSimK`'s entry conditions). ASSUMES 7 named facts: `EvalInvDT` 
 (with `openWriteFoldG`, PROVED, beneath it), `LentOkG` (mixed); and the globals label-free (`FundCtx`). It uses no
 induction hypothesis (a borrow has no sub-run). -/
 theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG)
-    (hOS : OpenStepG) (hLO : LentOkG) (hQO : QuietOpenWriteG) (hK : ∀ n, (K.C.global n).2.label = none) :
+    (hOS : OpenStepG) (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.borrow p)
         (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false) ∧
@@ -325,7 +326,7 @@ theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG
     (fun a b hk ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2.1, by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2.2)
-    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO hQO hK hdir
+    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO quietOpenWriteG hK hdir
       st st' typed hint v T? s π hue ⟨hP.1, hP.2.1⟩)
 
 end

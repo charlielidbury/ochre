@@ -218,7 +218,9 @@ def CallHeadArgsPlaceG (K : RunCtx) (φ : Future) : Prop :=
         hintM { K with Δ := Δc } ρc stc.goal = hintM { K with Δ := Δ } ρ st.goal ∧
         SM.guarded (ContentOk { K with Δ := Δ } φ p) (readPlace { K with Δ := Δ } φ p true) s = some (fvR, sh) ∧
         runArgs { K with Δ := Δ } ρ φ false fvR.2.m [] as sh = some (asR, sc) ∧
-        CallPtV { K with Δ := Δc } ρc φ πc stc sc fv fT ws tys fvR asR
+        CallPtV { K with Δ := Δc } ρc φ πc stc sc fv fT ws tys fvR asR ∧
+        -- lead90: the waiting temporaries to the call point (as `CallHeadArgsG`'s)
+        TempsMean { K with Δ := Δ } ρ φ π st stc ρc Δc πc
 
 /-! ## The call itself at a head value -/
 
@@ -245,7 +247,9 @@ def CallFnVG (K : RunCtx) (φ : Future) : Prop :=
       Pre { K with Δ := Δ' } ρ' (st₁.withTempT v T?) ∧ Rel { K with Δ := Δ' } ρ' φ π' (st₁.withTempT v T?) s' ∧
       (cf.defer = true → ∀ caps hs ds cod rd ws', st₁.callTyLater = some (.tPi caps (.pi hs ds cod) rd, ws') →
         ({ K with Δ := Δ' }).M.paramTy ρ' (.tPi caps (.pi hs ds cod) rd) ws' ds.length = r.2) ∧
-      hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal) ∧
+      hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal ∧
+      -- lead90: the waiting temporaries below the exit's profile (`CallFnG`'s clause; here MIXED, read)
+      TempsMeanBelow (profM st₁) { K with Δ := Δ } ρ φ π stc st₁ ρ' Δ' π') ∧
     Kept stc st₁ ∧ v.KindOf T?
 
 /-- **The reference's run of a call through a place the table does not erase**: the head read in place, the
@@ -263,7 +267,7 @@ theorem runT_callPlace (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) 
 `CallHeadArgsPlaceG` and `CallFnVG` (mixed), all three unproved; `stepCallG_unerased`'s twin, at the same class of states:
 a frame, the table not reading the call as a proof). Concludes `Out` and `Kept`. -/
 theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : CallHeadArgsPlaceG K φ)
-    (hF : CallFnVG K φ) (hCT : CallTempsG K φ) :
+    (hF : CallFnVG K φ) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (as : List Term) (hd : Bool),
       EvalSimK { K with Δ := Δ } ρ φ n (.call (.place p) as hd)
         (fun st => 0 < st.env.size ∧
@@ -277,7 +281,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
   rw [GivenFree.call] at h₀
   have hD₁ : DecTab K.D st₁ := DecTab.of_kern hk₁.symm hD
   obtain ⟨m', stc, st₂, fv, fT, ru, ws, tys, cf, bh'', hlt, -, -, hkc, htnc, hlen, hrun, hk₂, hm₂, hcpc,
-      ρc, Δc, πc, fvR, asR, sh, sc, hext, hgc, hhead, hargs, hpt⟩ :=
+      ρc, Δc, πc, fvR, asR, sh, sc, hext, hgc, hhead, hargs, hpt, htmH⟩ :=
     hH (m + 1) (ih.mono (by omega)) Δ ρ p as hd st₀ st₁ typed hint v T? s π bh'
       (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
       (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
@@ -292,7 +296,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
   have hD₂ : DecTab K.D st₂ := DecTab.of_kern hk₂.symm hD₁
   have hok' : typed = false → (refCall { K with Δ := Δc } fvR asR sc).isSome := by
     intro e; rw [← hrunT st.tailNext (hintM { K with Δ := Δ } ρ hint)]; exact hok e
-  obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg'⟩, hkept, hkind⟩ :=
+  obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg', htmF⟩, hkept, hkind⟩ :=
     hF m' (ih.mono (by omega)) Δc ρc πc fv hd typed ru fT ws tys cf stc st₂ sc fvR asR v T? bh''
       ((hrt.of_kern hk₀).move hkc.stack hext.abs fun σ hσ => (hext.agree σ hσ).1) hcpc
       ((hm.of_modeEq hm₀).of_modeEq hkc.mode) htnc hsz hpt hok' hD₂
@@ -300,11 +304,12 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
   have hO : OutG { K with Δ := Δ } ρ φ π st₀ st₂ s
       (runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.call (.place p) as hd)) v T? :=
     ⟨ρ', Δ', π', r, s', hext.trans hext', by rw [hrunT]; exact hx, hm', (fun T e _ => ha T e), hl, hp', hr', hg'.trans hgc,
-      -- the twelfth change: the call's clause (`CallTempsG`, the FLAGGED DEBT of RULING-89-3), moved to the kernels
-      TempsMean.of_kern hk₀.symm (hk₂.trans hk₁).symm
-        (hCT Δ ρ π _ typed _ as hd hint given st st' bh v T? hp h ρ' Δ' π'
-          ((hext.trans hext').congr hk₀.absTy hk₀.nextLoan (hk₂.trans hk₁).absTy (hk₂.trans hk₁).nextLoan)
-          (hp'.of_kern ((hk₂.trans hk₁).withTempT v T?)))⟩
+      -- the twelfth change (lead90; `CallTempsG` deleted): the head's and the arguments' clause to the call point, then
+      -- the call's below its exit's profile, which covers the entry's positions (`machineTemps`)
+      TempsMean.trans_below (fun f => by
+          rw [profM_of_eraseEq hk₂.env]
+          exact profM_le_of_evalCore (refsLF_of_clean (hec.of_kern hk₀).clean) h₀ f)
+        htmH htmF⟩
   exact ⟨OutG.of_kern hk₀ (hk₂.trans hk₁) hO,
     ((((Kept.of_kern hk₀ hm₀).trans hkc).trans hkept).trans (Kept.of_kern hk₂ hm₂)).trans (Kept.of_kern hk₁ hm₁), hkind⟩
 

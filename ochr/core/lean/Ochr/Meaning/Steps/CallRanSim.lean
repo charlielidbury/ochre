@@ -193,6 +193,12 @@ structure CallEntry (K : RunCtx) (φ : Future) (Δ : Nat → TyS) (ρ : Assignme
   program over the global's type, whose code holds no value, and the arguments, clean values of a clean call point that
   are no borrows; or `declCallType`'s result, a clean type). -/
   hintClean : OptTyClean stP.absTy.size hint
+  /-- **The front keeps the waiting temporaries** (lead90, RULING-90-1 (3), docs/31 D433; CHECKER form): every vouched
+  temporary of the call point below the call's own (`subTop (ws.size+1)`) is at the body's start the same value, or held
+  a label and is `⊥`. The front's writes: [Call-type] and [Rec] on private copies (restored), [Lend]'s marks
+  (`QuietLendMarkG`), the model counter and the depth, the callee's frame pushed with the head and the arguments taken
+  (above the floor). No rename, so no premise. Row KO14. -/
+  temps : TempsSame (Machine.subTop (ws.size + 1) (profM stc)) stc stP
 
 /-- **The exit data fits the front** (what `CallEnterG` concludes of `exitM`'s data): a label is reserved exactly at a
 borrow codomain, and it is the reference's `callPre`'s fresh label under the renaming. -/
@@ -218,7 +224,10 @@ body's start clean (`CallEntry.clean`, `.hintClean`), as the goal clause: no run
 `CallPtClean`) against the domain's `evalType` (a clean type), on private copies (restored); [Rec]'s check (a private
 copy); [Lend]'s marks (`setPlace` of a loan into a lender's place: a value, not a type); the callee's frame (`pushFrame`, the
 parameters bound by the push at the domains' `evalType`, a clean type, to the arguments, clean values of `stc`); the body's
-hint (`declCallType`, or D124's deferred hint over the global's code, which holds no value, and the arguments). -/
+hint (`declCallType`, or D124's deferred hint over the global's code, which holds no value, and the arguments). 
+RESTATED (lead90, RULING-90-1 (2), (3), docs/31 D433): the closed-off half concludes the waiting temporaries in CHECKER
+form (`TempsSame` below the call's own: closing off is quiet, `QuietCloseCallG`) under the rename's premise
+(`LabelsOwned`, supplied from `Pre`); the in-place half's front states its own in `CallEntry.temps`. Rows KO11, KO14.-/
 def CallEnterG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ (n + 1) → ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (hd typed : Bool)
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
@@ -231,8 +240,12 @@ def CallEnterG (K : RunCtx) (φ : Future) : Prop :=
     fT = (stc.globals.find? (·.name == g)).map (·.ty) →
     (typed = false → (refCall { K with Δ := Δ } (K.C.global g) asR sc).isSome) →
     DecTab K.D st₁ →
+    -- lead90 (RULING-90-1 (2)): the rename's premise, on the checker's state (the step supplies it from `Pre`)
+    LabelsOwned (Machine.subTop (ws.size + 1) (profM stc)) stc →
     Runs (Ochr.callFn n typed fT ws.size tys hd none none cf.res cf.fills cf.want cf.defer none) stc bh (v, T?) st₁ →
-    (CallConcl K φ Δ ρ π stc st₁ (callOf K.dm.read (K.C.global g) asR) sc v T? cf typed ∧ Kept stc st₁) ∨
+    -- the closed-off half (`CallClosedG`): the waiting temporaries in CHECKER form (lead90, RULING-90-1 (2))
+    (CallConclT (fun _ _ _ => True) K φ Δ ρ π stc st₁ (callOf K.dm.read (K.C.global g) asR) sc v T? cf typed ∧
+      TempsSame (Machine.subTop (ws.size + 1) (profM stc)) stc st₁ ∧ Kept stc st₁) ∨
     ∃ (m : Nat) (stP stE : MState) (hint : Option Value) (ρ₁ : Assignment) (Δ₁ : Nat → TyS) (π₁ : Nat → Nat)
       (v₀ : Value) (T₀ : Option Value) (b b' : Nat) (e : ExitData),
       m < n + 1 ∧ CallEntry K φ Δ ρ π stc sc g ws asR self hs ds c dec body stP hint ρ₁ Δ₁ π₁ ∧
@@ -253,7 +266,13 @@ pop's drops end borrows with `types := false`, and the moves of the result write
 RESTATED (lead64, RULING-64-CONGR, docs/31 D358): the body's end relation is taken at the BODY's boundary
 (`bodyUc K.uc (stP.env.size - 1)`: the body's frame and above unchecked), where the induction hypothesis concludes it; it
 was at the caller's (`K`). Still read true: the pop removes the body's frame, the only frame the body's boundary erases
-beyond the caller's, and at the frames left the two relations are one (`Rel.narrow`, PROVED). -/
+beyond the caller's, and at the frames left the two relations are one (`Rel.narrow`, PROVED). 
+GAINS (lead90, RULING-90-1 (3), docs/31 D433): the body's clause on the waiting temporaries (the induction
+hypothesis's, at the caller's boundary, `tempsMeanBelow_uc`) and the rename's premise (`LabelsOwned`) as hypotheses;
+`CallConcl` now concludes the clause below the exit's profile. Its model half, read: the front's checker clause
+(`CallEntry.temps`) by stability, the body's, then the exit: `popFrame` (quiet, `quietPopFrameG`, PROVED) and
+`renameInto` (`lendEnv (.into k g)` at the body's returned label, held by no waiting value by the premise). Row KO15
+(report).-/
 def CallExitG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (hd typed : Bool)
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
@@ -276,6 +295,8 @@ def CallExitG (K : RunCtx) (φ : Future) : Prop :=
     Pre { K with Δ := Δ₂ } ρ₂ (stE.withTempT v₀ T₀) →
     Rel { K with Δ := Δ₂, uc := bodyUc K.uc (stP.env.size - 1) } ρ₂ φ π₂ (stE.withTempT v₀ T₀) s₂ →
     hintM { K with Δ := Δ₂ } ρ₂ stE.goal = hintM { K with Δ := Δ₁ } ρ₁ stP.goal →
+    -- lead90 (RULING-90-1 (3)): the body's clause (the induction hypothesis's) and the rename's premise
+    TempsMean { K with Δ := Δ₁ } ρ₁ φ π₁ stP stE ρ₂ Δ₂ π₂ → LabelsOwned (Machine.subTop (ws.size + 1) (profM stc)) stc →
     Kept stP stE → Runs (exitM e v₀) stE b' (v, T?) st₁ →
     CallConcl K φ Δ ρ π stc st₁ (runCallRef { K with Δ := Δ } ρ φ (K.C.global g) [] (.fix self hs ds c dec body) [] asR)
       sc v T? cf typed ∧ Kept stc st₁
@@ -427,6 +448,14 @@ theorem hint_run {K : RunCtx} {φ : Future} (hhn : HintNoneG K φ) (hhd : HintDe
     rw [hhd Δ ρ π stc sc g ws tys asR hs ds c hcp hpi hnb]
   | computed T hT => rw [hhc Δ ρ π stc sc g ws tys asR hs ds c stP T ρ₁ Δ₁ π₁ hcp hext hpre hT]
 
+/-- The waiting temporaries' clause reads no boundary (`meanV_uc`). -/
+theorem tempsMeanBelow_uc (K : RunCtx) (u : Option Nat) {F : List Nat} {ρ ρ' : Assignment} {φ : Future}
+    {π π' : Nat → Nat} {st st' : MState} {Δ' : Nat → TyS} :
+    TempsMeanBelow F (KU K u) ρ φ π st st' ρ' Δ' π' ↔ TempsMeanBelow F K ρ φ π st st' ρ' Δ' π' := by
+  have h1 : meanV (KU K u) = meanV K := meanV_uc K u
+  have h2 : meanV ({ KU K u with Δ := Δ' } : RunCtx) = meanV { K with Δ := Δ' } := meanV_uc { K with Δ := Δ' } u
+  simp only [TempsMeanBelow, TempKept, h1, h2]
+
 /-! ## `CallRanSimG`, through the induction hypothesis -/
 
 /-- **The checker's in-place call simulated, through the induction hypothesis** (docs/31 D244; the paper's case 1 for
@@ -447,9 +476,10 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
   intro n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur hns hG hfind hfn hl0
     hff hrt hcpc hm htn hsz hcp hfT hok hD hrun
   rcases hen n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur hns hG hfind hfn
-      hl0 hff hcpc hm htn hsz hcp hfT hok hD hrun with ⟨hcl, hkept⟩ |
+      hl0 hff hcpc hm htn hsz hcp hfT hok hD (labelsOwned_of_pre hcp.pre _) hrun with ⟨hcl, hts, hkept⟩ |
     ⟨m, stP, stE, hint, ρ₁, Δ₁, π₁, v₀, T₀, b, b', e, hmn, hE, hbody, hexit, hfits⟩
-  · exact ⟨Or.inr hcl, hkept⟩
+  · -- lead90: the closed-off half's model clause from its checker form
+    exact ⟨Or.inr (CallConcl.of_same hcl hcp.pre (callFn_floor hcpc hrun) hts), hkept⟩
   -- C1's data at the call point
   obtain ⟨hgood, hloc, hlw, hsites, hlive, hnd, hdom, hlab, hbt, hheld⟩ :=
     callPtMembers_of hpt hBC hcur hG hl0 hfind hfn hcp hrun hok
@@ -490,7 +520,7 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
   -- suffix; every part of the hypothesis but the relation ignores the boundary (`UcTransport`, PROVED)
   have hK₁ : ({ K with Δ := Δ₁, uc := bodyUc K.uc (stP.env.size - 1) } : RunCtx) =
       KU { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1)) := rfl
-  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, hext₂, hx, hmean, -, hlab₂, hpre₂, hrel₂, -, hgl₂, -⟩, hkept, -⟩ :=
+  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, hext₂, hx, hmean, -, hlab₂, hpre₂, hrel₂, -, hgl₂, htm₂⟩, hkept, -⟩ :=
     (ih m hmn Δ₁ ρ₁).1 (bodyUc K.uc (stP.env.size - 1)) body stP stE false hint v₀ T₀
       (refStart { K with Δ := Δ } ρ φ g dec ds c asR sc) π₁
       (ucEntry_body { K with Δ := Δ₁ } hE.size)
@@ -509,10 +539,12 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
   rw [hK₂, hK₁, hintM_uc, hintM_uc] at hgl₂
   replace hpre₂ := (pre_uc { K with Δ := Δ₂ } (bodyUc K.uc (stP.env.size - 1)) _ _).1 hpre₂
   replace hext₂ := (ext_uc { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1))).1 hext₂
+  -- lead90: the body's own clause (the induction hypothesis's), at the caller's boundary
+  replace htm₂ := (tempsMeanBelow_uc { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1))).1 htm₂
   -- the pop and the tail
   obtain ⟨hcon, hkept'⟩ := hex n Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body stP stE
     hint ρ₁ Δ₁ π₁ v₀ T₀ b' e ρ₂ Δ₂ π₂ r s₂ hcur hns hG hfind hfn hl0 hff hm htn hsz hcp hfT hD hrun hE hfits hext₂ hx
-    hmean hlab₂ hpre₂ hrel₂ hgl₂ hkept hexit
+    hmean hlab₂ hpre₂ hrel₂ hgl₂ htm₂ (labelsOwned_of_pre hcp.pre _) hkept hexit
   exact ⟨Or.inl hcon, hkept'⟩
 
 /-! ## The step for a call of a global, as one list -/

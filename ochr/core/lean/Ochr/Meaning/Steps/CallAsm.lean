@@ -207,8 +207,11 @@ theorem runBody_step_asm (fuel : Nat) (ih : StepsIHBelow fuel) : runBody_step_st
 /-! ### The nested run of a re-normalised sealed program (hole-free since main's D97) -/
 
 /-- The checker's state a sealed program re-runs in (`Machine.nfSealed`): one empty frame, no
-observation, one deeper. -/
-def nestedStart (st : MState) : MState := { st with env := #[{}], obsFrame := none, depth := st.depth + 1 }
+observation, one deeper, and (D174, lead90) every one-shot flag `evalAt` reads at entry and every reading mode of the
+triggering context cleared: the other lane's `Machine.rerunStart` (`nestedStart_eq`, `Steps/RerunModeR.lean`). -/
+def nestedStart (st : MState) : MState :=
+  { st with env := #[{}], obsFrame := none, depth := st.depth + 1, copying := false, inPlace := false,
+            headEval := false, tailDecl := none, tailNext := false, wantTy := false, deferCallTy := false }
 
 /-- What the re-run must give: an assignment and a context extending the outer ones at the unknowns
 the run created, under which the result means the sealed program at every future, and the state

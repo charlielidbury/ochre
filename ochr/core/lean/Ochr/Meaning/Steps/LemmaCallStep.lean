@@ -175,7 +175,10 @@ and `Rel` across the restore). From the step's entry conditions, a successful ru
   reference state `s` under an extension `ρ'` that reads the call's type as `ρc` does (the copy's unknowns and their η
   records kept: point (ii)'s link), and the run leaves NO deferred call type (`callTyLater` clear: `evalAt` clears the
   record at the start, Machine.lean:2544, and the erased path runs on a private copy, `inStatement`, whose `restoreKeep`
-  puts back the saved state's record; a `let` never defers an erased call, 2716-2728).
+  puts back the saved state's record; a `let` never defers an erased call, 2716-2728);
+* (lead90, docs/31 D433) every temporary of the entry is at the exit as it was: the erased path runs on a private copy
+  (`inStatement`'s `onCopy`), whose `restoreKeep` puts back the saved Ω (`env := saved.env`). A CHECKER conjunct, from
+  which the step's clause on the waiting temporaries is PROVED (stability, `TempsMean.of_pre`). Row LC01.
 RESTATED (lead65, docs/31 D358): the last clause was `LaterOk … (prop True)`, "a deferred lemma call's codomain means the
 TRUE proposition", truth asserted at an unchecked run (the only runs that defer). It holds vacuously by the clause now
 stated, which is about the checker's record alone (`laterOk_of_clear`). -/
@@ -193,6 +196,8 @@ def LemmaCallRunG (K : RunCtx) (φ : Future) : Prop :=
     DecTab K.D st' → OptTyClean st.absTy.size given →
     Runs (Ochr.eval n typed (.call (.const g) as hd) hint given) st bh (v, T?) st' →
     v = .proof ∧ Kept st st' ∧ st'.goal = st.goal ∧
+    -- lead90: the private copy's restore puts every temporary back (`onCopy`'s `restoreKeep`: `env := saved.env`)
+    (∀ f i w, tempAtM st f i = some w → tempAtM st' f i = some w) ∧
     ∃ (ρc : Assignment) (Δc : Nat → TyS) (πc : Nat → Nat) (stc : MState) (ws : Array Value)
       (tys : Array (Option Value)) (asR : List Res) (sc : SState) (fT : Value) (ρ' : Assignment) (Δ' : Nat → TyS),
       Ext { K with Δ := Δ } ρ π st stc ρc Δc πc ∧
@@ -257,11 +262,11 @@ PROVED), the elimination (`piTyAt0_elim_mem`, PROVED) and the head's membership 
 At an UNTYPED run the type's truth is not owed (the run has a boundary, the value is `⋆`: `UcEntry.not_owed_tok`), so
 (F3u) is gone. -/
 theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (hH : LemmaHeadG K φ)
-    (hT : LemmaCallTypeG K φ) (hCT : CallTempsG K φ) : LemmaCallStepG K φ := by
+    (hT : LemmaCallTypeG K φ) : LemmaCallStepG K φ := by
   intro n ih Δ ρ g as hd hcur st st' typed hint v T? s π hue hQ hm htn hne _ hp hrt hr hS hv hab het hhb hec hnh _ hD given
     hgc bh h
-  obtain ⟨rfl, hkept, -, ρc, Δc, πc, stc, ws, tys, asR, sc, fT, ρ', Δ', -, hargs, hpt, hfT, hTsrc, hext', hTag, hp',
-    hr', hlater, hgm⟩ :=
+  obtain ⟨rfl, hkept, -, hsame, ρc, Δc, πc, stc, ws, tys, asR, sc, fT, ρ', Δ', -, hargs, hpt, hfT, hTsrc, hext', hTag,
+    hp', hr', hlater, hgm⟩ :=
     hR n ih Δ ρ g as hd st st' typed hint given v T? s π bh hQ hm htn hne hp hrt hr hS hv hab het hhb hec hnh hD hgc h
   obtain ⟨gd, ds, out, hfind, hty, hdata⟩ := hH Δ ρ π st s g as hd hp hr hQ
   -- (R1): the reference's run, the token at `prop True` at the entry state
@@ -274,8 +279,8 @@ theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (h
   have hmem : (K.C.global g).1 ∈ₛ[K.dm.read] piTyAt K.dm.read 0 ds out := by
     rw [← hty]; exact hp.ctx.globals.mem g gd hfind hcur
   refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, hext', hrun, rfl, ?_, rfl, hp', hr', laterOk_of_clear hlater, hgm,
-    -- the twelfth change: the call's clause (`CallTempsG`, the FLAGGED DEBT of RULING-89-3)
-    hCT Δ ρ π _ typed _ as hd hint given st st' bh _ _ hp h ρ' Δ' π hext' hp'⟩, hkept, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
+    -- the twelfth change (lead90; `CallTempsG` deleted): the copy's restore leaves every temporary as it was
+    TempsMean.of_pre hp hext' hsame⟩, hkept, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   -- (R3): the checker's type means the TRUE proposition
   intro T e hg
   obtain ⟨m, bh', st₂, hsrc⟩ := hTsrc T e

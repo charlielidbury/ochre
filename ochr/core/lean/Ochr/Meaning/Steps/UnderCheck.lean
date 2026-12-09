@@ -37,6 +37,24 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 -- so the two-way clause was false there); R1 makes it two-way again AS AN ENTRY CONDITION, which a non-recursive
 -- function's check meets once it runs with `K.cur = none` (main's D147/D148).
 
+/-- **A call's conclusion at a reference run `x`, with a clause `Tc` at the extension** (lead90): `CallConcl`'s conjuncts
+(`Steps/CallStep.lean`) with the waiting temporaries' clause a parameter: the MODEL clause there (`CallConcl`), none at
+the two closed-off facts, which conclude its CHECKER form beside it (`TempsSame`, RULING-90-1 (2)), the model clause then
+PROVED by stability (`CallConcl.of_same`). -/
+def CallConclT (Tc : Assignment → (Nat → TyS) → (Nat → Nat) → Prop) (K : RunCtx) (φ : Future) (Δ : Nat → TyS)
+    (ρ : Assignment) (π : Nat → Nat) (stc st₁ : MState) (x : SM Res) (sc : SState) (v : Value) (T? : Option Value)
+    (cf : CallFlags) (_typed : Bool) : Prop :=
+  ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
+    Ext { K with Δ := Δ } ρ π stc st₁ ρ' Δ' π' ∧ x sc = some (r, s') ∧
+    meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧
+    (∀ T, T? = some T → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
+    r.2.label = (Value.heldLabel v).map π' ∧
+    Pre { K with Δ := Δ' } ρ' (st₁.withTempT v T?) ∧ Rel { K with Δ := Δ' } ρ' φ π' (st₁.withTempT v T?) s' ∧
+    (cf.defer = true → ∀ caps hs ds cod rd ws', st₁.callTyLater = some (.tPi caps (.pi hs ds cod) rd, ws') →
+      ({ K with Δ := Δ' }).M.paramTy ρ' (.tPi caps (.pi hs ds cod) rd) ws' ds.length = r.2) ∧
+    hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal ∧
+    Tc ρ' Δ' π'
+
 /-- **The step for a call of the global under check** (MIXED; main's D135, ruling (C) of D200; Task 1 (a)). `CallFnG`'s
 statement at a head `g` with `K.cur = some (g, b)`, with `g` on the [Rec] stack (so `callFn` closes the call off at once; since D136 that is every call of `K.cur` the check makes, a non-recursive one making none, D31) and, at a
 typed site, `RecRankG` (so the decreasing argument, a strict part of the entry by [Rec], has rank below `b`, where the
@@ -50,6 +68,12 @@ stage closure is the true function at its true codomain). Its parts (named, not 
   `RecRankG` with [Rec]; at an untyped site the type is read only where the call's type is wanted, and every untyped
   call of the global under check is at a call site that a typed check tested ([Rec] at a closure's or block's own
   check, re-run with captures refined consistently with the assignment): the per-run form of principle 10 (D205).
+- RESTATED (lead90, RULING-90-1 (2), docs/31 D433): it concludes the waiting temporaries in CHECKER form (`TempsSame`
+  below the call's own: the same value, or it held a label and is `⊥`) under the rename's premise (`LabelsOwned`, which
+  the step supplies from `Pre`); `callFnGW_of` PROVES the model clause from it (`CallConcl.of_same`). Its eventual proof:
+  `callFn`'s closed-off path is the front ([Call-type], [Rec] on private copies; [Lend]'s marks, `QuietLendMarkG`),
+  `closeCall` (`QuietCloseCallG`) and the tail (`.ended g []`, `QuietLendEndedG`; `.into k g` at a fresh `k`, which no
+  waiting value holds by the premise). Rows KO11, KO12.
 Principle 7 (closing off rebuilds the call), principle 10, principle 12 (clean inputs). -/
 def CallUnderCheckG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ (n + 1) → ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (b : Nat) (hd typed : Bool)
@@ -61,18 +85,14 @@ def CallUnderCheckG (K : RunCtx) (φ : Future) : Prop :=
     fT = (stc.globals.find? (·.name == g)).map (·.ty) →
     (typed = false → (refCall { K with Δ := Δ } (K.C.global g) asR sc).isSome) →
     DecTab K.D st₁ →
+    -- lead90 (RULING-90-1 (2)): the rename's premise, on the checker's state (the step supplies it from `Pre`)
+    LabelsOwned (Machine.subTop (ws.size + 1) (profM stc)) stc →
     Runs (Ochr.callFn n typed fT ws.size tys hd none none cf.res cf.fills cf.want cf.defer none) stc bh (v, T?) st₁ →
-    (∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
-      Ext { K with Δ := Δ } ρ π stc st₁ ρ' Δ' π' ∧ refCall { K with Δ := Δ } (K.C.global g) asR sc = some (r, s') ∧
-      meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧
-      (∀ T, T? = some T → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
-      r.2.label = (Value.heldLabel v).map π' ∧
-      Pre { K with Δ := Δ' } ρ' (st₁.withTempT v T?) ∧ Rel { K with Δ := Δ' } ρ' φ π' (st₁.withTempT v T?) s' ∧
-      -- lead39 (docs/31 D241): `CallFnG`'s two clauses of `OutL` (D183, ruling (ii)), which this branch must conclude too
-      (cf.defer = true → ∀ caps hs ds cod rd ws', st₁.callTyLater = some (.tPi caps (.pi hs ds cod) rd, ws') →
-        ({ K with Δ := Δ' }).M.paramTy ρ' (.tPi caps (.pi hs ds cod) rd) ws' ds.length = r.2) ∧
-      -- lead48 (docs/31 D290): the goal clause, as `CallFnG` concludes it (a call closed off at once writes no goal)
-      hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal) ∧
+    -- lead39 (docs/31 D241): `CallFnG`'s two clauses of `OutL` (D183, ruling (ii)), which this branch must conclude too;
+    -- lead48 (docs/31 D290): the goal clause, as `CallFnG` concludes it (a call closed off at once writes no goal)
+    CallConclT (fun _ _ _ => True) K φ Δ ρ π stc st₁ (refCall { K with Δ := Δ } (K.C.global g) asR) sc v T? cf typed ∧
+    -- lead90 (RULING-90-1 (2)): the waiting temporaries in CHECKER form (closing off is quiet: KO12)
+    TempsSame (Machine.subTop (ws.size + 1) (profM stc)) stc st₁ ∧
     Kept stc st₁
 
 /- `RerunModeG` (stated by lead87 about the CALLER's state, FALSE at 19 covered definitions) is DELETED as a hypothesis

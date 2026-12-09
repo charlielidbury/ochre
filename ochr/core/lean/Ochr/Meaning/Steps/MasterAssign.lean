@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.MasterBorrow
+import Ochr.Meaning.Steps.Machine.Temps.Quiet.Discharge
 import Ochr.Meaning.Steps.ColumnWrite
 import Ochr.Meaning.Steps.Machine.EvalInvT
 import Ochr.Meaning.Steps.MasterLeaf
@@ -480,9 +481,12 @@ induction hypothesis's open case); and `Strict.FundCtx`. `EvalInvDT` is PROVED (
 (`decTab_assign`). -/
 theorem stepAssign_direct (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (hW : AssignWriteG)
     (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : ∀ Δ, AssignLentProofC { K with Δ := Δ } φ)
-    (hQA : QuietAssignPlaceG) (hQO : QuietOpenWriteG) (hc : Strict.FundCtx K) :
+    (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (u : Term), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.assign p u) (fun st => 0 < st.env.size) := by
+  -- lead90: the write's two quiet operations are the other lane's theorems (PROVED), no longer hypotheses
+  have hQA : QuietAssignPlaceG := quietAssignPlaceG
+  have hQO : QuietOpenWriteG := quietOpenWriteG
   intro n ih Δ ρ p u hdir
   by_cases hn : n < 3
   · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h

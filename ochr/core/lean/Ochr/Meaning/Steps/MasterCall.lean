@@ -98,7 +98,9 @@ that hands the state over states it. Its eventual proof is the inversion of `eva
 runs the loop makes, and nothing more: `eval` at the head (hint none) and at each argument (the head's value and type,
 and each returned value and type, clean by `eval`'s postcondition), `argHint` at each argument's hint (a clean type,
 the new field), `pushTemp` of the head and of each argument, the private copy of a statement argument (`stmtArgIf`:
-restored), the flag writes (`headEval`, `inPlace`, `demand`: no kernel field) and `callTemps` (a read). -/
+restored), the flag writes (`headEval`, `inPlace`, `demand`: no kernel field) and `callTemps` (a read). 
+GAINS (lead90, docs/31 D433) the waiting temporaries' clause to the call point (`TempsMean` from the entry to `stc`):
+each the head's or an argument's run's own clause (the induction hypothesis's), the pushes above them. MIXED: read.-/
 def CallHeadArgsG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (g : String) (as : List Term) (hd : Bool)
     (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
@@ -122,7 +124,10 @@ def CallHeadArgsG (K : RunCtx) (φ : Future) : Prop :=
         Ext { K with Δ := Δ } ρ π st stc ρc Δc πc ∧
         hintM { K with Δ := Δc } ρc stc.goal = hintM { K with Δ := Δ } ρ st.goal ∧
         runArgs { K with Δ := Δ } ρ φ false (K.C.global g).2.m [] as s = some (asR, sc) ∧
-        CallPt { K with Δ := Δc } ρc φ πc stc sc g ws tys (K.C.global g) asR
+        CallPt { K with Δ := Δc } ρc φ πc stc sc g ws tys (K.C.global g) asR ∧
+        -- lead90: the waiting temporaries to the call point (each the head's or an argument's run's own clause, the
+        -- pushes of the head and the arguments above them)
+        TempsMean { K with Δ := Δ } ρ φ π st stc ρc Δc πc
 
 /-- **The call itself** (MIXED): from related call points of a call of the global `g`, `callFn`'s successful run is
 simulated by `refCall` (the borrow arguments' strict test and the callee's meaning applied): `OutL`'s content at the
@@ -137,7 +142,10 @@ writes of the goal, a recorded neutral's replacement or an η-refinement, keep t
 writes no goal, [Close] substituting its fills with `types := false`). At a CLEAN call point (`CallPtClean`, lead55,
 docs/31 D312), which `CallHeadArgsG` concludes: the in-place branch applies the induction hypothesis at the body, from the
 state `CallEnterG` hands over, which it states clean from this (`CallEntry.clean`). Nothing of `MachineClean` is used here
-directly: the closed-off branch applies no induction hypothesis. -/
+directly: the closed-off branch applies no induction hypothesis. 
+GAINS (lead90, docs/31 D433; `CallTempsG` deleted) the waiting temporaries' clause below the exit's profile
+(`CallConcl`'s), DERIVED through `CallFnGW`: the closed-off facts' checker form (`CallConcl.of_same`), the in-place
+path's front, body and exit.-/
 def CallFnG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ (n + 1) → ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (hd typed : Bool)
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
@@ -156,7 +164,9 @@ def CallFnG (K : RunCtx) (φ : Future) : Prop :=
       Pre { K with Δ := Δ' } ρ' (st₁.withTempT v T?) ∧ Rel { K with Δ := Δ' } ρ' φ π' (st₁.withTempT v T?) s' ∧
       (cf.defer = true → ∀ caps hs ds cod rd ws', st₁.callTyLater = some (.tPi caps (.pi hs ds cod) rd, ws') →
         ({ K with Δ := Δ' }).M.paramTy ρ' (.tPi caps (.pi hs ds cod) rd) ws' ds.length = r.2) ∧
-      hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal) ∧
+      hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal ∧
+      -- lead90: the waiting temporaries below the exit's profile (`CallConcl`'s clause; DERIVED through `CallFnGW`)
+      TempsMeanBelow (profM st₁) { K with Δ := Δ } ρ φ π stc st₁ ρ' Δ' π') ∧
     Kept stc st₁ ∧ v.KindOf T?
 
 /-- `EvalAt` with one more hypothesis on the reference state (here: whether the table erases the term there). -/
@@ -252,8 +262,7 @@ states the other proved steps use: a frame, and the table not reading the call a
 `EvalInvDCall` (checker), `CallHeadArgsG` and `CallFnG` (mixed), all three unproved. Concludes `Out` and `Kept`;
 `CallFnG`'s deferred and promised types are not yet carried to `OutL` (they need `evalAt`'s bookkeeping after
 `evalCore` to keep `callTyLater`, which `EvalInvDCall` does not yet say). -/
-theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : CallHeadArgsG K φ) (hF : CallFnG K φ)
-    (hCT : CallTempsG K φ) :
+theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : CallHeadArgsG K φ) (hF : CallFnG K φ) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (g : String) (as : List Term) (hd : Bool),
       EvalSimK { K with Δ := Δ } ρ φ n (.call (.const g) as hd)
         (fun st => 0 < st.env.size ∧
@@ -268,7 +277,7 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
   rw [GivenFree.call] at h₀
   have hD₁ : DecTab K.D st₁ := DecTab.of_kern hk₁.symm hD
   obtain ⟨m', stc, st₂, fT, ws, tys, cf, bh'', hlt, -, -, hkc, htnc, hfT, hlen, hrun, hk₂, hm₂, hcpc,
-      ρc, Δc, πc, asR, sc, hext, hgc, hargs, hpt⟩ :=
+      ρc, Δc, πc, asR, sc, hext, hgc, hargs, hpt, htmH⟩ :=
     hH (m + 1) (ih.mono (by omega)) Δ ρ g as hd st₀ st₁ typed hint v T? s π bh'
       (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
       (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
@@ -283,7 +292,7 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
   have hD₂ : DecTab K.D st₂ := DecTab.of_kern hk₂.symm hD₁
   have hok' : typed = false → (refCall { K with Δ := Δc } (K.C.global g) asR sc).isSome := by
     intro e; rw [← hrunT st.tailNext (hintM { K with Δ := Δ } ρ hint)]; exact hok e
-  obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg'⟩, hkept, hkind⟩ :=
+  obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg', htmF⟩, hkept, hkind⟩ :=
     hF m' (ih.mono (by omega)) Δc ρc πc g hd typed fT ws tys cf stc st₂ sc asR v T? bh''
       ((hrt.of_kern hk₀).move hkc.stack hext.abs fun σ hσ => (hext.agree σ hσ).1) hcpc
       ((hm.of_modeEq hm₀).of_modeEq hkc.mode) htnc hsz hpt hfT hok' hD₂
@@ -291,11 +300,13 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
   have hO : OutG { K with Δ := Δ } ρ φ π st₀ st₂ s
       (runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.call (.const g) as hd)) v T? :=
     ⟨ρ', Δ', π', r, s', hext.trans hext', by rw [hrunT]; exact hx, hm', (fun T e _ => ha T e), hl, hp', hr', hg'.trans hgc,
-      -- the twelfth change: the call's clause (`CallTempsG`, the FLAGGED DEBT of RULING-89-3), moved to the kernels
-      TempsMean.of_kern hk₀.symm (hk₂.trans hk₁).symm
-        (hCT Δ ρ π _ typed _ as hd hint given st st' bh v T? hp h ρ' Δ' π'
-          ((hext.trans hext').congr hk₀.absTy hk₀.nextLoan (hk₂.trans hk₁).absTy (hk₂.trans hk₁).nextLoan)
-          (hp'.of_kern ((hk₂.trans hk₁).withTempT v T?)))⟩
+      -- the twelfth change, DERIVED (lead90; `CallTempsG` deleted): the head's and the arguments' clause to the call point
+      -- (`CallHeadArgsG`), then the call's below its exit's profile (`CallFnG`), which covers the entry's positions (an
+      -- evaluation keeps the profile, `machineTemps`)
+      TempsMean.trans_below (fun f => by
+          rw [profM_of_eraseEq hk₂.env]
+          exact profM_le_of_evalCore (refsLF_of_clean (hec.of_kern hk₀).clean) h₀ f)
+        htmH htmF⟩
   exact ⟨OutG.of_kern hk₀ (hk₂.trans hk₁) hO,
     ((((Kept.of_kern hk₀ hm₀).trans hkc).trans hkept).trans (Kept.of_kern hk₂ hm₂)).trans (Kept.of_kern hk₁ hm₁), hkind⟩
 

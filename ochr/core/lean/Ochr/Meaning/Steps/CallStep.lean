@@ -51,18 +51,34 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.S
   Ochr.Meaning.Steps.Form.FrameEnd
 
 /-- **`CallFnG`'s conclusion at a reference run `x` of the call** (`refCall`, the run in place, `callOf`), with the goal's
-meaning kept (the goal clause, lead48, docs/31 D290). -/
+meaning kept (the goal clause, lead48, docs/31 D290) and (lead90, the twelfth change DERIVED, docs/31 D433) the waiting
+temporaries' clause below the EXIT's profile: `CallConclT` (`Steps/UnderCheck.lean`) at the model clause. The in-place
+path concludes it through `CallExitG` (the front's clause in checker form, `CallEntry.temps`; the body's, the induction
+hypothesis's); the closed-off facts conclude the checker form, `CallConcl.of_same` the model clause from it. -/
 def CallConcl (K : RunCtx) (φ : Future) (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (stc st₁ : MState)
     (x : SM Res) (sc : SState) (v : Value) (T? : Option Value) (cf : CallFlags) (typed : Bool) : Prop :=
-  ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
-    Ext { K with Δ := Δ } ρ π stc st₁ ρ' Δ' π' ∧ x sc = some (r, s') ∧
-    meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧
-    (∀ T, T? = some T → StrAgree { K with Δ := Δ' } ρ' T r.2) ∧
-    r.2.label = (Value.heldLabel v).map π' ∧
-    Pre { K with Δ := Δ' } ρ' (st₁.withTempT v T?) ∧ Rel { K with Δ := Δ' } ρ' φ π' (st₁.withTempT v T?) s' ∧
-    (cf.defer = true → ∀ caps hs ds cod rd ws', st₁.callTyLater = some (.tPi caps (.pi hs ds cod) rd, ws') →
-      ({ K with Δ := Δ' }).M.paramTy ρ' (.tPi caps (.pi hs ds cod) rd) ws' ds.length = r.2) ∧
-    hintM { K with Δ := Δ' } ρ' st₁.goal = hintM { K with Δ := Δ } ρ stc.goal
+  CallConclT (fun ρ' Δ' π' => TempsMeanBelow (profM st₁) { K with Δ := Δ } ρ φ π stc st₁ ρ' Δ' π') K φ Δ ρ π stc st₁ x
+    sc v T? cf typed
+
+/-- **The model clause of a closed-off call, PROVED from its checker form** (lead90, RULING-90-1 (2)): the same value at
+the same position means what it meant (stability (α), under the branch's own extension, bounded by `Pre` at the call
+point); the exit's profile lies within the floor. -/
+theorem CallConcl.of_same {K : RunCtx} {φ : Future} {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat}
+    {stc st₁ : MState} {x : SM Res} {sc : SState} {v : Value} {T? : Option Value} {cf : CallFlags} {typed : Bool}
+    {F : List Nat} (h : CallConclT (fun _ _ _ => True) K φ Δ ρ π stc st₁ x sc v T? cf typed)
+    (hp : Pre { K with Δ := Δ } ρ stc) (hF : ∀ f, (profM st₁).getD f 0 ≤ F.getD f 0) (hs : TempsSame F stc st₁) :
+    CallConcl K φ Δ ρ π stc st₁ x sc v T? cf typed :=
+  let ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp', hr, hd, hg, _⟩ := h
+  ⟨ρ', Δ', π', r, s', he, hx, hm, ha, hl, hp', hr, hd, hg, TempsMeanBelow.of_same hp he (hs.mono hF)⟩
+
+/-- **The call's floor covers its exit's profile** (`profM_callFn`, PROVED): at a clean call point the head and the
+arguments are taken off the top frame. -/
+theorem callFn_floor {nf : Nat} {typed : Bool} {fT : Option Value} {ws : Array Value} {tys : Array (Option Value)}
+    {hd : Bool} {cls? recUid? : Option Nat} {res : DeclInfo} {fills : Array Bool} {want defer : Bool}
+    {resTy : Option Value} {stc st₁ : MState} {b : Nat} {a : Value × Option Value} (hcpc : CallPtClean stc tys)
+    (h : Runs (Ochr.callFn nf typed fT ws.size tys hd cls? recUid? res fills want defer resTy) stc b a st₁) :
+    ∀ f, (profM st₁).getD f 0 ≤ (Machine.subTop (ws.size + 1) (profM stc)).getD f 0 := fun f => by
+  rw [profM_callFn (refsLF_of_clean hcpc.1) h]; exact Nat.le_refl _
 
 /-- **The checker's call of an accepted global, simulated in place or closed off** (MIXED; the parts (i) to (v) of the
 module docstring, and `CallClosedG`). At a body in the frame-free fragment (lead40, docs/31 D244: the hypothesis
@@ -464,7 +480,10 @@ theorem callFnGW_of {K : RunCtx} {φ : Future} (hU : CallUnderCheckG K φ) (hA :
   | true =>
     obtain ⟨⟨g', b⟩, hcur, hg'⟩ := Option.map_eq_some_iff.1 (hrc g hst)
     have hcur' : K.cur = some (g, b) := by rw [hcur]; simp only at hg'; rw [hg']
-    exact hU n ih Δ ρ π g b hd typed fT ws tys cf stc st₁ sc asR v T? bh hcur' hst hrr hm htn hsz hcp hfT hok hD hrun
+    -- lead90 (RULING-90-1 (2)): the closed-off fact's checker form, the rename's premise from `Pre` at the call point
+    obtain ⟨hc, hts, hkept⟩ := hU n ih Δ ρ π g b hd typed fT ws tys cf stc st₁ sc asR v T? bh hcur' hst hrr hm htn hsz
+      hcp hfT hok hD (labelsOwned_of_pre hcp.pre _) hrun
+    exact ⟨CallConcl.of_same hc hcp.pre (callFn_floor hcpc hrun) hts, hkept⟩
   | false =>
     have hcur : K.cur.map (·.1) ≠ some g := fun e => by rw [hrt.on g e] at hst; cases hst
     obtain ⟨gd, self, hs, ds, c, dec, body, hfind, hfn, hl0⟩ := hF Δ ρ π g ws tys stc sc asR hcp

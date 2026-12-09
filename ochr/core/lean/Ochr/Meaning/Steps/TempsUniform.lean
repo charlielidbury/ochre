@@ -341,18 +341,95 @@ theorem subTop_one_profM_withTempT (st : MState) (v : Value) (T : Option Value) 
     Array.size_modify]
   split <;> (cases st.env[f]? <;> simp_all)
 
-/-- **The call's clause: a FLAGGED DEBT** (lead89, RULING-89-3). Stated ONLY because of the landing's timing: the
-clause across a whole call (its head's and arguments' runs and its call phase), at every extension the exit's `Pre`
-accepts. It is OWED by derivation, the successor's FIRST job: `CallConcl` gains the clause below the exit's profile;
-the in-place path from `CallEntry`/`CallEnterG` (the entry's positions below `subTop (n+1)`) and the body's own clause
-(the induction hypothesis, already there, unused) through `CallExitG`; `CallClosedG` and `CallUnderCheckG` gain it as
-stated facts; `CallHeadArgsG` gains its clause; then the call steps chain them. Row: TM03c/TL03c (the positions and
-labels across the call). -/
-def CallTempsG (K : RunCtx) (φ : Future) : Prop :=
-  ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (n : Nat) (typed : Bool) (f : Term) (as : List Term) (hd : Bool)
-    (hint given : Option Value) (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value),
-    Pre { K with Δ := Δ } ρ st → Runs (Ochr.eval n typed (.call f as hd) hint given) st bh (v, T?) st' →
-    ∀ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat), Ext { K with Δ := Δ } ρ π st st' ρ' Δ' π' →
-      Pre { K with Δ := Δ' } ρ' (st'.withTempT v T?) → TempsMean { K with Δ := Δ } ρ φ π st st' ρ' Δ' π'
+/-! ## The call family's clause (lead90, RULING-90-1): `CallTempsG` DELETED
+
+The clause across a call is DERIVED through `CallFnG`'s derivation (`CallConcl` below the exit's profile): the two
+closed-off facts conclude it in CHECKER form (`TempsSame`: closing off is a quiet operation, the attack `CallAttacks90`
+and rows KO11/KO12), the model clause PROVED from it by stability (`TempsMeanBelow.of_same`); the in-place path from the
+front (`CallEntry.temps`, checker form), the body (the induction hypothesis) and `CallExitG`. The call's tail renames the
+result's label into the reserved one, so the checker form takes the rename's premise (`LabelsOwned`), which the step
+supplies from `Pre` (`labelsOwned_of_pre`). -/
+
+/-- **The same value, or ended** (lead90, RULING-90-1; checker-alone): every vouched temporary of `st` below the floor
+`F` is at `st'` at the same frame and index, and is the SAME value, or held a label and is `⊥` (`KeptOrEnded`'s
+conclusion at one run). -/
+def TempsSame (F : List Nat) (st st' : MState) : Prop :=
+  ∀ (f i : Nat) (w : Value), i < F.getD f 0 → tempAtM st f i = some w → WaitOk w →
+    ∃ w', tempAtM st' f i = some w' ∧ (w' = w ∨ ((Value.heldLabel w).isSome ∧ w' = .bot))
+
+/-- A smaller floor. -/
+theorem TempsSame.mono {F F' : List Nat} {st st' : MState} (hF : ∀ f, F'.getD f 0 ≤ F.getD f 0)
+    (h : TempsSame F st st') : TempsSame F' st st' :=
+  fun f i w hi => h f i w (Nat.lt_of_lt_of_le hi (hF f))
+
+/-- **The model clause from the checker's** (lead90, PROVED; as `tempsMeanBelow_of_quiet`): the same value is case (a)
+by stability (α) under the run's own extension, its unknowns and labels bounded by `Pre` at the entry; `⊥` is case (b). -/
+theorem TempsMeanBelow.of_same {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {Δ' : Nat → TyS}
+    {F : List Nat} {st st' : MState} (hp : Pre K ρ st) (he : Ext K ρ π st st' ρ' Δ' π') (h : TempsSame F st st') :
+    TempsMeanBelow F K ρ φ π st st' ρ' Δ' π' :=
+  fun f i w hi hw ho => by
+    obtain ⟨w', hw', hs⟩ := h f i w hi hw ho
+    rcases hs with rfl | ⟨hs, rfl⟩
+    · exact ⟨w', hw', .inl ⟨rfl, id, ho, fun r _ hm => by
+        rw [meanV_ext_stable φ hp.ctx.noLabel he r.2 w' (tempBounds_of_pre hp f i w' hw).1
+          (tempBounds_of_pre hp f i w' hw).2]; exact hm⟩⟩
+    · exact ⟨.bot, hw', .inr ⟨hs, rfl⟩⟩
+
+/-- **The rename's premise** (lead90, RULING-90-1 (2); on the checker's state): every vouched temporary of `st` below `F`
+that holds a label holds one below the counter and is that label's ONE holder in Ω. The call's tail renames the result's
+label `k` into the reserved one (`lendEnv (.into k g)`, `callFn` and `renameInto`), which rewrites a value holding `k`;
+`k` is a moved argument's (held above the floor) or fresh (at or above the counter), so a waiting value meeting this holds
+no `k`. The step supplies it from `Pre` (`labelsOwned_of_pre`: (WF1) and the counter's bound); rows KO11/KO12 test the
+clause where it holds and report where it fails. -/
+def LabelsOwned (F : List Nat) (st : MState) : Prop :=
+  ∀ (f i : Nat) (w : Value) (l : Nat), i < F.getD f 0 → tempAtM st f i = some w → WaitOk w →
+    Value.heldLabel w = some l → l < st.nextLoan ∧ ∀ p ∈ allPos st.env, Env.shape st.env p = some l → p = .temp f i
+
+/-- **The rename's premise from `Pre`** (PROVED): (WF1), one holder per label, and the counter above every label. -/
+theorem labelsOwned_of_pre {K : RunCtx} {ρ : Assignment} {st : MState} (hp : Pre K ρ st) (F : List Nat) :
+    LabelsOwned F st := by
+  intro f i w l _ hw _ hl
+  obtain ⟨fr, hfr, hi⟩ : ∃ fr, st.env[f]? = some fr ∧ fr.temps[i]? = some w := by
+    unfold tempAtM at hw
+    cases h : st.env[f]? with
+    | none => rw [h] at hw; cases hw
+    | some fr => rw [h] at hw; exact ⟨fr, rfl, hw⟩
+  have hpos : Pos.temp f i ∈ allPos st.env := temp_mem_allPos _ _ _ fr w hfr hi
+  have hval : valAt st.env (.temp f i) = w := by rw [valAt_temp_eq, hfr]; simp [hi]
+  obtain ⟨u, rfl⟩ : ∃ u, w = .borrow l u := by
+    cases w with
+    | borrow l' u => simp only [Value.heldLabel, Option.some.injEq] at hl; exact ⟨u, by rw [hl]⟩
+    | _ => simp [Value.heldLabel] at hl
+  refine ⟨hp.labels l ⟨.borrow l u, List.mem_map.mpr ⟨.temp f i, hpos, hval⟩, by simp [Value.anyAtom]⟩,
+    fun p hp' hs => ?_⟩
+  have hw1 := hp.inv.1.2
+  rw [show st.norm.env = st.env.erase from rfl, allPos_erase, shape_erase] at hw1
+  exact hw1 p hp' (.temp f i) hpos l hs (by rw [shape_eq_shapeOf, hval]; rfl)
+
+/-- **`callFn`'s exit profile** (the third whole-checker fact, `machineTemps`, PROVED): the call point's, the head and
+the `n` arguments taken off the top frame. -/
+theorem profM_callFn {nf : Nat} {typed : Bool} {fT : Option Value} {n : Nat} {tys : Array (Option Value)} {hd : Bool}
+    {cls? recUid? : Option Nat} {res : DeclInfo} {fills : Array Bool} {want defer : Bool} {resTy : Option Value}
+    {st st' : MState} {b : Nat} {a : Value × Option Value} (hRL : Machine.RefsLF st)
+    (h : Runs (Ochr.callFn nf typed fT n tys hd cls? recUid? res fills want defer resTy) st b a st') :
+    profM st' = Machine.subTop (n + 1) (profM st) := by
+  obtain ⟨f, l, f', l', e⟩ := Machine.runAll_of_runs h
+  obtain ⟨h₁, -, -, -⟩ := (Machine.machineTemps nf).callFn typed fT n tys hd cls? recUid? res fills want defer resTy st
+    (Machine.subTop (n + 1) (Machine.prof st)) (Machine.prof st) (Machine.PLe.refl _) st f l a st' f' l'
+    ⟨rfl, ple_subTop _ _, Machine.RelBelow.refl _ _, hRL⟩ e
+  rw [profM_eq, profM_eq, h₁]
+
+/-- **[Close] is a quiet operation** (lead90, RULING-90-1 (1); CHECKER, the other lane's to prove): its writes are
+`setAt` at the call's own arguments and `takeCallTemps` (above the floor), and `substEnv (.loan l)`, `lendEnv (.ended l [])`
+at an argument's label, which leave a value holding no loan and no mark as it is (their `anyAtom` guard; a root borrow
+keeps its label under `.ended`); `canonNeutral` only looks up. Row KO11 (forced at every call point, both kinds). -/
+def QuietCloseCallG : Prop :=
+  ∀ nf n kind res fills tys,
+    KeptOrEnded (Ochr.closeCall nf n kind res fills tys) fun s => Machine.subTop (n + 1) (Machine.prof s)
+/-- **[Lend]'s marks are quiet** (RULING-90-1 (1); CHECKER): `lendEnv (.mark l g)` at the whole profile (row KO13). -/
+def QuietLendMarkG : Prop := ∀ nf l g, KeptOrEnded (Ochr.lendEnv nf (.mark l g)) Machine.prof
+/-- **Ending a label's marks is quiet** (RULING-90-1 (1); CHECKER): `lendEnv (.ended l to)` at the whole profile (row
+KO13). -/
+def QuietLendEndedG : Prop := ∀ nf l to, KeptOrEnded (Ochr.lendEnv nf (.ended l to)) Machine.prof
 
 end Ochr.Meaning.Steps.Form.Master

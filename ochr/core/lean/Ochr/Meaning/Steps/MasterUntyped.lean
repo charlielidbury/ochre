@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.MasterSeq
+import Ochr.Meaning.Steps.Machine.Temps.Quiet.Discharge
 import Ochr.Meaning.Steps.HintSites
 
 /-!
@@ -1477,13 +1478,14 @@ theorem evalSimK_of_typed_untyped {K : RunCtx} {ρ : Assignment} {φ : Future} {
 (mixed), `ValsCongrA` (model); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean). What `StepSeq` lacks beyond it is the erased wrapper (a
 sequence the table reads as `.any`, a proof, or erased; D158). -/
 theorem stepSeq_unerased (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean)
-    (hQ : QuietDropValueG) (hc : Strict.FundCtx K) :
+    (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.seq u w)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.seq u w) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.seq u w)).isProof = false) :=
-  fun n ih Δ ρ u w => evalSimK_of_typed_untyped (stepSeq_typed hST hDV hTK hVC hcl hQ hc n ih Δ ρ u w)
-    (stepSeq_untyped hST hDV hTK hVC hcl hQ hc n ih Δ ρ u w)
+  -- lead90: the quiet discard is the other lane's theorem (`quietDropValueG`, PROVED), no longer a hypothesis
+  fun n ih Δ ρ u w => evalSimK_of_typed_untyped (stepSeq_typed hST hDV hTK hVC hcl quietDropValueG hc n ih Δ ρ u w)
+    (stepSeq_untyped hST hDV hTK hVC hcl quietDropValueG hc n ih Δ ρ u w)
 
 /-- **The step for `let x = u; w`, typed, or untyped with `u` not a call, at every tail flag, where the table reads
 it as decided data** (docs/31 D180): `stepLetIn_typed` with `stepLetIn_untyped`. ASSUMES 4 facts: `DeclOfScopeG`
@@ -1530,11 +1532,13 @@ D185, added the two fits): `DeclOfScopeG` (the decision procedure; until lead82 
 (model), `EvalFitsT` (checker), `DeepFitG` (the deep fit's five named facts, docs/31 D397; it replaced `EvalFitsU`); and `Strict.FundCtx K`; and `MachineClean` (lead55, docs/31 D312: at the sub-runs, so each sub-term starts clean).
 What `StepLetIn` lacks beyond it is the erased wrapper (D158). -/
 theorem stepLetIn_unerasedAll (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.LaterPiG) (hPL : LetLazyPushG) (hDr : LetDropG) (hTK : TypedKeptG)
-    (hVC : ValsCongrA) (hFT : EvalFitsT) (hDF : DeepFitG K) (hcl : MachineClean) (hQB : QuietDropTopBindG) (hc : Strict.FundCtx K) :
+    (hVC : ValsCongrA) (hFT : EvalFitsT) (hDF : DeepFitG K) (hcl : MachineClean) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Hint) (u w : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.letIn x u w)
         (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) := by
+  -- lead90: the quiet drop is the other lane's theorem (`quietDropTopBindG`, PROVED), no longer a hypothesis
+  have hQB : QuietDropTopBindG := quietDropTopBindG
   intro n ih Δ ρ x u w
   by_cases hcall : ∃ f as hd, u = .call f as hd
   · obtain ⟨f, as, hd, rfl⟩ := hcall
