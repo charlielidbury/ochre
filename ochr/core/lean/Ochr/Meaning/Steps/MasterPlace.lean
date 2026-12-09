@@ -74,7 +74,7 @@ def AccessG : Prop :=
     ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat),
       Ext K ρ π st st' ρ' Δ' π' ∧ Kept st st' ∧ st'.typing = st.typing ∧
       Pre { K with Δ := Δ' } ρ' st' ∧ Rel { K with Δ := Δ' } ρ' φ π' st' (s.access pos (dataHit p.steps.2)) ∧
-      st'.goal = st.goal
+      st'.goal = st.goal ∧ TempsMean K ρ φ π st st' ρ' Δ' π'
 
 /-! ## The read of a place -/
 
@@ -137,6 +137,22 @@ theorem readPlace_withΔ (K : RunCtx) (Δ : Nat → TyS) (φ : Future) (p : Plac
 theorem contentOk_withΔ (K : RunCtx) (Δ : Nat → TyS) (φ : Future) (p : Place) :
     ContentOk { K with Δ := Δ } φ p = ContentOk K φ p := rfl
 
+/-- A root variable's position is a binding's. -/
+theorem ckVarPos_bind {e : Env} {i : Nat} {pos : Pos} (h : ckVarPos e i = some pos) : ∃ f j, pos = .bind f j := by
+  unfold ckVarPos at h
+  split at h
+  · exact ⟨_, _, (Option.some.inj h).symm⟩
+  · cases h
+
+/-- A binding written leaves the temporaries. -/
+theorem tempAtM_setAtE_bind (st : MState) (f j : Nat) (x : Value) (g i : Nat) :
+    tempAtM { st with env := Env.setAtE st.env (.bind f j) x } g i = tempAtM st g i := by
+  unfold tempAtM
+  simp only [Env.setAtE, Array.getElem?_modify]
+  split
+  · cases st.env[g]? <;> rfl
+  · rfl
+
 /-- **The checker's `readPlace` simulates the reference's** (`readPlace_step_stmt` in the master's form), PROVED from
 `ReadInvD`, `BorrowReadWhole` (checker), `AccessG`, `ReadOutG` (mixed). -/
 theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (hRO : ReadOutG) {K : RunCtx} {ρ : Assignment} {φ : Future}
@@ -151,7 +167,7 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
       SM.guarded (ContentOk K φ p) (readPlace K φ p (K.D.copy (K.D.placeDecl (scopeOf s) p))) s = some (r, s') ∧
       meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧ r.2.label = (Value.heldLabel v).map π' ∧
       Pre { K with Δ := Δ' } ρ' (st'.withTempT v none) ∧ Rel { K with Δ := Δ' } ρ' φ π' (st'.withTempT v none) s' ∧
-      Kept st st' ∧ st'.typing = st.typing ∧ st'.goal = st.goal := by
+      Kept st st' ∧ st'.typing = st.typing ∧ st'.goal = st.goal ∧ TempsMean K ρ φ π st st' ρ' Δ' π' := by
   obtain ⟨stA, pos, bA, hacc, hDA, hpos, hcont, hnb, hmA, htyA, hcp, hmv⟩ := hRI n p st st' bh v K.D hm hD h
   have hres : resolve s p = some (pos, p.steps.2) := rel_resolve_ck K ρ φ st s π p pos hr hpos
   -- the copy decision: the reference's scope is the checker's, which the access keeps
@@ -164,7 +180,7 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
     split
     · rename_i hc; unfold ContentOk at hc; rw [hres] at hc; exact fun _ => hc
     · simp
-  obtain ⟨hAok, ρ', Δ', π', hext, hkept, htyp, hpA, hrA, hgA⟩ := hA K ρ φ π st stA s p pos n bA hm hne hp hr hS hres hokA hDA hacc
+  obtain ⟨hAok, ρ', Δ', π', hext, hkept, htyp, hpA, hrA, hgA, hTA⟩ := hA K ρ φ π st stA s p pos n bA hm hne hp hr hS hres hokA hDA hacc
   have hsc' : scopeOf s = DecideScope.topReadings stA := by rw [hsc, hkept.top]
   have hneA : 0 < stA.env.size := by rw [hkept.size]; exact hne
   -- the reference's read is not guarded away: the access's tests pass
@@ -192,11 +208,21 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
       rw [hguard] at this; exact this)
     hR₁ hR₂ (hBW (n + 1) p st st' bh v h)
   refine ⟨ρ', Δ', π', r, s', ?_, by rw [hguard]; exact hrd, hmean, hlab,
-    Pre.of_kern (hkR.withTempT v none) hpR, Rel.of_kern (hkR.withTempT v none) hrR, ?_, ?_, ?_⟩
+    Pre.of_kern (hkR.withTempT v none) hpR, Rel.of_kern (hkR.withTempT v none) hrR, ?_, ?_, ?_, ?_⟩
   · exact hext.congr rfl rfl (hRa.symm.trans hkR.absTy) (hRl.symm.trans hkR.nextLoan)
   · exact hkept.trans hmA
   · rw [htyA, htyp]
   · rw [← hkR.goal, hRg, hgA]
+  · -- the twelfth change: the access's clause (`AccessG`), then the read: a copy leaves Ω, a move writes `⊥` at the
+    -- place, a binding's (`ckVarPos`): no temporary moves
+    obtain ⟨f₀, j₀, rfl⟩ := ckVarPos_bind hpos
+    refine hTA.trans' (TempsMean.of_kern (Kern.rfl' _) hkR (TempsMean.of_tempAt fun f i w hw => ?_))
+    by_cases hrc : ReadCopies v c
+    · rw [hR₁ hrc]; exact hw
+    · obtain ⟨-, E', hE', rfl⟩ := hR₂ hrc
+      unfold ckSetBot at hE'
+      obtain ⟨x, -, rfl⟩ := Option.map_eq_some_iff.1 hE'
+      rw [tempAtM_setAtE_bind]; exact hw
 
 /-! ## The step -/
 
@@ -291,7 +317,16 @@ def PlaceTypeG : Prop :=
         StrAgree { K with Δ := Δ₁ } ρ₁ T r.2) ∧
       -- R3 (lead80, docs/31 D412): every value the read of `p` then returns has the type part's kind (the invariant's
       -- clause (K) at the binding read, (WF1) below a borrow's root)
-      ∀ (n' b : Nat) (v : Value) (st₂ : MState), Runs (Ochr.readPlace n' p) st₁ b v st₂ → v.KindOf T?
+      (∀ (n' b : Nat) (v : Value) (st₂ : MState), Runs (Ochr.readPlace n' p) st₁ b v st₂ → v.KindOf T?) ∧
+      -- the twelfth change (lead89): the type part's clause (a per-fact clause: its reading may refine)
+      TempsMean K ρ φ π st st₁ ρ₁ Δ₁ π₁
+
+/-- The type part has the uniform role (the third whole-checker fact at its callees). -/
+theorem tkeeps_placeTyPart (n : Nat) (typed want : Bool) (p : Place) : Machine.TKeeps (placeTyPart n typed want p) :=
+  fun s₀ F P => by
+    unfold placeTyPart
+    have h := Machine.machineTemps n
+    tin_go h
 
 /-- The reference's run of a place the table reads as decided data: its guarded read at the aligned copy decision. -/
 theorem runT_place (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (hint : TyS) (p : Place) (s : SState)
@@ -331,10 +366,10 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
     CoreSimKT K ρ φ (m + 1) (.place p) (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hne hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ _ hfl hok hD _ _ bh h
   obtain ⟨n, st₁, b₁, b₂, rfl, hT, hR⟩ := hPI m typed p hint st st' bh v T? hdir h
-  obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁, hkind₁⟩ :=
+  obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁, hkind₁, hTP⟩ :=
     hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T? hfl hm hne hp hr hS hT
   have hx := runT_place K ρ φ st.curTail (hintM K ρ hint) p s hfl
-  obtain ⟨ρ', Δ', π', r, s', he', hrd, hmean, hlab, hp', hr', hK', hty', hg'⟩ :=
+  obtain ⟨ρ', Δ', π', r, s', he', hrd, hmean, hlab, hp', hr', hK', hty', hg', hTR⟩ :=
     readPlace_sim (K := { K with Δ := Δ₁ }) hRI hBW hA hRO (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS
       (fun e => by
         have := hok (by rw [← hty, ← hty₁]; exact e)
@@ -343,7 +378,8 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
   refine ⟨⟨ρ', Δ', π', r, s', he₁.trans he', by rw [hx]; exact hrd, hmean, ?_, hlab,
     Pre.of_kern (kern_withTempT_none st' v T?) hp', Rel.of_kern (kern_withTempT_none st' v T?) hr',
     goal_kept hp (he₁.trans he') (hg'.trans hg₁),
-    sorry /- TM MECH: the place's access (`hPT`'s fact gains it) ∘ `readPlace_sim` (its access facts gain it) -/⟩,
+    -- the twelfth change: the type part's clause, then the read's (the access's, the read leaving Ω's temporaries)
+    hTP.trans' hTR⟩,
     hK₁.trans hK', hkind₁ _ _ _ _ hR⟩
   intro T hT' _
   have hrd' := (SM.guarded_some hrd).2

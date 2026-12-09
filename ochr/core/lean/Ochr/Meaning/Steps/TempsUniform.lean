@@ -308,4 +308,37 @@ theorem profM_le_of_evalCore {n : Nat} {typed : Bool} {t : Term} {hint given : O
     have e := (Machine.keepsTemps_evalCore Machine.machineTemps n typed t hint given st b r st' hRL h).1.1
     rw [profM_eq, profM_eq, e]; exact Nat.le_refl _
 
+/-- States with the same Ω up to the temporaries' stored types hold the same temporaries (a quiet step, a kernel). -/
+theorem tempAtM_of_eraseEq {a b : MState} (h : a.env.erase = b.env.erase) (f i : Nat) :
+    tempAtM a f i = tempAtM b f i := by
+  have h' := congrArg (fun e : Env => (e[f]?).bind fun fr => fr.temps[i]?) h
+  simp only [Env.erase_get?] at h'
+  cases ha : a.env[f]? <;> cases hb : b.env[f]? <;> simp_all [tempAtM]
+
+theorem profM_of_eraseEq {a b : MState} (h : a.env.erase = b.env.erase) : profM a = profM b := by
+  have := congrArg (fun e : Env => e.toList.map (·.temps.size)) h
+  simpa [profM, Env.erase, Frame.erase, Function.comp_def] using this
+
+/-- A quiet stretch (Ω as it was, up to the stored types) leaves every temporary: the clause at the same assignment. -/
+theorem TempsMean.of_eraseEq {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {a b : MState}
+    (h : a.env.erase = b.env.erase) : TempsMean K ρ φ π a b ρ K.Δ π :=
+  TempsMean.of_tempAt fun f i w hw => by rw [← tempAtM_of_eraseEq h]; exact hw
+
+/-- The records stay loan-free across a function with a role (its anchor carries them). -/
+theorem refsLF_after {α : Type} {x : M α} {F P' : List Nat} {st st' : MState} {b : Nat} {a : α}
+    (hk : Machine.TIn st F (Machine.prof st) F P' x) (hF : Machine.PLe F (Machine.prof st))
+    (hRL : Machine.RefsLF st) (hr : Runs x st b a st') : Machine.RefsLF st' := by
+  obtain ⟨f₀, l₀, f₁, l₁, e⟩ := Machine.runAll_of_runs hr
+  exact (hk st f₀ l₀ a st' f₁ l₁ ⟨rfl, hF, Machine.RelBelow.refl _ _, hRL⟩ e).2.2.2
+
+/-- The value pushed is the one `subTop 1` leaves above the floor. -/
+theorem subTop_one_profM_withTempT (st : MState) (v : Value) (T : Option Value) :
+    Machine.subTop 1 (profM (st.withTempT v T)) = profM st := by
+  apply List.ext_getElem?
+  intro f
+  simp only [Machine.subTop, Machine.subAt, Machine.topOf, profM, MState.withTempT, List.getElem?_modify,
+    List.getElem?_map, Array.getElem?_toList, Array.getElem?_modify, List.length_map, Array.length_toList,
+    Array.size_modify]
+  split <;> (cases st.env[f]? <;> simp_all)
+
 end Ochr.Meaning.Steps.Form.Master

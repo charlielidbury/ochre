@@ -52,12 +52,12 @@ theorem runs_evalCore_borrow {m : Nat} {typed : Bool} {p : Place} {hint given : 
 `PlaceTypeG`, `AccessG`, `BorrowLendG`, `OpenStepG`, `LentOkG`) and the globals label-free. -/
 theorem stepBorrow_direct6 {K : RunCtx} {φ : Future} (hBI : Master.BorrowInvD) (hPT : Master.PlaceTypeG)
     (hA : Master.AccessG) (hBL : Master.BorrowLendG) (hOS : Master.OpenStepG) (hLO : Master.LentOkG)
-    (hK : ∀ n, (K.C.global n).2.label = none) :
+    (hQO : Master.QuietOpenWriteG) (hK : ∀ n, (K.C.global n).2.label = none) :
     ∀ n, Master.IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       Master.EvalSimK { K with Δ := Δ } ρ φ n (.borrow p)
         (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false) ∧
           K.D.declOf (DecideScope.topReadings st) (.borrow p) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.borrow p)).isProof = false) :=
-  Master.stepBorrow_direct evalInvDT hBI hPT hA hBL hOS hLO hK
+  Master.stepBorrow_direct evalInvDT hBI hPT hA hBL hOS hLO hQO hK
 
 end Ochr.Meaning.Steps.Machine

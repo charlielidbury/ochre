@@ -303,7 +303,8 @@ set_option maxHeartbeats 4000000 in
 bundle: `AssignInvD` (checker), `AssignHintG`, `AssignMemG`, `AssignWriteG`, `OpenStepG`, `AssignLentOkG` (mixed), the
 `lentProofAssign` class stated (`AssignLentProofC`), the induction hypothesis at the value's run, and `Strict.FundCtx`. -/
 theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (hW : AssignWriteG)
-    (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : AssignLentProofC K φ) (hc : Strict.FundCtx K)
+    (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : AssignLentProofC K φ) (hQA : QuietAssignPlaceG)
+    (hQO : QuietOpenWriteG) (hc : Strict.FundCtx K)
     {ρ : Assignment} {m : Nat} {p : Place} {u : Term} (hdir : p.Direct) (ih : IH K φ (m + 3)) :
     CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hP hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
@@ -439,7 +440,25 @@ theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (
       asg_withTempT_inert hp₄.asg Value.inert_unit _⟩,
     rel_withTempT_inert hr₄ Value.inert_unit _, ?_⟩, ?_, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   · -- the goal kept: through the value's run's own clause
-    refine ⟨?_, sorry /- TM MECH: hTu (the right-hand side) ∘ the place's access and the write (`AssignPlaceG`-side facts gain it) -/⟩
+    refine ⟨?_, ?_⟩
+    rotate_left
+    · -- the twelfth change: the prefix (quiet: Ω as it was), the value's clause, its push, the check (quiet), the
+      -- write (a quiet operation at `subTop 1`: the value assigned lies above the floor), the open (a quiet operation)
+      have hRL₀ : Machine.RefsLF st₀ := fun q hq => refsLF_of_clean hec.clean q (by rw [hq₀.refs]; exact hq)
+      have hRL₁ : Machine.RefsLF st₁ := (Machine.keepsTemps_eval Machine.machineTemps _ _ _ _ _ _ _ _ _ hRL₀ hu₀).2
+      have hRLK : Machine.RefsLF stK := fun q hq => hRL₁ q (by rw [← hqK.refs] at hq; exact hq)
+      have hRLT : Machine.RefsLF stT := refsLF_after ((Machine.machineTemps (n + 1)).assignPlace p stK _ _
+        (Machine.PLe.refl _)) (ple_subTop 1 _) hRLK hasg
+      have hF : ∀ f, (profM st).getD f 0 ≤ (Machine.subTop 1 (Machine.prof stK)).getD f 0 := fun f => by
+        have e₁ : Machine.prof st₁ = Machine.prof st₀ :=
+          (Machine.keepsTemps_eval Machine.machineTemps _ _ _ _ _ _ _ _ _ hRL₀ hu₀).1.1
+        refine Nat.le_of_eq ?_
+        rw [← profM_eq stK, ← profM_of_eraseEq hqK.env, subTop_one_profM_withTempT, profM_eq st₁, e₁,
+          ← profM_eq st₀, ← profM_of_eraseEq hq₀.env]
+      exact ((((TempsMean.of_eraseEq (K := K) (ρ := ρ) (φ := φ) (π := π) hq₀.env).trans' (hTu.trans'
+        (TempsMean.withTempT.trans' (TempsMean.of_eraseEq hqK.env)))).trans_below hF
+        (tempsMeanBelow_of_quiet (hQA (n + 1) p) hpK.ctx.noLabel he₂ (tempBounds_of_pre hpK) hRLK hasg)).trans'
+        (tempsMeanBelow_of_quiet (hQO (n + 1) p) hp₂.ctx.noLabel he₄ (tempBounds_of_pre hp₂) hRLT hopen))
     have h1 := goal_kept (K := { K with Δ := Δ₁ }) hp₁ ((heK.trans he₂).trans he₄)
       (hg₄.trans (hgl₂.trans hqK.goal.symm))
     rw [h1]
@@ -461,7 +480,7 @@ induction hypothesis's open case); and `Strict.FundCtx`. `EvalInvDT` is PROVED (
 (`decTab_assign`). -/
 theorem stepAssign_direct (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (hW : AssignWriteG)
     (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : ∀ Δ, AssignLentProofC { K with Δ := Δ } φ)
-    (hc : Strict.FundCtx K) :
+    (hQA : QuietAssignPlaceG) (hQO : QuietOpenWriteG) (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (u : Term), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.assign p u) (fun st => 0 < st.env.size) := by
   intro n ih Δ ρ p u hdir
@@ -475,7 +494,7 @@ theorem stepAssign_direct (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMe
     (fun a b hk ha => by rw [← ColumnC.size_of_erase hk.env]; exact ha)
     (fun w e => by cases e) (fun f as h e => by cases e)
     (fun st _ => by rw [hdz]; exact ⟨(fun e => by cases e), rfl⟩)
-    (assign_coreT (K := { K with Δ := Δ }) hAI hHt hMm hW hOS hLO (hLP Δ) ⟨hc.globals, hc.sorts⟩ hdir ih)
+    (assign_coreT (K := { K with Δ := Δ }) hAI hHt hMm hW hOS hLO (hLP Δ) hQA hQO ⟨hc.globals, hc.sorts⟩ hdir ih)
     st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
 
 end

@@ -184,16 +184,16 @@ theorem strictS_inv {R : DataRead} {x : SM (Sem × TyS)} {s s₁ : SState} {r : 
 reads the place as decided data, from the bundle: `BorrowInvD` (checker), `PlaceTypeG`, `AccessG`, `BorrowLendG`,
 `OpenStepG`, `LentOkG` (mixed); with the globals label-free (`FundCtx`). -/
 theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG) (hOS : OpenStepG)
-    (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none)
+    (hLO : LentOkG) (hQO : QuietOpenWriteG) (hK : ∀ n, (K.C.global n).2.label = none)
     {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) :
     CoreSimKT K ρ φ (m + 1) (.borrow p)
       (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false)) := by
-  intro st st' typed hint v T? s π hue hP hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ _ hfl hok hD _ _ bh h
+  intro st st' typed hint v T? s π hue hP hty hm _ _ _ _ hp _ hr hS _ _ _ _ hec _ hfl hok hD _ _ bh h
   have hDst : DecTab K.D st := DecTab.back hD (Machine.grows_evalCore _ _ _ _ st bh _ st' h)
   obtain ⟨n, T, st₁, stA, stB, stO, pos, w, E, b₁, b₂, b₃, rfl, hT, hacc, hpos₁, hposA, hfol, hnb, hnbr, hhole, hE,
     hkB, htyB, hKP, hopen, rfl, rfl, hkO, hKO, hgA, -⟩ := hBI m typed p hint st st' bh v T? hdir hp.labels h
   have hflP : K.D.flags (scopeOf s) (.place p) = (false, false) := by rw [scopeOf_rel hr]; exact hP.2
-  obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁, -⟩ :=
+  obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁, -, hTP⟩ :=
     hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T hflP hm hP.1 hp hr hS hT
   have hres : resolve s p = some (pos, p.steps.2) :=
     rel_resolve_ck { K with Δ := Δ₁ } ρ₁ φ st₁ s π₁ p pos hr₁ hpos₁
@@ -215,7 +215,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
     have hg := (SM.guarded_some (strictS_inv hs)).1
     unfold ContentOk at hg; rw [hres] at hg; exact hg
   have hDA : DecTab K.D stA := DecTab.back hD hgA
-  obtain ⟨hAok, ρ₂, Δ₂, π₂, he₂, hK₂, hty₂, hp₂, hr₂, hg₂⟩ :=
+  obtain ⟨hAok, ρ₂, Δ₂, π₂, he₂, hK₂, hty₂, hp₂, hr₂, hg₂, hTA⟩ :=
     hA { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stA s p pos n b₂ (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1)
       hp₁ hr₁ hS hres hokA hDA hacc
   have hguard : SM.guarded (ContentOk K φ p) (borrowPlace K φ p) s = borrowPlace K φ p s :=
@@ -274,7 +274,31 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
   · rw [hlabL]; show some (πL stA.nextLoan) = some (π₄ stA.nextLoan)
     rw [he₄.ren stA.nextLoan (by show stA.nextLoan < stB.nextLoan; rw [← hkB.nextLoan]; exact Nat.lt_succ_self _)]
   · refine ⟨goal_kept hp heT' ?_,
-      sorry /- TM MECH: the access (`AccessG`-side fact gains it) ∘ the borrow's lend (its fact gains it) ∘ the open (`OpenStepG` gains it) -/⟩
+      ?_⟩
+    rotate_left
+    · -- the twelfth change: the type part's clause, the access's (per-fact), the lend (a binding written, the label
+      -- counter bumped: no temporary moves, (α) across the label's renaming), the borrow pushed, the open (a quiet
+      -- operation, `KeptOrEnded`), the value popped (the profile kept: the third fact)
+      have hRL : Machine.RefsLF st := refsLF_of_clean hec.clean
+      have hRL₁ : Machine.RefsLF st₁ := (Machine.TKeeps.keepsTemps (tkeeps_placeTyPart _ _ _ _) _ _ _ _ hRL hT).2
+      have hRLA : Machine.RefsLF stA := (Machine.TKeeps.keepsTemps (fun s₀ F P => Machine.tin_bind
+        ((Machine.machineTemps n).accessPath p s₀ F P) fun _ => (Machine.machineTemps n).accessInside p _ s₀ F P)
+        _ _ _ _ hRL₁ hacc).2
+      have hRLO : Machine.RefsLF (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) :=
+        fun q hq => hRLA q (by
+          have hq' : q ∈ stB.refs := hq
+          rw [← hkB.refs] at hq'; exact hq')
+      obtain ⟨f₀, j₀, rfl⟩ := ckVarPos_bind hpos₁
+      have hL : TempsMean { K with Δ := Δ₂ } ρ₂ φ π₂ stA (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef))
+          ρ₂ Δ₂ πL :=
+        TempsMean.of_same hK heL (fun f i w' hw => by
+          refine tempAtM_withTempT ?_
+          rw [← tempAtM_of_kern hkB]
+          exact (tempAtM_setAtE_bind stA f₀ j₀ E f i).trans hw) (tempBounds_of_pre hp₂)
+      exact ((((hTP.trans' hTA).trans' hL).trans'
+        (tempsMeanBelow_of_quiet (hQO (n + 1) p) hK he₄ (tempBounds_of_pre (Pre.of_kern hkP hpL)) hRLO hopen)).trans'
+        (TempsMean.of_kern (Kern.rfl' _) hkO.symm (TempsMean.refl _ _ _ _ _))).pop
+        (profM_le_of_evalCore hRL h)
     exact hkO.goal.trans (hg₄.trans (hkB.goal.symm.trans (hg₂.trans hg₁)))
   · exact hKPs.trans (hK₄.trans hKO)
   · intro T' hT' l c _; cases T <;> cases hT'; exact ⟨_, rfl⟩
@@ -286,7 +310,7 @@ handed down (`EvalSimK`'s entry conditions). ASSUMES 7 named facts: `EvalInvDT` 
 (with `openWriteFoldG`, PROVED, beneath it), `LentOkG` (mixed); and the globals label-free (`FundCtx`). It uses no
 induction hypothesis (a borrow has no sub-run). -/
 theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG)
-    (hOS : OpenStepG) (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none) :
+    (hOS : OpenStepG) (hLO : LentOkG) (hQO : QuietOpenWriteG) (hK : ∀ n, (K.C.global n).2.label = none) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.borrow p)
         (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false) ∧
@@ -301,7 +325,7 @@ theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG
     (fun a b hk ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2.1, by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2.2)
-    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO hK hdir
+    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO hQO hK hdir
       st st' typed hint v T? s π hue ⟨hP.1, hP.2.1⟩)
 
 end
