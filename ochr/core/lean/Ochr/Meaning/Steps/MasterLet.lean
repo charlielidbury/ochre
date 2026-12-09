@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.MasterTail
 import Ochr.Meaning.Steps.FragLet
 import Ochr.Meaning.Steps.MachineClean
+import Ochr.Meaning.Steps.TempsUniform
 
 /-!
 # The master induction's `let` step, typed and unerased, in general (lead22, 2026-11-22; docs/31 D152)

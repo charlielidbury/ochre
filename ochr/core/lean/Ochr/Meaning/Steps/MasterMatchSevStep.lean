@@ -101,7 +101,8 @@ theorem grows_joinAfter (j : Nat) (drops : List Place) (v : Value) (T : Option V
 (DERIVED): ASSUMES `MatchIndTagG`, `ScrutTypeG`, `MatchEntryG`, `JoinDropG` (MIXED) with `TypedKeptG`, `ValsCongrA`,
 `MachineClean`, `Strict.FundCtx K`; the inversions and the reference's clause PROVED. -/
 theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
-    (hEK : EntryKeepsG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat}
+    (hEK : EntryKeepsG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hRet : EvalRetLFG)
+    (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat}
     {p : Place} {ty : String} {arms : List (Hint × Term)} (ih : IH K φ (m + 3)) (hdir : p.Direct)
     (hone : oneCtor K.Γ ty = false) :
     CoreSimK K ρ φ (m + 1) (.matchInd p ty arms) (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧
@@ -295,7 +296,9 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
   obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a hvA st.curTail _ _ s₁ r hSE hx'
   -- the join (its drops, the POPPED value returned), by `JoinDropG` (the popped value's meaning from the clause)
   obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
-    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (s₁ := s₁) hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂ hkind hgR hja
+    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (s₁ := s₁) hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂ hkind hgR
+      (hRet _ typed a _ none _ b₂ (v₀, T₀) st₁ (hclE.of_kern hk₀)
+        ⟨absBelow_mono habA habE, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA⟩ hcA (optTyClean_none _) harm') hja
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1)
       (.matchInd p ty arms) s₁, (heT.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃,
@@ -309,7 +312,8 @@ the declared type not a borrow, not `any`, not a proof), typed or untyped. ASSUM
 `ScrutTypeG`, `MatchEntryG`, `JoinDropG` (MIXED; `JoinDropG` restated to the popped value, RULING-86-5), `EntryKeepsG`
 (CHECKER), with `TypedKeptG`, `ValsCongrA`, `MachineClean`, `Strict.FundCtx K`. -/
 theorem stepMatchSev_val (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
-    (hEK : EntryKeepsG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) :
+    (hEK : EntryKeepsG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hRet : EvalRetLFG)
+    (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)),
       p.Direct → oneCtor K.Γ ty = false →
       EvalSimK { K with Δ := Δ } ρ φ n (.matchInd p ty arms)
@@ -327,7 +331,7 @@ theorem stepMatchSev_val (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchE
         (∀ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .ref x) ∧
         K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms)).isProof = false) :=
-    fun st st' typed hint v T? s π hue hP => sevVal_coreK (K := { K with Δ := Δ }) hTag hST hEnt hJD hEK hTK hVC hcl
+    fun st st' typed hint v T? s π hue hP => sevVal_coreK (K := { K with Δ := Δ }) hTag hST hEnt hJD hEK hTK hVC hcl hRet
       ⟨hc.globals, hc.sorts⟩ ih hdir hone st st' typed hint v T? s π hue ⟨hP.1, hP.2.1, hP.2.2.1, hP.2.2.2.1⟩
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1, ha.2.1.of_kern hk, ha.2.2.1.of_kern hk,

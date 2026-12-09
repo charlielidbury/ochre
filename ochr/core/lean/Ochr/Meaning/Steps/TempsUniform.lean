@@ -34,18 +34,18 @@ at a position of the middle state, which lies within that state's profile. -/
 theorem TempsMean.trans' {K : RunCtx} {ρ ρ₁ ρ₂ : Assignment} {φ : Future} {π π₁ π₂ : Nat → Nat} {st st₁ st₂ : MState}
     {Δ₁ Δ₂ : Nat → TyS} (h₁ : TempsMean K ρ φ π st st₁ ρ₁ Δ₁ π₁)
     (h₂ : TempsMean { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st₂ ρ₂ Δ₂ π₂) : TempsMean K ρ φ π st st₂ ρ₂ Δ₂ π₂ :=
-  fun f i w hi hw => by
-    obtain ⟨w₁, hw₁, hk₁⟩ := h₁ f i w hi hw
-    obtain ⟨w₂, hw₂, hk₂⟩ := h₂ f i w₁ (lt_profM_of_tempAtM hw₁) hw₁
+  fun f i w hi hw ho => by
+    obtain ⟨w₁, hw₁, hk₁⟩ := h₁ f i w hi hw ho
+    obtain ⟨w₂, hw₂, hk₂⟩ := h₂ f i w₁ (lt_profM_of_tempAtM hw₁) hw₁ hk₁.waitOk
     exact ⟨w₂, hw₂, hk₁.trans hk₂⟩
 
 /-- A floored segment followed by a whole one: the floored segment's temporaries are at positions of the middle state. -/
 theorem TempsMeanBelow.trans_mean {F : List Nat} {K : RunCtx} {ρ ρ₁ ρ₂ : Assignment} {φ : Future}
     {π π₁ π₂ : Nat → Nat} {st st₁ st₂ : MState} {Δ₁ Δ₂ : Nat → TyS} (h₁ : TempsMeanBelow F K ρ φ π st st₁ ρ₁ Δ₁ π₁)
     (h₂ : TempsMean { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st₂ ρ₂ Δ₂ π₂) : TempsMeanBelow F K ρ φ π st st₂ ρ₂ Δ₂ π₂ :=
-  fun f i w hi hw => by
-    obtain ⟨w₁, hw₁, hk₁⟩ := h₁ f i w hi hw
-    obtain ⟨w₂, hw₂, hk₂⟩ := h₂ f i w₁ (lt_profM_of_tempAtM hw₁) hw₁
+  fun f i w hi hw ho => by
+    obtain ⟨w₁, hw₁, hk₁⟩ := h₁ f i w hi hw ho
+    obtain ⟨w₂, hw₂, hk₂⟩ := h₂ f i w₁ (lt_profM_of_tempAtM hw₁) hw₁ hk₁.waitOk
     exact ⟨w₂, hw₂, hk₁.trans hk₂⟩
 
 /-- A whole segment followed by a floored one whose floor covers the entry's positions it is asked at. -/
@@ -53,9 +53,9 @@ theorem TempsMean.trans_below {F : List Nat} {K : RunCtx} {ρ ρ₁ ρ₂ : Assi
     {π π₁ π₂ : Nat → Nat} {st st₁ st₂ : MState} {Δ₁ Δ₂ : Nat → TyS} (hF : ∀ f, (profM st).getD f 0 ≤ F.getD f 0)
     (h₁ : TempsMean K ρ φ π st st₁ ρ₁ Δ₁ π₁)
     (h₂ : TempsMeanBelow F { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st₂ ρ₂ Δ₂ π₂) : TempsMean K ρ φ π st st₂ ρ₂ Δ₂ π₂ :=
-  fun f i w hi hw => by
-    obtain ⟨w₁, hw₁, hk₁⟩ := h₁ f i w hi hw
-    obtain ⟨w₂, hw₂, hk₂⟩ := h₂ f i w₁ (Nat.lt_of_lt_of_le hi (hF f)) hw₁
+  fun f i w hi hw ho => by
+    obtain ⟨w₁, hw₁, hk₁⟩ := h₁ f i w hi hw ho
+    obtain ⟨w₂, hw₂, hk₂⟩ := h₂ f i w₁ (Nat.lt_of_lt_of_le hi (hF f)) hw₁ hk₁.waitOk
     exact ⟨w₂, hw₂, hk₁.trans hk₂⟩
 
 /-! ## The clause across a function, by its role (the positions and rewrites from `machineTemps`) -/
@@ -71,18 +71,18 @@ theorem tempsMeanBelow_of_tin {α : Type} {x : M α} {F P' : List Nat} {K : RunC
     {φ : Future} {π π' : Nat → Nat} {Δ' : Nat → TyS} {st st' : MState} {b : Nat} {a : α}
     (hk : Machine.TIn st F (Machine.prof st) F P' x) (hF : Machine.PLe F (Machine.prof st))
     (hRL : Machine.RefsLF st) (hr : Runs x st b a st')
-    (hTS : ∀ f i w w', tempAtM st f i = some w → Machine.TSteps w w' → TempKept K ρ φ π ρ' Δ' π' w w') :
-    TempsMeanBelow F K ρ φ π st st' ρ' Δ' π' := fun f i w hi hw => by
+    (hTS : ∀ f i w w', tempAtM st f i = some w → WaitOk w → Machine.TSteps w w' → TempKept K ρ φ π ρ' Δ' π' w w') :
+    TempsMeanBelow F K ρ φ π st st' ρ' Δ' π' := fun f i w hi hw ho => by
   obtain ⟨f₀, l₀, f₁, l₁, e⟩ := Machine.runAll_of_runs hr
   obtain ⟨-, -, hrel, -⟩ := hk st f₀ l₀ a st' f₁ l₁ ⟨rfl, hF, Machine.RelBelow.refl _ _, hRL⟩ e
   obtain ⟨w', hw', hts⟩ := hrel f i w hi hw
-  exact ⟨w', hw', hTS f i w w' hw hts⟩
+  exact ⟨w', hw', hTS f i w w' hw ho hts⟩
 
 /-- **The uniform role** (lead88): the whole profile. -/
 theorem tempsMean_of_keeps {α : Type} {x : M α} (hk : Machine.TKeeps x) {K : RunCtx} {ρ ρ' : Assignment}
     {φ : Future} {π π' : Nat → Nat} {Δ' : Nat → TyS} {st st' : MState} {b : Nat} {a : α}
     (hRL : Machine.RefsLF st) (hr : Runs x st b a st')
-    (hTS : ∀ f i w w', tempAtM st f i = some w → Machine.TSteps w w' → TempKept K ρ φ π ρ' Δ' π' w w') :
+    (hTS : ∀ f i w w', tempAtM st f i = some w → WaitOk w → Machine.TSteps w w' → TempKept K ρ φ π ρ' Δ' π' w w') :
     TempsMean K ρ φ π st st' ρ' Δ' π' :=
   tempsMeanBelow_of_tin (hk st _ _) (Machine.PLe.refl _) hRL hr hTS
 
@@ -102,7 +102,7 @@ theorem tempsMean_subTop {α : Type} {x : M α} {k : Nat}
     (hk : ∀ s₀ F₀ P₀, Machine.PLe F₀ (Machine.subTop k P₀) → Machine.TIn s₀ F₀ P₀ F₀ (Machine.subTop k P₀) x)
     {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {Δ' : Nat → TyS} {st st' : MState} {b : Nat}
     {a : α} (hRL : Machine.RefsLF st) (hr : Runs x st b a st')
-    (hTS : ∀ f i w w', tempAtM st f i = some w → Machine.TSteps w w' → TempKept K ρ φ π ρ' Δ' π' w w') :
+    (hTS : ∀ f i w w', tempAtM st f i = some w → WaitOk w → Machine.TSteps w w' → TempKept K ρ φ π ρ' Δ' π' w w') :
     TempsMeanBelow (Machine.subTop k (profM st)) K ρ φ π st st' ρ' Δ' π' :=
   tempsMeanBelow_of_tin (hk st _ _ (Machine.PLe.refl _)) (ple_subTop k _) hRL hr hTS
 
@@ -111,7 +111,7 @@ theorem tempsMean_dropLast {α : Type} {x : M α}
     (hk : ∀ s₀ F₀ P₀, Machine.PLe F₀ P₀.dropLast → Machine.TIn s₀ F₀ P₀ F₀ P₀.dropLast x)
     {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {Δ' : Nat → TyS} {st st' : MState} {b : Nat}
     {a : α} (hRL : Machine.RefsLF st) (hr : Runs x st b a st')
-    (hTS : ∀ f i w w', tempAtM st f i = some w → Machine.TSteps w w' → TempKept K ρ φ π ρ' Δ' π' w w') :
+    (hTS : ∀ f i w w', tempAtM st f i = some w → WaitOk w → Machine.TSteps w w' → TempKept K ρ φ π ρ' Δ' π' w w') :
     TempsMeanBelow (profM st).dropLast K ρ φ π st st' ρ' Δ' π' :=
   tempsMeanBelow_of_tin (hk st _ _ (Machine.PLe.refl _)) (ple_dropLast _) hRL hr hTS
 
@@ -165,5 +165,70 @@ def EvalRetLFG : Prop :=
   ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (s : MState) (b : Nat) (r : Value × Option Value)
     (s' : MState), StClean s → TermClean s.absTy.size t → HintClean s.absTy.size hint → OptTyClean s.absTy.size given →
       Runs (Ochr.eval n typed t hint given) s b r s' → Machine.LF r.1 ∧ r.1.borrowBelowRoot = false
+
+/-! ## The quiet operations' clause, PROVED from `KeptOrEnded` (no model fact about rewrites) -/
+
+/-- **The clause across a quiet operation** (lead89, RULING-89-1, PROVED from `KeptOrEnded`): a vouched-for temporary
+below the floor is the same value (case (a): its meanings by stability (α), `meanV_ext_stable`, its unknowns below the
+entry's counter `hb`), or held a label and is `⊥` (case (b)). -/
+theorem tempsMeanBelow_of_quiet {α : Type} {x : M α} {Fn : MState → List Nat} (hq : KeptOrEnded x Fn)
+    {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {Δ' : Nat → TyS} {st st' : MState} {b : Nat}
+    {a : α} (hK : ∀ n, (K.C.global n).2.label = none) (he : Ext K ρ π st st' ρ' Δ' π')
+    (hb : ∀ f i w, tempAtM st f i = some w →
+      (∀ σ, w.anyAtom (· == .abs σ) = true → σ < st.absTy.size) ∧ (∀ l, w.hasLoanM l → l < st.nextLoan))
+    (hRL : Machine.RefsLF st) (hr : Runs x st b a st') : TempsMeanBelow (Fn st) K ρ φ π st st' ρ' Δ' π' :=
+  fun f i w hi hw ho => by
+    obtain ⟨w', hw', h⟩ := hq st b a st' hRL hr f i w hi hw ho.1 ho.2
+    rcases h with rfl | ⟨hs, rfl⟩
+    · exact ⟨w', hw', .inl ⟨rfl, id, ho, fun r _ hm => by
+        rw [meanV_ext_stable φ hK he r.2 w' (hb f i w' hw).1 (hb f i w' hw).2]; exact hm⟩⟩
+    · exact ⟨.bot, hw', .inr ⟨hs, rfl⟩⟩
+
+/-- The same, the bounds and the globals from `Pre` at the operation's entry. -/
+theorem tempsMeanBelow_of_quiet_pre {α : Type} {x : M α} {Fn : MState → List Nat} (hq : KeptOrEnded x Fn)
+    {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π π' : Nat → Nat} {Δ' : Nat → TyS} {st st' : MState} {b : Nat}
+    {a : α} (hp : Pre K ρ st) (he : Ext K ρ π st st' ρ' Δ' π') (hRL : Machine.RefsLF st) (hr : Runs x st b a st') :
+    TempsMeanBelow (Fn st) K ρ φ π st st' ρ' Δ' π' :=
+  tempsMeanBelow_of_quiet hq hp.ctx.noLabel he (tempBounds_of_pre hp) hRL hr
+
+/-- A value an evaluation returned from a clean start is vouched for (`EvalRetLFG`, at `eval_clean`'s premises). -/
+theorem eval_waitOk (hRet : EvalRetLFG) {m : Nat} {typed : Bool} {u : Term} {hint : Option Value} {st₀ st₁ : MState}
+    {b : Nat} {v₀ : Value} {T₀ : Option Value} (hs : StClean st₀) (hu : TermClean st₀.absTy.size u)
+    (hh : OptTyClean st₀.absTy.size hint) (hr : Runs (Ochr.eval m typed u hint) st₀ b (v₀, T₀) st₁) : WaitOk v₀ :=
+  hRet m typed u hint none st₀ b (v₀, T₀) st₁ hs hu (.of_optTyClean hh) (optTyClean_none _) hr
+
+/-! ## Helpers for the chains -/
+
+/-- A temporary of `st` is one of `st.withTempT v T` at the same frame and index. -/
+theorem tempAtM_withTempT {st : MState} {v : Value} {T : Option Value} {f i : Nat} {w : Value}
+    (h : tempAtM st f i = some w) : tempAtM (st.withTempT v T) f i = some w := by
+  unfold tempAtM at h ⊢
+  cases hf : st.env[f]? with
+  | none => rw [hf] at h; cases h
+  | some fr =>
+    rw [hf] at h
+    simp only [Option.bind_some] at h
+    have hi : i < fr.temps.size := (Array.getElem?_eq_some_iff.1 h).1
+    simp only [MState.withTempT, Array.getElem?_modify, hf]
+    split <;> simp [Array.getElem?_push, hi, h]
+
+/-- The bounds of a state's temporaries, from `Pre` at the state with a value in flight. -/
+theorem tempBounds_of_pre_withTempT {K : RunCtx} {ρ : Assignment} {st : MState} {v : Value} {T : Option Value}
+    (hp : Pre K ρ (st.withTempT v T)) (f i : Nat) (w : Value) (hw : tempAtM st f i = some w) :
+    (∀ σ, w.anyAtom (· == .abs σ) = true → σ < st.absTy.size) ∧ (∀ l, w.hasLoanM l → l < st.nextLoan) :=
+  tempBounds_of_pre hp f i w (tempAtM_withTempT hw)
+
+/-- The records of a clean state hold no loan and no mark. -/
+theorem refsLF_of_clean {st : MState} (h : StClean st) : Machine.RefsLF st :=
+  fun p hp => (h.2.2.2.1 p.1 p.2 hp).2.2.2
+
+/-- **A quiet operation at the same assignment** (no unknown made, no label renamed: the counters only grow), from a
+clean entry whose temporaries `Pre` bounds with a value in flight. -/
+theorem tempsMean_quiet {α : Type} {x : M α} (hq : KeptOrEnded x Machine.prof) {K : RunCtx} {ρ : Assignment}
+    {φ : Future} {π : Nat → Nat} {st st' : MState} {v : Value} {T : Option Value} {b : Nat} {a : α}
+    (hp : Pre K ρ (st.withTempT v T)) (hcl : StClean st) (hga : st.absTy.size ≤ st'.absTy.size)
+    (hgl : st.nextLoan ≤ st'.nextLoan) (hr : Runs x st b a st') : TempsMean K ρ φ π st st' ρ K.Δ π :=
+  tempsMeanBelow_of_quiet hq hp.ctx.noLabel ⟨hga, hgl, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
+    (tempBounds_of_pre_withTempT hp) (refsLF_of_clean hcl) hr
 
 end Ochr.Meaning.Steps.Form.Master

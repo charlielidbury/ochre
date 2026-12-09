@@ -865,14 +865,15 @@ test excluding case (b) (`[Join]`, `Machine.lean` `dropAtJoin`: a drop that woul
 refused at every depth; and a place under a lent prefix has no content, so its drop accesses nothing; rows TL02v 0 in
 6,097, TL01j/TL02j); the meaning follows (`JoinDropG.val`). Its checker half: the popped value is the pushed one under
 the five rewrites at its position (`machineTemps`); its model half: the clause's meaning half at the drops. It gains the
-clause for the temporaries below at the whole profile (`TempsMean`). -/
+clause for the temporaries below at the whole profile (`TempsMean`). The waiting value is vouched for (`WaitOk v`: the
+arm's returned value, `EvalRetLFG`; lead89, RULING-89-1), as the clause asks of every waiting temporary. -/
 def JoinDropG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stA' st₁ st₂ : MState) (sE s₁ : SState) (t : Term)
     (v v₂ : Value) (T? T₂ : Option Value) (r : Res) (m b bS : Nat) (drops net : List Place),
     Runs (Ochr.staticJoin m t) stA bS (drops, net) stA' →
     Pre K ρ (st₁.withTempT v T?) → Rel K ρ φ π (st₁.withTempT v T?) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
     meanV K ρ (fun l => φ (π l)) r.2 v = r.1 → (∀ T, T? = some T → AgreeOwed K v → StrAgree K ρ T r.2) →
-    r.2.label = (Value.heldLabel v).map π → v.KindOf T? → Strict.GoodRes K.dm.read r →
+    r.2.label = (Value.heldLabel v).map π → v.KindOf T? → Strict.GoodRes K.dm.read r → WaitOk v →
     Runs (joinAfter m drops v T?) st₁ b (v₂, T₂) st₂ →
     T₂ = T? ∧ v₂.KindOf T? ∧ JoinDropOk K φ (movedPlaces φ sE) t s₁ ∧
     ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
@@ -893,7 +894,7 @@ theorem JoinDropG.val (h : JoinDropG) {K : RunCtx} {ρ : Assignment} {φ : Futur
     (hr : Rel K ρ φ π (st₁.withTempT v T?) s₁) (hS : Strict.SGood K.dm K.Γ φ s₁)
     (hm : meanV K ρ (fun l => φ (π l)) r.2 v = r.1) (ha : ∀ T, T? = some T → AgreeOwed K v → StrAgree K ρ T r.2)
     (hl : r.2.label = (Value.heldLabel v).map π) (hk : v.KindOf T?) (hg : Strict.GoodRes K.dm.read r)
-    (hj : Runs (joinAfter m drops v T?) st₁ b (v₂, T₂) st₂) :
+    (hwo : WaitOk v) (hj : Runs (joinAfter m drops v T?) st₁ b (v₂, T₂) st₂) :
     T₂ = T? ∧ v₂.KindOf T? ∧ JoinDropOk K φ (movedPlaces φ sE) t s₁ ∧
     ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
       Ext K ρ π st₁ st₂ ρ₂ Δ₂ π₂ ∧ Kept st₁ st₂ ∧
@@ -904,9 +905,9 @@ theorem JoinDropG.val (h : JoinDropG) {K : RunCtx} {ρ : Assignment} {φ : Futur
       Rel { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT v₂ T?) (joinDrop K φ (movedPlaces φ sE) t s₁) ∧
       hintM { K with Δ := Δ₂ } ρ₂ st₂.goal = hintM K ρ st₁.goal ∧ TempsMean K ρ φ π st₁ st₂ ρ₂ Δ₂ π₂ := by
   obtain ⟨hT, hk₂, hok, ρ₂, Δ₂, π₂, he, hK, hkw, hnb, ha₂, hl₂, hp₂, hr₂, hg₂, hTM⟩ :=
-    h K ρ φ π stA stA' st₁ st₂ sE s₁ t v v₂ T? T₂ r m b bS drops net hsj hp hr hS hm ha hl hk hg hj
+    h K ρ φ π stA stA' st₁ st₂ sE s₁ t v v₂ T? T₂ r m b bS drops net hsj hp hr hS hm ha hl hk hg hwo hj
   refine ⟨hT, hk₂, hok, ρ₂, Δ₂, π₂, he, hK, ?_, ha₂, hl₂, hp₂, hr₂, hg₂, hTM⟩
-  rcases hkw with ⟨-, -, hm'⟩ | ⟨hs, hb⟩
+  rcases hkw with ⟨-, -, -, hm'⟩ | ⟨hs, hb⟩
   · exact hm' r hg hm
   · exact (hnb hs hb).elim
 
