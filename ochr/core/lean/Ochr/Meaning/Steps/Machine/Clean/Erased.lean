@@ -27,8 +27,8 @@ theorem refsLF_of_stClean {s : MState} (h : StClean s) : RefsLF s := fun p hp =>
 temporaries' role; under the raised flag a pushed value with no loan and no mark comes back with none. -/
 theorem cleanInA_push_run_pop (hT : MachineTempsAll) {A : MState} {b : Value} {R : Option Value}
     {site : String} {x : M Unit} (hx : CleanInA A x) (hxT : TKeeps x) {β : Type} {k : Value → M β}
-    {Q : β → MState → Prop} (hbc : ValClean A.absTy.size b) (hb : 0 < A.erasedDepth → b.anyAtom loanAtom = false)
-    (hk : ∀ w, (0 < A.erasedDepth → w.anyAtom loanAtom = false) → CleanInA A (k w) Q) :
+    {Q : β → MState → Prop} (hbc : ValClean A.absTy.size b) (hb : b.anyAtom loanAtom = false)
+    (hk : ∀ w, w.anyAtom loanAtom = false → CleanInA A (k w) Q) :
     CleanInA A (pushTemp b R site >>= fun _ => x >>= fun _ => popTemp >>= k) Q := by
   intro s f l a s' f' l' hs e
   obtain ⟨b₀⟩ := f
@@ -44,19 +44,17 @@ theorem cleanInA_push_run_pop (hT : MachineTempsAll) {A : MState} {b : Value} {R
   have hs₁ := (cleanInA_pushTemp (A := A) b R site hbc s ⟨b₀⟩ l u₁ s₁ ⟨b₁⟩ l₁ hs e₁).1
   have hs₂ := (hx s₁ ⟨b₁⟩ l₁ u₂ s₂ ⟨b₂⟩ l₂ hs₁ e₂).1
   have hs₃ := (cleanInA_popTemp (A := A) s₂ ⟨b₂⟩ l₂ w s₃ f₃ l₃ hs₂ e₃).1
-  refine hk w (fun hpos => ?_) s₃ f₃ l₃ a s' f' l' hs₃ e
-  exact lf_iff_loanAtom.1 (push_run_pop_lf hT hxT (lf_iff_loanAtom.2 (hb hpos)) (refsLF_of_stClean hs.clean)
+  refine hk w ?_ s₃ f₃ l₃ a s' f' l' hs₃ e
+  exact lf_iff_loanAtom.1 (push_run_pop_lf hT hxT (lf_iff_loanAtom.2 hb) (refsLF_of_stClean hs.clean)
     (runs_of_runAll e₁) (runs_of_runAll e₂) (runs_of_runAll e₃))
 
-theorem erased_of_imp {S : MState} {w : Value} (h : 0 < S.erasedDepth → w.anyAtom loanAtom = false)
-    (hp : 0 < S.erasedDepth) : w.anyAtom loanAtom = false := h hp
 
 /-- `cleanInA_push_run_pop` at `&p`'s exit (the run between, `openWrite`: clean by the hypothesis, of the uniform
 temporaries' role by `machineTemps`). The walk applies it (local `cleanA`), leaving `ih`, `hT` as goals. -/
 theorem cleanInA_push_openWrite_pop {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll)
     {A : MState} {b : Value} {R : Option Value} {site : String} {p : Place} {β : Type} {k : Value → M β}
-    {Q : β → MState → Prop} (hbc : ValClean A.absTy.size b) (hb : 0 < A.erasedDepth → b.anyAtom loanAtom = false)
-    (hk : ∀ w, (0 < A.erasedDepth → w.anyAtom loanAtom = false) → CleanInA A (k w) Q) :
+    {Q : β → MState → Prop} (hbc : ValClean A.absTy.size b) (hb : b.anyAtom loanAtom = false)
+    (hk : ∀ w, w.anyAtom loanAtom = false → CleanInA A (k w) Q) :
     CleanInA A (pushTemp b R site >>= fun _ => Ochr.openWrite nf p >>= fun _ => popTemp >>= k) Q :=
   cleanInA_push_run_pop hT (ih.openWrite p A) (fun s₀ F P => (hT nf).openWrite p s₀ F P) hbc hb hk
 
@@ -81,8 +79,8 @@ theorem borrowErased {nf : Nat} (ih : MachineCleanIH nf) (hT : MachineTempsAll) 
     | clean_go
     | (refine TyClean.mono ((‹OptTyClean _ (some _)›) _ rfl) ?_; clean_facts; omega)
   ec_erased
-  -- the value popped: loan-free under the flag of the push's anchor, the arm's own by the anchors between
-  all_goals (apply erased_of_imp; assumption; erased_pos)
+  -- the value popped: loan-free (the push's clause, carried through the temporaries)
+  all_goals assumption
 
 /-- **`&p`'s arm with both clauses**, its erased one from `borrowErased`: nothing assumed beyond the induction
 hypothesis and `machineTemps` (a theorem). -/

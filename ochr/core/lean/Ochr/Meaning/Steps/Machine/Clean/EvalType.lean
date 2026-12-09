@@ -80,6 +80,6 @@ theorem evalType_field (hev : ∀ n, EvalField n) (hE : EvalErasedFree) :
 theorem MachineClean.evalType_of (hcl : MachineClean) :
     ∀ (n : Nat) (t : Term) (A : MState), TermClean A.absTy.size t →
       CleanIn A (Ochr.evalType n t) (fun T s' => TyClean s'.absTy.size T) :=
-  evalType_field hcl.eval hcl.evalErased
+  evalType_field hcl.eval hcl.evalRetLF.erased
 
 end Ochr.Meaning.Steps.Form.Master

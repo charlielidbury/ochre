@@ -54,7 +54,7 @@ whole-checker fact keeping the temporaries' loan-freedom). -/
 def BorrowErased (nf : Nat) (p : Place) : Prop :=
   ∀ (typed : Bool) (hint given : Option Value) (A : MState), TermClean A.absTy.size (.borrow p) →
     HintClean A.absTy.size hint → OptTyClean A.absTy.size given →
-    CleanInA A (Ochr.evalCore (nf + 1) typed (.borrow p) hint given) (fun r _ => 0 < A.erasedDepth → r.1.anyAtom loanAtom = false)
+    CleanInA A (Ochr.evalCore (nf + 1) typed (.borrow p) hint given) (fun r _ => r.1.anyAtom loanAtom = false)
 
 theorem ecArm_borrow (ih : MachineCleanIH nf) (p : Place) (hE : BorrowErased nf p) : ECArm nf (.borrow p) := by
   intro typed hint given A ht hh hg

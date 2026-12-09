@@ -123,21 +123,21 @@ theorem ValClean.loanFree_of_loans {n : Nat} {v : Value} (h : ValClean n v) (hl 
   simp only [Bool.or_eq_false_iff] at h3
   exact anyAtom_loan_of_loans v hl (by rw [← rdAny_eq]; exact h3.1.2)
 
-/-- **D156's access door, whole** (PROVED; assumes nothing): a successful erased `accessInside p` (not an
+/-- **D156's access door, whole** (PROVED; assumes nothing; D175: in every position, no flag): a successful `accessInside p` (not an
 assignment's) ending in a CLEAN state leaves a content holding no loan and no mark anywhere, recorded capture types
 included: `accessInside_exit` gives `v.loans = []`, "clean" (D333) the recorded types. A read, a borrow and a capture
 take this content (`accessPath; accessInside; content p`). -/
 theorem erasedAccess_loanFree {p : Place} {fuel : Nat} {st st' : MState} {b : Nat} {u : Unit}
-    (h : Runs (Ochr.accessInside fuel p false) st b u st') (hd : 0 < st'.erasedDepth) (hs : StClean st') :
+    (h : Runs (Ochr.accessInside fuel p false) st b u st') (hs : StClean st') :
     ∃ v, ckContent st'.env p = some v ∧ v.anyAtom loanAtom = false := by
   obtain ⟨v, hc, -, hl⟩ := accessInside_exit p fuel h
-  exact ⟨v, hc, (hs.content hc).loanFree_of_loans (hl hd)⟩
+  exact ⟨v, hc, (hs.content hc).loanFree_of_loans hl⟩
 
-/-- **D156's embedded-value door** (PROVED; assumes nothing): a successful `evalCore` of an embedded value from a state
-whose erased flag is raised: the value holds no loan and no mark (`hasLoanOrMark`, the whole walk). -/
+/-- **D156's embedded-value door** (PROVED; assumes nothing; D175: in every position): a successful `evalCore` of an
+embedded value: the value holds no loan and no mark (`hasLoanOrMark`, the whole walk). -/
 theorem runs_evalCore_val_door {n : Nat} {typed : Bool} {v : Value} {hint : Option Value} {st st' : MState}
-    {b : Nat} {r : Value × Option Value} (h : Runs (Ochr.evalCore n typed (.val v) hint) st b r st')
-    (hd : 0 < st.erasedDepth) : v.anyAtom loanAtom = false := by
+    {b : Nat} {r : Value × Option Value} (h : Runs (Ochr.evalCore n typed (.val v) hint) st b r st') :
+    v.anyAtom loanAtom = false := by
   cases n with
   | zero => unfold Ochr.evalCore at h; simp only [runs_exhausted_iff] at h
   | succ m =>
@@ -151,8 +151,8 @@ theorem runs_evalCore_val_door {n : Nat} {typed : Bool} {v : Value} {hint : Opti
     split at h
     · exact (runs_err_bind.mp h).elim
     · rename_i hc
-      simp only [hd, decide_true, Bool.true_and, Bool.not_eq_true] at hc
-      exact hc
+      have hc' : v.hasLoanOrMark = false := by simpa using hc
+      exact hc'
 
 /-- **D156's record doors** (PROVED; assume nothing): a successful `generalizeNeutral` or `generalizeFound`, in every
 mode, records a value holding no loan and no mark. -/

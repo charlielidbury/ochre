@@ -60,7 +60,7 @@ set_option maxHeartbeats 4000000 in
 /-- **`evalCall`'s step** (mc10): from the induction hypothesis (`eval`, `argHint`, `stmtCallee`, `callFn`) and the
 call's leaves. -/
 theorem evalCall_step (ih : MachineCleanIH nf) :
-    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)), ∀ S₀ : MState, TermClean S₀.absTy.size f → (∀ a ∈ as, TermClean S₀.absTy.size a) → (∀ B, givenCod given = some B → ValClean S₀.absTy.size B) → CleanInA S₀ (Ochr.evalCall (nf + 1) typed f as head cls? res? given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ (0 < S₀.erasedDepth → r.1.anyAtom loanAtom = false)) := by
+    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)), ∀ S₀ : MState, TermClean S₀.absTy.size f → (∀ a ∈ as, TermClean S₀.absTy.size a) → (∀ B, givenCod given = some B → ValClean S₀.absTy.size B) → CleanInA S₀ (Ochr.evalCall (nf + 1) typed f as head cls? res? given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false) := by
   intro typed f as head cls? res? given S₀ hf has hg
   unfold Ochr.evalCall
   extract_lets tys0 ws00 ender0 resTy jpR
@@ -68,7 +68,7 @@ theorem evalCall_step (ih : MachineCleanIH nf) :
   clear_value resTy
   have hR : ∀ res (B : MState), B.erasedDepth = S₀.erasedDepth → S₀.absTy.size ≤ B.absTy.size →
       CleanInA B (jpR res) (fun r s' => ValClean s'.absTy.size r.fst ∧ OptTyClean s'.absTy.size r.snd ∧
-        (0 < S₀.erasedDepth → Value.anyAtom loanAtom r.fst = false)) := by
+        Value.anyAtom loanAtom r.fst = false) := by
     intro res B hBe hBn
     simp (config := {zeta := false}) only [jpR]
     refine cleanInA_bind (P := fun _ _ => True) ?_ fun argDecls B1 hB1 _ => ?_
@@ -81,7 +81,7 @@ theorem evalCall_step (ih : MachineCleanIH nf) :
     extract_lets jpU
     have hU : ∀ u (C : MState), C.erasedDepth = S₀.erasedDepth → S₀.absTy.size ≤ C.absTy.size →
         CleanInA C (jpU u) (fun r s' => ValClean s'.absTy.size r.fst ∧ OptTyClean s'.absTy.size r.snd ∧
-          (0 < S₀.erasedDepth → Value.anyAtom loanAtom r.fst = false)) := by
+          Value.anyAtom loanAtom r.fst = false) := by
       intro u C hCe hCn
       simp (config := {zeta := false}) only [jpU]
       refine cleanInA_bind (P := fun _ _ => True) (by clean_walk ih) fun want C1 hC1 _ => ?_
@@ -156,7 +156,7 @@ theorem evalCall_step (ih : MachineCleanIH nf) :
             (hC3.erased.trans hde))))))))
         refine cleanInA_atLoc (CleanInA.post' (ih.callFn typed fT as.length acc.fst head cls? recUid? res fills want
           s0.deferHere resTy C11 (hfT.mono h3) fun v hv => (hres v hv).mono (Nat.le_trans hsz (Nat.le_trans hC3.le h3)))
-          fun r s hr => ⟨hr.1, hr.2.1, fun hpos => hr.2.2 (he ▸ hpos)⟩)
+          fun r s hr => ⟨hr.1, hr.2.1, hr.2.2⟩)
     clear_value jpU
     have h3 : S₀.absTy.size ≤ B3.absTy.size := Nat.le_trans hBn (Nat.le_trans hB1.le (Nat.le_trans hB2.le hB3.le))
     have e3 : B3.erasedDepth = S₀.erasedDepth := hB3.erased.trans (hB2.erased.trans (hB1.erased.trans hBe))

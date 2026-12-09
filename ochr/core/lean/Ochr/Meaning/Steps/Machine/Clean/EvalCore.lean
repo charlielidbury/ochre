@@ -19,7 +19,7 @@ variable {nf : Nat}
 abbrev ECArm (nf : Nat) (t : Term) : Prop :=
   ∀ (typed : Bool) (hint given : Option Value) (A : MState), TermClean A.absTy.size t → HintClean A.absTy.size hint →
     OptTyClean A.absTy.size given → CleanInA A (Ochr.evalCore (nf + 1) typed t hint given)
-      (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ (0 < A.erasedDepth → r.1.anyAtom loanAtom = false))
+      (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false)
 
 /-- The arm's statement without the erased run's clause (mc6's form; `&p` is proved in it while its erased clause waits on
 RULING-mc7-3, the temporaries family). -/
@@ -59,13 +59,11 @@ theorem noLoan_of_valTest {e : Nat} {v : Value} (h : ¬ (decide (e > 0) && v.has
   rw [← hasLoanOrMark_eq]; simpa [he] using h
 
 /-- A callee's three clauses (a value, its type, the erased run's clause), at the callee's anchor. -/
-theorem erased_of_conj3 {n : Nat} {B : MState} {v : Value} {T : Option Value}
-    (h : ValClean n v ∧ OptTyClean n T ∧ (0 < B.erasedDepth → v.anyAtom loanAtom = false)) (hpos : 0 < B.erasedDepth) :
-    v.anyAtom loanAtom = false := h.2.2 hpos
+theorem erased_of_conj3 {n : Nat} {v : Value} {T : Option Value}
+    (h : ValClean n v ∧ OptTyClean n T ∧ v.anyAtom loanAtom = false) : v.anyAtom loanAtom = false := h.2.2
 
-theorem erased_of_conj2 {n : Nat} {B : MState} {v : Value}
-    (h : ValClean n v ∧ (0 < B.erasedDepth → v.anyAtom loanAtom = false)) (hpos : 0 < B.erasedDepth) :
-    v.anyAtom loanAtom = false := h.2 hpos
+theorem erased_of_conj2 {n : Nat} {v : Value} (h : ValClean n v ∧ v.anyAtom loanAtom = false) :
+    v.anyAtom loanAtom = false := h.2
 
 /-- D167's two former tests (`LoanFreeOut`, from the arm's `RetK`): the value returned holds no loan and no mark. -/
 theorem noLoan_of_out {r : Value × Option Value} (h : r.1.hasLoanOrMark = false ∧ ∀ T, r.2 = some T → T.hasLoanOrMark = false) :
@@ -80,9 +78,8 @@ flag); D156's test kept by `cleanInA_ite_dep`. No `‹…›`: an elaboration er
 macro "ec_erased" : tactic => `(tactic| (
   all_goals try (intro _)
   all_goals try rfl
-  all_goals try (apply erased_of_conj3; assumption; erased_pos)
-  all_goals try (apply erased_of_conj2; assumption; erased_pos)
-  all_goals try (apply noLoan_of_valTest; assumption; erased_pos)
+  all_goals try (apply erased_of_conj3; assumption)
+  all_goals try (apply erased_of_conj2; assumption)
   all_goals try (apply noLoan_of_not; assumption)))
 
 /-- `tick` (the fuel, below the state) keeps every anchor. -/

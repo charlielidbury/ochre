@@ -53,6 +53,19 @@ def EvalErasedFree : Prop :=
     (s' : MState), StClean s → TermClean s.absTy.size t → HintClean s.absTy.size hint → OptTyClean s.absTy.size given →
       0 < s.erasedDepth → Runs (Ochr.eval n typed t hint given) s b r s' → r.1.anyAtom loanAtom = false
 
+/-- **An evaluation from a clean start returns a value holding no loan and no mark, in EVERY run** (mc11, RULING-mc11-2
+and -3; main's D175: D156's two tests, the access's and the embedded value's, in every position). The erased clause with
+the flag's premise dropped: the first conjunct of the lead lane's `EvalRetLFG` (`Steps/TempsUniform.lean`); the second,
+no borrow below the root, waits on D111's invariant in "clean" (RULING-mc11-3). -/
+def EvalRetLFree : Prop :=
+  ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (s : MState) (b : Nat) (r : Value × Option Value)
+    (s' : MState), StClean s → TermClean s.absTy.size t → HintClean s.absTy.size hint → OptTyClean s.absTy.size given →
+      Runs (Ochr.eval n typed t hint given) s b r s' → r.1.anyAtom loanAtom = false
+
+/-- The erased form follows. -/
+theorem EvalRetLFree.erased (h : EvalRetLFree) : EvalErasedFree :=
+  fun n typed t hint given s b r s' hs ht hh hg _ hr => h n typed t hint given s b r s' hs ht hh hg hr
+
 /-- **The rewrite's goal is a clean type** (lead60, docs/31 D344, the orchestrator's RULING-MERGE-60 item 2; NAMED, NOT
 proved, read true): the supplier of the given type at `rewrite h in u` (D157: `u` is checked against the rewritten goal).
 `rewriteGoal` is no field of `MachineClean`: it runs `eval` on `h` (its type `Eq(A, a, b)` clean by `MachineClean.eval`), a
@@ -168,11 +181,11 @@ structure MachineClean : Prop where
   argHint : ∀ (n : Nat) (fv : Value) (fT : Option Value) (ws : Array Value) (A : MState), ValClean A.absTy.size fv →
     OptTyClean A.absTy.size fT → (∀ w ∈ ws.toList, ValClean A.absTy.size w) →
     CleanIn A (Ochr.argHint n fv fT ws) (fun r s' => OptTyClean s'.absTy.size r)
-  /-- An evaluation in an erased position, from a clean start, returns a value holding no loan and no mark
-  (`EvalErasedFree`; FALSE before main's D156, docs/31 D327, D328; restated with the clean start, D333). The run-level
-  form of the second clause the induction gives every value-returning function under the erased flag (the generated
-  fields carry it in the anchor; this is its projection at `eval`). -/
-  evalErased : EvalErasedFree
+  /-- An evaluation from a clean start returns a value holding no loan and no mark, in every run (`EvalRetLFree`; mc11:
+  the flag's premise dropped since main's D175; before, `EvalErasedFree`: FALSE before main's D156, docs/31 D327, D328;
+  restated with the clean start, D333). The run-level form of the second clause the induction gives every
+  value-returning function (the generated fields carry it; this is its projection at `eval`). -/
+  evalRetLF : EvalRetLFree
 
 /-! ## Monotonicity and the monad's combinators -/
 

@@ -119,6 +119,8 @@ OVERRIDE = {
     # mc7 (RULING-mc7-2/-3): the erased run's second clause, FEval's, for evalCore (eval returns its values through evalAt)
     # and for the callees whose values its arms return (each owed by its own step: D156's test at the access's exit)
     ('evalCore', '→'): 'ValClean×OptTyClean+erased', ('evalMatchInd', '→'): 'ValClean×OptTyClean+erased',
+    # mc11 (RULING-mc11-5): eval's clause (FEval, `MachineClean.evalRetLF`) passes through evalAt, which returns evalCore's value
+    ('evalAt', '→'): 'ValClean×OptTyClean+erased',
     ('readPlace', '→'): 'ValClean+erased',
     # mc9 (`&p`'s erased clause, BorrowErased a theorem): the borrow made under the raised flag holds no loan and no mark
     # (D156's test at `accessInside`'s exit, owed by borrowPlace's own step)
@@ -210,7 +212,7 @@ def main():
     rows, bad = [], 0
     ih = open('Keeps/IH.lean').read()
     block = re.findall(r'^  (\w+) : ∀', ih[ih.index('structure MachineKeeps'):], re.M)
-    names = list(dict.fromkeys(block + [f for f in F if f != 'evalErased']))
+    names = list(dict.fromkeys(block + [f for f in F if f != 'evalRetLF']))
     for fn in names:
         if fn not in S: rows.append(f'| `{fn}` | ? | ? | not found |'); continue
         params, res = S[fn]

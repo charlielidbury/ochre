@@ -33,10 +33,9 @@ elab "erased_facts" : tactic => do
 macro "erased_pos" : tactic => `(tactic| (erased_facts; simp only at *; omega))
 
 /-- A value returned under the erased flag (a field's three clauses) is a clean TYPE further on. -/
-theorem tyClean_of_erased {n m : Nat} {B : MState} {v : Value} {T : Option Value}
-    (h : ValClean n v ∧ OptTyClean n T ∧ (0 < B.erasedDepth → v.anyAtom loanAtom = false)) (hpos : 0 < B.erasedDepth)
-    (hle : n ≤ m) : TyClean m v :=
-  tyClean_iff.2 ⟨h.1.mono hle, by unfold NoLoan; exact h.2.2 hpos⟩
+theorem tyClean_of_erased {n m : Nat} {v : Value} {T : Option Value}
+    (h : ValClean n v ∧ OptTyClean n T ∧ v.anyAtom loanAtom = false) (hle : n ≤ m) : TyClean m v :=
+  tyClean_iff.2 ⟨h.1.mono hle, by unfold NoLoan; exact h.2.2⟩
 
 theorem tyClean_of_sensOk {n : Nat} {v : Value} (h : SensOk n v) : TyClean n v := tyClean_iff.2 ⟨h.1, h.2.2⟩
 
@@ -135,7 +134,7 @@ macro "pf_close" : tactic => `(tactic| (
                  (intro P hP; simp [Term.anyAtom, Term.anyAtomList, hP]); (clean_facts; simp only at *; omega))
   all_goals try (apply TermClean.mono; apply TermClean.of_sub (t := Term.prim _ _); assumption
                  (intro P hP; simp [Term.anyAtom, Term.anyAtomList, hP]); (clean_facts; simp only at *; omega))
-  all_goals try (apply tyClean_of_erased; assumption; erased_pos; (clean_facts; simp only at *; omega))
+  all_goals try (apply tyClean_of_erased; assumption; (clean_facts; simp only at *; omega))
   all_goals try (apply tyClean_get!; apply OptTyClean.mono; apply optTy_of_conj; assumption
                  (clean_facts; simp only at *; omega); (apply tyClean_of_closed <;> decide))
   all_goals try (apply OptTyClean.some'; apply tyClean_of_sensOk; apply SensOk.mono; assumption

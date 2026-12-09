@@ -1755,18 +1755,53 @@ ended": a value with no loan, no mark and no borrow below its root is the same, 
 lane's, renamed (`gen/rename.py`; patches listed in `Quiet/Defs.lean`'s doc). Root-imported. Builds in seconds (the whole
 Step module 8 s). The attack table (hand-built states; premises dropped one at a time fail exactly there) is in
 `reports/mc11.md` and scratchpad `mc11/K1.lean`.
-**`EvalRetLFG` IS FALSE OF TODAY'S CHECKER** (at states a checked program does not reach; RULING-mc11-1): runtime mode,
-untyped, `fails s = []`: from the empty state `eval 100 false (.val (.loan 5))` returns `loan_5` (`.val (lent_5 0)`
-returns `lent_5 0`); a binding `x := lent_5 0` (a dead mark) read as `x` or `&x` returns it (`borrow_0 (lent_5 0)`); a
-binding `x := ⌈S(loan_5)⌉` (a dead hole) likewise. The family: the two D156 tests gated on the erased flag
-(Machine.lean ~1544 `accessInside`'s dead-loan test; ~3006 the `.val` arm). The orchestrator is trying repair (a) (both
-tests at every flag) on main; until it lands, `EvalRetLFG` stays the lead lane's hypothesis; after, it is the erased
-clause with the flag's premise dropped (a regeneration of the roles). Probe: scratchpad `mc11/E1run.lean`.
+**THE MERGE** (bb90cbf6b: main b9984fa42, D175 + D176; spine 4e09772c2): forced `Steps/MovedPlace.lean` (LEAD LANE:
+`accessInside_exit`'s copy of the access's exit code), `Temps/LoanFree.lean` (`lf_of_not_lmb`), `Clean/Neutral.lean`
+(`lom_of_lmb`), `Machine/NoStuck.lean`, `Clean/Attack.lean` (seven guards RE-RECORDED, each with its RECORD line;
+`byD156` reads D175's message too). The four inductions and `machineQuiet` closed the changed steps unregenerated.
+**(E) `EvalRetLFG`, TWO HALVES.**
+- THE LOAN-FREE HALF (this section's last commit): main's D175 runs D156's two tests in every position, so the erased
+  clause lost its flag: every '+erased' role (`cgen.py` POST: evalCore, evalAt (new: eval's value passes through it),
+  evalMatchInd, readPlace, borrowPlace, callFn, evalCall, runBody, closeCall) now concludes `r.1.anyAtom loanAtom = false`
+  unconditionally; `FEval` (Clean/Neutral.lean) likewise; `MachineClean`'s field `evalErased : EvalErasedFree` is now
+  `evalRetLF : EvalRetLFree` (MachineClean.lean: the first conjunct of the lead lane's `EvalRetLFG`, `LF` as
+  `anyAtom loanAtom` by `hasLoanOrMark_eq`; `EvalRetLFree.erased` gives the old form). `accessInside_exit`'s last
+  conjunct is unconditional (`v.loans = []`; LEAD-LANE FILE MovedPlace.lean), Door's two doors lost their flag premise.
+  Hand proofs updated: Erased (push…pop lemmas), EvalCore (ECArm, `erased_of_conj2/3`, `ec_erased`), EvalCore2 (`&p`),
+  EvalCore4 (`tyClean_of_erased`), Call (evalCall_step), Loops. Count UNCHANGED, 40 of 120 (run.sh); default target 132.
+  GIVEN BY (proved from the hypothesis): evalCall's step; the twelve hand arms of evalCore (`.val`: D175's embedded test;
+  `.place` and `&p` from readPlace's and borrowPlace's ROLES; `.fix`, `.pi`: D167; cong, symm, trans, rewrite,
+  rewriteR: mkEqM, D173; assign; `.call` from evalCall). OWED BY OPEN STEPS (CORRECTION of my message to the
+  orchestrator: readPlace and borrowPlace are OPEN, not closed: their walks time out / stop at `logEffect`; their
+  content is Door's `erasedAccess_loanFree`, now flagless): readPlace, borrowPlace, callFn and runBody(Core) (the body's
+  value, relabelled by lendEnv: `.into`/`.ended` keep a loan-free value loan-free, `lf_lend`), closeCall (built from the
+  argument temporaries: its role must receive "the arguments hold no loan and no mark" from evalCall/callFn, the pushed
+  eval results kept by `KeepsTemps.lf`), evalMatchInd and the matches (arm values), evalAt, eval, and evalCore_step
+  (the let/seq bodies, the constructor's fields, J, constants: GDefClean). It closes as the table closes.
+- THE NO-BORROW-BELOW-ROOT HALF: FALSE at clean states even with D175/D176 (scratchpad `mc11/E2.lean`: a binding
+  `x := S(borrow_1 0)` read returns it, `&x` returns `borrow_5 S(borrow_1 0)`, an embedded `S(borrow_1 0)` returned).
+  RULING-mc11-3: NOT a read test; D111 AS AN INVARIANT OF "CLEAN" (b): every value of Ω (bindings, temporaries),
+  every embedded value of a clean term, every global's value holds no borrow below its root; the records hold no
+  borrow; a clean TYPE holds no borrow value (its own clause, measured apart). THE ROW BEFORE THE STATEMENT: five
+  REPORT rows in Sweep.lean (`…12d D111 invariant: …`, mirror only), riding the whole check of bb90cbf6b
+  (scratchpad `mc11/land_sweep.txt`; the orchestrator sends the table).
 **(R) PARKED** ("no borrow below the root is kept by the five rewrites"): FALSE of `TStep` as defined (`S(σ0)` ↦
-`S(borrow_1 0)` by a subst at σ0 := `borrow_1 0`; hxr asks only no loan/mark). True of the checker by reading only with
-three facts nothing carries: REFINE'S VALUE HOLDS NO BORROW (its callers hand 0, Sσ', C(p̄; σ̄)); THE RECORDS HOLD NO
-BORROW (StClean has only `isRefV = false`); A RE-RUN'S VALUE HOLDS NO BORROW (D163 tests a borrow TYPE and loans; widening
-its one `anyAtom` predicate to borrows costs no extra walk). The ten do not need it.
+`S(borrow_1 0)` by a subst at σ0 := `borrow_1 0`). With D176 a re-run's value holds no borrow. With (b)'s invariant in
+"clean", (R) needs NO change to the third fact: a waiting temporary's root-only shape comes from every clean state.
+The other two facts: THE RECORDS HOLD NO BORROW (a clause of "clean", kept by refine's test or callers) and REFINE'S VALUE
+HOLDS NO BORROW (callers hand 0, Sσ', C(p̄; σ̄) with p̄ from stored types or η-records: needs "a clean TYPE holds no
+borrow value", or a test in refine: D171's `hasLoanOrMark` widened to D176's `hasLoanMarkOrBorrow`, the same walk).
+**FOR THE SUCCESSOR, IN THIS ORDER.**
+(1) THE INVARIANT'S MEASUREMENT (RULING-mc11-3 (4)), once the orchestrator's row table is clean: the clauses in
+`CleanDefs` (StClean: Ω's values `borrowBelowRoot = false`; TermClean: embedded values; GDefClean: the value and the
+function's term; the records `hasBorrow = false`; TyClean: `hasBorrow = false`, its own clause) and in the mirrors
+(`CleanAttack.fails`, `stCleanViols`), MEASURED on a side branch over the default target (mechanical against real; stop
+above five real). THE DOORS (each a construction site that could put a borrow below a root from clean inputs; say what
+refuses it; a door with nothing refusing it is a FINDING to the orchestrator with its state; a ROOT test is what they
+try): the constructor's fields (typed: the field's returned type at the tail; UNTYPED, e.g. a re-run's text: ?),
+`S(_)`'s argument, a borrow's content at `&p` (D48 at the root only), a closure's captures, a fill (a borrow's content
+holds no borrow: by the clause), `refine`'s value, a generalisation (σ), the stored types.
+(2) `callFn`'s own step (mc10's partial proof, `scratchpad/keep/mc10_callFn_partial.lean`; HANDOFF "mc10").
 
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 

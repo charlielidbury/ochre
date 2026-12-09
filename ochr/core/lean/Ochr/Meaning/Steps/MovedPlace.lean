@@ -399,7 +399,7 @@ POSTCONDITION of D156 as landed: `Value.loans` does not walk the declared types 
 captures (`rd`). Assumes nothing. -/
 theorem accessInside_exit (p : Place) : ∀ (fuel : Nat) {st st' : MState} {b : Nat} {u : Unit},
     Runs (Ochr.accessInside fuel p false) st b u st' →
-      ∃ v, ckContent st'.env p = some v ∧ liveLoansIn st'.env v = [] ∧ (0 < st'.erasedDepth → v.loans = [])
+      ∃ v, ckContent st'.env p = some v ∧ liveLoansIn st'.env v = [] ∧ v.loans = []
   | 0, st, st', b, u, h => by
     obtain ⟨L, left, log, h⟩ := h
     simp [Ochr.accessInside, runMachineL_exhausted] at h
@@ -435,8 +435,8 @@ theorem accessInside_exit (p : Place) : ∀ (fuel : Nat) {st st' : MState} {b : 
         exact (runs_err_false h5).elim
       · rename_i hcond
         rw [(runs_pure_inv h3).2]
-        -- D175: the test runs in every position (the conclusion's flag premise is now idle)
-        refine ⟨v, hcv, by simpa [liveLoansIn] using hnil, fun _ => ?_⟩
+        -- D175: the test runs in every position, so no flag premise
+        refine ⟨v, hcv, by simpa [liveLoansIn] using hnil, ?_⟩
         simpa using hcond
 
 /-- `accessInside` stops where the place's content holds no live loan. -/
