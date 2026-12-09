@@ -2647,6 +2647,40 @@ def tempsLoanViols (a b : MState) : List String := Id.run do
             out := out ++ [s!"frame {f} temp {i}: {clip ta[i].pp 60} → {clip vb.pp 80}"]
   out
 
+/-- The profile (`Temps.prof`). -/
+def profS (s : MState) : List Nat := s.env.toList.map (·.temps.size)
+
+/-- lead89 (RULING-89-1): `KeptOrEnded x F`'s runnable form across one run of a quiet operation, from `a` to `b`:
+every temporary of `a` below the floor `F` that holds no loan, no mark and no borrow below its root (the premises) is at
+`b` at the same frame and index and is the SAME value, or held a borrow and is `⊥`. Returns (the violations, every
+rewrite seen below the floor whatever the premises (a report: the class where a refinement or a re-run fires on the
+main Ω inside a quiet operation), the number of temporaries meeting the premises). -/
+def korScan (F : List Nat) (a b : MState) : List String × List String × Nat := Id.run do
+  let mut bad : List String := []
+  let mut rw : List String := []
+  let mut n := 0
+  let pd := s!"pd {a.privateDepth}"
+  for h : f in [0:a.env.size] do
+    let fa := a.env[f]
+    let d := a.env.size - 1 - f
+    let fl := if d == 0 then "top" else s!"top-{d}"
+    for hi : i in [0:fa.temps.size] do
+      if i < F.getD f 0 then
+        let w := fa.temps[i]
+        let prem := !w.anyAtom isLoanAtom && !w.borrowBelowRoot
+        let w'? := (b.env[f]?).bind (·.temps[i]?)
+        let ok := match w'? with
+          | some w' => w' == w || ((w matches .borrow ..) && w' == .bot)
+          | none => false
+        if prem then
+          n := n + 1
+          if !ok then
+            bad := bad ++ [s!"{fl}#{i}: {clip w.pp 50} ↦ {(w'?.map (clip ·.pp 50)).getD "GONE"} ({pd})"]
+        if let some w' := w'? then
+          if w' != w && !((w matches .borrow ..) && w' == .bot) then
+            rw := rw ++ [s!"{if prem then "" else "[outside the premises] "}{fl}#{i}: {clip w.pp 50} ↦ {clip w'.pp 50} ({pd})"]
+  (bad, rw, n)
+
 /-- `StClean st` (`CleanDefs`), clause by clause: the failing clauses' names. Read through `env.erase`, which drops
 only the temporaries' stored types, so the frames' temporaries and bindings are read as they are. -/
 def stCleanViols (st : MState) : List String := Id.run do
@@ -2788,6 +2822,29 @@ def noteC (tab : Std.HashMap String CStat) (k : String) (bad : Bool) (cls w ex :
              ex := if c.ex.size < 3 && !c.ex.any (·.startsWith (w ++ ":")) then c.ex.push ex else c.ex,
              clsEx := if c.clsEx.any (·.1 == cls) then c.clsEx else c.clsEx.push (cls, ex) }
   tab.insert k c
+
+/-- lead89 (RULING-89-1): the `KeptOrEnded` row of one quiet operation across one run `a` → `b` at the floor `F` (tested
+where a temporary meets the premises), and the report of every rewrite seen below the floor. -/
+def korNote (tab : Std.HashMap String CStat) (id op : String) (F : List Nat) (a b : MState) (cls w ex : String) :
+    Std.HashMap String CStat :=
+  let (kb, kr, kn) := korScan F a b
+  let tab := if kn > 0 then noteC tab s!"{id} KeptOrEnded {op}" (!kb.isEmpty) cls w s!"{ex}: {kb.take 2}" else tab
+  noteC tab s!"KOr (report) a rewrite of a waiting temporary inside a quiet operation | {op}" (!kr.isEmpty) cls w
+    s!"{ex}: {kr.take 2}"
+
+/-- lead89: `endBorrowArgs n` from the call point (the last argument `v` pushed on `ps`), at the floor `subTop (n+1)`. -/
+def korArgs (tab : Std.HashMap String CStat) (n : Nat) (ps : MState) (v : Value) (T : Option Value) (cls w ex : String) :
+    Std.HashMap String CStat :=
+  match runT' (pushTemp v T "evalCall") ps with
+  | none => tab
+  | some (_, s1) =>
+    let topN := ((s1.env[s1.env.size - 1]?).map (·.temps.size)).getD 0
+    if topN < n + 1 then tab else
+    match runT' (endBorrowArgs 1000 n) s1 with
+    | none => tab
+    | some (_, s2) =>
+      let P := profS s1
+      korNote tab "KO10" "endBorrowArgs (subTop (n+1))" (P.modify (P.length - 1) (· - (n + 1))) s1 s2 cls w ex
 
 /-- The decision procedure's reading of `t` at `st` (`DecTab.declOf` at the top frame's scope). -/
 def declOfAt (st : MState) (t : Term) : Option DeclInfo := (runT' (withLive true (declOf 1000 false [] [] t)) st).map (·.1)
@@ -3040,6 +3097,22 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         | .borrow _ c => c.anyAtom isLoanAtom | _ => false
       tab := noteC tab s!"{ex0}TL04{P} (report) a waiting label-holding temporary whose content holds a loan or a mark"
         (!lc.isEmpty) cls w (exs s!"{lc.take 2 |>.map (clip ·.pp 100)}")
+  -- lead89 (RULING-89-1): `EvalRetLFG`, the value a successful evaluation (a tail check's own exit: its continuation's
+  -- leaf) returns holds no loan, no mark and no borrow below its root; by the run's mode
+  if let some (some (v, _), _) := ex? then
+    let md := if a.copying then "copying" else if a.erasedDepth > 0 then "erased" else "runtime"
+    let lf := !v.anyAtom isLoanAtom
+    let dr := !v.borrowBelowRoot
+    tab := noteC tab s!"EV01{P} EvalRetLFG: the returned value holds no loan, no mark, no borrow below its root | {md}"
+      (!lf || !dr) s!"{cls} | {if lf then "" else "loan/mark "}{if dr then "" else "deep borrow"}" w (exs s!"{clip v.pp 120}")
+  -- lead89 (RULING-89-1): `KeptOrEnded` at `&p` (`borrowPlace`, then `openWrite` with the new borrow waiting), from the
+  -- evaluation's entry (the arm's reads before them write no temporary)
+  if let .borrow pl := t then
+    if let some (bv, s1) := runT' (borrowPlace 1000 pl) a then
+      tab := korNote tab "KO05" "borrowPlace (whole profile)" (profS a) a s1 cls w (exs "")
+      if let some (_, s2) := runT' (pushTemp bv none "borrow") s1 then
+        if let some (_, s3) := runT' (openWrite 1000 pl) s2 then
+          tab := korNote tab "KO06" "openWrite (whole profile)" (profS s2) s2 s3 cls w (exs "at &p")
   -- `CtxS.inds`'s shadow: the state's declarations are a prefix of the whole program's (`gamma`, by name)
   tab := noteC tab s!"{ex0}{P}18 CtxS.inds's shadow (the declarations a prefix of the program's)"
     (!(a.inds.map (·.name)).isPrefixOf gamma) cls w (exs s!"{a.inds.map (·.name)} against {gamma}")
@@ -4848,6 +4921,18 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                   tab := noteC tab "B03 JoinDropG (checker side, the entry-time drops; restated, the POPPED value): from the arm's exit meeting Inv, Kept, counters grown, Inv with the popped value in flight, its kind kept"
                     (!vs.isEmpty) (clsOf g r) w (exs s!"{vs}; {drops.length} drops")
                   tab := noteC tab "B03c (report) JoinDropG: the goal changed syntactically by the drops" (stX.goal != st₂.goal) (clsOf g r) w (exs "")
+                  -- lead89 (RULING-89-1): `KeptOrEnded` at each `dropAtJoin` of the drops (after its `movedPlace`)
+                  if let some (_, s0) := runT' (pushTemp v T? "joinDrop") stX then
+                    let mut sc := s0
+                    for q in drops do
+                      match runT' (movedPlace 1000 q) sc with
+                      | none => break
+                      | some (q', s1) =>
+                        match runT' (dropAtJoin 1000 q') s1 with
+                        | none => break
+                        | some (_, s2) =>
+                          tab := korNote tab "KO07" "dropAtJoin (whole profile)" (profS s1) s1 s2 (clsOf g r) w (exs "the join's drop")
+                          sc := s2
         -- ParamRootFitG (its own sites): at a callee body's entry (the frame's start), every binding passes the root test
         if (p.t matches .call ..) && r.startsWith "a run one call below" then
           let fr? := c.st.env[c.st.env.size - 1]?
@@ -4898,10 +4983,58 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           tab := noteC tab "F09 SeqTailDecl: the sequence's reading is its second's at the second's entry"
             (declOfAt p.st p.t != declOfAt c.st c.t) (clsOf g r) w
             (exs s!"{(declOfAt p.st p.t).map declStr} vs {(declOfAt c.st c.t).map declStr}")
+        -- lead89 (RULING-89-1): `KeptOrEnded` at the seq's discard (`dropValue` from the first's exit; inside it,
+        -- `endLoansOfTopTemp` with the discarded value pushed)
+        if (p.t matches .seq ..) && prole == "first" && r.startsWith "second" then
+          if let some (v0, T0) := pfl then
+            if let some (_, s1) := runT' (dropValue 1000 v0 T0) ps then
+              tab := korNote tab "KO01" "dropValue (whole profile)" (profS ps) ps s1 (clsOf g r) w (exs "the seq's discard")
+            if !(v0 matches .borrow ..) then
+              if let some (_, s1) := runT' (pushTemp v0 T0 "dropValue") ps then
+                if let some (_, s2) := runT' (endLoansOfTopTemp 1000) s1 then
+                  tab := korNote tab "KO02" "endLoansOfTopTemp (whole profile)" (profS s1) s1 s2 (clsOf g r) w (exs "the seq's discard")
+        -- lead89 (RULING-89-1): `KeptOrEnded` at `popFrame` (`popBody`'s: the result pushed on the frame below, the
+        -- callee's frame popped), from a callee body's exit; floor: the entry profile's `dropLast`
+        if r.startsWith "a run one call below" && c.st.env.size ≥ 2 then
+          if let some (some (vB, TB), bB) := cex? then
+            if bB.env.size ≥ 2 then
+              if let some (_, s1) := runT' (pushTempAt (bB.env.size - 2) vB TB "popBody") bB then
+                if let some (_, s2) := runT' (popFrame 1000) s1 then
+                  tab := korNote tab "KO08" "popFrame (dropLast)" (profS s1).dropLast s1 s2 (clsOf g r) w (exs "a callee body's exit")
+        -- lead89 (RULING-89-1): `KeptOrEnded` at `endBorrowArgs n` from the call point (the last argument pushed);
+        -- floor `subTop (n+1)`
+        if (p.t matches .call ..) && prole == "an argument" && r != "an argument" then
+          if let (.call _ as _, some (vA, TA)) := (p.t, pfl) then
+            tab := korArgs tab as.length ps vA TA (clsOf g r) w (exs "the call point")
       prev := match cex? with
         | some (fl, b) => some (b, fl, r, !cXB, some c)
         | none => none
     -- the last seam: to the run's exit
+    -- lead89 (RULING-89-1): `KeptOrEnded` at the last seam: the `let`'s drop (`dropTopBind`, and inside it
+    -- `endLoansOfTopBind`, with the body's result pushed); the write (`assignPlace` at `subTop 1`, then `openWrite`, the
+    -- value pushed); `endBorrowArgs` at a call whose last sub-run is an argument
+    if let some (ps, some (vL, TL), prole, _, _) := prev then
+      let gL := pg && (pex?.isSome)
+      if (p.t matches .letIn ..) && prole.startsWith "body" then
+        if let some (_, s1) := runT' (pushTemp vL TL "letIn") ps then
+          if let some (_, s2) := runT' (dropTopBind 1000) s1 then
+            tab := korNote tab "KO03" "dropTopBind (whole profile)" (profS s1) s1 s2 (clsOf gL prole) w (exs "the let's drop")
+          let fT := s1.env.size - 1
+          let tb? := (s1.env[fT]?).bind (·.binds.back?)
+          if let some tb := tb? then
+            if !(tb.val matches .borrow ..) then
+              if let some (_, s2) := runT' (endLoansOfTopBind 1000 fT) s1 then
+                tab := korNote tab "KO04" "endLoansOfTopBind (whole profile)" (profS s1) s1 s2 (clsOf gL prole) w (exs "the let's drop")
+      if let .assign pl _ := p.t then
+        if prole == "value" then
+          if let some (_, s1) := runT' (pushTemp vL TL "assignPlace") ps then
+            if let some (_, s2) := runT' (assignPlace 1000 pl) s1 then
+              tab := korNote tab "KO09" "assignPlace (subTop 1)" (profS ps) s1 s2 (clsOf gL prole) w (exs "the write")
+              if let some (_, s3) := runT' (openWrite 1000 pl) s2 then
+                tab := korNote tab "KO06" "openWrite (whole profile)" (profS s2) s2 s3 (clsOf gL prole) w (exs "after the write")
+      if let .call _ as _ := p.t then
+        if prole == "an argument" then
+          tab := korArgs tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
     if let (some (_, pb), some (ps, _, prole, pinv, _)) := (pex?, prev) then
       if prole != "entry" then
         let sk := s!"{former p.t}: {prole} → exit"

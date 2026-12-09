@@ -115,4 +115,55 @@ theorem tempsMean_dropLast {α : Type} {x : M α}
     TempsMeanBelow (profM st).dropLast K ρ φ π st st' ρ' Δ' π' :=
   tempsMeanBelow_of_tin (hk st _ _ (Machine.PLe.refl _)) (ple_dropLast _) hRL hr hTS
 
+/-! ## The quiet operations (lead89, RULING-89-1): the checker-alone hypotheses the uniform half rests on
+
+The third whole-checker fact says a waiting temporary is rewritten by SOME chain of the five named rewrites, never which;
+so a model fact about some of them has nothing to stand on (lead89's finding). Instead, ONE checker-alone form per QUIET
+operation (one that, outside a private copy, ends, fills and lends but refines, generalises and re-runs nothing on a
+waiting value): the value is the SAME, or it held a label and is `⊥`. Its premises are per temporary: the parent vouches
+for the temporaries it names (no loan, no mark, no borrow below the root); nothing is claimed of the others (the
+discarded value `dropValue` pushes is one). The model clause for these operations is then PROVED from it (unchanged:
+case (a) by stability; `⊥`: case (b)). Each is the other lane's to prove (from the proved fact and which rewrites fire
+outside a private copy); rows KO01 to KO10. -/
+
+/-- **A quiet operation keeps or ends a waiting temporary** (lead89, RULING-89-1; checker-alone): from a state whose
+records hold no loan and no mark, every temporary below the floor `F st` holding no loan, no mark and no borrow below its
+root is, after a successful run of `x`, at the same frame and index, and is the SAME value, or held a label and is `⊥`. -/
+def KeptOrEnded {α : Type} (x : M α) (F : MState → List Nat) : Prop :=
+  ∀ (st : MState) (b : Nat) (a : α) (st' : MState), Machine.RefsLF st → Runs x st b a st' →
+    ∀ (f i : Nat) (w : Value), i < (F st).getD f 0 → Machine.tempAt st f i = some w → Machine.LF w →
+      w.borrowBelowRoot = false →
+      ∃ w', Machine.tempAt st' f i = some w' ∧ (w' = w ∨ ((Value.heldLabel w).isSome ∧ w' = .bot))
+
+/-- The seq's discard, at the whole profile (row KO01). -/
+def QuietDropValueG : Prop := ∀ nf v T, KeptOrEnded (Ochr.dropValue nf v T) Machine.prof
+/-- The `let`'s drop, at the whole profile (row KO03). -/
+def QuietDropTopBindG : Prop := ∀ nf, KeptOrEnded (Ochr.dropTopBind nf) Machine.prof
+/-- Ending the borrowers of the top binding's loans, at the whole profile (row KO04). -/
+def QuietEndLoansOfTopBindG : Prop := ∀ nf f, KeptOrEnded (Ochr.endLoansOfTopBind nf f) Machine.prof
+/-- Ending the borrowers of the top temporary's loans, at the whole profile (row KO02). -/
+def QuietEndLoansOfTopTempG : Prop := ∀ nf, KeptOrEnded (Ochr.endLoansOfTopTemp nf) Machine.prof
+/-- The borrow's lend, at the whole profile (row KO05). -/
+def QuietBorrowPlaceG : Prop := ∀ nf p, KeptOrEnded (Ochr.borrowPlace nf p) Machine.prof
+/-- The open after a borrow or a write, at the whole profile (row KO06). -/
+def QuietOpenWriteG : Prop := ∀ nf p, KeptOrEnded (Ochr.openWrite nf p) Machine.prof
+/-- A join's drop of one moved place, at the whole profile (row KO07). -/
+def QuietDropAtJoinG : Prop := ∀ nf q, KeptOrEnded (Ochr.dropAtJoin nf q) Machine.prof
+/-- The frame's pop, below the popped frame (`dropLast`; row KO08). -/
+def QuietPopFrameG : Prop := ∀ nf, KeptOrEnded (Ochr.popFrame nf) fun s => (Machine.prof s).dropLast
+/-- The write, below the value assigned (`subTop 1`; row KO09). -/
+def QuietAssignPlaceG : Prop := ∀ nf p, KeptOrEnded (Ochr.assignPlace nf p) fun s => Machine.subTop 1 (Machine.prof s)
+/-- The end of a call's arguments' borrows, below the head and the arguments (`subTop (n+1)`; row KO10). -/
+def QuietEndBorrowArgsG : Prop :=
+  ∀ nf n, KeptOrEnded (Ochr.endBorrowArgs nf n) fun s => Machine.subTop (n + 1) (Machine.prof s)
+
+/-- **The value a successful evaluation returns holds no loan, no mark and no borrow below its root** (lead89,
+RULING-89-1; checker-alone; row EV01): where a parent gets the premises of the clause for a value it pushes (a field,
+an argument, a head, an arm's value: each an evaluation's returned value). From a clean start, as `EvalErasedFree`
+(`MachineClean.lean`, the other lane's, proved so far only under a raised erased flag), at every flag. -/
+def EvalRetLFG : Prop :=
+  ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (s : MState) (b : Nat) (r : Value × Option Value)
+    (s' : MState), StClean s → TermClean s.absTy.size t → HintClean s.absTy.size hint → OptTyClean s.absTy.size given →
+      Runs (Ochr.eval n typed t hint given) s b r s' → Machine.LF r.1 ∧ r.1.borrowBelowRoot = false
+
 end Ochr.Meaning.Steps.Form.Master
