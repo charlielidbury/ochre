@@ -112,7 +112,9 @@ def FEval (n : Nat) : Prop :=
       (∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, ValClean s'.absTy.size w) ∧
       -- mc5, job 2: the SECOND clause (`MachineClean.evalRetLF`'s, here in the generated form): the value holds no loan
       -- and no mark (mc11: in every run, the flag dropped since main's D175, D156's two tests in every position)
-      r.1.anyAtom loanAtom = false)
+      r.1.anyAtom loanAtom = false ∧
+      -- mc13 (design (α), RULING-mc12-4): and NO BORROW BELOW ITS ROOT (D111, D177: no borrow inside data)
+      r.1.borrowBelowRoot = false)
 
 theorem cleanInA_tryCatch {A : MState} {α : Type} {x : M α} {h : Fail → M α} {Q : α → MState → Prop}
     (hx : CleanInA A x Q) (hh : ∀ e, CleanInA A (h e) Q) : CleanInA A (tryCatch x h) Q := by

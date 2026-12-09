@@ -92,11 +92,14 @@ structure MachineClean : Prop where
   own lazy-type clause has asked clean values since D328).
   FALSE before main's D156 (docs/31 D327): at a fill over a dead hole (a call's returned borrow in flight), a constructor
   whose written parameter reads it returned the type `DP(⌈…loan…⌉)`; since D156 (merged, docs/31 D332) the parameter's
-  read (erased) is rejected (`Machine/Clean/Attack.lean`, guarded). -/
+  read (erased) is rejected (`Machine/Clean/Attack.lean`, guarded).
+  The value holds NO BORROW BELOW ITS ROOT (mc13, design (α), RULING-mc12-4: the generated post-clause of every
+  value-returning role, here at `eval`; the second half of the lead lane's `EvalRetLFG`; D111, D177). -/
   eval : ∀ (n : Nat) (typed : Bool) (t : Term) (hint given : Option Value) (A : MState),
     TermClean A.absTy.size t → HintClean A.absTy.size hint → OptTyClean A.absTy.size given →
     CleanIn A (Ochr.eval n typed t hint given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧
-      ∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, ValClean s'.absTy.size w)
+      (∀ P ws, s'.callTyLater = some (P, ws) → TyClean s'.absTy.size P ∧ ∀ w ∈ ws, ValClean s'.absTy.size w) ∧
+      r.1.borrowBelowRoot = false)
   /-- Leaf 3: a type's evaluation returns a clean TYPE (no loan). FALSE before main's D156 (docs/31 D326, D327: a fill
   over a dead hole read, captured or borrowed into a type); since D156 every such door is rejected (`Machine/Clean/
   Attack.lean`, guarded). Not independent: it follows from `eval` and `evalErased` (`Machine/Clean/EvalType.lean`,
@@ -256,16 +259,21 @@ theorem CleanIn.run {α : Type} {x : M α} {P : α → MState → Prop} {s s' : 
 theorem TermClean.mono {n n' : Nat} {t : Term} (h : TermClean n t) (hn : n ≤ n') : TermClean n' t :=
   ⟨fun σ hσ => Nat.lt_of_lt_of_le (h.1 σ hσ) hn, h.2⟩
 
-/-- The atoms a clean type may not hold: an unknown, a loan. -/
+/-- The atoms a clean type may not hold: an unknown, a loan, a borrow (mc13, design (α): no borrow inside data). -/
 def badAtom : Value → Bool
-  | .abs _ | .loan _ | .gloan _ _ => true
+  | .abs _ | .loan _ | .gloan _ _ | .borrow _ _ => true
   | _ => false
 
 /-- A value with no unknown, no loan and no misplaced `&` is a clean type at every counter (for concrete states: both
 hypotheses by `decide`; the third, no loan at a sensitive position, by `decide` by default). -/
 theorem tyClean_of_closed {n : Nat} {T : Value} (h : T.anyAtom badAtom = false) (hm : T.refMisplaced = false)
     (hl : T.loanMisplaced = false := by decide) : TyClean n T := by
-  refine ⟨⟨fun σ hσ => ?_, hm, hl⟩, fun l => ?_⟩
+  have hb : T.hasBorrow = false := by
+    cases e : T.hasBorrow
+    · rfl
+    · have := Value.anyAtom_mono (Q := badAtom) (fun a ha => by cases a <;> simp_all [badAtom]) T e
+      rw [h] at this; cases this
+  refine ⟨⟨fun σ hσ => ?_, hm, hl⟩, fun l => ?_, hb⟩
   · have := Value.anyAtom_mono (Q := badAtom) (fun a ha => by
       cases a <;> simp_all [BEq.beq, Value.beq, badAtom]) T hσ
     rw [h] at this; cases this
@@ -296,11 +304,33 @@ theorem ValClean.follow {n : Nat} {ss : List Step} {v u : Value} (h : ValClean n
     simp only [Bool.or_eq_false_iff] at h3 ⊢
     exact ⟨⟨anyAtom_follow_false hf h3.1.1, anyAtom_follow_false hf h3.1.2⟩, anyAtom_follow_false hf h3.2⟩
 
-/-- **A place's content in a clean state is clean** (PROVED, assumes nothing): the content is a sub-value of a binding's
-value of the top frame (`ckContent`), and every binding's value is clean (`StClean`). What `generalizeNeutral`'s
-precondition asks of the scrutinee's content at its callers. -/
-theorem StClean.content {st : MState} {p : Place} {v : Value} (h : StClean st) (hc : ckContent st.env p = some v) :
-    ValClean st.absTy.size v := by
+/-- A sub-value at a path of a value with no borrow below its root has none below its own (mc12's lemma, on the side
+branch `mc12-inv`): a path into a borrow enters its content, which holds none; into anything else, a part of a value
+holding none. -/
+theorem bbr_follow {ss : List Step} {v u : Value} (hb : v.borrowBelowRoot = false) (hf : v.follow ss = some u) :
+    u.borrowBelowRoot = false := by
+  cases ss with
+  | nil => simp only [Value.follow, Option.some.injEq] at hf; subst hf; exact hb
+  | cons s ss =>
+    apply bbr_of_noBorrow
+    cases e : u.hasBorrow
+    · rfl
+    · exfalso
+      cases v with
+      | borrow l w =>
+        cases s <;> simp only [Value.follow, stepV, Option.bind_some, Option.bind_none, reduceCtorEq] at hf
+        have := anyAtom_of_follow ss w u hf e
+        simp only [Value.borrowBelowRoot] at hb
+        rw [Value.hasBorrow] at hb; rw [hb] at this; cases this
+      | _ =>
+        have := anyAtom_of_follow (s :: ss) _ u hf e
+        simp only [Value.borrowBelowRoot] at hb
+        rw [Value.hasBorrow] at hb; rw [hb] at this; cases this
+
+/-- **A place's content in a clean state is clean, and holds no borrow below its root** (mc13: the root-sensitive
+clause of Ω's values, `bbr_follow`). -/
+theorem StClean.content' {st : MState} {p : Place} {v : Value} (h : StClean st) (hc : ckContent st.env p = some v) :
+    ValClean st.absTy.size v ∧ v.borrowBelowRoot = false := by
   unfold ckContent ckVarPos at hc
   split at hc
   · rename_i hi
@@ -318,8 +348,19 @@ theorem StClean.content {st : MState} {p : Place} {v : Value} (h : StClean st) (
     have hb : (st.env[st.env.size - 1]!).binds[(st.env[st.env.size - 1]!).binds.size - 1 - p.steps.1]! ∈
         (st.env[st.env.size - 1]!).binds.toList := by
       rw [getElem!_pos (st.env[st.env.size - 1]!).binds _ (by omega)]; exact Array.getElem_mem_toList ..
-    exact ((h.frame hfr).2 _ hb).1.follow hc
+    have h1 := ((h.frame hfr).2 _ hb).1
+    exact ⟨h1.1.follow hc, bbr_follow h1.2 hc⟩
   · cases hc
+
+/-- The root-sensitive half (mc13). -/
+theorem StClean.contentRoot {st : MState} {p : Place} {v : Value} (h : StClean st)
+    (hc : ckContent st.env p = some v) : v.borrowBelowRoot = false := (h.content' hc).2
+
+/-- **A place's content in a clean state is clean** (PROVED, assumes nothing): the content is a sub-value of a binding's
+value of the top frame (`ckContent`), and every binding's value is clean (`StClean`). What `generalizeNeutral`'s
+precondition asks of the scrutinee's content at its callers. -/
+theorem StClean.content {st : MState} {p : Place} {v : Value} (h : StClean st) (hc : ckContent st.env p = some v) :
+    ValClean st.absTy.size v := (h.content' hc).1
 
 /-- An unknown held at a place of a clean state is below the counter. -/
 theorem StClean.absContent {st : MState} {p : Place} {σ : Nat} (h : StClean st)

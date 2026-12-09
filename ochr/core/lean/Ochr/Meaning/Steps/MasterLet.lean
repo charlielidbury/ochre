@@ -269,7 +269,8 @@ theorem absBelow_letIn {x : Hint} {u w : Term} {n : Nat} (h : (Term.letIn x u w)
 /-- **The push of a binding keeps the state clean** (PROVED; lead55, docs/31 D312, the orchestrator's condition (3): a
 pure state update carrying `StClean` is proved, not named): a clean value at a clean type, or none, bound on top. -/
 theorem StClean.pushBindE {st : MState} {h : Hint} {T? : Option Value} {v : Value} {p : Bool} {d : DeclInfo}
-    (hs : StClean st) (hv : ValClean st.absTy.size v) (hT : OptTyClean st.absTy.size T?) :
+    (hs : StClean st) (hv : ValClean st.absTy.size v) (hT : OptTyClean st.absTy.size T?)
+    (hvr : v.borrowBelowRoot = false) :
     StClean { st with env := Env.pushBindE st.env h T? v p d } := by
   refine hs.of_env fun fr hfr => ?_
   simp only [Env.pushBindE, Array.toList_modify] at hfr
@@ -281,7 +282,7 @@ theorem StClean.pushBindE {st : MState} {h : Hint} {T? : Option Value} {v : Valu
     simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hb
     rcases hb with hb | rfl
     · exact hc.2 b hb
-    · exact ⟨hv, fun T e => hT T e, fun P ws j e => by cases e⟩
+    · exact ⟨⟨hv, hvr⟩, fun T e => hT T e, fun P ws j e => by cases e⟩
 
 /-- The right-hand side's run, from a clean start, returns a clean value and type and ends clean (`MachineClean.eval`
 at the run the step holds; lead55, docs/31 D312). -/
@@ -289,9 +290,10 @@ theorem eval_clean (hcl : MachineClean) {m : Nat} {typed : Bool} {u : Term} {hin
     {b : Nat} {v₀ : Value} {T₀ : Option Value} (hs : StClean st₀) (hu : TermClean st₀.absTy.size u)
     (hh : OptTyClean st₀.absTy.size hint) (hr : Runs (Ochr.eval m typed u hint) st₀ b (v₀, T₀) st₁) :
     StClean st₁ ∧ ValClean st₁.absTy.size v₀ ∧ OptTyClean st₁.absTy.size T₀ ∧
-      ∀ P ws, st₁.callTyLater = some (P, ws) → TyClean st₁.absTy.size P ∧ ∀ w ∈ ws, ValClean st₁.absTy.size w :=
-  let ⟨h₁, h₂, h₃, h₄⟩ := (hcl.eval m typed u hint none st₀ hu (.of_optTyClean hh) (optTyClean_none _)).run hs hr
-  ⟨h₁.clean, h₂, h₃, h₄⟩
+      (∀ P ws, st₁.callTyLater = some (P, ws) → TyClean st₁.absTy.size P ∧ ∀ w ∈ ws, ValClean st₁.absTy.size w) ∧
+      v₀.borrowBelowRoot = false :=
+  let ⟨h₁, h₂, h₃, h₄, h₅⟩ := (hcl.eval m typed u hint none st₀ hu (.of_optTyClean hh) (optTyClean_none _)).run hs hr
+  ⟨h₁.clean, h₂, h₃, h₄, h₅⟩
 
 /-- The tables grow from a state to one whose environment alone was replaced and which is then the kernel of another. -/
 theorem TablesGrow.of_kern_env {a b : MState} {E : Env} (hk : Kern { a with env := E } b) : TablesGrow a b :=
@@ -325,7 +327,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have habu₀ : u.absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
   have hetu₀ : u.EmbTyped K ρ st₀ := (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm
   have hetw₀ : w.EmbTyped K ρ st₀ := (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm
-  obtain ⟨hcl₁, hcv₀, hcT₀, -⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1⟩ (optTyClean_none _) hru
+  obtain ⟨hcl₁, hcv₀, hcT₀, -, hvr₀⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1, hec.bbr.1⟩ (optTyClean_none _) hru
   -- the step for `u`
   have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ true none v₀ T₀ s π (UcEntry.of_none huc) (hm.of_modeEq hm₀) (fun _ => htn₀) (by omega) (.inl htd₀)
     (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ hetu₀ (hintBelow_none _)
@@ -346,7 +348,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (UcBelow.of_none huc) hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hT₀s (by rw [hn]; decide)) hlu
     hgu hlabu hlouu hfit hkind₁ hcT₀ hkB
   -- the pushed state is clean (the push lemma, PROVED)
-  have hclB : StClean stB := (hcl₁.pushBindE hcv₀ hcT₀).of_kern hkB
+  have hclB : StClean stB := (hcl₁.pushBindE hcv₀ hcT₀ hvr₀).of_kern hkB
   have hSB : Strict.SGood K.dm K.Γ φ (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du }) := by
     by_cases hs₁ : s₁.env = []
     · rw [Strict.pushBindShaped_nil _ _ hs₁]; exact hS₁

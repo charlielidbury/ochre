@@ -89,14 +89,30 @@ def ValClean (n : Nat) (v : Value) : Prop := (∀ σ, v.hasAbs σ = true → σ 
 
 instance (v : Value) : Decidable (RefOk v) := inferInstanceAs (Decidable (_ ∧ _))
 
-/-- **A clean type**: a clean value holding no loan anywhere, a sealed program's holes included (WF11's content). -/
-def TyClean (n : Nat) (T : Value) : Prop := ValClean n T ∧ ∀ l, T.hasLoan l = false
+/-- The borrow atom (mc13): `Value.hasBorrow` is the walk for it (`hasBorrow_eq`). -/
+def borrowAtom : Value → Bool
+  | .borrow _ _ => true
+  | _ => false
+
+theorem hasBorrow_eq (v : Value) : v.hasBorrow = v.anyAtom borrowAtom := rfl
+
+/-- A value holding no borrow at all holds none below its root (mc12, side branch `mc12-inv`). -/
+theorem bbr_of_noBorrow {v : Value} (h : v.hasBorrow = false) : v.borrowBelowRoot = false := by
+  cases v <;> simp_all [Value.borrowBelowRoot, Value.hasBorrow, Value.anyAtom]
+
+/-- **A clean type**: a clean value holding no loan anywhere, a sealed program's holes included (WF11's content), and
+NO BORROW anywhere (mc13, design (α), RULING-mc12-4: D111 and D177, no borrow inside data, and a type is data; the
+records, which are clean types, hold none either). -/
+def TyClean (n : Nat) (T : Value) : Prop := ValClean n T ∧ (∀ l, T.hasLoan l = false) ∧ T.hasBorrow = false
 
 
 /-- **A clean term**: its embedded values name only unknowns below `n` and have no misplaced `&` (`absBelow` and
-`valsOk RefOk`, two counter-monotone halves). As `EvalAt`/`TailAt` stood they asked `absBelow` and the strict run's
+`valsOk RefOk`, two counter-monotone halves), and NO BORROW BELOW AN EMBEDDED VALUE'S ROOT (mc13, design (α),
+RULING-mc12-4: the root-sensitive clause on its own, not in `ValClean`, so the atom library stands; D177's table:
+"an embedded value, a constant: the proof's clauses on terms and globals"). As `EvalAt`/`TailAt` stood they asked `absBelow` and the strict run's
 `ValsP`, which admits a misplaced `&` (`⟦&A⟧ = ⟦A⟧`, `Value.mean`'s `.tRef` clause; docs/31 D311). -/
-def TermClean (n : Nat) (t : Term) : Prop := t.absBelow n ∧ t.valsOk RefOk
+def TermClean (n : Nat) (t : Term) : Prop :=
+  t.absBelow n ∧ t.valsOk RefOk ∧ t.valsOk (·.borrowBelowRoot = false)
 
 /-- An optional type, clean when present. -/
 def OptTyClean (n : Nat) (T? : Option Value) : Prop := ∀ T, T? = some T → TyClean n T
@@ -108,10 +124,12 @@ holding no loan or mark, which F8b's door would let into a type). Before, "clean
 VALUE (a loan at a position where no type is read was allowed) and nothing of the term; the evaluator's constant arm
 returns the value untested, so `Eq(Nat, g, σ0)` at `g := S(loan_1)` was the type `Eq(Nat, S(loan_1), σ0)`. The block never
 writes a global (only `Check.checkDef` does), so its steps keep the clause as they keep the rest; the top level
-establishes it where a global is recorded (proposed D169, a checker assertion there). -/
+establishes it where a global is recorded (proposed D169, a checker assertion there). A global's value holds NO BORROW
+BELOW ITS ROOT (mc13, design (α): the constant arm returns it as it is). -/
 def GDefClean (n : Nat) (g : GDef) : Prop :=
   TyClean n g.ty ∧ ValClean n g.val ∧ (∀ σ T, (σ, T) ∈ g.absTys → σ < n ∧ TyClean n T) ∧
-    g.val.anyAtom loanAtom = false ∧ ∀ f, g.fn? = some f → TermClean n f ∧ f.anyAtom loanAtom = false
+    g.val.anyAtom loanAtom = false ∧ g.val.borrowBelowRoot = false ∧
+    ∀ f, g.fn? = some f → TermClean n f ∧ f.anyAtom loanAtom = false
 
 /-- **A clean state**: every value its kernel holds is clean, at the number of typed unknowns. Read through `env.erase`
 (Ω without the temporaries' stored types), so a state with the same kernel is clean alike (`StClean.of_kern`). A
@@ -126,10 +144,15 @@ was in the Boolean mirror and not here, so the sweep measured more than the stat
 whose [Rec] entry held `fix g : Nat := σ7` returned it). THE MIRRORS LIST THE SAME FIELDS: `CleanAttack.fails` and the
 sweep's `stCleanViols` check exactly these clauses (the frames' values, stored and deferred types; the unknowns' types;
 the goal; the refinement, η and generalisation records; the globals; the counter; the [Rec] stack); a field neither
-checks (`tempTys`, `callTyLater`, `convStack`) reaches no value, each with its reason at `CleanAttack.fails`. -/
+checks (`tempTys`, `callTyLater`, `convStack`) reaches no value, each with its reason at `CleanAttack.fails`.
+NO BORROW INSIDE DATA (mc13, design (α), RULING-mc12-4; D111, D177): every value Ω holds, a binding's or a temporary's,
+holds no borrow below its root (the root-sensitive clause on its own, beside `ValClean`), and a [Rec] entry's function
+holds no borrow at all (door G: `closeCall` embeds it as [Close]'s head; its one writer, `checkFix`, pushes a function);
+the types and records hold none through `TyClean`. -/
 def StClean (st : MState) : Prop :=
-  (∀ fr ∈ st.env.erase.toList, (∀ v ∈ fr.temps.toList, ValClean st.absTy.size v) ∧
-    ∀ b ∈ fr.binds.toList, ValClean st.absTy.size b.val ∧ (∀ T, b.ty = some T → TyClean st.absTy.size T) ∧
+  (∀ fr ∈ st.env.erase.toList, (∀ v ∈ fr.temps.toList, ValClean st.absTy.size v ∧ v.borrowBelowRoot = false) ∧
+    ∀ b ∈ fr.binds.toList, (ValClean st.absTy.size b.val ∧ b.val.borrowBelowRoot = false) ∧
+      (∀ T, b.ty = some T → TyClean st.absTy.size T) ∧
       ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean st.absTy.size P ∧ ∀ w ∈ ws, ValClean st.absTy.size w) ∧
   (∀ T ∈ st.absTy.toList, TyClean st.absTy.size T) ∧
   (∀ G, st.goal = some G → TyClean st.absTy.size G) ∧
@@ -138,7 +161,8 @@ def StClean (st : MState) : Prop :=
   (∀ m σ, (m, σ) ∈ st.neutrals → σ < st.absTy.size ∧ TyClean st.absTy.size m) ∧
   (∀ g ∈ st.globals, GDefClean st.absTy.size g) ∧
   CounterAligned st ∧
-  (∀ r ∈ st.recStack, ValClean st.absTy.size r.fn ∧ ∀ o ∈ r.entries.toList, ∀ i, o = some i → i < st.absTy.size)
+  (∀ r ∈ st.recStack, ValClean st.absTy.size r.fn ∧ r.fn.hasBorrow = false ∧
+    ∀ o ∈ r.entries.toList, ∀ i, o = some i → i < st.absTy.size)
 
 /-- A state with the same kernel is clean alike. -/
 theorem StClean.of_kern {st st' : MState} (hk : Kern st st') (h : StClean st) : StClean st' := by
@@ -155,9 +179,11 @@ theorem OptTyClean.mono {n n' : Nat} {T? : Option Value} (h : OptTyClean n T?) (
 /-- **A clean hint** (mc9, RULING-mc9-8): a clean TYPE, or a DEFERRED hint (D124's `hintLater P ws`: a called body's
 declared codomain at its arguments, a thunk) of a clean TYPE `P` and clean VALUES `ws`. The checker tests the thunk's
 content where it can reach a type: where it is forced (`forceHint` → `declCallType` → `evalType`, erased: D156's
-[Access]) and where it is closed over (`closeBlock`'s function, D167), not where it is built. -/
+[Access]) and where it is closed over (`closeBlock`'s function, D167), not where it is built. The deferred arguments
+hold NO BORROW (mc13, design (α), door H: `closeBlock` embeds the thunk as a value; the checker builds it only when no
+argument is a borrow, `evalCall`, D124). -/
 def HintClean (n : Nat) (h : Option Value) : Prop :=
-  OptTyClean n h ∨ ∃ P ws, h = some (hintLater P ws) ∧ TyClean n P ∧ ∀ w ∈ ws.toList, ValClean n w
+  OptTyClean n h ∨ ∃ P ws, h = some (hintLater P ws) ∧ TyClean n P ∧ ∀ w ∈ ws.toList, ValClean n w ∧ w.hasBorrow = false
 
 theorem HintClean.of_optTyClean {n : Nat} {h : Option Value} (hc : OptTyClean n h) : HintClean n h := Or.inl hc
 
@@ -496,10 +522,16 @@ theorem EvalClean.refOk {Γ : List IndDecl} {st : MState} {t : Term} {hint : Opt
     t.valsOk RefOk :=
   valsOk_mono (fun _ hv => EmbOk.refOk hv) t h.vals
 
+/-- An entry term's embedded values hold no borrow at all (D385's `EmbOk`), so none below a root (mc13: `TermClean`'s
+third conjunct). -/
+theorem EvalClean.bbr {Γ : List IndDecl} {st : MState} {t : Term} {hint : Option Value} (h : EvalClean Γ st t hint) :
+    t.valsOk (·.borrowBelowRoot = false) :=
+  valsOk_mono (fun _ hv => bbr_of_noBorrow (EmbOk.noBorrow hv)) t h.vals
+
 /-- A frame's values and types clean at the counter `n` (what `StClean` asks of each frame of `env.erase`). -/
 def FrClean (n : Nat) (fr : Frame) : Prop :=
-  (∀ v ∈ fr.temps.toList, ValClean n v) ∧
-    ∀ b ∈ fr.binds.toList, ValClean n b.val ∧ (∀ T, b.ty = some T → TyClean n T) ∧
+  (∀ v ∈ fr.temps.toList, ValClean n v ∧ v.borrowBelowRoot = false) ∧
+    ∀ b ∈ fr.binds.toList, (ValClean n b.val ∧ b.val.borrowBelowRoot = false) ∧ (∀ T, b.ty = some T → TyClean n T) ∧
       ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean n P ∧ ∀ w ∈ ws, ValClean n w
 
 /-- A clean state with its environment replaced by one whose every frame is an old one or a clean one is clean. -/
@@ -574,13 +606,13 @@ theorem TyClean.mono' {n n' : Nat} {v : Value} (h : TyClean n v) (hn : n ≤ n')
 theorem HintClean.mono {n n' : Nat} {h : Option Value} (hc : HintClean n h) (hn : n ≤ n') : HintClean n' h := by
   rcases hc with hc | ⟨P, ws, e, hP, hw⟩
   · exact Or.inl (hc.mono hn)
-  · exact Or.inr ⟨P, ws, e, hP.mono' hn, fun w h => (hw w h).mono' hn⟩
+  · exact Or.inr ⟨P, ws, e, hP.mono' hn, fun w h => ⟨(hw w h).1.mono' hn, (hw w h).2⟩⟩
 
 /-- A frame clean at a counter is clean at every larger one. -/
 theorem FrClean.mono {n n' : Nat} {fr : Frame} (h : FrClean n fr) (hn : n ≤ n') : FrClean n' fr :=
-  ⟨fun v hv => (h.1 v hv).mono' hn, fun b hb =>
+  ⟨fun v hv => ⟨(h.1 v hv).1.mono' hn, (h.1 v hv).2⟩, fun b hb =>
     let ⟨h1, h2, h3⟩ := h.2 b hb
-    ⟨h1.mono' hn, fun T e => (h2 T e).mono' hn, fun P ws j e =>
+    ⟨⟨h1.1.mono' hn, h1.2⟩, fun T e => (h2 T e).mono' hn, fun P ws j e =>
       let ⟨hP, hws⟩ := h3 P ws j e; ⟨hP.mono' hn, fun w hw => (hws w hw).mono' hn⟩⟩⟩
 
 /-- **Restoring an earlier clean state's environment keeps a clean state clean** (PROVED; lead55, docs/31 D314; what

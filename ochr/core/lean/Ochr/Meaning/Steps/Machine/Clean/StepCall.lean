@@ -10,7 +10,7 @@ variable {nf : Nat}
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_evalCall (ih : MachineCleanIH nf) :
-    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)), ∀ S₀ : MState, TermClean S₀.absTy.size f → (∀ a ∈ as, TermClean S₀.absTy.size a) → (∀ B, givenCod given = some B → ValClean S₀.absTy.size B) → CleanInA S₀ (Ochr.evalCall (nf + 1) typed f as head cls? res? given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false) :=
+    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)), ∀ S₀ : MState, TermClean S₀.absTy.size f → (∀ a ∈ as, TermClean S₀.absTy.size a) → (∀ B, givenCod given = some B → ValClean S₀.absTy.size B) → CleanInA S₀ (Ochr.evalCall (nf + 1) typed f as head cls? res? given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false ∧ r.1.borrowBelowRoot = false) :=
   evalCall_step ih
 
 set_option maxHeartbeats 1000000 in

@@ -119,7 +119,7 @@ theorem cleanAt_withErased (hs : StClean s) (hQ : CMono Q)
 
 theorem GDefClean.mono {n n' : Nat} {g : GDef} (h : GDefClean n g) (hn : n ≤ n') : GDefClean n' g :=
   ⟨h.1.mono hn, h.2.1.mono hn, fun σ T hm => let ⟨h1, h2⟩ := h.2.2.1 σ T hm; ⟨Nat.lt_of_lt_of_le h1 hn, h2.mono hn⟩,
-    h.2.2.2.1, fun f hf => ⟨(h.2.2.2.2 f hf).1.mono hn, (h.2.2.2.2 f hf).2⟩⟩
+    h.2.2.2.1, h.2.2.2.2.1, fun f hf => ⟨(h.2.2.2.2.2 f hf).1.mono hn, (h.2.2.2.2.2 f hf).2⟩⟩
 
 /-- The types kept by a copy's exit: the saved ones, then the copy's new ones. -/
 theorem mem_absTy_merge {a c : Array Value} {T : Value} (h : T ∈ (a ++ c.extract a.size c.size).toList) :
@@ -150,9 +150,9 @@ theorem StClean.of_merge {saved cur s' : MState} (hsv : StClean saved) (hc : StC
     fun r hr => ?_⟩
   rotate_right
   · obtain ⟨r', hr', ef, ee⟩ := e₉ r hr
-    obtain ⟨hf, hi⟩ := hsv.2.2.2.2.2.2.2.2 r' hr'
+    obtain ⟨hf, hb, hi⟩ := hsv.2.2.2.2.2.2.2.2 r' hr'
     rw [ef, ee]
-    exact ⟨hf.mono hn, fun o ho i e => Nat.lt_of_lt_of_le (hi o ho i e) hn⟩
+    exact ⟨hf.mono hn, hb, fun o ho i e => Nat.lt_of_lt_of_le (hi o ho i e) hn⟩
   · rcases mem_absTy_merge hT with h | h
     · exact (hsv.2.1 T h).mono hn
     · exact hc.2.1 T h

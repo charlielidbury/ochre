@@ -78,13 +78,15 @@ PRE = {'ValClean': 'ValClean A.absTy.size {x}', 'TyClean': 'TyClean A.absTy.size
        'TermClean*': '(∀ a ∈ {x}, TermClean A.absTy.size a)',
        'OptValClean*': '(∀ o ∈ {x}.toList, ∀ v, o = some v → ValClean A.absTy.size v)',
        'GivenCod': '(∀ B, givenCod {x} = some B → ValClean A.absTy.size B)'}
+# '+erased' (the name is mc7's: the clause began as the erased run's) = a value an evaluation returns: it holds no loan and
+# no mark (mc11, D175) and NO BORROW BELOW ITS ROOT (mc13, design (α), RULING-mc12-4: D111/D177's generated post-clause)
 POST = {'ValClean': "(fun r s' => ValClean s'.absTy.size r)", 'TyClean': "(fun r s' => TyClean s'.absTy.size r)",
         'ValClean×OptTyClean': "(fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2)",
         'TermClean': "(fun r s' => TermClean s'.absTy.size r)", 'Below': "(fun r s' => r < s'.absTy.size)",
         'OptTyClean': "(fun r s' => OptTyClean s'.absTy.size r)",
-        'ValClean×OptTyClean+erased': "(fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false)",
-        'OptRet': "(fun r s' => ∀ x, r = some x → ValClean s'.absTy.size x.1 ∧ OptTyClean s'.absTy.size x.2 ∧ x.1.anyAtom loanAtom = false)",
-        'ValClean+erased': "(fun r s' => ValClean s'.absTy.size r ∧ r.anyAtom loanAtom = false)",
+        'ValClean×OptTyClean+erased': "(fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false ∧ r.1.borrowBelowRoot = false)",
+        'OptRet': "(fun r s' => ∀ x, r = some x → ValClean s'.absTy.size x.1 ∧ OptTyClean s'.absTy.size x.2 ∧ x.1.anyAtom loanAtom = false ∧ x.1.borrowBelowRoot = false)",
+        'ValClean+erased': "(fun r s' => ValClean s'.absTy.size r ∧ r.anyAtom loanAtom = false ∧ r.borrowBelowRoot = false)",
         'CaptureOk': "(fun r s' => (IsFixT t → IsFixT r.2.1) ∧ ((∀ v ∈ r.1, ValClean s'.absTy.size v) ∧ TermClean s'.absTy.size r.2.1 ∧ ∀ e ∈ r.2.2.1, TyClean s'.absTy.size e.2))"}
 COMP = {  # a computation parameter's Keeps hypothesis -> its clean form (after ∀ A)
  'hval': '(∀ i v, ∀ B : MState, A.absTy.size ≤ B.absTy.size → CleanInA B (val i v) (fun r s => ValClean s.absTy.size r))',

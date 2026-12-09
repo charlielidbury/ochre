@@ -8,7 +8,7 @@ of its parts, and the parts from the whole. `ValClean` is four atom tests (`valC
 at its own atom is computed, so "clean" of `C(parts)` is "clean" of the parts plus, at a `&`-sensitive position (under
 `&`, a parameter of an inductive type or of a constructor value, the type or a side of `Eq`), "not a borrow type and no
 loan or mark" (`SensOk`), and in a recorded capture type "no loan or mark". A term is clean when every value it embeds is
-(`termClean_iff`).
+(`termCleanA_iff`; mc13: and, root-sensitively, holds no borrow below its root, `termClean_split`).
 -/
 
 namespace Ochr.Meaning.Steps.Form.Master
@@ -179,15 +179,16 @@ theorem NoLoan.of_tyClean {n : Nat} {T : Value} (h : TyClean n T) : NoLoan T := 
       cases a with
       | loan m =>
         have h1 : Value.hasLoan m T = true := hq _ (by simp)
-        rw [h.2 m] at h1; cases h1
+        rw [h.2.1 m] at h1; cases h1
       | gloan m w =>
         have h1 : Value.hasLoan m T = true := hq _ (by simp)
-        rw [h.2 m] at h1; cases h1
+        rw [h.2.1 m] at h1; cases h1
       | _ => simp at ha
 
-theorem tyClean_iff {n : Nat} {T : Value} : TyClean n T ↔ ValClean n T ∧ NoLoan T :=
-  ⟨fun h => ⟨h.1, NoLoan.of_tyClean h⟩, fun ⟨h1, h2⟩ => ⟨h1, fun l => anyAtom_false_of
-    (fun a ha => by cases a <;> simp_all [loanAtom]) h2⟩⟩
+/-- A clean type: clean, no loan or mark, and (mc13, design (α)) no borrow. -/
+theorem tyClean_iff {n : Nat} {T : Value} : TyClean n T ↔ ValClean n T ∧ NoLoan T ∧ T.hasBorrow = false :=
+  ⟨fun h => ⟨h.1, NoLoan.of_tyClean h, h.2.2⟩, fun ⟨h1, h2, h3⟩ => ⟨h1, fun l => anyAtom_false_of
+    (fun a ha => by cases a <;> simp_all [loanAtom]) h2, h3⟩⟩
 
 /-! ## Constructor by constructor -/
 
@@ -281,10 +282,88 @@ theorem valsOkArms_refOk_iff : ∀ (as : List (Hint × Term)), Term.valsOkArms R
     constructor <;> intro h <;> simp_all
 end
 
-theorem termClean_iff {n : Nat} {t : Term} : TermClean n t ↔
+/-! ## An atom walk that finds nothing gives a per-value property (mc13) -/
+
+mutual
+theorem valsOk_of_anyAtom {P : Value → Bool} {Q : Value → Prop} (hQ : ∀ v, v.anyAtom P = false → Q v) :
+    ∀ (t : Term), t.anyAtom P = false → t.valsOk Q
+  | .val v, h => by simp only [Term.valsOk, Term.anyAtom] at h ⊢; exact hQ v h
+  | .assign _ u, h | .succ u, h | .ref u, h => by
+    simp only [Term.valsOk, Term.anyAtom] at h ⊢; exact valsOk_of_anyAtom hQ u h
+  | .letIn _ u w, h | .seq u w, h | .cong u w, h | .ascribe u w, h | .matchNat _ u w, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨valsOk_of_anyAtom hQ u h.1, valsOk_of_anyAtom hQ w h.2⟩
+  | .pi _ ds c, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨valsOkList_of_anyAtom hQ ds h.1, valsOk_of_anyAtom hQ c h.2⟩
+  | .fix _ _ ds c _ b, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨valsOkList_of_anyAtom hQ ds h.1.1, valsOk_of_anyAtom hQ c h.1.2, valsOk_of_anyAtom hQ b h.2⟩
+  | .call f as _, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨valsOk_of_anyAtom hQ f h.1, valsOkList_of_anyAtom hQ as h.2⟩
+  | .eq a b c, h | .id a b c, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨valsOk_of_anyAtom hQ a h.1.1, valsOk_of_anyAtom hQ b h.1.2, valsOk_of_anyAtom hQ c h.2⟩
+  | .ctor _ _ _ ps as, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨valsOkList_of_anyAtom hQ ps h.1, valsOkList_of_anyAtom hQ as h.2⟩
+  | .prim _ as, h | .tind _ as, h => by
+    simp only [Term.valsOk, Term.anyAtom] at h ⊢; exact valsOkList_of_anyAtom hQ as h
+  | .matchInd _ _ as, h => by
+    simp only [Term.valsOk, Term.anyAtom] at h ⊢; exact valsOkArms_of_anyAtom hQ as h
+  | .place _, _ | .borrow _, _ | .const _, _ | .sort _, _ | .nat, _ | .zero, _ | .unit, _ | .tt, _ => by
+    simp [Term.valsOk]
+termination_by structural t => t
+
+theorem valsOkList_of_anyAtom {P : Value → Bool} {Q : Value → Prop} (hQ : ∀ v, v.anyAtom P = false → Q v) :
+    ∀ (ts : List Term), Term.anyAtomList P ts = false → Term.valsOkList Q ts
+  | [], _ => by simp [Term.valsOkList]
+  | t :: ts, h => by
+    simp only [Term.valsOkList, Term.anyAtomList, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨valsOk_of_anyAtom hQ t h.1, valsOkList_of_anyAtom hQ ts h.2⟩
+termination_by structural ts => ts
+
+theorem valsOkArms_of_anyAtom {P : Value → Bool} {Q : Value → Prop} (hQ : ∀ v, v.anyAtom P = false → Q v) :
+    ∀ (as : List (Hint × Term)), Term.anyAtomArms P as = false → Term.valsOkArms Q as
+  | [], _ => by simp [Term.valsOkArms]
+  | (_, t) :: ts, h => by
+    simp only [Term.valsOkArms, Term.anyAtomArms, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨valsOk_of_anyAtom hQ t h.1, valsOkArms_of_anyAtom hQ ts h.2⟩
+termination_by structural as => as
+end
+
+/-- A term holding no borrow in its embedded values holds none below any of their roots (mc13). -/
+theorem valsOk_bbr_of_noBorrow {t : Term} (h : t.anyAtom borrowAtom = false) : t.valsOk (·.borrowBelowRoot = false) :=
+  valsOk_of_anyAtom (fun _ hv => bbr_of_noBorrow hv) t h
+
+/-- **The ATOM half of a clean term** (mc13, design (α)): unknowns below `n` and `RefOk` embedded values, what a
+closure's, a Π-type's or a sealed program's `ValClean` asks of its code (`valClean_sealed`, `valClean_clo`,
+`valClean_tPi`). `TermClean` adds the ROOT-SENSITIVE clause, no borrow below an embedded value's root, which is not
+an atom walk (`termClean_split`). -/
+def TermCleanA (n : Nat) (t : Term) : Prop := t.absBelow n ∧ t.valsOk RefOk
+
+theorem termClean_split {n : Nat} {t : Term} :
+    TermClean n t ↔ TermCleanA n t ∧ t.valsOk (·.borrowBelowRoot = false) := by
+  unfold TermClean TermCleanA; exact and_assoc.symm
+
+theorem TermClean.atoms {n : Nat} {t : Term} (h : TermClean n t) : TermCleanA n t := ⟨h.1, h.2.1⟩
+theorem TermClean.bbr {n : Nat} {t : Term} (h : TermClean n t) : t.valsOk (·.borrowBelowRoot = false) := h.2.2
+
+theorem _root_.Ochr.Term.valsOkList_iff {P : Value → Prop} : ∀ {ts : List Term},
+    Term.valsOkList P ts ↔ ∀ t ∈ ts, t.valsOk P
+  | [] => by simp [Term.valsOkList]
+  | t :: ts => by rw [Term.valsOkList, List.forall_mem_cons, Term.valsOkList_iff]
+
+theorem _root_.Ochr.Term.valsOkArms_iff {P : Value → Prop} : ∀ {as : List (Hint × Term)},
+    Term.valsOkArms P as ↔ ∀ a ∈ as, a.2.valsOk P
+  | [] => by simp [Term.valsOkArms]
+  | (_, t) :: ts => by rw [Term.valsOkArms, List.forall_mem_cons, Term.valsOkArms_iff]
+
+theorem termCleanA_iff {n : Nat} {t : Term} : TermCleanA n t ↔
     ((∀ σ, n ≤ σ → t.anyAtom (· == .abs σ) = false) ∧ t.anyAtom refAtom = false ∧ t.anyAtom sensLoanAtom = false ∧
       t.anyAtom rdAtom = false ∧ t.anyAtom closAtom = false) := by
-  unfold TermClean Term.absBelow
+  unfold TermCleanA Term.absBelow
   rw [valsOk_refOk_iff, TermRefOk]
   constructor
   · rintro ⟨ha, hr⟩
@@ -360,9 +439,9 @@ theorem valClean_tEq {A a b : Value} : ValClean n (.tEq A a b) ↔ SensOk n A �
   constructor <;> intro h <;> simp_all
 
 theorem valClean_clo {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)} :
-    ValClean n (.clo cs t rd) ↔ (∀ c ∈ cs, ValClean n c) ∧ TermClean n t ∧ (∀ e ∈ rd, ValClean n e.2) ∧
+    ValClean n (.clo cs t rd) ↔ (∀ c ∈ cs, ValClean n c) ∧ TermCleanA n t ∧ (∀ e ∈ rd, ValClean n e.2) ∧
       (∀ e ∈ rd, NoLoan e.2) ∧ (∀ c ∈ cs, NoLoan c) ∧ t.anyAtom loanAtom = false := by
-  rw [valCleanList_iff, termClean_iff, valCleanRd_iff, ← rdNoLoan_iff, valClean_iff]
+  rw [valCleanList_iff, termCleanA_iff, valCleanRd_iff, ← rdNoLoan_iff, valClean_iff]
   simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or, Bool.or_eq_false_iff]
   simp only [BEq.beq, Value.beq, Bool.false_or, Bool.or_eq_false_iff, true_and, imp_and, forall_and,
     List.any_eq_false, Bool.not_eq_true, Prod.forall, NoLoan, anyAtomList_false_iff, anyAtomRd_eq_any]
@@ -374,9 +453,9 @@ theorem valClean_clo {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)
     exact ⟨a1, a2, a3, b1, b2, b3, c1, c2, c3, d0, d1, d2, d3, e1, e2, d0, f1, f2, f3⟩
 
 theorem valClean_tPi {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)} :
-    ValClean n (.tPi cs t rd) ↔ (∀ c ∈ cs, ValClean n c) ∧ TermClean n t ∧ (∀ e ∈ rd, ValClean n e.2) ∧
+    ValClean n (.tPi cs t rd) ↔ (∀ c ∈ cs, ValClean n c) ∧ TermCleanA n t ∧ (∀ e ∈ rd, ValClean n e.2) ∧
       (∀ e ∈ rd, NoLoan e.2) ∧ (∀ c ∈ cs, NoLoan c) ∧ t.anyAtom loanAtom = false := by
-  rw [valCleanList_iff, termClean_iff, valCleanRd_iff, ← rdNoLoan_iff, valClean_iff]
+  rw [valCleanList_iff, termCleanA_iff, valCleanRd_iff, ← rdNoLoan_iff, valClean_iff]
   simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or, Bool.or_eq_false_iff]
   simp only [BEq.beq, Value.beq, Bool.false_or, Bool.or_eq_false_iff, true_and, imp_and, forall_and,
     List.any_eq_false, Bool.not_eq_true, Prod.forall, NoLoan, anyAtomList_false_iff, anyAtomRd_eq_any]
@@ -387,8 +466,8 @@ theorem valClean_tPi {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)
   · rintro ⟨a1, b1, c1, d1, f1, a2, b2, c2, d2, f2, a3, b3, c3, d3, f3, d0, e1, e2⟩
     exact ⟨a1, a2, a3, b1, b2, b3, c1, c2, c3, d0, d1, d2, d3, e1, e2, d0, f1, f2, f3⟩
 
-theorem valClean_sealed {t : Term} : ValClean n (.sealed t) ↔ TermClean n t := by
-  rw [termClean_iff, valClean_iff]
+theorem valClean_sealed {t : Term} : ValClean n (.sealed t) ↔ TermCleanA n t := by
+  rw [termCleanA_iff, valClean_iff]
   simp only [Value.anyAtom, refAtom, sensLoanAtom, rdAtom, closAtom, Bool.false_or]
   simp only [BEq.beq, Value.beq, Bool.false_or]
 
@@ -413,65 +492,124 @@ end
 section
 variable {n : Nat}
 
-theorem termCleanList_iff : ∀ {ts : List Term}, (∀ t ∈ ts, TermClean n t) ↔
+theorem termCleanAList_iff : ∀ {ts : List Term}, (∀ t ∈ ts, TermCleanA n t) ↔
     ((∀ σ, n ≤ σ → Term.anyAtomList (· == .abs σ) ts = false) ∧ Term.anyAtomList refAtom ts = false ∧
       Term.anyAtomList sensLoanAtom ts = false ∧ Term.anyAtomList rdAtom ts = false ∧
       Term.anyAtomList closAtom ts = false)
   | [] => by simp [Term.anyAtomList]
   | t :: ts => by
-    have ih := termCleanList_iff (ts := ts)
-    rw [List.forall_mem_cons, ih, termClean_iff]
+    have ih := termCleanAList_iff (ts := ts)
+    rw [List.forall_mem_cons, ih, termCleanA_iff]
     simp only [Term.anyAtomList, Bool.or_eq_false_iff, imp_and, forall_and]
     constructor <;> intro h <;> simp_all
 
-theorem termCleanArms_iff : ∀ {as : List (Hint × Term)}, (∀ a ∈ as, TermClean n a.2) ↔
+theorem termCleanAArms_iff : ∀ {as : List (Hint × Term)}, (∀ a ∈ as, TermCleanA n a.2) ↔
     ((∀ σ, n ≤ σ → Term.anyAtomArms (· == .abs σ) as = false) ∧ Term.anyAtomArms refAtom as = false ∧
       Term.anyAtomArms sensLoanAtom as = false ∧ Term.anyAtomArms rdAtom as = false ∧
       Term.anyAtomArms closAtom as = false)
   | [] => by simp [Term.anyAtomArms]
   | (h, t) :: ts => by
-    have ih := termCleanArms_iff (as := ts)
-    rw [List.forall_mem_cons, ih, termClean_iff]
+    have ih := termCleanAArms_iff (as := ts)
+    rw [List.forall_mem_cons, ih, termCleanA_iff]
     simp only [Term.anyAtomArms, Bool.or_eq_false_iff, imp_and, forall_and]
     constructor <;> intro h <;> simp_all
 
-theorem termClean_val {v : Value} : TermClean n (.val v) ↔ ValClean n v := by simp only [termClean_iff, termCleanList_iff, valClean_iff, Term.anyAtom, Bool.or_eq_false_iff, imp_and, forall_and]
-theorem termClean_one {C : Term → Term} (hC : ∀ P u, (C u).anyAtom P = u.anyAtom P) {u : Term} :
-    TermClean n (C u) ↔ TermClean n u := by simp only [termClean_iff, hC]
+/-- Every term of a list clean: the atom halves, and the root-sensitive half of the list (mc13). -/
+theorem termCleanList_split {ts : List Term} : (∀ t ∈ ts, TermClean n t) ↔
+    (∀ t ∈ ts, TermCleanA n t) ∧ Term.valsOkList (·.borrowBelowRoot = false) ts := by
+  rw [Term.valsOkList_iff]; simp only [termClean_split]
+  exact ⟨fun h => ⟨fun t ht => (h t ht).1, fun t ht => (h t ht).2⟩, fun h t ht => ⟨h.1 t ht, h.2 t ht⟩⟩
+
+theorem termCleanArms_split {as : List (Hint × Term)} : (∀ a ∈ as, TermClean n a.2) ↔
+    (∀ a ∈ as, TermCleanA n a.2) ∧ Term.valsOkArms (·.borrowBelowRoot = false) as := by
+  rw [Term.valsOkArms_iff]; simp only [termClean_split]
+  exact ⟨fun h => ⟨fun t ht => (h t ht).1, fun t ht => (h t ht).2⟩, fun h t ht => ⟨h.1 t ht, h.2 t ht⟩⟩
+
+/-- An embedded value: clean, and no borrow below its root (mc13: the root-sensitive half). -/
+theorem termClean_val {v : Value} : TermClean n (.val v) ↔ ValClean n v ∧ v.borrowBelowRoot = false := by
+  rw [termClean_split]; simp only [Term.valsOk]
+  exact and_congr (by simp only [termCleanA_iff, valClean_iff, Term.anyAtom, Bool.or_eq_false_iff, imp_and,
+    forall_and]) Iff.rfl
+
+/-! The constructor lemmas: the atom half by the atom walk (`hC`), the root-sensitive half by `Term.valsOk`'s own
+equations (`hV`, by default unfolded; mc13). -/
+
+theorem termClean_one {C : Term → Term} (hC : ∀ P u, (C u).anyAtom P = u.anyAtom P)
+    (hV : ∀ (P : Value → Prop) u, (C u).valsOk P ↔ u.valsOk P := by intro P u; simp only [Term.valsOk]) {u : Term} :
+    TermClean n (C u) ↔ TermClean n u := by
+  rw [termClean_split, termClean_split, hV]; exact and_congr (by simp only [termCleanA_iff, hC]) Iff.rfl
 theorem termClean_two {C : Term → Term → Term} (hC : ∀ P u w, (C u w).anyAtom P = (u.anyAtom P || w.anyAtom P))
+    (hV : ∀ (P : Value → Prop) u w, (C u w).valsOk P ↔ u.valsOk P ∧ w.valsOk P := by
+      intro P u w; simp only [Term.valsOk])
     {u w : Term} : TermClean n (C u w) ↔ TermClean n u ∧ TermClean n w := by
-  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  have hA : TermCleanA n (C u w) ↔ TermCleanA n u ∧ TermCleanA n w := by
+    simp only [termCleanA_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  rw [termClean_split, termClean_split, termClean_split, hV, hA]
+  exact ⟨fun ⟨⟨a, b⟩, c, d⟩ => ⟨⟨a, c⟩, b, d⟩, fun ⟨⟨a, c⟩, b, d⟩ => ⟨⟨a, b⟩, c, d⟩⟩
 theorem termClean_three {C : Term → Term → Term → Term}
-    (hC : ∀ P u v w, (C u v w).anyAtom P = (u.anyAtom P || v.anyAtom P || w.anyAtom P)) {u v w : Term} :
+    (hC : ∀ P u v w, (C u v w).anyAtom P = (u.anyAtom P || v.anyAtom P || w.anyAtom P))
+    (hV : ∀ (P : Value → Prop) u v w, (C u v w).valsOk P ↔ u.valsOk P ∧ v.valsOk P ∧ w.valsOk P := by
+      intro P u v w; simp only [Term.valsOk])
+    {u v w : Term} :
     TermClean n (C u v w) ↔ TermClean n u ∧ TermClean n v ∧ TermClean n w := by
-  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  have hA : TermCleanA n (C u v w) ↔ TermCleanA n u ∧ TermCleanA n v ∧ TermCleanA n w := by
+    simp only [termCleanA_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  rw [termClean_split, termClean_split, termClean_split, termClean_split, hV, hA]
+  exact ⟨fun ⟨⟨a, b, c⟩, d, e, f⟩ => ⟨⟨a, d⟩, ⟨b, e⟩, c, f⟩, fun ⟨⟨a, d⟩, ⟨b, e⟩, c, f⟩ => ⟨⟨a, b, c⟩, d, e, f⟩⟩
 theorem termClean_list {C : List Term → Term} (hC : ∀ P ts, (C ts).anyAtom P = Term.anyAtomList P ts)
+    (hV : ∀ (P : Value → Prop) ts, (C ts).valsOk P ↔ Term.valsOkList P ts := by intro P ts; simp only [Term.valsOk])
     {ts : List Term} : TermClean n (C ts) ↔ ∀ t ∈ ts, TermClean n t := by
-  rw [termCleanList_iff, termClean_iff]; simp only [hC]
+  rw [termCleanList_split, termClean_split, hV]
+  exact and_congr (by rw [termCleanAList_iff, termCleanA_iff]; simp only [hC]) Iff.rfl
 theorem termClean_list_one {C : List Term → Term → Term}
-    (hC : ∀ P ts u, (C ts u).anyAtom P = (Term.anyAtomList P ts || u.anyAtom P)) {ts : List Term} {u : Term} :
+    (hC : ∀ P ts u, (C ts u).anyAtom P = (Term.anyAtomList P ts || u.anyAtom P))
+    (hV : ∀ (P : Value → Prop) ts u, (C ts u).valsOk P ↔ Term.valsOkList P ts ∧ u.valsOk P := by
+      intro P ts u; simp only [Term.valsOk])
+    {ts : List Term} {u : Term} :
     TermClean n (C ts u) ↔ (∀ t ∈ ts, TermClean n t) ∧ TermClean n u := by
-  rw [termCleanList_iff]
-  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  have hA : TermCleanA n (C ts u) ↔ (∀ t ∈ ts, TermCleanA n t) ∧ TermCleanA n u := by
+    rw [termCleanAList_iff]
+    simp only [termCleanA_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  rw [termClean_split, termCleanList_split, termClean_split, hV, hA]
+  exact ⟨fun ⟨⟨a, b⟩, c, d⟩ => ⟨⟨a, c⟩, b, d⟩, fun ⟨⟨a, c⟩, b, d⟩ => ⟨⟨a, b⟩, c, d⟩⟩
 theorem termClean_one_list {C : Term → List Term → Term}
-    (hC : ∀ P u ts, (C u ts).anyAtom P = (u.anyAtom P || Term.anyAtomList P ts)) {ts : List Term} {u : Term} :
+    (hC : ∀ P u ts, (C u ts).anyAtom P = (u.anyAtom P || Term.anyAtomList P ts))
+    (hV : ∀ (P : Value → Prop) u ts, (C u ts).valsOk P ↔ u.valsOk P ∧ Term.valsOkList P ts := by
+      intro P u ts; simp only [Term.valsOk])
+    {ts : List Term} {u : Term} :
     TermClean n (C u ts) ↔ TermClean n u ∧ ∀ t ∈ ts, TermClean n t := by
-  rw [termCleanList_iff]
-  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  have hA : TermCleanA n (C u ts) ↔ TermCleanA n u ∧ ∀ t ∈ ts, TermCleanA n t := by
+    rw [termCleanAList_iff]
+    simp only [termCleanA_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  rw [termClean_split, termCleanList_split, termClean_split, hV, hA]
+  exact ⟨fun ⟨⟨a, b⟩, c, d⟩ => ⟨⟨a, c⟩, b, d⟩, fun ⟨⟨a, c⟩, b, d⟩ => ⟨⟨a, b⟩, c, d⟩⟩
 theorem termClean_list_two {C : List Term → Term → Term → Term}
     (hC : ∀ P ts u w, (C ts u w).anyAtom P = (Term.anyAtomList P ts || u.anyAtom P || w.anyAtom P))
+    (hV : ∀ (P : Value → Prop) ts u w, (C ts u w).valsOk P ↔ Term.valsOkList P ts ∧ u.valsOk P ∧ w.valsOk P := by
+      intro P ts u w; simp only [Term.valsOk])
     {ts : List Term} {u w : Term} :
     TermClean n (C ts u w) ↔ (∀ t ∈ ts, TermClean n t) ∧ TermClean n u ∧ TermClean n w := by
-  rw [termCleanList_iff]
-  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  have hA : TermCleanA n (C ts u w) ↔ (∀ t ∈ ts, TermCleanA n t) ∧ TermCleanA n u ∧ TermCleanA n w := by
+    rw [termCleanAList_iff]
+    simp only [termCleanA_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  rw [termClean_split, termCleanList_split, termClean_split, termClean_split, hV, hA]
+  exact ⟨fun ⟨⟨a, b, c⟩, d, e, f⟩ => ⟨⟨a, d⟩, ⟨b, e⟩, c, f⟩, fun ⟨⟨a, d⟩, ⟨b, e⟩, c, f⟩ => ⟨⟨a, b, c⟩, d, e, f⟩⟩
 theorem termClean_list_list {C : List Term → List Term → Term}
-    (hC : ∀ P ts us, (C ts us).anyAtom P = (Term.anyAtomList P ts || Term.anyAtomList P us)) {ts us : List Term} :
+    (hC : ∀ P ts us, (C ts us).anyAtom P = (Term.anyAtomList P ts || Term.anyAtomList P us))
+    (hV : ∀ (P : Value → Prop) ts us, (C ts us).valsOk P ↔ Term.valsOkList P ts ∧ Term.valsOkList P us := by
+      intro P ts us; simp only [Term.valsOk])
+    {ts us : List Term} :
     TermClean n (C ts us) ↔ (∀ t ∈ ts, TermClean n t) ∧ ∀ t ∈ us, TermClean n t := by
-  rw [termCleanList_iff, termCleanList_iff]
-  simp only [termClean_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  have hA : TermCleanA n (C ts us) ↔ (∀ t ∈ ts, TermCleanA n t) ∧ ∀ t ∈ us, TermCleanA n t := by
+    rw [termCleanAList_iff, termCleanAList_iff]
+    simp only [termCleanA_iff, hC, Bool.or_eq_false_iff, imp_and, forall_and]; constructor <;> intro h <;> simp_all
+  rw [termClean_split, termCleanList_split, termCleanList_split, hV, hA]
+  exact ⟨fun ⟨⟨a, b⟩, c, d⟩ => ⟨⟨a, c⟩, b, d⟩, fun ⟨⟨a, c⟩, b, d⟩ => ⟨⟨a, b⟩, c, d⟩⟩
 theorem termClean_arms {C : List (Hint × Term) → Term} (hC : ∀ P as, (C as).anyAtom P = Term.anyAtomArms P as)
+    (hV : ∀ (P : Value → Prop) as, (C as).valsOk P ↔ Term.valsOkArms P as := by intro P as; simp only [Term.valsOk])
     {as : List (Hint × Term)} : TermClean n (C as) ↔ ∀ a ∈ as, TermClean n a.2 := by
-  rw [termCleanArms_iff, termClean_iff]; simp only [hC]
+  rw [termCleanArms_split, termClean_split, hV]
+  exact and_congr (by rw [termCleanAArms_iff, termCleanA_iff]; simp only [hC]) Iff.rfl
 
 end
 
