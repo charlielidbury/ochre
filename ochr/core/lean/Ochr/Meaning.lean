@@ -356,6 +356,7 @@ import Ochr.Meaning.Steps.DeepFitChecker
 import Ochr.Meaning.Steps.StepValFacts
 import Ochr.Meaning.Steps.StepValDerive
 import Ochr.Meaning.Steps.StepValKinds
+import Ochr.Meaning.Steps.TrustBridges
 import Ochr.Meaning.Steps.UnderCheckAttack
 import Ochr.Meaning.Steps.ParamCellAttack
 import Ochr.Meaning.Steps.ProofFieldAttack
