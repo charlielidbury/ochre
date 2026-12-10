@@ -174,4 +174,29 @@ theorem evalCall_step (ih : MachineCleanIH nf) :
     · exact cleanInA_bind (P := fun _ _ => True) (cleanInA_pure _ fun _ _ => trivial)
         fun r B hB _ => hR r B hB.erased hB.le
     · exact cleanInA_bind (P := fun _ _ => True) (by clean_walk ih) fun r B hB _ => hR r B hB.erased hB.le
+/-! ### mc14 (job 5 (iii)): two steps by hand, each the generated walk and one closing line (design (α)'s root clause) -/
+
+set_option maxHeartbeats 1000000 in
+/-- **`funType?`'s step**: the closure arm's Π-type is built from the closure's parts, a clean TYPE by `tyClean_cloType`
+(the head's root clause: a closure holds no borrow at all). -/
+theorem funTypeQ_step (ih : MachineCleanIH nf) :
+    ∀ (fv : Value) (fT : Option Value), ∀ S₀ : MState, ValClean S₀.absTy.size fv → fv.borrowBelowRoot = false →
+      OptTyClean S₀.absTy.size fT →
+      CleanInA S₀ (Ochr.funType? (nf + 1) fv fT) (fun r s' => OptTyClean s'.absTy.size r) := by
+  intros
+  unfold Ochr.funType?; clean_walk ih
+  all_goals exact OptTyClean.some' (tyClean_cloType (ValClean.mono ‹_› (by clean_facts; omega)) ‹_›)
+
+set_option maxHeartbeats 1000000 in
+/-- **`obsResult`'s step**: the observed borrow's content is pushed as a temporary (no borrow: the result's root clause),
+then `borrow_k σw` at the witness, an unknown below the counter (the role `Below?`). -/
+theorem obsResult_step (ih : MachineCleanIH nf) :
+    ∀ (r : Value) (T : Option Value) (σw? : Option Nat), ∀ S₀ : MState, ValClean S₀.absTy.size r →
+      r.borrowBelowRoot = false → OptTyClean S₀.absTy.size T → (∀ σ, σw? = some σ → σ < S₀.absTy.size) →
+      CleanInA S₀ (Ochr.obsResult (nf + 1) r T σw?) (fun r s' => ValClean s'.absTy.size r) := by
+  intro r T σw? S₀ hr hrb hT hσ
+  unfold Ochr.obsResult; clean_walk ih
+  all_goals first
+    | exact bbr_of_noBorrow ‹_›
+    | (have := hσ _ rfl; clean_go)
 end Ochr.Meaning.Steps.Form.Master

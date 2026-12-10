@@ -26,6 +26,8 @@ HAND = {  # function -> (field type at fuel F, step proof at nf + 1 from ih)
  'sealedType?': (None, 'sealedTypeQ_step ih.eval ih.valType? ih.sealedResultType?'),   # mc6 (D167's sealed-type test)
  'forceHint': (None, 'forceHint_step ih.declCallType'),   # mc10, job 1 (Clean/Hint.lean: HintClean in, a clean TYPE out)
  'evalCall': (None, 'evalCall_step ih'),   # mc10, job 1 (Clean/Call.lean: imported by every Step file; the call, by hand)
+ 'funType?': (None, 'funTypeQ_step ih'),   # mc14, job 5 (Clean/Call.lean: the closure arm's Π-type by tyClean_cloType)
+ 'obsResult': (None, 'obsResult_step ih'),   # mc14, job 5 (Clean/Call.lean: the borrow's content by the root clause)
 }
 
 def keeps_fields():
@@ -81,7 +83,9 @@ PRE = {'ValClean': 'ValClean A.absTy.size {x}', 'TyClean': 'TyClean A.absTy.size
        # mc13 (design (α)): a value with Ω's root clause, no borrow below its root
        'ValClean+root': 'ValClean A.absTy.size {x} → {x}.borrowBelowRoot = false',
        'ValClean*+root': '(∀ w ∈ {x}{tl}, ValClean A.absTy.size w ∧ w.borrowBelowRoot = false)',
-       'TermClean+nb': 'TermClean A.absTy.size {x} → {x}.anyAtom borrowAtom = false'}
+       'TermClean+nb': 'TermClean A.absTy.size {x} → {x}.anyAtom borrowAtom = false',
+       # mc14: an optional unknown below the counter (obsResult's witness `σw?`, a fresh unknown of `observe`)
+       'Below?': '(∀ σ, {x} = some σ → σ < A.absTy.size)'}
 # '+erased' (the name is mc7's: the clause began as the erased run's) = a value an evaluation returns: it holds no loan and
 # no mark (mc11, D175) and NO BORROW BELOW ITS ROOT (mc13, design (α), RULING-mc12-4: D111/D177's generated post-clause)
 POST = {'ValClean': "(fun r s' => ValClean s'.absTy.size r)", 'TyClean': "(fun r s' => TyClean s'.absTy.size r)",

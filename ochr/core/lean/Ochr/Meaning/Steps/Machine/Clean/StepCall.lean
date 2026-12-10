@@ -15,7 +15,7 @@ theorem cstep_evalCall (ih : MachineCleanIH nf) :
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_funType (ih : MachineCleanIH nf) :
-    ∀ (fv : Value) (fT : Option Value), ∀ S₀ : MState, ValClean S₀.absTy.size fv → OptTyClean S₀.absTy.size fT → CleanInA S₀ (Ochr.funType (nf + 1) fv fT) (fun r s' => TyClean s'.absTy.size r) := by
+    ∀ (fv : Value) (fT : Option Value), ∀ S₀ : MState, ValClean S₀.absTy.size fv → fv.borrowBelowRoot = false → OptTyClean S₀.absTy.size fT → CleanInA S₀ (Ochr.funType (nf + 1) fv fT) (fun r s' => TyClean s'.absTy.size r) := by
   intro fv fT
   unfold Ochr.funType; clean_walk ih
 

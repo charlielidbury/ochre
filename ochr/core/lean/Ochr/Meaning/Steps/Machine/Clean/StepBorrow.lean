@@ -31,6 +31,11 @@ theorem cstep_endAll (ih : MachineCleanIH nf) :
   unfold Ochr.endAll; clean_walk ih
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_obsResult (ih : MachineCleanIH nf) :
+    ∀ (r : Value) (T : Option Value) (σw? : Option Nat), ∀ S₀ : MState, ValClean S₀.absTy.size r → r.borrowBelowRoot = false → OptTyClean S₀.absTy.size T → (∀ σ, σw? = some σ → σ < S₀.absTy.size) → CleanInA S₀ (Ochr.obsResult (nf + 1) r T σw?) (fun r s' => ValClean s'.absTy.size r) :=
+  obsResult_step ih
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_accessPath (ih : MachineCleanIH nf) :
     ∀ (p : Place), ∀ A : MState, CleanInA A (Ochr.accessPath (nf + 1) p) := by
   intro p

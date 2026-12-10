@@ -98,6 +98,11 @@ OVERRIDE = {
     # mc13: the values these push into Ω or read a type off carry the root clause (their steps' side goals)
     ('convVal', 'v'): 'ValClean+root', ('valType', 'v'): 'ValClean+root', ('jMotiveAt', 'av'): 'ValClean+root',
     ('popBody', 'v'): 'ValClean+root', ('pushTemp', 'v'): 'ValClean+root',
+    # mc14 (job 5 (iii)): the head whose type is read (`funType?`'s closure arm builds its Π-type from the closure's parts,
+    # `valType?` at a sealed head) and the observed result pushed as a temporary (`obsResult`: `r` and a borrow's content
+    # `u`) carry the root clause: every caller passes a temporary or an evaluation's value
+    ('funType?', 'fv'): 'ValClean+root', ('funType', 'fv'): 'ValClean+root', ('obsResult', 'r'): 'ValClean+root',
+    ('obsResult', 'σw?'): 'Below?',
     # mc6: the head's declared codomain of a sealed program, evaluated: a clean TYPE if any (read by sealedType?'s step)
     ('sealedResultType?', '→'): 'OptTyClean',
     # mc6 (RULING-mc6-1 (c)): a dependent field's type is a clean TYPE (its exits: fieldTypeAt's evalType, fieldTypesOf's

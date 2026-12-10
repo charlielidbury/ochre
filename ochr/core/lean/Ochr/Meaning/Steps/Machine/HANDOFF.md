@@ -2009,6 +2009,65 @@ marking (a borrow content is the mode-2 path), or `setPlace`'s pre showing `w` h
 4. `callFn`'s own step (`scratchpad/keep/mc10_callFn_partial.lean`; section "mc10").
 5. The open steps that owe `EvalRetLFG` (list above), and the stand-in's discharge once D178 is on main.
 
+### mc14 (2026-12-10): D180 found (joinEnds' marking); the merge (D178, D179, the line); EvalRetLFG discharged; the call's front quiet; job 5's survey (branch `spine-mc14`; RULING-mc14-1 to -3)
+
+**THE ATTACK (job 1): joinEnds' mode-1 marking is FALSE at a clean state AND from the surface (a CHECKER fault; RULING-mc14-1:
+main's D180, the marking THROUGH a borrow).** blockCaptures K1(b) moves (mode 2) a borrow variable used whole only when READ
+or ASSIGNED; BORROWED whole (`&q`, which D48 refuses wherever it runs, so only in an arm not taken) it is mode 1, and the
+marking writes `q := lent_k (borrow_j c)`. Pinned as today in `Clean/Attack.lean` section "mc14" (states (A), (B); the
+surface `F1` accepted with `lent_2 (borrow_0 0)`, `F5` stopped by the checker's own D111 assertion, the controls `&*q`):
+the merge of D180 FLIPS those guards (update them to the new marking). Until then `joinEnds`' step carries ONE stand-in,
+`JoinMarkCleanG` (`Clean/JoinMark.lean`: `markLent`, today's loop verbatim; the loop keeps "clean"); at D180's merge
+`markLent` takes the new branch and the stand-in is proved (`cleanInA_setPlace`: a mark inside a borrow's content); the
+four join facts proved against the loop's text (`quietLendResultG`, `lendKeepsG` in `Temps/Quiet/JoinDischarge.lean`, the
+segment `lendResult` in `Steps/JoinSegs.lean`) take the new branch too.
+
+**THE MERGE (job 2): f57fc1043** (spine-lead93 7eeb87110 + main 900da8327; 875 jobs, 132). D178: `evalType_succ` (StepTypes)
+and `evalType_succ'` (Clean/EvalType) restated; `refine`'s widened test in `refineLoanFree` (Temps/Hand), `refine_step`
+(Clean/State), `refine_step_asm` (SplitAsm, lead lane's: forced). D179: nothing forced (`ValInvG` is assumed in the lead
+lane's `.val` proofs). `EvalRetLFG` REPLACED by `evalRetLFG_of_machineClean hcl` in all nine theorems holding it beside
+`MachineClean` (MasterMatchSevStep, MasterMatchLendStep, MasterMatchLendDone, MasterCtor): no theorem assumes it now.
+**`EvalTypeNotBorrowG` was FALSE even after D178** (D178 tests only the no-type branch; `x : sort 0 := borrow_1 0` is clean
+and `evalType (place x)` returns it; scratchpad `mc14/J6main.lean`). RULING-mc14-2: the root test at EVERY successful return
+of `evalType` (after the match). NARROWED stand-in `EvalTypeSortNotBorrowG` (the sort branch: a typed evaluation in a
+statement that types its term at a sort returns no borrow), consumed only by `evalType_body`'s sort branch; the no-type
+branch by D178's own test. When the test lands in the sort branch: restate `evalType_succ`/`evalType_succ'`, close the sort
+branch as the no-type one is closed, DELETE the stand-in (it cannot become a theorem: the repair is in evalType, not eval).
+
+**JOB 3 (the call's segments, `CallUnderCheckG`'s clause KO12), batch 1 DONE, the rest a WORKED PLAN (RULING-mc14-3).**
+DONE: `funType`, `funType?`, `callType`, `declCallType` roots of the quiet closure; their steps CLOSE by the generated walk.
+`Temps/CallSegs.lean`: `callFrontA`, `callMarks`, `callTail`, `callSetLater`, `callFnSeg` (callFn re-assembled), NOT tied:
+`callFn (m+1) … = callFnSeg m …` is not `rfl` (join points differ) and `unfold; simp only [bind_assoc, pure_bind]` does not
+close it (callFn's side zeta-expands to ~100 times callFnSeg's; the tuple's `match` stays unreduced on the other). OWED:
+1. A run inversion of `callFn` that re-folds each segment. Use mc10's idiom for join points (`extract_lets jp`,
+   `dsimp (config := {zeta := false}) only`, `clear_value jp`; `scratchpad/keep/mc10_callFn_partial.lean`), NOT `simp only at h`
+   on the whole body (the explosion above).
+2. The [Rec] stack's functions through the front (so the second `underCheck` reads true and the in-place path is out):
+   recCheck rebuilds the stack with the same functions (its loop: frames.push ctx or {ctx with cands}); callType's and
+   declCallType's private copies end in `restoreKeep`, whose stack is `saved.recStack.map keepCands` (same fns); funType at
+   `.gfn g` is `lookupGlobal` (reads); the rest reads or writes other fields (`lendEnv` is `NLK`, JoinDischarge). The head
+   kept EXACTLY: walk the front at floor `subTop n` (the head below it; `.gfn g` holds no label, so `KE` keeps it).
+3. The `.into k g` leaf: `lendV (.into k g) w = w` when no atom of `w` carries `k` (lendV's first test); `k` is closeCall's
+   fresh label (`≥ stc.nextLoan`), every waiting label `< stc.nextLoan` (LabelsOwned).
+4. The composition: front at `subTop n`, `closeCall` at `subTop (n+1)` (`quietCloseCallG`'s walk), the tail; then
+   `keptOrEnded_of_qin`-style to `TempsSame`.
+
+**JOB 4 (`EtaReaccessG`): read TRUE; my tables do not give it** (none tracks a place's content). The fact: a constructor
+ROOT at a direct place survives every Ω-write of {refine's substEnv, renormAll, accessPath (endTopLoan, endBorrow),
+accessNeutralHead, abstractMatchCheck}: each is a map by a root-preserving function (substV, renormV, lendV, the fill) or a
+write at a position holding a borrow, a loan, a sealed program or a neutral; base: `substV (abs σ) r (abs σ) = r` with r
+etaInPlace's `C(…)`. Plan: a Quiet-style generated walk with the relation "a constructor root at p stays one".
+
+**JOB 5 (i)/(ii) (RULING-mc14-3): the survey of every write of the open large functions found NOTHING new** (table:
+scratchpad `reports/mc14.md`); five attacks (`mc14/J7.lean`) clean. Mark-writing sites: (1) joinEnds' `lentTo [k] w` (D180);
+(2) `.mark l g` around `loan l`; (3) around a mark; (4) `.ended` re-marking what was under a mark; (5) `.into` relabelling.
+(iii) ROLE GAPS of design (α) found in the stuck list (values pushed into Ω or read as a type without the root clause in
+their role): `funType?`/`funType` fv, `obsResult` r (+ `σw?`: a new role kind `Below?`) ADDED; `funType?` and `obsResult`
+CLOSED by hand (`Clean/Call.lean`: `funTypeQ_step`, `obsResult_step`, the generated walk and one closing line; HAND entries
+in cgen.py): COUNT 42 of 120 (was 40); default target 876 jobs, 132. Still owed: `runBodyCore`'s post
+`ValClean+erased` (runBody's role needs it: popBody's v via Quiet's `popFrame` KE and popTemp), the borrow contents of
+`lentUnknown`/`unknownLent` (`takeBorrow_root`), runBodyCore's `etaUnit pd w` (takeCallTemps' root clause).
+
 ## Non-total constructs in the checker (read-only census, 2026-11-21, at the merge with spine 1e226c6a)
 
 Reachable from `checkProgram`: `Loc.termAddr` (`opaque`/`implemented_by`, the standard's one allowed
