@@ -165,7 +165,10 @@ def ReadOutG : Prop :=
 def RepackHolds (n : Nat) (p : Place) (T : Value) (st : MState) : Prop :=
   ∃ (b : Nat) (st' : MState), Runs (Ochr.repackAt n p T "read whole") st b () st'
 
-/-- **[Repack]'s MODEL half** (lead94, RULING-94-1 (2); MODEL; NOT YET ATTACKED): where the checker's test passes at a
+/-- **[Repack]'s MODEL half** (lead94, RULING-94-1 (2); MODEL; FALSE AS STATED, by unfolding: at a NON-dependent record
+holding in a tree field a tree of the field's declaration at another record, `MkBox(Cons(True, Nil))` at `Box(List(Nat))`:
+`SGood`'s open membership admits it, since `readTy` reads a tree at its own record in every data field; the checker's
+test skips a value with no dependent constructor; the reference asks a closed member): where the checker's test passes at a
 place it then reads, at a related reference state the content the reference's read finds after its access is a
 CLOSED member of the type it gives it (`ReadGood`): the soundness of "fits at the current earlier fields, lent parts
 unknown" in the model. Its truth is D64's and D112's design (a tree field is typed by what it holds while open; an
