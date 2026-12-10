@@ -4903,7 +4903,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     -- entry (`coreEntryE`, the deferral and wanted flags as the fact concludes them), `evalCore` gives the recorded result
     -- and ends at the recorded exit's kernel and mode. Classed by whether the erasure pre-pass erases the call (its reading
     -- a sort, not a block: `preFlags`' `e`) and by the reading's kind. The fact asks it at every call whose reading is not a
-    -- proof (no flags premise).
+    -- proof.
     if let (.call .., some (some (v, T?), b)) := (p.t, pex?) then
       if modeR p.st && p.own.isSome then
         let d := declOfAt p.st p.t
@@ -4922,8 +4922,14 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             | some ((v', T'), st₁) => if (v', T') != (v, T?) then "another result"
                 else if !kernEq st₁ b then "another kernel at the exit" else if st₁.erasedDepth != b.erasedDepth then "another mode" else ""
             | none => "evalCore fails on re-run"
-          tab := noteC tab s!"EI01 EvalInvDCall (checker): evalCore from the core's entry gives the run's result, exit kernel and mode | pre-pass erases {e} | reading {dk} | {ownStr p.own}"
-            (bad != "") (clsOf pg "own") w (exs s!"{bad}")
+          -- lead93 (RULING-93-2 A): the fact is RESTATED with the premise that the pre-pass does not erase the call (the
+          -- table's flags `(false, false)`: `preFlags` gives `some (false, false)`, or `none` at a reading `.any`); the
+          -- erased class (`e = some true`, a call read as a sort) is `ErasedCallG`'s, a REPORT row EI01e: as first stated the
+          -- fact was FALSE there at 14 covered runs (Functions.RunG, …: "another kernel at the exit")
+          let key := if e == some true then
+              s!"EI01e (report) EvalInvDCall as first stated, at a call the pre-pass erases (ErasedCallG's path) | reading {dk} | {ownStr p.own}"
+            else s!"EI01 EvalInvDCall (checker, restated: the pre-pass does not erase): evalCore from the core's entry gives the run's result, exit kernel and mode | pre-pass erases {e} | reading {dk} | {ownStr p.own}"
+          tab := noteC tab key (bad != "") (clsOf pg "own") w (exs s!"{bad}")
     -- batch 5: EvalKindT (a typed run returns a type), InvPushProofG (Inv with ⋆ in flight at a run returning ⋆),
     -- ProofBindValG (a binding read as a proof holds ⋆), SuccFlightG (S's value is S of its argument's)
     if let some (some (v, T?), b) := pex? then

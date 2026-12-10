@@ -6945,3 +6945,16 @@ DERIVED from 4 named facts, `MatchIndTagG`, `ScrutTypeG`, `EtaTailG` (MIXED) and
 - SS01 (gating) is `SuccStrictG`'s checker half: a typed `S`'s argument is typed `Nat` itself.
 
 **A row explained (RULING-92-1 (4)).** JM01-03 and JL01-02 test every run that takes the lending path: 14 states. The map's class "several | a constructor value | declared ref" also counts runs in tail position of the body being run, where `joinEnds` runs the drops only. JM00 (report) splits the class by path.
+
+### D438. THE EMBEDDED VALUE'S REFERENCE TEST FALSE AT THE EMPTY STATE, AND ITS ROOTS; THE CALL'S INVERSION RESTATED (it was false at 14 covered runs)
+
+**`ValRefG`'s model half is FALSE as stated** (lead93, by unfolding). A CHECKED run of an embedded value trusts it. A proof token `⋆` is asked only that its hint is a proposition. A constructor value with written parameters, a closure and a sealed program are typed off themselves (`valType?`). The reference's `strictVal` tests each of these, and nothing in `EvalAt`'s entry conditions says where the value came from. So the half fails at the empty initial state: `⋆` at `0 = 1`, `Box.mk(())` at `Box(Nat)`, a closure whose captures are not members. Every other hypothesis holds there.
+
+**The roots (RULING-93-1; `sweep --evalat` rows TR00-TR03, report; whole suite).** A root is a checked run on a term that embeds a trusted value, whose parent is not itself one:
+- `sealedType?`'s checked re-run of a sealed program's text: 66 roots, started wherever `valType?` meets a sealed value. It holds every root of a bare `⋆` (98).
+- The checker-built proof field `(⋆ : ⌈T⌉)` of a match on a proof, whose type is a sealed program: 3 roots, gated.
+- A stuck block's anonymous function whose codomain is `.val B` (`closeBlock`): 2 roots.
+
+The premise first proposed (the reference's success as an entry condition wherever a checked term trusts) has NO supplier at the proof field: the arm's reference success is the match step's own conclusion. The refined proposal, to be measured: a per-value entry condition at the hint-free kinds (`valsOk ValsS`); the success condition at a bare `⋆` only. Seventeen attacks (`Scratch/TrustAttacks93.lean`): no accepted empty type.
+
+**`EvalInvDCall` RESTATED (RULING-93-2 A).** As first stated, with no flags premise, it was FALSE at 14 covered runs of the whole suite (Functions.RunG, RunI, RunPow, …). There a call read as a sort is erased by the pre-pass: `evalCore` runs on a private copy and `evalAt` restores `before`. The development blocks have no such run, so the row had been made to gate. It now carries the premise its two consumers hold: the table's flags `(false, false)` at the top readings (`scopeOf_rel`). EI01 gates on the restated fact (35,809 runs, 0); EI01e reports the erased class (`ErasedCallG`'s path). Not yet proved: at a call read `.any` (none on the suite) the premise holds by default, and the fact leans on `callFn`'s flags.
