@@ -1000,7 +1000,7 @@ theorem TypesClean.of_pre {K : RunCtx} {ρ : Assignment} {st : MState} (hp : Pre
 
 /-- A clean state's unknowns' types are clean. -/
 theorem StClean.typesClean {st : MState} (h : StClean st) : TypesClean st :=
-  ⟨fun T hT σ hσ => (h.2.1 T hT).1.1 σ hσ, fun T hT l => (h.2.1 T hT).2 l, fun T hT => (h.2.1 T hT).1.2.1⟩
+  ⟨fun T hT σ hσ => (h.2.1 T hT).1.1 σ hσ, fun T hT l => (h.2.1 T hT).2.1 l, fun T hT => (h.2.1 T hT).1.2.1⟩
 
 /-- **The tail step at fuel `n`, for one term**: `Form.TailSim` for `t` with every continuation that only
 extends the tables (`GrowsM`: so the table aligned at the run's end, after the continuation, is aligned at

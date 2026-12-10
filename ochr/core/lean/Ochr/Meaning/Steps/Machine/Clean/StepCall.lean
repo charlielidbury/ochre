@@ -9,13 +9,19 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 variable {nf : Nat}
 
 set_option maxHeartbeats 1000000 in
+theorem cstep_stmtCallee (ih : MachineCleanIH nf) :
+    ∀ (fv : Value) (fT : Option Value) (cls? : Option Nat), ∀ S₀ : MState, ValClean S₀.absTy.size fv → fv.borrowBelowRoot = false → OptTyClean S₀.absTy.size fT → CleanInA S₀ (Ochr.stmtCallee (nf + 1) fv fT cls?) := by
+  intro fv fT cls?
+  unfold Ochr.stmtCallee; clean_walk ih
+
+set_option maxHeartbeats 1000000 in
 theorem cstep_evalCall (ih : MachineCleanIH nf) :
-    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)), ∀ S₀ : MState, TermClean S₀.absTy.size f → (∀ a ∈ as, TermClean S₀.absTy.size a) → (∀ B, givenCod given = some B → ValClean S₀.absTy.size B) → CleanInA S₀ (Ochr.evalCall (nf + 1) typed f as head cls? res? given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false) :=
+    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)), ∀ S₀ : MState, TermClean S₀.absTy.size f → (∀ a ∈ as, TermClean S₀.absTy.size a) → (∀ B, givenCod given = some B → ValClean S₀.absTy.size B) → CleanInA S₀ (Ochr.evalCall (nf + 1) typed f as head cls? res? given) (fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false ∧ r.1.borrowBelowRoot = false) :=
   evalCall_step ih
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_funType (ih : MachineCleanIH nf) :
-    ∀ (fv : Value) (fT : Option Value), ∀ S₀ : MState, ValClean S₀.absTy.size fv → OptTyClean S₀.absTy.size fT → CleanInA S₀ (Ochr.funType (nf + 1) fv fT) (fun r s' => TyClean s'.absTy.size r) := by
+    ∀ (fv : Value) (fT : Option Value), ∀ S₀ : MState, ValClean S₀.absTy.size fv → fv.borrowBelowRoot = false → OptTyClean S₀.absTy.size fT → CleanInA S₀ (Ochr.funType (nf + 1) fv fT) (fun r s' => TyClean s'.absTy.size r) := by
   intro fv fT
   unfold Ochr.funType; clean_walk ih
 

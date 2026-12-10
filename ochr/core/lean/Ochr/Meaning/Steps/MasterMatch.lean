@@ -120,17 +120,20 @@ def natArm (z u : Term) : Nat → Option Term := fun c => if c < 2 then some (if
 theorem tyClean_zero (n : Nat) : TyClean n .zero :=
   ⟨⟨fun σ h => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h,
     ⟨by simp [Value.refMisplaced, Value.anyAtom],
-      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
+      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom],
+    by simp [Value.hasBorrow, Value.anyAtom]⟩
 
 theorem tyClean_nat (n : Nat) : TyClean n .tNat :=
   ⟨⟨fun σ h => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h,
     ⟨by simp [Value.refMisplaced, Value.anyAtom],
-      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
+      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom],
+    by simp [Value.hasBorrow, Value.anyAtom]⟩
 
 theorem tyClean_succAbs {n σ : Nat} (h : σ < n) : TyClean n (.succ (.abs σ)) :=
   ⟨⟨fun σ' h' => by simp [Value.hasAbs, Value.anyAtom, BEq.beq, Value.beq] at h'; omega,
     ⟨by simp [Value.refMisplaced, Value.anyAtom],
-      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom]⟩
+      by simp [Value.loanMisplaced, Value.sensAny, Value.rdAny, Value.closAny, Value.anyAtom]⟩⟩, fun l => by simp [Value.hasLoan, Value.anyAtom],
+    by simp [Value.hasBorrow, Value.anyAtom]⟩
 
 /-- A world's refinement keeps cleanliness (from `MachineClean`). -/
 theorem refineNat_clean (hcl : MachineClean) (m σ : Nat) {n : Nat} (hσ : σ < n) :
@@ -156,8 +159,8 @@ theorem natArm_clean {Γ : List IndDecl} {p : Place} {z u : Term} {n : Nat} (hab
   · injection h with h
     subst h
     split
-    · exact ⟨fun σ hσ => hab σ (by simp [Term.anyAtom, hσ]), href.1⟩
-    · exact ⟨fun σ hσ => hab σ (by simp [Term.anyAtom, hσ]), href.2⟩
+    · exact ⟨fun σ hσ => hab σ (by simp [Term.anyAtom, hσ]), href.1, embOk_bbr href'.1⟩
+    · exact ⟨fun σ hσ => hab σ (by simp [Term.anyAtom, hσ]), href.2, embOk_bbr href'.2⟩
   · cases h
 
 /-- **`checkTail` of a match on a number, inverted** (a fact about the checker alone, NEW, for the machine lane;

@@ -90,6 +90,22 @@ OVERRIDE = {
     ('joinCont', '→'): 'KeepsLift',
     # mc5 (job 1, F8): the type of a value is a clean TYPE (D164's and D166's tests; F8's clause at a closure)
     ('valType?', '→'): 'OptTyClean', ('indValType?', '→'): 'OptTyClean', ('sealedType?', '→'): 'OptTyClean',
+    # mc13 (design (α)): the type of a value is built from its parts, so a TYPE holds no borrow only if the value holds
+    # none below its root (Ω's root clause; a constructor value's fields hold none at all)
+    ('valType?', 'v'): 'ValClean+root', ('indValType?', 'fs'): 'ValClean*+root',
+    # mc13: a sealed program's text read by `sealedType?` (`valType?`'s `.sealed` arm) holds no borrow at all
+    ('sealedType?', 't'): 'TermClean+nb',
+    # mc13: the values these push into Ω or read a type off carry the root clause (their steps' side goals)
+    ('convVal', 'v'): 'ValClean+root', ('valType', 'v'): 'ValClean+root', ('jMotiveAt', 'av'): 'ValClean+root',
+    ('popBody', 'v'): 'ValClean+root', ('pushTemp', 'v'): 'ValClean+root',
+    # mc14 (job 5 (iii)): the head whose type is read (`funType?`'s closure arm builds its Π-type from the closure's parts,
+    # `valType?` at a sealed head) and the observed result pushed as a temporary (`obsResult`: `r` and a borrow's content
+    # `u`) carry the root clause: every caller passes a temporary or an evaluation's value
+    ('funType?', 'fv'): 'ValClean+root', ('funType', 'fv'): 'ValClean+root', ('obsResult', 'r'): 'ValClean+root',
+    ('obsResult', 'σw?'): 'Below?',
+    # mc14: the head `evalCall` hands its statement test (it reads the head's type, `funType`); `argHint` is a MachineClean
+    # field (its statement in MachineClean.lean, not a role): its head's root clause is owed there
+    ('stmtCallee', 'fv'): 'ValClean+root',
     # mc6: the head's declared codomain of a sealed program, evaluated: a clean TYPE if any (read by sealedType?'s step)
     ('sealedResultType?', '→'): 'OptTyClean',
     # mc6 (RULING-mc6-1 (c)): a dependent field's type is a clean TYPE (its exits: fieldTypeAt's evalType, fieldTypesOf's
@@ -170,7 +186,7 @@ HYP = [(r'TermClean A\.absTy\.size (\w+)', 'TermClean'), (r'KeepsCleanFrom A (\w
        (r'OptTyClean A\.absTy\.size (\w+)', 'OptTyClean'), (r'\(∀ w ∈ (\w+)(?:\.toList)?, TyClean A\.absTy\.size w\)', 'TyClean*'),
        (r'\(∀ w ∈ (\w+)(?:\.toList)?, ValClean A\.absTy\.size w\)', 'ValClean*'), (r'(\w+) < A\.absTy\.size', 'Below'),
        (r'TyClean A\.absTy\.size (\w+)', 'TyClean'), (r'ValClean A\.absTy\.size (\w+)', 'ValClean'),
-       (r'(\w+)\.isRefV = false', 'notRef'), (r'\(types = true → TyClean A\.absTy\.size (\w+).*', 'subst'),
+       (r'(\w+)\.isRefV = false', 'notRef'), (r'(\w+)\.borrowBelowRoot = false', 'root'), (r'\(types = true → TyClean A\.absTy\.size (\w+).*', 'subst'),
        (r'\(types = false → .*', 'subst-x'), (r'\(∀ env, start = some env → StClean.*', 'startEnvClean'),
        (r'StClean (\w)\.saved|TablesGrow (\w)\.saved A|(\w)\.saved\.absTy\.size ≤ A\.absTy\.size|(\w)\.saved\.erasedDepth = A\.erasedDepth', 'savedClean')]
 
@@ -183,6 +199,7 @@ def field_roles(fn, stmt, params):
             if not m: continue
             v = next((g for g in m.groups() if g), None)
             if role == 'notRef': pre[v] = pre.get(v, '') + '+notRef'
+            elif role == 'root': pre[v] = pre.get(v, '') + '+root'
             elif role == 'subst': pre['r'] = 'ValClean+subst'
             elif role == 'subst-x': pass
             elif role == 'startEnvClean': pre['start'] = role

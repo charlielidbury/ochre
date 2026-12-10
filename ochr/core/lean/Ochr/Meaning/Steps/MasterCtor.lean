@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.MasterSucc
+import Ochr.Meaning.Steps.Machine.Temps.Quiet.Discharge
 import Ochr.Meaning.Steps.MasterKind
 import Ochr.Meaning.Steps.MatchModel
 import Ochr.Meaning.Steps.Machine.Temps.Kept
@@ -494,7 +495,7 @@ theorem TopTempsAre.withTempT {st : MState} {ts : List Value} (h : TopTempsAre s
     List.drop_append_of_le_length (by simp), hdrop]
 
 theorem StClean.withTempT {st : MState} {v : Value} {T? : Option Value} (hs : StClean st)
-    (hv : ValClean st.absTy.size v) : StClean (st.withTempT v T?) := by
+    (hv : ValClean st.absTy.size v) (hvr : v.borrowBelowRoot = false) : StClean (st.withTempT v T?) := by
   refine hs.of_env fun fr hfr => ?_
   simp only [Array.toList_modify] at hfr
   rcases mem_modify_cases hfr with h₁ | ⟨fr₀, h₀, rfl⟩
@@ -505,7 +506,7 @@ theorem StClean.withTempT {st : MState} {v : Value} {T? : Option Value} (hs : St
     simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hw
     rcases hw with hw | rfl
     · exact hc.1 w hw
-    · exact hv
+    · exact ⟨hv, hvr⟩
 
 /-- The stack's clause moves across an extension (its values are in Ω: the invariant bounds them). -/
 theorem StackOk.ext {K : RunCtx} {ρ ρ' : Assignment} {Δ' : Nat → TyS} {φ : Future} {π π' : Nat → Nat}
@@ -709,7 +710,7 @@ runs RETURNED (`ws0`, what each hint is computed from: in the alignment, moved a
 under `EarlierBound`), and the earlier fields AS THE STACK HOLDS THEM (`ts0`, which a later field's run may rewrite by
 a recorded substitution: `StackOk`, carried by `EvalKeepsTempsG`); the value is built from the second. -/
 theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG)
-    (hTK : TypedKeptG) (hOT : OldTyKeptM) (hT : Machine.MachineTempsAll) (hcl : MachineClean) (hRet : EvalRetLFG)
+    (hTK : TypedKeptG) (hOT : OldTyKeptM) (hT : Machine.MachineTempsAll) (hcl : MachineClean)
     {K : RunCtx}
     (hc : Strict.FundCtx K) {φ : Future} {m : Nat}
     (ih : IH K φ (m + 1)) {ρ₀ : Assignment} {π₀ : Nat → Nat} {st₀ : MState} {typed wantFields : Bool}
@@ -741,6 +742,8 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       tysF.length = wsF.length ∧ wsF.length = i + as.length ∧ rs.length = as.length ∧
       (∀ (j : Nat) (x : Res), (mres ++ rs)[j]? = some x → x.2.label = none ∧ Strict.GoodRes K.dm.read x) ∧
       TempsMean { K with Δ := Δ } ρ φ π st stF ρF ΔF πF := by
+  -- mc14: `EvalRetLFG` is a projection of `MachineClean` (`evalRetLFG_of_machineClean`, Temps/Quiet/Discharge), no longer assumed
+  have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
   intro i sol solF ws0 wsF tys tysF as st stF hl
   induction hl with
   | nil =>
@@ -826,11 +829,11 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       rw [heqA]; exact hx
     obtain ⟨hgr, -, -, hS'⟩ := Strict.fund_all (K := { K with Δ := ΔH }) ⟨hc.globals, hc.sorts⟩ a hvH false _ s s' r
       hseamH.2.2.2.1 hx
-    obtain ⟨hcl₁, hcv, -, -⟩ := eval_clean hcl (hseamH.2.2.2.2.1.of_kern hk₀)
-      ⟨absBelow_mono habA heAll.abs, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hembA⟩ hgcH hE'
+    obtain ⟨hcl₁, hcv, -, -, hcvr⟩ := eval_clean hcl (hseamH.2.2.2.2.1.of_kern hk₀)
+      ⟨absBelow_mono habA heAll.abs, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hembA, embOk_bbr hembA⟩ hgcH hE'
     -- the field's value is vouched for (`EvalRetLFG`, lead89): the next fields' runs keep it (the clause's premise)
     have hwoW : WaitOk w := eval_waitOk hRet (hseamH.2.2.2.2.1.of_kern hk₀)
-      ⟨absBelow_mono habA heAll.abs, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hembA⟩ hgcH hE'
+      ⟨absBelow_mono habA heAll.abs, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hembA, embOk_bbr hembA⟩ hgcH hE'
     have heO' : Ext { K with Δ := ΔH } ρH πH sH s₁ ρ'' Δ'' π'' := ⟨heO.abs, heO.lab, heO.agree, heO.ren⟩
     have hmr : mres.length = i := hal.2.2.2.2.2.1.symm.trans hw
     -- the field's value holds no label (lead88): typed, its returned type is no borrow type (the tail's check,
@@ -876,7 +879,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
     have hrtN : RecTie { K with Δ := Δ'' } ρ'' (s₁.withTempT w T) :=
       (hseamH.2.1.of_kern hk₀).move hKeptA.stack heO.abs fun σ hσ => (heO.agree σ hσ).1
     have hseamN : SeamAt { K with Δ := Δ'' } ρ'' φ π'' (s₁.withTempT w T) s' :=
-      ⟨hpre, hrtN, hrel, hS', hcl₁.withTempT hcv,
+      ⟨hpre, hrtN, hrel, hS', hcl₁.withTempT hcv hcvr,
         ((hseamH.2.2.2.2.2.1.of_modeEq (⟨rfl, rfl, rfl, rfl⟩ : ModeEq sH { sH with wantTy := wantFields })).of_modeEq
           hKeptA.mode).of_modeEq (⟨rfl, rfl, rfl, rfl⟩ : ModeEq s₁ (s₁.withTempT w T)),
         by rw [hszN]; exact hseam.2.2.2.2.2.2⟩
@@ -1124,10 +1127,12 @@ set_option maxHeartbeats 1000000 in
 the induction hypothesis, outside the excluded case of D419. -/
 theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : CtorSolG) (hT : CtorTailG)
     (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG) (hTK : TypedKeptG) (hOT : OldTyKeptM)
-    (hMT : Machine.MachineTempsAll) (hcl : MachineClean) (hRet : EvalRetLFG) {K : RunCtx} (hc : Strict.FundCtx K)
+    (hMT : Machine.MachineTempsAll) (hcl : MachineClean) {K : RunCtx} (hc : Strict.FundCtx K)
     {φ : Future} {ρ : Assignment} {m : Nat} {ty : String} {c : Nat} {h : Hint} {pts as : List Term} (ih : IH K φ (m + 1)) :
     CoreSimK K ρ φ (m + 1) (.ctor ty c h pts as)
       (fun st => 0 < st.env.size) := by
+  -- mc14: `EvalRetLFG` is a projection of `MachineClean` (`evalRetLFG_of_machineClean`, Temps/Quiet/Discharge), no longer assumed
+  have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
   intro st st' typed hint v T? s π hue hP hTY hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given
     hgc bh hrun
   obtain ⟨b, hctor⟩ := runs_evalCore_ctor hrun
@@ -1169,7 +1174,7 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     rw [hnr j] at this; cases this
   obtain ⟨ΔF, ρF, πF, rs, msolF, sF, ts, href, heF, hseamF, htnF, htdF, halignF, hstkF, hkeptL, hgoalL, hkindF, htyF,
       hlenT, hlenW, hlenR, hlfF, hTL⟩ :=
-    ctorLoop_sim hH hSo hEF hTT hTK hOT hMT hcl hRet hc (fun k hk => ih k (by omega)) hnr hloop Δ₁ ρ₁ π₁ s₁ _ _ [] []
+    ctorLoop_sim hH hSo hEF hTT hTK hOT hMT hcl hc (fun k hk => ih k (by omega)) hnr hloop Δ₁ ρ₁ π₁ s₁ _ _ [] []
       rfl rfl (hue.mono (Nat.le_of_eq hkept₁.size.symm)) (decTab_ctorTail hD htail) he₁ hseam₁ (htn₁.trans htn)
       (htd₁.trans htd) halign₁ (fun w hw => by simp at hw) ⟨htt₁, rfl, fun j w x hj => by simp at hj⟩
       (fun j w T hj => by simp at hj) (fun _ j T hj => by simp at hj) (fieldsOk_of_ctor hv hab het hec hnh)
@@ -1234,13 +1239,15 @@ embedding a `⋆` or a sealed program, handed no hint) is DERIVED since the gene
 docs/31 D427): such a field takes the induction hypothesis's open case at the reference's own hint. -/
 theorem stepCtor_unerased (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : CtorSolG) (hT : CtorTailG)
     (hFK : CtorFieldKindT) (hEF : EvalExitFlagsG) (hTT : EvalTypedTyG) (hTK : TypedKeptG) (hOT : OldTyKeptM)
-    (hMT : Machine.MachineTempsAll) (hcl : MachineClean) (hRet : EvalRetLFG) {K : RunCtx} (hc : Strict.FundCtx K)
+    (hMT : Machine.MachineTempsAll) (hcl : MachineClean) {K : RunCtx} (hc : Strict.FundCtx K)
     {φ : Future} :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (ty : String) (c : Nat) (h : Hint) (pts as : List Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.ctor ty c h pts as)
         (fun st => 0 < st.env.size ∧
           K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as)).isProof = false) := by
+  -- mc14: `EvalRetLFG` is a projection of `MachineClean` (`evalRetLFG_of_machineClean`, Temps/Quiet/Discharge), no longer assumed
+  have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
   intro n ih Δ ρ ty c h pts as
   by_cases hn : n < 3
   · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh hr
@@ -1250,7 +1257,7 @@ theorem stepCtor_unerased (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hS
       (fun st => 0 < st.env.size ∧
         K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.ctor ty c h pts as)).isProof = false) :=
-    fun st st' typed hint v T? s π hue hP => ctor_coreG (K := { K with Δ := Δ }) hR hHd hH hSo hT hFK hEF hTT hTK hOT hMT hcl hRet
+    fun st st' typed hint v T? s π hue hP => ctor_coreG (K := { K with Δ := Δ }) hR hHd hH hSo hT hFK hEF hTT hTK hOT hMT hcl
       ⟨hc.globals, hc.sorts⟩
       (fun k hk Δ' ρ' => ih k (by omega) Δ' ρ') st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD

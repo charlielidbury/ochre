@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.MasterMatchOneStep
+import Ochr.Meaning.Steps.Machine.Temps.Quiet.Discharge
 import Ochr.Meaning.Steps.Machine.MatchSevInv
 
 /-!
@@ -101,13 +102,15 @@ theorem grows_joinAfter (j : Nat) (drops : List Place) (v : Value) (T : Option V
 (DERIVED; lead91: also at a core in tail position whatever the declared type, where neither side lends): ASSUMES `MatchIndTagG`, `ScrutTypeG`, `MatchEntryG`, `JoinDropG` (MIXED) with `TypedKeptG`, `ValsCongrA`,
 `MachineClean`, `Strict.FundCtx K`; the inversions and the reference's clause PROVED. -/
 theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
-    (hEK : EntryKeepsG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hRet : EvalRetLFG)
+    (hEK : EntryKeepsG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean)
     (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat}
     {p : Place} {ty : String} {arms : List (Hint × Term)} (ih : IH K φ (m + 3)) (hdir : p.Direct)
     (hone : oneCtor K.Γ ty = false) :
     CoreSimK K ρ φ (m + 1) (.matchInd p ty arms) (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧
       (st.curTail = true ∨
         NoLendAt p ty arms st ∧ ∀ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .ref x)) := by
+  -- mc14: `EvalRetLFG` is a projection of `MachineClean` (`evalRetLFG_of_machineClean`, Temps/Quiet/Discharge), no longer assumed
+  have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
   intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
   obtain ⟨hne, hcls, hnl⟩ := hP
   obtain ⟨hnb, hval⟩ := hcls st (Kern.rfl' st)
@@ -245,7 +248,7 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
         keepsTyped_of_keepsOldTy (fun st₁ st₂ b₁ a₁ h₁ => (hEK _ _ _ _ _ _ h₁).2.2.1) { K with Δ := ΔS } ρS πA stS stE
           bE caps ρE ΔE πE _ none none hpS hbe heE hpE hetS,
         (hEK _ _ _ _ _ _ hbe).2.2.2 ⟨fun σ hσ => Nat.lt_of_lt_of_le (hab σ hσ) (heA.trans heS).abs,
-          valsOk_mono (fun _ h => EmbOk.refOk h) _ hec.vals⟩ hclS, hme, hTE⟩
+          valsOk_mono (fun _ h => EmbOk.refOk h) _ hec.vals, embOk_bbr hec.vals⟩ hclS, hme, hTE⟩
   have heT : Ext K ρ π st stE ρE ΔE πE := (heA.trans heS).trans heE
   have hK₀ : Kept st { stE with wantTy := stS.wantHere, tailNext := st.curTail } :=
     ((hKA.trans hKS).trans hKE).trans (Kept.of_kern hk₀ hme₀)
@@ -308,7 +311,7 @@ theorem sevVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntry
   obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
     hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (s₁ := s₁) hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂ hkind hgR
       (hRet _ typed a _ none _ b₂ (v₀, T₀) st₁ (hclE.of_kern hk₀)
-        ⟨absBelow_mono habA habE, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA⟩ hcA (optTyClean_none _) harm') hja
+        ⟨absBelow_mono habA habE, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA, embOk_bbr hecA⟩ hcA (optTyClean_none _) harm') hja
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ (matchEntry K φ (!st.curTail) (.matchInd p ty arms) sA).1)
       (.matchInd p ty arms) s₁, (heT.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃,
@@ -325,7 +328,7 @@ the declared type not a borrow, not `any`, not a proof), typed or untyped. ASSUM
 `ScrutTypeG`, `MatchEntryG`, `JoinDropG` (MIXED; `JoinDropG` restated to the popped value, RULING-86-5), `EntryKeepsG`
 (CHECKER), with `TypedKeptG`, `ValsCongrA`, `MachineClean`, `Strict.FundCtx K`. -/
 theorem stepMatchSev_val (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
-    (hEK : EntryKeepsG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hRet : EvalRetLFG)
+    (hEK : EntryKeepsG) (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean)
     (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)),
       p.Direct → oneCtor K.Γ ty = false →
@@ -334,6 +337,8 @@ theorem stepMatchSev_val (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchE
           (∀ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .ref x) ∧
           K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms)).isProof = false) := by
+  -- mc14: `EvalRetLFG` is a projection of `MachineClean` (`evalRetLFG_of_machineClean`, Temps/Quiet/Discharge), no longer assumed
+  have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
   intro n ih Δ ρ p ty arms hdir hone
   by_cases hn : n < 3
   · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
@@ -344,7 +349,7 @@ theorem stepMatchSev_val (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchE
         (∀ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .ref x) ∧
         K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms)).isProof = false) :=
-    fun st st' typed hint v T? s π hue hP => sevVal_coreK (K := { K with Δ := Δ }) hTag hST hEnt hJD hEK hTK hVC hcl hRet
+    fun st st' typed hint v T? s π hue hP => sevVal_coreK (K := { K with Δ := Δ }) hTag hST hEnt hJD hEK hTK hVC hcl
       ⟨hc.globals, hc.sorts⟩ ih hdir hone st st' typed hint v T? s π hue ⟨hP.1, hP.2.1, .inr ⟨hP.2.2.1, hP.2.2.2.1⟩⟩
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1, ha.2.1.of_kern hk, ha.2.2.1.of_kern hk,

@@ -2561,7 +2561,7 @@ def scopeUndeclE (st : MState) : List DeclInfo :=
 `&`-sensitive position or a recorded type). -/
 def valCleanE (n : Nat) (v : Value) : Bool := !absAbove n v && !refMisplaced v && !loanMisplacedS v
 /-- `TyClean n T`: clean, and no loan or mark anywhere (`Value.hasLoan` reads `.loan` and `.gloan`). -/
-def tyCleanE (n : Nat) (T : Value) : Bool := valCleanE n T && !T.anyAtom isLoanAtom
+def tyCleanE (n : Nat) (T : Value) : Bool := valCleanE n T && !T.anyAtom isLoanAtom && !T.hasBorrow
 def optTyCleanE (n : Nat) : Option Value → Bool | some T => tyCleanE n T | none => true
 /-- `Value.KindOf`'s mirror: a borrow held at a stored type is held at a borrow type (lead87). -/
 def kindOkE : Value → Option Value → Bool
@@ -2689,22 +2689,23 @@ def stCleanViols (st : MState) : List String := Id.run do
   let n := st.absTy.size
   let mut out : List String := []
   for fr in st.env.toList do
-    if fr.temps.any (!valCleanE n ·) then out := "a temporary" :: out
+    -- mc13 (design (α)): Ω's values, and a deferred type's arguments, with the root clause (StClean's mirror)
+    if fr.temps.any (fun v => !valCleanE n v || v.borrowBelowRoot) then out := "a temporary" :: out
     for b in fr.binds.toList do
-      if !valCleanE n b.val then out := "a binding's value" :: out
+      if !valCleanE n b.val || b.val.borrowBelowRoot then out := "a binding's value" :: out
       if let some T := b.ty then if !tyCleanE n T then out := "a binding's stored type" :: out
       if let some (P, ws, _) := b.lazyTy then
-        if !tyCleanE n P || ws.any (!valCleanE n ·) then out := "a deferred type" :: out
+        if !tyCleanE n P || ws.any (fun w => !valCleanE n w || w.borrowBelowRoot) then out := "a deferred type" :: out
   if st.absTy.any (!tyCleanE n ·) then out := "an unknown's type" :: out
   if let some G := st.goal then if !tyCleanE n G then out := "the goal" :: out
   if st.refs.any (fun (σ, r) => σ ≥ n || !tyCleanE n r) then out := "a refinement" :: out
   if st.etaRefs.any (fun (σ, r) => σ ≥ n || !tyCleanE n r) then out := "an η record" :: out
   if st.neutrals.any (fun (m, σ) => σ ≥ n || !tyCleanE n m) then out := "a generalisation record" :: out
-  if st.globals.any (fun g => !tyCleanE n g.ty || !valCleanE n g.val || g.absTys.any fun (σ, T) => σ ≥ n || !tyCleanE n T) then
+  if st.globals.any (fun g => !tyCleanE n g.ty || !valCleanE n g.val || g.val.borrowBelowRoot || g.absTys.any fun (σ, T) => σ ≥ n || !tyCleanE n T) then
     out := "a global" :: out
   if st.absTy.size != st.nextAbs then out := "CounterAligned" :: out
   -- mc10 (RULING-mc10-4): the [Rec] stack's functions and entries (`recHead` returns a function as a call's head)
-  if st.recStack.any (fun r => !valCleanE n r.fn || r.entries.any fun o => o.any (· ≥ n)) then
+  if st.recStack.any (fun r => !valCleanE n r.fn || r.fn.hasBorrow || r.entries.any fun o => o.any (· ≥ n)) then
     out := "a [Rec] entry" :: out
   out.eraseDups
 

@@ -21,7 +21,7 @@ theorem cstep_expectTy (ih : MachineCleanIH nf) :
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_jMotiveAt (ih : MachineCleanIH nf) :
-    ∀ (A : Term) (P : Term) (av : Value), ∀ S₀ : MState, TermClean S₀.absTy.size A → TermClean S₀.absTy.size P → ValClean S₀.absTy.size av → CleanInA S₀ (Ochr.jMotiveAt (nf + 1) A P av) (fun r s' => ValClean s'.absTy.size r) := by
+    ∀ (A : Term) (P : Term) (av : Value), ∀ S₀ : MState, TermClean S₀.absTy.size A → TermClean S₀.absTy.size P → ValClean S₀.absTy.size av → av.borrowBelowRoot = false → CleanInA S₀ (Ochr.jMotiveAt (nf + 1) A P av) (fun r s' => ValClean s'.absTy.size r) := by
   intro A P av
   unfold Ochr.jMotiveAt; clean_walk ih
 

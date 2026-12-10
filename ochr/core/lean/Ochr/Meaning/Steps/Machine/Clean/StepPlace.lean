@@ -31,7 +31,7 @@ theorem cstep_popFrame (ih : MachineCleanIH nf) :
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_popBody (ih : MachineCleanIH nf) :
-    ∀ (start : Option Env) (v : Value) (T : Option Value) (site : String), ∀ A : MState, ValClean A.absTy.size v → OptTyClean A.absTy.size T → (∀ env, start = some env → StClean { A with env := env }) → CleanInA A (Ochr.popBody (nf + 1) start v T site) (fun r s' => ValClean s'.absTy.size r) := by
+    ∀ (start : Option Env) (v : Value) (T : Option Value) (site : String), ∀ A : MState, ValClean A.absTy.size v → v.borrowBelowRoot = false → OptTyClean A.absTy.size T → (∀ env, start = some env → StClean { A with env := env }) → CleanInA A (Ochr.popBody (nf + 1) start v T site) (fun r s' => ValClean s'.absTy.size r) := by
   intro start v T site
   unfold Ochr.popBody; clean_walk ih
 

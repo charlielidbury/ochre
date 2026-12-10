@@ -16,7 +16,7 @@ HAND = {  # function -> (field type at fuel F, step proof at nf + 1 from ih)
  'renormT': ('FRenormT F', 'renormT_step ih.renormV ih.renormT'),
  'renormAll': ('FRenormAll F', 'renormAll_step ih.renormV'),
  'refine': (None, 'fun σ r A hσ hr hnr => refine_step (fun x r A hr hnr => ih.substEnv x r true A hr.1 (fun _ => ⟨hr, hnr⟩) (fun h => by cases h)) ih.renormAll σ r A hσ hr hnr'),
- 'endBorrow': (None, 'fun l A => endBorrow_step ih.repackCheck (fun l r B hr => ih.substEnv (.loan l) r false B hr (fun h => by cases h) (fun _ => ⟨l, rfl⟩)) l A'),
+ 'endBorrow': (None, 'fun l A => endBorrow_step ih.repackCheck (fun l r B hr hrb => ih.substEnv (.loan l) r false B hr (fun h => by cases h) (fun _ => ⟨⟨l, rfl⟩, hrb⟩)) l A'),
  'eval': ('FEval F', None), 'conv': ('FConv F', None), 'fieldTypesOf': ('FFieldTypesOf F', None),
  'repackCheck': ('FRepackCheck F', None),
  'evalParams': ('FEvalParams F', 'evalParams_step ih.eval'),
@@ -26,6 +26,8 @@ HAND = {  # function -> (field type at fuel F, step proof at nf + 1 from ih)
  'sealedType?': (None, 'sealedTypeQ_step ih.eval ih.valType? ih.sealedResultType?'),   # mc6 (D167's sealed-type test)
  'forceHint': (None, 'forceHint_step ih.declCallType'),   # mc10, job 1 (Clean/Hint.lean: HintClean in, a clean TYPE out)
  'evalCall': (None, 'evalCall_step ih'),   # mc10, job 1 (Clean/Call.lean: imported by every Step file; the call, by hand)
+ 'funType?': (None, 'funTypeQ_step ih'),   # mc14, job 5 (Clean/Call.lean: the closure arm's Π-type by tyClean_cloType)
+ 'obsResult': (None, 'obsResult_step ih'),   # mc14, job 5 (Clean/Call.lean: the borrow's content by the root clause)
 }
 
 def keeps_fields():
@@ -77,14 +79,22 @@ PRE = {'ValClean': 'ValClean A.absTy.size {x}', 'TyClean': 'TyClean A.absTy.size
        'Below': '{x} < A.absTy.size', 'KeepsCleanFrom': 'KeepsCleanFrom A {x}',
        'TermClean*': '(∀ a ∈ {x}, TermClean A.absTy.size a)',
        'OptValClean*': '(∀ o ∈ {x}.toList, ∀ v, o = some v → ValClean A.absTy.size v)',
-       'GivenCod': '(∀ B, givenCod {x} = some B → ValClean A.absTy.size B)'}
+       'GivenCod': '(∀ B, givenCod {x} = some B → ValClean A.absTy.size B)',
+       # mc13 (design (α)): a value with Ω's root clause, no borrow below its root
+       'ValClean+root': 'ValClean A.absTy.size {x} → {x}.borrowBelowRoot = false',
+       'ValClean*+root': '(∀ w ∈ {x}{tl}, ValClean A.absTy.size w ∧ w.borrowBelowRoot = false)',
+       'TermClean+nb': 'TermClean A.absTy.size {x} → {x}.anyAtom borrowAtom = false',
+       # mc14: an optional unknown below the counter (obsResult's witness `σw?`, a fresh unknown of `observe`)
+       'Below?': '(∀ σ, {x} = some σ → σ < A.absTy.size)'}
+# '+erased' (the name is mc7's: the clause began as the erased run's) = a value an evaluation returns: it holds no loan and
+# no mark (mc11, D175) and NO BORROW BELOW ITS ROOT (mc13, design (α), RULING-mc12-4: D111/D177's generated post-clause)
 POST = {'ValClean': "(fun r s' => ValClean s'.absTy.size r)", 'TyClean': "(fun r s' => TyClean s'.absTy.size r)",
         'ValClean×OptTyClean': "(fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2)",
         'TermClean': "(fun r s' => TermClean s'.absTy.size r)", 'Below': "(fun r s' => r < s'.absTy.size)",
         'OptTyClean': "(fun r s' => OptTyClean s'.absTy.size r)",
-        'ValClean×OptTyClean+erased': "(fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false)",
-        'OptRet': "(fun r s' => ∀ x, r = some x → ValClean s'.absTy.size x.1 ∧ OptTyClean s'.absTy.size x.2 ∧ x.1.anyAtom loanAtom = false)",
-        'ValClean+erased': "(fun r s' => ValClean s'.absTy.size r ∧ r.anyAtom loanAtom = false)",
+        'ValClean×OptTyClean+erased': "(fun r s' => ValClean s'.absTy.size r.1 ∧ OptTyClean s'.absTy.size r.2 ∧ r.1.anyAtom loanAtom = false ∧ r.1.borrowBelowRoot = false)",
+        'OptRet': "(fun r s' => ∀ x, r = some x → ValClean s'.absTy.size x.1 ∧ OptTyClean s'.absTy.size x.2 ∧ x.1.anyAtom loanAtom = false ∧ x.1.borrowBelowRoot = false)",
+        'ValClean+erased': "(fun r s' => ValClean s'.absTy.size r ∧ r.anyAtom loanAtom = false ∧ r.borrowBelowRoot = false)",
         'CaptureOk': "(fun r s' => (IsFixT t → IsFixT r.2.1) ∧ ((∀ v ∈ r.1, ValClean s'.absTy.size v) ∧ TermClean s'.absTy.size r.2.1 ∧ ∀ e ∈ r.2.2.1, TyClean s'.absTy.size e.2))"}
 COMP = {  # a computation parameter's Keeps hypothesis -> its clean form (after ∀ A)
  'hval': '(∀ i v, ∀ B : MState, A.absTy.size ≤ B.absTy.size → CleanInA B (val i v) (fun r s => ValClean s.absTy.size r))',

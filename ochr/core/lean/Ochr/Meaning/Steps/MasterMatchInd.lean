@@ -509,7 +509,7 @@ theorem indArm_clean {Γ : List IndDecl} {p : Place} {ty : String} {arms : List 
   simp only [indArm, Option.map_eq_some_iff] at h
   obtain ⟨⟨x, a'⟩, hget, rfl⟩ := h
   exact ⟨fun σ hσ => hab σ (by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ),
-    arms_get_valsOk hget (by simpa [Term.valsOk] using hrM)⟩
+    arms_get_valsOk hget (by simpa [Term.valsOk] using hrM), embOk_bbr (arms_get_valsOk hget (by simpa [Term.valsOk] using hrM'))⟩
 
 /-- **The split at the end of a body on a data type, the match not read as a proof and not on a proof** (the full form,
 `TailOutK`), at a direct scrutinee (the arms' covering of the constructors from the run, main's D146). ASSUMES `TailMatchIndInv`, `JoinContInv` (checker),

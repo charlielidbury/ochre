@@ -25,15 +25,22 @@ def RefineLoanFree : Prop :=
 is an internal error, so no run succeeds. -/
 theorem refineLoanFree : RefineLoanFree := by
   intro nf σ r s f l u s' f' l' h
-  cases hr : r.hasLoanOrMark
-  · exact hr
+  -- main's D178: the test is D176's walk (`hasLoanMarkOrBorrow`), its message chosen by `hasLoanOrMark`
+  cases hm : r.hasLoanMarkOrBorrow
+  · cases e : r.hasLoanOrMark with
+    | false => exact e
+    | true =>
+      have : r.hasLoanMarkOrBorrow = true := Value.anyAtom_mono (fun a ha => by cases a <;> simp_all) r e
+      rw [hm] at this; cases this
   · exfalso
     rcases nf with _ | n
     · unfold Ochr.refine at h
       exact (RetK.exhausted' (P := fun _ => False)).run _ _ _ _ _ _ _ h
     · unfold Ochr.refine at h
-      simp only [hr, ↓reduceIte] at h
-      exact (RetK.bind_of (P := fun (_ : Unit) => False) (RetK.err' (P := fun (_ : Unit) => False)) fun _ ha => ha.elim).run _ _ _ _ _ _ _ h
+      simp only [hm, ↓reduceIte] at h
+      -- the do-block duplicates the continuation into both branches of the inner test: each begins with an `err`
+      exact (RetK.ite' (RetK.bind_of (P := fun (_ : Unit) => False) RetK.err' fun _ (ha : False) => ha.elim)
+        (RetK.bind_of (P := fun (_ : Unit) => False) RetK.err' fun _ (ha : False) => ha.elim)).run _ _ _ _ _ _ _ h
 
 /-- A refinement recorded: the records still hold no loan. -/
 theorem Anc.push_ref {s₀ s s' : MState} {F P : List Nat} (h : Anc s₀ F P s) {σ : Nat} {r : Value} (hr : LF r)

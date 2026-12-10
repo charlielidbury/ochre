@@ -45,4 +45,21 @@ theorem keep_fieldIsLeaf (fuel : Nat) (d : IndDecl) (c i : Nat) : Slice.Keep (fi
     CleanInA A (declOf n chk sc ns t) :=
   cleanInA_of_keep ((Slice.decideKeep n).2.2.2.2.2.2.2.2.1 _ _ _ _) fun _ _ _ => trivial
 
+/-! mc14 (job 5 (iii)): the declared-reading deciders the call's front meets (`paramFlags`, `fnClass`): read-only. -/
+
+@[cleanA] theorem cleanInA_fnClass {A : MState} (fuel : Nat) (T : Value) : CleanInA A (fnClass fuel T) :=
+  cleanInA_of_keep ((Slice.decideKeep fuel).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 T) fun _ _ _ => trivial
+
+@[cleanA] theorem cleanInA_capReadings {A : MState} (cs : List Value) (rd : List (DeclInfo × Value)) :
+    CleanInA A (capReadings cs rd) := by
+  unfold capReadings; clean_walk
+
+@[cleanA] theorem cleanInA_telescope {A : MState} (fuel : Nat) (chk : Bool) (sc : List DeclInfo) (ns : List String)
+    (hs : List Hint) (ds : List Term) : CleanInA A (telescope fuel chk sc ns hs ds) :=
+  cleanInA_of_keep ((Slice.decideKeep fuel).2.2.2.2.2.2.2.2.2.2.2.2.1 chk sc ns hs ds) fun _ _ _ => trivial
+
+@[cleanA] theorem cleanInA_paramFlags {A : MState} (fuel : Nat) (cs : List Value) (rd : List (DeclInfo × Value))
+    (ds : List Term) : CleanInA A (paramFlags fuel cs rd ds) := by
+  cases fuel <;> (unfold paramFlags; clean_walk)
+
 end Ochr.Meaning.Steps.Form.Master

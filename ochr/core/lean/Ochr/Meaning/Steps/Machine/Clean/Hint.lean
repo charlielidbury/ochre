@@ -36,12 +36,20 @@ theorem mem_of_filterMap_val {g : Term → Option Value} (hg : ∀ t v, g t = so
 text clean, so every value it embeds is), or it is `hintLater P ws` with `P` a clean TYPE and `ws` clean VALUES. -/
 theorem hintClean_forced {n : Nat} {P : Value} {as : List Term}
     (h : HintClean n (some (.sealed (.prim "⋄hint" (.val P :: as))))) :
-    ValClean n P ∧ ∀ w, Term.val w ∈ as → ValClean n w := by
+    ValClean n P ∧ ∀ w, Term.val w ∈ as → ValClean n w ∧ w.anyAtom borrowAtom = false := by
   rcases h with h | ⟨P', ws, e, hP, hws⟩
   · have hT := valClean_sealed.1 (h _ rfl).1
-    rw [termClean_prim] at hT
-    exact ⟨termClean_val.1 (hT _ (List.mem_cons_self ..)),
-      fun w hw => termClean_val.1 (hT _ (List.mem_cons_of_mem _ hw))⟩
+    -- mc13: a clean TYPE holds no borrow, so neither does any value its text embeds
+    have hnb : Term.anyAtomList borrowAtom (Term.val P :: as) = false := by
+      have := (h _ rfl).2.2
+      simpa only [hasBorrow_eq, Value.anyAtom, borrowAtom, Term.anyAtom, Bool.false_or] using this
+    have hl := Term.anyAtomList_false_iff.1 hnb
+    have hT' : TermClean n (.prim "⋄hint" (.val P :: as)) :=
+      ⟨hT.1, hT.2, termAnyAtom_bbr_of_nb (by simpa only [Term.anyAtom] using hnb)⟩
+    rw [termClean_prim] at hT'
+    exact ⟨(termClean_val.1 (hT' _ (List.mem_cons_self ..))).1,
+      fun w hw => ⟨(termClean_val.1 (hT' _ (List.mem_cons_of_mem _ hw))).1,
+        by simpa only [Term.anyAtom] using hl _ (List.mem_cons_of_mem _ hw)⟩⟩
   · simp only [hintLater, Option.some.injEq, Value.sealed.injEq, Term.prim.injEq, List.cons.injEq,
       Term.val.injEq, true_and] at e
     obtain ⟨rfl, rfl⟩ := e
@@ -64,7 +72,7 @@ theorem forceHint_step {n : Nat}
   · rename_i P as
     obtain ⟨hP, has⟩ := hintClean_forced hh
     refine cleanInA_map some cmono_optTy ?_
-    refine CleanInA.post' (hD P _ A hP fun w hw => has w (mem_of_filterMap_val ?_ hw)) ?_
+    refine CleanInA.post' (hD P _ A hP fun w hw => (has w (mem_of_filterMap_val ?_ hw)).1) ?_
     · intro t v e; cases t <;> simp at e; cases e; rfl
     · intro r s hr T e; cases e; exact hr
   · rename_i h hne
@@ -134,6 +142,21 @@ theorem cleanInA_recHead {fv : Value} {uid? : Option Nat} (hv : ValClean A.absTy
         ((hs.clean.2.2.2.2.2.2.2.2 ctx (List.mem_of_find?_eq_some hc)).1).mono hs'.le
     · exact cleanInA_err _
   · exact cleanInA_pure _ fun s hs => hv.mono hs.le
+
+/-- The head keeps the root clause (mc13): the value itself, or a [Rec] entry's function, which holds no borrow at all
+(door G, `StClean`'s [Rec] clause). -/
+theorem cleanInA_recHead' {fv : Value} {uid? : Option Nat} (hv : ValClean A.absTy.size fv)
+    (hvr : fv.borrowBelowRoot = false) :
+    CleanInA A (recHead fv uid?) (fun r s => ValClean s.absTy.size r ∧ r.borrowBelowRoot = false) := by
+  unfold recHead
+  split
+  · refine cleanInA_get_bind fun s hs => ?_
+    split
+    · rename_i ctx hc
+      have h := hs.clean.2.2.2.2.2.2.2.2 ctx (List.mem_of_find?_eq_some hc)
+      exact cleanInA_pure _ fun s' hs' => ⟨h.1.mono hs'.le, bbr_of_noBorrow h.2.1⟩
+    · exact cleanInA_err _
+  · exact cleanInA_pure _ fun s hs => ⟨hv.mono hs.le, hvr⟩
 
 /-- **A statement position's argument** (`stmtArgIf`: an argument of a call that is a statement runs on its own copy,
 `inStatement`, unless it runs in place): what its evaluation keeps, at any anchor grown from the call's. -/

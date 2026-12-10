@@ -10,13 +10,13 @@ variable {nf : Nat}
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_convVal (ih : MachineCleanIH nf) :
-    ∀ (v : Value) (T : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → TyClean S₀.absTy.size T → CleanInA S₀ (Ochr.convVal (nf + 1) v T) := by
+    ∀ (v : Value) (T : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → v.borrowBelowRoot = false → TyClean S₀.absTy.size T → CleanInA S₀ (Ochr.convVal (nf + 1) v T) := by
   intro v T
   unfold Ochr.convVal; clean_walk ih
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_valType (ih : MachineCleanIH nf) :
-    ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → CleanInA S₀ (Ochr.valType (nf + 1) v) (fun r s' => TyClean s'.absTy.size r) := by
+    ∀ (v : Value), ∀ S₀ : MState, ValClean S₀.absTy.size v → v.borrowBelowRoot = false → CleanInA S₀ (Ochr.valType (nf + 1) v) (fun r s' => TyClean s'.absTy.size r) := by
   intro v
   unfold Ochr.valType; clean_walk ih
 

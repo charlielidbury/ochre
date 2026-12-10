@@ -89,14 +89,32 @@ def ValClean (n : Nat) (v : Value) : Prop := (∀ σ, v.hasAbs σ = true → σ 
 
 instance (v : Value) : Decidable (RefOk v) := inferInstanceAs (Decidable (_ ∧ _))
 
-/-- **A clean type**: a clean value holding no loan anywhere, a sealed program's holes included (WF11's content). -/
-def TyClean (n : Nat) (T : Value) : Prop := ValClean n T ∧ ∀ l, T.hasLoan l = false
+/-- The borrow atom (mc13): `Value.hasBorrow` is the walk for it (`hasBorrow_eq`). -/
+def borrowAtom : Value → Bool
+  | .borrow _ _ => true
+  | _ => false
+
+theorem hasBorrow_eq (v : Value) : v.hasBorrow = v.anyAtom borrowAtom := rfl
+
+/-- A value holding no borrow at all holds none below its root (mc12, side branch `mc12-inv`). -/
+theorem bbr_of_noBorrow {v : Value} (h : v.hasBorrow = false) : v.borrowBelowRoot = false := by
+  cases v <;> simp_all [Value.borrowBelowRoot, Value.hasBorrow, Value.anyAtom]
+
+/-- **A clean type**: a clean value holding no loan anywhere, a sealed program's holes included (WF11's content), and
+NO BORROW anywhere (mc13, design (α), RULING-mc12-4: D111 and D177, no borrow inside data, and a type is data; the
+records, which are clean types, hold none either). -/
+def TyClean (n : Nat) (T : Value) : Prop := ValClean n T ∧ (∀ l, T.hasLoan l = false) ∧ T.hasBorrow = false
 
 
 /-- **A clean term**: its embedded values name only unknowns below `n` and have no misplaced `&` (`absBelow` and
-`valsOk RefOk`, two counter-monotone halves). As `EvalAt`/`TailAt` stood they asked `absBelow` and the strict run's
+`valsOk RefOk`, two counter-monotone halves), and NO BORROW BELOW AN EMBEDDED VALUE'S ROOT (mc13, design (α),
+RULING-mc12-4: the root-sensitive clause on its own, not in `ValClean`, so the atom library stands; D177's table:
+"an embedded value, a constant: the proof's clauses on terms and globals"). Stated as an ATOM WALK, which is the same
+(`anyAtom_bbr_iff`): no part of an embedded value holds a borrow below its own root, so the term atom library and the
+walk's sub-term step (`TermClean.of_sub`) carry it as one more atom. As `EvalAt`/`TailAt` stood they asked `absBelow` and the strict run's
 `ValsP`, which admits a misplaced `&` (`⟦&A⟧ = ⟦A⟧`, `Value.mean`'s `.tRef` clause; docs/31 D311). -/
-def TermClean (n : Nat) (t : Term) : Prop := t.absBelow n ∧ t.valsOk RefOk
+def TermClean (n : Nat) (t : Term) : Prop :=
+  t.absBelow n ∧ t.valsOk RefOk ∧ t.anyAtom Value.borrowBelowRoot = false
 
 /-- An optional type, clean when present. -/
 def OptTyClean (n : Nat) (T? : Option Value) : Prop := ∀ T, T? = some T → TyClean n T
@@ -108,10 +126,12 @@ holding no loan or mark, which F8b's door would let into a type). Before, "clean
 VALUE (a loan at a position where no type is read was allowed) and nothing of the term; the evaluator's constant arm
 returns the value untested, so `Eq(Nat, g, σ0)` at `g := S(loan_1)` was the type `Eq(Nat, S(loan_1), σ0)`. The block never
 writes a global (only `Check.checkDef` does), so its steps keep the clause as they keep the rest; the top level
-establishes it where a global is recorded (proposed D169, a checker assertion there). -/
+establishes it where a global is recorded (proposed D169, a checker assertion there). A global's value holds NO BORROW
+BELOW ITS ROOT (mc13, design (α): the constant arm returns it as it is). -/
 def GDefClean (n : Nat) (g : GDef) : Prop :=
   TyClean n g.ty ∧ ValClean n g.val ∧ (∀ σ T, (σ, T) ∈ g.absTys → σ < n ∧ TyClean n T) ∧
-    g.val.anyAtom loanAtom = false ∧ ∀ f, g.fn? = some f → TermClean n f ∧ f.anyAtom loanAtom = false
+    g.val.anyAtom loanAtom = false ∧ g.val.borrowBelowRoot = false ∧
+    ∀ f, g.fn? = some f → TermClean n f ∧ f.anyAtom loanAtom = false
 
 /-- **A clean state**: every value its kernel holds is clean, at the number of typed unknowns. Read through `env.erase`
 (Ω without the temporaries' stored types), so a state with the same kernel is clean alike (`StClean.of_kern`). A
@@ -126,11 +146,18 @@ was in the Boolean mirror and not here, so the sweep measured more than the stat
 whose [Rec] entry held `fix g : Nat := σ7` returned it). THE MIRRORS LIST THE SAME FIELDS: `CleanAttack.fails` and the
 sweep's `stCleanViols` check exactly these clauses (the frames' values, stored and deferred types; the unknowns' types;
 the goal; the refinement, η and generalisation records; the globals; the counter; the [Rec] stack); a field neither
-checks (`tempTys`, `callTyLater`, `convStack`) reaches no value, each with its reason at `CleanAttack.fails`. -/
+checks (`tempTys`, `callTyLater`, `convStack`) reaches no value, each with its reason at `CleanAttack.fails`.
+NO BORROW INSIDE DATA (mc13, design (α), RULING-mc12-4; D111, D177): every value Ω holds, a binding's or a temporary's,
+holds no borrow below its root (the root-sensitive clause on its own, beside `ValClean`; a deferred type's arguments
+too, a call's arguments, which `mapState` substitutes into), and a [Rec] entry's function
+holds no borrow at all (door G: `closeCall` embeds it as [Close]'s head; its one writer, `checkFix`, pushes a function);
+the types and records hold none through `TyClean`. -/
 def StClean (st : MState) : Prop :=
-  (∀ fr ∈ st.env.erase.toList, (∀ v ∈ fr.temps.toList, ValClean st.absTy.size v) ∧
-    ∀ b ∈ fr.binds.toList, ValClean st.absTy.size b.val ∧ (∀ T, b.ty = some T → TyClean st.absTy.size T) ∧
-      ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean st.absTy.size P ∧ ∀ w ∈ ws, ValClean st.absTy.size w) ∧
+  (∀ fr ∈ st.env.erase.toList, (∀ v ∈ fr.temps.toList, ValClean st.absTy.size v ∧ v.borrowBelowRoot = false) ∧
+    ∀ b ∈ fr.binds.toList, (ValClean st.absTy.size b.val ∧ b.val.borrowBelowRoot = false) ∧
+      (∀ T, b.ty = some T → TyClean st.absTy.size T) ∧
+      ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean st.absTy.size P ∧
+        ∀ w ∈ ws, ValClean st.absTy.size w ∧ w.borrowBelowRoot = false) ∧
   (∀ T ∈ st.absTy.toList, TyClean st.absTy.size T) ∧
   (∀ G, st.goal = some G → TyClean st.absTy.size G) ∧
   (∀ σ r, (σ, r) ∈ st.refs → σ < st.absTy.size ∧ TyClean st.absTy.size r ∧ r.isRefV = false ∧ r.hasLoanOrMark = false) ∧
@@ -138,7 +165,8 @@ def StClean (st : MState) : Prop :=
   (∀ m σ, (m, σ) ∈ st.neutrals → σ < st.absTy.size ∧ TyClean st.absTy.size m) ∧
   (∀ g ∈ st.globals, GDefClean st.absTy.size g) ∧
   CounterAligned st ∧
-  (∀ r ∈ st.recStack, ValClean st.absTy.size r.fn ∧ ∀ o ∈ r.entries.toList, ∀ i, o = some i → i < st.absTy.size)
+  (∀ r ∈ st.recStack, ValClean st.absTy.size r.fn ∧ r.fn.hasBorrow = false ∧
+    ∀ o ∈ r.entries.toList, ∀ i, o = some i → i < st.absTy.size)
 
 /-- A state with the same kernel is clean alike. -/
 theorem StClean.of_kern {st st' : MState} (hk : Kern st st') (h : StClean st) : StClean st' := by
@@ -155,9 +183,11 @@ theorem OptTyClean.mono {n n' : Nat} {T? : Option Value} (h : OptTyClean n T?) (
 /-- **A clean hint** (mc9, RULING-mc9-8): a clean TYPE, or a DEFERRED hint (D124's `hintLater P ws`: a called body's
 declared codomain at its arguments, a thunk) of a clean TYPE `P` and clean VALUES `ws`. The checker tests the thunk's
 content where it can reach a type: where it is forced (`forceHint` → `declCallType` → `evalType`, erased: D156's
-[Access]) and where it is closed over (`closeBlock`'s function, D167), not where it is built. -/
+[Access]) and where it is closed over (`closeBlock`'s function, D167), not where it is built. The deferred arguments
+hold NO BORROW (mc13, design (α), door H: `closeBlock` embeds the thunk as a value; the checker builds it only when no
+argument is a borrow, `evalCall`, D124). -/
 def HintClean (n : Nat) (h : Option Value) : Prop :=
-  OptTyClean n h ∨ ∃ P ws, h = some (hintLater P ws) ∧ TyClean n P ∧ ∀ w ∈ ws.toList, ValClean n w
+  OptTyClean n h ∨ ∃ P ws, h = some (hintLater P ws) ∧ TyClean n P ∧ ∀ w ∈ ws.toList, ValClean n w ∧ w.hasBorrow = false
 
 theorem HintClean.of_optTyClean {n : Nat} {h : Option Value} (hc : OptTyClean n h) : HintClean n h := Or.inl hc
 
@@ -496,11 +526,102 @@ theorem EvalClean.refOk {Γ : List IndDecl} {st : MState} {t : Term} {hint : Opt
     t.valsOk RefOk :=
   valsOk_mono (fun _ hv => EmbOk.refOk hv) t h.vals
 
+/-- No part of a value holding no borrow holds one below its own root (mc13). -/
+theorem anyAtom_bbr_of_nb {v : Value} (h : v.anyAtom borrowAtom = false) : v.anyAtom Value.borrowBelowRoot = false := by
+  cases e : v.anyAtom Value.borrowBelowRoot
+  · rfl
+  · have := Value.anyAtom_bind (Q := borrowAtom) (fun a ha => by
+      cases e' : a.anyAtom borrowAtom
+      · rw [bbr_of_noBorrow e'] at ha; cases ha
+      · rfl) v e
+    rw [h] at this; cases this
+
+/-- The same for a term's embedded values (mc13). -/
+theorem termAnyAtom_bbr_of_nb {t : Term} (h : t.anyAtom borrowAtom = false) : t.anyAtom Value.borrowBelowRoot = false := by
+  cases e : t.anyAtom Value.borrowBelowRoot
+  · rfl
+  · have := Term.anyAtom_bind (Q := borrowAtom) (fun a ha => by
+      cases e' : a.anyAtom borrowAtom
+      · rw [bbr_of_noBorrow e'] at ha; cases ha
+      · rfl) t e
+    rw [h] at this; cases this
+
+/-- **No part of a value holds a borrow below its own root exactly when the value holds none below its root** (mc13: a
+part below the root of a value with no borrow below its root holds no borrow at all). -/
+theorem anyAtom_bbr_iff {v : Value} : v.anyAtom Value.borrowBelowRoot = false ↔ v.borrowBelowRoot = false := by
+  constructor
+  · intro h; cases v <;> simp_all [Value.anyAtom]
+  · intro h
+    cases v with
+    | borrow l w =>
+      simp only [Value.anyAtom, Bool.or_eq_false_iff]
+      exact ⟨h, anyAtom_bbr_of_nb (by simpa only [Value.borrowBelowRoot, hasBorrow_eq] using h)⟩
+    | _ => exact anyAtom_bbr_of_nb (by simpa only [Value.borrowBelowRoot, hasBorrow_eq] using h)
+
+mutual
+/-- A per-value atom walk that finds nothing at each embedded value finds nothing in the term (mc13). -/
+theorem anyAtom_of_valsOk {P : Value → Bool} : ∀ (t : Term), t.valsOk (fun v => v.anyAtom P = false) → t.anyAtom P = false
+  | .val v, h => by simpa only [Term.valsOk, Term.anyAtom] using h
+  | .assign _ u, h | .succ u, h | .ref u, h => by
+    simp only [Term.valsOk, Term.anyAtom] at h ⊢; exact anyAtom_of_valsOk u h
+  | .letIn _ u w, h | .seq u w, h | .cong u w, h | .ascribe u w, h | .matchNat _ u w, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨anyAtom_of_valsOk u h.1, anyAtom_of_valsOk w h.2⟩
+  | .pi _ ds c, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨anyAtomList_of_valsOk ds h.1, anyAtom_of_valsOk c h.2⟩
+  | .fix _ _ ds c _ b, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨⟨anyAtomList_of_valsOk ds h.1, anyAtom_of_valsOk c h.2.1⟩, anyAtom_of_valsOk b h.2.2⟩
+  | .call f as _, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨anyAtom_of_valsOk f h.1, anyAtomList_of_valsOk as h.2⟩
+  | .eq a b c, h | .id a b c, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨⟨anyAtom_of_valsOk a h.1, anyAtom_of_valsOk b h.2.1⟩, anyAtom_of_valsOk c h.2.2⟩
+  | .ctor _ _ _ ps as, h => by
+    simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨anyAtomList_of_valsOk ps h.1, anyAtomList_of_valsOk as h.2⟩
+  | .prim _ as, h | .tind _ as, h => by
+    simp only [Term.valsOk, Term.anyAtom] at h ⊢; exact anyAtomList_of_valsOk as h
+  | .matchInd _ _ as, h => by
+    simp only [Term.valsOk, Term.anyAtom] at h ⊢; exact anyAtomArms_of_valsOk as h
+  | .place _, _ | .borrow _, _ | .const _, _ | .sort _, _ | .nat, _ | .zero, _ | .unit, _ | .tt, _ => by
+    simp [Term.anyAtom]
+termination_by structural t => t
+
+theorem anyAtomList_of_valsOk {P : Value → Bool} :
+    ∀ (ts : List Term), Term.valsOkList (fun v => v.anyAtom P = false) ts → Term.anyAtomList P ts = false
+  | [], _ => by simp [Term.anyAtomList]
+  | t :: ts, h => by
+    simp only [Term.valsOkList, Term.anyAtomList, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨anyAtom_of_valsOk t h.1, anyAtomList_of_valsOk ts h.2⟩
+termination_by structural ts => ts
+
+theorem anyAtomArms_of_valsOk {P : Value → Bool} :
+    ∀ (as : List (Hint × Term)), Term.valsOkArms (fun v => v.anyAtom P = false) as → Term.anyAtomArms P as = false
+  | [], _ => by simp [Term.anyAtomArms]
+  | (_, t) :: ts, h => by
+    simp only [Term.valsOkArms, Term.anyAtomArms, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨anyAtom_of_valsOk t h.1, anyAtomArms_of_valsOk ts h.2⟩
+termination_by structural as => as
+end
+
+/-- An entry term's embedded values hold no borrow at all (D385's `EmbOk`), so none below a root (mc13: `TermClean`'s
+third conjunct). -/
+theorem EvalClean.bbr {Γ : List IndDecl} {st : MState} {t : Term} {hint : Option Value} (h : EvalClean Γ st t hint) :
+    t.anyAtom Value.borrowBelowRoot = false :=
+  anyAtom_of_valsOk t (valsOk_mono (fun _ hv => anyAtom_bbr_of_nb (EmbOk.noBorrow hv)) t h.vals)
+
+/-- The same at any term whose embedded values meet D385's clauses (mc13). -/
+theorem embOk_bbr {Γ : List IndDecl} {t : Term} (h : t.valsOk (EmbOk Γ)) : t.anyAtom Value.borrowBelowRoot = false :=
+  anyAtom_of_valsOk t (valsOk_mono (fun _ hv => anyAtom_bbr_of_nb (EmbOk.noBorrow hv)) t h)
+
 /-- A frame's values and types clean at the counter `n` (what `StClean` asks of each frame of `env.erase`). -/
 def FrClean (n : Nat) (fr : Frame) : Prop :=
-  (∀ v ∈ fr.temps.toList, ValClean n v) ∧
-    ∀ b ∈ fr.binds.toList, ValClean n b.val ∧ (∀ T, b.ty = some T → TyClean n T) ∧
-      ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean n P ∧ ∀ w ∈ ws, ValClean n w
+  (∀ v ∈ fr.temps.toList, ValClean n v ∧ v.borrowBelowRoot = false) ∧
+    ∀ b ∈ fr.binds.toList, (ValClean n b.val ∧ b.val.borrowBelowRoot = false) ∧ (∀ T, b.ty = some T → TyClean n T) ∧
+      ∀ P ws j, b.lazyTy = some (P, ws, j) → TyClean n P ∧ ∀ w ∈ ws, ValClean n w ∧ w.borrowBelowRoot = false
 
 /-- A clean state with its environment replaced by one whose every frame is an old one or a clean one is clean. -/
 theorem StClean.of_env {st : MState} {E : Env} (h : StClean st)
@@ -546,24 +667,26 @@ def CleanIn (A : MState) {α : Type} (x : M α) (post : α → MState → Prop :
 clean at the anchor's counter, every run of `k v T` keeps cleanliness. The leaf's type `T` is asked clean: `fixCont`'s
 conversion types fresh unknowns from it (D310 (c) 2). -/
 def KeepsClean (k : Value → Value → M Unit) : Prop :=
-  ∀ (v T : Value) (A : MState), ValClean A.absTy.size v → TyClean A.absTy.size T → CleanIn A (k v T)
+  ∀ (v T : Value) (A : MState), ValClean A.absTy.size v → v.borrowBelowRoot = false → TyClean A.absTy.size T →
+    CleanIn A (k v T)
 
-/-- **A continuation keeps cleanliness from anchors grown from `B`** (lead55, docs/31 D314, the orchestrator's ruling): as
+/-- **A continuation keeps cleanliness from anchors grown from `B`** (mc13: at a value with Ω's root clause, which every
+evaluation's value carries: the continuation pushes or binds it) (lead55, docs/31 D314, the orchestrator's ruling): as
 `KeepsClean`, at every anchor whose counter is at least `B`'s. `KeepsClean` quantified over EVERY anchor is FALSE at
 `checkFix`'s continuation for a function whose calls are erased: it restores the body's start environment, which names the
 start's unknowns, clean only at anchors whose counter covers them (`KeepsCleanAttack`). Consumed only at states grown from
 the check's start, so the relative form is what is used; `KeepsClean` gives it at every `B` (`KeepsClean.from`). -/
 def KeepsCleanFrom (B : MState) (k : Value → Value → M Unit) : Prop :=
-  ∀ (v T : Value) (A : MState), B.absTy.size ≤ A.absTy.size → ValClean A.absTy.size v → TyClean A.absTy.size T →
-    CleanIn A (k v T)
+  ∀ (v T : Value) (A : MState), B.absTy.size ≤ A.absTy.size → ValClean A.absTy.size v → v.borrowBelowRoot = false →
+    TyClean A.absTy.size T → CleanIn A (k v T)
 
 theorem KeepsClean.from {k : Value → Value → M Unit} (h : KeepsClean k) (B : MState) : KeepsCleanFrom B k :=
-  fun v T A _ hv hT => h v T A hv hT
+  fun v T A _ hv hvr hT => h v T A hv hvr hT
 
 /-- From a later base (a counter at least as large). -/
 theorem KeepsCleanFrom.mono {B B' : MState} {k : Value → Value → M Unit} (h : KeepsCleanFrom B k)
     (hn : B.absTy.size ≤ B'.absTy.size) : KeepsCleanFrom B' k :=
-  fun v T A hA hv hT => h v T A (Nat.le_trans hn hA) hv hT
+  fun v T A hA hv hvr hT => h v T A (Nat.le_trans hn hA) hv hvr hT
 
 theorem ValClean.mono' {n n' : Nat} {v : Value} (h : ValClean n v) (hn : n ≤ n') : ValClean n' v :=
   ⟨fun σ hσ => Nat.lt_of_lt_of_le (h.1 σ hσ) hn, h.2⟩
@@ -571,17 +694,29 @@ theorem ValClean.mono' {n n' : Nat} {v : Value} (h : ValClean n v) (hn : n ≤ n
 theorem TyClean.mono' {n n' : Nat} {v : Value} (h : TyClean n v) (hn : n ≤ n') : TyClean n' v :=
   ⟨h.1.mono' hn, h.2⟩
 
+/-- **A side of an equation, or a value compared** (mc13, design (α)): clean, no loan or mark, and no borrow BELOW ITS
+ROOT, what an evaluation returns. A clean TYPE is one (`TyClean.side`); a side may be a borrow at its root, which
+`mkEqM`'s D177 walk refuses, so it is not asked to be a clean TYPE. -/
+def SideClean (n : Nat) (v : Value) : Prop := ValClean n v ∧ (∀ l, v.hasLoan l = false) ∧ v.borrowBelowRoot = false
+
+theorem TyClean.side {n : Nat} {v : Value} (h : TyClean n v) : SideClean n v := ⟨h.1, h.2.1, bbr_of_noBorrow h.2.2⟩
+
+theorem TyClean.bbr {n : Nat} {v : Value} (h : TyClean n v) : v.borrowBelowRoot = false := bbr_of_noBorrow h.2.2
+
+theorem SideClean.mono {n n' : Nat} {v : Value} (h : SideClean n v) (hn : n ≤ n') : SideClean n' v :=
+  ⟨h.1.mono' hn, h.2⟩
+
 theorem HintClean.mono {n n' : Nat} {h : Option Value} (hc : HintClean n h) (hn : n ≤ n') : HintClean n' h := by
   rcases hc with hc | ⟨P, ws, e, hP, hw⟩
   · exact Or.inl (hc.mono hn)
-  · exact Or.inr ⟨P, ws, e, hP.mono' hn, fun w h => (hw w h).mono' hn⟩
+  · exact Or.inr ⟨P, ws, e, hP.mono' hn, fun w h => ⟨(hw w h).1.mono' hn, (hw w h).2⟩⟩
 
 /-- A frame clean at a counter is clean at every larger one. -/
 theorem FrClean.mono {n n' : Nat} {fr : Frame} (h : FrClean n fr) (hn : n ≤ n') : FrClean n' fr :=
-  ⟨fun v hv => (h.1 v hv).mono' hn, fun b hb =>
+  ⟨fun v hv => ⟨(h.1 v hv).1.mono' hn, (h.1 v hv).2⟩, fun b hb =>
     let ⟨h1, h2, h3⟩ := h.2 b hb
-    ⟨h1.mono' hn, fun T e => (h2 T e).mono' hn, fun P ws j e =>
-      let ⟨hP, hws⟩ := h3 P ws j e; ⟨hP.mono' hn, fun w hw => (hws w hw).mono' hn⟩⟩⟩
+    ⟨⟨h1.1.mono' hn, h1.2⟩, fun T e => (h2 T e).mono' hn, fun P ws j e =>
+      let ⟨hP, hws⟩ := h3 P ws j e; ⟨hP.mono' hn, fun w hw => ⟨(hws w hw).1.mono' hn, (hws w hw).2⟩⟩⟩⟩
 
 /-- **Restoring an earlier clean state's environment keeps a clean state clean** (PROVED; lead55, docs/31 D314; what
 `popBody`'s field asks of an erased body's start environment): the environment of `B`, clean at `B`'s counter, put into a

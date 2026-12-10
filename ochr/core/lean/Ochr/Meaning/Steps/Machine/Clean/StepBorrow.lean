@@ -11,7 +11,7 @@ variable {nf : Nat}
 set_option maxHeartbeats 1000000 in
 theorem cstep_endBorrow (ih : MachineCleanIH nf) :
     ∀ (l : Nat), ∀ S₀ : MState, CleanInA S₀ (Ochr.endBorrow (nf + 1) l) :=
-  fun l A => endBorrow_step ih.repackCheck (fun l r B hr => ih.substEnv (.loan l) r false B hr (fun h => by cases h) (fun _ => ⟨l, rfl⟩)) l A
+  fun l A => endBorrow_step ih.repackCheck (fun l r B hr hrb => ih.substEnv (.loan l) r false B hr (fun h => by cases h) (fun _ => ⟨⟨l, rfl⟩, hrb⟩)) l A
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_repackAt (ih : MachineCleanIH nf) :
@@ -29,6 +29,11 @@ set_option maxHeartbeats 1000000 in
 theorem cstep_endAll (ih : MachineCleanIH nf) :
     ∀ S₀ : MState, CleanInA S₀ (Ochr.endAll (nf + 1)) := by
   unfold Ochr.endAll; clean_walk ih
+
+set_option maxHeartbeats 1000000 in
+theorem cstep_obsResult (ih : MachineCleanIH nf) :
+    ∀ (r : Value) (T : Option Value) (σw? : Option Nat), ∀ S₀ : MState, ValClean S₀.absTy.size r → r.borrowBelowRoot = false → OptTyClean S₀.absTy.size T → (∀ σ, σw? = some σ → σ < S₀.absTy.size) → CleanInA S₀ (Ochr.obsResult (nf + 1) r T σw?) (fun r s' => ValClean s'.absTy.size r) :=
+  obsResult_step ih
 
 set_option maxHeartbeats 1000000 in
 theorem cstep_accessPath (ih : MachineCleanIH nf) :

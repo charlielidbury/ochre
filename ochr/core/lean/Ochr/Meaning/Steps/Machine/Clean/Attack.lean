@@ -907,3 +907,70 @@ def idC : Value := .clo [] (.fix ⟨"f"⟩ [⟨"x"⟩] [.nat] .nat none (.place 
     { env := #[{}], wantTy := true, headEval := true }
 
 end Ochr.Meaning.Steps.CleanAtk.MC7
+
+/-! ## mc14: joinEnds' marking around a borrow (RULING-mc14-1; the repair is main's D180, to come)
+
+`joinEnds`' mode-1 loop writes `setPlace q (lentTo [k] w)` with `w ← content? q`. A capture by `&` whose content is a borrow
+(blockCaptures K1(b) gives a borrow variable BORROWED whole mode 1; D48 refuses `&q` wherever it runs, so it sits only in
+an arm the run does not take) is marked `lent_k (borrow_j c)`: a borrow below a root, "clean"'s clause on Ω false, and the
+checker's own D111 assertion (`dropTopBind`) fires on a user's program. Pinned AS THEY ARE TODAY: the merge of D180 (the
+marking THROUGH the borrow, `borrow_j (lent_k c)`, as a capture of `*q` is) flips every guard below. Probes: scratchpad
+`mc14/J2.lean` (hand-built), `J3.lean`, `J5main.lean` (main's checker, 900da8327). -/
+namespace Ochr.Meaning.Steps.CleanAtk.MC14
+
+open Ochr Ochr.Meaning Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails)
+open Ochr.Meaning.Steps.TabInvAtk (recorded)
+open Ochr.Meaning.Regress.GenNeutralContent (isOk outSt outVal)
+
+def bnd (n : String) (v : Value) (T : Option Value := some .tNat) : Binding := { hint := ⟨n⟩, ty := T, val := v }
+/-- (A) `z := loan_1`, `q := borrow_1 0` (declared `T`), `y := 0`, `n := 0` (variables 3 to 0): clean. -/
+def stA (T : Option Value) : MState :=
+  { env := #[{ binds := #[bnd "z" (.loan 1), bnd "q" (.borrow 1 .zero) T, bnd "y" .zero, bnd "n" .zero] }], nextLoan := 5 }
+/-- `match n { Z => &y, S _ => &q }`, not in tail position: the S arm (`&q`, a borrow of a borrow) is not run. -/
+def runA (typed : Bool) : M (Value × Option Value) :=
+  Ochr.evalMatch 100 typed (.var 0) (.borrow (.var 1)) (.borrow (.var 2)) none false
+/-- (B) `r := 0` (declared `T`), `y := 0`, `w := 0`, `n := S 0`: clean. -/
+def stB (T : Option Value) : MState :=
+  { env := #[{ binds := #[bnd "r" .zero T, bnd "y" .zero, bnd "w" .zero, bnd "n" (.succ .zero)] }], nextLoan := 5 }
+/-- untyped `match n { Z => &y, S _ => (r := &w; &y) }`: the taken arm writes a borrow into `r`, a capture by `&`. -/
+def runB : M (Value × Option Value) :=
+  Ochr.evalMatch 100 false (.var 0) (.borrow (.var 2)) (.seq (.assign (.var 3) (.borrow (.var 1))) (.borrow (.var 2))) none false
+/-- `q`'s value after the run. -/
+def qAfter {α : Type} (f : M α) (st : MState) (i : Nat) : Value := ((outSt f st 100000).env.back!.binds[i]!).val
+
+-- (A) clean before; after the match `q` holds `lent_6 (borrow_1 0)`, typed and untyped, declared `Nat` or `&Nat`
+#guard [some .tNat, some (.tRef .tNat)].all fun T => (fails (stA T)).isEmpty &&
+  [true, false].all fun ty => isOk (runA ty) (stA T) 100000 && fails (outSt (runA ty) (stA T) 100000) == ["omega.vals"] &&
+    qAfter (runA ty) (stA T) 1 == .gloan 6 (.borrow 1 .zero)
+-- (B) clean before; after the match `r` holds `lent_7 (borrow_6 0)` (declared `Nat` or undeclared); declared `&Nat`, `r` is
+-- moved by K1(b) (mode 2) and the state stays clean (the control)
+#guard [some .tNat, none].all fun T => (fails (stB T)).isEmpty && isOk runB (stB T) 100000 &&
+  fails (outSt runB (stB T) 100000) == ["omega.vals"] && qAfter runB (stB T) 0 == .gloan 7 (.borrow 6 .zero)
+#guard isOk runB (stB (some (.tRef .tNat))) 100000 && (fails (outSt runB (stB (some (.tRef .tNat))) 100000)).isEmpty
+
+end Ochr.Meaning.Steps.CleanAtk.MC14
+
+-- the surface: `F1` ACCEPTED with a recorded state holding `lent_2 (borrow_0 0)`; `F5` stopped by the checker's own D111
+-- assertion ("INTERNAL [Drop] q holds a borrow below its root"); the controls `F3`, `F5c` (the dead arm `&*q`: the mark
+-- goes inside the borrow) accepted and clean
+open Ochr.Test in
+#guard_msgs (drop warning) in
+ochr MC14Mark {
+  def F1 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; 0)
+  reject def F5 (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &y, S _ => &q }; s); clone(*r))
+}
+open Ochr.Test in
+#guard_msgs (drop warning) in
+ochr MC14MarkC {
+  def F3 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; 0)
+  def F5c (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &y, S _ => &*q }; s); clone(*r))
+}
+namespace Ochr.Meaning.Steps.CleanAtk.MC14
+open Ochr Ochr.Test
+open Ochr.Meaning.Steps.CleanAtk (fails)
+open Ochr.Meaning.Steps.TabInvAtk (recorded)
+#guard (recorded MC14Mark).any fun st => fails st == ["omega.vals"] &&
+  st.env.toList.any fun fr => fr.binds.toList.any (·.val == .gloan 2 (.borrow 0 .zero))
+#guard let sts := recorded MC14MarkC; !sts.isEmpty && sts.all fun st => (fails st).isEmpty
+end Ochr.Meaning.Steps.CleanAtk.MC14
