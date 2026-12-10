@@ -2338,19 +2338,20 @@ termination_by structural fuel
 /-- Evaluate a type (P2: once, against the current Ω, on a private copy).
 
 D178: a type is not a borrow value. A term whose type is not a sort is refused, the user's error ("is
-not a type"); a term the typed evaluation returns with no type would be returned as it is, so there
-its value is tested at the root (an internal error). Below its root it holds no borrow: it is an
-evaluation's result (D177's invariant). A term with a sort for its type is a type by that typing. -/
+not a type"), first. Every value then returned, whether its type is a sort or the typed evaluation
+gave it none, is tested at its root (an internal error): a sort-typed value is a type by its typing
+only if the state is what the proof's invariant says, and the checker asserts its own doors from any
+state (D178 amended: the first form tested only the branch with no type, which no run reaches, and
+returned a binding at a sort holding a borrow as a type). Below its root it holds no borrow: it is an
+evaluation's result (D177's invariant). -/
 def evalType (fuel : Nat) (t : Term) : M Value := inStatement do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let (v, T) ← eval fuel' true t
-  match T with
-  | some (.sort _) => pure v
-  | some T => err s!"{t.pp []} is not a type (it has type {T})"
-  | none =>
-    if v matches .borrow .. then
-      err s!"INTERNAL [Type] {t.pp []} is the borrow {v}, taken as a type (D178: a type is not a borrow value; no borrows inside data or types; please report)"
-    pure v
+  if let some T := T then
+    unless T matches .sort _ do err s!"{t.pp []} is not a type (it has type {T})"
+  if v matches .borrow .. then
+    err s!"INTERNAL [Type] {t.pp []} is the borrow {v}, taken as a type (D178: a type is not a borrow value; no borrows inside data or types; please report)"
+  pure v
 termination_by structural fuel
 
 /-- Close a `pi`/`fix` term over the current values of its free variables (P2: a
