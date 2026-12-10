@@ -5571,6 +5571,12 @@ def trustPass (tab0 : Std.HashMap String CStat) (w : String)
     -- value, a closure, a sealed program, are tested at any hint alike and can be a per-value entry condition)
     let star (u : Term) : Bool := (valsUnder "the root" u).any fun (v, q) => v == .proof && q != "ascribe (term)"
     if star o.t then
+      -- TR05 (GATING; RULING-93-3 (1)): the thirteenth change EXCLUDES a checked run on a term embedding a bare `⋆`
+      -- from the general statement (`typed = true → t.bareProof = false`); a COVERED run in that class is one the map
+      -- must not count (0 today: the class's only starts are `sealedType?`'s re-runs, none at a covered run). The debt:
+      -- `SealedRerunSimG` (OPEN.md)
+      tab := noteC tab "TR05 the exclusion (RULING-93-3): a covered checked run whose term embeds a bare ⋆"
+        (gateOf o ex?) cls w exS
       let rootS := match p? with
         | some p => !(p.own == some true && star p.t)
         | none => true

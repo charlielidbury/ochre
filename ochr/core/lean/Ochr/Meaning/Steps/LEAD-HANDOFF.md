@@ -33,7 +33,25 @@
 4. Then `ValRefG` PROVED at the trusted kinds (from `ValsS`) and at `⋆` (vacuous), and ATTEMPTED at type values (ValGood at a type's own universe: canonical, level ≤ 2: `Levels.mem_univ_level`, `mem_univ_canon`).
 5. Owed from landing A: `EvalInvDCall` still leans on the call's reading not being `.any`, which no consumer holds and no program exercises. Either add that premise with its supplier, or write an attack that builds such a call (then EI01 tests it).
 
-**THEN (RULING-93-3 C):** `ValAgreeG`'s model half (the attack owed through closing off and the sealed re-run; under the exclusion its sealed case is the debt above); then `ReadOutG`'s, `PlaceTypeG`'s and `SuccStrictG`'s, each a theorem, a restatement with a premise the invariant supplies, or a finding. What lead93 did of C is below, as it lands.
+**THEN (RULING-93-3 C):** `ValAgreeG`'s model half (the attack owed through closing off and the sealed re-run; under the exclusion its sealed case is the debt above); then `ReadOutG`'s, `PlaceTypeG`'s and `SuccStrictG`'s, each a theorem, a restatement with a premise the invariant supplies, or a finding. What lead93 did of C (by unfolding, nothing landed in Lean):
+- `ValAgreeG`'s model half splits by kind, against VK01's form (the checker half: the type returned is the kind's own form):
+  - `S` of a non-numeral: `Nat` against `Nat`, PROVED by unfolding (`valT`'s first clause; not yet written).
+  - `⋆`/`⊥`: the type is the hint and not deferred, so `tyS T = hintM (some T)`. The second disjunct (unchecked, hint `none`) returns no type.
+  - A constructor value: provable, plan below (`valT`'s constructor clause after the model change at its parameters).
+    - `tyS (.tInd ty ps)` is `meanV` at the constant `err` future (`K.M` is `codeMeaning K`, `meanV_eq_mean`). It equals `meanV` at `φ` by `meanV_congr`: `EmbOk.hasLoan` says no loans.
+    - Then `tyM d mp = tyR d (recOf d mp)` (`Data.tyM`).
+    - The bare case is refused by `EmbOk.wf10`; an undeclared name makes `meanV = err`, which `strictVal` refuses (the hypothesis).
+  - A global other than the one under check: `GlobalsOk.ty` (with `noFuture`), PROVED by reading.
+  - A type value: LEANS ON the checker's sort agreeing with the model's level of the meaning (`SortLevelG`, MIXED).
+  - A sealed program: LEANS ON `SealedRerunSimG` (the debt).
+  - A closure: the reference's `.fix` run type against its Π's meaning. Not attempted.
+- FINDING (sent to the orchestrator 2026-12-10): `ValAgreeG`'s model half is FALSE at `.val (.gfn cur)`, the function under check.
+  - The checker types it by its DECLARED type (`lookupGlobal`'s `ty`).
+  - The model's own type of it (`valT`'s `.gfn` clause, `(K.C.global cur).2`) is the WEAKENED Π (`GlobalsOk.memBelow`: `MemBelow`'s `G.2.m = piTyAt … (weakCod …)`).
+  - `GlobalsOk.ty` deliberately excludes `cur`.
+  - Where it occurs: D139 inlines the reads of the function under check into a closure's code as `.val (.gfn cur)`, allowed only at a call's head. VK03 shows 3 gated runs, all unchecked and unwanted; after D179 those return no type, so nothing is owed there.
+  - Smallest change: a premise "the value is not the global under check" (`AgreeOwed`), supplied by a checker fact with a gating row: an embedded `.gfn cur` runs only as an unchecked call's head, unwanted.
+
 
 ## NINETY-SECOND LEAD (lead92, 2026-12-09/10; `spine-lead92` in `../ochre-lead13`; RULING-92-1 to -92-3; landing 1 e18fe389f (pushed); landing 2 0385a7657 (the integration), the orchestrator's check running; STOPPED at about 560k)
 
