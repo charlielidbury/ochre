@@ -1662,7 +1662,9 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- first, and then moves it unless its declared reading is copy (D80): the checker's [Access]
     -- before the capture ends the borrows lent at it (docs/31 D29 point 2, D37)
     -- STRICT END (ruling (A)): the captures' accesses
-    if FoldOk (capStep K) (CapOk K φ) (capOrder (.fix self hs ds c dec body)) s then
+    -- lead94 (MEASURED, the predecessor's finding on `ValAgreeG` at a closure): the function type is well formed at
+    -- the captures (`PiOk`), as the `.pi` clause tests it, so that a closure's type is its Π-type's meaning
+    if PiOk K.dm.read ps [] out ∧ FoldOk (capStep K) (CapOk K φ) (capOrder (.fix self hs ds c dec body)) s then
     let s' := (capOrder (.fix self hs ds c dec body)).foldl (capStep K) s
     -- STRICT: the closure is a member of its function type (else it is `err`, `closureL_mem`)
     SM.strictS K.dm.read (fun s' => some ((closureOf g, .plain piT), s')) s'

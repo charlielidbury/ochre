@@ -600,7 +600,8 @@ theorem run_fix_def (tl : Bool) (hint : TyS) (self : Hint) (hs : List Hint) (ds 
     (body : Term) (s : SState) :
     runT K ρ φ tl hint (.fix self hs ds c dec body) s =
       SM.erasedIf (K.D.flags (scopeOf s) (.fix self hs ds c dec body)) (fun _ =>
-        if FoldOk (capStep K) (CapOk K φ) (capOrder (.fix self hs ds c dec body)) s then
+        if PiOk K.dm.read (runDoms K ρ φ s ds) [] (codOf K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c) ∧
+          FoldOk (capStep K) (CapOk K φ) (capOrder (.fix self hs ds c dec body)) s then
         SM.strictS K.dm.read (fun s' => some ((closureAt K.dm.read (K.D.piSort (scopeOf s) (.pi hs ds c)) φ (runDoms K ρ φ s ds) (codOf K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c)
           (fixG K ρ φ (bindsOf K ρ φ s ds, fixCod K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c, K.D.typeDecl (K.D.teleDecls (scopeOf s) ds) c) (K.D.piSort (scopeOf s) (.pi hs ds c)) s (runDoms K ρ φ s ds) (codOf K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c)
             (piTyAt K.dm.read (K.D.piSort (scopeOf s) (.pi hs ds c)) (runDoms K ρ φ s ds) (codOf K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c)) s.nextLoan dec body),

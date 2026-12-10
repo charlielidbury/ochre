@@ -909,7 +909,7 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
       unfold bindsOf; rw [hA.scope]
     have hbs : bindsOf K ρ φ s ds = runBinds K ρ φ s (K.D.paramDecls (scopeOf s) ds) [] [] ds := rfl
     simp only [runDoms]
-    rw [hA.scope, hbo, hbs]
+    simp only [hA.scope, hbo, hbs]
     have hB := runBinds_qset hK hD s Q β β' hA hR (.fix self hs ds c dec body) hV (K.D.paramDecls (scopeOf s) ds) ds [] [] []
       (BAgree.refl 0 []) rfl (fun x hx => by simp at hx; simp [Term.placeOccs, hx])
     have hlen := runBinds_length K ρ φ s (K.D.paramDecls (scopeOf s) ds) ds [] []
@@ -999,10 +999,19 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
     refine erasedIf_qset₂ ?_
     obtain ⟨hok, hmv⟩ := caps_qset K φ hA hV (T := Term.fix self hs ds c dec body)
     simp only [fixMoves]
+    -- lead94 (the `.fix` clause's `PiOk`, measured): the test at the two sides' agreeing descriptions
+    have hco'' : CodAgree (([] : List Sem).length + (psOf (runBinds K ρ φ s (K.D.paramDecls (scopeOf s) ds) [] [] ds) ds).length)
+        (codOf K ρ φ s (runBinds K ρ φ s (K.D.paramDecls (scopeOf s) ds) [] [] ds) (ds.map Term.isRefTy) c)
+        (codOf K ρ φ (qset Q β' s) (runBinds K ρ φ (qset Q β' s) (K.D.paramDecls (scopeOf s) ds) [] [] ds) (ds.map Term.isRefTy) c) := by
+      simpa using hco'
+    rw [← piOk_congr K.dm.read _ _ [] _ _ hps hco'']
     by_cases h : FoldOk (capStep K) (CapOk K φ) (capOrder (Term.fix self hs ds c dec body)) s
-    · rw [if_pos (hok.2 h), if_pos h, hmv]
-      exact comm_strictS (comm_pure _ _)
-    · rw [if_neg (fun h' => h (hok.1 h')), if_neg h]; rfl
+    · by_cases hp : PiOk K.dm.read (psOf (runBinds K ρ φ s (K.D.paramDecls (scopeOf s) ds) [] [] ds) ds) []
+          (codOf K ρ φ s (runBinds K ρ φ s (K.D.paramDecls (scopeOf s) ds) [] [] ds) (ds.map Term.isRefTy) c)
+      · rw [if_pos ⟨hp, hok.2 h⟩, if_pos ⟨hp, h⟩, hmv]
+        exact comm_strictS (comm_pure _ _)
+      · rw [if_neg (fun x => hp x.1), if_neg (fun x => hp x.1)]; rfl
+    · rw [if_neg (fun x => h (hok.1 x.2)), if_neg (fun x => h x.2)]; rfl
 
 theorem runArm_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D) :
     ∀ (tl : Bool) (hint : TyS) (c : Nat) (arms : List (Hint × Term)) (s : SState) (Q : Pos → Prop)
