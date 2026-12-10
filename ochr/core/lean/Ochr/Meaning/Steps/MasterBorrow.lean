@@ -186,7 +186,7 @@ reads the place as decided data, from the bundle: `BorrowInvD` (checker), `Place
 `OpenStepG`, `LentOkG` (mixed); with the globals label-free (`FundCtx`). -/
 theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG) (hOS : OpenStepG)
     (hLO : LentOkG) (hQO : QuietOpenWriteG) (hK : ∀ n, (K.C.global n).2.label = none)
-    {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) :
+    {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) (hih : IH K φ (m + 1)) :
     CoreSimKT K ρ φ (m + 1) (.borrow p)
       (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false)) := by
   intro st st' typed hint v T? s π hue hP hty hm _ _ _ _ hp _ hr hS _ _ _ _ hec _ hfl hok hD _ _ bh h
@@ -195,7 +195,8 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
     hkB, htyB, hKP, hopen, rfl, rfl, hkO, hKO, hgA, -⟩ := hBI m typed p hint st st' bh v T? hdir hp.labels h
   have hflP : K.D.flags (scopeOf s) (.place p) = (false, false) := by rw [scopeOf_rel hr]; exact hP.2
   obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁, -, hTP⟩ :=
-    hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T hflP hm hP.1 hp hr hS hT
+    hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T (fun m' hm' => hih m' (Nat.lt_succ_of_lt hm')) hflP hm hP.1 hp hr
+      hS hT
   have hres : resolve s p = some (pos, p.steps.2) :=
     rel_resolve_ck { K with Δ := Δ₁ } ρ₁ φ st₁ s π₁ p pos hr₁ hpos₁
   have hx := runT_borrow (K := K) (ρ := ρ) (φ := φ) st.curTail (hintM K ρ hint) p s hfl
@@ -317,7 +318,7 @@ theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG
         (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false) ∧
           K.D.declOf (DecideScope.topReadings st) (.borrow p) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.borrow p)).isProof = false) := by
-  intro n _ Δ ρ p hdir
+  intro n hih Δ ρ p hdir
   by_cases hn : n < 3
   · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
@@ -327,7 +328,7 @@ theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2.1, by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2.2)
     (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO quietOpenWriteG hK hdir
-      st st' typed hint v T? s π hue ⟨hP.1, hP.2.1⟩)
+      (fun m' hm' => hih m' (by omega)) st st' typed hint v T? s π hue ⟨hP.1, hP.2.1⟩)
 
 end
 

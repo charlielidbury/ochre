@@ -369,6 +369,9 @@ wrapper does). -/
 def PlaceTypeG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st₁ : MState) (s : SState) (p : Place)
     (n bh : Nat) (typed want : Bool) (T? : Option Value),
+    -- lead94 (RULING-94-2 (2)): the induction hypothesis below the type part's fuel (its field types are private runs
+    -- of the evaluator: `fieldTypes`, `depFieldType`)
+    IH K φ n →
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     Runs (placeTyPart n typed want p) st bh T? st₁ →
@@ -425,12 +428,13 @@ variable {K : RunCtx} {φ : Future}
 facts `PlaceInvD` (checker), `PlaceTypeG` (mixed), `ReadInvD` (checker), `AccessG` (mixed), `ReadOutG` (mixed). -/
 theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG)
     (hROC : ReadOutC) (hRO : ReadOutG) (hRC : RepackC) (hRS : RepackSoundM)
-    {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) :
+    {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) (hih : IH K φ (m + 1)) :
     CoreSimKT K ρ φ (m + 1) (.place p) (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hne hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ _ hfl hok hD _ _ bh h
   obtain ⟨n, st₁, b₁, b₂, rfl, hT, hR⟩ := hPI m typed p hint st st' bh v T? hdir h
   obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁, hkind₁, hTP⟩ :=
-    hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T? hfl hm hne hp hr hS hT
+    hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T? (fun m' hm' => hih m' (Nat.lt_succ_of_lt hm')) hfl hm hne hp
+      hr hS hT
   have hx := runT_place K ρ φ st.curTail (hintM K ρ hint) p s hfl
   obtain ⟨ρ', Δ', π', r, s', he', hrd, hmean, hlab, hp', hr', hK', hty', hg', hTR⟩ :=
     readPlace_sim (K := { K with Δ := Δ₁ }) hRI hBW hA hROC hRO (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS
@@ -465,7 +469,7 @@ theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) 
       EvalSimK { K with Δ := Δ } ρ φ n (.place p)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.place p) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.place p)).isProof = false) := by
-  intro n _ Δ ρ p hdir
+  intro n hih Δ ρ p hdir
   by_cases hn : n < 3
   · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
@@ -475,7 +479,7 @@ theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) 
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2)
     (fun st st' typed hint v T? s π hue hP => place_coreT (K := { K with Δ := Δ }) hPI hPT hRI hBW hA hROC hRO hRC hRS hdir
-      st st' typed hint v T? s π hue hP.1)
+      (fun m' hm' => hih m' (by omega)) st st' typed hint v T? s π hue hP.1)
 
 end
 

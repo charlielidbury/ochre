@@ -287,6 +287,9 @@ def ErasedVarLazyG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (typed : Bool) (x : Nat) (hint : Option Value)
     {given : Option Value}
     (st st' : MState) (bh : Nat) (T : Value) (s : SState) (fr : Frame) (b : Binding),
+    -- lead94 (RULING-94-2 (2)): the induction hypothesis below the read's fuel (the deferred type computed is a private
+    -- run of the evaluator: `bindTy?` evaluates the Π's parameter type or codomain at the arguments)
+    IH K φ n →
     ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s → DecTab K.D st' →
     st.env[st.env.size - 1]? = some fr → x < fr.binds.size → fr.binds[fr.binds.size - 1 - x]? = some b →
     b.val = .proof → b.ty = none →
@@ -328,7 +331,7 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hPB : ProofBindG)
     (hIP : InvPushProofG) (hLz : ErasedVarLazyG) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Nat),
       ErasedProofAt { K with Δ := Δ } ρ φ n (.place (.var x)) := by
-  intro n _ Δ ρ x st st' typed hint v T? s π hue hQ hm _ hne htd hp _ hr hS _ _ _ _ _ _ hok hD _ _ bh h
+  intro n hih Δ ρ x st st' typed hint v T? s π hue hQ hm _ hne htd hp _ hr hS _ _ _ _ _ _ hok hD _ _ bh h
   have hQ' : (K.D.flags (DecideScope.topReadings st) (.place (.var x))).2 = true := by
     rw [← scopeOf_rel hr]; exact hQ
   obtain ⟨fr, b, hfr, hx, hb, rfl, hdp, hnb, hkept, hgoal, hcase⟩ :=
@@ -373,7 +376,7 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hPB : ProofBindG)
         exact ht1
   · obtain ⟨T, rfl⟩ : ∃ T, T? = some T := Option.isSome_iff_exists.mp hTs
     obtain ⟨ρ', Δ', he, hp', hr', hag, hTL⟩ :=
-      hLz _ ρ φ π n typed x hint st st' bh T s fr b hm hne hp hr hS hD hfr hx hb hbv hty h'
+      hLz { K with Δ := Δ } ρ φ π n typed x hint st st' bh T s fr b (fun m' hm' => hih m' hm') hm hne hp hr hS hD hfr hx hb hbv hty h'
     refine ⟨⟨ρ', Δ', π, (.proof, .plain (TyM.prop True)), s, he, hrun, rfl, ?_, rfl, hp', hr',
       laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp he hgoal,
       -- the twelfth change: the read's clause (`ErasedVarLazyG`, per-fact)
