@@ -27,6 +27,17 @@ def ValOpenKind (w : Value) : Prop :=
   (∃ ty c h ps fs, w = .ind ty c h ps fs) ∨ w.isTyVal = true ∨ (∃ t, w = .sealed t) ∨ w = .proof ∨
   (∃ cs t rd, w = .clo cs t rd) ∨ (∃ g, w = .gfn g) ∨ (∃ u, w = .succ u ∧ ¬ u.Num) ∨ w = .bot
 
+/-- (VC) **An embedded reference to the function under check is never typed** (CHECKER; lead93, RULING-93-4): a run of
+`.val (.gfn g)` while `g` is on the [Rec] stack (the function under check, `RecTie.on`) returns no type. D139 is its only
+maker (a read of the function under check inlined into a closure's code, allowed only at a call's head), and there the
+run is unchecked with its type unread: after D179 such a run returns none. Its truth leans on where the term came from
+(D139's closures): the uniform form is a second exclusion among the thirteenth change's entry conditions (a type-checking
+run's term embeds no reference to the function under check). Row VK04 (gating). -/
+def CurRefUntypedG : Prop :=
+  ∀ (n : Nat) (typed : Bool) (g : String) (hint given : Option Value) (st st' : MState) (bh : Nat) (T : Value),
+    st.recStack.any (·.fn == .gfn g) = true →
+    ¬ Runs (Ochr.eval n typed (.val (.gfn g)) hint given) st bh (.gfn g, some T) st'
+
 /-- (VA) **The type the checker returns at an embedded value means the reference's own type of it** (MIXED; lead92,
 docs/31 D437): at a successful run of `.val w` returning `w` at `T`, against the reference's run at the checker's hint
 (or, at an unchecked run handed none, at any hint where the reference succeeds), where the agreement is owed. The
@@ -42,6 +53,9 @@ def ValAgreeG : Prop :=
     (H = hintM K ρ hint ∨ (typed = false ∧ hint = none)) →
     (strictVal K.dm.read w (meanV K ρ φ H w, { valT K ρ φ H w with label := none }) s).isSome →
     AgreeOwed K w →
+    -- RESTATED (lead93, RULING-93-4): not the function under check, which the checker types by its DECLARED Π and the
+    -- model by the stage's WEAKENED Π (`GlobalsOk.memBelow`); as first stated FALSE there (owed at no run of the suite)
+    (∀ g, w = .gfn g → K.cur.map (·.1) ≠ some g) →
     (Value.tyS K.dm K.M K.Γ ρ T).m = (valT K ρ φ H w).m
 
 /-- (VR) **At a CHECKED run the reference's `.val` succeeds** (MODEL, with the checker's run as a premise; lead92,
@@ -65,10 +79,11 @@ theorem heldLabel_of_emb {Γ : List IndDecl} {v : Value} (he : EmbOk Γ v) : Val
 
 /-- **The step at an embedded value of an open kind, at the reference's hint `H`** (PROVED from `ValInvG` and
 `ValAgreeG`, given the reference's success at `H`): the core both cases of the general statement share. -/
-theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat}
+theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat}
     {n : Nat} {typed : Bool} {w : Value} {hint given : Option Value} {st st' : MState} {bh : Nat} {v : Value}
     {T? : Option Value} {s : SState} {H : TyS}
-    (hw : ValOpenKind w) (hue : UcEntry K typed st) (hm : ModeR st) (hp : Pre K ρ st) (hr : Rel K ρ φ π st s)
+    (hw : ValOpenKind w) (hue : UcEntry K typed st) (hm : ModeR st) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
+    (hr : Rel K ρ φ π st s)
     (hS : Strict.SGood K.dm K.Γ φ s) (hab : (Term.val w).absBelow st.absTy.size) (het : (Term.val w).EmbTyped K ρ st)
     (hec : EvalClean K.Γ st (.val w) hint) (hH : H = hintM K ρ hint ∨ (typed = false ∧ hint = none))
     (hok : (runT K ρ φ st.tailNext H (.val w) s).isSome)
@@ -97,6 +112,7 @@ theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) {K : RunCtx} {ρ : Assi
   · intro T hT hag
     cases hT
     exact hA K ρ φ π n typed v hint given st st' bh T s H hw hue hm hp hr hS het hec h hH hsome hag
+      (fun g hw' hc => by subst hw'; exact absurd h (hCR n typed g hint given st st' bh T (hrt.on g hc)))
   · show none = (Value.heldLabel v).map π
     rw [heldLabel_of_emb he]; rfl
 
@@ -110,7 +126,7 @@ theorem uc_none_of_typed {K : RunCtx} {st : MState} (hue : UcEntry K true st) : 
 /-- **The step at the embedded values of one open kind** (`ValKindG P`), DERIVED from `ValInvG` (swept), `ValAgreeG`
 (MIXED) and `ValRefG` (MODEL): the closed case at the checker's hint (the reference's success there from `ValRefG` at
 a checked run, from the entry condition at an unchecked one); the open case at any hint where the reference succeeds. -/
-theorem valKindG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) {P : Value → Prop}
+theorem valKindG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hCR : CurRefUntypedG) {P : Value → Prop}
     (hP : ∀ w, P w → ValOpenKind w) : ValKindG P := by
   intro K ρ φ n w hw
   refine ⟨?_, ?_⟩
@@ -122,26 +138,28 @@ theorem valKindG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) {P : Value �
         obtain ⟨rfl, -⟩ := hVI n true w hint given st st' bh v T? hm h
         rw [runT_val_def]
         exact hR K ρ φ π n v hint given st st' bh T? s (hP v hw) (uc_none_of_typed hue) hm hp hr hS hv het hhb hec h
-    exact evalAt_val_core hVI hA (hP w hw) hue hm hp hr hS hab het hec (.inl rfl) hok' h
+    exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec (.inl rfl) hok' h
   · intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
-    exact evalAt_val_core hVI hA (hP w hw) hue hm hp hr hS hab het hec (.inr ⟨rfl, rfl⟩) hok h
+    exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec (.inr ⟨rfl, rfl⟩) hok h
 
 /-- **`ValKindsG` DERIVED** (lead92, docs/31 D437) from the inversion and the two narrow facts. -/
-theorem valKindsG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) : ValKindsG :=
-  ⟨valKindG_of hVI hA hR fun _ h => .inl h,
-   valKindG_of hVI hA hR fun _ h => .inr (.inl h),
-   valKindG_of hVI hA hR fun _ h => .inr (.inr (.inl h)),
-   valKindG_of hVI hA hR fun _ h => .inr (.inr (.inr (.inl h))),
-   valKindG_of hVI hA hR fun _ h => .inr (.inr (.inr (.inr (.inl h)))),
-   valKindG_of hVI hA hR fun _ h => .inr (.inr (.inr (.inr (.inr (.inl h))))),
-   valKindG_of hVI hA hR fun _ h => by
+theorem valKindsG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hCR : CurRefUntypedG) : ValKindsG :=
+  ⟨valKindG_of hVI hA hR hCR fun _ h => .inl h,
+   valKindG_of hVI hA hR hCR fun _ h => .inr (.inl h),
+   valKindG_of hVI hA hR hCR fun _ h => .inr (.inr (.inl h)),
+   valKindG_of hVI hA hR hCR fun _ h => .inr (.inr (.inr (.inl h))),
+   valKindG_of hVI hA hR hCR fun _ h => .inr (.inr (.inr (.inr (.inl h)))),
+   valKindG_of hVI hA hR hCR fun _ h => .inr (.inr (.inr (.inr (.inr (.inl h))))),
+   valKindG_of hVI hA hR hCR fun _ h => by
      rcases h with h | h
      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl h))))))
      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr h))))))⟩
 
-/-- **`StepVal` DERIVED from three named facts** (lead92, docs/31 D437): `ValInvG` (CHECKER, swept V07/V08),
-`ValAgreeG` (MIXED, its checker half swept VK01), `ValRefG` (MODEL at a checked run, its checker half VK02). -/
-theorem stepVal_of3 (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (K : RunCtx) (φ : Future) : StepVal K φ :=
-  stepVal_of hVI (valKindsG_of hVI hA hR) K φ
+/-- **`StepVal` DERIVED from four named facts** (lead92, docs/31 D437; lead93): `ValInvG` (CHECKER, swept V07/V08),
+`ValAgreeG` (MIXED, its checker half swept VK01; restated at the function under check), `ValRefG` (MODEL at a checked
+run, its checker half VK02; FALSE as stated, docs/31 D438), `CurRefUntypedG` (CHECKER, VK04). -/
+theorem stepVal_of3 (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hCR : CurRefUntypedG) (K : RunCtx) (φ : Future) :
+    StepVal K φ :=
+  stepVal_of hVI (valKindsG_of hVI hA hR hCR) K φ
 
 end Ochr.Meaning.Steps.Form.Master

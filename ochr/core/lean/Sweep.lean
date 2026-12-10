@@ -3434,6 +3434,13 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         tab := noteC tab s!"VK02 ValRefG (checker half): a checked .val whose test the hint cannot pass | {k} | hint {if o.hg.1.isSome then "some" else "none"}{gS}"
           bad2 cls w (exs s!"{clip w0.pp 60} (hint {o.hg.1.map (clip ·.pp 60)})")
         tab := noteC tab s!"VK02b (report) the kinds a checked .val meets | {k}{gS}" true cls w (exs s!"{clip w0.pp 60}")
+      -- VK04 (GATING; lead93, RULING-93-4) `CurRefUntypedG`: an embedded reference to the function under check (its global
+      -- on the [Rec] stack) is never typed: a successful run of `.val (.gfn g)` returns no type while `g` is under check
+      if let .gfn g := w0 then
+        let underChk := a.recStack.any (·.fn == .gfn g)
+        if underChk then
+          tab := noteC tab s!"VK04 CurRefUntypedG (checker): an embedded reference to the function under check returns no type | {typedS}{gS}"
+            T?.isSome cls w (exs s!"{g} : {T?.map (clip ·.pp 60)}")
       -- VK03 (report, the attack's coverage): the embedded value's kind, its run's mode, whether its context wants the
       -- type, and its parent
       tab := noteC tab s!"VK03 (report) an embedded value: kind | mode | wanted | parent | {k} | {typedS} | want {o.own == some true || a.wantTy} | {(o.caller.splitOn " ").headD ""}{gS}" true cls w (exs s!"{clip w0.pp 60}")
