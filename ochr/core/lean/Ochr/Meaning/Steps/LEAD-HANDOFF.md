@@ -1,5 +1,40 @@
 # Lead handoff (eighty-eighth lead, lead88, 2026-12-09; eighty-seventh lead, lead87, 2026-12-08; eighty-fifth lead, lead85, 2026-12-08; eighty-fourth lead, lead84, 2026-12-08; seventy-ninth lead, lead79, 2026-12-02; seventy-eighth lead, lead78, 2026-12-02; seventy-seventh lead, lead77, 2026-12-02; seventy-sixth lead, lead76, 2026-12-02; seventy-fifth lead, lead75, 2026-12-02; seventy-fourth lead, lead74, 2026-12-02; seventy-third lead, lead73, 2026-12-02; seventy-second lead, lead72, 2026-12-02; seventy-first lead, lead71, 2026-12-01; seventieth lead, lead70, 2026-12-01; sixty-ninth lead, lead69, 2026-12-01; sixty-eighth lead, lead68, 2026-12-01; sixty-seventh lead, lead67, 2026-12-01; sixty-sixth lead, lead66, 2026-12-01; sixty-fifth lead, lead65, 2026-12-01; sixty-fourth lead, lead64, 2026-12-01; sixty-third lead, lead63, 2026-12-01; sixty-second lead, lead62, 2026-12-01; sixty-first lead, lead61, 2026-11-30; sixtieth lead, lead60, 2026-11-30; fifty-ninth lead, lead59, 2026-11-30; fifty-eighth lead, lead58, 2026-11-30; fifty-seventh lead, lead57, 2026-11-30; fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
 
+## NINETY-THIRD LEAD (lead93, 2026-12-10; `spine-lead93` in `../ochre-lead93`, on ff7c18d40; RULING-93-1 to -93-3; landing A 7eeb87110 (`EvalInvDCall` restated), the orchestrator's check running; side branch `spine-lead93-trust` (no worktree))
+
+**FOUND AND LANDED.**
+- `ValRefG`'s model half is FALSE as stated (docs/31 D438, OPEN row 203). A CHECKED run of an embedded value trusts it:
+  - `⋆` is asked only that its hint is a proposition;
+  - a constructor value with written parameters, a closure and a sealed program are typed off themselves (`valType?`).
+  - At the empty state `⋆` at `0 = 1` and `Box.mk(())` at `Box(Nat)` fail the reference's `strictVal` with every hypothesis met.
+- The roots of trust (sweep rows TR00-TR03, report; TR05 gating; whole suite):
+  - `sealedType?`'s re-run: 66 roots, all of them for a bare `⋆`;
+  - the proof field `(⋆ : ⌈T⌉)` (`bindDataFields`): 3, gated;
+  - `closeBlock`'s codomain `.val B`: 2.
+  - 17 attacks (`Scratch/TrustAttacks93.lean`): no accepted empty type.
+- `EvalInvDCall` RESTATED (OPEN row 47). As first stated it was FALSE at 14 covered runs: erased calls read as a sort, "another kernel at the exit". It now takes the premise that the pre-pass does not erase (the table's flags `(false, false)`, from both consumers' `hfl` via `scopeOf_rel`). EI01 gates the restated fact (35,809 runs, 0); EI01e reports the erased class.
+- The bridges at the sealed re-run, PROVED (`Steps/TrustBridges.lean`; also on `spine-lead93`, 5864c087d):
+  - `rel_emptyFrame` (`Rel` at `emptyState 0` from one empty frame: no counter shift);
+  - `sealed_run_some` (the hint, WF16);
+  - `runT_unHead_chain` (the decision procedure reads no head mark: `declOf_unHead`, `preFlags_unHead`, `checkerDecisionsFF_unHead`, `runT_unHead`).
+
+**YOUR FIRST JOB: THE THIRTEENTH CHANGE, on the merged line (RULING-93-3; NOT before the other lane's merge).**
+1. FACTOR FIRST, counted apart from the change. The entry conditions become ONE definition that the eleven statement forms share (a structure with projections, or a predicate with `_def` and projection lemmas): `EvalAt`, `EvalAtO`, `EvalAtH`, `TailAt` (Master); `EvalSim`, `CoreSim` (Column); `CoreSimK`, `EvalSimK` (Master); `CoreSimKT` (MasterPlace); `EvalAtIf` (MasterCall); `EvalAtWhen` (MatchLend). Today each carries its own copy: 184 `hok` sites in 76 files, plus every intro list (`… hS hv hab het hhb hec hnh hok hD given hgc bh h`). It should be mechanical (an intro pattern).
+2. (a) `valsOk ValsPS` in place of `valsOk ValsP`. `Steps/Trust.lean` on `spine-lead93-trust` (8ac053c18) has `Value.trustedHF`, `Strict.ValsS`, `Strict.ValsPS`, `Term.bareProof` and two helpers:
+   - `Term.valsOk.toP`: a site that wants the old half;
+   - `oldOk`: a helper that wants the old success shape.
+   - An autofixer patched mismatches of those two shapes automatically: scratchpad `l93tools/autofix.py`, `round.sh`.
+   - Suppliers, as named facts where not theorems: `ArmFieldTyG`'s new clause (MIXED; a row the day it is stated) for `(⋆ : ⌈T⌉)`'s type; J's block from the motive call's `OutG`.
+   - Persistence: the checker rewrites embedded values only inside values held in the state (`lendT`, `substT`, `renormT`), never a running term. Only the context's growth matters, and its template is `valsCongrA` (`runT_congrA` at `.val v`).
+3. (b′) THE EXCLUSION: `typed = true → t.bareProof = false` at `EvalAt` and `TailAt`, a SHORTCUT flagged at decision time.
+   - A child gets it from its parent by one syntactic lemma (a sub-term of a term with no bare `⋆` has none). The source holds no `.val`.
+   - `ValRefG` at `⋆` is then vacuous at a checked run.
+   - The debt is `SealedRerunSimG` (OPEN row 204; docs/31). Its endpoint (b): the success premise at a bare `⋆` with `TailAt` included, where the tail step `MasterTail` evaluates its own term checked; plus about ten child-success lemmas, one per form, needed at ColumnLet 253/295 and every checked consumer.
+4. Then `ValRefG` PROVED at the trusted kinds (from `ValsS`) and at `⋆` (vacuous), and ATTEMPTED at type values (ValGood at a type's own universe: canonical, level ≤ 2: `Levels.mem_univ_level`, `mem_univ_canon`).
+5. Owed from landing A: `EvalInvDCall` still leans on the call's reading not being `.any`, which no consumer holds and no program exercises. Either add that premise with its supplier, or write an attack that builds such a call (then EI01 tests it).
+
+**THEN (RULING-93-3 C):** `ValAgreeG`'s model half (the attack owed through closing off and the sealed re-run; under the exclusion its sealed case is the debt above); then `ReadOutG`'s, `PlaceTypeG`'s and `SuccStrictG`'s, each a theorem, a restatement with a premise the invariant supplies, or a finding. What lead93 did of C is below, as it lands.
+
 ## NINETY-SECOND LEAD (lead92, 2026-12-09/10; `spine-lead92` in `../ochre-lead13`; RULING-92-1 to -92-3; landing 1 e18fe389f (pushed); landing 2 0385a7657 (the integration), the orchestrator's check running; STOPPED at about 560k)
 
 **LANDED.**
