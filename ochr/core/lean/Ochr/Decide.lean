@@ -431,7 +431,7 @@ def sortOf? (fuel : Nat) (T : Value) : M (Option Nat) := do
   | .abs σ => match ← absReading σ with     -- D96
     | .sort l => pure (some l)
     | _ => pure none
-  | .sealed t => sealedSort? t
+  | .sealed t _ => sealedSort? t
   | .tNat | .tUnit | .tRef _ | .tInd .. | .tEq .. | .sort _ | .tPi .. => some <$> sortOf fuel' T
   | _ => pure none
 
@@ -446,7 +446,7 @@ def sortOf (fuel : Nat) (T : Value) : M Nat := do
   | .abs σ => match ← absReading σ with     -- D96
     | .sort l => pure l
     | _ => err s!"σ{σ} is not a type: its type, when it was made, does not read as a sort"
-  | .sealed t => match ← sealedSort? t with
+  | .sealed t _ => match ← sealedSort? t with
     | some l => pure l
     | none => err s!"{T} is not known to be a type"
   | .tPi cs (.pi hs ds c) rd => do
@@ -814,7 +814,7 @@ def valueDecl (fuel : Nat) (v : Value) : M DeclInfo := withLive false do
     let (sc', ns', _) ← telescope fuel' false capSc [] hs ds
     pure (.pi (← typeDecl fuel' false sc' ns' c))
   | .abs σ => absReading σ     -- D96: frozen when σ was made
-  | .sealed t => declOf fuel' false [] [] t
+  | .sealed t _ => declOf fuel' false [] [] t
   | .borrow _ _ => pure (.ref .other)
   | _ => pure .other
 termination_by structural fuel
@@ -888,7 +888,7 @@ def isPropV (fuel : Nat) (T : Value) : M Bool := do
   | .tNat | .tUnit | .tRef _ | .sort _ => pure false
   | .tPi .. => pure ((← fnClass fuel' T) == 2)
   | .abs σ => pure ((← absReading σ) == .sort 0)     -- D96
-  | .sealed t => pure ((← sealedSort? t) == some 0)
+  | .sealed t _ => pure ((← sealedSort? t) == some 0)
   | _ => pure false
 termination_by structural fuel
 
@@ -966,7 +966,7 @@ def typeClass (fuel : Nat) (T : Value) : M Nat := do
   | .tEq .. => pure 2
   | .tInd n _ => pure (if (← lookupInd n).sort == 0 then 2 else 0)
   | .tPi .. => pure (if (← fnClass fuel' T) == 2 then 2 else 0)
-  | .sealed t => pure (if (← sealedSort? t) == some 0 then 2 else 0)
+  | .sealed t _ => pure (if (← sealedSort? t) == some 0 then 2 else 0)
   | .abs σ => match ← absReading σ with     -- D96
     | .sort 0 => pure 2
     | _ => pure 0

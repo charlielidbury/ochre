@@ -76,7 +76,7 @@ def Out.show : Out → String
   | .undecided m => s!"undecided: {m}"
   | .outside m => s!"outside the slice: {m}"
 
-def hasSealed (v : Value) : Bool := v.anyAtom fun | .sealed _ => true | _ => false
+def hasSealed (v : Value) : Bool := v.anyAtom fun | .sealed _ _ => true | _ => false
 
 def realRun (st : MState) (t : Term) : Out :=
   match (runMachine (eval 200000 false t) st 2000000).1 with

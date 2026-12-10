@@ -536,15 +536,11 @@ theorem sigPres_inStatement {α} (x : M α) : SigPres (inStatement x) := sigPres
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_privately)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_inStatement)
 
-/- `evalType` and `sealedType?` wrap their whole body, so they keep the signature at every fuel;
+/- `evalType` wraps its whole body, so they keep the signature at every fuel;
 their equation lemmas are too costly to generate, so the wrapper is exposed by `rfl` per fuel. -/
 theorem sigPres_evalType : ∀ (n : Nat) (t : Term), SigPres (evalType n t)
   | 0, _ => (show SigPres (inStatement _) from sigPres_inStatement _)
   | _ + 1, _ => (show SigPres (inStatement _) from sigPres_inStatement _)
-
-theorem sigPres_sealedType? : ∀ (n : Nat) (t : Term), SigPres (sealedType? n t)
-  | 0, _ => (show SigPres (privately _) from sigPres_privately _)
-  | _ + 1, _ => (show SigPres (privately _) from sigPres_privately _)
 
 theorem sigPres_expandRefsF (refs : List (Nat × Value)) : ∀ n v, SigPres (expandRefsF refs n v)
   | 0, v => by unfold expandRefsF; sp
@@ -576,7 +572,6 @@ theorem sigPres_resolveLoans : ∀ (n : Nat) (v : Value), SigPres (resolveLoans 
 
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_resolveLoans)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_evalType)
-macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_sealedType?)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_canonNeutral)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_expandRefs)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_mapState)
@@ -586,7 +581,7 @@ structure RefSP (n : Nat) : Prop where
   substV : ∀ x r v, SigPres (substV n x r v)
   substT : ∀ x r t, SigPres (substT n x r t)
   substEnv : ∀ x r b, SigPres (substEnv n x r b)
-  nfSealed : ∀ t, SigPres (nfSealed n t)
+  nfSealed : ∀ t T, SigPres (nfSealed n t T)
   mkEqM : ∀ A a b, SigPres (mkEqM n A a b)
   conv : ∀ v w, SigPres (conv n v w)
   convList : ∀ l l', SigPres (convList n l l')
@@ -623,7 +618,7 @@ theorem refSP_succ (n : Nat) (ih : RefSP n) : RefSP (n + 1) := by
   · intro x r v; unfold substV; sp
   · intro x r t; unfold substT; sp
   · intro x r b; unfold substEnv; sp
-  · intro t; unfold nfSealed; simp only []
+  · intro t T; unfold nfSealed; simp only []
     -- D97: a sealed program whose text holds a loan is returned as it is
     split
     · sp

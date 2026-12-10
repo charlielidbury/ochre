@@ -263,10 +263,10 @@ def probeD55Ω : MState := { (default : MState) with
   absTy := #[.tNat], absDecl := #[.other], nextAbs := 1, globals := [probeBadF], env := #[{}] }
 
 theorem probe_d55_generic :
-    ((run? (valueDecl 50 (.sealed (.call (.val (.gfn "F")) [.val (.abs 0)] true))) probeD55Ω 50).map (·.1) ==
+    ((run? (valueDecl 50 (.sealed (.call (.val (.gfn "F")) [.val (.abs 0)] true) .bot)) probeD55Ω 50).map (·.1) ==
       some .other) = true := by decide +kernel
 theorem probe_d55_refined :
-    ((run? (Refinement.onValue [(0, .zero)] 50 (.sealed (.call (.val (.gfn "F")) [.val (.abs 0)] true)))
+    ((run? (Refinement.onValue [(0, .zero)] 50 (.sealed (.call (.val (.gfn "F")) [.val (.abs 0)] true) .bot))
       probeD55Ω 50).map (·.1) == some .tNat) = true := by decide +kernel
 theorem probe_d55_instance : ((run? (valueDecl 50 .tNat) probeD55Ω 50).map (·.1) == some (.sort 1)) = true := by
   decide +kernel

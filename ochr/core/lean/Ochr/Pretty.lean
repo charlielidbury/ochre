@@ -33,7 +33,7 @@ def subscriptNat (l : Nat) : String :=
 unless atomic. -/
 def Value.argWrap (v : Value) (s : String) : String :=
   match v with
-  | .zero | .unit | .gfn _ | .loan _ | .bot | .abs _ | .sealed _ | .proof | .tNat | .tUnit
+  | .zero | .unit | .gfn _ | .loan _ | .bot | .abs _ | .sealed _ _ | .proof | .tNat | .tUnit
   | .sort _ | .ind _ _ _ _ _ | .tEq _ _ _ => s
   | .tInd "And" [_, _] | .tInd "Pair" [_, _] => s!"({s})"
   | .tInd _ _ => s
@@ -154,7 +154,7 @@ def Value.pp : Value → String
   | .gloan l v => s!"lent_{l} {v.argWrap v.pp}"
   | .bot => "⊥"
   | .abs s => s!"σ{s}"
-  | .sealed t => s!"⌈{t.pp []}⌉"
+  | .sealed t _ => s!"⌈{t.pp []}⌉"
   | .proof => "⋆"
   | .tNat => "Nat" | .tUnit => "Unit"
   | .tEq A a b => s!"Eq({A.pp}, {a.pp}, {b.pp})"

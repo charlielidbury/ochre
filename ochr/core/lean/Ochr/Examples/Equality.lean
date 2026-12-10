@@ -633,7 +633,7 @@ def castFn (runtime : Bool) (f g : String) : Outcome Value :=
 -- twin: the same call under the checker's rule is stuck at `J` ([J-stuck]), so it closes off
 -- ([Close]): its result is the sealed program of the call
 #guard match result? (castFn false "IdA" "IdB") with
-  | some (.sealed (.call (.val (.gfn "CastFn")) _ _)) => true
+  | some (.sealed (.call (.val (.gfn "CastFn")) _ _) _) => true
   | _ => false
 -- at convertible endpoints the two rules agree ([J])
 #guard result? (castFn false "IdA" "IdA") == some (box "IdA")

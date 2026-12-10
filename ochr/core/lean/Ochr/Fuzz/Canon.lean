@@ -46,7 +46,7 @@ partial def canonV : Value → CanonM Value
   | .borrow l v => return .borrow (← canonLoan l) (← canonV v)
   | .loan l => return .loan (← canonLoan l)
   | .abs s => return .abs (← canonAbs s)
-  | .sealed t => return .sealed (← canonT t)
+  | .sealed t T => return .sealed (← canonT t) (← canonV T)
   | .tEq A a b => return .tEq (← canonV A) (← canonV a) (← canonV b)
   | .tRef a => return .tRef (← canonV a)
   | .tPi cs t rd => return .tPi (← cs.mapM canonV) (← canonT t) (← rd.mapM fun (d, T) => do pure (d, ← canonV T))
@@ -124,6 +124,6 @@ def loansIn (v : Value) : List Nat := ((canonV v |>.run { pinned := [] }).2.loan
 
 /-- Is a value ground: no abstract values, loans or sealed programs? -/
 def groundV (v : Value) : Bool :=
-  !v.anyAtom fun | .abs _ | .loan _ | .sealed _ | .borrow .. => true | _ => false
+  !v.anyAtom fun | .abs _ | .loan _ | .sealed _ _ | .borrow .. => true | _ => false
 
 end Ochr.Fuzz

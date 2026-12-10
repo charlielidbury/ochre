@@ -30,12 +30,12 @@ def ok? {α : Type} : Except String α → Option α
 place (the final read of `c1` is an observation, `peek`: it copies, D53; the cell has its
 declared type, D82). -/
 def N (v w : Value) : Value :=
-  .sealed (.letIn ⟨"c1"⟩ (.ascribe (.val v) (.val .tNat)) (.seq (.call (.val (.gfn "AddM")) [.borrow (.var 0), .val w] true) (.prim "peek" [.place (.var 0)])))
+  .sealed (.letIn ⟨"c1"⟩ (.ascribe (.val v) (.val .tNat)) (.seq (.call (.val (.gfn "AddM")) [.borrow (.var 0), .val w] true) (.prim "peek" [.place (.var 0)]))) .tNat
 
 /-- `B(v)[h] := ⌈let c1 : Nat = v; let r = TailM(&c1); *r := h; c1⌉`, `TailM`'s effect with its hole. -/
 def B (v h : Value) : Value :=
   .sealed (.letIn ⟨"c1"⟩ (.ascribe (.val v) (.val .tNat)) (.letIn ⟨"r"⟩ (.call (.val (.gfn "TailM")) [.borrow (.var 0)] true)
-    (.seq (.assign (.deref (.var 0)) (.val h)) (.prim "peek" [.place (.var 1)]))))
+    (.seq (.assign (.deref (.var 0)) (.val h)) (.prim "peek" [.place (.var 1)])))) .tNat
 
 -- [Seal] (D9): refining σ0 := S σ1 re-runs N(σ0, 0); the inner call closes off, the
 -- head call does not, so the S surfaces (deriver-e1 lemma S2)
@@ -54,7 +54,7 @@ def B (v h : Value) : Value :=
 
 -- D18: owners(ℓ) is a set. Ω = [a ↦ S loan_5, b ↦ ⌈… loan_5 …⌉, r ↦ borrow_5 0]
 def envD18 : Env := #[{ binds := #[{ hint := ⟨"a"⟩, ty := some .tNat, val := .succ (.loan 5) },
-                                  { hint := ⟨"b"⟩, ty := some .tNat, val := .sealed (.val (.loan 5)) },
+                                  { hint := ⟨"b"⟩, ty := some .tNat, val := .sealed (.val (.loan 5)) .bot },
                                   { hint := ⟨"r"⟩, ty := some (.tRef .tNat), val := .borrow 5 .zero }] }]
 #guard owners envD18 5 == [.bind 0 0, .bind 0 1]
 -- W(*r := 0, *r := 1) observes both owners
@@ -537,7 +537,7 @@ example : Value.updAt (fun _ => .zero) [Step.proj 0] (.gloan 3 (.succ (.succ .ze
     some (.gloan 3 (.succ .zero)) := rfl
 example : firstLiveLoanOnPath #[] (.succ (.succ .zero)) [Step.proj 0] = none := rfl
 example : firstLiveLoanOnPath #[] (.ind "Box" 0 ⟨"MkBox"⟩ [] [.zero]) [Step.proj 0] = none := rfl
-example : firstLiveLoanOnPath #[] (.sealed .zero) [Step.proj 0] = none := rfl
+example : firstLiveLoanOnPath #[] (.sealed .zero .bot) [Step.proj 0] = none := rfl
 
 end Ochr.Units
 
@@ -936,7 +936,7 @@ def fillA (_ : Unit) : Value := (doorSt ()).env.back!.binds.back!.val
 def eqA (t : Term) : Term := .eq .nat t .zero
 
 -- the state: one exit with `borrow_2` in flight; `a` holds the fill, its `loan_2` dead
-#guard (exitsWith 2).length == 1 && (fillA ()) matches .sealed _ && (fillA ()).loans == [2] &&
+#guard (exitsWith 2).length == 1 && (fillA ()) matches .sealed _ _ && (fillA ()).loans == [2] &&
   !liveLoan (doorSt ()).env 2
 -- through a read: a type reading the lender; an inductive type at a value parameter; a
 -- constructor's written parameter (evaluated in an erased position, `inStatement`), at a runtime
@@ -1164,7 +1164,7 @@ namespace Ochr.Units
 
 /-- `⌈let x = σ0; match x { Z => &Nat, S _ => Nat }⌉`, under `&`: a type whose sealed program's
 re-run, once `σ0 := 0`, computes `&Nat`. -/
-def bdSp : Value := .sealed (.letIn ⟨"x"⟩ (.val (.abs 0)) (.matchNat (.var 0) (.ref .nat) .nat))
+def bdSp : Value := .sealed (.letIn ⟨"x"⟩ (.val (.abs 0)) (.matchNat (.var 0) (.ref .nat) .nat)) .bot
 def bdSt0 : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other] }
 /-- One binding `y : &⌈…⌉`. -/
 def bdSt1 : MState := { bdSt0 with env := #[{ binds := #[{ hint := ⟨"y"⟩, ty := some (.tRef bdSp), val := .unit }] }] }
@@ -1184,7 +1184,7 @@ def d163Param : String :=
   s!"INTERNAL [Param] the parameter &Nat of B is a borrow type {d163}no borrows inside data; please report)"
 
 -- a re-run: directly, and when a refinement reaches the sealed program (a binding's type)
-#guard errAt (Ochr.nfSealed 100 (.ref .nat)) bdSt0 == some d163Seal
+#guard errAt (Ochr.nfSealed 100 (.ref .nat) .bot) bdSt0 == some d163Seal
 #guard errAt (Ochr.substV 100 (.abs 0) .zero (.tRef bdSp)) bdSt0 == some d163Seal
 #guard errAt (Ochr.substEnv 100 (.abs 0) .zero true) bdSt1 == some d163Seal
 #guard errAt (Ochr.refine 100 0 .zero) bdSt1 == some d163Seal
@@ -1195,15 +1195,15 @@ def d163Param : String :=
 -- recorded), is refused here
 def d163Mark : String :=
   "INTERNAL [Seal] a sealed program's re-run computed lent_3 0, which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
-#guard errAt (Ochr.nfSealed 100 (.val (.gloan 3 .zero))) bdSt0 == some d156Val
-#guard errAt (Ochr.nfSealed 100 (.const "g"))
+#guard errAt (Ochr.nfSealed 100 (.val (.gloan 3 .zero)) .bot) bdSt0 == some d156Val
+#guard errAt (Ochr.nfSealed 100 (.const "g") .bot)
     { bdSt0 with globals := [{ name := "g", ty := .tNat, fn? := none, val := .gloan 3 .zero }] } == some d163Mark
 -- ... where runs go, the borrow of the run's own local ends at the local's drop, or the run
 -- reads the local back with no loan
-#guard (errAt (Ochr.nfSealed 100 (.letIn ⟨"x"⟩ .zero (.borrow (.var 0)))) bdSt0).map (·.startsWith "[Drop] x dies") == some true
-#guard (okAt (Ochr.nfSealed 100 (.letIn ⟨"x"⟩ .zero (.letIn ⟨"r"⟩ (.borrow (.var 0)) (.place (.var 1))))) bdSt0).map (·.1) == some .zero
+#guard (errAt (Ochr.nfSealed 100 (.letIn ⟨"x"⟩ .zero (.borrow (.var 0))) .bot) bdSt0).map (·.startsWith "[Drop] x dies") == some true
+#guard (okAt (Ochr.nfSealed 100 (.letIn ⟨"x"⟩ .zero (.letIn ⟨"r"⟩ (.borrow (.var 0)) (.place (.var 1)))) .bot) bdSt0).map (·.1) == some .zero
 -- ... controls: a re-run computing a type that is not a borrow type; the refinement to `S(σ1)`
-#guard (okAt (Ochr.nfSealed 100 .nat) bdSt0).map (·.1) == some .tNat
+#guard (okAt (Ochr.nfSealed 100 .nat .bot) bdSt0).map (·.1) == some .tNat
 #guard (okAt (Ochr.substV 100 (.abs 0) (.succ (.abs 0)) (.tRef bdSp)) bdSt0).map (·.1) == some (.tRef .tNat)
 -- an equation, typed and not: `&Nat` written, and read from a binding
 #guard [true, false].all fun ty =>
@@ -1346,7 +1346,7 @@ def cloStL : MState :=
                           { hint := ⟨"r"⟩, ty := some (.tRef .tNat), val := .borrow 5 .zero }] }] }
 def cloL : Term := .fix ⟨"f"⟩ [⟨"y"⟩] [.nat] (.tind "Box" [.nat]) none (.prim "clone" [.place (.var 3)])
 /-- `⌈let c = (u : T); peek(c)⌉`, a fill's shape: a cell of the type `T`, read back. -/
-def cloFill (u T : Value) : Value := .sealed (.letIn ⟨"c"⟩ (.ascribe (.val u) (.val T)) (.prim "peek" [.place (.var 0)]))
+def cloFill (u T : Value) : Value := .sealed (.letIn ⟨"c"⟩ (.ascribe (.val u) (.val T)) (.prim "peek" [.place (.var 0)])) T
 
 def d167 : String := "holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
 def d167Sealed : String :=
@@ -1366,7 +1366,9 @@ def d167Sealed : String :=
     some s!"INTERNAL [Capture] the Π-type Π(y : loan_1). Nat {d167}"
 -- (F9) a type read off a sealed program's text: `valType?`; the same program embedded, typed and
 -- untyped, is refused at the embedded value since D175 (before, here: `d167Sealed`)
-#guard errAt (Ochr.valType? 100 (cloFill .zero (.loan 1))) rtSt0 == some d167Sealed
+-- design1 (moved): a sealed program's type is a read of the type stored where it was sealed; this
+-- hand-built one stores `loan_1`, which is read back untested (the test is at the seal, `closeCall`)
+#guard (okAt (Ochr.valType? 100 (cloFill .zero (.loan 1))) rtSt0).map (·.1) == some (some (.loan 1))
 #guard [true, false].all fun ty => errAt (Ochr.eval 100 ty (.val (cloFill .zero (.loan 1))) none none) rtSt0 == some d156Val
 -- ... controls: a fill whose cell holds the hole and is typed `Nat` (the text's type, read off it);
 -- embedded, since D175 refused at the embedded value, its hole dead (before, typed `Nat`): a text
@@ -1470,7 +1472,7 @@ def sbMatch (a : Term) : Term := .matchNat (.var 0) a .zero
   | _ => false
 -- ... control: a number in the arm closes off to a call of the block's function, which holds none
 #guard match okAt (Ochr.eval 100 true (sbMatch (.val .zero)) none none) sbSt with
-  | some ((.sealed (.call (.val f@(.clo [] (.fix ..) _)) _ _), some .tNat), _) => !f.hasLoanOrMark
+  | some ((.sealed (.call (.val f@(.clo [] (.fix ..) _)) _ _) _, some .tNat), _) => !f.hasLoanOrMark
   | _ => false
 
 end Ochr.Units
@@ -1647,7 +1649,7 @@ def d170B : Term := .val (.abs 0)
   | some ((.zero, some .tNat), s) => s.erasedDepth == ed
   | _ => false
 #guard match okAt (d170J (.const "hN") d170B) (d170St) with
-  | some ((.sealed _, some .tNat), s) => s.erasedDepth == 0
+  | some ((.sealed _ _, some .tNat), s) => s.erasedDepth == 0
   | _ => false
 -- ... a motive of class 1 runs erased by its class; a `λ` calling the class-0 motive, by the pre-pass
 #guard errAt (d170J (.const "hPT")) (d170St) == some d156Val
@@ -1729,7 +1731,7 @@ def d171TA (p : Value) : Value := .ind "Two" 0 ⟨"TA"⟩ [p] [.abs 1]
 #guard (okAt (refine 100 0 (d171TA (.succ .zero))) { d171SplitSt "Two" (.succ .zero) with nextAbs := 2, absTy := #[.tInd "Two" [.succ .zero], .tNat] }).map
   (fun (_, s) => (s.refs.map (toString ·.2), s.env[0]!.binds[0]!.val == d171TA (.succ .zero))) == some (["TA(σ1)"], true)
 #guard match okAt (Ochr.eval 100 true (d171Match "Two") none none) (d171SplitSt "Two" (.succ .zero)) with
-  | some ((.sealed _, some .tNat), s) => s.refs.isEmpty
+  | some ((.sealed _ _, some .tNat), s) => s.refs.isEmpty
   | _ => false
 #guard (okAt (checkTail 100 (d171Match "Two") fun _ _ => pure ()) (d171SplitSt "Two" (.succ .zero))).isSome
 #guard match okAt (Ochr.eval 100 true (d171Match "One") none none) (d171SplitSt "One" (.succ .zero)) with
@@ -1882,7 +1884,7 @@ namespace Ochr.Units
 
 /-- How `nfSealed t` ends from `s`. -/
 def d174Res (s : MState) (t : Term) : String :=
-  match (runMachine (Ochr.nfSealed 1000 t) s 100000).1 with
+  match (runMachine (Ochr.nfSealed 1000 t .bot) s 100000).1 with
   | .ok v _ => s!"ok {v}"
   | .fail (.error m _) => s!"error {m}"
   | .fail _ => "stuck"
@@ -1891,7 +1893,7 @@ def d174Res (s : MState) (t : Term) : String :=
 /-- The type the re-run's top term returned (dev tooling's record of its exit at depth 1). -/
 def d174Ty (s : MState) (t : Term) : Option (Option Value) :=
   let s := { s with cfg := { s.cfg with recordDeep := true } }
-  let log := (runMachine (Ochr.nfSealed 1000 t) s 100000).2.2
+  let log := (runMachine (Ochr.nfSealed 1000 t .bot) s 100000).2.2
   (log.toList.filterMap fun e => match e with
     | .deep true (some (_, T)) st => if st.depth == 1 then some T else none
     | _ => none).getLast?
@@ -1899,7 +1901,7 @@ def d174Ty (s : MState) (t : Term) : Option (Option Value) :=
 /-- `let x = 0; let y = x; x`: `x` is moved by its first read, and read again. -/
 def d174Twice : Term := .letIn ⟨"x"⟩ .zero (.letIn ⟨"y"⟩ (.place (.var 0)) (.place (.var 1)))
 /-- The same over `σ0`, sealed: a refinement `σ0 := 0` re-runs it. -/
-def d174TwiceS : Value := .sealed (.letIn ⟨"x"⟩ (.val (.abs 0)) (.letIn ⟨"y"⟩ (.place (.var 0)) (.place (.var 1))))
+def d174TwiceS : Value := .sealed (.letIn ⟨"x"⟩ (.val (.abs 0)) (.letIn ⟨"y"⟩ (.place (.var 0)) (.place (.var 1)))) .bot
 /-- `(lent_3 0 : Eq(Nat, 0, 0))`: a proof by its declared type, which the pre-pass erases. -/
 def d174Mark : Term := .ascribe (.val (.gloan 3 .zero)) (.eq .nat .zero .zero)
 /-- `let x = 0; let r = &x; let z = 0; match z { Z => (*r := 1; x), S _ => (*r := 1; x) }`: the
@@ -1979,7 +1981,7 @@ def d175St (v : Value) (live : Bool := false) : MState :=
     env := #[{ binds := (if live then #[{ hint := ⟨"r"⟩, ty := some (.tRef .tNat), val := .borrow 5 .zero }] else #[]) ++
       #[{ hint := ⟨"x"⟩, ty := some .tNat, val := v }] }] }
 /-- A dead loan, a dead mark, a sealed program with a dead hole (each labelled 5). -/
-def d175Dead : List Value := [.loan 5, .gloan 5 .zero, .sealed (.succ (.val (.loan 5)))]
+def d175Dead : List Value := [.loan 5, .gloan 5 .zero, .sealed (.succ (.val (.loan 5))) .bot]
 /-- A read of `x`, its borrow, a closure capturing it (`cloXc`, whose body clones it). -/
 def d175Ops : List Term := [.place (.var 0), .borrow (.var 0), cloXc]
 
@@ -1989,7 +1991,7 @@ def d175Ops : List Term := [.place (.var 0), .borrow (.var 0), cloXc]
 -- and `borrow_0 (lent_5 0)`, the program and its borrow); an embedded loan beside the dead mark
 def d175E (v : Value) : MState := { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := none, val := v }] }] }
 #guard [Value.loan 5, .gloan 5 .zero].all fun v => errAt (Ochr.eval 100 false (.val v) none none) {} == some d156Val
-#guard [Value.gloan 5 .zero, .sealed (.succ (.val (.loan 5)))].all fun v =>
+#guard [Value.gloan 5 .zero, .sealed (.succ (.val (.loan 5))) .bot].all fun v =>
   [Term.place (.var 0), .borrow (.var 0)].all fun t => errAt (Ochr.eval 100 false t none none) (d175E v) == some (d156Access "x")
 #guard errAt (Ochr.eval 100 false (.val (.loan 5)) none none) (d175E (.gloan 5 .zero)) == some d156Val
 -- a read, a borrow and a capture of each dead value, typed and untyped: the access's test (before: the
@@ -2013,7 +2015,7 @@ def d175Ok (ty : Bool) (t : Term) (st : MState) : Option Value := (okAt (Ochr.ev
 -- controls, LIVE-lent (`r ↦ borrow_5 0`): the access ends borrow 5 and nothing fires. The loan and the
 -- mark leave `0`; the sealed program's hole is filled with `0` and the program runs, `S(0)`
 #guard [true, false].all fun ty => [(Value.loan 5, Value.zero), (.gloan 5 .zero, .zero),
-    (.sealed (.succ (.val (.loan 5))), .succ .zero)].all fun (v, c) =>
+    (.sealed (.succ (.val (.loan 5))) .bot, .succ .zero)].all fun (v, c) =>
   d175Ok ty (.place (.var 0)) (d175St v true) == some c &&
   d175Ok ty (.borrow (.var 0)) (d175St v true) == some (.borrow 6 c) &&
   (match d175Ok ty cloXc (d175St v true) with
@@ -2058,28 +2060,28 @@ def d176 (v : String) : String :=
 def d176G (v T : Value) : MState := { globals := [{ name := "g", ty := T, fn? := none, val := v }] }
 
 -- an embedded borrow at the root and below it (before: returned, `borrow_5 0`, `S(borrow_5 0)`)
-#guard errAt (Ochr.nfSealed 100 (.val (.borrow 5 .zero))) {} == some (d176 "borrow_5 0")
-#guard errAt (Ochr.nfSealed 100 (.val (.succ (.borrow 5 .zero)))) {} == some (d176 "S(borrow_5 0)")
+#guard errAt (Ochr.nfSealed 100 (.val (.borrow 5 .zero)) .bot) {} == some (d176 "borrow_5 0")
+#guard errAt (Ochr.nfSealed 100 (.val (.succ (.borrow 5 .zero))) .bot) {} == some (d176 "S(borrow_5 0)")
 -- a global holding one, read by the constant's arm (before: returned)
-#guard errAt (Ochr.nfSealed 100 (.const "g")) (d176G (.borrow 5 .zero) (.tRef .tNat)) == some (d176 "borrow_5 0")
+#guard errAt (Ochr.nfSealed 100 (.const "g") .bot) (d176G (.borrow 5 .zero) (.tRef .tNat)) == some (d176 "borrow_5 0")
 -- the substitution `σ0 := borrow_5 0` into `⌈σ0⌉` and `⌈S(σ0)⌉` re-runs them (before: returned)
-#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.val (.abs 0)))) bdSt0 == some (d176 "borrow_5 0")
+#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.val (.abs 0)) .bot)) bdSt0 == some (d176 "borrow_5 0")
 -- ... `⌈S(σ0)⌉`'s re-run meets `S`'s own test since D177, first (before: D176's, `S(borrow_5 0)`); D176's is
 -- reached by the same substitution into the embedded value `⌈⌜S(σ0)⌝⌉`, which the re-run returns as it is
-#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.succ (.val (.abs 0))))) bdSt0 ==
+#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.succ (.val (.abs 0))) .bot)) bdSt0 ==
   some "INTERNAL [Succ] the argument of S is the borrow borrow_5 0 (D177: no borrows inside data, tested where data is built; please report)"
-#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.val (.succ (.abs 0))))) bdSt0 == some (d176 "S(borrow_5 0)")
+#guard errAt (Ochr.substV 100 (.abs 0) (.borrow 5 .zero) (.sealed (.val (.succ (.abs 0))) .bot)) bdSt0 == some (d176 "S(borrow_5 0)")
 -- ... a borrow whose content holds a mark: D163's message, as before
-#guard errAt (Ochr.nfSealed 100 (.const "g")) (d176G (.borrow 5 (.gloan 3 .zero)) (.tRef .tNat)) ==
+#guard errAt (Ochr.nfSealed 100 (.const "g") .bot) (d176G (.borrow 5 (.gloan 3 .zero)) (.tRef .tNat)) ==
   some "INTERNAL [Seal] a sealed program's re-run computed borrow_5 (lent_3 0), which holds a loan or a mark (D163: a re-run of a text with no hole starts from an empty state, so every borrow it makes ends inside it; please report)"
 -- controls: a re-run computing `0` (directly; through a borrow of its own cell, read back by `peek`
 -- and ended at the drop, as [Close]'s borrow result's text does); a global holding a number; the
 -- substitution `σ0 := 0`
-#guard (okAt (Ochr.nfSealed 100 .zero) {}).map (·.1) == some .zero
-#guard (okAt (Ochr.nfSealed 100 (.letIn ⟨"c"⟩ .zero (.letIn ⟨"r"⟩ (.borrow (.var 0)) (.prim "peek" [.place (.deref (.var 0))])))) {}).map (·.1) ==
+#guard (okAt (Ochr.nfSealed 100 .zero .bot) {}).map (·.1) == some .zero
+#guard (okAt (Ochr.nfSealed 100 (.letIn ⟨"c"⟩ .zero (.letIn ⟨"r"⟩ (.borrow (.var 0)) (.prim "peek" [.place (.deref (.var 0))]))) .bot) {}).map (·.1) ==
   some .zero
-#guard (okAt (Ochr.nfSealed 100 (.const "g")) (d176G (.succ .zero) .tNat)).map (·.1) == some (.succ .zero)
-#guard (okAt (Ochr.substV 100 (.abs 0) .zero (.sealed (.succ (.val (.abs 0))))) bdSt0).map (·.1) == some (.succ .zero)
+#guard (okAt (Ochr.nfSealed 100 (.const "g") .bot) (d176G (.succ .zero) .tNat)).map (·.1) == some (.succ .zero)
+#guard (okAt (Ochr.substV 100 (.abs 0) .zero (.sealed (.succ (.val (.abs 0))) .bot)) bdSt0).map (·.1) == some (.succ .zero)
 
 end Ochr.Units
 
@@ -2293,10 +2295,10 @@ namespace Ochr.Units
 
 def u179St (w : Bool) : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], inds := [u177P], wantTy := w }
 /-- `nope()`: a sealed program whose own typing fails (no global `nope`). -/
-def u179Bad : Value := .sealed (.call (.const "nope") [] false)
+def u179Bad : Value := .sealed (.call (.const "nope") [] false) .bot
 def u179Kinds : List Value :=
   [.succ .zero, .abs 0, .ind "P" 0 ⟨"mk"⟩ [] [.zero], .clo [] (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none .zero) [],
-   u179Bad, .sealed (.succ (.val (.abs 0))), .tNat, .proof, .bot]
+   u179Bad, .sealed (.succ (.val (.abs 0))) .tNat, .tNat, .proof, .bot]
 /-- The type the unchecked run of the embedded `v` returns, printed, if it succeeds. -/
 def u179Ty (w : Bool) (v : Value) (hint : Option Value) : Option String :=
   (okAt (Ochr.eval 100 false (.val v) hint none) (u179St w)).map (toString ·.1.2)
@@ -2305,11 +2307,12 @@ def u179Ty (w : Bool) (v : Value) (hint : Option Value) : Option String :=
 #guard u179Kinds.all fun v => u179Ty false v (some .tUnit) == some "none" && u179Ty false v none == some "none"
 -- want up, as before: the value's own type, else the hint; the sealed program whose typing fails fails
 #guard u179Kinds.map (u179Ty true · (some .tUnit)) ==
-  [some "(some Nat)", some "(some Nat)", some "(some P)", some "(some (Π(n : Nat). Nat))", none, some "(some Nat)",
+  [some "(some Nat)", some "(some Nat)", some "(some P)", some "(some (Π(n : Nat). Nat))", some "(some Unit)", some "(some Nat)",
    some "(some Type)", some "(some Unit)", some "(some Unit)"]
-#guard errAt (Ochr.eval 100 false (.val u179Bad) (some .tUnit) none) (u179St true) == some "unknown constant nope"
+-- design1 (moved): a sealed program with no stored type is typed by the hint, as a proof is (before:
+-- its typing re-run failed, "unknown constant nope")
 #guard u179Kinds.map (u179Ty true · none) ==
-  [some "(some Nat)", some "(some Nat)", some "(some P)", some "(some (Π(n : Nat). Nat))", none, some "(some Nat)",
+  [some "(some Nat)", some "(some Nat)", some "(some P)", some "(some (Π(n : Nat). Nat))", some "none", some "(some Nat)",
    some "(some Type)", some "none", some "none"]
 
 end Ochr.Units
@@ -2426,8 +2429,8 @@ one whose forcing succeeds (over `Π(n : Nat). Nat` at `0`): want down, none, th
 namespace Ochr.Units
 
 def ufhSt (w : Bool) : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], wantTy := w }
-def ufhBad : Value := .sealed (.prim "⋄hint" [.val .tNat])
-def ufhGood : Value := .sealed (.prim "⋄hint" [.val (.tPi [] (.pi [⟨"n"⟩] [.nat] .nat) []), .val .zero])
+def ufhBad : Value := .sealed (.prim "⋄hint" [.val .tNat]) .bot
+def ufhGood : Value := .sealed (.prim "⋄hint" [.val (.tPi [] (.pi [⟨"n"⟩] [.nat] .nat) []), .val .zero]) .bot
 def ufhTy (w : Bool) (v h : Value) : Option String :=
   (okAt (Ochr.eval 100 false (.val v) (some h) none) (ufhSt w)).map (toString ·.1.2)
 

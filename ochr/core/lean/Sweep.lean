@@ -72,7 +72,7 @@ mutual
 def sitesOf (l : Nat) (pos : Pos) (path : List Step) : Value → List Site
   | .loan m => if m = l then [⟨pos, path, false⟩] else []
   | .gloan m w => if m = l then [⟨pos, path, true⟩] else sitesOf l pos path w
-  | .sealed t => if (Value.sealed t).hasLoan l then [⟨pos, path, true⟩] else []
+  | .sealed t T => if (Value.sealed t T).hasLoan l then [⟨pos, path, true⟩] else []
   | .borrow _ w => sitesOf l pos (path ++ [.deref]) w
   | .succ w => sitesOf l pos (path ++ [.proj 0]) w
   | .ind ty c _ _ fs => sitesOfFields l pos path ty c 0 fs
@@ -109,7 +109,7 @@ end
 /-- `Value.badCapture` (WF.lean), verbatim. -/
 def badCapture : Value → Bool
   | .clo cs _ _ | .tPi cs _ _ => cs.any fun c => c.hasBorrow || c.hasHole
-  | .sealed t => !t.freeVars.isEmpty
+  | .sealed t _ => !t.freeVars.isEmpty
   | _ => false
 
 /-- `Value.bareCtor` (Value.lean), verbatim. -/
@@ -166,7 +166,7 @@ def clip (s : String) (n : Nat := 240) : String :=
 def siteForm (env : Env) (x : Site) : String :=
   match (valAt env x.pos).follow x.path with
   | some (.gloan ..) => "a mark"
-  | some (.sealed _) => "a sealed fill"
+  | some (.sealed _ _) => "a sealed fill"
   | some (.loan _) => "a loan"
   | some v => s!"`{clip v.pp 40}`"
   | none => "(no value at its path)"

@@ -204,7 +204,9 @@ inductive Value where
                                               -- by its declared type; [Access] ends ℓ, paths go through
   | bot                                      -- `⊥`: moved out / ended
   | abs (s : Nat)                             -- `σ`: an abstract value (Lean's fvar)
-  | sealed (t : Term)                         -- `⌈t⌉`: a closed program whose run is stuck
+  | sealed (t : Term) (T : Value)              -- `⌈t⌉ : T`: a closed program whose run is stuck, with its
+                                              -- type, fixed where it is sealed and kept in step by
+                                              -- substitution (PROTOTYPE design1: `⊥` = no type known)
   | proof                                     -- `⋆`: every value of a proposition (proof irrelevance)
   | tNat | tUnit | tEq (A a b : Value)
   | tRef (A : Value)
@@ -286,7 +288,7 @@ def Value.beq : Value → Value → Bool
   | .tPi cs t r, .tPi ds u r' => Value.beqList cs ds && t.beq u && Value.beqRd r r'
   | .borrow l v, .borrow m w | .gloan l v, .gloan m w => l == m && v.beq w
   | .loan l, .loan m | .abs l, .abs m | .sort l, .sort m => l == m
-  | .sealed t, .sealed u => t.beq u
+  | .sealed t _, .sealed u _ => t.beq u
   | .tEq a b c, .tEq d e f => a.beq d && b.beq e && c.beq f
   | .ind t c _ _ fs, .ind u d _ _ gs => t == u && c == d && Value.beqList fs gs
   | .tInd n as, .tInd m bs => n == m && Value.beqList as bs
@@ -379,7 +381,7 @@ def Value.exact : Value → Value → Bool
   | .tPi cs t r, .tPi ds u r' => Value.exactList cs ds && t.exact u && Value.exactRd r r'
   | .borrow l v, .borrow m w | .gloan l v, .gloan m w => l == m && v.exact w
   | .loan l, .loan m | .abs l, .abs m | .sort l, .sort m => l == m
-  | .sealed t, .sealed u => t.exact u
+  | .sealed t _, .sealed u _ => t.exact u
   | .tEq a b c, .tEq d e f => a.exact d && b.exact e && c.exact f
   | .ind t c h ps fs, .ind u d k qs gs =>
     t == u && c == d && h.exact k && Value.exactList ps qs && Value.exactList fs gs

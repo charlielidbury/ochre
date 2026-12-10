@@ -470,7 +470,7 @@ def Value.anyAtom (P : Value → Bool) (v : Value) : Bool :=
   | .succ w | .tRef w | .borrow _ w | .gloan _ w => w.anyAtom P
   | .tEq A a b => A.anyAtom P || a.anyAtom P || b.anyAtom P
   | .clo cs t rd | .tPi cs t rd => Value.anyAtomList P cs || t.anyAtom P || Value.anyAtomRd P rd
-  | .sealed t => t.anyAtom P
+  | .sealed t T => t.anyAtom P || T.anyAtom P
   | .ind _ _ _ ps fs => Value.anyAtomList P ps || Value.anyAtomList P fs
   | .tInd _ fs => Value.anyAtomList P fs
   | _ => false
@@ -556,7 +556,7 @@ def Value.loans : Value → List Nat
   | .succ w | .tRef w | .borrow _ w => w.loans
   | .tEq A a b => A.loans ++ a.loans ++ b.loans
   | .clo cs t _ | .tPi cs t _ => Value.loansList cs ++ t.loans
-  | .sealed t => t.loans
+  | .sealed t _ => t.loans
   | .ind _ _ _ ps fs => Value.loansList ps ++ Value.loansList fs
   | .tInd _ fs => Value.loansList fs
   | _ => []
