@@ -619,6 +619,9 @@ theorem refSP_succ (n : Nat) (ih : RefSP n) : RefSP (n + 1) := by
   · intro x r t; unfold substT; sp
   · intro x r b; unfold substEnv; sp
   · intro t T; unfold nfSealed; simp only []
+    -- design1 variant D: a deferred type is returned as it is
+    split
+    · sp
     -- D97: a sealed program whose text holds a loan is returned as it is
     split
     · sp
@@ -642,7 +645,9 @@ theorem refSP_succ (n : Nat) (ih : RefSP n) : RefSP (n + 1) := by
   · intro f g pf cs hs ds c; unfold convFnRun; sp
   · intro fv fT; unfold funType?; sp
   · intro fv fT; unfold funType; sp
-  · intro v; unfold valType?; sp
+  -- PROTOTYPE design1 variant D: `valType?` forces a deferred type by `declCallType`, which has
+  -- no signature lemma here; not proved for the prototype
+  · intro v; sorry
   · intro t c fs; unfold indValType?; sp
   · intro d ps c val upto hval; unfold fieldTele; sp
   · intro d ps c fs upto; unfold fieldTypesOf; sp

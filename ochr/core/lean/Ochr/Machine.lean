@@ -998,10 +998,19 @@ def argTakesHint (fuel : Nat) (typed byRef : Bool) (a : Term) : M Bool := do
   if typed then return true
   readsHint fuel false byRef a
 
+/-- PROTOTYPE design1: the stored type of a sealed program whose type is not known (a hand-built
+value, a deferred hint). Not `⊥`, which the walkers read as a moved-out part. -/
+def noType : Value := .gfn "⋄notype"
+
+/-- design1 variant D: the text of a deferred type (`hintLater`), which is data, never run. -/
+def Term.isDeferredHint : Term → Bool
+  | .prim "⋄hint" _ => true
+  | _ => false
+
 /-- D124: the declared codomain of `piTy` at `ws`, not yet evaluated: a hint `forceHint` evaluates
 where it is read. A sealed program whose head is no call, so nothing but `forceHint` reads it. -/
 def hintLater (piTy : Value) (ws : Array Value) : Value :=
-  .sealed (.prim "⋄hint" (.val piTy :: ws.toList.map Term.val)) .bot   -- PROTOTYPE: a deferred hint is no program; it has no type
+  .sealed (.prim "⋄hint" (.val piTy :: ws.toList.map Term.val)) noType   -- PROTOTYPE: a deferred hint is no program; it has no type
 
 /-- D117: what a field's value stands for in the frame that types a later field (`fieldTypesOf`):
 each live loan resolved to its borrow's content, recursively, and each mark to the content it marks,
@@ -1287,6 +1296,8 @@ def nfSealed (fuel : Nat) (t : Term) (T : Value) : M Value := do
   -- D97: a sealed program whose text holds a loan (a hole: a fill, or a program a substitution
   -- has just put a hole into) is left as it is, never run: what its run would compute cannot be
   -- observed while its borrows live, and ending the last of them runs it
+  -- design1 variant D: a deferred type (`⋄hint`) is data, never run; it is forced where it is read
+  if t.isDeferredHint then return .sealed t T
   if t.hasLoanAtom then
     fire .SealHole fun _ => s!"left sealed: its text holds a hole ({(Value.sealed t T).loans.eraseDups})"
     return .sealed t T
@@ -2085,7 +2096,12 @@ def valType? (fuel : Nat) (v : Value) : M (Option Value) := do
   | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. =>
     pure (some (.sort (← sortOf fuel' v)))
   -- design1: a sealed program's type is the one stored where it was sealed (`closeCall`), a read
-  | .sealed _ T => pure (if T matches .bot then none else some T)
+  | .sealed _ T => match T with
+    | .gfn "⋄notype" => pure none
+    -- variant D: a deferred type, the head's declared codomain at its arguments, forced here
+    | .sealed (.prim "⋄hint" (.val P :: as)) _ =>
+      some <$> declCallType fuel' P (as.filterMap fun | .val v => some v | _ => none).toArray
+    | T => pure (some T)
   -- D112 amended: a mark is its content's type, as a loan is its borrow's content's
   | .gloan _ w => valType? fuel' w
   | .loan l =>
@@ -4019,14 +4035,18 @@ def closeCall (fuel : Nat) (n : Nat) (kind : Kind) (res : DeclInfo := .other)
   -- caller did not: an untyped run whose context reads no type, or defers it)
   let cellTs ← bs.mapM fun (i, _, u) => match tys[i]? with
     | some (some (.tRef T)) => pure T
-    | _ => do pure ((← valType? fuel' u).getD .bot)
+    | _ => do pure ((← valType? fuel' u).getD noType)
   let resT ← if kind == .ref || res != .unit then
       match B, piTy with
       | some T, _ => pure T
-      | none, some P => declCallType fuel' P ws
-      | none, none => pure .bot
-    else pure .bot
-  let resContentT := match resT with | .tRef T => T | _ => .bot
+      -- design1 variant D: where the caller computed no type, the declared codomain at the arguments
+      -- is stored DEFERRED (`hintLater`, D124's deferred hint), forced where it is read (`valType?`);
+      -- computed now only when an argument is a borrow (as D124 does), whose content may move
+      | none, some P =>
+        if ws.all (fun w => !(w matches .borrow ..)) then pure (hintLater P ws) else declCallType fuel' P ws
+      | none, none => pure noType
+    else pure noType
+  let resContentT := match resT with | .tRef T => T | _ => noType
   -- design1: a stored type is a type (D156, D163, D167, D177): no loan, no mark, no borrow in it, and
   -- not a borrow type; tested at the one door where it is made, as a type read off a text was (D167)
   for T in (if kind == .ref then resContentT else resT) :: cellTs do
@@ -4057,7 +4077,7 @@ def closeCall (fuel : Nat) (n : Nat) (kind : Kind) (res : DeclInfo := .other)
       -- D115: the argument's borrow is consumed (its content is the program's cell `cⱼ`), as [End]
       -- takes a borrow before it fills its loan
       setAt (← callArgPos f0 n i) .bot
-      substEnv fuel' (.loan l) (← canonNeutral (.sealed fill (cellTs.getD j .bot))) false
+      substEnv fuel' (.loan l) (← canonNeutral (.sealed fill (cellTs.getD j noType))) false
       -- static ends: `l` is consumed; the places it lent are `k`'s (marked by `callFn`, rule 1)
       lendEnv fuel' (.ended l [])
     discard (takeCallTemps f0 n)
@@ -4068,7 +4088,7 @@ def closeCall (fuel : Nat) (n : Nat) (kind : Kind) (res : DeclInfo := .other)
       -- argument as written, `&c` with `c : Unit`) is `()`, η-normal: never because its content
       -- happens to be `()`, which an instance can know where the generic call does not
       let fill ← if fills.getD i false then pure .unit
-        else canonNeutral (.sealed (wrapL (.seq (C 0) (peek (cell 0 j)))) (cellTs.getD j .bot))
+        else canonNeutral (.sealed (wrapL (.seq (C 0) (peek (cell 0 j)))) (cellTs.getD j noType))
       -- D115: the argument's borrow is consumed (its content is the program's cell `cⱼ`)
       setAt (← callArgPos f0 n i) .bot
       substEnv fuel' (.loan l) fill false
@@ -5270,10 +5290,10 @@ def splitTarget (fuel : Nat) (f : String) : M (Nat × Value) := do
   let some n := ← findSplit fuel' f G
     | err s!"split {f}: the goal {G} is not stuck on the result of a call of {f}"
   if let .abs σ := n then return (σ, ← absType σ)     -- generalised already
-  let .sealed _ T := n | err "internal: split target"
-  -- design1: the type stored where the program was sealed
-  if T matches .bot then
-    err s!"split {f}: the type of {n} is not known (its head's result type depends on the arguments)"
+  unless n matches .sealed .. do err "internal: split target"
+  -- design1: the type stored where the program was sealed (variant D: forced if deferred)
+  let some T ← valType? fuel' n
+    | err s!"split {f}: the type of {n} is not known (its head's result type depends on the arguments)"
   pure (← generalizeFound fuel' n T, T)
 termination_by structural fuel
 

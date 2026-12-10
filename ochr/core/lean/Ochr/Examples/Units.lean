@@ -2295,7 +2295,7 @@ namespace Ochr.Units
 
 def u179St (w : Bool) : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], inds := [u177P], wantTy := w }
 /-- `nope()`: a sealed program whose own typing fails (no global `nope`). -/
-def u179Bad : Value := .sealed (.call (.const "nope") [] false) .bot
+def u179Bad : Value := .sealed (.call (.const "nope") [] false) Ochr.noType
 def u179Kinds : List Value :=
   [.succ .zero, .abs 0, .ind "P" 0 ⟨"mk"⟩ [] [.zero], .clo [] (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none .zero) [],
    u179Bad, .sealed (.succ (.val (.abs 0))) .tNat, .tNat, .proof, .bot]
