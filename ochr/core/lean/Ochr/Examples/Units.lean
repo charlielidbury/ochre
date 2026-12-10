@@ -2412,3 +2412,30 @@ def urwTy (nm : String) (w : Bool) (hint : Option Value) : Option String :=
   urwTy nm true (some .tUnit) == some "(some Unit)" && urwTy nm true none == some "none"
 
 end Ochr.Units
+
+/-! ## An unchecked embedded value forces no deferred hint where its context wants none (D181)
+
+D179 made the `.val` arm return no type in an unchecked run whose context does not read it (`want`
+down), but the arm forced its hint first (`forceHint`: a called body's declared codomain at its
+arguments, deferred, D124), computing a type it then dropped, though RULES says a hint nothing reads is
+not computed. Since D181 it exits above `forceHint` (D175's loan test stays first). Pinned from a
+hand-built state with a deferred hint whose forcing fails (`⋄hint` over `Nat`, not a function type) and
+one whose forcing succeeds (over `Π(n : Nat). Nat` at `0`): want down, none, the failing one included
+(before: "not a function type: Nat"); want up, as before (the failure; `Nat`). -/
+
+namespace Ochr.Units
+
+def ufhSt (w : Bool) : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], wantTy := w }
+def ufhBad : Value := .sealed (.prim "⋄hint" [.val .tNat])
+def ufhGood : Value := .sealed (.prim "⋄hint" [.val (.tPi [] (.pi [⟨"n"⟩] [.nat] .nat) []), .val .zero])
+def ufhTy (w : Bool) (v h : Value) : Option String :=
+  (okAt (Ochr.eval 100 false (.val v) (some h) none) (ufhSt w)).map (toString ·.1.2)
+
+-- want down: none, the failing hint not forced (before: "not a function type: Nat")
+#guard [Value.zero, .proof].all fun v => ufhTy false v ufhBad == some "none" && ufhTy false v ufhGood == some "none"
+-- want up, as before: the failing hint fails; the other is the value's own type, or the hint's
+#guard [Value.zero, .proof].all fun v =>
+  errAt (Ochr.eval 100 false (.val v) (some ufhBad) none) (ufhSt true) == some "not a function type: Nat"
+#guard ufhTy true .zero ufhGood == some "(some Nat)" && ufhTy true .proof ufhGood == some "(some Nat)"
+
+end Ochr.Units

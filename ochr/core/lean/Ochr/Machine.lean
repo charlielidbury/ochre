@@ -3052,16 +3052,17 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     -- no loan and no mark (a hole is filled by substitution before its text runs, D97)
     if v.hasLoanOrMark then
       err s!"INTERNAL [Val] an embedded value holds a loan or a mark (D175: a value an evaluation returns holds none, in every position, D156; please report)"
-    -- an embedded value is typed by the position it was embedded at (the hint), as below
-    let hint ← forceHint fuel' hint
     -- D124, an embedded value's type: the untyped run types it as the typed check does (below), by
     -- its kind (`valType?`: a number, an unknown, a constructor, a type, a closure, a sealed program,
     -- a live loan's content) and else by the hint (a proof; a loan whose borrow is gone), where its
     -- context reads its type (`want`). D179: where nothing reads it, it is not computed and none is
     -- returned, as the place arm and the unchecked ascription return none: not the hint, which nothing
-    -- tested against the value (an unchecked sealed program whose own typing fails was returned at it)
+    -- tested against the value (an unchecked sealed program whose own typing fails was returned at it);
+    -- and, D181, a deferred hint is not forced there either (RULES: a hint nothing reads is not computed)
+    if !typed && !want then return (v, none)
+    -- an embedded value is typed by the position it was embedded at (the hint), as below
+    let hint ← forceHint fuel' hint
     if !typed then
-      if !want then return (v, none)
       return (v, (← valType? fuel' v).orElse fun _ => hint)
     -- an embedded value with no type of its own (a proof, an inert loan) has the type of the
     -- position it was embedded at: a parameter's or a field's declared type (the hint)
