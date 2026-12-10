@@ -2268,3 +2268,43 @@ def d178TwoSt : MState := { d171SplitSt "Two" (.succ .zero) with nextAbs := 2, a
   | none => false
 
 end Ochr.Units
+
+/-! ## An unchecked embedded value returns no type where its context wants none (D179)
+
+The evaluator's `.val` arm, in an unchecked run whose context does not read the value's type (`want`
+down), returned the hint as the value's type, untested, under a comment saying that where nothing reads
+the type it is not computed; the place arm and the unchecked ascription return none there. The
+consistency proof's inversion of the arm (the type an embedded value returns is its own typing, or the
+hint only where that typing gives none) was false of the checker at an unchecked sealed program under
+an ascription whose own typing fails (`HashMapLookupTests.SlotGetMutRead` and `.SlotGetFind`: the hint
+`List(Word × σ0)` returned). Since D179 the arm returns none there. Pinned from a hand-built state with
+the hint `Unit` (the type of none of the values but the proof's and ⊥'s positions), for each kind of
+value the checker embeds: a number, an unknown, a constructor value, a closure, a sealed program whose
+own typing fails and one whose typing succeeds, a type, a proof, ⊥. Want down: none (before: `Unit`).
+Want up, as before: the value's own type, else the hint (the proof, ⊥); the sealed program whose typing
+fails fails. Without a hint, as before: none with want down. -/
+
+namespace Ochr.Units
+
+def u179St (w : Bool) : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], inds := [u177P], wantTy := w }
+/-- `nope()`: a sealed program whose own typing fails (no global `nope`). -/
+def u179Bad : Value := .sealed (.call (.const "nope") [] false)
+def u179Kinds : List Value :=
+  [.succ .zero, .abs 0, .ind "P" 0 ⟨"mk"⟩ [] [.zero], .clo [] (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none .zero) [],
+   u179Bad, .sealed (.succ (.val (.abs 0))), .tNat, .proof, .bot]
+/-- The type the unchecked run of the embedded `v` returns, printed, if it succeeds. -/
+def u179Ty (w : Bool) (v : Value) (hint : Option Value) : Option String :=
+  (okAt (Ochr.eval 100 false (.val v) hint none) (u179St w)).map (toString ·.1.2)
+
+-- want down: none for every kind, with the hint `Unit` (before: `Unit`) and without one (as before)
+#guard u179Kinds.all fun v => u179Ty false v (some .tUnit) == some "none" && u179Ty false v none == some "none"
+-- want up, as before: the value's own type, else the hint; the sealed program whose typing fails fails
+#guard u179Kinds.map (u179Ty true · (some .tUnit)) ==
+  [some "(some Nat)", some "(some Nat)", some "(some P)", some "(some (Π(n : Nat). Nat))", none, some "(some Nat)",
+   some "(some Type)", some "(some Unit)", some "(some Unit)"]
+#guard errAt (Ochr.eval 100 false (.val u179Bad) (some .tUnit) none) (u179St true) == some "unknown constant nope"
+#guard u179Kinds.map (u179Ty true · none) ==
+  [some "(some Nat)", some "(some Nat)", some "(some P)", some "(some (Π(n : Nat). Nat))", none, some "(some Nat)",
+   some "(some Type)", some "none", some "none"]
+
+end Ochr.Units
