@@ -57,7 +57,11 @@ theorem runT_fixId (K : RunCtx) (hd : DecI K.D) (ρ : Assignment) (φ : Future) 
   have hfm : fixMoves K (.fix ⟨"Idn"⟩ [⟨"n"⟩] [.nat] .nat none bodyId) (stateOf 0 []) = stateOf 0 [] := by
     unfold fixMoves; rw [show capOrder (.fix ⟨"Idn"⟩ [⟨"n"⟩] [.nat] .nat none bodyId) = [] from capOrder_fixId]; rfl
   rw [hfl, hfm, show capOrder (.fix ⟨"Idn"⟩ [⟨"n"⟩] [.nat] .nat none bodyId) = [] from capOrder_fixId]
-  simp only [SM.erasedIf, SM.stmtIf, FoldOk, Bool.false_eq_true, if_false, if_true, ↓reduceIte]
+  -- lead94 (the `.fix` clause's `PiOk`, measured): `Nat → Nat` is well formed, by computation
+  have hpk : PiOk K.dm.read (runDoms K ρ φ (stateOf 0 []) [.nat]) []
+      (codOf K ρ φ (stateOf 0 []) (bindsOf K ρ φ (stateOf 0 []) [.nat]) ([Term.nat].map Term.isRefTy) .nat) :=
+    ⟨rfl, fun _ _ => rfl⟩
+  simp only [SM.erasedIf, SM.stmtIf, FoldOk, hpk, and_true, true_and, Bool.false_eq_true, if_false, if_true, ↓reduceIte]
   exact strictS_some K.dm.read (selfG K ρ φ [⟨"n"⟩] [.nat] .nat none bodyId, .plain (piTG K ρ φ [⟨"n"⟩] [.nat] .nat)) _
     (selfG_mem_Id K hd ρ φ)
 

@@ -337,7 +337,12 @@ theorem fixMeanAt_of (dm : DataModel) (D : MState → Decisions) (Γ : List IndD
     unfold fixMoves; rw [hcap]; rfl
   have he0 : (emptyState 0 : SState) = stateOf 0 [] := rfl
   rw [hne, if_neg Bool.false_ne_true, run, run_fix_def, hcap, hfm, hA]
-  simp only [FoldOk, if_true, he0]
+  -- lead94 (the `.fix` clause's `PiOk`, measured): the function type's well-formedness is `FixPartsAt` itself
+  have hpk : PiOk (P.ctx dm D Γ st').dm.read (runDoms (P.ctx dm D Γ st') (fun _ => .err) noFuture (emptyState 0) d.doms) []
+      (codOf (P.ctx dm D Γ st') (fun _ => .err) noFuture (emptyState 0)
+        (bindsOf (P.ctx dm D Γ st') (fun _ => .err) noFuture (emptyState 0) d.doms) (d.doms.map Term.isRefTy) d.cod) := hparts
+  simp only [FoldOk, hpk, and_true, true_and, if_true]
+  simp only [he0]
   simp only [psG, outG, lG, GG, formG, fbG] at hmem hflag
   rw [he0] at hflag
   generalize hfl : (P.ctx dm D Γ st').D.flags (scopeOf (stateOf 0 [])) (Term.fix ⟨d.name⟩ d.hs d.doms d.cod d.dec d.body) = fl at hflag ⊢

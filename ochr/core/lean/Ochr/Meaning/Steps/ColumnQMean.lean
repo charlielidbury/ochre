@@ -243,6 +243,7 @@ theorem runT_anonFix (hd : ParDecQ K.D) (tl : Bool) (hint : TyS) :
   have hrun := run_fix_of_mem (K := K) (ρ := ρ) (φ := φ) tl hint ⟨"_"⟩ [⟨"n"⟩] [.val .tNat] (.val .tNat) none matchQ
     (emptyState 0) hd.flFix (by rw [show capOrder (.fix ⟨"_"⟩ [⟨"n"⟩] [.val .tNat] (.val .tNat) none matchQ) = [] from rfl]; trivial)
     (by rw [hty, hclo]; exact gA_mem hd)
+    (by rw [runDoms_valNat _ hpd, codOf_valNat]; exact ⟨rfl, fun _ _ => rfl⟩)
   show runT K ρ φ tl hint (.fix ⟨"_"⟩ [⟨"n"⟩] [.val .tNat] (.val .tNat) none matchQ) (emptyState 0) = _
   rw [hrun, hclo, hty]
   rfl

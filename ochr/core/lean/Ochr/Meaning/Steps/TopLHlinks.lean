@@ -71,7 +71,16 @@ theorem runT_fixL (hd : DecL K.D) (tl : Bool) :
     exact ⟨⟨trivial⟩, rfl⟩
   rw [hfl]
   simp only [SM.erasedIf, if_true]
-  rw [if_pos hfo, Steps.Form.Top.strictS_some K.dm.read _ _ hmem]
+  -- lead94 (the `.fix` clause's `PiOk`, measured): the lemma's type is well formed, by computation
+  have hpk : PiOk K.dm.read (runDoms K ρ φ (stateOf 0 []) [.nat]) []
+      (codOf K ρ φ (stateOf 0 []) (bindsOf K ρ φ (stateOf 0 []) [.nat]) ([Term.nat].map Term.isRefTy) codL) := by
+    show PiOk K.dm.read (psG K ρ φ [.nat]) [] (outG K ρ φ [.nat] codL)
+    rw [psG_L K ρ φ hd]
+    refine ⟨rfl, fun a ha => ?_⟩
+    obtain ⟨m, rfl⟩ := ha
+    show ((outG K ρ φ [.nat] codL).cod ([] ++ [Sem.el0 Nat m])).level.isSome = true
+    rw [List.nil_append, codL_at K ρ φ hd m]; rfl
+  rw [if_pos ⟨hpk, hfo⟩, Steps.Form.Top.strictS_some K.dm.read _ _ hmem]
   have hcl : ∀ (ps : List PiDom) (out : PiCod) (g : List Sem → Option BodyOut),
       closureAt K.dm.read (K.D.piSort (scopeOf (stateOf 0 [])) (.pi [⟨"n"⟩] [.nat] codL)) φ ps out g = .proof := by
     intro ps out g
