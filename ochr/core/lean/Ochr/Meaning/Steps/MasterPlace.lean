@@ -104,7 +104,37 @@ def BorrowReadWhole : Prop :=
   ∀ (n : Nat) (p : Place) (st st' : MState) (bh : Nat) (v : Value),
     Runs (Ochr.readPlace n p) st bh v st' → ∀ l w, v = .borrow l w → w.hasHole = false
 
-/-- **The read after its access** (mixed; STATED; the model's half of the read): at the checker's state after the
+mutual
+/-- **A `⊥` in a value's DATA** (lead94; the sweep's `dataHole` (RO01) without its fuel): the value itself, a
+constructor's field, a borrow's or a mark's content. The model's `Sem.whole` reads those; a `⊥` inside a type or a sealed
+program is no data (D68). -/
+def dataHole : Value → Bool
+  | .bot => true
+  | .ind _ _ _ _ fs => dataHoleList fs
+  | .borrow _ c => dataHole c
+  | .gloan _ c => dataHole c
+  | _ => false
+termination_by structural v => v
+
+/-- `dataHole` of some field. -/
+def dataHoleList : List Value → Bool
+  | [] => false
+  | a :: as => dataHole a || dataHoleList as
+termination_by structural as => as
+end
+
+/-- **The read's CHECKER half** (lead94, split from `ReadOutG`, which is now its MODEL half; CHECKER): the value a read
+returns holds no `⊥` in its DATA, at a copy as at a move (RO01, gating: the checker reads a copy-type value whole
+whatever it holds, D68, but a `⊥` it then holds is inside a type or a sealed program, never in its data), and the
+checker's invariant holds after the read with the value in flight (X08, gating, at the exit). -/
+def ReadOutC : Prop :=
+  ∀ (D : Decisions) (Γ : List IndDecl) (n : Nat) (p : Place) (st st' : MState) (bh : Nat) (v : Value),
+    ModeR st → Inv D Γ st.norm → Runs (Ochr.readPlace n p) st bh v st' →
+    dataHole v = false ∧ Inv D Γ (st'.withTempT v none).norm
+
+/-- **The read after its access** (MODEL since lead94: its checker half is `ReadOutC`, whose conclusion it takes, the
+value's data whole (`dataHole`) and the invariant after; before, mixed; STATED; the model's half of the read): at the
+checker's state after the
 access, related to the reference's state after its own access, the reference's `readPlace` of `p` at the copy
 decision `c` (the aligned table's, the checker's) succeeds in a typed run (in an untyped one it is an entry condition)
 and gives the value the checker's content means, carrying its borrow's label; the states after are related with the
@@ -125,6 +155,7 @@ def ReadOutG : Prop :=
     (¬ ReadCopies v c → ((∀ l w, v ≠ .borrow l w) → v.hasHole = false) ∧
       ∃ E', ckSetBot stA.env pos p.steps.2 = some E' ∧ stR = { stA with env := E' }) →
     (∀ l w, v = .borrow l w → w.hasHole = false) →
+    dataHole v = false → Inv K.D K.Γ (stR.withTempT v none).norm →
     ∃ (r : Res) (s' : SState), readPlace K φ p c s = some (r, s') ∧
       meanV K ρ (fun l => φ (π l)) r.2 v = r.1 ∧ r.2.label = (Value.heldLabel v).map π ∧
       Pre K ρ (stR.withTempT v none) ∧ Rel K ρ φ π (stR.withTempT v none) s'
@@ -155,7 +186,7 @@ theorem tempAtM_setAtE_bind (st : MState) (f j : Nat) (x : Value) (g i : Nat) :
 
 /-- **The checker's `readPlace` simulates the reference's** (`readPlace_step_stmt` in the master's form), PROVED from
 `ReadInvD`, `BorrowReadWhole` (checker), `AccessG`, `ReadOutG` (mixed). -/
-theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (hRO : ReadOutG) {K : RunCtx} {ρ : Assignment} {φ : Future}
+theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (hROC : ReadOutC) (hRO : ReadOutG) {K : RunCtx} {ρ : Assignment} {φ : Future}
     {π : Nat → Nat} {st st' : MState} {s : SState} {p : Place} {v : Value} {n bh : Nat}
     (hm : ModeR st) (hne : 0 < st.env.size) (hp : Pre K ρ st) (hr : Rel K ρ φ π st s)
     (hS : Strict.SGood K.dm K.Γ φ s)
@@ -201,12 +232,13 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
       rw [← hsc', hc]; exact hrc
     · obtain ⟨hh, E', hE', hk⟩ := hmv (by rw [← hsc', hc]; exact hrc)
       exact ⟨{ stA with env := E' }, fun h => absurd h hrc, fun _ => ⟨hh, E', hE', rfl⟩, hk, rfl, rfl, rfl⟩
+  have hROC' := hROC K.D K.Γ (n + 1) p st st' bh v hm hp.inv h
   obtain ⟨r, s', hrd, hmean, hlab, hpR, hrR⟩ := hRO { K with Δ := Δ' } ρ' φ π' stA stR s p pos v c hneA hres hS hAok
     hpA hrA hcont hnb hcA
     (fun e => by
       have := hok (by rw [← htyp]; exact e)
       rw [hguard] at this; exact this)
-    hR₁ hR₂ (hBW (n + 1) p st st' bh v h)
+    hR₁ hR₂ (hBW (n + 1) p st st' bh v h) hROC'.1 (by rw [(hkR.withTempT v none).norm]; exact hROC'.2)
   refine ⟨ρ', Δ', π', r, s', ?_, by rw [hguard]; exact hrd, hmean, hlab,
     Pre.of_kern (hkR.withTempT v none) hpR, Rel.of_kern (hkR.withTempT v none) hrR, ?_, ?_, ?_, ?_⟩
   · exact hext.congr rfl rfl (hRa.symm.trans hkR.absTy) (hRl.symm.trans hkR.nextLoan)
@@ -361,7 +393,7 @@ variable {K : RunCtx} {φ : Future}
 /-- **The read of a direct place, at `evalCore`, in general** (typed or untyped, at every tail flag), from the five
 facts `PlaceInvD` (checker), `PlaceTypeG` (mixed), `ReadInvD` (checker), `AccessG` (mixed), `ReadOutG` (mixed). -/
 theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG)
-    (hRO : ReadOutG)
+    (hROC : ReadOutC) (hRO : ReadOutG)
     {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) :
     CoreSimKT K ρ φ (m + 1) (.place p) (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hne hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ _ hfl hok hD _ _ bh h
@@ -370,7 +402,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
     hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T? hfl hm hne hp hr hS hT
   have hx := runT_place K ρ φ st.curTail (hintM K ρ hint) p s hfl
   obtain ⟨ρ', Δ', π', r, s', he', hrd, hmean, hlab, hp', hr', hK', hty', hg', hTR⟩ :=
-    readPlace_sim (K := { K with Δ := Δ₁ }) hRI hBW hA hRO (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS
+    readPlace_sim (K := { K with Δ := Δ₁ }) hRI hBW hA hROC hRO (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS
       (fun e => by
         have := hok (by rw [← hty, ← hty₁]; exact e)
         rw [hx] at this; exact this)
@@ -391,7 +423,7 @@ data** (docs/31 D181, D182), with what the run keeps. ASSUMES 7 facts: `EvalInvD
 `BorrowReadWhole` (checker; PROVED, `Machine.borrowReadWhole`), `PlaceTypeG`, `AccessG`, `ReadOutG` (each
 part checker, part model). It uses no induction hypothesis (a read has no sub-run). -/
 theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD)
-    (hBW : BorrowReadWhole) (hA : AccessG) (hRO : ReadOutG) :
+    (hBW : BorrowReadWhole) (hA : AccessG) (hROC : ReadOutC) (hRO : ReadOutG) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.place p)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.place p) ≠ .any ∧
@@ -405,7 +437,7 @@ theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) 
     (fun a b hk ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2)
-    (fun st st' typed hint v T? s π hue hP => place_coreT (K := { K with Δ := Δ }) hPI hPT hRI hBW hA hRO hdir
+    (fun st st' typed hint v T? s π hue hP => place_coreT (K := { K with Δ := Δ }) hPI hPT hRI hBW hA hROC hRO hdir
       st st' typed hint v T? s π hue hP.1)
 
 end

@@ -3408,9 +3408,10 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
                 | _, _ => some "a type value whose sort or propositionhood the checker cannot read"
               else none
         if owed && !bare then
-          -- RULING-92-1 (1): a REPORT row until the checker's repair (an unwanted unchecked `.val` returns no type) is
-          -- merged: today it fails at 4 covered runs (HashMapLookupTests.SlotGetMutRead, .SlotGetFind), where `ValInvG` is FALSE
-          tab := noteC tab s!"VK01 (report) (gating once the repair is merged) ValAgreeG (checker half): the type returned is the kind's own form | {k} | {typedS}{gS}"
+          -- RULING-92-1 (1): a REPORT row until the checker's repair (an unwanted unchecked `.val` returns no type) was
+          -- merged; it failed at 4 covered runs (HashMapLookupTests.SlotGetMutRead, .SlotGetFind), where `ValInvG` was
+          -- FALSE. GATING since lead94 (D179 merged: main 900da8327, through spine-mc14 dcb32fe9e)
+          tab := noteC tab s!"VK01 ValAgreeG (checker half) and ValInvG (type half): the type returned is the kind's own form | {k} | {typedS}{gS}"
             vk.isSome cls w (exs s!"{vk.getD ""}: {clip w0.pp 60} : {clip T.pp 60} (hint {o.hg.1.map (clip ·.pp 60)}; wantTy {a.wantTy})")
         -- VK01c (report): an unchecked run whose context does not want the type (`wantHere` false) returns the hint
         -- untested (Machine.lean's `.val`: `if !want then return (v, hint)`), by kind

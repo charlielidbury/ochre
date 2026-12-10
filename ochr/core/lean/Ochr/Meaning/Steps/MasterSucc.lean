@@ -46,6 +46,39 @@ def SuccStrictG : Prop :=
     meanV K ρ φ r.2 v₀ = r.1 → Strict.GoodRes K.dm.read r →
     r.1.succ ∈ₛ[K.dm.read] TyM.nat
 
+/-- A value of a kind that can mean a number: a numeral, `S` of a value, an unknown, a sealed program (SS01's). -/
+def numKind : Value → Bool
+  | .zero | .succ _ | .abs _ | .sealed _ => true
+  | _ => false
+
+/-- **`SuccStrictG`'s CHECKER half** (lead94, split; CHECKER; SS01, gating): at a typed `S(u)`, the argument's type that
+`expectTy _ Nat` passed is `Nat` itself, and its value is of a kind that can mean a number (so not `⊥`). -/
+def SuccStrictC : Prop :=
+  ∀ (n : Nat) (u : Term) (hu : Option Value) (st₀ st₁ st₂ : MState) (bh₁ bh₂ : Nat) (v₀ : Value) (T₀ : Option Value),
+    Runs (Ochr.eval n true u hu) st₀ bh₁ (v₀, T₀) st₁ →
+    Runs (Ochr.expectTy n "the argument of S" T₀ .tNat) st₁ bh₂ () st₂ →
+    T₀ = some .tNat ∧ numKind v₀ = true
+
+/-- **`SuccStrictG`'s MODEL half** (lead94, split; MODEL): from the checker half's conclusion (the argument typed `Nat`
+itself, of a numeric kind), `Pre` with the argument in flight, the agreement at `Nat`, the meaning and the reference
+result's goodness, the successor of the result is a number. FALSE AS STATED (lead94, by unfolding): at the value
+`.sealed (.val ⊥)`, which every hypothesis admits (no clause of the invariant refuses a `⊥` inside a sealed program, and
+its tail reads no hint, (WF16)), the meaning is the run of `.val ⊥`, which is `moved` (the reference's `.val ⊥` is good
+at every type), `GoodRes` holds by its `moved` disjunct, and `Sem.succ moved` is the partly moved tuple `S(⊥…)`, no
+number. Every other kind is a number: a numeral, `S` of a value (`Sem.succ` is never `moved`), an unknown (`ρ σ` a
+member of its type, `TypedAssignment`, so whole). -/
+def SuccStrictM : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (st₁ : MState) (v₀ : Value) (r : Res),
+    numKind v₀ = true → Pre K ρ (st₁.withTempT v₀ (some .tNat)) → StrAgree K ρ .tNat r.2 →
+    meanV K ρ φ r.2 v₀ = r.1 → Strict.GoodRes K.dm.read r →
+    r.1.succ ∈ₛ[K.dm.read] TyM.nat
+
+/-- **`SuccStrictG` from its two halves** (lead94): the consuming step is unchanged. -/
+theorem succStrictG_of (hC : SuccStrictC) (hM : SuccStrictM) : SuccStrictG := by
+  intro K ρ φ n u hu st₀ st₁ st₂ bh₁ bh₂ v₀ T₀ r h₁ h₂ hp hag hmean hgood
+  obtain ⟨rfl, hk⟩ := hC n u hu st₀ st₁ st₂ bh₁ bh₂ v₀ T₀ h₁ h₂
+  exact hM K ρ φ st₁ v₀ r hk hp (hag _ rfl) hmean hgood
+
 /-- **The argument's meaning at `Nat` has the same successor** (model; see the header). RESTATED (lead92, docs/31 D437):
 at a TOP-HINT-FREE value (no bare constructor, no sealed program with a hint-reading tail: the invariant's (WF10),
 (WF16) at the argument's value in flight), where it is PROVED (`succMeanG`): such a value means the same at every hint.
