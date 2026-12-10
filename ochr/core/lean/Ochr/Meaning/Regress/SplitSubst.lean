@@ -162,14 +162,16 @@ theorem refine_keeps_sealed (m : Nat) (h0 : ρ 0 = .el0 Nat (m + 1)) (h1 : ρ 1 
     meanV (Kp dm Γ (gPred2 dm.read)) ρ φ hint (.abs 1) = .el0 Nat m := by
   refine ⟨?_, ?_, ?_⟩
   · show (match run (Kp dm Γ (gPred2 dm.read)) ρ φ hint _ (emptyState 0) with
-      | some ((v, _), _) => v | none => .err) = _
+      | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err) = _
     rw [run_pred2 dm Γ ρ φ (.abs 0) m (fun _ => h0)]
+    simp [Sem.whole]
   · show (match run (Kp dm Γ (gPred2 dm.read)) ρ φ hint _ (emptyState 0) with
-      | some ((v, _), _) => v | none => .err) = _
+      | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err) = _
     rw [run_pred2 dm Γ ρ φ (.succ (.abs 1)) m (fun _ => by
       show (meanV (Kp dm Γ (gPred2 dm.read)) ρ φ (.plain TyM.nat) (.abs 1)).succ = _
       show (ρ 1).succ = _
       rw [h1, succ_el0])]
+    simp [Sem.whole]
   · exact h1
 
 /-- **(2) A stored type that names the refined unknown means the same refined** (any run context):

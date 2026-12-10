@@ -203,10 +203,14 @@ theorem runT_sealR (hfl : K.D.flags [] sealR = (false, false)) (tl : Bool) (h : 
 /-- **The meaning of `⌈R(σ1)⌉`**: the result of `callOf` of the context's `R` at `ρ 1`, where that call succeeds. -/
 theorem mean_vR (hfl : K.D.flags [] sealR = (false, false)) (hint : TyS) {r : Res} {s' : SState}
     (hc : callOf K.dm.read ((K.C.global "R").1, { (K.C.global "R").2 with label := none })
-        [(ρ 1, { K.Δ 1 with label := none })] (emptyState 0) = some (r, s')) :
+        [(ρ 1, { K.Δ 1 with label := none })] (emptyState 0) = some (r, s'))
+    -- lead94 (the sealed meaning measured: a sealed program means its run's value where WHOLE): the call's result whole
+    (hw : r.1.whole) :
     meanV K ρ φ hint vR = r.1 := by
-  show (match runT K ρ φ false hint sealR (emptyState 0) with | some ((v, _), _) => v | none => .err) = r.1
+  show (match runT K ρ φ false hint sealR (emptyState 0) with
+    | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err) = r.1
   rw [runT_sealR hfl, hc]
+  exact if_pos hw
 
 end
 

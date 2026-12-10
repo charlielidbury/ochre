@@ -144,8 +144,10 @@ theorem meanV_hintM : ∀ (v : Value) (h h' : TyS), h.m = h'.m → meanV K ρ φ
   | .borrow l w, h, h', hm => meanV_hintM w h h' hm
   | .gloan l w, h, h', hm => meanV_hintM w h h' hm
   | .sealed t, h, h', hm => by
-    show (match runT K ρ φ false h t (emptyState _) with | some ((v, _), _) => v | none => .err)
-      = (match runT K ρ φ false h' t (emptyState _) with | some ((v, _), _) => v | none => .err)
+    show (match runT K ρ φ false h t (emptyState _) with
+        | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err)
+      = (match runT K ρ φ false h' t (emptyState _) with
+        | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err)
     rw [runT_hintM false t h h' hm]
   | .ind ty c hd ps fs, h, h', hm => by
     simp only [meanV, data_of_m hm]
