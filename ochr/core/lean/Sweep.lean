@@ -5510,6 +5510,67 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             bad (clsOf pg prole) w (exs s!"temps {topTempsN ps}→{topTempsN pb}, kept {keptE ps pb}, inv {!pXB}")
   tab
 
+/-- lead93 (RULING-93-1 (1)): a value a CHECKED run of `.val` TRUSTS (its arm tests nothing the reference's `strictVal`
+tests): a bare `⋆` (not the checker-built `(⋆ : A)`, which has its own ascription arm), a constructor value, a closure,
+a sealed program. `parent` is `valsUnder`'s position. -/
+def trustedAt (v : Value) (parent : String) : Bool :=
+  match v with
+  | .proof => parent != "ascribe (term)"
+  | .ind .. | .clo .. | .sealed _ => true
+  | _ => false
+
+def trustKind : Value → String
+  | .proof => "⋆" | .ind .. => "a constructor value" | .clo .. => "a closure" | .sealed _ => "a sealed program"
+  | _ => "?"
+
+/-- A term embeds a value a checked run trusts (`Term.valsOk`'s positions, `valsUnder`). -/
+def trustsT (t : Term) : Bool := (valsUnder "the root" t).any fun (v, q) => trustedAt v q
+
+/-- lead93 (RULING-93-1 (1)): the ROOTS of trust: every CHECKED run on a term that trusts (`trustsT`) whose parent is
+not itself a checked run on a trusting term, by the run that started it (the parent's former and flag, and the sub-run's
+role: a private copy's first run, a run one call below, …; `sealedType?` where the run's term is the text of a sealed
+program the parent embeds, with the frames reset to one). TR00: a trusting checked run at a public position at call
+depth 0 (the declaration's own code, or a substitution into it: expected 0). -/
+def trustPass (tab0 : Std.HashMap String CStat) (w : String)
+    (closed : Array (OpenE × Option (Option (Value × Option Value) × MState))) : Std.HashMap String CStat := Id.run do
+  let mut tab := tab0
+  let mut byId : Std.HashMap Nat OpenE := {}
+  for (o, _) in closed do byId := byId.insert o.id o
+  for (o, ex?) in closed do
+    if o.own != some true then continue
+    let tr := trustsT o.t
+    let pub0 := o.st.privateDepth == 0 && o.st.depth == 0
+    let p? := o.par.bind byId.get?
+    let ks := (((valsUnder "the root" o.t).filter fun (v, q) => trustedAt v q).map fun (v, q) => s!"{trustKind v} under {q}").eraseDups
+    let gS := if gateOf o ex? then " | GATED" else ""
+    let pvS := if o.st.privateDepth > 0 then "private" else "public"
+    let starter := match p? with
+      | none => "the top"
+      | some p =>
+        let sealedText := (valsUnder "" p.t).any fun (v, _) => match v with | .sealed s => s.unHead == o.t | _ => false
+        s!"{former p.t} ({ownStr p.own}{if p.st.privateDepth > 0 then ", private" else ""}) → {roleIn p o}{if sealedText then ", the text of a sealed program it embeds (sealedType?)" else ""}{if o.st.env.size == 1 && p.st.env.size != 1 then ", frames reset to one" else ""}"
+    let cls := s!"{former o.t} | {pvS} | {starter}{gS}"
+    let prev := (closed.filter fun (q, _) => q.par == o.par && q.id < o.id).foldl (fun acc (q, _) => match acc with
+      | some r => if r.id < q.id then some q else acc | none => some q) none
+    let exS := s!"{w}: {former o.t} [{pvS}, depth {o.st.depth}, private depth {o.st.privateDepth}] trusts {ks.take 3}; parent {(p?.map fun p => clip (p.t.pp []) 120).getD "-"}; after the sibling {(prev.map fun q => s!"{former q.t} ({ownStr q.own}) {clip (q.t.pp []) 80}").getD "-"}; term {clip (o.t.pp []) 200}; chain {o.chain}"
+    if pub0 then
+      tab := noteC tab "TR00 (report) a checked run at a public position at call depth 0 whose term trusts (expected 0)" tr cls w exS
+    if !tr then continue
+    let root := match p? with
+      | some p => !(p.own == some true && trustsT p.t)
+      | none => true
+    tab := noteC tab s!"TR01 (report) a ROOT of trust (a checked run on a term embedding a trusted value, its parent not one) | {starter}" root cls w exS
+    tab := noteC tab s!"TR02 (report) every checked run on a term embedding a trusted value, by its first trusted kind | {ks.headD ""}" true cls w exS
+    -- TR03: the HINT-DEPENDENT trust alone (a bare `⋆`): its roots, by starter (the hint-free kinds, a constructor
+    -- value, a closure, a sealed program, are tested at any hint alike and can be a per-value entry condition)
+    let star (u : Term) : Bool := (valsUnder "the root" u).any fun (v, q) => v == .proof && q != "ascribe (term)"
+    if star o.t then
+      let rootS := match p? with
+        | some p => !(p.own == some true && star p.t)
+        | none => true
+      tab := noteC tab s!"TR03 (report) a ROOT of a bare ⋆ (a checked run on a term embedding a bare ⋆, its parent not one) | {starter}" rootS cls w exS
+  tab
+
 /-- The sweep (`lake exe sweep --evalat [--private] [--noinv] [Block …]`). Every recorded entry of `eval` and of a
 tail check, paired with its successful exit by the stack discipline (an exit closes the latest open entry with the
 same term, flag and call depth; entries above it were abandoned by a caught failure). -/
@@ -5573,6 +5634,7 @@ def evalAtSweep (blocks : List (String × Block)) (priv inv : Bool) : IO UInt32 
         tab := tab'
         bads := bads.insert o.id (eb, xb)
       tab := seamPass tab priv inv gamma w closed bads
+      tab := trustPass tab w closed
   IO.println s!"lake exe sweep --evalat{if priv then " --private" else ""}{if inv then "" else " --noinv"} (dev tooling, lead77): {blocks.length} blocks, {nRows} verdicts, {nExpected} as expected"
   IO.println s!"recorded runs tested: {nRuns} ({nPaired} with a successful exit); inside private copies, not tested: {nSkipped}"
   let keys := (tab.toList.map (·.1)).toArray.qsort (· < ·)
