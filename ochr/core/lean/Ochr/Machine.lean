@@ -3280,7 +3280,11 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
   | .prim "rewrite" [h, u] | .prim "rewriteR" [h, u] => withErased do
     -- D60 [Rewrite]: checked against the type the context requires (`hint`)
     let hint ← forceHint fuel' hint
-    if !typed then return (.proof, hint)
+    -- an unchecked run does not run the term: the rewrite's type is the goal it is checked against
+    -- (D124: a proof has no typing of its own), where the context reads it (`want`); where nothing
+    -- reads it, none, as every other arm returns there (D181: a type nothing reads is not returned,
+    -- as D179 made the embedded value's)
+    if !typed then return (.proof, if want then hint else none)
     let some G := hint
       | err "rewrite: the goal is not known here (use it in tail position, as a call's argument, or under an annotation `let x : T = …`)"
     let G' ← rewriteGoal fuel' (t matches .prim "rewriteR" _) h G

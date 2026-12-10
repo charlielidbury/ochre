@@ -2391,3 +2391,24 @@ def u180BArm : Term := .seq (.assign (.var 3) (.borrow (.var 1))) (.borrow (.var
     some [.borrow 6 .zero, .gloan 7 (.loan 7), .gloan 7 (.loan 6), .succ .zero]
 
 end Ochr.Units
+
+/-! ## An unchecked `rewrite` returns no type where its context wants none (D181)
+
+The evaluator's `rewrite`/`rewriteR` arm, in an unchecked run, does not run the rewritten term: its
+type is the goal it is checked against (D124: a proof has no typing of its own), the hint. It returned
+the hint in every unchecked run, where the context reads the type (`want` up) and where it does not;
+since D181 it returns none where nothing reads it, as every other arm does there (D179). Pinned from a
+hand-built state: want down, none (before: the hint `Unit`); want up, the hint, as before; no hint,
+none, as before. -/
+
+namespace Ochr.Units
+
+def urwSt (w : Bool) : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], wantTy := w }
+def urwTy (nm : String) (w : Bool) (hint : Option Value) : Option String :=
+  (okAt (Ochr.eval 100 false (.prim nm [.tt, .tt]) hint none) (urwSt w)).map (toString ·.1.2)
+
+#guard ["rewrite", "rewriteR"].all fun nm =>
+  urwTy nm false (some .tUnit) == some "none" && urwTy nm false none == some "none" &&
+  urwTy nm true (some .tUnit) == some "(some Unit)" && urwTy nm true none == some "none"
+
+end Ochr.Units
