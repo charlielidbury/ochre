@@ -14,7 +14,9 @@ missing field of `MachineQuiet` (the generated step's walk finds no rule for it)
 import re, sys
 # mc12 (RULING-mc12-1): `closeCall` added, the lead lane's `QuietCloseCallG` (row KO11); it brought no other function in
 ROOTS = ['dropValue', 'dropTopBind', 'endLoansOfTopBind', 'endLoansOfTopTemp', 'borrowPlace', 'openWrite', 'dropAtJoin',
-         'popFrame', 'assignPlace', 'endBorrowArgs', 'closeCall']
+         'popFrame', 'assignPlace', 'endBorrowArgs', 'closeCall',
+         # mc14 (handoff mc12 item 3): the call's front, for `CallUnderCheckG`'s clause
+         'funType', 'funType?', 'callType', 'declCallType']
 src = open('../../../Machine.lean').read().split('\n')
 # the mutual block: from the `mutual` before `def substV` to its `end`
 start = next(i for i, l in enumerate(src) if l.startswith('def substV '))

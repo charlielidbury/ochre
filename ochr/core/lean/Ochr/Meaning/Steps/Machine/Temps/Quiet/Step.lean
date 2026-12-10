@@ -214,6 +214,34 @@ theorem qstep_mkEqM (ih : MachineQuiet nf) :
   unfold Ochr.mkEqM; qin_go ih
 
 set_option maxHeartbeats 1000000 in
+theorem qstep_funTypeQ (ih : MachineQuiet nf) :
+    ∀ (fv : Value) (fT : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.funType? (nf + 1) fv fT) := by
+  intros
+  refine QIn.of_ple fun hFP => ?_
+  unfold Ochr.funType?; qin_go ih
+
+set_option maxHeartbeats 1000000 in
+theorem qstep_funType (ih : MachineQuiet nf) :
+    ∀ (fv : Value) (fT : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.funType (nf + 1) fv fT) := by
+  intros
+  refine QIn.of_ple fun hFP => ?_
+  unfold Ochr.funType; qin_go ih
+
+set_option maxHeartbeats 1000000 in
+theorem qstep_callType (ih : MachineQuiet nf) :
+    ∀ (piTy : Value) (ws : Array Value) (tys : Array (Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.callType (nf + 1) piTy ws tys) := by
+  intros
+  refine QIn.of_ple fun hFP => ?_
+  unfold Ochr.callType; qin_go ih
+
+set_option maxHeartbeats 1000000 in
+theorem qstep_declCallType (ih : MachineQuiet nf) :
+    ∀ (piTy : Value) (ws : Array Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.declCallType (nf + 1) piTy ws) := by
+  intros
+  refine QIn.of_ple fun hFP => ?_
+  unfold Ochr.declCallType; qin_go ih
+
+set_option maxHeartbeats 1000000 in
 theorem qstep_endBorrowArgs (ih : MachineQuiet nf) :
     ∀ (n : Nat), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (n + 1) P₀) → QIn s₀ F₀ P₀ F₀ (subTop (n + 1) P₀) (Ochr.endBorrowArgs (nf + 1) n) := by
   intros

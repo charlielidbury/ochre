@@ -28,6 +28,10 @@ evalType
 conv
 convList
 mkEqM
+funType?
+funType
+callType
+declCallType
 endBorrowArgs
 closeCall
 dropAtJoin

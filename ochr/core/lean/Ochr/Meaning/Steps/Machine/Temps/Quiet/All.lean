@@ -40,6 +40,10 @@ theorem machineQuiet_zero : MachineQuiet 0 where
   conv := qzero_conv
   convList := qzero_convList
   mkEqM := qzero_mkEqM
+  funType? := qzero_funTypeQ
+  funType := qzero_funType
+  callType := qzero_callType
+  declCallType := qzero_declCallType
   endBorrowArgs := qzero_endBorrowArgs
   closeCall := qzero_closeCall
   dropAtJoin := qzero_dropAtJoin
@@ -75,6 +79,10 @@ theorem machineQuiet_succ (nf : Nat) (ih : MachineQuiet nf) : MachineQuiet (nf +
   conv := qstep_conv ih
   convList := qstep_convList ih
   mkEqM := qstep_mkEqM ih
+  funType? := qstep_funTypeQ ih
+  funType := qstep_funType ih
+  callType := qstep_callType ih
+  declCallType := qstep_declCallType ih
   endBorrowArgs := qstep_endBorrowArgs ih
   closeCall := qstep_closeCall ih
   dropAtJoin := qstep_dropAtJoin ih
