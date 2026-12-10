@@ -47,5 +47,7 @@ theorem res_means_fwd (dm : DataModel) (C : CodeMeaning) (n : Nat) (F : GCar) (�
   erw [if_pos (guard_S₄ _ φ F n _ 0 (.el0 Nat n))]
   simp only [held_S₄]
   erw [if_pos (letGuard_noShape _ φ _ (shape_S₄_end F n _ 0 (.el0 Nat n)))]
+  -- lead94 (the sealed meaning measured): the run's value is a number, whole
+  exact if_pos (c := Sem.whole (Sem.el0 Nat (F n).val.fst)) (by simp [Sem.whole])
 
 end Ochr.Meaning.Attack

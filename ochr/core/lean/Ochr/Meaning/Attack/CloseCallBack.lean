@@ -86,5 +86,7 @@ theorem fill_means_back (dm : DataModel) (C : CodeMeaning) (n : Nat) (F : GCar) 
     erw [if_pos (letGuard_noShape _ φ _ (shape_S₆ F n _ 0 (.el0 Nat n) (φ 1)))]
     simp only [held_noShape _ (shape_S₆ F n _ 0 (.el0 Nat n) (φ 1))]
     erw [if_pos (letGuard_noShape _ φ _ (shape_letLenders_dropLast _ (shape_S₆ F n _ 0 (.el0 Nat n) (φ 1))))]
+    -- lead94 (the sealed meaning measured): the run's value is a number, whole
+    exact if_pos (c := Sem.whole (Sem.el0 Nat ((F n).val.snd x).snd)) (by simp [Sem.whole])
 
 end Ochr.Meaning.Attack

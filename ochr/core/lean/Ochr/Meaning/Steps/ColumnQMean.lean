@@ -304,9 +304,11 @@ hint: the reference's direct run of the match (`runMatchQ`) gives the same, at e
 theorem mean_vQ (hd : ParDecQ K.D) (hint : TyS) {m : Nat} (h0 : ρ 0 = .el0 Nat m) :
     meanV K ρ φ hint vQ = .el0 Nat (m - 1) := by
   show (match runT K ρ φ false hint sealQ (emptyState 0) with
-    | some ((v, _), _) => v
+    | some ((v, _), _) => (open Classical in if v.whole then v else .err)
     | none => .err) = _
   rw [runT_sealQ hd hint h0]
+  -- lead94 (the sealed meaning measured): the run's value is a number, whole
+  exact if_pos (c := Sem.whole (Sem.el0 Nat (m - 1))) (by simp [Sem.whole])
 
 end
 

@@ -81,7 +81,7 @@ theorem mean_sealJ2 (hd : DecTab D FrameJ2.Guards.stJ2) (ρ : Assignment) (φ : 
     simp only [Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false, Bind.bind]
     rw [runT]; rfl
   show (match runT _ ρ φ false hint Aux.sealTJ2 (emptyState 0) with
-    | some ((v, _), _) => v
+    | some ((v, _), _) => (open Classical in if v.whole then v else .err)
     | none => .err) = _
   have hr : runT { KJ dm D (GlobalsLocal.fJ dm D) with Δ := Δ } ρ φ false hint Aux.sealTJ2 (emptyState 0) =
       some ((.el0 Nat 2, .plain TyM.nat), emptyState 0) := by
@@ -95,6 +95,8 @@ theorem mean_sealJ2 (hd : DecTab D FrameJ2.Guards.stJ2) (ρ : Assignment) (φ : 
     rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl)), Sem.succ_el0]
     exact callOf_fJ_J2 (dm := dm) hd 1 _
   rw [hr]
+  -- lead94 (the sealed meaning measured): the run's value is a number, whole
+  exact if_pos (c := Sem.whole (Sem.el0 Nat 2)) (by simp [Sem.whole])
 
 /-- **The checker's value of `J2`'s call means `2`**, in either branch of `CallJ2Inv`, at every assignment, future and
 `Δ` of `J2`'s context: the reference's result (`runT_callJ2_J2`). Assumes `CallJ2Inv`, `BodyLazyInv` (checker). -/

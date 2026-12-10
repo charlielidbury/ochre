@@ -1898,8 +1898,10 @@ noncomputable def meanV (hint : TyS) : Value → Sem
   -- and meeting one of its loans is harmless (a loan is read by the value's meaning, never through
   -- the state). A counter fixed by the term changes under substitution, which then needs the
   -- counter's independence (the renaming lemma, false as first stated: finding 7)
+  -- lead94 (RULING-94-1, MEASURED): a sealed program means its run's value where that value is WHOLE, and `err`
+  -- otherwise (a sealed program is a value: it never means `moved` or a partly moved value)
   | .sealed t => match runT false hint t (emptyState 0) with
-    | some ((v, _), _) => v
+    | some ((v, _), _) => open Classical in if v.whole then v else .err
     | none => .err
   | .proof => .proof
   | .tNat => .ty TyM.nat
@@ -2032,10 +2034,11 @@ noncomputable def deltaOf (K : RunCtx) (ρ : Assignment) (st : MState) : Nat →
 
 /-- The knot at the future asked: a sealed program in a state is read at the state's future (the
 positive form of `Regress/Knot_dcdd0a34.lean`). -/
-theorem mean_sealed_at_future (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (l : Nat) :
+theorem mean_sealed_at_future (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (l : Nat)
+    (hw : (φ l).whole) :
     Value.mean K.dm K.M K.Γ ρ φ hint (.sealed (.val (.loan l))) = φ l := by
   show meanV K ρ φ hint (.sealed (.val (.loan l))) = φ l
-  simp [meanV, runT, strictVal, pure]
+  simp [meanV, runT, strictVal, pure, hw]
 
 /-- The Π-closure clause of the knot: `meanV` of a Π-closure is already a type value. -/
 theorem meanV_tPi_ty (hint : TyS) (caps : List Value) (t : Term) (rd : List (DeclInfo × Value)) :

@@ -779,7 +779,7 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
     · exact rel_withTempT_num ((rel_leafZR hr0 hm0).of_kern hkZ) .zero _
   | succ a =>
     have ha : a < b := by have := hab (a + 1) hm0; omega
-    obtain ⟨o, ho, -, -⟩ := hgb a ha
+    obtain ⟨o, ho, hog, -⟩ := hgb a ha
     have hc := callGR (φ := φ) hgb ha ho (.plain TyM.nat) rfl (setN0 (KR dm D Δ (GR dm.read φ b fn) b) s)
     have hx := hS a _ hm0 hc
     refine ⟨stlS, vR, .tNat, ⟨bkS, stkS, hrS⟩, ρS ρ a, ΔPS, π, (o.result, .plain TyM.nat),
@@ -790,11 +790,13 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
     · rw [hsz] at hσ
       obtain rfl : σ = 0 := by omega
       exact ⟨rfl, by show ΔPS 0 = Δ 0; rw [hΔ0]; rfl⟩
-    · refine mean_vR (K := { KR dm D Δ (GR dm.read φ b fn) b with Δ := ΔPS }) hd.2.2.2.2.2.2 _ (s' := emptyState 0) ?_
+    · refine mean_vR (K := { KR dm D Δ (GR dm.read φ b fn) b with Δ := ΔPS }) hd.2.2.2.2.2.2 _ (s' := emptyState 0) ?_ ?_
       have e1 : ({ KR dm D Δ (GR dm.read φ b fn) b with Δ := ΔPS } : RunCtx).C.global "R" = GR dm.read φ b fn := by
         simp [KR, CR]
       rw [e1]
       exact callGR (φ := φ) hgb ha ho _ rfl (emptyState 0)
+      -- lead94 (the sealed meaning measured): the call's result is a member of `Nat`, so whole
+      exact Strict.mem_whole (DataModel.read_wholeFields dm) hog.1
     · exact (pre_lsTR rfl hMB ρ hm0).of_kern (kern_lsT.trans (hkS.withTempT _ _))
     · exact rel_withTempT_inertO ((rel_leafSR hr0 hm0).of_kern hkS) inertO_vR _
 

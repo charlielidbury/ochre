@@ -310,13 +310,15 @@ theorem meanV_hintIndep : ∀ (v : Value), Value.topHintFree K.Γ v = true → �
     exact meanV_hintIndep w hv h h'
   | .sealed t, hv, h, h' => by
     simp only [Value.topHintFree] at hv
-    show (match runT K ρ φ false h t (emptyState _) with | some ((v, _), _) => v | none => .err)
-      = (match runT K ρ φ false h' t (emptyState _) with | some ((v, _), _) => v | none => .err)
+    show (match runT K ρ φ false h t (emptyState _) with
+        | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err)
+      = (match runT K ρ φ false h' t (emptyState _) with
+        | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err)
     have := runT_hintIndep false t hv h h' (emptyState 0)
     cases hr : runT K ρ φ false h t (emptyState 0) <;>
       cases hr' : runT K ρ φ false h' t (emptyState 0) <;>
       simp [hr, hr', resVS] at this ⊢
-    · exact this.1
+    · rw [this.1]
   | .ind ty c hd ps fs, hv, h, h' => by
     simp only [meanV]
     cases ps with
