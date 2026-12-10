@@ -384,7 +384,7 @@ theorem fund_fix (hc : FundCtx K) {self : Hint} {hs : List Hint} {ds : List Term
   refine fund_erasedS ?_ s s' r hs' h
   intro s₀ s₁ r₀ hs₀ h₀
   dsimp only at h₀
-  obtain ⟨hcap, h₀⟩ := open Classical in ite_none_some h₀
+  obtain ⟨⟨-, hcap⟩, h₀⟩ := open Classical in ite_none_some h₀
   obtain ⟨h₀, hm⟩ := strictS_some h₀
   simp only [Option.some.injEq] at h₀
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj h₀

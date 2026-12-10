@@ -264,7 +264,9 @@ theorem run_incT : ∃ s', runT (Kc dm) ρ φ false (.plain .err) incT (stateOf 
   have hco : capOrder incT = [] := by decide
   have hc : FoldOk (capStep (Kc dm)) (CapOk (Kc dm) φ) (capOrder incT) (stateOf 0 (capsState [] [])) := by
     rw [hco]; trivial
-  erw [if_pos hc]
+  -- lead94 (the `.fix` clause's `PiOk`, measured): `Nat → Unit` is well formed
+  have hpi : PiOk dm.read psInc [] outInc := ⟨rfl, fun _ _ => rfl⟩
+  erw [if_pos ⟨hpi, hc⟩]
   rw [if_pos (by exact hmem)]
   rfl
 
@@ -918,7 +920,9 @@ theorem run_id1T : ∃ s', runT (Kc dm) ρ φ false (.plain .err) id1T (stateOf 
   have hco : capOrder id1T = [] := by decide
   have hc : FoldOk (capStep (Kc dm)) (CapOk (Kc dm) φ) (capOrder id1T) (stateOf 0 (capsState [] [])) := by
     rw [hco]; trivial
-  erw [if_pos hc]
+  -- lead94 (the `.fix` clause's `PiOk`, measured): `Nat → Nat` is well formed
+  have hpi : PiOk dm.read psInc [] outId1 := ⟨rfl, fun _ _ => rfl⟩
+  erw [if_pos ⟨hpi, hc⟩]
   rw [if_pos (by exact hmem)]
   rfl
 

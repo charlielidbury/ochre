@@ -50,12 +50,16 @@ theorem run_fix_of_mem (tl : Bool) (hint : TyS) (self : Hint) (hs : List Hint) (
     (dec : Option Nat) (body : Term) (s : SState)
     (hfl : K.D.flags (scopeOf s) (.fix self hs ds c dec body) = (false, false))
     (hcap : FoldOk (capStep K) (CapOk K φ) (capOrder (.fix self hs ds c dec body)) s)
-    (hmem : fixClo K ρ φ s hs ds c dec body ∈ₛ[K.dm.read] fixTy K ρ φ s hs ds c) :
+    (hmem : fixClo K ρ φ s hs ds c dec body ∈ₛ[K.dm.read] fixTy K ρ φ s hs ds c)
+    -- lead94 (the `.fix` clause's `PiOk`, measured): the function type well formed; at a concrete closure, by
+    -- computation (each domain and the codomain have a level)
+    (hpi : PiOk K.dm.read (runDoms K ρ φ s ds) [] (codOf K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c) := by
+      repeat (first | exact rfl | refine ⟨rfl, fun _ _ => ?_⟩)) :
     runT K ρ φ tl hint (.fix self hs ds c dec body) s =
       some ((fixClo K ρ φ s hs ds c dec body, .plain (fixTy K ρ φ s hs ds c)), fixMoves K (.fix self hs ds c dec body) s) := by
   rw [run_fix_def, hfl]
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
-  rw [if_pos hcap]
+  rw [if_pos ⟨hpi, hcap⟩]
   unfold SM.strictS
   dsimp only
   rw [if_pos (by exact hmem)]
