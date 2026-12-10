@@ -802,6 +802,18 @@ theorem typedKeptG_of (hO : OldTyKeptM) (hE : ∀ n typed u hint given, KeepsTyp
     fun m p ty => keepsTyped_of_keepsOldTy (hO.2.2.1 m p ty), hG, fun m p ty => keepsTyped_of_keepsOldTy (hO.2.2.2.1 m p ty),
     hEt⟩
 
+/-- **The entry conditions the nine Master-side statement forms share** (lead94, RULING-94-2 (2): the thirteenth change's
+(i), the factoring): `Pre`, the [Rec] tie, the relation, the model's invariant, the embedded values' condition, the
+unknowns below the counter, the embedded values typed; then the form's own conclusion `C`. ONE curried definition, so
+that `intro` and application see through it (no site changed); a later premise is added as a conjunct of one of these
+fields, so that only the sites of that field change. Used by `EvalAt`, `EvalAtO`, `EvalAtH`, `TailAt`, `CoreSimK`,
+`EvalSimK` (here), `CoreSimKT` (MasterPlace), `EvalAtIf` (MasterCall), `EvalAtWhen` (MatchLend). Column's `EvalSim` and
+`CoreSim` (the fragment's forms) carry another block (no tie, no typed embedded values) and are left as they are. -/
+def EntryC (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) (s : SState) (t : Term)
+    (C : Prop) : Prop :=
+  Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → C
+
 /-- **The evaluation step at fuel `n`, for one term**: from a state in the plain mode at any erased depth
 (`ModeR`) with a frame,
 whose handed-down reading, if any, is the table's reading of `t`, meeting `Pre` and the [Rec] stack's tie to the function
@@ -817,14 +829,13 @@ def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     (π : Nat → Nat),
     UcEntry K typed st → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
-    Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    EntryC K ρ φ π st s t (HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
-    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st' ∧ v.KindOf T?
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st' ∧ v.KindOf T?)
 
 /-- **The forms the reference hints and an unchecked run may not** (lead85, the general statement's eleventh change): the
 argument forms (`Term.argHinted`: a constructor, an embedded value, `rewrite`, `rewriteR`, a hole) but a constructor whose
@@ -851,14 +862,13 @@ def EvalAtO (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : 
   ∀ (st st' : MState) (H : TyS) (v : Value) (T? : Option Value) (s : SState) (π : Nat → Nat),
     UcEntry K false st → ModeR st → 0 < st.env.size →
     (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
-    Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → EvalClean K.Γ st t none →
+    EntryC K ρ φ π st s t (EvalClean K.Γ st t none →
     t.hasHolePrim = false →
     (runT K ρ φ st.tailNext H t s).isSome →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.eval n false t none given) st bh (v, T?) st' →
-    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext H t) v T? t ∧ Kept st st' ∧ v.KindOf T?
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext H t) v T? t ∧ Kept st st' ∧ v.KindOf T?)
 
 /-- The open case is vacuous at a form the reference does not hint. -/
 theorem EvalAtO.of_closed {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term}
@@ -885,14 +895,13 @@ def EvalAtH (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : 
     (H = hintM K ρ hint ∨ (typed = false ∧ hint = none ∧ t.hintOpen K.Γ = true)) →
     UcEntry K typed st → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
-    Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    EntryC K ρ φ π st s t (HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     (typed = false → (runT K ρ φ st.tailNext H t s).isSome) →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
-    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext H t) v T? t ∧ Kept st st' ∧ v.KindOf T?
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext H t) v T? t ∧ Kept st st' ∧ v.KindOf T?)
 
 /-- The one statement is its two cases. PROVED. -/
 theorem evalAtH_iff {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} :
@@ -1022,11 +1031,10 @@ def TailAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
   ∀ (st : MState) (k : Value → Value → M Unit) (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState),
     K.uc = none → ModeR st → st.tailNext = false → 0 < st.env.size → st.tailDecl = none → (∀ v T, GrowsM (k v T)) →
     (∀ v T, KeepsTab (k v T)) → KeepsCleanFrom st k → StClean st → t.valsOk (EmbOk K.Γ) →
-    Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → t.hasHolePrim = false →
+    EntryC K ρ φ π st s t (t.hasHolePrim = false →
     DecTab K.D st' →
     Runs (Ochr.checkTail n t k) st bh () st' →
-    TailConcl K ρ φ π st s t (runT K ρ φ true (hintM K ρ st.goal) t) k
+    TailConcl K ρ φ π st s t (runT K ρ φ true (hintM K ρ st.goal) t) k)
 
 /-- **The induction hypothesis at fuel `n`**: at every smaller fuel, every `Δ`, every assignment and every boundary of
 the unchecked suffix (`RunCtx.uc`, lead63, RULING-63-PORT: a call run in place applies it at the body with the boundary
@@ -1049,17 +1057,14 @@ def CoreSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
   ∀ (st st' : MState) (typed : Bool) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat),
     UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.curTail = false) → st.tailNext = false → st.tailDecl = none →
-    (st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t) → Pre K ρ st → RecTie K ρ st →
-    Rel K ρ φ π st s →
-    Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    (st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t) → EntryC K ρ φ π st s t (HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.evalCore n typed t hint given) st bh (v, T?) st' →
-    OutG K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T? ∧ Kept st st' ∧ v.KindOf T?
+    OutG K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T? ∧ Kept st st' ∧ v.KindOf T?)
 
 /-- `Column.EvalSim` at any erased depth, with `Kept`, and the goal's meaning kept (`OutG`, D290). -/
 def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (P : MState → Prop := fun _ => True)
@@ -1068,15 +1073,14 @@ def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     (π : Nat → Nat),
     UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.tailNext = false) →
     (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
-    Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    EntryC K ρ φ π st s t (HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
-    OutG K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? ∧ Kept st st' ∧ v.KindOf T?
+    OutG K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? ∧ Kept st st' ∧ v.KindOf T?)
 
 /-- **`eval` around `evalCore`, at any erased depth** (a fact about the checker alone; `Machine.EvalInvR` with
 `ModeR` for `Mode` and the mode's equalities for its `Mode` conclusions; PROVED, `MasterDepth.evalInvD`, by

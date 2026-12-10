@@ -304,15 +304,13 @@ def CoreSimKT (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) 
     (π : Nat → Nat),
     UcEntry K typed st → P st → st.typing = typed → ModeR st → (typed = true → st.curTail = false) → st.tailNext = false →
     st.tailDecl = none →
-    st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) → Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s →
-    Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) → EntryC K ρ φ π st s t (HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false → K.D.flags (scopeOf s) t = (false, false) →
     (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.evalCore n typed t hint given) st bh (v, T?) st' →
-    OutG K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T? ∧ Kept st st' ∧ v.KindOf T?
+    OutG K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T? ∧ Kept st st' ∧ v.KindOf T?)
 
 /-- **`eval` around `evalCore`, with the typing flag**: `eval_of_coreK` from `CoreSimKT`. -/
 theorem eval_of_coreKT {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInvDT) {n : Nat} {t : Term}
