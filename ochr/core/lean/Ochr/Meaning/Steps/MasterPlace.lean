@@ -156,9 +156,27 @@ def ReadOutG : Prop :=
       ∃ E', ckSetBot stA.env pos p.steps.2 = some E' ∧ stR = { stA with env := E' }) →
     (∀ l w, v = .borrow l w → w.hasHole = false) →
     dataHole v = false → Inv K.D K.Γ (stR.withTempT v none).norm →
+    (stA.typing = true → ∀ x s'', contentOf K φ p s = some (x, s'') → ReadGood K.dm.read x.2.1.m x.1) →
     ∃ (r : Res) (s' : SState), readPlace K φ p c s = some (r, s') ∧
       meanV K ρ (fun l => φ (π l)) r.2 v = r.1 ∧ r.2.label = (Value.heldLabel v).map π ∧
       Pre K ρ (stR.withTempT v none) ∧ Rel K ρ φ π (stR.withTempT v none) s'
+
+/-- **[Repack] "read whole" passes at `p`** (lead94, RULING-94-1 (2)): the checker's test, re-run at the state. -/
+def RepackHolds (n : Nat) (p : Place) (T : Value) (st : MState) : Prop :=
+  ∃ (b : Nat) (st' : MState), Runs (Ochr.repackAt n p T "read whole") st b () st'
+
+/-- **[Repack]'s MODEL half** (lead94, RULING-94-1 (2); MODEL; NOT YET ATTACKED): where the checker's test passes at a
+place it then reads, at a related reference state the content the reference's read finds after its access is a
+CLOSED member of the type it gives it (`ReadGood`): the soundness of "fits at the current earlier fields, lent parts
+unknown" in the model. Its truth is D64's and D112's design (a tree field is typed by what it holds while open; an
+open value read whole fails [Repack]). -/
+def RepackSoundM : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
+    (n m b : Nat) (T v : Value),
+    ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
+    K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
+    Runs (Ochr.readPlace m p) st₁ b v st' →
+    ∀ x s', contentOf K φ p s = some (x, s') → ReadGood K.dm.read x.2.1.m x.1
 
 /-- `readPlace` of a structure update of the context at `Δ` is `readPlace` at the context (it reads the data model,
 the declarations and the decisions only). -/
@@ -192,6 +210,7 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
     (hS : Strict.SGood K.dm K.Γ φ s)
     (hok : st.typing = false →
       (SM.guarded (ContentOk K φ p) (readPlace K φ p (K.D.copy (K.D.placeDecl (scopeOf s) p))) s).isSome)
+    (hcl : st.typing = true → ∀ x s'', contentOf K φ p s = some (x, s'') → ReadGood K.dm.read x.2.1.m x.1)
     (hD : DecTab K.D st') (h : Runs (Ochr.readPlace (n + 1) p) st bh v st') :
     ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
       Ext K ρ π st st' ρ' Δ' π' ∧
@@ -239,6 +258,7 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
       have := hok (by rw [← htyp]; exact e)
       rw [hguard] at this; exact this)
     hR₁ hR₂ (hBW (n + 1) p st st' bh v h) hROC'.1 (by rw [(hkR.withTempT v none).norm]; exact hROC'.2)
+    (fun e => hcl (by rw [← htyp]; exact e))
   refine ⟨ρ', Δ', π', r, s', ?_, by rw [hguard]; exact hrd, hmean, hlab,
     Pre.of_kern (hkR.withTempT v none) hpR, Rel.of_kern (hkR.withTempT v none) hrR, ?_, ?_, ?_, ?_⟩
   · exact hext.congr rfl rfl (hRa.symm.trans hkR.absTy) (hRl.symm.trans hkR.nextLoan)
@@ -313,6 +333,14 @@ def placeTyPart (n : Nat) (typed want : Bool) (p : Place) : M (Option Value) := 
   let T ← if typed then some <$> Ochr.placeType n p else if want then Ochr.placeType? n p else pure none
   if typed then if let some T := T then Ochr.repackAt n p T "read whole"
   pure T
+
+/-- **[Repack]'s CHECKER half** (lead94, RULING-94-1 (2); CHECKER): what the test computed. A TYPED run of the type
+part (`placeTyPart`, whose last act is [Repack] "read whole" at the type it computed) gives a type at which the test,
+re-run at the state the type part leaves, passes ("fits at the current earlier fields, lent parts unknown": D64's
+`packedErr` after `lentUnknown`, or a value with no dependent constructor). Row RS01. -/
+def RepackC : Prop :=
+  ∀ (n : Nat) (want : Bool) (p : Place) (st st₁ : MState) (b : Nat) (T? : Option Value),
+    ModeR st → Runs (placeTyPart n true want p) st b T? st₁ → ∃ T, T? = some T ∧ RepackHolds n p T st₁
 
 /-- **`evalCore` of a direct place read, inverted** (a fact about the checker alone; STATED, guarded below): no
 projection to run as a match (`projIn` finds none), then the type part (`placeTyPart`, at the wanted flag), then
@@ -393,7 +421,7 @@ variable {K : RunCtx} {φ : Future}
 /-- **The read of a direct place, at `evalCore`, in general** (typed or untyped, at every tail flag), from the five
 facts `PlaceInvD` (checker), `PlaceTypeG` (mixed), `ReadInvD` (checker), `AccessG` (mixed), `ReadOutG` (mixed). -/
 theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG)
-    (hROC : ReadOutC) (hRO : ReadOutG)
+    (hROC : ReadOutC) (hRO : ReadOutG) (hRC : RepackC) (hRS : RepackSoundM)
     {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) :
     CoreSimKT K ρ φ (m + 1) (.place p) (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hne hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ _ hfl hok hD _ _ bh h
@@ -406,6 +434,12 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
       (fun e => by
         have := hok (by rw [← hty, ← hty₁]; exact e)
         rw [hx] at this; exact this)
+      (fun e x s'' hx' => by
+        have ht : typed = true := by rw [← hty, ← hty₁]; exact e
+        subst ht
+        obtain ⟨T, -, hold⟩ := hRC (n + 1) st.wantHere p st st₁ b₁ T? hm hT
+        exact hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st' s p (n + 1) (n + 1) b₂ T v (hm.of_modeEq hK₁.mode)
+          (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS hfl hold hR x s'' hx')
       hD hR
   refine ⟨⟨ρ', Δ', π', r, s', he₁.trans he', by rw [hx]; exact hrd, hmean, ?_, hlab,
     Pre.of_kern (kern_withTempT_none st' v T?) hp', Rel.of_kern (kern_withTempT_none st' v T?) hr',
@@ -423,7 +457,7 @@ data** (docs/31 D181, D182), with what the run keeps. ASSUMES 7 facts: `EvalInvD
 `BorrowReadWhole` (checker; PROVED, `Machine.borrowReadWhole`), `PlaceTypeG`, `AccessG`, `ReadOutG` (each
 part checker, part model). It uses no induction hypothesis (a read has no sub-run). -/
 theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD)
-    (hBW : BorrowReadWhole) (hA : AccessG) (hROC : ReadOutC) (hRO : ReadOutG) :
+    (hBW : BorrowReadWhole) (hA : AccessG) (hROC : ReadOutC) (hRO : ReadOutG) (hRC : RepackC) (hRS : RepackSoundM) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.place p)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.place p) ≠ .any ∧
@@ -437,7 +471,7 @@ theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) 
     (fun a b hk ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2)
-    (fun st st' typed hint v T? s π hue hP => place_coreT (K := { K with Δ := Δ }) hPI hPT hRI hBW hA hROC hRO hdir
+    (fun st st' typed hint v T? s π hue hP => place_coreT (K := { K with Δ := Δ }) hPI hPT hRI hBW hA hROC hRO hRC hRS hdir
       st st' typed hint v T? s π hue hP.1)
 
 end

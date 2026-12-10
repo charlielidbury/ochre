@@ -5099,6 +5099,14 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               (if kindOk then [] else ["a borrow read at a type that is no borrow type"])
             tab := noteC tab "PT01 PlaceTypeG (checker half): the type part keeps Kept, typing, goal, Inv; typed it gives a type; unknowns below; the value's kind"
               (!vs.isEmpty) (clsOf pg "own") w (exs s!"{vs}: {T?'.map (clip ·.pp 60)}")
+            -- RS01 (lead94, RULING-94-1 (2), gating) `RepackC`: a TYPED type part gives a type at which [Repack]
+            -- "read whole", re-run at the state the type part leaves, passes
+            if typedR then
+              let rs := match T?' with
+                | some T => (runT' (repackAt 1000 q T "read whole") st₁).isSome
+                | none => false
+              tab := noteC tab "RS01 RepackC (checker half of RepackSoundG): a typed type part gives a type at which [Repack] read whole, re-run after it, passes"
+                (!rs) (clsOf pg "own") w (exs s!"{T?'.map (clip ·.pp 60)}")
           | none =>
             tab := noteC tab "PT01 PlaceTypeG (checker half): the type part keeps Kept, typing, goal, Inv; typed it gives a type; unknowns below; the value's kind"
               true (clsOf pg "own") w (exs s!"the type part fails on re-run: {match runMachine tyPart stC 200000 with
@@ -5113,6 +5121,20 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       let ev := embeddedVals.check (normE p.st)
       tab := noteC tab "F17 KernelEmbOkG's shadow: (EV)'s per-value tests at every value a term the state holds embeds, at a clean state meeting Inv"
         (!ev.isEmpty) (clsOf pg "own") w (exs s!"{ev.take 1 |>.map fun v => s!"{v.kind}: {v.detail}"}")
+    -- lead94 (RULING-94-1 (b), report): the checker's side of the model change "a sealed program means its run's value
+    -- where it is WHOLE, `err` otherwise". SB01: a sealed program held in Ω (inside any value) or embedded in a term the
+    -- state holds or runs, whose TEXT embeds `⊥` in any position. SB02: a value embedded in a term the state holds or
+    -- runs that holds `⊥` in a DATA position (`dataHole`: itself, a field, a borrow's or a mark's content).
+    if p.own.isSome then
+      let sealedBot (v : Value) : Bool := v.anyAtom fun | .sealed t => t.anyAtom (· == .bot) | _ => false
+      let omegaVs := (posVals p.st.env).map (·.2)
+      let embs := ((codeHolders p.st).flatMap (·.2)) ++ termCodeVals p.t
+      let sb1 := (omegaVs ++ embs).filter sealedBot
+      tab := noteC tab s!"SB01 (report) a sealed program in Ω or embedded in a held or running term whose text embeds ⊥ | {ownStr p.own}"
+        (!sb1.isEmpty) (clsOf pg "own") w (exs s!"{sb1.head?.map (clip ·.pp 120)}")
+      let sb2 := embs.filter (dataHole 12)
+      tab := noteC tab s!"SB02 (report) a value embedded in a held or running term holding ⊥ in a data position | {ownStr p.own}"
+        (!sb2.isEmpty) (clsOf pg "own") w (exs s!"{sb2.head?.map (clip ·.pp 120)}")
     -- batch 8: the erased match on a proof (`ProofMatchRunG`) and the erased call of a lemma (`LemmaCallRunG`,
     -- `LemmaHeadG`), at every evaluation the table reads as a proof
     if p.own.isSome && modeR p.st && !(inv && pEB) then
