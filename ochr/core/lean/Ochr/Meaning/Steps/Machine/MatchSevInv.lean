@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.Machine.MatchOneInv
 import Ochr.Meaning.Steps.Machine.StaticJoinKeep
+import Ochr.Meaning.Steps.JoinSegs
 
 /-!
 # The match on several constructors, on a constructor value: `joinEnds` and `joinDrop` unfolded (lead86, part 2)
@@ -37,14 +38,21 @@ theorem runs_joinDrop_inv {j : Nat} {mt : Term} {run : M (Value × Option Value)
   exact ⟨drops, net, b, v₀, T₀, st₁, bJ, hsj, hrun, b₁, h₂⟩
 
 /-- **`joinEnds`, inverted** (PROVED): in tail position the join's drops only; out of it the entry (`blockEntry`), the
-declared type read (keeping the state), then the join's drops unless it is a borrow (the lending path). -/
+declared type read (keeping the state), then the join's drops unless it is a borrow; if it is (THE LENDING PATH, lead91):
+the run at its SEGMENT BOUNDARIES, each segment the checker's code as written (`Master.markReserved`,
+`Master.lendResult`, equal to `joinEnds`' lines by the monad laws alone): the marking from the entry's end `stE` to
+`stM`, the arm and the drops (`joinDrop`) from `stM` to `st₂`, the lending from `st₂` to the exit. -/
 theorem runs_joinEnds_inv {k : Nat} {mt : Term} {tail : Bool} {run : M (Value × Option Value)} {st st' : MState}
     {b : Nat} {v : Value} {T? : Option Value} (h : Runs (Ochr.joinEnds (k + 1) mt tail run) st b (v, T?) st') :
     (tail = true ∧ ∃ bJ, Runs (Ochr.joinDrop k mt run) st bJ (v, T?) st') ∨
     (tail = false ∧ ∃ (caps : Array (Place × Nat)) (bE : Nat) (stE : MState) (dd : DeclInfo) (bD : Nat),
       Runs (Ochr.blockEntry k mt) st bE caps stE ∧
       Runs (withLive true (Ochr.declOf k false [] [] mt)) stE bD dd stE ∧
-      (((∀ x, dd ≠ .ref x) ∧ ∃ bJ, Runs (Ochr.joinDrop k mt run) stE bJ (v, T?) st') ∨ ∃ x, dd = .ref x)) := by
+      (((∀ x, dd ≠ .ref x) ∧ ∃ bJ, Runs (Ochr.joinDrop k mt run) stE bJ (v, T?) st') ∨
+       (∃ x, dd = .ref x) ∧ ∃ (g : Nat) (stM : MState) (bM : Nat) (v₁ : Value) (T₁ : Option Value) (st₂ : MState)
+         (bJ bL : Nat), Runs (Master.markReserved k caps) stE bM g stM ∧
+         Runs (Ochr.joinDrop k mt run) stM bJ (v₁, T₁) st₂ ∧
+         Runs (Master.lendResult k g caps v₁ T₁) st₂ bL (v, T?) st')) := by
   unfold Ochr.joinEnds at h
   simp only at h
   cases tail with
@@ -61,7 +69,16 @@ theorem runs_joinEnds_inv {k : Nat} {mt : Term} {tail : Bool} {run : M (Value ×
     subst hs₂
     refine .inr ⟨rfl, caps, _, s₂, dd, _, hbe, hdo, ?_⟩
     cases dd with
-    | ref x => exact .inr ⟨x, rfl⟩
+    | ref x =>
+      refine .inr ⟨⟨x, rfl⟩, ?_⟩
+      have h₃ : Runs (Master.markReserved k caps >>= fun g => Ochr.joinDrop k mt run >>= fun p =>
+          Master.lendResult k g caps p.1 p.2) s₂ bD (v, T?) st' := by
+        rw [if_pos rfl] at h₂
+        simp only [Master.markReserved, Master.lendResult, bind_assoc, pure_bind]
+        exact h₂
+      obtain ⟨g, stM, bM, hm, h₄⟩ := Runs.bind_inv h₃
+      obtain ⟨⟨v₁, T₁⟩, st₂, bJ, hj, hl⟩ := Runs.bind_inv h₄
+      exact ⟨g, stM, _, v₁, T₁, st₂, _, _, hm, hj, hl⟩
     | _ => exact .inl ⟨fun x e => (by cases e), _, by simpa using h₂⟩
 
 /-- The join's run with nothing to drop (the shape `JoinDropG` runs): the value pushed and popped again, the state as

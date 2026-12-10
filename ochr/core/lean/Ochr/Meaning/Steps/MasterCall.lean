@@ -202,12 +202,20 @@ def ErasedCallG (K : RunCtx) (φ : Future) : Prop :=
 /-- **`eval` around `evalCore` at a call** (CHECKER; `EvalInvD` excludes calls: there `evalAt` reads the flags `callFn`
 set, `getFlags`, and its pre-pass reads no reading of the call's head). The same transport, for a call: `evalCore`
 starts at a state with `st`'s kernel and mode, its tail flag `curTail` the entry's `tailNext`, the deferral flag
-consumed into `deferHere` (D130), the wanted flag into `wantHere`; and ends with `st'`'s kernel and mode. -/
+consumed into `deferHere` (D130), the wanted flag into `wantHere`; and ends with `st'`'s kernel and mode.
+
+RESTATED (lead93, RULING-93-2 A): at a call the erasure pre-pass does NOT erase (the table's flags `(false, false)` at the
+state's top readings, which every consumer holds: the reference's `flags (scopeOf s)` at `Rel`, `scopeOf_rel`). As first
+stated (no flags premise) it was FALSE at 14 covered runs of the whole suite (Functions.RunG, RunI, RunPow, …: a call
+read as a sort, erased by the pre-pass, runs `evalCore` on a private copy and `evalAt` restores `before`: "another kernel
+at the exit"); the development blocks have none, which is why the row gated. That erased path is `ErasedCallG`'s. At a
+call read `.any` (none on the suite) the flags premise holds by default and the fact leans on `callFn`'s flags. -/
 def EvalInvDCall : Prop :=
   ∀ (n : Nat) (typed : Bool) (f : Term) (as : List Term) (hd : Bool) (hint : Option Value) {given : Option Value}
     (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value) (D : Decisions),
     ModeR st → DecTab D st' → (st.tailDecl = none ∨ st.tailDecl = some (D.declOf (DecideScope.topReadings st) (.call f as hd))) →
     (D.declOf (DecideScope.topReadings st) (.call f as hd)).isProof = false →
+    D.flags (DecideScope.topReadings st) (.call f as hd) = (false, false) →
     Runs (Ochr.eval (n + 2) typed (.call f as hd) hint given) st bh (v, T?) st' →
     ∃ (st₀ st₁ : MState) (bh' : Nat), Kern st st₀ ∧ ModeEq st st₀ ∧ st₀.curTail = st.tailNext ∧
       st₀.tailNext = false ∧ st₀.tailDecl = none ∧
@@ -272,7 +280,8 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
   · exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, h₀, hk₁, hm₁, -, -, -, -⟩ :=
-    hE (m + 1) typed (.const g) as hd hint st st' bh v T? K.D hm hD (htd.imp id And.left) hP.2 h
+    hE (m + 1) typed (.const g) as hd hint st st' bh v T? K.D hm hD (htd.imp id And.left) hP.2
+      (by rw [← scopeOf_rel hr]; exact hfl) h
   -- a call does not read the given type (D157)
   rw [GivenFree.call] at h₀
   have hD₁ : DecTab K.D st₁ := DecTab.of_kern hk₁.symm hD

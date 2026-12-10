@@ -333,7 +333,7 @@ theorem runT_congrN : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Term
       | some M =>
         obtain ⟨hr, hp⟩ := hA.rc ty M (by simp only [Value.nok, Bool.and_eq_true] at hv; exact hv.1.1) hM
         have hP := meanParams_congrN M hp ps 0 [] (by simp only [Value.nok, Bool.and_eq_true] at hv; exact hv.1.2)
-        simp only [hP, hr]
+        simp only [hP, hr, paramsOk_congr hp]
         rfl
     | tNat | tUnit | tEq | tRef | tPi | sort | tInd =>
       simp only [valT]

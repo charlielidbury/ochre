@@ -1080,7 +1080,10 @@ noncomputable def valT (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS)
           (match hint.data with | some (n, r) => if n = ty then some r else none | none => none)
         else some (K.dm.recOf d (meanParams K ρ φ d 0 [] ps))
       match r? with
-      | some r => .plain (K.dm.tyR d r)
+      -- lead92 (RULING-92-1 (3), MEASURED on a side branch): a constructor value whose parameters are written (or none
+      -- declared) is typed as the type value `D(ps)` means (`Value.mean`'s `.tInd` clause): `err` unless `paramsOk`
+      | some r => if ps.isEmpty && !d.params.isEmpty then .plain (K.dm.tyR d r)
+          else if paramsOk K.dm d (meanParams K ρ φ d 0 [] ps) then .plain (K.dm.tyR d r) else .plain TyM.err
       | none => hint
     | none => hint
   | .clo caps t rd => match runT K ρ φ false (.plain TyM.err) t (stateOf 0 (capsState (capsVals K ρ φ caps) (capsTys K ρ φ rd))) with

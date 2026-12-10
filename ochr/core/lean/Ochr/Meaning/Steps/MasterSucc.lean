@@ -46,11 +46,19 @@ def SuccStrictG : Prop :=
     meanV K ρ φ r.2 v₀ = r.1 → Strict.GoodRes K.dm.read r →
     r.1.succ ∈ₛ[K.dm.read] TyM.nat
 
-/-- **The argument's meaning at `Nat` has the same successor** (model; see the header). -/
+/-- **The argument's meaning at `Nat` has the same successor** (model; see the header). RESTATED (lead92, docs/31 D437):
+at a TOP-HINT-FREE value (no bare constructor, no sealed program with a hint-reading tail: the invariant's (WF10),
+(WF16) at the argument's value in flight), where it is PROVED (`succMeanG`): such a value means the same at every hint.
+As first stated, at every value, its truth leaned on a sealed program with a hint-reading tail that returns a number
+meaning the same number at `Nat` as at the reference's type, which no hypothesis said. -/
 def SuccMeanG : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (ψ : Future) (R : TyS) (v : Value),
+  ∀ (K : RunCtx) (ρ : Assignment) (ψ : Future) (R : TyS) (v : Value), Value.topHintFree K.Γ v = true →
     (meanV K ρ ψ R v).succ ∈ₛ[K.dm.read] TyM.nat →
     (meanV K ρ ψ (.plain TyM.nat) v).succ = (meanV K ρ ψ R v).succ
+
+/-- **`SuccMeanG` PROVED** (lead92): a top-hint-free value means the same at every hint (`meanV_hintIndep`). -/
+theorem succMeanG : SuccMeanG := fun K ρ ψ R v htf _ => by
+  rw [meanV_hintIndep K ρ ψ v htf (.plain TyM.nat) R]
 
 /-- **The value in flight becomes `S(v₀)`, as first stated: FALSE** (machine10's reading, lead27's record, docs/31 D185):
 nothing stops `v₀` being a borrow in an untyped run (the checker's untyped run of `S(&x)` returns `S(borrow_l v)`,
@@ -425,7 +433,14 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
   have hrun := hcl hmem
   have hmv : meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) (.plain TyM.nat) (.succ v₀) = r.1.succ := by
     show (meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) (.plain TyM.nat) v₀).succ = _
-    rw [hSM { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) r.2 v₀ (by rw [hmean]; exact hmem), hmean]
+    -- the argument's value in flight is top-hint-free: the invariant's (WF10), (WF16) at it
+    have hne₁ : 0 < st₁.env.size := by
+      have h1 := hK₁.size; have h2 := ColumnC.size_of_erase hk₀.env; omega
+    have hvm := mem_values_withTempT st₁ v₀ T₀ hne₁
+    have hi := hp₁.inv
+    have htf : Value.topHintFree K.Γ v₀ = true :=
+      topHintFree_of K.Γ v₀ (hi.2.2.2.2.2.2.1 v₀ hvm) (hi.2.2.2.2.2.2.2.2.2.2.2.1 v₀ hvm)
+    rw [hSM { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) r.2 v₀ htf (by rw [hmean]; exact hmem), hmean]
   obtain ⟨hpF, hrF⟩ := hSF { K with Δ := Δ₁ } ρ₁ φ π₁ m typed st₁ st' v₀ T₀ s₁ hnb hp₁ hr₁ hS₁ hq hty
   have hkept : Kept st st' := by
     refine ⟨hm₀.trans (hK₁.mode.trans hme), ?_, ?_, ?_⟩

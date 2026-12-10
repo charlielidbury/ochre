@@ -161,17 +161,18 @@ theorem absFill_shape (hK : ∀ n, (K.C.global n).2.label = none) (st : MState) 
     rcases hn with rfl | ⟨v, rfl⟩ <;> rfl
   · have hP : meanParams K ρ ψ d 0 [] ps = meanParams K ρ (fun _ => .err) d 0 [] ps :=
       meanParams_congrE K ρ ψ (fun _ => .err) hK d ps 0 [] (fun l h => by rw [hl l] at h; cases h)
-    have hv : valT K ρ ψ hint (.ind ty c h ps fs) = .plain (K.dm.tyM d (meanParams K ρ (fun _ => .err) d 0 [] ps)) := by
-      simp only [valT, hd, hps, Bool.false_eq_true, if_false, hP]
-      rfl
     have hm := hmem hint
     rw [hΔ] at hm
-    rw [hv]
-    simp only [deltaOf, hT, Ochr.Value.tyS, Value.mean, hd, meanParams_eq_mean] at hm ⊢
+    simp only [deltaOf, hT, Ochr.Value.tyS, Value.mean, hd, meanParams_eq_mean] at hm
     -- `σ`'s type is strict (`paramsOk`): the filler is a member of it, so it is not `err`
     by_cases hpo : paramsOk K.dm d (meanParams K ρ (fun _ => .err) d 0 [] ps)
     rotate_left
     · rw [if_neg hpo] at hm; obtain ⟨a, _⟩ := hm; exact a.elim
+    have hv : valT K ρ ψ hint (.ind ty c h ps fs) = .plain (K.dm.tyM d (meanParams K ρ (fun _ => .err) d 0 [] ps)) := by
+      simp only [valT, hd, hps, Bool.false_eq_true, if_false, hP, hpo, if_true]
+      rfl
+    rw [hv]
+    simp only [deltaOf, hT, Ochr.Value.tyS, Value.mean, hd, meanParams_eq_mean]
     rw [if_pos hpo] at hm ⊢
     -- a constructor value of a declared type at a known record means a tree, not `err`
     have hne : meanV K ρ ψ hint (.ind ty c h ps fs) ≠ .err := by

@@ -139,6 +139,19 @@ theorem runs_matchContent_inv {p : Place} {st st' : MState} {b : Nat} {v : Value
   · obtain ⟨rfl, rfl⟩ := runs_pure_inv h₁
     exact ⟨rfl, hw⟩
 
+/-- **`evalMatchInd`'s lines after the access at an UNKNOWN, in a typed run** (lead91, job 2; RULING-91-3): `scrutType`
+(the declaration `dS` it RETURNS: the uniform form), `ctorArms` (the arms as they are), then at one constructor of `dS` the
+η in place (`etaInPlace`), the hint substituted (`E.mapM substV`), and the match re-entered one fuel down; at several,
+the split closed off (its run not exposed here: the stuck block, parked). -/
+def UnkEtaRun (n : Nat) (typed : Bool) (p : Place) (ty : String) (arms : List (Hint × Term)) (E : Option Value)
+    (tail : Bool) (σ : Nat) (stA : MState) (out : Value × Option Value) (st' : MState) : Prop :=
+  ∃ (dS : IndDecl) (ps : List Value) (stS : MState) (bS : Nat), Runs (Ochr.scrutType n p ty) stA bS (dS, ps) stS ∧
+    arms.length = dS.ctors.length ∧
+    ((dS.ctors.length = 1 ∧ ∃ (r : Value) (stE stF : MState) (bE bM bR : Nat) (E' : Option Value),
+        Runs (Ochr.etaInPlace n σ dS ps) stS bE r stE ∧ Runs (E.mapM (Ochr.substV n (.abs σ) r)) stE bM E' stF ∧
+        Runs (Ochr.evalMatchInd n typed p ty arms E' tail) stF bR out st') ∨
+     dS.ctors.length ≠ 1)
+
 /-- **The constructor-value path of `evalMatchInd`, at any number of constructors** (PROVED by unfolding; lead86): the
 access, then a constructor value runs, after `scrutType` where typed, its arm by the tag, directly at one constructor
 and inside `joinEnds` at several (`MatchOneInvD` and the several-constructor inversion are its cases); or, typed, the
@@ -163,7 +176,9 @@ theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
                 Ochr.eval n typed a (if typed then none else E)))
           stS b₁ (v, T?) st') ∨
        (typed = true ∧ ∃ u : Value,
-        ((∃ σ, u = .abs σ) ∨ (∃ t', u = .sealed t') ∨ (∃ l, u = .loan l)) ∧ ckContent stA.env p = some u)) := by
+        ((∃ σ, u = .abs σ) ∨ (∃ t', u = .sealed t') ∨ (∃ l, u = .loan l)) ∧ ckContent stA.env p = some u ∧
+        -- lead91 (job 2): at an unknown, the run after the access (`UnkEtaRun`)
+        ∀ σ, u = .abs σ → UnkEtaRun n typed p ty arms E tail σ stA (v, T?) st')) := by
   unfold Ochr.evalMatchInd at h
   obtain ⟨o, s₁, b₁, hp, h₁⟩ := Runs.bind_inv h
   clear h
@@ -284,17 +299,32 @@ theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
   · obtain ⟨_, _, _, -, h₅⟩ := Runs.bind_inv h₄
     exact (runs_err_false h₅).elim
   · rename_i σ
-    rcases ite_inv h₄ with ⟨-, h₅⟩ | ⟨htt, -⟩
+    rcases ite_inv h₄ with ⟨-, h₅⟩ | ⟨htt, h₅⟩
     · unfold Ochr.stuckOn at h₅; exact (throw_false h₅).elim
-    · exact .inr ⟨by simpa using htt, _, .inl ⟨σ, rfl⟩, hu⟩
+    · refine .inr ⟨by simpa using htt, _, .inl ⟨σ, rfl⟩, hu, fun σ' e => ?_⟩
+      cases e
+      obtain ⟨⟨dS, ps⟩, stS, bS, hsc, h₆⟩ := Runs.bind_inv h₅
+      obtain ⟨carms, s₇, b₇, hca, h₇⟩ := Runs.bind_inv h₆
+      obtain ⟨rfl, rfl, hlA⟩ := runs_ctorArms_inv hca
+      refine ⟨dS, ps, s₇, b₆, hsc, hlA, ?_⟩
+      by_cases hl : dS.ctors.length = 1
+      · refine .inl ⟨hl, ?_⟩
+        rcases ite_inv h₇ with ⟨-, h₈⟩ | ⟨hne, -⟩
+        · obtain ⟨r, stE, bE', heta, h₉⟩ := Runs.bind_inv h₈
+          obtain ⟨u', stE', bF, hfire, h₁₀⟩ := Runs.bind_inv h₉
+          obtain rfl := Steps.runs_fire_inv hfire
+          obtain ⟨E', stF, bM, hmap, h₁₁⟩ := Runs.bind_inv h₁₀
+          exact ⟨r, _, stF, b₇, bF, bM, E', heta, hmap, h₁₁⟩
+        · exact absurd (by simpa using hl) hne
+      · exact .inr hl
   · rename_i t'
     rcases ite_inv h₄ with ⟨-, h₅⟩ | ⟨htt, -⟩
     · unfold Ochr.stuckOn at h₅; exact (throw_false h₅).elim
-    · exact .inr ⟨by simpa using htt, _, .inr (.inl ⟨t', rfl⟩), hu⟩
+    · exact .inr ⟨by simpa using htt, _, .inr (.inl ⟨t', rfl⟩), hu, fun σ e => by cases e⟩
   · rename_i l
     rcases ite_inv h₄ with ⟨-, h₅⟩ | ⟨htt, -⟩
     · unfold Ochr.stuckOn at h₅; exact (throw_false h₅).elim
-    · exact .inr ⟨by simpa using htt, _, .inr (.inr ⟨l, rfl⟩), hu⟩
+    · exact .inr ⟨by simpa using htt, _, .inr (.inr ⟨l, rfl⟩), hu, fun σ e => by cases e⟩
   · exact (runs_err_false h₄).elim
 
 /-- **`MatchOneInvD`, PROVED** (`matchValInv_gen` at one constructor; RULING-86-1). -/
@@ -308,7 +338,8 @@ theorem matchOneInvD : Master.MatchOneInvD := by
     unfold Ochr.demand at hr
     rw [runs_modify_bind, runs_modify_bind] at hr
     exact .inl ⟨c, hh, ps, fs, stS, arms, h', a, bS, b₁, hu, hsc, hun, hca, hget, hr⟩
-  · exact .inr h2
+  · obtain ⟨ht, u, hu, hcu, -⟩ := h2
+    exact .inr ⟨ht, u, hu, hcu⟩
 
 /-- `byTypeMatch` only reads (a `Runs` form). -/
 theorem runs_byTypeMatch_state {ty : String} {arms : List (Hint × Term)} {st st₁ : MState} {b : Nat} {r : Bool}

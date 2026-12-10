@@ -6873,3 +6873,88 @@ Nothing happens to a waiting value. KO16 (new report: from the arm's exit, throu
 - The inversion of `joinEnds`' lending branch (`Machine.runs_joinEnds_inv` stops at `∃ x, dd = .ref x`): the marking, `joinDrop`, `lendResult`. MatchSevInv.lean is the lead lane's.
 - The derivation of the lending class (`stepMatchSev_val`'s twin without `NoLendAt`). Its model clause comes from the checker forms by stability (`TempsMeanBelow.of_same`). The extension across the marking and the lending is the identity on the assignment, and the counters grow.
 - The map's `declared borrow` class.
+
+### D435. THE LENDING PATH DERIVED: `joinEnds` inverted at its segment boundaries, each segment the checker's own lines; the step from twelve named facts; four checker facts for the other lane (ninety-first lead, 2026-12-09; `spine-lead91`; RULING-91-1)
+
+**The inversion (PROVED).** `Machine.runs_joinEnds_inv`, in the lending branch, gives the run as three segments: the marking `markReserved k caps` (entry's end to `stM`), the arm and the drops `joinDrop k mt run` (`stM` to `st₂`), the lending `lendResult k g caps v₁ T₁` (`st₂` to the exit). The two definitions (now `Steps/JoinSegs.lean`, importing only the checker) are `joinEnds`' own lines; the equation is the monad laws alone after the `if` on the declared type. A fact about them applies to exactly the sub-run the inversion exposes, and the sweep runs them as they are.
+
+**The bundle restated to meet it (RULING-91-1: accepted).** Writing the derivation against the bundle found four seams:
+- `MatchEntryG` CONCLUDES the captures' alignment (`caps.toList` is the second half of the table's `blockCaps` at the reference's entry). `JoinMarkG` and `JoinLendG` took it as a premise and nothing supplied it. Its truth leans on the table's captures being the checker's, a table fact whose proof is the open leaf `chainDecisions_blockCaps` (M7): swept only, row EN03.
+- `ReservedKeptG`: the join's fuel and the arm's apart. As first stated (one fuel for both) no run of the checker met it. The sweep could not show this: its mirror ran the checker's own runs at the checker's own fuels, so it tested the property, never the statement's shape. Row B01 re-pointed at the restated form (the arm AND the drops).
+- `JoinLendG`: the type agreement where owed (`AgreeOwed`), as `JoinDropG` concludes it.
+- lead90's `TempsSame` conjuncts split off `JoinMarkG`/`JoinLendG` into CHECKER facts about the exposed terms.
+
+**Four CHECKER facts, the other lane's to prove** (stated in `MatchLend.lean`; its proofs in a file importing it): `QuietMarkReservedG`, `QuietLendResultG` (`KeptOrEnded` of each segment at the whole profile); `MarkKeepsG` (the marking keeps the tail flags, the unknowns' types, the goal and cleanliness: the arm's entry, as `EntryKeepsG` for `blockEntry`); `LendKeepsG` (the lending keeps the goal and the unknowns' types). The records' loan-freedom at each segment's start, which `KeptOrEnded` needs, is PROVED on this side (`tkeeps_markReserved` by the temporaries' tactic, `tkeeps_joinDropArm` from `machineTemps`), as is the tables' growth along both segments.
+
+**The step.** `stepMatchSev_lend` (`Steps/MasterMatchLendStep.lean`): `EvalSimK` at a match on several constructors not at tail, a constructor value after the access, its declared type a borrow (the TABLE's reading: no class premise about runs; the checker's reading at the entry's end is tied to it by `DecTab`, `declOf_eq_of_runs`, PROVED; the reference's by `Rel`'s scope, `matchEntry_lend_ref`, PROVED). Out of tail position the lending path (`sevLend_coreK`): the entry, the marking (the clause from `QuietMarkReservedG` by stability under the identity extension), the arm (the induction hypothesis from the marking's end), the drops (`JoinDropG.val`), the reserved label kept (`ReservedKeptG`: its marks still the snapshot), the lending (`JoinLendG`; the clause from `QuietLendResultG` with the bounds of `Pre` with the value in flight). In tail position neither side lends: `sevVal_coreK`'s class gains `st.curTail = true` (`sevRef_coreK`). DERIVED from 12 named facts (`MatchIndTagG`, `ScrutTypeG`, `MatchEntryG`, `JoinDropG`, `EntryKeepsG`, `JoinMarkG`, `ReservedKeptG`, `JoinLendG` and the four above), with `TypedKeptG`, `ValsCongrA`, `MachineClean`, `EvalRetLFG`, `Strict.FundCtx K`; no `sorry` beneath; standard axioms.
+
+**Rows** (gating; dev on `LendAttacks90`, `MatchSevAttacks86`, `JoinDropAttacks87`, all 0): EN03 (56), JM01 `MarkKeepsG` (12), JM02 `QuietMarkReservedG` (8), JM03 `JoinMarkG`'s checker half (12; the state between the entry and the marking is now re-run from the entry's end), JL01 `LendKeepsG` (12), JL02 `QuietLendResultG` (8), B01 re-pointed (20), KO16 promoted to gating (9). The map gains the class "several | a constructor value | declared ref" (`stepMatchSev_lend`).
+
+### D436. THE ONE-CONSTRUCTOR MATCH ON AN UNKNOWN DERIVED: the η in place, then the match again; the class tied by syntax; the split closed off parked (ninety-first lead, 2026-12-09; `spine-lead91`; RULING-91-2, -91-3)
+
+**The cut** (the map's classes at the last landing; report row MI03, in the uniform form by `scrutType`'s declaration):
+- one constructor, an unknown: 72 runs, the η in place, then the match re-entered on a constructor value;
+- several, an unknown: 31 runs, split and closed off (21 sealed results);
+- several, a neutral: 4 runs, generalised, then split and closed off;
+- the one-constructor neutral and the recorded neutral: 0 covered runs.
+All covered runs are checked: an untyped unknown or neutral is stuck.
+
+**The attack** (`UnkAttacks91`, 13 accepted definitions, each with a value waiting below the match):
+- An η under a lent place through `*`: nothing happens to the waiting value.
+- A waiting value mentioning the scrutinee's unknown cannot be built: reading its field η-refines it first.
+- A generalisation whose neutral a waiting value holds is ACCEPTED and REWRITES the waiting value: at N1, `⌈Fb(σ0)⌉ ↦ σ1 ↦ MkB(σ2)`; at N2, `↦ σ1`.
+- The twelfth change's clause at N1 is case (a) by meaning. PROVED by the model's definitions (`Regress/GenEtaNeutral.genEtaN1_tempKept`): the η's record, a parameter-free constructor value reading no hint (`meanV_ind_hint`), and the generalisation's record with lead90's (β). `GenTailG`'s and `EtaTailG`'s per-fact clauses compose there.
+
+**The class (RULING-91-3 (2)).** `scrutType` returns the match's own declaration whenever its name is not `""` (`runs_scrutType_decl`, PROVED by unfolding its own name test). So the several-constructor branch is excluded by SYNTAX (`ty ≠ ""`, `oneCtor`), with no premise about a run. At `""` exactly this tie fails (`Regress/MatchOneEmptyName`). The content class (`MatchUnkAt`: the access ends at an unknown) is a premise about the run, as `MatchValAt`'s is.
+
+**The step.** `stepMatchOne_unk` (`Steps/MasterMatchUnkStep.lean`), derived through these pieces:
+- The inversion: `matchValInv_gen`'s new `UnkEtaRun`, PROVED.
+- The access's tag (`MatchIndTagG`), the scrutinee's type (`ScrutTypeG`), and the η in place (`EtaTailG`, reused: no tail premise).
+- The re-entry one fuel down, by the constructor-value path factored out of `matchOneVal_coreK` (`matchOneVal_mi`), its class at its start from `EtaReaccessG`.
+- The reference's re-access (`matchIndReaccessM`, PROVED).
+DERIVED from 4 named facts, `MatchIndTagG`, `ScrutTypeG`, `EtaTailG` (MIXED) and `EtaReaccessG` (CHECKER, NEW: after the η the re-access ends at a constructor value). `EtaReaccessG` was attempted by unfolding first and is not a short proof: there is no content lemma through `substEnv`'s walk, `renormAll` or the access; it is the other lane's. No `sorry` beneath; standard axioms.
+
+**Rows.** M13e and M04e (gating): `EtaTailG`'s and `GenTailG`'s checker sides at a match not at tail; M13/M04 test them at tail checks only. MI04 (gating): `EtaReaccessG`. MI03 (report): the cut. Dev runs: M13e 0 in 98, M04e 0 in 129, MI04 0 in 24. The map gains "one ctor | an unknown" (`stepMatchOne_unk`).
+
+**Stated classes.**
+- The recorded neutral (0 runs): excluded by the class.
+- The generalised one-constructor neutral (0 runs; attack N1, N3): not derived. It needs a second re-access fact after the generalisation.
+- The split closed off (35 runs): PARKED, RULING-91-3 (6). Its simulation is a statement about the stuck block as it is closed off today, which is with the project's owner. It would need the block's master-form statement and would consume `split_coverage` and `exitWorld` (OPEN row 201).
+
+### D437. THE UNTESTED FACTS UNDER THE LARGEST STEPS, FIRST THREE: the embedded value's inversion FALSE at a covered run (a checker repair on trial); `ValKindsG` derived from two narrow facts; the direct read's and `S`'s facts on gating rows, `PlaceInvD` found proved, `SuccMeanG` restated and proved (ninety-second lead, 2026-12-09; `spine-lead92`; RULING-92-1)
+
+**The method.** Each fact: read and split (checker, model, mixed); answer "does its truth lean on something its hypotheses do not say" in OPEN.md; give its runnable half a gating row; attack the likeliest false with accepted programs written for the purpose (`ValAttacks92`, `ReadAttacks92`, `SuccAttacks92`).
+
+**The embedded value (`stepVal`, 30,251 covered runs).**
+- `ValInvG` (the checker's inversion at `.val`) is FALSE at 4 covered runs, `HashMapLookupTests.SlotGetMutRead` and `.SlotGetFind`. There an unchecked `.val` of a sealed program whose context does not want the type returns the HINT untested (`Machine.lean`, `if !want then return (v, hint)`), while the value's own typing (`sealedType?`) errors at that state. Its rows V07 and V08 had tested only its value and state halves; its type half was read. RULING-92-1 (1): the uniform repair is a checker change, on trial (`return (v, none)`, as the place arm and the unchecked ascription already do). Until it is merged the fact stays as stated, FALSE-OF-TODAY'S-CHECKER, and VK01 is a report row.
+- `ValKindsG` is DERIVED (`Steps/StepValKinds.lean`: `evalAt_val_core`, `valKindsG_of`, `stepVal_of3`; standard axioms) from `ValInvG`, `ValAgreeG` (MIXED: the checker's type means the reference's own type, `valT`) and `ValRefG` (MODEL: at a checked run the reference's tests pass). Everything else is PROVED by unfolding at every `EmbOk` value: the meaning at the reference's own type equals the meaning at its hint (top-hint-free) and at any future (no loan); no label; `Pre` and `Rel` with the value in flight.
+- What `ValAgreeG` leans on: at a constructor value, its parameters well-formed in the model (`paramsOk`). The reference types `C[ps](…)` with no `paramsOk` test, while the checker's type means `err` when it fails. RULING-92-1 (3): the uniform model change (`valT` tests `paramsOk`, as the type's meaning does) is being MEASURED on `spine-lead92-valt`.
+- Where embedded values run (VK03, report): as a call's argument or an ascription's inner term. In the development blocks every unchecked run had an unwanted type and every checked run a wanted one. So after the repair `ValAgreeG` is owed at checked runs only.
+
+**The direct read (`stepPlace`, 18,966 runs) and the borrow (6,989).**
+- `PlaceInvD`, listed "satisfied at programs", is PROVED (`Machine.placeInvD`). The map reads the step through `stepPlace_direct5`.
+- Three checker halves are now gating rows:
+  - PT01, `PlaceTypeG`, re-run from the core's entry;
+  - RO01, `ReadOutG`: the value read holds no `⊥` in its data, at a copy as at a move: the shadow of the reference's `whole` test;
+  - PB01, `ProofBindG`.
+- Each is 0 in 32,291 development runs, DepFields and DepVec included.
+- What `ReadOutG` leans on: at a typed run the reference reads only a whole value and a CLOSED member of its type, while `SGood` gives an open member. It leans on D112's invalidation.
+
+**`S` (6,151 runs).**
+- `SuccMeanG` is RESTATED at a top-hint-free value (the invariant's WF10 and WF16 at the argument in flight) and PROVED (`succMeanG`). As first stated, it leaned on a hint-reading sealed program meaning the same number at every hint.
+- SS01 (gating) is `SuccStrictG`'s checker half: a typed `S`'s argument is typed `Nat` itself.
+
+**A row explained (RULING-92-1 (4)).** JM01-03 and JL01-02 test every run that takes the lending path: 14 states. The map's class "several | a constructor value | declared ref" also counts runs in tail position of the body being run, where `joinEnds` runs the drops only. JM00 (report) splits the class by path.
+
+### D438. THE EMBEDDED VALUE'S REFERENCE TEST FALSE AT THE EMPTY STATE, AND ITS ROOTS; THE CALL'S INVERSION RESTATED (it was false at 14 covered runs)
+
+**`ValRefG`'s model half is FALSE as stated** (lead93, by unfolding). A CHECKED run of an embedded value trusts it. A proof token `⋆` is asked only that its hint is a proposition. A constructor value with written parameters, a closure and a sealed program are typed off themselves (`valType?`). The reference's `strictVal` tests each of these, and nothing in `EvalAt`'s entry conditions says where the value came from. So the half fails at the empty initial state: `⋆` at `0 = 1`, `Box.mk(())` at `Box(Nat)`, a closure whose captures are not members. Every other hypothesis holds there.
+
+**The roots (RULING-93-1; `sweep --evalat` rows TR00-TR03, report; whole suite).** A root is a checked run on a term that embeds a trusted value, whose parent is not itself one:
+- `sealedType?`'s checked re-run of a sealed program's text: 66 roots, started wherever `valType?` meets a sealed value. It holds every root of a bare `⋆` (98).
+- The checker-built proof field `(⋆ : ⌈T⌉)` of a match on a proof, whose type is a sealed program: 3 roots, gated.
+- A stuck block's anonymous function whose codomain is `.val B` (`closeBlock`): 2 roots.
+
+The premise first proposed (the reference's success as an entry condition wherever a checked term trusts) has NO supplier at the proof field: the arm's reference success is the match step's own conclusion. The refined proposal, to be measured: a per-value entry condition at the hint-free kinds (`valsOk ValsS`); the success condition at a bare `⋆` only. Seventeen attacks (`Scratch/TrustAttacks93.lean`): no accepted empty type.
+
+**`EvalInvDCall` RESTATED (RULING-93-2 A).** As first stated, with no flags premise, it was FALSE at 14 covered runs of the whole suite (Functions.RunG, RunI, RunPow, …). There a call read as a sort is erased by the pre-pass: `evalCore` runs on a private copy and `evalAt` restores `before`. The development blocks have no such run, so the row had been made to gate. It now carries the premise its two consumers hold: the table's flags `(false, false)` at the top readings (`scopeOf_rel`). EI01 gates on the restated fact (35,809 runs, 0); EI01e reports the erased class (`ErasedCallG`'s path). Not yet proved: at a call read `.any` (none on the suite) the premise holds by default, and the fact leans on `callFn`'s flags.

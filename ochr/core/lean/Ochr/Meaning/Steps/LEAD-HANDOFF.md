@@ -1,5 +1,98 @@
 # Lead handoff (eighty-eighth lead, lead88, 2026-12-09; eighty-seventh lead, lead87, 2026-12-08; eighty-fifth lead, lead85, 2026-12-08; eighty-fourth lead, lead84, 2026-12-08; seventy-ninth lead, lead79, 2026-12-02; seventy-eighth lead, lead78, 2026-12-02; seventy-seventh lead, lead77, 2026-12-02; seventy-sixth lead, lead76, 2026-12-02; seventy-fifth lead, lead75, 2026-12-02; seventy-fourth lead, lead74, 2026-12-02; seventy-third lead, lead73, 2026-12-02; seventy-second lead, lead72, 2026-12-02; seventy-first lead, lead71, 2026-12-01; seventieth lead, lead70, 2026-12-01; sixty-ninth lead, lead69, 2026-12-01; sixty-eighth lead, lead68, 2026-12-01; sixty-seventh lead, lead67, 2026-12-01; sixty-sixth lead, lead66, 2026-12-01; sixty-fifth lead, lead65, 2026-12-01; sixty-fourth lead, lead64, 2026-12-01; sixty-third lead, lead63, 2026-12-01; sixty-second lead, lead62, 2026-12-01; sixty-first lead, lead61, 2026-11-30; sixtieth lead, lead60, 2026-11-30; fifty-ninth lead, lead59, 2026-11-30; fifty-eighth lead, lead58, 2026-11-30; fifty-seventh lead, lead57, 2026-11-30; fifty-sixth lead, lead56, 2026-11-30; fifty-fifth lead, lead55, 2026-11-29; fifty-fourth lead, lead54, 2026-11-29; fifty-third lead, lead53, 2026-11-29; fifty-second lead, lead52, 2026-11-29; fifty-first lead, lead51, 2026-11-29; fiftieth lead, lead50, 2026-11-28; forty-ninth lead, lead49, 2026-11-28; forty-eighth lead, lead48, 2026-11-28; forty-seventh lead, lead47, 2026-11-28; forty-sixth lead, lead46, 2026-11-28; forty-fifth lead, lead45, 2026-11-28; forty-fourth lead, lead44, 2026-11-28; forty-third lead, lead43, 2026-11-28; forty-second lead, lead42, 2026-11-28; forty-first lead, lead41, 2026-11-28; fortieth lead, lead40, 2026-11-28; thirty-ninth lead, lead39, 2026-11-28; thirty-seventh lead, lead37, 2026-11-27; thirty-sixth lead, lead36, 2026-11-27; thirty-fifth lead, lead35, 2026-11-27; thirty-fourth lead, lead34, 2026-11-27; thirty-third lead, lead33, 2026-11-27; thirty-second lead, lead32, 2026-11-27; thirty-first lead, lead31, 2026-11-27; thirtieth lead, lead30, 2026-11-22; twenty-ninth lead, lead29, 2026-11-22; twenty-eighth lead, lead28, 2026-11-22; twenty-seventh lead, lead27, 2026-11-22; twenty-sixth lead, lead26, 2026-11-22; twenty-fifth lead, lead25, 2026-11-22; twenty-fourth lead, lead24, 2026-11-22; twenty-third lead, lead23, 2026-11-22; twenty-second lead, lead22, 2026-11-22; twenty-first lead, lead21, 2026-11-22; twentieth lead, lead20, 2026-11-22; nineteenth lead, lead19, 2026-11-22; eighteenth lead, lead18, 2026-11-21; seventeenth lead, lead17, 2026-11-21; sixteenth lead, lead16, 2026-11-21; fifteenth lead, lead15, 2026-11-21; fourteenth lead, lead14, 2026-11-21; then the thirteenth's, twelfth's, eleventh's, tenth's, ninth's, sixth and seventh leads')
 
+## NINETY-SECOND LEAD (lead92, 2026-12-09/10; `spine-lead92` in `../ochre-lead13`; RULING-92-1 to -92-3; landing 1 e18fe389f (pushed); landing 2 0385a7657 (the integration), the orchestrator's check running; STOPPED at about 560k)
+
+**LANDED.**
+- The embedded value (docs/31 D437):
+  - `ValInvG` is FALSE-OF-TODAY'S-CHECKER (OPEN row 98). An unchecked `.val` whose context does not want its type returns the HINT untested (`Machine.lean`'s `.val` arm, `if !want then return (v, hint)`). On the whole suite this happens at 22 covered runs, all unchecked, type not wanted, under an ascription; at the 4 first found, the value's own typing (`sealedType?`) ERRORS. The checker repair, `return (v, none)` as the place arm and the unchecked ascription already do, is D179, which the checker lane is building now with D178.
+  - `ValKindsG` is DERIVED (`Steps/StepValKinds.lean`, `stepVal_of3`) from `ValInvG`, `ValAgreeG` (MIXED, row 202) and `ValRefG` (MODEL, row 203). All the rest is PROVED by unfolding at every `EmbOk` value.
+  - The rows: VK01 (a REPORT row until D179 lands), VK02 (gating), VK03 (report: where embedded values run).
+- The direct place read:
+  - `PlaceInvD` was already PROVED (`Machine.placeInvD`); the map reads the step through `stepPlace_direct5`.
+  - Gating checker halves: PT01 (`PlaceTypeG`), RO01 (`ReadOutG`), PB01 (`ProofBindG`).
+- `S`: `SuccMeanG` is RESTATED with a top-hint-free premise (WF10, WF16 at the argument in flight) and PROVED (`succMeanG`). SS01 gating (`SuccStrictG`'s checker half).
+- The call:
+  - EI01 gating (`EvalInvDCall`, CHECKER).
+  - CH01 gating (`CallHeadArgsG`'s checker half at the call point).
+  - `CallFnG` reads untested rightly: two of its three branches have never been tested.
+- The tail matches' five: read and placed (OPEN rows 35, 36, 44, 45, 46). TM00 (report) counts their cases.
+- JM00 (report): the JM/JL rows were right (RULING-92-1 (4)).
+- Landing 2 (the integration):
+  - the model change at a constructor value's parameters (RULING-92-1 (3)): the reference types written parameters as the type value means, `err` unless `paramsOk`; measured, 2 re-proofs, both mechanical;
+  - the merge of `origin/spine-mc12` (D177), automatic;
+  - the join's four checker facts (mc12's `Steps/Machine/Temps/Quiet/JoinDischarge.lean`) discharged in `stepMatchSev_lend8`; OPEN rows 192 to 195 PROVED.
+
+**THE MAP NOW.**
+- `Scratch/map81.py`'s `classify` has two more classes:
+  - **half**: a MIXED fact (kind MIXED, or CHECKER and MODEL) whose checker half is swept and whose model half is read or unproved, unless its status says "model half PROVED";
+  - **read**: read true, not swept.
+- It prints two second rows: (a) as before, counting half, read and "at programs" as tested; (b) STRICT, every fact proved, derived, or swept with no model half outstanding ("at programs" counted untested, RULING-92-3).
+- On landing 1's sweep: proved 8.4%, (a) 37.5%, (b) 0.7%. OPEN.md's header says how a status is read. Every mixed fact's status names the half that is swept.
+
+**FOR THE SUCCESSOR, IN THIS ORDER (risk forward, by what the strict row exposes):**
+(i) THE MODEL HALVES of the largest steps, by unfolding, largest first. Each is a theorem, or the thing its truth leans on that no hypothesis says (a finding, as `SuccMeanG` was).
+  1. `ReadOutG`'s (the direct read, 18,966 runs). At a typed run the reference's `readPlace` (Run.lean) tests the value WHOLE (`Sem.whole`) and `ReadGood`: a CLOSED member of the place's type. `SGood`'s `StateOk` gives only an OPEN member (`pmem`). The likely missing premise: the place's content is a closed member (D112's invalidation leaves no open field readable), or the hypotheses must give that the value read is whole at a COPY. They say "no hole" only at a MOVE, and the checker reads a copy-type value whole whatever it holds (D68; RO01b reports such reads: 0 so far). The copy case otherwise looks like `rel_withTempT` for a copied value. The move case is `rel_moveOut` (whole borrow) and `botWrite_rel` (field path).
+  2. `PlaceTypeG`'s: `Ext`, `Asg`, `Rel` across the type part (a private copy plus [Repack]), and the type's agreement with the reference read's type (`StrAgree` against the field type at the CURRENT record). It was FALSE once at a proof field (restated by lead52); the dependent fields' write and refill (DepFields) are where to look.
+  3. `SuccStrictG`'s: SS01 shows a typed `S`'s argument is typed `Nat` itself. So the model half is `StrAgree tNat r.2` (`r.2.m = nat`), `GoodRes` (a member of `nat`, or `moved`), and `v₀ ≠ ⊥` (so not `moved`), then a member's successor is a member. Likely a short theorem.
+  4. Then the call's (`CallHeadArgsG`'s model half: `runArgs`, `CallPt`).
+(ii) `EvalInvDCall` RESTATED with the "not erased" premise its consumers hold (the table's flags (false, false) and a reading that is not `.any`), then proved by unfolding: the unerased path is `evalAt_invT`'s proof (`Steps/Machine/EvalInvT.lean`) with the call's `getFlags` branch. The erased path (a call whose reading is a sort runs on a private copy at depth + 1) and an `.any` reading (callFn's flags may erase it, Ω restored to `before`) are what the premise removes. Then `CallFnG`'s two never-tested branches, closed off (`CallClosedG`) and a proof-class callee (`CallProofG`): rows, then attacks.
+(iii) The ATTACK owed on `ValAgreeG` and `ValRefG` (RULING-92-1 (2)) through closing off and the sealed re-run. VK03's examples are the routes: `HashMapLookupTests.InsertFindNoSplit`, `Succ(σ4)` and `List(Word × σ0)` as call arguments at depth 3; a checked `⋆` argument in a private copy. `ValAttacks92` did not reach them (1 run). After D179, `ValAgreeG` is owed at checked runs only: every unchecked embedded value's type is unwanted (VK03).
+(iv) The tail matches' five:
+  - `ProofArmM`, `ProofArmIndM`: a proof per kind of term, plus the table fact that an arm of a match read as a proof is read as one at its own scope (one reading deeper at an arm that binds).
+  - `ProofMatchTailG`: a whole sub-step (the paper's [Tail-prop]).
+  - `TailProjNatG`, `TailProjIndG`: the projections, parked.
+(v) WHAT COMES FROM THE OTHER LANE:
+  - Its branch `spine-mc13` (a46b44ae3) adopts the invariant "no borrow inside data", and `EvalRetLFG` is now the theorem `evalRetLFG_of_machineClean`. It touched fourteen lead-lane files mechanically; its handoff section "mc13" gives the rule for the merge. ITS successor merges it with the line. The lead lane then consumes `evalRetLFG_of_machineClean hcl` wherever it holds `MachineClean`.
+  - D178 and D179 arrive from `main` by that same merge. Then VK01 gates (drop "(report)" from its key) and `ValInvG` is true as stated: OPEN row 98.
+
+"For the theory": items 236 to 238 in `reports/lead92.md` (scratchpad).
+
+## NINETY-FIRST LEAD (lead91, 2026-12-09; `spine-lead91` in `../ochre-lead13`, on b6c0cdf3c; RULING-91-1 to -4; two landings: 13301ab49 (job 1) and 5c95af975 (job 2), the orchestrator's checks running; STOPPED for good at about 634k)
+
+**LANDED (each under the orchestrator's check):**
+- **The lending path** (docs/31 D435): `stepMatchSev_lend` DERIVED from 12 named facts.
+  - The class is the TABLE's reading, tied by `declOf_eq_of_runs` (DecTab) and `matchEntry_lend_ref` (Rel's scope).
+  - `Machine.runs_joinEnds_inv` exposes the lending branch at its segment boundaries. The segments `markReserved` and `lendResult` are in `Steps/JoinSegs.lean`, which imports only the checker.
+  - Restated (RULING-91-1): `MatchEntryG` concludes the captures' alignment, swept only (EN03; its proof is M7's leaf); `ReservedKeptG` takes two fuels; `JoinLendG` asks agreement only where owed; the `TempsSame` conjuncts are split off.
+  - Rows EN03, JM01-03 and JL01-02 are new; B01 is re-pointed; KO16 is now gating.
+- **The one-constructor match on an unknown** (docs/31 D436): `stepMatchOne_unk` DERIVED from 4 named facts. It refines the unknown in place, then runs the match again one fuel down.
+  - The class is tied by syntax: `runs_scrutType_decl`, PROVED, fails exactly at the name `""`.
+  - `matchOneVal_mi` is factored out of `matchOneVal_coreK`.
+  - The N1 instance is PROVED (`Regress/GenEtaNeutral`).
+  - Rows M13e, M04e and MI04 are gating; MI03 is a report. The attack block is `UnkAttacks91`.
+
+**FOR THE SUCCESSOR, IN ORDER:**
+(i) The GENERALISED one-constructor neutral (OPEN row 200; 0 covered runs; attack N1, N3). LOWEST PRIORITY: no covered run. It needs:
+  - `GenTailG` (reused; row M04e);
+  - a second checker fact, like `EtaReaccessG`: after `generalizeNeutral`, the match's access ends at the generalised unknown at the same declaration;
+  - then the η path, as `matchOneUnk_coreK` runs it.
+(ii) The call's two MIXED clauses, once the other lane's segment lemmas are in:
+  - `CallEnterG`'s closed-off half;
+  - `CallEntry.temps`.
+  Your inversion of `callFn` exposes the segments: the front, the closed-off tail with a fresh label, `runBodyCore`'s prefix. The other lane's lemmas give each segment's clause (brief job 3).
+(iii) The SPLIT CLOSED OFF: PARKED (RULING-91-3 (6); OPEN row 201; 35 runs). How a block is closed off and represented is with the project's owner.
+  - It needs a master-form (`EvalAt`) statement of the stuck block's simulation: the block as the call of its anonymous function of its captures, accessed in `closeCall`'s order, its arms checked in worlds ([Split] at the unknown or the generalised neutral), its sealed result and fills meaning what running the match means. The legacy `closeBlock_step_stmt` (`Statements.lean`, old form, `sorry`) has that shape.
+  - It would consume `split_coverage` and `exitWorld` (`exitWorld_step_asm`).
+(iv) THE LARGEST CLASSES STILL STATED ONLY. These are read off the last whole map (lead90's landing, `l90_land_map.txt`, 131,463 covered runs). My two landings add the classes "several | a constructor value | declared ref" and "one ctor | an unknown" to it. Re-read it off this landing's map when the check ends.
+  1. `tind`, the inductive type former: 4,708 runs, STATED ONLY (`StepTind`). No derivation attempted; no named facts stated for it.
+  2. `ascribe`: 4,701 runs, STATED ONLY (`StepAscribe`). No derivation attempted. Its only named facts are the proof-match ones (`AscribeProofMatchRunG`).
+  3. `call` with a head that is neither a global nor a place ("head other"): 3,267 runs, no derivation (3,210 unchecked). It waits on the call family generalised to a computed head: `stepCallG_unerased` and `stepCallPlace_unerased` cover only global and place heads.
+  Close behind: `tLetIn` 2,876 runs and `prim` 2,626 runs, both STATED ONLY; the erased `ctor` runs, 1,976 not derived.
+
+**FOR THE OTHER LANE (passed on by the orchestrator):**
+- `EtaReaccessG` (`Steps/MasterMatchUnkStep.lean`, OPEN row 197, row MI04): after `etaInPlace`, the match's access ends at a constructor value. Attempted by unfolding first; not short. No content lemma exists, on any lane, for:
+  - `refine`'s `substEnv` (the walk of every position, `mapState`);
+  - `renormAll` (it re-runs sealed programs where a record mentions `σ`);
+  - `accessPath` and `accessNeutralHead`.
+  A proof needs "the content of one place across each".
+- The four join facts (`Steps/MatchLend.lean`; the segments in `Steps/JoinSegs.lean`; proofs in a file that imports `MatchLend`, since `MatchSevInv` already imports `Quiet/Discharge`):
+  - `QuietMarkReservedG`, `QuietLendResultG` (`KeptOrEnded` of each segment at the whole profile);
+  - `MarkKeepsG` (tail flags, unknowns' types, goal, cleanliness);
+  - `LendKeepsG` (goal and unknowns' types).
+  The records' loan-freedom at each segment's start is PROVED on the lead side (`tkeeps_markReserved`, `tkeeps_joinDropArm`).
+
+"For the theory": items 231 to 235 in `reports/lead91.md` (scratchpad).
+
 ## NINETIETH LEAD (lead90, 2026-12-09; `spine-lead90` in `../ochre-lead13`, on ea5f357a4; LANDED d0ffb1869 (the orchestrator's check running); RULING-90-1, -90-2; STOPPED at the bundle attacked and stated, at about 600k)
 
 **Landed** (docs/31 D433; OPEN rows 48, 49, 52, 53, 61, 62, 95, 149, 185-191):

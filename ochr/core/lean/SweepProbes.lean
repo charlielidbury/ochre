@@ -952,10 +952,111 @@ ochr LendAttacks90 uses Nats {
   def RunL3 : Nat := L3(1, 2, 3)
 }
 
+-- ## `UnkAttacks91` (lead91, job 2): the match not at tail on an unknown or a neutral scrutinee, attacked, each with a
+-- value waiting below the match (an earlier argument): an η in place under a lent place reached through `*`; an η whose
+-- refined unknown a waiting value mentions (a field of the scrutinee read before, a sealed program over it); a neutral of
+-- a one-constructor type generalised (no covered run before) while a waiting value holds the SAME sealed program (the
+-- generalisation substitutes through Ω); the same at several constructors (split, closed off); a split closed off at a
+-- match whose arms disagree on what they move.
+ochr UnkAttacks91 uses Nats {
+  inductive Box := MkB(v : Nat)
+  inductive Opt := Non | Som(v : Nat)
+  inductive Pr := MkPr(a : Nat, b : Nat)
+  def W (n : Nat) (m : Nat) : Nat := clone(m)
+  def Wr (p : &Nat) (m : Nat) : Nat := clone(m)
+  def Wb (b : Box) (m : Nat) : Nat := clone(m)
+  def Wo (o : Opt) (m : Nat) : Nat := clone(m)
+  def Fb (n : Nat) : Box by n := match n { Z => MkB(Z), S m => Fb(m), }
+  def Fo (n : Nat) : Opt by n := match n { Z => Non, S m => Fo(m), }
+  def Gb (n : Nat) : Nat by n := match n { Z => Z, S m => Gb(m), }
+  def U1 (r : &Box) (n : Nat) : Nat := W(clone(n), match *r { MkB(v) => clone(v), })
+  def U2 (p : Pr) (n : Nat) : Nat := Wr(&p.0, match p { MkPr(a, b) => clone(b), })
+  def U3 (p : Pr) (n : Nat) : Nat := W(clone(p.1), match p { MkPr(a, b) => clone(a), })
+  def U4 (b : Box) (n : Nat) : Nat := W(Gb(clone(b.0)), match b { MkB(v) => clone(v), })
+  def U5 (r : &Pr) (n : Nat) : Nat := Wr(&(*r).1, match *r { MkPr(a, b) => clone(a), })
+  def N1 (x : Nat) : Nat := (let y = Fb(clone(x)); Wb(Fb(clone(x)), match y { MkB(v) => clone(v), }))
+  def N2 (x : Nat) : Nat := (let y = Fo(clone(x)); Wo(Fo(clone(x)), match y { Non => 0, Som(v) => clone(v), }))
+  def N3 (x : Nat) (n : Nat) : Nat := (let y = Fb(x); W(clone(n), match y { MkB(v) => clone(v), }))
+  def S1 (o : Opt) (p : Pr) (n : Nat) : Nat := W(clone(n), match o { Non => (let a = p.0; 0), Som(v) => clone(v), })
+  def S2 (o : Opt) (p : Pr) (n : Nat) : Nat := Wr(&p.1, match o { Non => (let a = p.0; 0), Som(v) => clone(v), })
+  def RunU2 : Nat := U2(MkPr(1, 2), 3)
+  def RunN1 : Nat := N1(2)
+  def RunS1 : Nat := S1(Som(1), MkPr(2, 3), 4)
+}
+
+-- ## `ValAttacks92` (lead92, RULING-92-1 (2)): `ValAgreeG` and `ValRefG` attacked: embedded values of every kind the
+-- checker embeds (a number, a constructor value with written and with solved parameters, a type, a closure, a sealed
+-- program inside a sealed program, a proof at a proposition, `⊥` in a field, a global) in checked and unchecked
+-- positions, wanted (a `let`'s right-hand side) and unwanted (under an ascription, a call's argument), each through a
+-- stuck call or match closed off (its block embeds the captures) and the refined re-run.
+ochr ValAttacks92 uses Nats, Logic {
+  inductive Opt (A : Type) := None | Some(v : A)
+  inductive Box := MkB(n : Nat)
+  inductive P2 := MkP2(a : Box, b : Box)
+  inductive IsZ (n : Nat) : Prop := MkIsZ(h : Eq(Nat, n, 0))
+  def Pick (n : Nat) (a : Nat) (b : Nat) : Nat := match n { Z => a, S _ => b }
+  def PickO (n : Nat) (a : Opt(Nat)) (b : Opt(Nat)) : Opt(Nat) := match n { Z => a, S _ => b }
+  def PickB (n : Nat) (a : Box) (b : Box) : Box := match n { Z => a, S _ => b }
+  def PickT (n : Nat) (a : Type) (b : Type) : Type := match n { Z => a, S _ => b }
+  def C1 (n : Nat) : Opt(Nat) := PickO(clone(n), Some[Nat](1), None[Nat])
+  def C1R : Eq(Opt(Nat), C1(0), Some[Nat](1)) := refl
+  def C2 (n : Nat) : Opt(Nat) := PickO(clone(n), Some(1), None[Nat])
+  def C2R : Eq(Opt(Nat), C2(1), None[Nat]) := refl
+  def C3 (n : Nat) : Nat := (let o = (PickO(clone(n), Some[Nat](2), None[Nat]) : Opt(Nat)); 0)
+  def C4 (n : Nat) : Nat := (let o = PickO(clone(n), Some[Nat](2), None[Nat]); match o { None => 0, Some(v) => clone(v) })
+  def C4R : Eq(Nat, C4(0), 2) := refl
+  def C5 (n : Nat) (m : Nat) : Box := PickB(clone(n), PickB(clone(m), MkB(1), MkB(2)), MkB(3))
+  def C5R : Eq(Box, C5(0, 1), MkB(2)) := refl
+  def T1 (n : Nat) : Type := PickT(clone(n), Nat, Opt(Nat))
+  def T2 (n : Nat) : Nat := (let T : Type = PickT(clone(n), Nat, Unit); 0)
+  def K1 (n : Nat) : Nat := (let f = (λ(u : Unit) : Nat => 3); let k = match n { Z => f(()), S _ => 0 }; k)
+  def K1R : Eq(Nat, K1(0), 3) := refl
+  def K2 (n : Nat) : Nat := (let o = Some[Nat](4); let f = (λ(u : Unit) : Nat => match o { None => 0, Some(x) => clone(x) }); Pick(clone(n), f(()), 5))
+  def K2R : Eq(Nat, K2(0), 4) := refl
+  def S1 (n : Nat) (m : Nat) : Nat := Pick(clone(n), Pick(clone(m), 1, 2), 3)
+  def S1R : Eq(Nat, S1(0, 1), 2) := refl
+  def S2 (n : Nat) (m : Nat) : Nat := (let k = (Pick(clone(n), Pick(clone(m), 1, 2), 3) : Nat); k)
+  def Q1 (n : Nat) (w : IsZ(n)) : Eq(Nat, n, 0) := match w { MkIsZ(h) => h }
+  def Q2 (n : Nat) (w : IsZ(n)) : Nat := (let e = Q1(clone(n), w); Pick(clone(n), 1, 2))
+  def B1 (n : Nat) : Nat := (let p = MkP2(MkB(1), MkB(2)); let x = p.0; match n { Z => match p.1 { MkB(m) => clone(m) }, S _ => match x { MkB(m) => clone(m) } })
+  def B1R : Eq(Nat, B1(0), 2) := refl
+  def B2 (n : Nat) : Box := (let p = MkP2(MkB(1), MkB(2)); let x = p.0; PickB(clone(n), p.1, x))
+  def B2R : Eq(Box, B2(1), MkB(1)) := refl
+}
+
+-- ## `ReadAttacks92` (lead92, job 1, item 2): the direct read's mixed facts attacked: a COPY read of a proposition whose
+-- stuck equation mentions a moved place (D68: the checker reads a copy-type value whole whatever it holds; the reference
+-- reads only whole, good values), checked and unchecked; a read of a dependent record refilled through a borrow; a read
+-- of a field whose type an earlier field gives, under a borrow.
+ochr ReadAttacks92 uses Nats, Logic {
+  inductive B := MkB(n : Nat)
+  def GetR (k : Nat) (r : &B) : Nat := match k { Z => 0, S(m) => match *r { MkB(j) => clone(j) } }
+  def D1 (k : Nat) : Nat := (let b = MkB(1); let P : Prop = Eq(Nat, GetR(clone(k), &b), 0); let c = b; let Q : Prop = P; 0)
+  def D1R : Nat := D1(1)
+  def D3 (k : Nat) : Nat := (let b = MkB(1); let n = GetR(clone(k), &b); let c = b; let m = clone(n); 0)
+  def D3R : Nat := D3(2)
+  def D4 (k : Nat) (h : Eq(Nat, k, k)) : Nat := (let b = MkB(1); let P : Prop = Eq(Nat, GetR(clone(k), &b), GetR(clone(k), &b)); let c = b; let Q : Prop = P; 0)
+}
+
+-- ## `SuccAttacks92` (lead92, job 1, item 3): `SuccStrictG` attacked: a typed `S` whose argument's type is Nat only
+-- through a computation (a type function at a numeral, a function's declared return type, a sealed program of type
+-- Nat, an unknown at Nat refined), so the checker's conversion, not the form, would carry the strict test.
+ochr SuccAttacks92 uses Nats {
+  def G (n : Nat) : Type := match n { Z => Nat, S _ => Unit }
+  def F (n : Nat) : G(0) := n
+  def A1 (x : G(0)) : Nat := S(x)
+  def A2 (n : Nat) : Nat := S(F(clone(n)))
+  def Pick (n : Nat) (a : Nat) (b : Nat) : Nat := match n { Z => a, S _ => b }
+  def A3 (n : Nat) : Nat := S(Pick(clone(n), 1, 2))
+  def A4 (n : Nat) : Nat := (let k : G(0) = clone(n); S(k))
+  def A5 (n : Nat) : Nat := match n { Z => S(Z), S m => S(S(m)) }
+  def A1R : Nat := A1(3)
+}
+
 namespace Sweep
 
 /-- The probe blocks (`lake exe sweep --probes`). -/
 
-def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b), ("CallAttacks90", CallAttacks90), ("LendAttacks90", LendAttacks90)]
+def probes : List (String × Ochr.Surface.Block) := [("LentUnder", LentUnder), ("OpenJoin", OpenJoin), ("KindAttacks", KindAttacks), ("KindAttacks2", KindAttacks2), ("ProofReadAttacks", ProofReadAttacks), ("ReadRunAttacks", ReadRunAttacks), ("FieldReadAttacks", FieldReadAttacks), ("BorrowUnderAttacks", BorrowUnderAttacks), ("EmbeddedAttacks", EmbeddedAttacks), ("MarkProbe", MarkProbe), ("HintTailAttacks", HintTailAttacks), ("AnyProofAttacks", AnyProofAttacks), ("ProofBindAttacks", ProofBindAttacks), ("JoinOrder", JoinOrder), ("TempsAttacks", TempsAttacks), ("OpenAttacks83", OpenAttacks83), ("AssignAttacks84", AssignAttacks84), ("MatchOneAttacks86", MatchOneAttacks86), ("MatchSevAttacks86", MatchSevAttacks86), ("JoinDropAttacks87", JoinDropAttacks87), ("TMAttacks87", TMAttacks87), ("TLAttacks88", TLAttacks88), ("TLAttacks88b", TLAttacks88b), ("CallAttacks90", CallAttacks90), ("LendAttacks90", LendAttacks90), ("UnkAttacks91", UnkAttacks91), ("ValAttacks92", ValAttacks92), ("ReadAttacks92", ReadAttacks92), ("SuccAttacks92", SuccAttacks92)]
 
 end Sweep
