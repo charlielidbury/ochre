@@ -357,10 +357,15 @@ theorem refine_step {n : Nat} (hS : FSubstEnvT n) (hRA : FRenormAll n) (σ : Nat
   unfold Ochr.refine
   -- D171's test (the refinement holds no loan and no mark, an internal error): its error arm does not succeed
   dsimp only
-  by_cases hlt : r.hasLoanOrMark = true
-  · rw [if_pos hlt]; exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
+  -- main's D178 widened it to a borrow (D176's walk), its message chosen by an inner test: each arm begins with `err`
+  by_cases hlt : r.hasLoanMarkOrBorrow = true
+  · rw [if_pos hlt]
+    split <;> exact cleanInA_bind (P := fun _ _ => False) (cleanInA_err _) fun _ _ _ h => h.elim
   rw [if_neg hlt]
-  have hlf : r.hasLoanOrMark = false := by simpa using hlt
+  have hlf : r.hasLoanOrMark = false := by
+    cases e : r.hasLoanOrMark with
+    | false => rfl
+    | true => exact absurd (Value.anyAtom_mono (fun a ha => by cases a <;> simp_all) r e) hlt
   refine cleanInA_bind (hS (.abs σ) r A hr hnr) fun _ s₁ hs₁ _ => ?_
   refine cleanInA_bind' (cleanInA_modify fun s hs => ⟨⟨hs.grows.globals, hs.grows.inds, hs.grows.size, hs.grows.old,
     hs.grows.nextAbs, hs.grows.nextLoan⟩, hs.le, hs.anchorClean,

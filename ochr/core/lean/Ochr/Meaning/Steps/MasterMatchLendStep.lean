@@ -106,12 +106,14 @@ the arm (the induction hypothesis) and the drops (`JoinDropG`), the reserved lab
 theorem sevLend_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
     (hEK : EntryKeepsG) (hJM : JoinMarkG) (hRK : ReservedKeptG) (hJL : JoinLendG) (hQM : QuietMarkReservedG)
     (hQL : QuietLendResultG) (hMK : MarkKeepsG) (hLK : LendKeepsG)
-    (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hRet : EvalRetLFG)
+    (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean)
     (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat}
     {p : Place} {ty : String} {arms : List (Hint × Term)} (ih : IH K φ (m + 3)) (hdir : p.Direct)
     (hone : oneCtor K.Γ ty = false) :
     CoreSimK K ρ φ (m + 1) (.matchInd p ty arms) (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧
       st.curTail = false ∧ ∃ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) = .ref x) := by
+  -- mc14: `EvalRetLFG` is a projection of `MachineClean` (`evalRetLFG_of_machineClean`, Temps/Quiet/Discharge), no longer assumed
+  have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
   intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
   obtain ⟨hne, hcls, hct, x₀, hdx⟩ := hP
   obtain ⟨hnb, hval⟩ := hcls st (Kern.rfl' st)
@@ -203,7 +205,7 @@ theorem sevLend_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntr
     keepsTyped_of_keepsOldTy (fun st₁ st₂ b₁ a₁ h₁ => (hEK _ _ _ _ _ _ h₁).2.2.1) { K with Δ := ΔS } ρS πA stS stE
       bE caps ρE ΔE πE _ none none hpS hbe heE hpE hetS
   have hclE : StClean stE := (hEK _ _ _ _ _ _ hbe).2.2.2 ⟨fun σ hσ => Nat.lt_of_lt_of_le (hab σ hσ) (heA.trans heS).abs,
-    valsOk_mono (fun _ h => EmbOk.refOk h) _ hec.vals⟩ hclS
+    valsOk_mono (fun _ h => EmbOk.refOk h) _ hec.vals, embOk_bbr hec.vals⟩ hclS
   have hKSE : Kept st stE := (hKA.trans hKS).trans hKE
   -- the checker lends: its reading at the entry's end is the table's, a borrow
   have hdd : dd = .ref x₀ := by rw [← declOf_eq_of_runs hDE hdo, hKSE.top, hdx]
@@ -300,7 +302,7 @@ theorem sevLend_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntr
   obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
     hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (s₁ := s₁) hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂ hkind hgR
       (hRet _ typed a _ none _ b₂ (v₀, T₀) st₁ (hclM.of_kern hk₀)
-        ⟨absBelow_mono habA habE, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA⟩ hcA (optTyClean_none _) harm') hja
+        ⟨absBelow_mono habA habE, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA, embOk_bbr hecA⟩ hcA (optTyClean_none _) harm') hja
   subst hTT
   -- the reserved label untouched by the arm and the drops (`ReservedKeptG`): its marks still the snapshot
   obtain ⟨hres₂, hsites₂⟩ :=
@@ -345,17 +347,19 @@ side lends (`sevVal_coreK`'s tail branch). -/
 theorem sevRef_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
     (hEK : EntryKeepsG) (hJM : JoinMarkG) (hRK : ReservedKeptG) (hJL : JoinLendG) (hQM : QuietMarkReservedG)
     (hQL : QuietLendResultG) (hMK : MarkKeepsG) (hLK : LendKeepsG)
-    (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hRet : EvalRetLFG)
+    (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean)
     (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat}
     {p : Place} {ty : String} {arms : List (Hint × Term)} (ih : IH K φ (m + 3)) (hdir : p.Direct)
     (hone : oneCtor K.Γ ty = false) :
     CoreSimK K ρ φ (m + 1) (.matchInd p ty arms) (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧
       ∃ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) = .ref x) := by
+  -- mc14: `EvalRetLFG` is a projection of `MachineClean` (`evalRetLFG_of_machineClean`, Temps/Quiet/Discharge), no longer assumed
+  have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
   intro st st' typed hint v T? s π hue hP
   by_cases hct : st.curTail = true
-  · exact sevVal_coreK hTag hST hEnt hJD hEK hTK hVC hcl hRet hc ih hdir hone
+  · exact sevVal_coreK hTag hST hEnt hJD hEK hTK hVC hcl hc ih hdir hone
       st st' typed hint v T? s π hue ⟨hP.1, hP.2.1, .inl hct⟩
-  · exact sevLend_coreK hTag hST hEnt hJD hEK hJM hRK hJL hQM hQL hMK hLK hTK hVC hcl hRet hc ih hdir hone
+  · exact sevLend_coreK hTag hST hEnt hJD hEK hJM hRK hJL hQM hQL hMK hLK hTK hVC hcl hc ih hdir hone
       st st' typed hint v T? s π hue ⟨hP.1, hP.2.1, by simpa using hct, hP.2.2⟩
 
 end
@@ -368,13 +372,15 @@ the other lane's), with `TypedKeptG`, `ValsCongrA`, `MachineClean`, `EvalRetLFG`
 theorem stepMatchSev_lend (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
     (hEK : EntryKeepsG) (hJM : JoinMarkG) (hRK : ReservedKeptG) (hJL : JoinLendG) (hQM : QuietMarkReservedG)
     (hQL : QuietLendResultG) (hMK : MarkKeepsG) (hLK : LendKeepsG)
-    (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hRet : EvalRetLFG)
+    (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean)
     {K : RunCtx} {φ : Future} (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)),
       p.Direct → oneCtor K.Γ ty = false →
       EvalSimK { K with Δ := Δ } ρ φ n (.matchInd p ty arms)
         (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧
           ∃ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) = .ref x) := by
+  -- mc14: `EvalRetLFG` is a projection of `MachineClean` (`evalRetLFG_of_machineClean`, Temps/Quiet/Discharge), no longer assumed
+  have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
   intro n ih Δ ρ p ty arms hdir hone
   by_cases hn : n < 3
   · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
@@ -383,7 +389,7 @@ theorem stepMatchSev_lend (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : Match
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.matchInd p ty arms)
       (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧
         ∃ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) = .ref x) :=
-    sevRef_coreK (K := { K with Δ := Δ }) hTag hST hEnt hJD hEK hJM hRK hJL hQM hQL hMK hLK hTK hVC hcl hRet
+    sevRef_coreK (K := { K with Δ := Δ }) hTag hST hEnt hJD hEK hJM hRK hJL hQM hQL hMK hLK hTK hVC hcl
       ⟨hc.globals, hc.sorts⟩ ih hdir hone
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1, ha.2.1.of_kern hk,

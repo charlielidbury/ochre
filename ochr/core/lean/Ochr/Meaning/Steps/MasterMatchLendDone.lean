@@ -16,7 +16,7 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 /-- **The lending path, DERIVED from eight named facts** (the join's four checker facts PROVED, mc12). -/
 theorem stepMatchSev_lend8 (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : MatchEntryG) (hJD : JoinDropG)
     (hEK : EntryKeepsG) (hJM : JoinMarkG) (hRK : ReservedKeptG) (hJL : JoinLendG)
-    (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hRet : EvalRetLFG)
+    (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean)
     {K : RunCtx} {φ : Future} (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)),
       p.Direct → oneCtor K.Γ ty = false →
@@ -24,6 +24,6 @@ theorem stepMatchSev_lend8 (hTag : MatchIndTagG) (hST : ScrutTypeG) (hEnt : Matc
         (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st ∧
           ∃ x, K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms) = .ref x) :=
   stepMatchSev_lend hTag hST hEnt hJD hEK hJM hRK hJL quietMarkReservedG quietLendResultG markKeepsG lendKeepsG
-    hTK hVC hcl hRet hc
+    hTK hVC hcl hc
 
 end Ochr.Meaning.Steps.Form.Master

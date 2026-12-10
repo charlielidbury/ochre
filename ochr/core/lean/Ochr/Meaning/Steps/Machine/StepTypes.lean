@@ -89,7 +89,10 @@ theorem evalType_succ (n : Nat) (t : Term) : Ochr.evalType (n + 1) t = inStateme
       match T with
       | some (.sort _) => pure v
       | some T => err s!"{t.pp []} is not a type (it has type {T})"
-      | none => pure v) := rfl
+      | none =>
+        if v matches .borrow .. then
+          err s!"INTERNAL [Type] {t.pp []} is the borrow {v}, taken as a type (D178: a type is not a borrow value; no borrows inside data or types; please report)"
+        pure v) := rfl
 
 theorem step_evalType (ih : MachineGrows tb nf) :
     ∀ (t : Term), GrowsIn tb (Ochr.evalType ((nf + 1)) t) := by
