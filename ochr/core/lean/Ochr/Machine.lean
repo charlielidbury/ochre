@@ -4696,8 +4696,9 @@ as the stuck block it closes off as on an unknown one (`closeBlock`), so that wh
 live after it does not depend on which arm a run takes. At its entry, the places that block would
 capture (`blockCaptures`, K1) are accessed as the block's arguments are, in its order, ending their
 borrowers (`blockEntry`). If its declared type is a borrow, its result is lent what the block's
-result would be, by [Close] and rule 1: the places it would take by `&`, and those the borrow
-variables it would take by move lend. Then the arm runs and the join drops (D84, `joinDrop`). A
+result would be, by [Close] and rule 1: the places it would take by `&` (a borrow variable among
+them through its borrow: the mark is on what it points to, never around the borrow, D180), and those
+the borrow variables it would take by move lend. Then the arm runs and the join drops (D84, `joinDrop`). A
 match in tail position is split at the generic call, never closed off, and runs as before. -/
 def joinEnds (fuel : Nat) (mt : Term) (tail : Bool) (run : M (Value × Option Value)) :
     M (Value × Option Value) := do
@@ -4718,10 +4719,16 @@ def joinEnds (fuel : Nat) (mt : Term) (tail : Bool) (run : M (Value × Option Va
   pushTemp v T "joinEnds"
   match v with
   | .borrow k _ =>
-    -- the places the block would take by `&`
+    -- the places the block would take by `&`. D180: a mark never wraps a borrow (a borrow is a whole
+    -- position's value, D111): a capture by `&` whose content is a borrow (a borrow variable an arm
+    -- borrows whole, `&q`, K1 (b)) is marked through it, `borrow_j (lent_k c)`, as a capture of `*q`
+    -- is, so what is lent after the match is the same whichever arm ran
     for (q, mode) in caps do
       if mode == 1 then
-        if let some w ← content? q then setPlace q (lentTo [k] w)
+        match ← content? q with
+        | some (.borrow j c) => setPlace q (.borrow j (lentTo [k] c))
+        | some w => setPlace q (lentTo [k] w)
+        | none => pure ()
     lendEnv fuel' (.ended g [k])
   | _ => lendEnv fuel' (.ended g [])
   pure (← popTemp, T)

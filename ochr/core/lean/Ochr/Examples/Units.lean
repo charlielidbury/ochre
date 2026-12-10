@@ -2308,3 +2308,81 @@ def u179Ty (w : Bool) (v : Value) (hint : Option Value) : Option String :=
    some "(some Type)", some "none", some "none"]
 
 end Ochr.Units
+
+/-! ## The join's mark never wraps a borrow (D180)
+
+A match not in tail position whose declared type is a borrow lends its result, when it runs on a known
+constructor, the places the stuck block it would close off as takes by `&` (static ends, rule 2,
+`joinEnds`): each is marked `lent_k` for the result's label `k`. A borrow variable that an arm borrows
+whole (`&q`, K1 (b): mode 1) holds a borrow, and the mark was written around it, `lent_k (borrow_j c)`:
+a borrow below a mark, which D111 forbids and the checker asserts against ([Drop] of `q` at its
+scope's end, a read of `q`'s lender). Reachable from a user's program: the arm `&q` is refused by D48
+in any run that takes it, but an arm no run takes is not checked. Since D180 such a capture is marked
+through its borrow, `borrow_j (lent_k c)`, as a capture of `*q` is (K1 (c): `q` captured stands for
+`*q` too), so what is lent after the match does not depend on the arm taken. Pinned on the proof lane's
+hand-built states (`mc14/J2.lean`): (A) `z ↦ loan_1`, `q ↦ borrow_1 0` (declared `Nat`, `&Nat`, or
+untyped), `y ↦ 0`, `n ↦ 0`, the match `match n { Z => &y, S _ => &q }`, typed and untyped, the taken
+arm `&y` or `&*q` (before: `q ↦ lent_6 (borrow_1 0)` and `q ↦ lent_6 (borrow_1 loan_6)`); (B) untyped,
+an arm that assigns a borrow into a place the block takes by `&` (`r := &w; &y` with `r` declared
+`Nat`, a state no checked run reaches; before: `r ↦ lent_7 (borrow_6 0)`). Controls: the dead arm
+`&*q` (the mark was always inside), `r` declared `&Nat` (taken by move, not marked), the entry (it
+accesses `q` as it would `*q`, ending a reborrow of `*q`). -/
+
+namespace Ochr.Units
+
+/-- (A): `z ↦ loan_1` (variable 3), `q ↦ borrow_1 0` declared `T` (variable 2), `y ↦ 0` (1), `n ↦ 0` (0). -/
+def u180A (T : Option Value) : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"z"⟩, ty := some .tNat, val := .loan 1 }, { hint := ⟨"q"⟩, ty := T, val := .borrow 1 .zero },
+      { hint := ⟨"y"⟩, ty := some .tNat, val := .zero }, { hint := ⟨"n"⟩, ty := some .tNat, val := .zero }] }], nextLoan := 5 }
+/-- (B): `r ↦ 0` declared `T` (variable 3), `y ↦ 0` (2), `w ↦ 0` (1), `n ↦ S(0)` (0). -/
+def u180B (T : Option Value) : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"r"⟩, ty := T, val := .zero }, { hint := ⟨"y"⟩, ty := some .tNat, val := .zero },
+      { hint := ⟨"w"⟩, ty := some .tNat, val := .zero }, { hint := ⟨"n"⟩, ty := some .tNat, val := .succ .zero }] }], nextLoan := 5 }
+/-- `match n { Z => z, S _ => s }`, not in tail position: its result and Ω's values after. -/
+def u180Run (ty : Bool) (z s : Term) (st : MState) : Option (Value × List Value) :=
+  (okAt (Ochr.evalMatch 100 ty (.var 0) z s none false) st).map fun ((v, _), st') =>
+    (v, st'.env.toList.flatMap fun fr => fr.binds.toList.map (·.val))
+def u180Ty : List (Bool × Option Value) :=
+  [(true, some .tNat), (false, some .tNat), (true, some (.tRef .tNat)), (false, some (.tRef .tNat)), (false, none)]
+/-- `q` declared `&Nat`, typed and untyped: where `*q` is a place a typed run can read. -/
+def u180TyRef : List (Bool × Option Value) := [(true, some (.tRef .tNat)), (false, some (.tRef .tNat))]
+
+-- (A) the taken arm `&y`, the dead arm `&q`: q marked through its borrow (before: `q ↦ lent_6 (borrow_1 0)`)
+#guard u180Ty.all fun (ty, T) =>
+  match u180Run ty (.borrow (.var 1)) (.borrow (.var 2)) (u180A T) with
+  | some (v, vs) => v == .borrow 6 .zero && vs == [.loan 1, .borrow 1 (.gloan 6 .zero), .gloan 6 (.loan 6), .zero] && u177Clean vs
+  | none => false
+-- ... the taken arm `&*q`, `q` declared `&Nat` (before: `q ↦ lent_6 (borrow_1 loan_6)`)
+#guard u180TyRef.all fun (ty, T) =>
+  match u180Run ty (.borrow (.deref (.var 2))) (.borrow (.var 2)) (u180A T) with
+  | some (v, vs) => v == .borrow 6 .zero && vs == [.loan 1, .borrow 1 (.gloan 6 (.loan 6)), .zero, .zero] && u177Clean vs
+  | none => false
+-- ... control, before as after: the dead arm `&*q`, the same state as `&q`'s now
+#guard u180TyRef.all fun (ty, T) =>
+  match u180Run ty (.borrow (.var 1)) (.borrow (.deref (.var 2))) (u180A T) with
+  | some (v, vs) => v == .borrow 6 .zero && vs == [.loan 1, .borrow 1 (.gloan 6 .zero), .gloan 6 (.loan 6), .zero]
+  | none => false
+-- ... the entry, before as after: it takes q by `&` (mode 1) and accesses it as `*q`, ending a live
+-- reborrow of `*q` (`s ↦ borrow_2 0`, `q ↦ borrow_1 loan_2`)
+#guard (okAt (Ochr.blockEntry 100 (.matchNat (.var 0) (.borrow (.var 1)) (.borrow (.var 3))))
+    { u180A (some (.tRef .tNat)) with
+      env := #[{ binds := #[{ hint := ⟨"z"⟩, ty := some .tNat, val := .loan 1 },
+        { hint := ⟨"q"⟩, ty := some (.tRef .tNat), val := .borrow 1 (.loan 2) }, { hint := ⟨"s"⟩, ty := some (.tRef .tNat), val := .borrow 2 .zero },
+        { hint := ⟨"y"⟩, ty := some .tNat, val := .zero }, { hint := ⟨"n"⟩, ty := some .tNat, val := .zero }] }] }).map
+    (fun (caps, st') => (caps.toList.map (·.2), st'.env.toList.flatMap fun fr => fr.binds.toList.map (·.val))) ==
+  some ([1, 1, 0], [.loan 1, .borrow 1 .zero, .bot, .zero, .zero])
+-- (B) untyped: the arm assigns a borrow into a place the block takes by `&`, marked through it
+-- (before: `r ↦ lent_7 (borrow_6 0)`); typed, the user's error, as before
+def u180BArm : Term := .seq (.assign (.var 3) (.borrow (.var 1))) (.borrow (.var 2))
+#guard [some .tNat, none].all fun T =>
+  match u180Run false (.borrow (.var 2)) u180BArm (u180B T) with
+  | some (v, vs) => v == .borrow 7 .zero && vs == [.borrow 6 (.gloan 7 .zero), .gloan 7 (.loan 7), .gloan 7 (.loan 6), .succ .zero] && u177Clean vs
+  | none => false
+#guard errAt (Ochr.evalMatch 100 true (.var 0) (.borrow (.var 2)) u180BArm none false) (u180B (some .tNat)) ==
+  some "the assigned value has type &Nat, expected Nat"
+-- ... control, before as after: `r` declared `&Nat` is taken by move (K1 (b)), not marked
+#guard [true, false].all fun ty =>
+  (u180Run ty (.borrow (.var 2)) u180BArm (u180B (some (.tRef .tNat)))).map (·.2) ==
+    some [.borrow 6 .zero, .gloan 7 (.loan 7), .gloan 7 (.loan 6), .succ .zero]
+
+end Ochr.Units

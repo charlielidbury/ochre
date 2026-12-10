@@ -508,6 +508,90 @@ ochr BlockEntryRuns uses Nats, Fixtures, StaticEnds, BlockEntry {
   ("IAUse", "no such place *r: its path does not exist in ⊥"),
   ("ArmUsesEnded", "no such place *r: its path does not exist in ⊥")]
 
+/-! ## The join's mark never wraps a borrow (D180)
+
+A match not in tail position whose result is a borrow lends it, when it runs on a known constructor,
+the places the stuck block it would close off as takes by `&` (rule 2). An arm that no run takes may
+say `&q` of a borrow variable `q` (D48 refuses `&q` only in a run that reaches it): the block takes `q`
+by `&`, and its mark was written around `q`'s borrow, a borrow below a mark (D111), which the checker's
+own assertions then met as internal errors ([Drop] of `q`, a read of `q`'s lender). Since D180 the mark
+goes through the borrow, onto what `q` points to, as for a dead arm `&*q` (each `…c` row below is its
+twin written so, whose verdict is as before). Three kinds of verdict changed: an internal error became
+acceptance (`F5`, `G1d`, `G3d`, `G4d`, `G5k`, `P2`; `H4n`, the [Access] assertion of D175); an
+internal error became the user's rejection (`F5z`, `H4`: the pointee read while the result lives);
+a rejection became acceptance (`H5`: `q` re-pointed after the match, which before ended the result
+through the mark around `q`). The rest are as before: reading `q` whole or its pointee ends the
+result (`H1`, `H2`), the entry ends a reborrow of `*q` (`E1`), and an arm a run takes, or an unknown
+scrutinee, refuses `&q` (`U1`). -/
+
+ochr JoinMarks uses Nats {
+  def Pass (x : &Nat) : Nat := clone(*x)
+  def Keep (x : &Nat) : &Nat := x
+  -- an internal error became acceptance: `q`'s scope ends while the result lives (the [Drop] assertion)
+  def F5 (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &y, S _ => &q }; s); clone(*r))
+  def F5c (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &y, S _ => &*q }; s); clone(*r))
+  -- ... the taken arm a borrow of `*q`; a pair of borrow variables; nested matches; the match as a call's
+  -- argument; `q` a parameter (`P2`)
+  def G1d (m : Nat) : Nat := (let z = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &*q, S _ => &q }; s); clone(*r))
+  def G1dc (m : Nat) : Nat := (let z = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &*q, S _ => &*q }; s); clone(*r))
+  def G3d (m : Nat) : Nat := (let z = 0; let w = 0; let y = 0; let r = (let q = &z; let q2 = &w; let n = 0; let s = match n { Z => &y, S _ => match m { Z => &q, S _ => &q2 } }; s); clone(*r))
+  def G3dc (m : Nat) : Nat := (let z = 0; let w = 0; let y = 0; let r = (let q = &z; let q2 = &w; let n = 0; let s = match n { Z => &y, S _ => match m { Z => &*q, S _ => &*q2 } }; s); clone(*r))
+  def G4d (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let k = 0; let s = match n { Z => match k { Z => &y, S _ => &q }, S _ => &q }; s); clone(*r))
+  def G4dc (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let k = 0; let s = match n { Z => match k { Z => &y, S _ => &*q }, S _ => &*q }; s); clone(*r))
+  def G5k (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = Keep(match n { Z => &y, S _ => &q }); s); clone(*r))
+  def G5kc (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = Keep(match n { Z => &y, S _ => &*q }); s); clone(*r))
+  def P2 (q : &Nat) (y : &Nat) : &Nat := (let n = 0; let r = match n { Z => y, S _ => &q }; r)
+  def P2c (q : &Nat) (y : &Nat) : &Nat := (let n = 0; let r = match n { Z => y, S _ => &*q }; r)
+  -- ... `q`'s lender read, the result unused (D175's assertion: `q`'s borrow was hidden under the mark)
+  def H4n (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; let a = clone(z); 0)
+  def H4nc (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; let a = clone(z); 0)
+  -- an internal error became the user's rejection: what `q` points to is lent to the result, so reading
+  -- it ends the result, after `q`'s scope and before
+  reject def F5z (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &y, S _ => &q }; s); let a = clone(z); clone(*r))
+  reject def F5zc (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &y, S _ => &*q }; s); let a = clone(z); clone(*r))
+  reject def H4 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; let a = clone(z); clone(*r))
+  reject def H4c (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; let a = clone(z); clone(*r))
+  -- a rejection became acceptance: re-pointing `q` hands what it pointed to back, still lent to the
+  -- result (D67), which lives on; reading that place afterwards ends the result, as before
+  def H5 (m : Nat) : Nat := (let z = 0; let w = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; q := &w; clone(*r))
+  def H5c (m : Nat) : Nat := (let z = 0; let w = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; q := &w; clone(*r))
+  reject def H5z (m : Nat) : Nat := (let z = 0; let w = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; q := &w; let a = clone(z); clone(*r))
+  reject def H5zc (m : Nat) : Nat := (let z = 0; let w = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; q := &w; let a = clone(z); clone(*r))
+  -- as before: `q` read whole, or its pointee read, ends the result; the entry ends a reborrow of `*q`
+  def F1 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; clone(*r))
+  def F1c (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; clone(*r))
+  reject def H1 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; let q3 = q; clone(*r))
+  reject def H1c (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; let q3 = q; clone(*r))
+  reject def H2 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; let a = clone(*q); clone(*r))
+  reject def H2c (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; let a = clone(*q); clone(*r))
+  reject def E1 (m : Nat) : Nat := (let z = 0; let q = &z; let s = &*q; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; clone(*s))
+  reject def E1c (m : Nat) : Nat := (let z = 0; let q = &z; let s = &*q; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; clone(*s))
+  -- ... an arm a run takes, or an unknown scrutinee, refuses `&q` (D48)
+  reject def U1 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let r = match m { Z => &y, S _ => &q }; 0)
+  reject def U2 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 1; let r = match n { Z => &y, S _ => &q }; 0)
+  def U1c (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let r = match m { Z => &y, S _ => &*q }; 0)
+  -- closed calls agree
+  def F5Run : Eq(Nat, F5(0), 0) := refl
+  def G1dRun : Eq(Nat, G1d(0), 0) := refl
+  def H5Run : Eq(Nat, H5(0), 0) := refl
+}
+
+#guard (run "JoinMarks" JoinMarks).rejectedWith [
+  ("F5z", "no such place *r: its path does not exist in ⊥"),
+  ("F5zc", "no such place *r: its path does not exist in ⊥"),
+  ("H4", "no such place *r: its path does not exist in ⊥"),
+  ("H4c", "no such place *r: its path does not exist in ⊥"),
+  ("H5z", "no such place *r: its path does not exist in ⊥"),
+  ("H5zc", "no such place *r: its path does not exist in ⊥"),
+  ("H1", "no such place *r: its path does not exist in ⊥"),
+  ("H1c", "no such place *r: its path does not exist in ⊥"),
+  ("H2", "no such place *r: its path does not exist in ⊥"),
+  ("H2c", "no such place *r: its path does not exist in ⊥"),
+  ("E1", "no such place *s: its path does not exist in ⊥"),
+  ("E1c", "no such place *s: its path does not exist in ⊥"),
+  ("U1", "&q: a borrow of a borrow-typed place"),
+  ("U2", "&q: a borrow of a borrow-typed place")]
+
 /-! ## A match on a value of a one-constructor type never closes off (D93)
 
 A projection `x.i` (D81), a destructuring `let` and an explicit one-arm match are matches on a
