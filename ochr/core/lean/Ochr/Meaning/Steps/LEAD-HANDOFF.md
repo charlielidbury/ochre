@@ -44,7 +44,25 @@
   - A global other than the one under check: `GlobalsOk.ty` (with `noFuture`), PROVED by reading.
   - A type value: LEANS ON the checker's sort agreeing with the model's level of the meaning (`SortLevelG`, MIXED).
   - A sealed program: LEANS ON `SealedRerunSimG` (the debt).
-  - A closure: the reference's `.fix` run type against its Π's meaning. Not attempted.
+  - A closure (RULING-93-4 (2), by unfolding): it LEANS ON the Π being well formed in the model at the captures (`PiOk`), which nothing supplies.
+    - The `.fix` clause's type is `.plain (piTyAt l ps out)`, with the SAME `l` (`piSort`), `ps` (`runBinds`/`psOf`) and `out` as the `.pi` clause. That clause gives `.ty (piTyAt l ps out)` only under `PiOk ps [] out`, else `.ty err`.
+    - The reference's test (`strictVal`'s `hsome`) gives `CapsOk` and the run's success. Without them `meanV (.clo …) = err`, which `strictVal` refuses, so those cases are vacuous. A proof-flagged `.fix` fails the reference too (`SM.erasedIf` wants `⋆`).
+    - Captures with no loans: future independence (`EmbOk`).
+    - The gap: `.fix` tests the closure's MEMBERSHIP in `piTyAt` (`SM.strictS`) but not `PiOk`. A later domain that is `err` at some earlier arguments makes the membership vacuous there, while the `.pi` clause fails. Then `tyS T = err` against `valT`'s Π.
+    - Reachable only where the checker accepts a domain the model reads as `err`: a checker/model disagreement.
+    - Smallest uniform change (the model's, so it is measured first): `.fix` tests `PiOk` as `.pi` does, so a closure's type IS its Π's meaning. Else a premise from the closure's provenance.
+  - Routine, for you (one line each):
+    - `S` of a non-numeral: `valT` is `nat`, and VK01 gives `T = Nat`.
+    - `⋆`/`⊥`: VK01 gives `T` = the hint, not deferred, so `tyS T = hintM (some T)`; the second disjunct (unchecked, no hint) returns no type.
+    - A global other than `cur`: `GlobalsOk.ty`, with `noFuture = fun _ => err` (`Apply.lean`).
+    - A constructor value: the plan above, about 50 lines.
+- `ValAgreeG` RESTATED (2c8b34ff8): "not the global under check". Its supplier is `CurRefUntypedG` (CHECKER, VK04 gating, 3 runs, 0), through `RecTie.on`. Its truth leans on D139's closures being the only maker, so with the thirteenth change it becomes a SECOND EXCLUSION among the entry conditions: a type-checking run's term embeds no reference to the function under check. The unchecked half (its type read nowhere) is a checker fact after D179. OPEN rows 202, 205.
+- STILL OWED on `ValAgreeG`: the attack through closing off (VK03's routes: `HashMapLookupTests.InsertFindNoSplit`, `Succ(σ4)` and `List(Word × σ0)` as call arguments at depth 3, a checked `⋆` argument in a private copy). Under the exclusion its sealed case is `SealedRerunSimG`.
+- UNTOUCHED, with what to try first:
+  - `ReadOutG`: at a COPY read, whether the checker's whole read of a copy-type value (D68) is the reference's (`Sem.whole`). Try `rel_withTempT` for the copied value, and get the closed member from D112's invalidation (no open field readable).
+  - `PlaceTypeG`: the dependent fields' write and refill (DepFields): `StrAgree` of the field type at the CURRENT record.
+  - `SuccStrictG`: SS01 gives a typed `S`'s argument typed `Nat`. Then `StrAgree tNat r.2`, `GoodRes`, `v₀ ≠ ⊥`, and the successor of a member is a member: likely short.
+
 - FINDING (sent to the orchestrator 2026-12-10): `ValAgreeG`'s model half is FALSE at `.val (.gfn cur)`, the function under check.
   - The checker types it by its DECLARED type (`lookupGlobal`'s `ty`).
   - The model's own type of it (`valT`'s `.gfn` clause, `(K.C.global cur).2`) is the WEAKENED Π (`GlobalsOk.memBelow`: `MemBelow`'s `G.2.m = piTyAt … (weakCod …)`).
