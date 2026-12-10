@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.ColumnTemp
 import Ochr.Meaning.Steps.FormMachine
+import Ochr.Meaning.Steps.Trust
 
 /-!
 # The column: the form of `Steps/Form.lean` proved on a narrow set of steps (lead7)
@@ -96,9 +97,9 @@ def CoreSim (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (P
     P st → TY typed → Mode st → st.tailNext = false → st.tailDecl = none →
     st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) → Pre K ρ st → Rel K ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.hasHolePrim = false →
+    t.valsOk (Strict.ValsPS K ρ φ) → t.absBelow st.absTy.size → t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
-    (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
+    ((typed = false ∨ t.bareProof = true) → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ bh, Runs (Ochr.evalCore n typed t hint) st bh (v, T?) st' →
     Out K ρ φ π st st' s (runT K ρ φ st.curTail (hintM K ρ hint) t) v T?
@@ -112,9 +113,9 @@ def EvalSim (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (P
     P st → TY typed → Mode st →
     (st.tailDecl = none ∨ st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t)) →
     Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.hasHolePrim = false →
+    t.valsOk (Strict.ValsPS K ρ φ) → t.absBelow st.absTy.size → t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
-    (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
+    ((typed = false ∨ t.bareProof = true) → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ bh, Runs (Ochr.eval n typed t hint) st bh (v, T?) st' →
     Out K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T?

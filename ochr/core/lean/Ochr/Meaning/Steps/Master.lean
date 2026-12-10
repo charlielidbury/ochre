@@ -5,6 +5,7 @@ import Ochr.Meaning.Steps.CleanDefs
 import Ochr.Meaning.Steps.GivenFree
 import Ochr.Meaning.DecisionsFF
 import Ochr.Meaning.Steps.EvalReads
+import Ochr.Meaning.Steps.Trust
 
 /-!
 # The master induction of (II): the general step, by term former (lead22, 2026-11-22; docs/31 D150)
@@ -818,9 +819,10 @@ def EvalAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     UcEntry K typed st → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.valsOk (Strict.ValsPS K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st →
+    HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
-    (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
+    ((typed = false ∨ t.bareProof = true) → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
@@ -852,7 +854,8 @@ def EvalAtO (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : 
     UcEntry K false st → ModeR st → 0 < st.env.size →
     (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → EvalClean K.Γ st t none →
+    t.valsOk (Strict.ValsPS K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st →
+    EvalClean K.Γ st t none →
     t.hasHolePrim = false →
     (runT K ρ φ st.tailNext H t s).isSome →
     DecTab K.D st' →
@@ -886,9 +889,10 @@ def EvalAtH (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : 
     UcEntry K typed st → ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.valsOk (Strict.ValsPS K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st →
+    HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
-    (typed = false → (runT K ρ φ st.tailNext H t s).isSome) →
+    ((typed = false ∨ t.bareProof = true) → (runT K ρ φ st.tailNext H t s).isSome) →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →
@@ -907,7 +911,7 @@ theorem evalAtH_iff {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : 
       given hgc bh hx
     rcases htie with rfl | ⟨rfl, rfl, ho⟩
     · exact hE st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh hx
-    · exact hO ho st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh (hok rfl) hD given hgc bh hx
+    · exact hO ho st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh (hok (.inl rfl)) hD given hgc bh hx
 
 /-- **A tail step's conclusion, with what the run keeps**: `TailOut` (some leaf `stl` where the continuation
 ran, `Out` there) with `Kept` from the start to the leaf, and the goal's meaning kept at the leaf (`OutG`; the ruling on
@@ -1023,7 +1027,8 @@ def TailAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     K.uc = none → ModeR st → st.tailNext = false → 0 < st.env.size → st.tailDecl = none → (∀ v T, GrowsM (k v T)) →
     (∀ v T, KeepsTab (k v T)) → KeepsCleanFrom st k → StClean st → t.valsOk (EmbOk K.Γ) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → t.hasHolePrim = false →
+    t.valsOk (Strict.ValsPS K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st →
+    t.hasHolePrim = false →
     DecTab K.D st' →
     Runs (Ochr.checkTail n t k) st bh () st' →
     TailConcl K ρ φ π st s t (runT K ρ φ true (hintM K ρ st.goal) t) k
@@ -1052,10 +1057,10 @@ def CoreSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     (st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t) → Pre K ρ st → RecTie K ρ st →
     Rel K ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.valsOk (Strict.ValsPS K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
-    (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
+    ((typed = false ∨ t.bareProof = true) → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.evalCore n typed t hint given) st bh (v, T?) st' →
@@ -1069,10 +1074,10 @@ def EvalSimK (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) (
     UcEntry K typed st → P st → TY typed → ModeR st → (typed = true → st.tailNext = false) →
     (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
     Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.valsOk (Strict.ValsPS K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false →
     K.D.flags (scopeOf s) t = (false, false) →
-    (typed = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
+    ((typed = false ∨ t.bareProof = true) → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.eval n typed t hint given) st bh (v, T?) st' →

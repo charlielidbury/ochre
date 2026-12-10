@@ -251,9 +251,9 @@ def CoreSimKT (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) 
     st.tailDecl = none →
     st.curDecl = some (K.D.declOf (DecideScope.topReadings st) t) → Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.valsOk (Strict.ValsPS K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
     t.hasHolePrim = false → K.D.flags (scopeOf s) t = (false, false) →
-    (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
+    ((typed = false ∨ t.bareProof = true) → (runT K ρ φ st.curTail (hintM K ρ hint) t s).isSome) →
     DecTab K.D st' →
     ∀ (given : Option Value), OptTyClean st.absTy.size given →
     ∀ bh, Runs (Ochr.evalCore n typed t hint given) st bh (v, T?) st' →

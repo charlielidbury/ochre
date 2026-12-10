@@ -140,7 +140,7 @@ theorem stepZero (K : RunCtx) (φ : Future) : StepZero K φ := by
   exact outLK_of_outK (fun f as h e => by cases e) <| eval_of_coreK (K := { K with Δ := Δ }) evalInvD (P := fun _ => True) (TY := fun _ => True)
     (fun _ _ _ _ _ => trivial) (fun w e => by cases e) (fun f as h e => by cases e)
     hany zero_coreSimK
-    st st' typed hint v T? s π hue trivial trivial hm htl htd hp hrt hr hS hv hab het hhb hec hnh (hfz _) hok hD given hgc bh h
+    st st' typed hint v T? s π hue trivial trivial hm htl htd hp hrt hr hS hv hab het hhb hec hnh (hfz _) (oldOk hok) hD given hgc bh h
 
 /-- **The step for `()`, in general**: `StepTt` for every context and future. ASSUMES NOTHING. -/
 theorem stepTt (K : RunCtx) (φ : Future) : StepTt K φ := by
@@ -155,6 +155,6 @@ theorem stepTt (K : RunCtx) (φ : Future) : StepTt K φ := by
   exact outLK_of_outK (fun f as h e => by cases e) <| eval_of_coreK (K := { K with Δ := Δ }) evalInvD (P := fun _ => True) (TY := fun _ => True)
     (fun _ _ _ _ _ => trivial) (fun w e => by cases e) (fun f as h e => by cases e)
     hany tt_coreSimK
-    st st' typed hint v T? s π hue trivial trivial hm htl htd hp hrt hr hS hv hab het hhb hec hnh (hft _) hok hD given hgc bh h
+    st st' typed hint v T? s π hue trivial trivial hm htl htd hp hrt hr hS hv hab het hhb hec hnh (hft _) (oldOk hok) hD given hgc bh h
 
 end Ochr.Meaning.Steps.Form.Master
