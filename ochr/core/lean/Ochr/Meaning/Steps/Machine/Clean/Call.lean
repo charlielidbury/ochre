@@ -100,7 +100,7 @@ theorem evalCall_step (ih : MachineCleanIH nf) :
       refine cleanInA_bind (P := fun _ _ => True) (cleanInA_pushTemp _ _ _ hfv'.1 hfv'.2) fun _ C6 hC6 _ => ?_
       have hfv6 : ValClean C6.absTy.size fv' := hfv'.1.mono hC6.le
       have hfT6 : OptTyClean C6.absTy.size fT := hfT.mono (Nat.le_trans hC4.le (Nat.le_trans hC5.le hC6.le))
-      refine cleanInA_bind (P := fun _ _ => True) (ih.stmtCallee fv' fT cls? C6 hfv6 hfT6)
+      refine cleanInA_bind (P := fun _ _ => True) (ih.stmtCallee fv' fT cls? C6 hfv6 hfv'.2 hfT6)
         fun stmt C7 hC7 _ => ?_
       -- the arguments' loop: the values evaluated so far are clean
       have hI : CMono (fun (acc : Array (Option Value) × Array Value × Array (Option Nat)) (s : MState) =>

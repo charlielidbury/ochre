@@ -2064,7 +2064,10 @@ scratchpad `reports/mc14.md`); five attacks (`mc14/J7.lean`) clean. Mark-writing
 (iii) ROLE GAPS of design (α) found in the stuck list (values pushed into Ω or read as a type without the root clause in
 their role): `funType?`/`funType` fv, `obsResult` r (+ `σw?`: a new role kind `Below?`) ADDED; `funType?` and `obsResult`
 CLOSED by hand (`Clean/Call.lean`: `funTypeQ_step`, `obsResult_step`, the generated walk and one closing line; HAND entries
-in cgen.py): COUNT 42 of 120 (was 40); default target 876 jobs, 132. Still owed: `runBodyCore`'s post
+in cgen.py); `stmtCallee`'s fv +root (evalCall_step passes the head's root clause) CLOSES it; leaves added
+(`Clean/LeafKeeps.lean`: `cleanInA_fnClass`, `cleanInA_capReadings`, `cleanInA_telescope`, `cleanInA_paramFlags`): COUNT
+43 of 120 (was 40); default target 876 jobs, 132. `argHint` is a MachineClean FIELD (its statement in MachineClean.lean,
+not a role): its head's root clause is owed there (its step reads funType at fv). Still owed: `runBodyCore`'s post
 `ValClean+erased` (runBody's role needs it: popBody's v via Quiet's `popFrame` KE and popTemp), the borrow contents of
 `lentUnknown`/`unknownLent` (`takeBorrow_root`), runBodyCore's `etaUnit pd w` (takeCallTemps' root clause).
 

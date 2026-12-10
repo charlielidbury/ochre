@@ -103,6 +103,9 @@ OVERRIDE = {
     # `u`) carry the root clause: every caller passes a temporary or an evaluation's value
     ('funType?', 'fv'): 'ValClean+root', ('funType', 'fv'): 'ValClean+root', ('obsResult', 'r'): 'ValClean+root',
     ('obsResult', 'σw?'): 'Below?',
+    # mc14: the head `evalCall` hands its statement test (it reads the head's type, `funType`); `argHint` is a MachineClean
+    # field (its statement in MachineClean.lean, not a role): its head's root clause is owed there
+    ('stmtCallee', 'fv'): 'ValClean+root',
     # mc6: the head's declared codomain of a sealed program, evaluated: a clean TYPE if any (read by sealedType?'s step)
     ('sealedResultType?', '→'): 'OptTyClean',
     # mc6 (RULING-mc6-1 (c)): a dependent field's type is a clean TYPE (its exits: fieldTypeAt's evalType, fieldTypesOf's
