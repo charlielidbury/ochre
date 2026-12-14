@@ -2387,7 +2387,15 @@ def u180TyRef : List (Bool × Option Value) := [(true, some (.tRef .tNat)), (fal
   | _ => false
 -- ... the entry, before as after: it takes q by `&` (mode 1) and accesses it as `*q`, ending a live
 -- reborrow of `*q` (`s ↦ borrow_2 0`, `q ↦ borrow_1 loan_2`)
-#guard (okAt (Ochr.blockEntry 100 (.matchNat (.var 0) (.borrow (.var 1)) (.borrow (.var 3))))
+-- (D184: `blockEntry` is gone, `J`'s computing path being its block's call too: the block's own entry,
+-- its static join, its captures in order, and `entryAccess`)
+#guard (okAt (do
+      let mt := Term.matchNat (.var 0) (.borrow (.var 1)) (.borrow (.var 3))
+      let (_, st) ← Ochr.staticJoin 100 mt
+      let (caps, _, _) ← Ochr.blockCaptures 100 mt st
+      let capsS := blockCapOrder caps
+      Ochr.entryAccess 100 capsS
+      pure capsS)
     { u180A (some (.tRef .tNat)) with
       env := #[{ binds := #[{ hint := ⟨"z"⟩, ty := some .tNat, val := .loan 1 },
         { hint := ⟨"q"⟩, ty := some (.tRef .tNat), val := .borrow 1 (.loan 2) }, { hint := ⟨"s"⟩, ty := some (.tRef .tNat), val := .borrow 2 .zero },

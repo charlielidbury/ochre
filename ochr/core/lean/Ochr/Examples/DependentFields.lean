@@ -2462,7 +2462,9 @@ ochr DirectArm uses DepFields {
   ("RetIndex", "[Repack] a borrow of it ends, but it is open"),
   ("ClosAfter", "[Repack] a closure or Π-type captures c, but it is open"),
   ("IdAfter", "[Repack] Id observes it, but it is open"),
-  ("JDirect", "[Repack] a borrow of it ends, but it is open"),
+  -- D184: a computing `J` is its block's call, so the lie is caught where the block's arm returns, as `JStuck`'s
+  -- (before: at the borrow parameter's end, the function's return)
+  ("JDirect", "[Repack] *v is lent to a stuck match, whose arm returns with it, but it is open"),
   ("JStuck", "[Repack] *v is lent to a stuck match, whose arm returns with it, but it is open"),
   ("StuckCallWhole", "[Repack] v is read whole, but it is open"),
   ("StuckCallIdx", "[Repack] a borrow of it ends, but it is open"),

@@ -679,6 +679,52 @@ ochr KnownBlocks uses Nats, Fixtures {
   ("DeadU", "the arms of a non-tail match have different types (Nat and &Nat)"),
   ("TrapK", "a match with no arms on h : True, which has constructors")]
 
+/-! ## A computing `J` is its block's call too (D184)
+
+`J(A, a, b, P, h, t)` with convertible endpoints computes to `t`; with endpoints that are not, it
+closes off as a block ([T-J-stuck]) whose body is the `J`. Since D184 a computing `J` is the call
+of the block of its transported term `t`, with the stuck block's captures, entry and join, so each
+`…K` below (endpoints `0` and `0`) has the verdict of its twin `…U` (an endpoint a parameter, the
+`J` stuck at the definition's check, computing at its closed call). Before D184, `RiK` was accepted
+while `RiU` was rejected: the computing `J` ran `t` in place, after an entry that mimicked the
+block's (static ends, rule 2, which has no user left). -/
+
+ochr KnownJ uses Nats, Fixtures {
+  def MvK (a : Nat) : Nat := (let r = J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, a); r)
+  def MvU (n : Nat) (h : Eq(Nat, n, 0)) (a : Nat) : Nat := (let r = J(Nat, n, 0, (λ(z : Nat) : Type => Nat), h, a); r)
+  reject def MvAK (a : Nat) : Nat := (let r = J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, a); a)
+  reject def MvAU (n : Nat) (h : Eq(Nat, n, 0)) (a : Nat) : Nat := (let r = J(Nat, n, 0, (λ(z : Nat) : Type => Nat), h, a); a)
+  def AsK (u : Unit) : Nat := (let a = 0; J(Nat, 0, 0, (λ(z : Nat) : Type => Unit), refl, a := 1); a)
+  def AsU (n : Nat) (h : Eq(Nat, n, 0)) : Nat := (let a = 0; J(Nat, n, 0, (λ(z : Nat) : Type => Unit), h, a := 1); a)
+  -- the block's entry reads `c`, ending `x`
+  reject def EnK (u : Unit) : Nat := (let c = 0; let x = &c; J(Nat, 0, 0, (λ(z : Nat) : Type => Unit), refl, (let d = clone(c); ())); *x := 1; c)
+  reject def EnU (n : Nat) (h : Eq(Nat, n, 0)) : Nat := (let c = 0; let x = &c; J(Nat, n, 0, (λ(z : Nat) : Type => Unit), h, (let d = clone(c); ())); *x := 1; c)
+  -- re-initialising a moved place in the transported term: the block takes `a` by `&` (D183's known limit)
+  reject def RiK (a : Nat) : Nat := (let y = a; J(Nat, 0, 0, (λ(z : Nat) : Type => Unit), refl, a := 5); a)
+  reject def RiU (n : Nat) (h : Eq(Nat, n, 0)) (a : Nat) : Nat := (let y = a; J(Nat, n, 0, (λ(z : Nat) : Type => Unit), h, a := 5); a)
+  -- in tail position; inside a match's arm; [Rec] through the block's call
+  def TlK (a : Nat) : Nat := J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, a)
+  def TlU (n : Nat) (h : Eq(Nat, n, 0)) (a : Nat) : Nat := J(Nat, n, 0, (λ(z : Nat) : Type => Nat), h, a)
+  def MaK (k : Nat) : Nat := (let a = 0; let r = match k { Z => J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, clone(a)), S _ => 1 }; r)
+  def MaU (k : Nat) (n : Nat) (h : Eq(Nat, n, 0)) : Nat := (let a = 0; let r = match k { Z => J(Nat, n, 0, (λ(z : Nat) : Type => Nat), h, clone(a)), S _ => 1 }; r)
+  def RecK (m : Nat) : Nat by m := match m { Z => Z, S p => J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, RecK(clone(p))) }
+  def RecU (m : Nat) (n : Nat) (h : Eq(Nat, n, 0)) : Nat by m := match m { Z => Z, S p => J(Nat, n, 0, (λ(z : Nat) : Type => Nat), h, RecU(clone(p), n, h)) }
+  -- closed calls of the stuck twins, which compute there
+  def MvURun : Eq(Nat, MvU(0, refl, 3), 3) := refl
+  def AsURun : Eq(Nat, AsU(0, refl), 1) := refl
+  def TlURun : Eq(Nat, TlU(0, refl, 4), 4) := refl
+  def MaURun : Eq(Nat, MaU(0, 0, refl), 0) := refl
+  def RecURun : Eq(Nat, RecU(2, 0, refl), 0) := refl
+}
+
+#guard (run "KnownJ" KnownJ).rejectedWith [
+  ("MvAK", "[Read] a was moved out or its borrow ended (reading ⊥)"),
+  ("MvAU", "[Read] a was moved out or its borrow ended (reading ⊥)"),
+  ("EnK", "no such place *x: its path does not exist in ⊥"),
+  ("EnU", "no such place *x: its path does not exist in ⊥"),
+  ("RiK", "[Borrow] a was moved out (borrowing ⊥)"),
+  ("RiU", "[Borrow] a was moved out (borrowing ⊥)")]
+
 /-! ## A match on a value of a one-constructor type never closes off (D93)
 
 A projection `x.i` (D81), a destructuring `let` and an explicit one-arm match are matches on a

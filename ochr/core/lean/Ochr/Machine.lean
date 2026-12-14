@@ -3182,10 +3182,10 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
       -- (`Ochr/Runtime.lean`), never by the checker, whose untyped runs keep [J] and [J-stuck]
       if (← get).runtime then
         fire .JRun
-        -- D84 [Join]: `t` is the one arm, at the join's grain, as at every other run of `J`
-        -- static ends, rule 2: its entry ends what [T-J-stuck]'s block would
-        discard (blockEntry fuel' u)
-        return ← joinDrop fuel' t (do demand want; eval fuel' false u)
+        -- D184: `J` computes, so it is the call of the block of its transported term, as wherever
+        -- `J` computes (below): the captures, entry and join of the block [T-J-stuck] closes it
+        -- off as, whose body is the `J` itself
+        return ← closeBlock fuel' u [] none (unchecked := some (want, none))
       -- D124: `t`'s hint is `P(a)`, as on both typed paths, computed only where `t` reads it
       -- (`readsHint`: not in tail position), as the typed check computes it (`jMotiveAt`)
       let reads ← readsHint fuel' false false u
@@ -3196,12 +3196,12 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
         let (bv, _) ← inStatement (eval fuel' false b)
         -- [J]: the endpoints are convertible, `J` is `t`; [J-stuck]: otherwise the run is
         -- stuck, and `t` does not run (D56, D63, rule-audit item 5)
-        -- D84 [Join]: `t` is the one arm, so its moves are taken at the join's grain
-        -- static ends, rule 2: its entry ends what [T-J-stuck]'s block would
+        -- D184: computing, `J` is the call of the block of its transported term `t` (its one arm,
+        -- so its moves are taken at the join's grain, D84), as in a type-checking run (below);
+        -- called in a run that is not type-checking, it has no type but its body's (D183)
         if ← conv fuel' av bv then
           let hJ ← if reads then some <$> jMotiveAt fuel' A P av else pure none
-          discard (blockEntry fuel' u)
-          return ← joinDrop fuel' t (do demand want; eval fuel' false u hJ)
+          return ← closeBlock fuel' u [] none (unchecked := some (want, hJ))
         stuckNow
       let hJ ← if reads then some <$> jMotiveAt fuel' A P (← inStatement (eval fuel' false a)).1 else pure none
       demand want
@@ -3226,6 +3226,13 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let (Pb, _) ← withErased do
       pushTemp Pv PT "J"; pushTemp bv (some A') "J"
       callFn fuel' true PT 1 #[some A'] false
+    -- the block's one arm, on both typed paths: `t` checked against `P(a)`
+    let jArm : BlockArm := ⟨pure .unit, fun _ => do
+      let (tv, Tu) ← eval fuel' true u (some Pa)
+      let fl ← getFlags
+      expectTy fuel' "the transported term" Tu Pa
+      setFlags fl
+      pure (tv, Pa)⟩
     if !(← jErased fuel' P) && !(← conv fuel' av bv) then
       -- [T-J-stuck]: the machine would be stuck, so typing checks `t` against `P(a)` on a
       -- private copy and closes the `J` off as a stuck block of type `P(b)`, as [Split] closes
@@ -3238,21 +3245,13 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
       -- place open on the direct path while the generic path split the block's sealed
       -- program as whole, `JBlocks.BoomJ`)
       let tJ := Term.prim "J" [.val A', .val av, .val bv, .val Pv, .ascribe (.val .proof) (.val hT), u]
-      let arm : BlockArm := ⟨pure .unit, fun _ => do
-        let (tv, Tu) ← eval fuel' true u (some Pa)
-        let fl ← getFlags
-        expectTy fuel' "the transported term" Tu Pa
-        setFlags fl
-        pure (tv, Pa)⟩
-      return ← closeBlock fuel' tJ [arm] (some Pb)
-    -- static ends, rule 2: its entry ends what [T-J-stuck]'s block would
-    discard (blockEntry fuel' u)
-    -- D124: `t` gets the hint `P(a)`, as where `J` is stuck (above): the two typed paths hand it the same
-    let (v, Tu) ← joinDrop fuel' t (eval fuel' true u (some Pa))
-    let fl ← getFlags
-    expectTy fuel' "the transported term" Tu Pa
-    setFlags fl    -- t's flags (J is t)
-    pure (v, some Pb)
+      return ← closeBlock fuel' tJ [jArm] (some Pb)
+    -- D184: computing, `J` is the call of the block of its transported term: the stuck block's
+    -- captures, entry and join (its other arguments are embedded values, which capture nothing), its
+    -- one arm `t` checked against `P(a)` (D124: the hint the stuck path hands it), then the call,
+    -- which runs. Its body is `t`, not the `J`, which has computed: the stuck block's body must
+    -- test the conversion again when its sealed program is re-run; this one's never needs to
+    closeBlock fuel' u [jArm] (some Pb)
   -- D169: a proof former's arm runs erased whatever the caller's flag (as `cong`'s)
   | .prim "symm" [h] => withErased do
     demand want
@@ -4760,23 +4759,10 @@ def joinCont (fuel : Nat) (mt : Term) (k : Value → Value → M Unit) : M (Valu
     k r R
 termination_by structural fuel
 
-/-- Static ends, rule 2, now `J`'s alone (D183: a match not in tail position is its block's call
-on every path, so it has no entry of its own): the entry of `J`'s transported term where `J`
-computes, which [T-J-stuck] would close off as a block: the block's captures, accessed in
-`closeBlock`'s order (oldest binding first), as its arguments are evaluated ([Access]: the
-borrowers of each place end). Returns the captures. -/
-def blockEntry (fuel : Nat) (mt : Term) : M (Array (Place × Nat)) := do
-  let fuel' + 1 := fuel | exhausted "out of fuel"
-  let (_, st) ← staticJoin fuel' mt
-  let (caps, _, _) ← blockCaptures fuel' mt st
-  let capsS := blockCapOrder caps
-  entryAccess fuel' capsS
-  pure capsS
-termination_by structural fuel
-
-/-- Static ends: the entry of a match a stuck block would close off, and of the block itself
-(`closeBlock`, before it takes its arguments): every capture is accessed, in order, before any
-is taken, so the arms see the same state whether they run in the block or directly. (Taking a
+/-- Static ends: the entry of a block (`closeBlock`, before it checks its arms and takes its
+arguments): every capture is accessed, in order, before any is taken, so the arms are checked from
+the state the block's call runs them from (D91; since D183 and D184 there is no other entry: a
+match not in tail position and a `J` are their blocks' calls on every path). (Taking a
 read-only capture through a borrow before a later capture's access ended that borrow let the
 block's arm read a copy the direct run's arm could not: `EK`, probes/static-ends/Snapshot.) -/
 def entryAccess (fuel : Nat) (capsS : Array (Place × Nat)) : M Unit := do
