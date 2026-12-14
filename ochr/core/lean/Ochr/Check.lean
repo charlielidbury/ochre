@@ -183,7 +183,7 @@ def undeclaredCheck (self : Option String) (ts : List Term) (own : Option String
     throw (.error msg at?)
 
 /-- Check one definition and add it to the globals. -/
-def checkDef (d : Def) : M Unit := do
+def checkDefCore (d : Def) : M Unit := do
   -- [Def], [Const]: f ∉ Σ
   if ← declared d.name then err s!"{d.name} is already declared"
   if (d.cod :: d.doms).any (Term.mentionsConst d.name) then
@@ -232,9 +232,17 @@ def checkDef (d : Def) : M Unit := do
     -- its check is made in the context of the earlier items alone
     if d.dec.isSome then modify fun s => { s with globals := s.globals ++ [g] }
     if model then modify fun s => { s with modelDepth := s.modelDepth + 1 }
+    selfCheckHere "a function's check" SelfCheck.stCleanB (SelfCheck.stCleanFails true)     -- D185: the globals, `g` recorded
     checkFix (← fuelLeft) (.gfn d.name) [] fixT
     if model then modify fun s => { s with modelDepth := s.modelDepth - 1 }
     if d.dec.isNone then modify fun s => { s with globals := s.globals ++ [g] }
+
+/-- `checkDefCore`, with the self-checking mode's tests (D185): "clean", the globals included, at a definition's start and
+end (the block never writes a global, so the globals are tested where one is recorded). -/
+def checkDef (d : Def) : M Unit := do
+  selfCheckHere "a definition's start" SelfCheck.stCleanB (SelfCheck.stCleanFails true)
+  checkDefCore d
+  selfCheckHere "a definition's end" SelfCheck.stCleanB (SelfCheck.stCleanFails true)
 
 /-- A program item: a definition, or an inductive type declaration. -/
 inductive Item where

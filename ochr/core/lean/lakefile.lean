@@ -28,6 +28,12 @@ lean_lib OchrExamples where
 lean_exe tests where
   root := `Tests
 
+-- `lake exe selfcheck` (D185): the self-checking mode against production over the suite and the case studies,
+-- verdict by verdict; non-zero if any differs (the landing checklist, `ochr/core/CLAUDE.md`). Not a default target:
+-- about half an hour.
+lean_exe selfcheck where
+  root := `SelfCheckRun
+
 -- `lake exe sweep`: DEV TOOLING, not part of the checker or the artefact. Records the checker's
 -- states (`Config.recordStates`) over every example and case study and evaluates Bool mirrors of
 -- the meaning spine's syntactic `Good` clauses on each (`Sweep.lean`).
