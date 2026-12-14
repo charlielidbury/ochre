@@ -82,3 +82,51 @@ What costs what: the evaluation's own part is 13% (each returned value is walked
 
 **What the full numbers change in the recommendation: nothing in its direction; they settle its form.** Always on is out (8×, 55× on the largest case study, about twice that with the entry tests). A cheaper placement with the same theorem would test only what an evaluation can have changed. It needs a "dirty" record of written positions and new unknowns, and a proved frame fact that nothing else changed, which is a whole-block fact again. Not worth it for a mode that is run, not lived in: a certifying check of the whole suite and the case studies takes about 12 minutes (25 with entries), against 1.5 minutes in production.
 
+
+## 4. For the agent who merges `main` (D185) into the proof line and deletes `Steps/Machine/Clean/`
+
+**The certifying theorems** (to state in a file like this branch's `Steps/CertifyClean.lean`, each from `runs_certified` or its entry twin, `runs_certifyHere`, and the soundness lemmas there; the tests are D185's `Ochr/Certify.lean`, clause by clause the `Prop`s of `CleanDefs`, plus `termValsB_sound : termValsB P t = true → t.valsOk (P · = true)` (a mutual induction, the one new soundness lemma) for `TermClean` and `GDefClean`, and the `hintLater` shape for `HintClean`). Write `C s` for `s.cfg.certify = true`. With `cfg` added to `TablesGrow` (the proved `machineGrows`, regenerated: no function of the block writes `cfg`), `OnAnchorC A s` gives `C s ↔ C A`, so every theorem below takes `C A` on the anchor:
+- `certify_evalEntry : C s → Runs (eval n typed t hint given) s b r s' → StClean' s ∧ TermClean s.absTy.size t ∧ HintClean s.absTy.size hint ∧ OptTyClean s.absTy.size given` (`StClean'` is `StClean` without the globals' clause; the globals' clause comes from the anchor and `TablesGrow.globals`, as `certify_eval` does);
+- `certify_eval : C A → CleanIn A (eval n typed t hint given) (MachineClean.eval's post ∧ r.1.anyAtom loanAtom = false)`, NO preconditions (built on `arch1-certifying` against the trial's wrapper; restate against D185's, the same shape);
+- `certify_tailEntry : C s → Runs (checkTail n t k) s b () s' → StClean' s ∧ TermClean s.absTy.size t`; `certify_checkTail : C A → CleanIn A (checkTail n t k)`, NO `TermClean` and NO `KeepsCleanFrom` premise;
+- `certify_cont : C A → v, T at a leaf → CleanIn A (certifiedCont k v T)` and its entry `StClean' s ∧ ValClean v ∧ bbr v = false ∧ TyClean T`, for EVERY `k` (no `KeepsClean`);
+- `certify_matchEntry : C s → Runs (evalMatch… / evalMatchInd …) s b r s' → StClean' s`;
+- `certify_evalType : C A → CleanIn A (evalType n t) (fun T s' => TyClean s'.absTy.size T)`;
+- `certify_def : C s → Runs (checkDef d) s b () s' → StClean s ∧ StClean s'` (the globals' clause included).
+
+**The master statements change once**: `EvalAt`/`TailAt`/`CoreSimK` lose the premises `StClean st`, the term's, the hint's and `KeepsCleanFrom st k` (each now FOLLOWS from the run they speak about, by the entry test: `certify_evalEntry`, `certify_tailEntry`, transported to `evalCore`'s entry through `evalAt`'s flag resets by `StClean.of_kern`), and gain `C st`. Every use below that only re-established those premises for the next sub-step disappears.
+
+| # | field | use sites (spine 53d75f3c4) | seam that gives it on D185's checker | the use site becomes |
+|---|---|---|---|---|
+| 1 | `eval` | `MasterLet.lean:296`; `Machine/Temps/Quiet/Discharge.lean:88`; `Machine/Clean/EvalType.lean:123` | `eval`'s exit | `certify_eval` (drop the three precondition arguments; pass `C A`); `EvalType.lean` goes with `Clean/` |
+| 2 | `evalRetLF` | `Discharge.lean:89` (`evalRetLFG_of_machineClean`); `EvalType.lean:123` | `eval`'s exit | `certify_eval`'s last conjunct; `EvalRetLFG` (row 186) PROVED at certifying starts |
+| 3 | `checkTail` | `MachineClean.lean:401` (`world_clean`) | `checkTail`'s exit | `certify_checkTail` (no `TermClean`, no `KeepsCleanFrom`) |
+| 4 | `exitWorld` | `MachineClean.lean:414` (`WorldsReach.clean`) | the next world's `checkTail` entry; after the last world, `checkTail`'s exit | `WorldsReach.clean` deleted; a world's base is clean by `certify_tailEntry` of its arm's tail check |
+| 5 | `joinCont` | `MachineClean.lean:399`; `MasterMatchInd.lean:409`; `MasterMatch.lean:393, 647` | none needed: its post is a continuation's FUTURE (untestable); the continuation's runs are tested where they happen (a leaf's `certifiedCont`) and the state after `joinCont` by the arm's `checkTail` entry | drop `hJc`; the state's cleanliness from `certify_tailEntry` |
+| 6 | `scrutType` | `MasterMatchInd.lean:592, 595, 613, 639, 803, 808, 824, 849`; `MasterMatchLendStep.lean:193`; `MasterMatchOneStep.lean:186`; `MasterMatchSevStep.lean:221`; `MasterMatchUnkStep.lean:178` | the arm's `eval`/`checkTail` entry, or `evalMatchInd`'s re-entry | the leaf lemmas (`indArm_leaf1`, `indArm_leafJ`, …) take the arm's clean start from the entry test instead of `(hcl.scrutType …).run ….1.clean`; the parameters' cleanliness (its post) fed only `ctorRefinement`'s and `etaInPlace`'s preconditions, gone |
+| 7 | `generalizeNeutral` | `MasterMatchInd.lean:661, 874`; `MasterMatch.lean:530, 759` | the re-entry's entry test (`checkTail`'s, or `evalMatch`/`evalMatchInd`'s) | `certify_tailEntry` / `certify_matchEntry` at the re-entry; the new unknown below the counter follows from `StClean` there |
+| 8 | `refine` | `MasterMatchInd.lean:493`; `MasterMatch.lean:141, 143` (`refineNat_clean`) | the world's arm's `checkTail` entry | `refineNat_clean` deleted; `certify_tailEntry` |
+| 9 | `freshAbsR` | `MasterMatch.lean:142` | as 8 | as 8 |
+| 10 | `etaInPlace` | `MasterMatchInd.lean:614, 825`; `MasterMatchUnkStep.lean:185` | the re-entry (`checkTail t k` or `evalMatchInd`) entry | `certify_tailEntry` / `certify_matchEntry` at the re-entry |
+| 11 | `ctorRefinement` | `MasterMatchInd.lean:492` | the world's arm's `checkTail` entry | as 8 |
+| 12 | `accessPath` | `MasterMatchInd.lean:500`; `MasterMatch.lean:149` (`natAccess_clean`) | the arm's entry (a known constructor's `checkTail a k`) or the re-entry | `natAccess_clean` deleted; the entry tests |
+| 13 | `accessNeutralHead` | `MasterMatchInd.lean:501`; `MasterMatch.lean:150` | as 12 | as 12 |
+| 14 | `natScrutinee` | `MasterMatch.lean:149` | as 12 | as 12 |
+| 15 | `abstractMatchCheck` | `MasterMatchInd.lean:500` | as 12 | as 12 |
+| 16 | `dropValue` | `MasterSeq.lean:150`; `MasterUntyped.lean:984` | the `;`'s tail's `eval`/`checkTail` entry | `certify_evalEntry` / `certify_tailEntry` of the tail |
+| 17 | `dropTopBind` | `TopKeeps.lean:139` (`letTailContClean`) | the let's continuation runs inside a leaf's `certifiedCont` | `LetTailContClean` deleted (a `KeepsClean` fact); `certify_cont` |
+| 18 | `getFlags` | `TopKeeps.lean:137` | as 17 | as 17 |
+| 19 | `setFlags` | `TopKeeps.lean:140` | as 17 | as 17 |
+| 20 | `pushTemp` | `TopKeeps.lean:138` | as 17 | as 17 |
+| 21 | `popTemp` | `TopKeeps.lean:141` | as 17 | as 17 |
+| 22 | `wholeReturned` | `TopKeeps.lean:151, 174` (`keepsCleanFix`) | `checkFix`'s continuation (`fixCont`) is called by a leaf's `certifiedCont` | `KeepsCleanFix` deleted; `certify_cont`; the definition's end by `certify_def` |
+| 23 | `bodyReturns` | `TopKeeps.lean:152, 175` | as 22 (and a constant's body: `checkDef`'s end) | as 22 |
+| 24 | `popBody` | `TopKeeps.lean:154, 181` | as 22 | as 22 |
+| 25 | `trace` | `TopKeeps.lean:157, 184` | as 22 | as 22 |
+| 26 | `conv` | `TopKeeps.lean:163, 190` | as 22 | as 22 |
+
+Not consumed by the lead lane and gone with `Clean/`: `evalType` (now `certify_evalType`, for `EvalTypeSortNotBorrowG`'s consumer if it survives), `substEnv`, `argHint`. On D185's checker the lead lane's files about `joinEnds`, `blockEntry` and the reserved label (`MasterMatchLendStep`, `MasterMatchSevStep`'s join, `Temps/Quiet/JoinDischarge`) change anyway with D183/D184; their `hcl.scrutType` uses go with them.
+
+## 5. D185 (branch `arch1-d185`, off `main` 080cdd3d7; NOT merged)
+
+Commits 3957c673d (the mode), a9435b8c1 (the seams read the mode once), 789c13341 (DECISIONS D185, CLAUDE.md's exception). The seams re-derived on `main`'s checker (D182 to D184): `eval` and `checkTail` entry and exit; the three continuation calls at `checkTailAt`'s leaves; `evalMatch` and `evalMatchInd` entry (on `main` a match re-enters itself, `return ← evalMatchInd …`, after a projection step, an η in place or a generalisation; in tail position the re-entries are `checkTail` calls); `evalType` exit; `checkDef` start and end, and a function's check after its global is recorded (the globals' clause). With the mode off: default target green; unlocated dump byte-identical to main's (6,845 rows); cost +0.034% / +0.041% / +0.094% / +0.044% (Quicksort, HashMapTests, Arrays, ArrayBench; instructions, six interleaved runs, medians). With the mode on: all 6,845 rows identical, no certify error; 19.7× overall (programs 2.2×, Arrays 7.6×, HashMap 7.2×, DepVec 7.3×, Quicksort 141×). Attacks from the core: `Ochr/Examples/Certify.lean`, 36 guards.
