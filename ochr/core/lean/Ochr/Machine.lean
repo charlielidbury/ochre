@@ -5224,7 +5224,7 @@ termination_by structural fuel
 
 /-- `Id A t u ≡ And(Eq A r r', And(Eq T₁ w₁ w'₁, …))` over the result, the owners in
 `W = W(t, u)` and the targets of the re-pointed bindings (D113) (just `Eq A r r'` when there are
-none), both sides from the same Ω on
+none), both sides from the same Ω, detached from the frames below its top one (D186, `detachEnv`), on
 independent copies (v2.1, D52: directly, not through a pair, so `A` may be any borrow-free
 type, a proposition or a universe included). [Obs] runs each side with the typing judgement,
 wherever `Id` is evaluated (D63, rule-audit item 9), the machine included (a callee's body, a
@@ -5255,15 +5255,19 @@ def idType (fuel : Nat) (typed : Bool) (A t u : Term) : M Value := do
     let .tRef T' := T | err s!"INTERNAL [Obs-ref] {← ppPlace y} : {T} is not a borrow type (please report)"
     let d ← withLive true (placeDecl fuel' [] y)
     refs := refs ++ [(y, ← absAt fuel' d.deref T', T')]
-  let st ← get
-  let W := footprint st.env [t, u]
-  let (a, as, ca) ← observe fuel' true t A' W refs tsT.consumed
-  let (b, bs, cb) ← observe fuel' true u A' W refs tsU.consumed
-  -- an owner's type is its binding's, its declared type (D82)
-  let Ts ← W.mapM fun p => do
-    let some T ← bindTy? fuel' p
-      | err s!"INTERNAL [Obs] the owner {← getAt p} has no stored type (D82: every binding has its declared type; please report)"
-    pure T
+  -- D186: on one private copy, the frame detached from everything below it (`detachEnv`); there
+  -- the footprint, both observations, and the owners' types (an owner's type is its binding's, its
+  -- declared type, D82; a cell's, its binding's borrowed type)
+  let (Ts, (a, as, ca), (b, bs, cb)) ← privately do
+    modify fun s => { s with env := detachEnv s.env }
+    let W := footprint (← get).env [t, u]
+    let ra ← observe fuel' true t A' W refs tsT.consumed
+    let rb ← observe fuel' true u A' W refs tsU.consumed
+    let Ts ← W.mapM fun p => do
+      let some T ← bindTy? fuel' p
+        | err s!"INTERNAL [Obs] the owner {← getAt p} has no stored type (D82: every binding has its declared type; please report)"
+      pure T
+    pure (Ts, ra, rb)
   -- D113 [Obs-ref]: what each re-pointed binding points to, at the content of its declared type
   let Tc := refs.map (·.2.2)
   let comps := (A', (a, b)) :: Ts.zip (as.zip bs) ++ Tc.zip (ca.zip cb)

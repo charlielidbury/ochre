@@ -721,8 +721,10 @@ observes both: it is a conjunction with one equation per owner (D18). -/
 ochr Owners uses Fixtures {
   def Probe (z : &Nat) (e : Id(Unit, *z := 0, *z := 1)) : Unit := ()
 
-  -- `Probe`'s second parameter, at `z = r`, is a conjunction over `a` and `b`, which `refl`
-  -- does not prove. (The guards after this block check the conjunction.)
+  -- `Probe`'s second parameter, at `z = r`, is not proved by `refl`. Since D186 it is
+  -- `Eq(Nat, 0, 1)`: the observation at `Probe`'s call is detached from `Use`'s frame and compares
+  -- `r`'s final at a cell of its own; before, it was a conjunction over `a` and `b`, through
+  -- `Pick`'s two fills. (The guard after this block checks the message.)
   reject def Use (n : Nat) (a : Nat) (b : Nat) : Unit := (
     let r = Pick(n, &a, &b);
     Probe(r, refl)
@@ -846,10 +848,96 @@ def useMessage : String :=
   | some (Ochr.Verdict.rejected m _) => m
   | _ => ""
 
--- all owners: the expected parameter type is a conjunction over a and b
-#guard (useMessage.splitOn "∧").length == 2
+-- D186: at `Probe`'s call `r` is observed detached from `Use`'s frame, at a cell of its own, so
+-- the parameter type is `Eq(Nat, 0, 1)`, `False` (before, all owners: a conjunction over `a` and `b`
+-- through `Pick`'s two fills)
+#guard useMessage == "argument 2 (e) has type ⊤, expected False"
 
 #eval IO.println useMessage
+
+/-! ### An observation is detached from everything below its frame (D186)
+
+`Id`'s observation runs on a copy of its own frame alone: every borrow the frame holds that is lent
+from below (a borrow parameter's, a borrow argument at a call site, a borrow a stuck call returned)
+is observed at a cell of its own, holding its final, as a function's own check observes its borrow
+parameters. So an `Id` means the same at a call site and in its function's own check, and no
+observation ends, tests or reads a place of the caller. The five sites below were accepted functions
+whose calls were rejected, because the callee's observation ended and tested the caller's borrows
+(D98, [Repack]) or compared the caller's owners while the caller held them open (docs/18, the
+locality faults). -/
+
+ochr Detached uses Nats, Fixtures {
+  def G5 (x : &Nat) (e : Id(Unit, *x := 0, *x := 1)) : False := e
+  def H (x : &Nat) (e : Id(Unit, *x := 0, *x := 0)) : Unit := ()
+  def FJ2 (n : Nat) (x : &Nat) : Unit := match n { Z => (let h : Id(Unit, *x := 0, *x := 0) = refl; ()), S(m) => (), }
+  def FJ0 (n : Nat) : Unit := match n { Z => (let h : Id(Unit, (), ()) = refl; ()), S(m) => (), }
+  -- site 1: the caller holds a borrow whose content is partly moved out (once [D53] at its end)
+  def S1 (n : Nat) : Unit := (let p : Pair(Nat, Nat) = Mk(1, 2); let r = &p; let z = (*r).1; FJ2(n, &(*r).0); (*r).1 := z; ())
+  def S1Z : Unit := S1(Z)
+  def S1u (n : Nat) : Unit := (let p : Pair(Nat, Nat) = Mk(1, 2); let r = &p; let z = (*r).0; FJ0(n); (*r).0 := z; ())
+  def S1uZ : Unit := S1u(Z)
+  def AAnc : Unit := (let p : Pair(Nat, Nat) = Mk(1, 2); let r = &p; let z = (*r).1; H(&(*r).0, refl); (*r).1 := z; ())
+  -- site 2: the caller holds an owner open (once [Repack] at the owner)
+  inductive Bit := B0 | B1
+  def Payload (b : Bit) : Type := match b { B0 => Nat, B1 => Unit, }
+  inductive TW := MkTW(b : Bit, x : Payload(b), w : Nat)
+  def S2 (n : Nat) : Unit := (let t = MkTW(B0, 3, 5); match t { MkTW(b, x, w) => (b := B1; FJ2(n, &w); x := ()), })
+  def S2Z : Unit := S2(Z)
+  def OpenCall : Unit := (let t = MkTW(B0, 3, 5); match t { MkTW(b, x, w) => (b := B1; H(&w, refl); x := ()), })
+  -- site 3: the caller holds a borrow whose content is open (once [Repack] at its end)
+  inductive Void : Type
+  inductive One := O
+  def Fin1 (n : Nat) : Type := match n { Z => Void, S(m) => One, }
+  inductive VW2 := MkVW2(n : Nat, x : Fin1(n), w : Nat)
+  def S3 (n : Nat) : Unit := (let t = MkVW2(S(Z), O, 5); let r = &t; match *r { MkVW2(k, x, w) => (k := Z; FJ2(n, &w); k := S(Z)), })
+  def S3Z : Unit := S3(Z)
+  -- site 4: the caller's borrow has a stuck call's fill among its sites (once [D53] at its end)
+  def PickP (n : Nat) (x : &Pair(Nat, Nat)) (y : &Pair(Nat, Nat)) : &Pair(Nat, Nat) := match n { Z => x, S(m) => y, }
+  def S4 (n : Nat) (m : Nat) : Unit := (let p : Pair(Nat, Nat) = Mk(1, 2); let q : Pair(Nat, Nat) = Mk(3, 4); let r = PickP(m, &p, &q); *r := Mk(7, 8); let z = (*r).1; FJ2(n, &(*r).0); (*r).1 := z; ())
+  def S4Z (m : Nat) : Unit := S4(Z, m)
+  -- site 5: the side opens the caller's owner through a borrow of an index field (once [Repack])
+  inductive VV := MkVV(n : Nat, x : Fin1(n))
+  def S5 (n : Nat) : Unit := (let t = MkVV(S(Z), O); match t { MkVV(k, x) => (FJ2(n, &k); k := S(Z)), })
+  def S5Z : Unit := S5(Z)
+  def AH8 : Unit := (let t = MkVV(S(Z), O); match t { MkVV(n, x) => (H(&n, refl); n := S(Z)), })
+  -- the observing frame's own borrow, its content moved out: still rejected, as when it runs
+  reject def InFrameMoved : Unit := (let p : Pair(Nat, Nat) = Mk(1, 2); let r = &p; let z = (*r).1; let h : Id(Unit, (), ()) = refl; (*r).1 := z; ())
+  -- false at a call site, whatever the argument: each parameter type is `Eq(Nat, 0, 1)`
+  reject def C1 : False := (let a = 3; G5(&a, refl))
+  reject def C2 : False := (let p : Pair(Nat, Nat) = Mk(1, 2); G5(&p.0, refl))
+  reject def C3 (x : &Nat) : False := G5(&*x, refl)
+  reject def C4 (n : Nat) (x : &Nat) (y : &Nat) : False := G5(Pick(n, x, y), refl)
+  reject def C5 (n : Nat) : False := (let a = 1; let b = 2; G5(Pick(n, &a, &b), refl))
+  reject def C6 (x : &Nat) : False := G5(TailM(x), refl)
+  reject def C7 (g : Π(x : &Nat). &Nat) (x : &Nat) : False := G5(g(x), refl)
+  reject def C8 (g : Π(x : &Nat). &Nat) : False := (let a = 0; G5(g(&a), refl))
+  -- twins of C1 to C8, true: accepted
+  def T1 : Unit := (let a = 3; H(&a, refl))
+  def T2 (n : Nat) : Unit := (let a = 1; let b = 2; H(Pick(n, &a, &b), refl))
+  def T3 (x : &Nat) : Unit := H(TailM(x), refl)
+  def T4 (g : Π(x : &Nat). &Nat) : Unit := (let a = 0; H(g(&a), refl))
+  -- a function's own check: a parameter passed whole to a call returning a borrow; the result is
+  -- lent at the parameter's cell, so it is lent from below and observed at a cell of its own
+  def OwnRF (x : &Nat) : Unit := (let r = TailM(x); let h : Eq(Prop, Id(Unit, *r := 0, *r := 1), False) = refl; ())
+  -- its twin, a reborrow: the result is lent inside `x`'s content, internal to the frame, and its
+  -- owner is `x`'s cell, through `TailM`'s fill (a stuck equation, as before)
+  reject def OwnRx (x : &Nat) : Unit := (let r = TailM(&*x); let h : Eq(Prop, Id(Unit, *r := 0, *r := 1), False) = refl; ())
+  -- a borrow lent both below (the parameter `x`) and in the frame (the local `a`): its cell and `a`
+  reject def Both (n : Nat) (x : &Nat) : Unit := (let a = 0; let r = Pick(n, x, &a); let h : Id(Unit, *r := 0, *r := 1) = refl; ())
+}
+
+#guard (run "Detached" Detached).rejectedWith [
+  ("InFrameMoved", "[D53] a borrow ends while its content is partly moved out"),
+  ("C1", "argument 2 (e) has type ⊤, expected False"),
+  ("C2", "argument 2 (e) has type ⊤, expected False"),
+  ("C3", "argument 2 (e) has type ⊤, expected False"),
+  ("C4", "argument 2 (e) has type ⊤, expected False"),
+  ("C5", "argument 2 (e) has type ⊤, expected False"),
+  ("C6", "argument 2 (e) has type ⊤, expected False"),
+  ("C7", "argument 2 (e) has type ⊤, expected False"),
+  ("C8", "argument 2 (e) has type ⊤, expected False"),
+  ("OwnRx", "the ascribed term has type ⊤, expected Eq(Prop, Eq(Nat, ⌈let c1 = σ0; let r = TailM(&c1); *r := 0; c1⌉"),
+  ("Both", "the ascribed term has type ⊤, expected False ∧ Eq(Nat, ⌈")]
 
 /-! ## [Eq-inj] reads the parameters from the equation's type only (D144)
 
