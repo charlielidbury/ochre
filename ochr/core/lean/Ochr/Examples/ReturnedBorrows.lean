@@ -268,7 +268,8 @@ have the same borrows live at every point. A call that returns a borrow lends it
 borrow arguments lend, whether the call runs or closes off (rule 1: `Fixtures`' `Pick(Z, &a, &b)`
 lends `a` and `b`, as Rust's `fn pick<'a>(n, x: &'a mut T, y: &'a mut T) -> &'a mut T` does). A
 match that is not in tail position ends and lends as the stuck block it closes off as on an
-unknown scrutinee, whichever arm runs (rule 2), and so does `J`'s transported term. Before this,
+unknown scrutinee, whichever arm runs (rule 2), and so does `J`'s transported term; since D183 such
+a match is that block's call on every path, so rule 2 is `J`'s alone. Before this,
 the generic call ended a borrow wherever a stuck call's hole or a stuck block's capture said it
 might, and a closed call only where its run said it did, so an accepted definition could fail
 when called: `EI`, `EJ`, `EIB`, `EJB`, `EJJ` and `GJI` below were accepted and their closed calls
@@ -289,8 +290,10 @@ ochr StaticEnds uses Nats, Fixtures {
     ()
   )
   -- ... and the join of a match on a known constructor drops nothing through the dead `r`
-  -- (its arm `Z` does not run), at an unknown `n` and at every `n`
-  def EJ (n : Nat) (a : Nat × Nat) (b : Nat × Nat) : Nat × Nat := (
+  -- (its arm `Z` does not run), at an unknown `n` and at every `n`. Since D183 every arm of a match
+  -- not in tail position is checked, as at an unknown `k`: the arm `Z` uses the dead `r` (as Rust
+  -- refuses), and `EJ`, `EJ2`, `EJB`, `EJJ` are rejected; their closed calls are gone
+  reject def EJ (n : Nat) (a : Nat × Nat) (b : Nat × Nat) : Nat × Nat := (
     let r = PickP(n, &a, &b);
     let a1 = a;
     let k = S(Z);
@@ -299,7 +302,7 @@ ochr StaticEnds uses Nats, Fixtures {
     bb
   )
   -- the arm that runs ends the borrow (reading `a`), before the join drops through it
-  def EJ2 (n : Nat) (a : Nat × Nat) (b : Nat × Nat) : Nat × Nat := (
+  reject def EJ2 (n : Nat) (a : Nat × Nat) (b : Nat × Nat) : Nat × Nat := (
     let r = PickP(n, &a, &b);
     let k = S(Z);
     match k { Z => (let z = (*r).0; Z), S m => (let a2 = clone(a); Z) };
@@ -314,7 +317,7 @@ ochr StaticEnds uses Nats, Fixtures {
     let T = Id(Unit, (let z = clone(a); ()), ());
     ()
   )
-  def EJB (k : Nat) (a : Nat × Nat) : Nat × Nat := (
+  reject def EJB (k : Nat) (a : Nat × Nat) : Nat × Nat := (
     let r = &a;
     match k { Z => (let z = clone(a); ()), S _ => () };
     let m = S(Z);
@@ -330,7 +333,7 @@ ochr StaticEnds uses Nats, Fixtures {
     let T = Id(Unit, (let z = clone(a); ()), ());
     ()
   )
-  def EJJ (m : Nat) (h : Eq(Nat, m, Z)) (k : Nat) (a : Nat × Nat) : Nat × Nat := (
+  reject def EJJ (m : Nat) (h : Eq(Nat, m, Z)) (k : Nat) (a : Nat × Nat) : Nat × Nat := (
     let r = &a;
     let v = J(Nat, m, Z, MN, h, (match k { Z => (let z = clone(a); Z), S _ => Z }));
     let j = S(Z);
@@ -421,14 +424,8 @@ ochr StaticEnds uses Nats, Fixtures {
 ochr StaticEndsRuns uses Nats, Fixtures, StaticEnds {
   def EIRun : Unit := EI(1, 2, 3)
   def EIRun0 : Unit := EI(0, 2, 3)
-  def EJRun : Nat × Nat := EJ(1, (2, 3), (4, 5))
-  def EJRun0 : Nat × Nat := EJ(0, (2, 3), (4, 5))
-  def EJ2Run : Nat × Nat := EJ2(1, (2, 3), (4, 5))
-  def EJ2Run0 : Nat × Nat := EJ2(0, (2, 3), (4, 5))
   def EIBRun : Unit := EIB(1, 0)
-  def EJBRun : Nat × Nat := EJB(1, (1, 2))
   def GJIRun : Unit := GJI(0, 1, refl, 5)
-  def EJJRun : Nat × Nat := EJJ(0, refl, 1, (1, 2))
   def G1OkRun : Unit := G1Ok(0, 1, (1, 2), (3, 4))
   -- the closed call of the rejected G1 (accepted on main, where G1 was, and rejected there by
   -- its run: the fault)
@@ -446,7 +443,11 @@ ochr StaticEndsRuns uses Nats, Fixtures, StaticEnds {
   ("G5", "no such place *r: its path does not exist in ⊥"),
   ("G3", "no such place *r: its path does not exist in ⊥"),
   ("G3K", "no such place *r: its path does not exist in ⊥"),
-  ("EK", "no such place *b: its path does not exist in ⊥")]
+  ("EK", "no such place *b: its path does not exist in ⊥"),
+  ("EJ", "no such place *r: its path does not exist in ⊥"),
+  ("EJ2", "no such place *r: its path does not exist in ⊥"),
+  ("EJB", "no such place *r: its path does not exist in ⊥"),
+  ("EJJ", "no such place *r: its path does not exist in ⊥")]
 
 /-! ## A stuck block's arms are checked after its entry (D91)
 
@@ -508,42 +509,38 @@ ochr BlockEntryRuns uses Nats, Fixtures, StaticEnds, BlockEntry {
   ("IAUse", "no such place *r: its path does not exist in ⊥"),
   ("ArmUsesEnded", "no such place *r: its path does not exist in ⊥")]
 
-/-! ## The join's mark never wraps a borrow (D180)
+/-! ## The join's mark never wraps a borrow (D180), reversed by D183
 
-A match not in tail position whose result is a borrow lends it, when it runs on a known constructor,
-the places the stuck block it would close off as takes by `&` (rule 2). An arm that no run takes may
-say `&q` of a borrow variable `q` (D48 refuses `&q` only in a run that reaches it): the block takes `q`
-by `&`, and its mark was written around `q`'s borrow, a borrow below a mark (D111), which the checker's
-own assertions then met as internal errors ([Drop] of `q`, a read of `q`'s lender). Since D180 the mark
-goes through the borrow, onto what `q` points to, as for a dead arm `&*q` (each `…c` row below is its
-twin written so, whose verdict is as before). Three kinds of verdict changed: an internal error became
-acceptance (`F5`, `G1d`, `G3d`, `G4d`, `G5k`, `P2`; `H4n`, the [Access] assertion of D175); an
-internal error became the user's rejection (`F5z`, `H4`: the pointee read while the result lives);
-a rejection became acceptance (`H5`: `q` re-pointed after the match, which before ended the result
-through the mark around `q`). The rest are as before: reading `q` whole or its pointee ends the
-result (`H1`, `H2`), the entry ends a reborrow of `*q` (`E1`), and an arm a run takes, or an unknown
-scrutinee, refuses `&q` (`U1`). -/
+D180: a match not in tail position whose result is a borrow lent it, when it ran on a known
+constructor, the places the stuck block it would close off as takes by `&` (rule 2); an arm that no
+run took could say `&q` of a borrow variable `q`, and D180 marked through `q`'s borrow instead of
+around it. D183 makes such a match its block's call on every path, every arm checked: the dead arm
+`&q` is refused by D48 where it is checked, as at an unknown scrutinee (`U1`), so the rows that say
+`&q` (`F5`, `G1d`, `G3d`, `G4d`, `G5k`, `P2`, `H4n`, `H5`, `F1`, accepted by D180) are rejected again,
+and so are the rejected ones, now for `&q` (`F5z`, `H4`, `H5z`, `H1`, `H2`, `E1`); their closed calls
+are gone. Each `…c` twin, the dead arm written `&*q`, keeps its verdict: the result is lent what
+the block's call lends it (rule 1). -/
 
 ochr JoinMarks uses Nats {
   def Pass (x : &Nat) : Nat := clone(*x)
   def Keep (x : &Nat) : &Nat := x
   -- an internal error became acceptance: `q`'s scope ends while the result lives (the [Drop] assertion)
-  def F5 (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &y, S _ => &q }; s); clone(*r))
+  reject def F5 (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &y, S _ => &q }; s); clone(*r))
   def F5c (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &y, S _ => &*q }; s); clone(*r))
   -- ... the taken arm a borrow of `*q`; a pair of borrow variables; nested matches; the match as a call's
   -- argument; `q` a parameter (`P2`)
-  def G1d (m : Nat) : Nat := (let z = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &*q, S _ => &q }; s); clone(*r))
+  reject def G1d (m : Nat) : Nat := (let z = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &*q, S _ => &q }; s); clone(*r))
   def G1dc (m : Nat) : Nat := (let z = 0; let r = (let q = &z; let n = 0; let s = match n { Z => &*q, S _ => &*q }; s); clone(*r))
-  def G3d (m : Nat) : Nat := (let z = 0; let w = 0; let y = 0; let r = (let q = &z; let q2 = &w; let n = 0; let s = match n { Z => &y, S _ => match m { Z => &q, S _ => &q2 } }; s); clone(*r))
+  reject def G3d (m : Nat) : Nat := (let z = 0; let w = 0; let y = 0; let r = (let q = &z; let q2 = &w; let n = 0; let s = match n { Z => &y, S _ => match m { Z => &q, S _ => &q2 } }; s); clone(*r))
   def G3dc (m : Nat) : Nat := (let z = 0; let w = 0; let y = 0; let r = (let q = &z; let q2 = &w; let n = 0; let s = match n { Z => &y, S _ => match m { Z => &*q, S _ => &*q2 } }; s); clone(*r))
-  def G4d (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let k = 0; let s = match n { Z => match k { Z => &y, S _ => &q }, S _ => &q }; s); clone(*r))
+  reject def G4d (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let k = 0; let s = match n { Z => match k { Z => &y, S _ => &q }, S _ => &q }; s); clone(*r))
   def G4dc (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let k = 0; let s = match n { Z => match k { Z => &y, S _ => &*q }, S _ => &*q }; s); clone(*r))
-  def G5k (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = Keep(match n { Z => &y, S _ => &q }); s); clone(*r))
+  reject def G5k (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = Keep(match n { Z => &y, S _ => &q }); s); clone(*r))
   def G5kc (m : Nat) : Nat := (let z = 0; let y = 0; let r = (let q = &z; let n = 0; let s = Keep(match n { Z => &y, S _ => &*q }); s); clone(*r))
-  def P2 (q : &Nat) (y : &Nat) : &Nat := (let n = 0; let r = match n { Z => y, S _ => &q }; r)
+  reject def P2 (q : &Nat) (y : &Nat) : &Nat := (let n = 0; let r = match n { Z => y, S _ => &q }; r)
   def P2c (q : &Nat) (y : &Nat) : &Nat := (let n = 0; let r = match n { Z => y, S _ => &*q }; r)
   -- ... `q`'s lender read, the result unused (D175's assertion: `q`'s borrow was hidden under the mark)
-  def H4n (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; let a = clone(z); 0)
+  reject def H4n (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; let a = clone(z); 0)
   def H4nc (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; let a = clone(z); 0)
   -- an internal error became the user's rejection: what `q` points to is lent to the result, so reading
   -- it ends the result, after `q`'s scope and before
@@ -553,12 +550,12 @@ ochr JoinMarks uses Nats {
   reject def H4c (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; let a = clone(z); clone(*r))
   -- a rejection became acceptance: re-pointing `q` hands what it pointed to back, still lent to the
   -- result (D67), which lives on; reading that place afterwards ends the result, as before
-  def H5 (m : Nat) : Nat := (let z = 0; let w = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; q := &w; clone(*r))
+  reject def H5 (m : Nat) : Nat := (let z = 0; let w = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; q := &w; clone(*r))
   def H5c (m : Nat) : Nat := (let z = 0; let w = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; q := &w; clone(*r))
   reject def H5z (m : Nat) : Nat := (let z = 0; let w = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; q := &w; let a = clone(z); clone(*r))
   reject def H5zc (m : Nat) : Nat := (let z = 0; let w = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; q := &w; let a = clone(z); clone(*r))
   -- as before: `q` read whole, or its pointee read, ends the result; the entry ends a reborrow of `*q`
-  def F1 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; clone(*r))
+  reject def F1 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; clone(*r))
   def F1c (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; clone(*r))
   reject def H1 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &q }; let q3 = q; clone(*r))
   reject def H1c (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 0; let r = match n { Z => &y, S _ => &*q }; let q3 = q; clone(*r))
@@ -571,26 +568,116 @@ ochr JoinMarks uses Nats {
   reject def U2 (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let n = 1; let r = match n { Z => &y, S _ => &q }; 0)
   def U1c (m : Nat) : Nat := (let z = 0; let q = &z; let y = 0; let r = match m { Z => &y, S _ => &*q }; 0)
   -- closed calls agree
-  def F5Run : Eq(Nat, F5(0), 0) := refl
-  def G1dRun : Eq(Nat, G1d(0), 0) := refl
-  def H5Run : Eq(Nat, H5(0), 0) := refl
 }
 
 #guard (run "JoinMarks" JoinMarks).rejectedWith [
-  ("F5z", "no such place *r: its path does not exist in ⊥"),
+  ("F5z", "&q: a borrow of a borrow-typed place"),
   ("F5zc", "no such place *r: its path does not exist in ⊥"),
-  ("H4", "no such place *r: its path does not exist in ⊥"),
+  ("H4", "&q: a borrow of a borrow-typed place"),
   ("H4c", "no such place *r: its path does not exist in ⊥"),
-  ("H5z", "no such place *r: its path does not exist in ⊥"),
+  ("H5z", "&q: a borrow of a borrow-typed place"),
   ("H5zc", "no such place *r: its path does not exist in ⊥"),
-  ("H1", "no such place *r: its path does not exist in ⊥"),
+  ("H1", "&q: a borrow of a borrow-typed place"),
   ("H1c", "no such place *r: its path does not exist in ⊥"),
-  ("H2", "no such place *r: its path does not exist in ⊥"),
+  ("H2", "&q: a borrow of a borrow-typed place"),
   ("H2c", "no such place *r: its path does not exist in ⊥"),
-  ("E1", "no such place *s: its path does not exist in ⊥"),
+  ("E1", "&q: a borrow of a borrow-typed place"),
   ("E1c", "no such place *s: its path does not exist in ⊥"),
   ("U1", "&q: a borrow of a borrow-typed place"),
-  ("U2", "&q: a borrow of a borrow-typed place")]
+  ("U2", "&q: a borrow of a borrow-typed place"),
+  ("F5", "&q: a borrow of a borrow-typed place"),
+  ("G1d", "&q: a borrow of a borrow-typed place"),
+  ("G3d", "&q: a borrow of a borrow-typed place"),
+  ("G4d", "&q: a borrow of a borrow-typed place"),
+  ("G5k", "&q: a borrow of a borrow-typed place"),
+  ("P2", "&q: a borrow of a borrow-typed place"),
+  ("H4n", "&q: a borrow of a borrow-typed place"),
+  ("H5", "&q: a borrow of a borrow-typed place"),
+  ("F1", "&q: a borrow of a borrow-typed place")]
+
+/-! ## A match not in tail position is its block's call on every path (D183)
+
+On a known constructor as on an unknown one, such a match is the call of the block it closes off as
+(`closeBlock`): the call runs on a known constructor and closes off on an unknown one, and in a
+type-checking run every arm is checked first, each with the scrutinee forgotten in its world. So each
+program `…K` below (the scrutinee known) has the verdict of its twin `…U` (the same program with the
+scrutinee a parameter). Before D183, `EkK`, `RecBadK` and `DeadK` were accepted while their twins were
+rejected: an arm that no run took was not checked, and the arm that ran ended and lent only what it
+touched, through a rule that mimicked the block (static ends, rule 2). One pair still differs, in the
+strict direction: `TrapK`'s dead arm refutes itself through a hypothesis about the known value (`h`'s
+type, read while `n` was known, is `True`), which the arm, checked with only `n`'s place forgotten,
+cannot do; `TrapU` can. A match in tail position keeps "an arm no run takes is not checked" for this
+reason (its goal and hypotheses read the known value). -/
+
+ochr KnownBlocks uses Nats, Fixtures {
+  def Pass (x : &Nat) : Nat := clone(*x)
+  def Keep (x : &Nat) : &Nat := x
+  inductive Tri := TA | TB(n : Nat) | TC
+  -- moves: the block takes `a` and `b` by move (the join's places); reading `a` after is refused
+  def MvK (a : Nat) (b : Nat) : Nat := (let k = 0; let r = match k { Z => a, S _ => b }; r)
+  def MvU (k : Nat) (a : Nat) (b : Nat) : Nat := (let r = match k { Z => a, S _ => b }; r)
+  reject def MvAK (a : Nat) (b : Nat) : Nat := (let k = 0; let r = match k { Z => a, S _ => b }; a)
+  reject def MvAU (k : Nat) (a : Nat) (b : Nat) : Nat := (let r = match k { Z => a, S _ => b }; a)
+  -- a borrow returned: lent `a` and `b` (rule 1, the block's call); reading `b` while it lives ends it
+  def BrK (u : Unit) : Nat := (let a = 0; let b = 0; let k = 0; let r = match k { Z => &a, S _ => &b }; *r := 1; a)
+  def BrU (k : Nat) : Nat := (let a = 0; let b = 0; let r = match k { Z => &a, S _ => &b }; *r := 1; a)
+  reject def BrLiveK (u : Unit) : Nat := (let a = 0; let b = 0; let k = 0; let r = match k { Z => &a, S _ => &b }; let c = clone(b); clone(*r))
+  reject def BrLiveU (k : Nat) : Nat := (let a = 0; let b = 0; let r = match k { Z => &a, S _ => &b }; let c = clone(b); clone(*r))
+  -- a declared inductive with a field
+  def TrK (u : Unit) : Nat := (let a = 0; let t = TB(5); let r = match t { TA => &a, TB(m) => &a, TC => &a }; *r := 2; a)
+  def TrU (t : Tri) : Nat := (let a = 0; let r = match t { TA => &a, TB(m) => &a, TC => &a }; *r := 2; a)
+  -- assignments in every arm, the place read after
+  def AsK (u : Unit) : Nat := (let a = 0; let k = 1; match k { Z => a := 1, S _ => a := 2 }; a)
+  def AsU (k : Nat) : Nat := (let a = 0; match k { Z => a := 1, S _ => a := 2 }; a)
+  -- D90's gap EK, now on both: the block's entry reads `c` (arm `S`), ending `x`, which arm `Z` uses
+  reject def EkK (u : Unit) : Unit := (let c = 0; let x = &c; let k = 1; match k { Z => (*x := 1; ()), S _ => (let d = clone(c); ()) }; ())
+  reject def EkU (k : Nat) : Unit := (let c = 0; let x = &c; match k { Z => (*x := 1; ()), S _ => (let d = clone(c); ()) }; ())
+  -- nested; inside a call's argument; inside a closure; under `J`
+  def NeK (u : Unit) : Nat := (let a = 0; let b = 0; let k = 0; let j = 1; let r = match k { Z => match j { Z => &a, S _ => &b }, S _ => &b }; *r := 3; clone(b))
+  def NeU (k : Nat) (j : Nat) : Nat := (let a = 0; let b = 0; let r = match k { Z => match j { Z => &a, S _ => &b }, S _ => &b }; *r := 3; clone(b))
+  def ArK (u : Unit) : Nat := (let a = 0; let b = 0; let k = 0; Pass(match k { Z => &a, S _ => &b }))
+  def ArU (k : Nat) : Nat := (let a = 0; let b = 0; Pass(match k { Z => &a, S _ => &b }))
+  reject def ArLiveK (u : Unit) : Nat := (let a = 0; let b = 0; let k = 0; let r = Keep(match k { Z => &a, S _ => &b }); let c = clone(a); clone(*r))
+  reject def ArLiveU (k : Nat) : Nat := (let a = 0; let b = 0; let r = Keep(match k { Z => &a, S _ => &b }); let c = clone(a); clone(*r))
+  def ClK (u : Unit) : Nat := (let f = (λ(v : Unit) : Nat => (let k = 0; let r = match k { Z => 1, S _ => 2 }; r)); f(()))
+  def ClU (u : Unit) : Nat := (let f = (λ(k : Nat) : Nat => (let r = match k { Z => 1, S _ => 2 }; r)); f(0))
+  def JjK (n : Nat) (h : Eq(Nat, n, n)) : Nat := J(Nat, n, n, (λ(z : Nat) : Type => Nat), h, (let a = 0; let k = 0; let r = match k { Z => &a, S _ => &a }; clone(*r)))
+  def JjU (n : Nat) (k : Nat) (h : Eq(Nat, n, n)) : Nat := J(Nat, n, n, (λ(z : Nat) : Type => Nat), h, (let a = 0; let r = match k { Z => &a, S _ => &a }; clone(*r)))
+  -- [Rec] through the block's call: every arm's recursive call is tested, the dead one's too
+  def RecGoodK (n : Nat) : Nat by n := match n { Z => Z, S m => (let k = 0; let r = match k { Z => RecGoodK(clone(m)), S _ => RecGoodK(clone(m)) }; r) }
+  def RecGoodU (n : Nat) (k : Nat) : Nat by n := match n { Z => Z, S m => (let r = match k { Z => RecGoodU(clone(m), Z), S _ => RecGoodU(clone(m), Z) }; r) }
+  reject def RecBadK (n : Nat) : Nat by n := match n { Z => Z, S m => (let k = 0; let r = match k { Z => RecBadK(clone(m)), S _ => RecBadK(clone(n)) }; r) }
+  reject def RecBadU (n : Nat) (k : Nat) : Nat by n := match n { Z => Z, S m => (let r = match k { Z => RecBadU(clone(m), Z), S _ => RecBadU(clone(n), Z) }; r) }
+  -- a dead arm that is ill-typed
+  reject def DeadK (u : Unit) : Nat := (let k = 0; let r = match k { Z => 1, S _ => &k }; 0)
+  reject def DeadU (k : Nat) : Nat := (let r = match k { Z => 1, S _ => &k }; 0)
+  -- the one pair that differs (the doc comment): the known value's hypothesis
+  reject def TrapK (u : Unit) : Nat := (let n = 0; let h : Eq(Nat, n, 0) = refl; let x = match n { Z => 1, S _ => (let e : Nat = match h {}; e) }; x)
+  def TrapU (n : Nat) (h : Eq(Nat, n, 0)) : Nat := (let x = match n { Z => 1, S _ => (let e : Nat = match h {}; e) }; x)
+  -- closed calls: the block's call in a run that is not type-checking, its type its body's (the `Eq`
+  -- reads it), its row its reading's (a borrow, lent as a call's)
+  def BrURun : Eq(Nat, BrU(0), 1) := refl
+  def ArURun : Eq(Nat, ArU(0), 0) := refl
+  def TrURun : Eq(Nat, TrU(TB(1)), 2) := refl
+  def RecGoodURun : Eq(Nat, RecGoodU(3, 0), 0) := refl
+  def RecGoodKRun : Eq(Nat, RecGoodK(3), 0) := refl
+  def ClKRun : Eq(Nat, ClK(()), 1) := refl
+}
+
+#guard (run "KnownBlocks" KnownBlocks).rejectedWith [
+  ("MvAK", "[Read] a was moved out or its borrow ended (reading ⊥)"),
+  ("MvAU", "[Read] a was moved out or its borrow ended (reading ⊥)"),
+  ("BrLiveK", "no such place *r: its path does not exist in ⊥"),
+  ("BrLiveU", "no such place *r: its path does not exist in ⊥"),
+  ("EkK", "no such place *x: its path does not exist in ⊥"),
+  ("EkU", "no such place *x: its path does not exist in ⊥"),
+  ("ArLiveK", "no such place *r: its path does not exist in ⊥"),
+  ("ArLiveU", "no such place *r: its path does not exist in ⊥"),
+  ("RecBadK", "[Rec] at RecBadK(S(σ1)): the argument in the decreasing position is not a strict subterm"),
+  ("RecBadU", "[Rec] at RecBadU(S(σ2), 0): the argument in the decreasing position is not a strict subterm"),
+  ("DeadK", "the arms of a non-tail match have different types (Nat and &Nat)"),
+  ("DeadU", "the arms of a non-tail match have different types (Nat and &Nat)"),
+  ("TrapK", "a match with no arms on h : True, which has constructors")]
 
 /-! ## A match on a value of a one-constructor type never closes off (D93)
 
@@ -724,7 +811,9 @@ ochr JoinPlaces uses Nats, Lists {
     let k = Z; let c = MkOut(MkIn(xs, ys), zs); let e = MkOut(MkIn(us, vs), ws); let rr = Whole(&e);
     match k { Z => (rr := Whole(&c); ()), S m => (let a = (c.0).0; ()) };
     (c.0).1)
-  def NotLentRead (xs : List(Nat)) (ys : List(Nat)) (zs : List(Nat)) (us : List(Nat)) (vs : List(Nat)) (ws : List(Nat)) : List(Nat) := (
+  -- D183: rejected (accepted before), as at an unknown `k`: the block's entry borrows `e` (arm `Z`), ending `rr`,
+  -- which the block takes by move (D90's gap EK: Rust accepts, a known limit of the block's captures)
+  reject def NotLentRead (xs : List(Nat)) (ys : List(Nat)) (zs : List(Nat)) (us : List(Nat)) (vs : List(Nat)) (ws : List(Nat)) : List(Nat) := (
     let k = Z; let c = MkOut(MkIn(xs, ys), zs); let e = MkOut(MkIn(us, vs), ws); let rr = Whole(&e);
     match k { Z => (rr := Whole(&e); ()), S m => (let a = (c.0).0; ()) };
     (c.0).1)
@@ -734,7 +823,8 @@ ochr JoinPlaces uses Nats, Lists {
   ("BadIdx", "[Join] an arm of the match moves c.0.5, which does not exist: c.0 holds a constructor value without that field"),
   ("BadIdxRead", "[Join] an arm of the match moves c.0.5, which does not exist: c.0 holds a constructor value without that field"),
   ("BadDerefRead", "[Join] an arm of the match moves a place through * of a place not declared a borrow"),
-  ("LentRead", "[Match] on c, which was moved out")]
+  ("LentRead", "[Match] on c, which was moved out"),
+  ("NotLentRead", "[Read] rr was moved out or its borrow ended (reading ⊥)")]
 
 /-! ### A move through `*` in an arm that is not run (D101)
 
@@ -1076,11 +1166,10 @@ ochr JoinEntry uses Nats {
   reject def VRfG (x : B2) (k : Nat) : L := match x { A0(n, m) => (let y = n; let w = match k { Z => (n := LN; Z), S(j) => Z, }; m), A1 => LN, }
   reject def VRfGZ : Eq(L, VRfG(A0(LN, LC(3)), Z), LC(3)) := refl
   reject def VRfGS : Eq(L, VRfG(A0(LN, LC(3)), S(Z)), LC(3)) := refl
-  def VRfKI (k : Nat) : L := (let x = A0(LN, LC(3)); match x { A0(n, m) => (let y = n; let w = match Z { Z => (n := LN; Z), S(j) => Z, }; m), A1 => LN, })
-  def VRfKIV : Eq(L, VRfKI(Z), LC(3)) := refl
-  def VRfKG (x : B2) (k : Nat) : L := match x { A0(n, m) => (let y = n; let w = match Z { Z => (n := LN; Z), S(j) => Z, }; m), A1 => LN, }
-  def VRfKGZ : Eq(L, VRfKG(A0(LN, LC(3)), Z), LC(3)) := refl
-  def VRfKGS : Eq(L, VRfKG(A0(LN, LC(3)), S(Z)), LC(3)) := refl
+  -- D183: rejected (accepted before), as at an unknown scrutinee: the inner match is its block's call, which
+  -- takes `n` by `&` for the assignment and cannot borrow the moved `n` (Rust accepts the re-initialisation)
+  reject def VRfKI (k : Nat) : L := (let x = A0(LN, LC(3)); match x { A0(n, m) => (let y = n; let w = match Z { Z => (n := LN; Z), S(j) => Z, }; m), A1 => LN, })
+  reject def VRfKG (x : B2) (k : Nat) : L := match x { A0(n, m) => (let y = n; let w = match Z { Z => (n := LN; Z), S(j) => Z, }; m), A1 => LN, }
   reject def VRfKnI (k : Nat) : L := (let x = A0(LN, LC(3)); match x { A0(n, m) => (let y = n; let w = match Z { Z => (n := LN; Z), S(j) => Z, }; n), A1 => LN, })
   reject def VRfKnIV : Eq(L, VRfKnI(Z), LN) := refl
   reject def VRfKnG (x : B2) (k : Nat) : L := match x { A0(n, m) => (let y = n; let w = match Z { Z => (n := LN; Z), S(j) => Z, }; n), A1 => LN, }
@@ -1103,9 +1192,9 @@ ochr JoinEntry uses Nats {
   ("VMvRG", "[Read] x was partly moved out (D53)"),
   ("VMvRGZ", "unknown constant VMvRG"),
   ("VMvRGS", "unknown constant VMvRG"),
-  ("VMvKI", "no such place x.m: its path does not exist in ⊥"),
+  ("VMvKI", "[Read] x was partly moved out (D53)"),
   ("VMvKIV", "unknown constant VMvKI"),
-  ("VMvKG", "no such place x.m: its path does not exist in ⊥"),
+  ("VMvKG", "[Read] x was partly moved out (D53)"),
   ("VMvKGZ", "unknown constant VMvKG"),
   ("VMvKGS", "unknown constant VMvKG"),
   ("VRfI", "[Borrow] x.n was moved out (borrowing ⊥)"),
@@ -1113,17 +1202,19 @@ ochr JoinEntry uses Nats {
   ("VRfG", "[Borrow] x.n was moved out (borrowing ⊥)"),
   ("VRfGZ", "unknown constant VRfG"),
   ("VRfGS", "unknown constant VRfG"),
-  ("VRfKnI", "[Read] x.n was moved out or its borrow ended (reading ⊥)"),
+  ("VRfKnI", "[Borrow] x.n was moved out (borrowing ⊥)"),
   ("VRfKnIV", "unknown constant VRfKnI"),
-  ("VRfKnG", "[Read] x.n was moved out or its borrow ended (reading ⊥)"),
+  ("VRfKnG", "[Borrow] x.n was moved out (borrowing ⊥)"),
   ("VRfKnGZ", "unknown constant VRfKnG"),
-  ("VRfKnGS", "unknown constant VRfKnG")]
+  ("VRfKnGS", "unknown constant VRfKnG"),
+  ("VRfKI", "[Borrow] x.n was moved out (borrowing ⊥)"),
+  ("VRfKG", "[Borrow] x.n was moved out (borrowing ⊥)")]
 
 /-! ### A split in tail position ends with the join (D119)
 
 When a match is the last thing a body does, the checker meets it on three paths: on a known
 constructor (`checkTailAt`: the arm, then the join, `joinCont`), in a call's run of the body
-(`runBodyCore`: the arm, then the join, `joinEnds … tail`), and on an unknown at the generic call
+(`runBodyCore`: the arm, then the join, `joinDrop`), and on an unknown at the generic call
 (the split, [Split]). Before D119 the split ran each world's arm with no join, so the generic call
 of `Ag` ended its worlds with `n ↦ Z` and `n ↦ S(⊥)`, while the other two paths, and the
 consistency proof's reference run, end with `n` moved. Each world's arm now ends with the join.

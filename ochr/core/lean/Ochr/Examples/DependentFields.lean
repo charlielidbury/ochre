@@ -437,7 +437,9 @@ ochr DepFields uses Logic, WordType, Options {
       },
     }
   )
-  def CellGetRun : Id(Word, (
+  -- D183: rejected (accepted before): the arm `None`, which no run takes, is checked, and its match with no
+  -- arms, not in tail position, needs its type written
+  reject def CellGetRun : Id(Word, (
       let c = MkCell(Some(Zero), refl);
       let r = CellGet(&c);
       *r := Succ(Zero);
@@ -462,7 +464,7 @@ ochr DepFields uses Logic, WordType, Options {
     }
   )
   -- twin of BoomGetLent: the caller writes through a borrow whose invariant survives any write
-  def BoomGetLentOk : Id(Word, (
+  reject def BoomGetLentOk : Id(Word, (
       let c = MkCell(Some(Succ(Zero)), refl);
       let r = GetLentOk(&c);
       *r := Zero;
@@ -579,7 +581,9 @@ ochr DepFields uses Logic, WordType, Options {
   ("Boom2", "unknown constant K"),
   ("QN", "field z of MkQN : QN(QN(A, n), Succ(Zero)): QN occurs at the parameter A of QN, which is not nestable in QN"),
   ("DeltaQ", "unknown inductive type QN"), ("BoomQ", "unknown"),
-  ("NegBox", "field f of MkNegBox : Neg(A) computes to Π")]
+  ("NegBox", "field f of MkNegBox : Neg(A) computes to Π"),
+  ("CellGetRun", "annotate a match with no arms outside tail position (let x : T = match p {})"),
+  ("BoomGetLentOk", "annotate a match with no arms outside tail position (let x : T = match p {})")]
 
 /-! ## Stuck blocks are calls (D72)
 
@@ -2101,7 +2105,9 @@ ochr OpenAttacks uses DepFields {
   reject def B10b (c0 : V) : Prop := (let c = c0; match c { MkV(n, x) => (n := Zero; Eq(Void, x, x)), })
   reject def B10c (c0 : V) : Prop := (let c = c0; match c { MkV(n, x) => (n := Zero; Id(Void, x, x)), })
   reject def B10d (c0 : V) : Prop := (let c = c0; match c { MkV(n, x) => n := Zero, }; Id(V, c, c))
-  def J1 : Word := (let c = One1; match Zero { Zero => (match c { MkV(n, x) => n := Zero, }; ()), Succ(m) => (), }; match c { MkV(n, x) => clone(n), })
+  -- D183: rejected (accepted before), as at an unknown scrutinee: the match is its block's call, which takes `c`
+  -- by `&`, and `c` must be whole where the block's arm returns ([Repack])
+  reject def J1 : Word := (let c = One1; match Zero { Zero => (match c { MkV(n, x) => n := Zero, }; ()), Succ(m) => (), }; match c { MkV(n, x) => clone(n), })
   reject def J1b : False := (let c = One1; match Zero { Zero => (match c { MkV(n, x) => n := Zero, }; ()), Succ(m) => (), }; match c { MkV(n, x) => match x {}, })
   reject def RecO (k : Nat) (v : &V) : Unit by k := match k { Z => (), S m => (match *v { MkV(n, x) => n := Zero, }; RecO(m, v)), }
   reject def RecF (k : Nat) (v : &V) : Unit by k := match k { Z => (), S m => match *v { MkV(n, x) => (n := Zero; RecF(m, v); n := Succ(Zero)), }, }
@@ -2190,7 +2196,7 @@ ochr OpenAttacks uses DepFields {
   ("B10b", "the left side of Eq has type ⌈Fin1(σ1)⌉, expected Void"),
   ("B10c", "a side of Id has type ⌈Fin1(σ1)⌉, expected Void"),
   ("B10d", "[Repack] c is read whole, but it is open: field x of MkV holds a value of type ⌈"),
-  ("J1b", "a match with no arms on c.x : One, which has constructors"),
+  ("J1b", "[Repack] c is lent to a stuck match, whose arm returns with it, but it is open"),
   ("RecO", "[Repack] v is read whole, but it is open: field x of MkV holds a value of type ⌈"),
   ("RecF", "[Repack] v is read whole, but it is open: field x of MkV holds a value of type ⌈"),
   ("T1", "the body of T1 has type ⊤, but the goal is False"),
@@ -2220,7 +2226,8 @@ ochr OpenAttacks uses DepFields {
   ("K1", "the assigned value has type ⊤, expected One"),
   ("K2", "the assigned value has type ⊤, expected Void"),
   ("K3", "the assigned value has type ⊤, expected ⌈Fin1(σ1)⌉"),
-  ("K1Ctl", "a match with no arms on c.x : One, which has constructors")]
+  ("K1Ctl", "a match with no arms on c.x : One, which has constructors"),
+  ("J1", "[Repack] c is lent to a stuck match, whose arm returns with it, but it is open")]
 
 /-! ## A path that ends early leaves no value open at its caller (D106's negative result)
 

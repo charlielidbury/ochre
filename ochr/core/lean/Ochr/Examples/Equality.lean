@@ -330,7 +330,10 @@ ochr Moves84 uses Nats {
   -- moved after it on every path ...
   reject def RefillOne (x : Nat) : Nat := (let y = x; match Z { Z => (x := 5; ()), S _ => () }; x)
   -- ... and whole when every arm refills it
-  def RefillBoth (x : Nat) : Nat := (let y = x; match Z { Z => (x := 5; ()), S _ => (x := 6; ()) }; x)
+  -- D183: rejected (accepted before): the match, not in tail position, is its block's call, which takes `x`
+  -- by `&` for the assignments and cannot borrow the moved `x`; at an unknown scrutinee as before. Rust
+  -- accepts it (re-initialisation in every arm): a known limit of the block's captures (D183)
+  reject def RefillBoth (x : Nat) : Nat := (let y = x; match Z { Z => (x := 5; ()), S _ => (x := 6; ()) }; x)
 
   -- The grain of a move, from declared types. `TF`'s arms agree on `Pr`, but its value is a
   -- stuck program at an unknown `k` (the generic call cannot name `x.a`) and `Pr` at an instance,
@@ -385,11 +388,12 @@ ochr Moves84 uses Nats {
   ("JoinMv", "[Join] p is moved by another arm of the match, so it is dropped at the end of this one, while the arm's result borrows it"),
   ("CR", "[Read] n was moved out or its borrow ended (reading ⊥)"),
   ("C1", "[Id-typestate] the right side of Id moves n, the left side does not"),
-  ("RefillOne", "[Read] x was moved out or its borrow ended (reading ⊥)"),
+  ("RefillOne", "[Borrow] x was moved out (borrowing ⊥)"),
   ("Boom", "the body of Boom has type ⊤, but the goal is False"),
   ("GPrWhole", "[Id-typestate] the left side of Id moves x.a, the right side does not"),
   ("LentWhole", "[Id-typestate] the left side of Id moves q.0, the right side does not"),
-  ("WholeUseField", "[Id-typestate] the left side of Id moves q, the right side does not")]
+  ("WholeUseField", "[Id-typestate] the left side of Id moves q, the right side does not"),
+  ("RefillBoth", "[Borrow] x was moved out (borrowing ⊥)")]
 
 /-! ## What a re-pointed borrow points to (D113)
 
@@ -560,10 +564,12 @@ ochr IdConsumed uses Nats {
   -- theorem with an accepted instance, never the reverse): fail-safe
   reject def LenderRead (n : Nat) : Unit := (let c = 0; let x = &c; let h : Id(Unit, match n { Z => Eat(x), S _ => (let a = clone(c); ()) }, match n { Z => Eat(x), S _ => (let a = clone(c); ()) }) = refl; ())
   reject def LenderRead0 : Unit := (let n = 0; let c = 0; let x = &c; let h : Id(Unit, match n { Z => Eat(x), S _ => (let a = clone(c); ()) }, match n { Z => Eat(x), S _ => (let a = clone(c); ()) }) = refl; ())
-  def LenderRead1 : Unit := (let n = 1; let c = 0; let x = &c; let h : Id(Unit, match n { Z => Eat(x), S _ => (let a = clone(c); ()) }, match n { Z => Eat(x), S _ => (let a = clone(c); ()) }) = refl; ())
+  -- D183: rejected (accepted before), as at an unknown `n`: the block's entry reads `c` (arm `S`), ending `x`,
+  -- which arm `Z` passes on (D90's gap EK: Rust accepts, a known limit of the block's captures)
+  reject def LenderRead1 : Unit := (let n = 1; let c = 0; let x = &c; let h : Id(Unit, match n { Z => Eat(x), S _ => (let a = clone(c); ()) }, match n { Z => Eat(x), S _ => (let a = clone(c); ()) }) = refl; ())
   reject def Outside (n : Nat) : Unit := (let c = 0; let x = &c; match n { Z => Eat(x), S _ => (let a = clone(c); ()) }; ())
   reject def Outside0 : Unit := (let n = 0; let c = 0; let x = &c; match n { Z => Eat(x), S _ => (let a = clone(c); ()) }; ())
-  def Outside1 : Unit := (let n = 1; let c = 0; let x = &c; match n { Z => Eat(x), S _ => (let a = clone(c); ()) }; ())
+  reject def Outside1 : Unit := (let n = 1; let c = 0; let x = &c; match n { Z => Eat(x), S _ => (let a = clone(c); ()) }; ())
 }
 
 #guard (run "IdConsumed" IdConsumed).rejectedWith [
@@ -572,7 +578,9 @@ ochr IdConsumed uses Nats {
   ("LenderRead", "[Read] x was moved out or its borrow ended (reading ⊥)"),
   ("LenderRead0", "[Read] x was moved out or its borrow ended (reading ⊥)"),
   ("Outside", "[Read] x was moved out or its borrow ended (reading ⊥)"),
-  ("Outside0", "[Read] x was moved out or its borrow ended (reading ⊥)")]
+  ("Outside0", "[Read] x was moved out or its borrow ended (reading ⊥)"),
+  ("LenderRead1", "[Read] x was moved out or its borrow ended (reading ⊥)"),
+  ("Outside1", "[Read] x was moved out or its borrow ended (reading ⊥)")]
 
 /-! ## `J` at runtime (D85)
 
