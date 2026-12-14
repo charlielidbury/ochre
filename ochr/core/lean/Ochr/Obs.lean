@@ -63,7 +63,7 @@ theorem Place.capLt_ntrans (a b c : Place) : a.capLt b = false → b.capLt c = f
   · exact Or.inl hac
 
 /-- A stuck block's captures in their order (`Place.capLt`), by the insertion sort `sortBy`: the
-one place they are ordered (`Machine.blockEntry`, `Machine.closeBlock`). -/
+one place they are ordered (`Machine.closeBlock`). -/
 def blockCapOrder (caps : Array (Place × Nat)) : Array (Place × Nat) :=
   (sortBy (fun a b => a.1.capLt b.1) caps.toList).toArray
 

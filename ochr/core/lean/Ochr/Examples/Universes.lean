@@ -546,8 +546,9 @@ ochr HiddenBorrows {
   def M1kr : Eq(Nat, M1k((Id1, 0), 3), 9) := refl
   reject def M8 (b : Nat) (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (Wr(match b { Z => f(&x), S _ => f(&x) }); x)
   def M8a (b : Nat) (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (Wr(match b { Z => (f(&x) : &Nat), S _ => (f(&x) : &Nat) }); x)
-  def M8k (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (let b = 0; Wr(match b { Z => f(&x), S _ => f(&x) }); x)
-  def M8kr : Eq(Nat, M8k(Id1, 3), 9) := refl
+  -- D183: rejected (accepted before), as at an unknown `b`: the match is its block's call, whose type is a
+  -- borrow the declared reading does not see (D172)
+  reject def M8k (f : ((Π(n : &Nat). &Nat) : Type)) (x : Nat) : Nat := (let b = 0; Wr(match b { Z => f(&x), S _ => f(&x) }); x)
   def M2 (b : Nat) (p : Pair((Π(n : &Nat). &Nat), Nat)) (x : &Nat) : &Nat := match b { Z => (p.0)(x), S _ => (p.0)(x) }
   def M2l (b : Nat) (p : Pair((Π(n : &Nat). &Nat), Nat)) (x : &Nat) : &Nat := (let r = 0; match b { Z => (p.0)(x), S _ => (p.0)(x) })
   -- bound by a match's `let` not in tail position, stuck: the static ends
@@ -610,4 +611,5 @@ ochr HiddenBorrows {
   ("R2", "[D172] p.0(…) returns a borrow (its type &Nat), dereferenced here, but its declared type does not read as one"),
   ("B2b", "[D172] p.0(…) returns a borrow (its type &Nat), dereferenced here, but its declared type does not read as one"),
   ("M2m", "[D172] p.0(…) returns a borrow (its type &Nat), dereferenced here, but its declared type does not read as one"),
-  ("RW2", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not")]
+  ("RW2", "[Id-typestate] the left side of Id re-points the borrow y, the right side does not"),
+  ("M8k", "[D172] the match is a borrow (its type &Nat), but its declared type does not read as one")]

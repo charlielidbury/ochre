@@ -536,13 +536,13 @@ theorem sigPres_inStatement {α} (x : M α) : SigPres (inStatement x) := sigPres
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_privately)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_inStatement)
 
-/- `evalType` and `sealedType?` wrap their whole body, so they keep the signature at every fuel;
+/- `evalType` and `sealedType` wrap their whole body, so they keep the signature at every fuel;
 their equation lemmas are too costly to generate, so the wrapper is exposed by `rfl` per fuel. -/
 theorem sigPres_evalType : ∀ (n : Nat) (t : Term), SigPres (evalType n t)
   | 0, _ => (show SigPres (inStatement _) from sigPres_inStatement _)
   | _ + 1, _ => (show SigPres (inStatement _) from sigPres_inStatement _)
 
-theorem sigPres_sealedType? : ∀ (n : Nat) (t : Term), SigPres (sealedType? n t)
+theorem sigPres_sealedType : ∀ (n : Nat) (t : Term), SigPres (sealedType n t)
   | 0, _ => (show SigPres (privately _) from sigPres_privately _)
   | _ + 1, _ => (show SigPres (privately _) from sigPres_privately _)
 
@@ -576,7 +576,7 @@ theorem sigPres_resolveLoans : ∀ (n : Nat) (v : Value), SigPres (resolveLoans 
 
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_resolveLoans)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_evalType)
-macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_sealedType?)
+macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_sealedType)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_canonNeutral)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_expandRefs)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_mapState)

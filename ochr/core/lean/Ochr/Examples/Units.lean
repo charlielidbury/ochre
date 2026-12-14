@@ -1364,14 +1364,16 @@ def d167Sealed : String :=
     some s!"INTERNAL [Capture] the closure fix f (y : loan_1) : Nat := 0 {d167}" &&
   errAt (Ochr.eval 100 ty (.pi [⟨"y"⟩] [.val (.loan 1)] .nat) none none) rtSt0 ==
     some s!"INTERNAL [Capture] the Π-type Π(y : loan_1). Nat {d167}"
--- (F9) a type read off a sealed program's text: `valType?`; the same program embedded, typed and
--- untyped, is refused at the embedded value since D175 (before, here: `d167Sealed`)
-#guard errAt (Ochr.valType? 100 (cloFill .zero (.loan 1))) rtSt0 == some d167Sealed
+-- (F9) a type read off a sealed program's text: since D182 no type is read off a cell's ascription
+-- (a sealed program's type is its head's function type at its arguments), and this text, with no
+-- call, is not of a shape [Close] makes: an internal error (before D182, here: `d167Sealed`); the
+-- same program embedded, typed and untyped, is refused at the embedded value since D175
+#guard (errAt (Ochr.valType? 100 (cloFill .zero (.loan 1))) rtSt0).map (·.startsWith "INTERNAL [Sealed-type] the sealed program") == some true
 #guard [true, false].all fun ty => errAt (Ochr.eval 100 ty (.val (cloFill .zero (.loan 1))) none none) rtSt0 == some d156Val
--- ... controls: a fill whose cell holds the hole and is typed `Nat` (the text's type, read off it);
--- embedded, since D175 refused at the embedded value, its hole dead (before, typed `Nat`): a text
--- with a hole is never run (D97), so no run meets one
-#guard (okAt (Ochr.valType? 100 (cloFill (.loan 1) .tNat)) rtSt0).map (·.1) == some (some .tNat)
+-- ... controls: a fill whose cell holds the hole: not of a shape [Close] makes either (before D182,
+-- typed `Nat`, read off its text); embedded, since D175 refused at the embedded value, its hole dead:
+-- a text with a hole is never run (D97), so no run meets one
+#guard (errAt (Ochr.valType? 100 (cloFill (.loan 1) .tNat)) rtSt0).map (·.startsWith "INTERNAL [Sealed-type]") == some true
 #guard [true, false].all fun ty =>
   errAt (Ochr.eval 100 ty (.val (cloFill (.loan 1) .tNat)) none none) rtSt0 == some d156Val
 -- ... a closure capturing a number
@@ -1459,10 +1461,20 @@ def sbMatch (a : Term) : Term := .matchNat (.var 0) a .zero
 -- type of the value loan_1")
 #guard [sbMatch (.val (.gloan 1 .zero)), sbMatch (.ascribe (.val (.loan 1)) .nat), sbMatch (.val (.loan 1))].all
   fun m => errAt (Ochr.eval 100 true m none none) sbSt == some d156Val
--- ... the function's test, where the arm's run does not reach the mark: in the branch of an inner
--- match on a known `0` that the run does not take
+-- ... in the branch of an inner match on a known `0` that no run takes: since D183 that match, not
+-- in tail position, checks every arm, so the arm's run refuses the mark there too (before: the
+-- function's test, "INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n { Z => let z = 0;
+-- match z { Z => 0, S _ => lent_1 0 }, S _ => 0 } holds a loan or a mark")
 #guard errAt (Ochr.eval 100 true (sbMatch (.letIn ⟨"z"⟩ .zero (.matchNat (.var 0) .zero (.val (.gloan 1 .zero))))) none none) sbSt ==
-  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n \{ Z => let z = 0; match z \{ Z => 0, S _ => lent_1 0 }, S _ => 0 } {d167}"
+  some d156Val
+-- ... the function's test, where no arm is run before the function is built: a match on a known `0`
+-- in a run that is not type-checking, which is its block's call (D183); its codomain is no type
+/-- `n ↦ 0`, `n : Nat`, a type wanted. -/
+def sbStK : MState := { sbSt with env := #[{ binds := #[{ hint := ⟨"n"⟩, ty := some .tNat, val := .zero }] }] }
+#guard errAt (Ochr.eval 100 false (sbMatch (.val (.gloan 1 .zero))) none none) sbStK ==
+  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : uncheckedBlockType := match n \{ Z => lent_1 0, S _ => 0 } {d167}"
+#guard errAt (Ochr.eval 100 false (sbMatch (.ascribe (.val (.loan 1)) .nat)) none none) sbStK ==
+  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : uncheckedBlockType := match n \{ Z => (loan_1 : Nat), S _ => 0 } {d167}"
 -- ... unchecked, the match is stuck (no error, no value)
 #guard [sbMatch (.val (.gloan 1 .zero)), sbMatch (.ascribe (.val (.loan 1)) .nat)].all fun m =>
   match (runMachine (Ochr.eval 100 false m none none) sbSt 100000).1 with
@@ -2167,8 +2179,15 @@ def u177Clean (vs : List Value) : Bool := vs.all fun v => !v.borrowBelowRoot
     some s!"INTERNAL [Capture] the closure fix f (n : Nat) : Nat := borrow_1 0 holds a borrow {d177}a closure or a Π-type holds none; please report)" &&
   u177Err ty (.pi [⟨"n"⟩] [.nat] (.val (.borrow 1 .zero))) u177St0 ==
     some s!"INTERNAL [Capture] the Π-type Π(n : Nat). borrow_1 0 holds a borrow {d177}a closure or a Π-type holds none; please report)"
+-- ... a borrow in the branch of an inner match on a known `0` that no run takes: since D183 the arm is
+-- checked, and its type is not the other arm's (before: the stuck block's function's test, "INTERNAL
+-- [Capture] the closure fix _ (n : Nat) : Nat := match n { Z => let z = 0; match z { Z => 0, S _ =>
+-- borrow_1 0 }, S _ => 0 } holds a borrow"); the function's test where no arm is run first: a match on
+-- a known `0` in a run that is not type-checking (D183)
 #guard errAt (Ochr.eval 100 true (sbMatch (.letIn ⟨"z"⟩ .zero (.matchNat (.var 0) .zero (.val (.borrow 1 .zero))))) none none) sbSt ==
-  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n \{ Z => let z = 0; match z \{ Z => 0, S _ => borrow_1 0 }, S _ => 0 } holds a borrow {d177}a closure or a Π-type holds none; please report)"
+  some "the arms of a non-tail match have different types (Nat and &Nat); annotate it (let x : T = match …)"
+#guard errAt (Ochr.eval 100 false (sbMatch (.val (.borrow 1 .zero))) none none) sbStK ==
+  some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : uncheckedBlockType := match n \{ Z => borrow_1 0, S _ => 0 } holds a borrow {d177}a closure or a Π-type holds none; please report)"
 -- ... a loan beside the borrow: D167's and D173's messages, as before (the walk says which it found)
 #guard u177Err false (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none (.val (.borrow 1 (.gloan 2 .zero)))) u177St0 ==
   some s!"INTERNAL [Capture] the closure fix f (n : Nat) : Nat := borrow_1 (lent_2 0) {d167}"
@@ -2197,14 +2216,14 @@ end Ochr.Units
 /-! ## A type is not a borrow value; a refinement holds no borrow (D178)
 
 The two places D177's enumeration left (no borrows inside data, tested where data is built). (i)
-`evalType` returns, where the typed evaluation of a term gives it no type, the value as it is, as a
-type; since D178 that value is tested at its root (a borrow is an internal error; below its root it is
-an evaluation's result, D177's invariant). Every arm of the typed evaluator returns a type or fails, so
-no run reaches that branch (the consistency proof cannot see that: its tables carry no such typing
-fact); pinned here are the branches around it, before as after: a term whose type is not a sort (a
-borrow value, a borrow, a number) is the user's error, and a term whose type is a sort is a type by
-that typing (a binding at a sort holding a borrow, a hand-built state no program reaches, is returned:
-the proof's invariant, a value is a member of its stored type, not this test). (ii) `refine` tests the
+`evalType` returned the value it took as a type as it was; since D178 that value is tested at its root
+(a borrow is an internal error; below its root it is an evaluation's result, D177's invariant), at
+every successful return, after the user's error for a term whose type is not a sort (D178 amended: the
+first form tested only the branch where the typed evaluation gives no type, which no run reaches, since
+every arm of the typed evaluator returns a type or fails). Pinned: a term whose type is not a sort (a
+borrow value, a borrow, a number, a binding at `&Nat` holding a borrow) is the user's error, as before;
+a binding at a sort holding a borrow (a hand-built state no program reaches) is now D178's error
+(before the amendment: returned as a type); a sort-typed type is returned. (ii) `refine` tests the
 value it substitutes into every position of the state and records (D171's walk, now D176's predicate):
 a borrow at the root, below it, among a constructor value's parameters (which the printer does not
 show: `TA(σ1)` there is `TA(borrow_5 0; σ1)`) or its fields, now D178's error (before: `y ↦ borrow_5 0`,
@@ -2223,13 +2242,18 @@ def d178R (r σ : String) : String :=
 def u178B (T v : Value) : MState := { env := #[{ binds := #[{ hint := ⟨"x"⟩, ty := some T, val := v }] }] }
 def u178Ty (t : Term) (st : MState) : Option Value := (okAt (evalType 100 t) st).map (·.1)
 
--- (i) the branches around the tested one, before as after: a type that is not a sort, the user's error;
--- a sort, a type by its typing (the value at a sort is the invariant's)
+-- (i) a type that is not a sort, the user's error, before as after (first, a borrow included)
 #guard errAt (evalType 100 (.val (.borrow 5 .zero))) {} == some "borrow_5 0 is not a type (it has type &Nat)"
 #guard errAt (evalType 100 (.borrow (.var 0))) (u178B .tNat .zero) == some "&#0 is not a type (it has type &Nat)"
 #guard errAt (evalType 100 (.place (.var 0))) (u178B .tNat .zero) == some "#0 is not a type (it has type Nat)"
-#guard u178Ty (.place (.var 0)) (u178B (.sort 1) (.borrow 5 .zero)) == some (.borrow 5 .zero)
+#guard errAt (evalType 100 (.place (.var 0))) (u178B (.tRef .tNat) (.borrow 5 .zero)) ==
+  some "#0 is not a type (it has type &Nat)"
+-- ... a sort-typed value that is a borrow: D178's error (before the amendment: returned as a type)
+#guard errAt (evalType 100 (.place (.var 0))) (u178B (.sort 1) (.borrow 5 .zero)) ==
+  some "INTERNAL [Type] #0 is the borrow borrow_5 0, taken as a type (D178: a type is not a borrow value; no borrows inside data or types; please report)"
+-- ... controls: a sort-typed type, a binding at a sort holding one
 #guard u178Ty .nat {} == some .tNat
+#guard u178Ty (.place (.var 0)) (u178B (.sort 1) .tNat) == some .tNat
 
 /-- D171's state without the equation: `y : Nat` holding `σ0`, a waiting temporary `S(σ0) : Nat`. -/
 def d178St : MState :=
@@ -2289,22 +2313,220 @@ namespace Ochr.Units
 def u179St (w : Bool) : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], inds := [u177P], wantTy := w }
 /-- `nope()`: a sealed program whose own typing fails (no global `nope`). -/
 def u179Bad : Value := .sealed (.call (.const "nope") [] false)
+/-- D182: a sealed program of a shape [Close] makes, `⌈(fix f (n : Nat) : Nat := n)(σ0)⌉`, typed by its
+head's function type at its argument (before D182 the kind was `⌈S(σ0)⌉`, typed by a run of its text,
+which since D182 is not a sealed program: no head call). -/
+def u179Good : Value :=
+  .sealed (.call (.val (.clo [] (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none (.place (.var 0))) [])) [.val (.abs 0)] true)
 def u179Kinds : List Value :=
   [.succ .zero, .abs 0, .ind "P" 0 ⟨"mk"⟩ [] [.zero], .clo [] (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none .zero) [],
-   u179Bad, .sealed (.succ (.val (.abs 0))), .tNat, .proof, .bot]
+   u179Bad, u179Good, .tNat, .proof, .bot]
 /-- The type the unchecked run of the embedded `v` returns, printed, if it succeeds. -/
 def u179Ty (w : Bool) (v : Value) (hint : Option Value) : Option String :=
   (okAt (Ochr.eval 100 false (.val v) hint none) (u179St w)).map (toString ·.1.2)
 
 -- want down: none for every kind, with the hint `Unit` (before: `Unit`) and without one (as before)
 #guard u179Kinds.all fun v => u179Ty false v (some .tUnit) == some "none" && u179Ty false v none == some "none"
--- want up, as before: the value's own type, else the hint; the sealed program whose typing fails fails
+-- want up, as before: the value's own type, else the hint; the sealed program that has no type fails
 #guard u179Kinds.map (u179Ty true · (some .tUnit)) ==
   [some "(some Nat)", some "(some Nat)", some "(some P)", some "(some (Π(n : Nat). Nat))", none, some "(some Nat)",
    some "(some Type)", some "(some Unit)", some "(some Unit)"]
-#guard errAt (Ochr.eval 100 false (.val u179Bad) (some .tUnit) none) (u179St true) == some "unknown constant nope"
+-- (D182: `nope()` is not of a shape [Close] makes, an internal error; before, its typing run failed,
+-- "unknown constant nope")
+#guard (errAt (Ochr.eval 100 false (.val u179Bad) (some .tUnit) none) (u179St true)).map
+  (·.startsWith "INTERNAL [Sealed-type] the sealed program") == some true
 #guard u179Kinds.map (u179Ty true · none) ==
   [some "(some Nat)", some "(some Nat)", some "(some P)", some "(some (Π(n : Nat). Nat))", none, some "(some Nat)",
    some "(some Type)", some "none", some "none"]
+
+end Ochr.Units
+
+/-! ## A match not in tail position is its block's call on every path (D183)
+
+D180 marked, for a match not in tail position run on a known constructor, the places the stuck block
+it would close off as takes by `&`, through a borrow variable's borrow (`joinEnds`' loop, static ends
+rule 2). D183 removes that mimicry: on a known constructor the match IS its block's call, as on an
+unknown one, and in a type-checking run every arm is checked first. The proof lane's hand-built states
+(`mc14/J2.lean`) now meet the block. (A) `z ↦ loan_1`, `q ↦ borrow_1 0` (declared `Nat`, `&Nat` or
+untyped), `y ↦ 0`, `n ↦ 0`, `match n { Z => &y, S _ => &q }`: typed, the dead arm `&q` is checked and
+refused (D48), as at an unknown `n`; unchecked, no arm is checked, and the block cannot take `q` by `&`:
+D48's [Borrow] at its argument where `q` is declared `Nat`, D166's assertion where it is declared `&Nat`
+(a term no checked run reaches, as D177's (E)); the result lent as a call's (rule 1) where the dead
+arm is `&*q`. (B) an arm that assigns a borrow into a place the block takes by `&` (`r := &w; &y`, `r`
+declared `Nat`): unchecked, the assignment is through the block's `&` parameter, below a root, D177's
+assertion (as (E)); `r` declared `&Nat` is taken by move (K1 (b)) and is `⊥` after the match. -/
+
+namespace Ochr.Units
+
+/-- D166's assertion, met by an unchecked block that would take a borrow variable by `&`. -/
+def d183RefTy : String :=
+  "INTERNAL [Ref-type] &Nat, the type a borrow type is being built over, is a borrow type (D166: a borrow type is built by one tested constructor; no borrow of a borrow; please report)"
+
+/-- (A): `z ↦ loan_1` (variable 3), `q ↦ borrow_1 0` declared `T` (variable 2), `y ↦ 0` (1), `n ↦ 0` (0). -/
+def u180A (T : Option Value) : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"z"⟩, ty := some .tNat, val := .loan 1 }, { hint := ⟨"q"⟩, ty := T, val := .borrow 1 .zero },
+      { hint := ⟨"y"⟩, ty := some .tNat, val := .zero }, { hint := ⟨"n"⟩, ty := some .tNat, val := .zero }] }], nextLoan := 5 }
+/-- (B): `r ↦ 0` declared `T` (variable 3), `y ↦ 0` (2), `w ↦ 0` (1), `n ↦ S(0)` (0). -/
+def u180B (T : Option Value) : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"r"⟩, ty := T, val := .zero }, { hint := ⟨"y"⟩, ty := some .tNat, val := .zero },
+      { hint := ⟨"w"⟩, ty := some .tNat, val := .zero }, { hint := ⟨"n"⟩, ty := some .tNat, val := .succ .zero }] }], nextLoan := 5 }
+/-- `match n { Z => z, S _ => s }`, not in tail position: its result and Ω's values after. -/
+def u180Run (ty : Bool) (z s : Term) (st : MState) : Option (Value × List Value) :=
+  (okAt (Ochr.evalMatch 100 ty (.var 0) z s none false) st).map fun ((v, _), st') =>
+    (v, st'.env.toList.flatMap fun fr => fr.binds.toList.map (·.val))
+def u180Ty : List (Bool × Option Value) :=
+  [(true, some .tNat), (false, some .tNat), (true, some (.tRef .tNat)), (false, some (.tRef .tNat)), (false, none)]
+/-- `q` declared `&Nat`, typed and untyped: where `*q` is a place a typed run can read. -/
+def u180TyRef : List (Bool × Option Value) := [(true, some (.tRef .tNat)), (false, some (.tRef .tNat))]
+
+-- (A) the taken arm `&y`, the dead arm `&q`: refused where the block cannot take `q` by `&`
+#guard [(true, some Value.tNat), (false, some .tNat)].all fun (ty, T) =>
+  errAt (Ochr.evalMatch 100 ty (.var 0) (.borrow (.var 1)) (.borrow (.var 2)) none false) (u180A T) ==
+    some "[Borrow] a borrow of a borrow (&&T is outside the core)"
+#guard u180TyRef.all fun (ty, T) =>
+  errAt (Ochr.evalMatch 100 ty (.var 0) (.borrow (.var 1)) (.borrow (.var 2)) none false) (u180A T) ==
+    some (if ty then "&q: a borrow of a borrow-typed place" else d183RefTy)
+-- ... the taken arm `&*q`: as above (the dead arm decides)
+#guard u180TyRef.all fun (ty, T) =>
+  errAt (Ochr.evalMatch 100 ty (.var 0) (.borrow (.deref (.var 2))) (.borrow (.var 2)) none false) (u180A T) ==
+    some (if ty then "&q: a borrow of a borrow-typed place" else d183RefTy)
+-- ... control: the dead arm `&*q`: the result is lent `y` (by its loan) and `*q` (marked), as by D180
+#guard u180TyRef.all fun (ty, T) =>
+  match u180Run ty (.borrow (.var 1)) (.borrow (.deref (.var 2))) (u180A T) with
+  | some (.borrow k .zero, vs) => vs == [.loan 1, .borrow 1 (.gloan k .zero), .gloan k (.loan k), .zero] && u177Clean vs
+  | _ => false
+-- ... the entry, before as after: it takes q by `&` (mode 1) and accesses it as `*q`, ending a live
+-- reborrow of `*q` (`s ↦ borrow_2 0`, `q ↦ borrow_1 loan_2`)
+-- (D184: `blockEntry` is gone, `J`'s computing path being its block's call too: the block's own entry,
+-- its static join, its captures in order, and `entryAccess`)
+#guard (okAt (do
+      let mt := Term.matchNat (.var 0) (.borrow (.var 1)) (.borrow (.var 3))
+      let (_, st) ← Ochr.staticJoin 100 mt
+      let (caps, _, _) ← Ochr.blockCaptures 100 mt st
+      let capsS := blockCapOrder caps
+      Ochr.entryAccess 100 capsS
+      pure capsS)
+    { u180A (some (.tRef .tNat)) with
+      env := #[{ binds := #[{ hint := ⟨"z"⟩, ty := some .tNat, val := .loan 1 },
+        { hint := ⟨"q"⟩, ty := some (.tRef .tNat), val := .borrow 1 (.loan 2) }, { hint := ⟨"s"⟩, ty := some (.tRef .tNat), val := .borrow 2 .zero },
+        { hint := ⟨"y"⟩, ty := some .tNat, val := .zero }, { hint := ⟨"n"⟩, ty := some .tNat, val := .zero }] }] }).map
+    (fun (caps, st') => (caps.toList.map (·.2), st'.env.toList.flatMap fun fr => fr.binds.toList.map (·.val))) ==
+  some ([1, 1, 0], [.loan 1, .borrow 1 .zero, .bot, .zero, .zero])
+-- The block called in a run that is not type-checking (D183): `n ↦ 0` (variable 1), `m ↦ σ0` (0).
+-- Its type is its body's, exactly where the match's type is wanted; a stuck body is stuck where the
+-- match stands, never sealed (the enclosing call closes off, as before D183).
+def u183St (want : Bool) : MState :=
+  { env := #[{ binds := #[{ hint := ⟨"n"⟩, ty := some .tNat, val := .zero }, { hint := ⟨"m"⟩, ty := some .tNat, val := .abs 0 }] }],
+    absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], wantHere := want }
+#guard (okAt (Ochr.evalMatch 100 false (.var 1) (.val (.succ .zero)) (.val .zero) none false) (u183St true)).map (·.1) ==
+  some (.succ .zero, some .tNat)
+#guard (okAt (Ochr.evalMatch 100 false (.var 1) (.val (.succ .zero)) (.val .zero) none false) (u183St false)).map (·.1) ==
+  some (.succ .zero, none)
+#guard match (runMachine (Ochr.evalMatch 100 false (.var 1) (.matchNat (.var 0) (.val (.succ .zero)) (.val .zero)) (.val .zero) none false) (u183St true) 100000).1 with
+  | .fail (.stuck _) => true
+  | _ => false
+-- (B) unchecked: the arm assigns a borrow through the block's `&` parameter, below a root (D177's
+-- assertion); typed, the user's error, as before
+def u180BArm : Term := .seq (.assign (.var 3) (.borrow (.var 1))) (.borrow (.var 2))
+#guard (errAt (Ochr.evalMatch 100 false (.var 0) (.borrow (.var 2)) u180BArm none false) (u180B (some .tNat))).any
+  (·.startsWith "INTERNAL [Assign] the borrow borrow_")
+#guard errAt (Ochr.evalMatch 100 true (.var 0) (.borrow (.var 2)) u180BArm none false) (u180B (some .tNat)) ==
+  some "the assigned value has type &Nat, expected Nat"
+-- ... control: `r` declared `&Nat` is taken by move (K1 (b)): `⊥` after the match, the result lent `y`
+-- and `w`
+#guard [true, false].all fun ty =>
+  match u180Run ty (.borrow (.var 2)) u180BArm (u180B (some (.tRef .tNat))) with
+  | some (.borrow k .zero, vs) => vs == [.bot, .gloan k (.loan k), .gloan k .zero, .succ .zero]
+  | _ => false
+
+end Ochr.Units
+
+/-! ## An unchecked `rewrite` returns no type where its context wants none (D181)
+
+The evaluator's `rewrite`/`rewriteR` arm, in an unchecked run, does not run the rewritten term: its
+type is the goal it is checked against (D124: a proof has no typing of its own), the hint. It returned
+the hint in every unchecked run, where the context reads the type (`want` up) and where it does not;
+since D181 it returns none where nothing reads it, as every other arm does there (D179). Pinned from a
+hand-built state: want down, none (before: the hint `Unit`); want up, the hint, as before; no hint,
+none, as before. -/
+
+namespace Ochr.Units
+
+def urwSt (w : Bool) : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], wantTy := w }
+def urwTy (nm : String) (w : Bool) (hint : Option Value) : Option String :=
+  (okAt (Ochr.eval 100 false (.prim nm [.tt, .tt]) hint none) (urwSt w)).map (toString ·.1.2)
+
+#guard ["rewrite", "rewriteR"].all fun nm =>
+  urwTy nm false (some .tUnit) == some "none" && urwTy nm false none == some "none" &&
+  urwTy nm true (some .tUnit) == some "(some Unit)" && urwTy nm true none == some "none"
+
+end Ochr.Units
+
+/-! ## An unchecked embedded value forces no deferred hint where its context wants none (D181)
+
+D179 made the `.val` arm return no type in an unchecked run whose context does not read it (`want`
+down), but the arm forced its hint first (`forceHint`: a called body's declared codomain at its
+arguments, deferred, D124), computing a type it then dropped, though RULES says a hint nothing reads is
+not computed. Since D181 it exits above `forceHint` (D175's loan test stays first). Pinned from a
+hand-built state with a deferred hint whose forcing fails (`⋄hint` over `Nat`, not a function type) and
+one whose forcing succeeds (over `Π(n : Nat). Nat` at `0`): want down, none, the failing one included
+(before: "not a function type: Nat"); want up, as before (the failure; `Nat`). -/
+
+namespace Ochr.Units
+
+def ufhSt (w : Bool) : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], wantTy := w }
+def ufhBad : Value := .sealed (.prim "⋄hint" [.val .tNat])
+def ufhGood : Value := .sealed (.prim "⋄hint" [.val (.tPi [] (.pi [⟨"n"⟩] [.nat] .nat) []), .val .zero])
+def ufhTy (w : Bool) (v h : Value) : Option String :=
+  (okAt (Ochr.eval 100 false (.val v) (some h) none) (ufhSt w)).map (toString ·.1.2)
+
+-- want down: none, the failing hint not forced (before: "not a function type: Nat")
+#guard [Value.zero, .proof].all fun v => ufhTy false v ufhBad == some "none" && ufhTy false v ufhGood == some "none"
+-- want up, as before: the failing hint fails; the other is the value's own type, or the hint's
+#guard [Value.zero, .proof].all fun v =>
+  errAt (Ochr.eval 100 false (.val v) (some ufhBad) none) (ufhSt true) == some "not a function type: Nat"
+#guard ufhTy true .zero ufhGood == some "(some Nat)" && ufhTy true .proof ufhGood == some "(some Nat)"
+
+end Ochr.Units
+
+/-! ## A sealed program's type is read off its text (D182)
+
+A sealed program's type is its head's function type at its arguments, read off the text [Close]
+wrote (`Machine.sealedType`): the codomain for a result, the codomain's content for a borrow
+result, the content of the borrowed parameter's domain for a fill. Before D182 a text with no hole
+was run in a checked run (`sealedType?`), which also compared each embedded argument's own type
+with its parameter's. That check is gone: an argument was checked where its call was made (a
+checked run) or the call was made in a run of checked code; the proof owes "a call closed off in a
+run that is not type-checking has arguments of its parameters' types". The hand-built programs below
+have arguments of the wrong types: before D182 refused at the read, now typed by their declaration
+(the "before" outputs: `scratchpad/design1/P182-main.txt`). -/
+
+namespace Ochr.Units
+
+/-- `⌈Add(a, 0)⌉`, what [Close] leaves for a call of `Add : Π(x : Nat)(y : Nat). Nat`. -/
+def d182Add (a : Value) : Value := .sealed (.call (.val (.gfn "Add")) [.val a, .val .zero] true)
+/-- `⌈let c1 = (v : T); AddM(&c1, w); c1⌉`, `AddM`'s fill, its cell ascribed `T`. -/
+def d182Fill (v T w : Value) : Value :=
+  .sealed (.letIn ⟨"c1"⟩ (.ascribe (.val v) (.val T)) (.seq (.call (.val (.gfn "AddM")) [.borrow (.var 0), .val w] true) (.prim "peek" [.place (.var 0)])))
+/-- `⌈let c1 = (σ0 : Nat); let r = TailM(&c1); peek(*r)⌉`, the content of `TailM`'s borrow result. -/
+def d182Tail : Value :=
+  .sealed (.letIn ⟨"c1"⟩ (.ascribe (.val (.abs 0)) (.val .tNat)) (.letIn ⟨"r"⟩ (.call (.val (.gfn "TailM")) [.borrow (.var 0)] true) (.prim "peek" [.place (.deref (.var 0))])))
+def d182Ty (v : Value) : Option (Option Value) := (okAt (Ochr.valType? 1000 v) (st Nats 1)).map (·.1)
+
+-- each shape, well typed: `Nat` (the result, the fill, the fill with its hole, the borrow result's content)
+#guard [d182Add (.abs 0), N (.abs 0) .zero, B (.abs 0) (.loan 9), d182Tail].all (d182Ty · == some (some .tNat))
+-- (a) an argument of the wrong type for its head: `()` and `⋆` for `x : Nat` in `Add`, `()` for
+-- `y : Nat` in `AddM`'s fill: typed by the declaration, `Nat` (before D182: refused at the read, by
+-- the typing run's argument check)
+#guard [d182Add .unit, d182Add .proof, N (.abs 0) .unit].all (d182Ty · == some (some .tNat))
+-- a cell ascribed a type that is not its parameter's: the ascription is not read, the fill is `AddM`'s
+-- `&Nat`'s content (before D182: refused, the typing run's check of the ascription)
+#guard d182Ty (d182Fill (.abs 0) .tUnit .zero) == some (some .tNat)
+-- a text of no shape [Close] makes (no head call): an internal error (before D182: `Nat`, by its run)
+#guard (errAt (Ochr.valType? 1000 (.sealed (.succ (.val (.abs 0))))) (st Nats 1)).map
+  (·.startsWith "INTERNAL [Sealed-type] the sealed program") == some true
+-- the head's function type is its value's own: an unknown function `σ1 : Π(n : Nat). Nat` at `σ0`
+#guard (okAt (Ochr.valType? 1000 (.sealed (.call (.val (.abs 1)) [.val (.abs 0)] true)))
+  { st Nats 2 with absTy := #[.tNat, .tPi [] (.pi [⟨"n"⟩] [.nat] .nat) []] }).map (·.1) == some (some .tNat)
 
 end Ochr.Units

@@ -1598,7 +1598,8 @@ ochr LemmaSlot uses Nats {
   -- text the close-off never runs: the arm of a match on a known constructor that is not taken; the
   -- re-run takes the same arm (the block's program holds `b`'s constructor), so it never runs
   inductive BB := TT | FF
-  def LRk (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let b = TT; let h : Eq(Nat, m, m) = match b { TT => LRk(clone(m)), FF => LRk(clone(n)) }; 1) }; match n { Z => refl, S m => (let e : Eq(Nat, k, 1) = refl; LRk(m)) })
+  -- D183: rejected (accepted before): the arm `FF`, which no run takes, is checked, and its call is not decreasing
+  reject def LRk (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let b = TT; let h : Eq(Nat, m, m) = match b { TT => LRk(clone(m)), FF => LRk(clone(n)) }; 1) }; match n { Z => refl, S m => (let e : Eq(Nat, k, 1) = refl; LRk(m)) })
   -- `by` on a second argument
   def LSnd (a : Nat) (n : Nat) : Eq(Nat, a, a) by n := match n { Z => refl, S m => LSnd(a, m) }
   reject def LSndBad (a : Nat) (n : Nat) : Eq(Nat, a, a) by n := match n { Z => refl, S m => LSndBad(m, n) }
@@ -1660,7 +1661,8 @@ ochr LemmaSlot uses Nats {
   ("LSndBad2", "[Rec] at LSndBad2(σ2, σ1): the argument in the decreasing position is not a strict subterm of that parameter's entry value as refined so far"),
   ("LFalse", "the body of LFalse has type Eq(Nat, σ1, 0), but the goal is False"),
   ("UseLFalse", "unknown constant LFalse"),
-  ("DCP", "the ascribed term has type ⊤, expected Eq(Π(u : Unit). Nat, fix _ (u : Unit) : Nat := let h = DCP(clone(κ1)); 0 where κ1 = σ1, fix _ (u : Unit) : Nat := 1)")]
+  ("DCP", "the ascribed term has type ⊤, expected Eq(Π(u : Unit). Nat, fix _ (u : Unit) : Nat := let h = DCP(clone(κ1)); 0 where κ1 = σ1, fix _ (u : Unit) : Nat := 1)"),
+  ("LRk", "[Rec] at LRk(S(σ1)): the argument in the decreasing position is not a strict subterm")]
 
 namespace Ochr.Examples.LemmaSlot
 open Ochr
