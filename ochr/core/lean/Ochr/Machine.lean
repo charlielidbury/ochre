@@ -770,7 +770,7 @@ once its definition is accepted, as in Lean, where the function being defined do
 inside its own body. Since D136 the stack holds top-level definitions only, so this compares
 names: a global function value is its name, which no refinement or [End] changes, whichever route
 reaches the call (by its name; a sealed program's head call, re-run after a split; a λ's code,
-which names it by its global since D139, run untyped; a sealed program's typing, `sealedType?`). (D135 compared code, a closure's
+which names it by its global since D139, run untyped). (D135 compared code, a closure's
 `fix` term without its embedded values, for local recursive functions, whose values a refinement
 changes; a local function being checked cannot be called during its check, D136.) -/
 def underCheck (fv : Value) : M Bool := do
@@ -786,7 +786,7 @@ def recCheck (fv : Value) (ws : Array Value) (uid? : Option Nat := none) : M Uni
   let st ← get
   let mut frames := #[]
   for ctx in st.recStack do
-    if ctx.tests && recFrameOf ctx fv uid? then
+    if recFrameOf ctx fv uid? then
       let cands := ctx.cands
       let cands' ← cands.filterM fun j => do
         match ctx.entries[j]?.join, ws[j]? with
@@ -857,6 +857,12 @@ def armMoves (log : Array (Nat × Nat × Place × Bool)) (f0 n0 : Nat) : M (List
     else
       out := out.filter fun m => !placePrefix q m
   pure out
+
+/-- D182: a sealed program's text as [Close] writes it: its cells' initial contents, in order (each
+`let cᵢ = (uᵢ : Tᵢ)`, or `let cᵢ = uᵢ` when the argument came without its type), and the rest. -/
+def Term.closeCells : Term → List Value × Term
+  | .letIn _ (.ascribe (.val u) _) w | .letIn _ (.val u) w => let (us, r) := w.closeCells; (u :: us, r)
+  | w => ([], w)
 
 /-- D61 `split`: the name of a sealed program's head call (the call [Seal] marks as the
 head; one per sealed program), if it is a top-level function. -/
@@ -2066,8 +2072,9 @@ termination_by structural fuel
 
 /-- The type of an embedded value (D82: never a binding's; census class (c)). A total
 query: `none` for a value that has no readable type of its own (`⊥`, `⋆`, an inert loan, a
-constructor value whose parameters no field determines, a sealed program its typing run gives
-no type); an error only from a step that fails (an undeclared name, a failing typing run). -/
+constructor value whose parameters no field determines); an error only from a step that fails (an
+undeclared name, a declared type whose evaluation fails). A sealed program's type is read off its
+text (D182, `sealedType`). -/
 def valType? (fuel : Nat) (v : Value) : M (Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   match v with
@@ -2082,8 +2089,7 @@ def valType? (fuel : Nat) (v : Value) : M (Option Value) := do
   | .ind t c _ ps fs => if ps.isEmpty then indValType? fuel' t c fs else pure (some (.tInd t ps))   -- D49 (4)
   | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. =>
     pure (some (.sort (← sortOf fuel' v)))
-  | .sealed t =>
-    sealedType? fuel' t
+  | .sealed t => some <$> sealedType fuel' t     -- D182: read off its text
   -- D112 amended: a mark is its content's type, as a loan is its borrow's content's
   | .gloan _ w => valType? fuel' w
   | .loan l =>
@@ -2103,39 +2109,62 @@ def valType (fuel : Nat) (v : Value) : M Value := do
   | none => err s!"cannot infer the type of the value {v}"
 termination_by structural fuel
 
-/-- The type of a sealed program (neutral data, e.g. a captured one): its term typed as
-an ordinary term on a private copy, from the empty environment. Its head call is not
-marked, so a stuck body closes off; its [Call-type] is what gives the type. -/
-def sealedType? (fuel : Nat) (t : Term) : M (Option Value) := privately do
+/-- D182: the type of a sealed program (neutral data, e.g. a captured one), read off its text, never
+by running it: one way, the declared function type of the text's head call at the text's arguments,
+as [Call-type]'s machine type of the call is (`declCallType`, without its argument checks). [Close]
+writes four shapes (`closeCall`), after the cells `L = let cᵢ = uᵢ` (each ascribed its type when the
+argument came with one), and each names its type in that function type:
+- the result, `L; f(ā)` (the head call marked): the codomain at the arguments;
+- the content of a borrow result, `L; let r = f(ā); peek(*r)`: the content of that codomain `&T`;
+- a fill, `L; f(ā); peek(cⱼ)` or `L; let r = f(ā); *r := loan_k; peek(cⱼ)`: the content of the
+  domain `&Dᵢ` of the parameter whose argument is `&cⱼ`, at the arguments before it.
+Each borrow argument `&cᵢ` stands for a borrow of its cell's initial content, as it was at the call
+(the label one not yet issued, so no place holds its loan; the copy is discarded). The head's
+function type is its value's own (`funType?`: a top-level function's declared type, a closure's
+Π-type, an unknown's type, a sealed function's own type, read the same way), as [Close]'s row and
+the class are (D54). The declared types it evaluates are not this point's code, so the read leaves
+no editor note (`unlocated`, as `declCallType`). The read is the same whether or not the text holds a hole (D97): a hole sits
+only where a fill writes the returned borrow, which the read does not reach. A text of any other
+shape is not one [Close] makes: an internal error. What it no longer does (D182): run the text in a
+checked run, which compared each embedded argument's own type with its parameter's; an argument was
+checked where its call was made, in a checked run, or the call is in a run of checked code. -/
+def sealedType (fuel : Nat) (t : Term) : M Value := privately <| unlocated do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  -- D97: a program whose text holds a loan (a fill over a live borrow, met by [Repack] at a
-  -- whole-again point) is not run: its type is read off its text, as [Close] wrote it. A fill
-  -- reads a cell (`peek(c)`), of the type the cell was declared at (`(u : T)`) or of its initial
-  -- value; a borrow result reads through the call's result, of its declared codomain's content;
-  -- a result form is its head's declared codomain (`sealedResultType?`). Anything else: unknown.
-  if t.hasLoanAtom then
-    let (bound, body) := t.letChain
-    match body with
-    | .prim "peek" [.place (.var i)] => match bound[i]? with
-      | some (.ascribe (.val _) (.val T)) =>
-        -- D167: the one type the checker reads off a text rather than evaluating it holds no loan
-        -- and no mark (D156), as an evaluated one (in a reachable fill, the cell's declared type)
-        if T.hasLoanOrMark then
-          err s!"INTERNAL [Sealed-type] the type {T}, read off a sealed program's text, holds a loan or a mark (D167: a type the core does not evaluate is tested where it is read; please report)"
-        return some T
-      | some (.val u) => return ← valType? fuel' u
-      | _ => return none
-    | .prim "peek" [.place (.deref (.var i))] => match bound[i]? with
-      | some c@(.call _ _ true) => return (match ← sealedResultType? fuel' c with | some (.tRef T) => some T | _ => none)
-      | _ => return none
-    | .call _ _ true => return ← sealedResultType? fuel' t
-    | _ => return none
-  -- outside the enclosing functions' checks for [Rec]'s test, but they are still being checked:
-  -- D135 still keeps their bodies from running (`underCheck`)
-  modify fun s => { s with env := #[{}], obsFrame := none, goal := none,
-                           recStack := s.recStack.map ({ · with tests := false }) }
-  let (_, T) ← eval fuel' true t.unHead
-  pure T
+  let bad {α} (what : String) : M α :=
+    err s!"INTERNAL [Sealed-type] the sealed program ⌈{t.pp []}⌉ is not of a shape [Close] makes: {what} (D182; please report)"
+  -- the cells' initial contents, in order, and what follows them
+  let (us, rest) := t.closeCells
+  let m := us.length
+  -- the head call (right after the cells: variable `v` is cell `m - 1 - v`), its function type and
+  -- its arguments
+  let call (c : Term) : M (Value × Array Value × List Term) := do
+    let .call (.val fv) as true := c | bad "its call is not a marked call of a value"
+    let some P ← funType? fuel' fv none | bad s!"its head {fv} has no function type"
+    let next := (← get).nextLoan
+    let ws ← as.toArray.mapM fun
+      | .val w => pure w
+      | .borrow (.var v) => if v < m then pure (Value.borrow next us[m - 1 - v]!) else bad s!"variable {v} is not a cell"
+      | a => bad s!"the argument {a.pp []} is neither a value nor a borrow of a cell"
+    pure (P, ws, as)
+  -- a fill: the content of the domain of the parameter whose argument borrows the cell read
+  let fill (c : Term) (v : Nat) : M Value := do
+    let (P, ws, as) ← call c
+    let some i := as.findIdx? (fun | .borrow (.var x) => x == v | _ => false) | bad s!"no argument borrows the cell it reads"
+    match (← paramTypes fuel' P ws.toList [i])[i]? with
+    | some (some (.tRef D)) => pure D
+    | _ => bad s!"the parameter {i + 1} its cell is lent to is not declared a borrow"
+  match rest with
+  | c@(.call ..) => do let (P, ws, _) ← call c; declCallType fuel' P ws
+  | .letIn _ c (.prim "peek" [.place (.deref (.var 0))]) => do
+    let (P, ws, _) ← call c
+    match ← declCallType fuel' P ws with
+    | .tRef T => pure T
+    | B => bad s!"its call's type {B} is not a borrow type"
+  | .seq c (.prim "peek" [.place (.var v)]) => fill c v
+  -- `r` is bound between the call and the read
+  | .letIn _ c (.seq (.assign (.deref (.var 0)) _) (.prim "peek" [.place (.var v)])) =>
+    if v == 0 then bad "it reads its result, not a cell" else fill c (v - 1)
+  | _ => bad "its tail is neither a marked call nor a read of a cell after one"
 termination_by structural fuel
 
 -- ### Inductive declarations (v2.0: D45–D47)
@@ -3694,7 +3723,7 @@ def funType? (fuel : Nat) (fv : Value) (fT : Option Value) : M (Option Value) :=
   | .gfn n => pure (some (← lookupGlobal n).ty)
   | .clo cs (.fix _ hs ds c _ _) rd => pure (some (.tPi cs (.pi hs ds c) rd))
   | .abs σ => some <$> absType σ
-  -- D56: a stuck cast can be a function; its type is its program's (`sealedType?`)
+  -- D56: a stuck cast can be a function; its type is its program's, read off its text (`sealedType`)
   | .sealed _ => valType? fuel' fv
   | _ => pure none
 termination_by structural fuel
@@ -4203,39 +4232,6 @@ def generalizeNeutral (fuel : Nat) (p : Place) (n : Value) : M Nat := do
   substEnv fuel' n (.abs σ) true
   modify fun s => { s with neutrals := (n, σ) :: s.neutrals }
   pure σ
-termination_by structural fuel
-
-/-- The type of a sealed program in result form, from its head's declared codomain: as it
-stands when it is closed, and otherwise at the call's arguments, when every parameter it
-mentions is given a value (a generic function's `Opt(V)` at the `V` it was called with; the
-call was checked against the parameter types when it was made). -/
-def sealedResultType? (fuel : Nat) (t : Term) : M (Option Value) := do
-  let fuel' + 1 := fuel | exhausted "out of fuel"
-  let rec body : Term → Term
-    | .letIn _ _ u => body u
-    | u => u
-  match body t with
-  | .call (.val f) as true =>
-    match f with
-    | .gfn n => match (← lookupGlobal n).ty with
-      | .tPi cs (.pi hs ds c) _ =>
-        if c.freeVars.isEmpty then pure (some (← evalType fuel' c)) else
-        let np := ds.length
-        let ws : Array (Option Value) := (as.map fun | .val v => some v | _ => none).toArray
-        unless cs.isEmpty && ws.size == np && c.freeVars.all (fun j => j < np && (ws[np - 1 - j]!).isSome) do
-          return none
-        privately do
-          pushFrame
-          -- D82: each known parameter at its declared type; an unknown one is `⊥`, which `c`
-          -- does not read (the guard above)
-          for ((h, w), (d, i)) in (hs.zip ws.toList).zip ds.zipIdx do
-            let A ← if w.isSome && d.freeVars.all (fun j => j < i && (ws[i - 1 - j]!).isSome)
-              then some <$> evalType fuel' d else pure none
-            pushBind h A (w.getD .bot)
-          some <$> evalType fuel' c
-      | _ => pure none
-    | _ => pure none
-  | _ => pure none
 termination_by structural fuel
 
 /-- Re-normalise every sealed program in the state (after a generalised neutral has been
@@ -5341,8 +5337,8 @@ def splitTarget (fuel : Nat) (f : String) : M (Nat × Value) := do
     | err s!"split {f}: the goal {G} is not stuck on the result of a call of {f}"
   if let .abs σ := n then return (σ, ← absType σ)     -- generalised already
   let .sealed t := n | err "internal: split target"
-  let some T := ← sealedResultType? fuel' t
-    | err s!"split {f}: the type of {n} is not known (its head's result type depends on the arguments)"
+  -- D182: its type read off its text, as every sealed program's
+  let T ← sealedType fuel' t
   pure (← generalizeFound fuel' n T, T)
 termination_by structural fuel
 

@@ -163,10 +163,6 @@ structure RecCtx where
   entries : Array (Option Nat)   -- entry abstract value of each parameter (through the borrow)
   cands : List Nat               -- the positions that survive every recursive call so far
   uid : Nat                      -- identifies the frame across state restores
-  /-- whether [Rec]'s test applies to calls of `fn` here: false inside a sealed program's typing
-  (`sealedType?`), which is outside the enclosing functions' checks for the test, though not for
-  D135 (their checks are still under way, so their bodies still do not run) -/
-  tests : Bool := true
 deriving Inhabited
 
 /-- What a run records: `trace` and `derivation`, which never change a verdict. The checker

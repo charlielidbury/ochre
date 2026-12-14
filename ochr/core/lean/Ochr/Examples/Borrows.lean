@@ -737,7 +737,7 @@ ochr StuckLoans uses Nats {
   reject def MatchBorrowMatch (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = match n { Z => &x, S _ => &x }; let v = match n { Z => clone(x), S _ => 0 }; *q := 0; v)
   def MatchBorrowTwice (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = match n { Z => &x, S _ => &x }; *q := 0; let q2 = match n { Z => &x, S _ => &x }; *q2 := 5; x)
   def MatchBorrowTwiceRuns : Eq(Nat, MatchBorrowTwice(0, 3), 5) := refl
-  -- ... the fill's type, read by a statement after the hole is filled (a typed run of its text, `sealedType?`)
+  -- ... the fill's type, read by a statement after the hole is filled (read off its text, `sealedType`, D182.)
   def MatchBorrowStmt (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = match n { Z => &x, S _ => &x }; *q := 0; let h : Eq(Nat, x, x) = refl; 0)
   -- a stuck match in a statement over a lent place
   def MatchStmtLent (n : Nat) (m : Nat) : Nat := (let x = S(m); let q = TailM(&x); let h : Eq(Nat, match n { Z => clone(x), S _ => 0 }, match n { Z => clone(x), S _ => 0 }) = refl; *q := 0; 0)

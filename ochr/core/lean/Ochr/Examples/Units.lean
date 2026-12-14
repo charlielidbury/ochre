@@ -1364,14 +1364,16 @@ def d167Sealed : String :=
     some s!"INTERNAL [Capture] the closure fix f (y : loan_1) : Nat := 0 {d167}" &&
   errAt (Ochr.eval 100 ty (.pi [⟨"y"⟩] [.val (.loan 1)] .nat) none none) rtSt0 ==
     some s!"INTERNAL [Capture] the Π-type Π(y : loan_1). Nat {d167}"
--- (F9) a type read off a sealed program's text: `valType?`; the same program embedded, typed and
--- untyped, is refused at the embedded value since D175 (before, here: `d167Sealed`)
-#guard errAt (Ochr.valType? 100 (cloFill .zero (.loan 1))) rtSt0 == some d167Sealed
+-- (F9) a type read off a sealed program's text: since D182 no type is read off a cell's ascription
+-- (a sealed program's type is its head's function type at its arguments), and this text, with no
+-- call, is not of a shape [Close] makes: an internal error (before D182, here: `d167Sealed`); the
+-- same program embedded, typed and untyped, is refused at the embedded value since D175
+#guard (errAt (Ochr.valType? 100 (cloFill .zero (.loan 1))) rtSt0).map (·.startsWith "INTERNAL [Sealed-type] the sealed program") == some true
 #guard [true, false].all fun ty => errAt (Ochr.eval 100 ty (.val (cloFill .zero (.loan 1))) none none) rtSt0 == some d156Val
--- ... controls: a fill whose cell holds the hole and is typed `Nat` (the text's type, read off it);
--- embedded, since D175 refused at the embedded value, its hole dead (before, typed `Nat`): a text
--- with a hole is never run (D97), so no run meets one
-#guard (okAt (Ochr.valType? 100 (cloFill (.loan 1) .tNat)) rtSt0).map (·.1) == some (some .tNat)
+-- ... controls: a fill whose cell holds the hole: not of a shape [Close] makes either (before D182,
+-- typed `Nat`, read off its text); embedded, since D175 refused at the embedded value, its hole dead:
+-- a text with a hole is never run (D97), so no run meets one
+#guard (errAt (Ochr.valType? 100 (cloFill (.loan 1) .tNat)) rtSt0).map (·.startsWith "INTERNAL [Sealed-type]") == some true
 #guard [true, false].all fun ty =>
   errAt (Ochr.eval 100 ty (.val (cloFill (.loan 1) .tNat)) none none) rtSt0 == some d156Val
 -- ... a closure capturing a number
@@ -2311,20 +2313,28 @@ namespace Ochr.Units
 def u179St (w : Bool) : MState := { absTy := #[.tNat], nextAbs := 1, absDecl := #[.other], inds := [u177P], wantTy := w }
 /-- `nope()`: a sealed program whose own typing fails (no global `nope`). -/
 def u179Bad : Value := .sealed (.call (.const "nope") [] false)
+/-- D182: a sealed program of a shape [Close] makes, `⌈(fix f (n : Nat) : Nat := n)(σ0)⌉`, typed by its
+head's function type at its argument (before D182 the kind was `⌈S(σ0)⌉`, typed by a run of its text,
+which since D182 is not a sealed program: no head call). -/
+def u179Good : Value :=
+  .sealed (.call (.val (.clo [] (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none (.place (.var 0))) [])) [.val (.abs 0)] true)
 def u179Kinds : List Value :=
   [.succ .zero, .abs 0, .ind "P" 0 ⟨"mk"⟩ [] [.zero], .clo [] (.fix ⟨"f"⟩ [⟨"n"⟩] [.nat] .nat none .zero) [],
-   u179Bad, .sealed (.succ (.val (.abs 0))), .tNat, .proof, .bot]
+   u179Bad, u179Good, .tNat, .proof, .bot]
 /-- The type the unchecked run of the embedded `v` returns, printed, if it succeeds. -/
 def u179Ty (w : Bool) (v : Value) (hint : Option Value) : Option String :=
   (okAt (Ochr.eval 100 false (.val v) hint none) (u179St w)).map (toString ·.1.2)
 
 -- want down: none for every kind, with the hint `Unit` (before: `Unit`) and without one (as before)
 #guard u179Kinds.all fun v => u179Ty false v (some .tUnit) == some "none" && u179Ty false v none == some "none"
--- want up, as before: the value's own type, else the hint; the sealed program whose typing fails fails
+-- want up, as before: the value's own type, else the hint; the sealed program that has no type fails
 #guard u179Kinds.map (u179Ty true · (some .tUnit)) ==
   [some "(some Nat)", some "(some Nat)", some "(some P)", some "(some (Π(n : Nat). Nat))", none, some "(some Nat)",
    some "(some Type)", some "(some Unit)", some "(some Unit)"]
-#guard errAt (Ochr.eval 100 false (.val u179Bad) (some .tUnit) none) (u179St true) == some "unknown constant nope"
+-- (D182: `nope()` is not of a shape [Close] makes, an internal error; before, its typing run failed,
+-- "unknown constant nope")
+#guard (errAt (Ochr.eval 100 false (.val u179Bad) (some .tUnit) none) (u179St true)).map
+  (·.startsWith "INTERNAL [Sealed-type] the sealed program") == some true
 #guard u179Kinds.map (u179Ty true · none) ==
   [some "(some Nat)", some "(some Nat)", some "(some P)", some "(some (Π(n : Nat). Nat))", none, some "(some Nat)",
    some "(some Type)", some "none", some "none"]
@@ -2476,5 +2486,47 @@ def ufhTy (w : Bool) (v h : Value) : Option String :=
 #guard [Value.zero, .proof].all fun v =>
   errAt (Ochr.eval 100 false (.val v) (some ufhBad) none) (ufhSt true) == some "not a function type: Nat"
 #guard ufhTy true .zero ufhGood == some "(some Nat)" && ufhTy true .proof ufhGood == some "(some Nat)"
+
+end Ochr.Units
+
+/-! ## A sealed program's type is read off its text (D182)
+
+A sealed program's type is its head's function type at its arguments, read off the text [Close]
+wrote (`Machine.sealedType`): the codomain for a result, the codomain's content for a borrow
+result, the content of the borrowed parameter's domain for a fill. Before D182 a text with no hole
+was run in a checked run (`sealedType?`), which also compared each embedded argument's own type
+with its parameter's. That check is gone: an argument was checked where its call was made (a
+checked run) or the call was made in a run of checked code; the proof owes "a call closed off in a
+run that is not type-checking has arguments of its parameters' types". The hand-built programs below
+have arguments of the wrong types: before D182 refused at the read, now typed by their declaration
+(the "before" outputs: `scratchpad/design1/P182-main.txt`). -/
+
+namespace Ochr.Units
+
+/-- `⌈Add(a, 0)⌉`, what [Close] leaves for a call of `Add : Π(x : Nat)(y : Nat). Nat`. -/
+def d182Add (a : Value) : Value := .sealed (.call (.val (.gfn "Add")) [.val a, .val .zero] true)
+/-- `⌈let c1 = (v : T); AddM(&c1, w); c1⌉`, `AddM`'s fill, its cell ascribed `T`. -/
+def d182Fill (v T w : Value) : Value :=
+  .sealed (.letIn ⟨"c1"⟩ (.ascribe (.val v) (.val T)) (.seq (.call (.val (.gfn "AddM")) [.borrow (.var 0), .val w] true) (.prim "peek" [.place (.var 0)])))
+/-- `⌈let c1 = (σ0 : Nat); let r = TailM(&c1); peek(*r)⌉`, the content of `TailM`'s borrow result. -/
+def d182Tail : Value :=
+  .sealed (.letIn ⟨"c1"⟩ (.ascribe (.val (.abs 0)) (.val .tNat)) (.letIn ⟨"r"⟩ (.call (.val (.gfn "TailM")) [.borrow (.var 0)] true) (.prim "peek" [.place (.deref (.var 0))])))
+def d182Ty (v : Value) : Option (Option Value) := (okAt (Ochr.valType? 1000 v) (st Nats 1)).map (·.1)
+
+-- each shape, well typed: `Nat` (the result, the fill, the fill with its hole, the borrow result's content)
+#guard [d182Add (.abs 0), N (.abs 0) .zero, B (.abs 0) (.loan 9), d182Tail].all (d182Ty · == some (some .tNat))
+-- (a) an argument of the wrong type for its head: `()` and `⋆` for `x : Nat` in `Add`, `()` for
+-- `y : Nat` in `AddM`'s fill: typed by the declaration, `Nat` (before D182: refused at the read, by
+-- the typing run's argument check)
+#guard [d182Add .unit, d182Add .proof, N (.abs 0) .unit].all (d182Ty · == some (some .tNat))
+-- a cell ascribed a type that is not its parameter's: the ascription is not read, the fill is `AddM`'s
+-- `&Nat`'s content (before D182: refused, the typing run's check of the ascription)
+#guard d182Ty (d182Fill (.abs 0) .tUnit .zero) == some (some .tNat)
+-- a text of no shape [Close] makes (no head call): an internal error (before D182: `Nat`, by its run)
+#guard (errAt (Ochr.valType? 1000 (.sealed (.succ (.val (.abs 0))))) (st Nats 1)).map
+  (·.startsWith "INTERNAL [Sealed-type] the sealed program") == some true
+-- the head's function type is its value's own: an unknown function `σ1 : Π(n : Nat). Nat` at `σ0`
+#guard (okAt (Ochr.valType? 1000 (.sealed (.call (.val (.abs 1)) [.val (.abs 0)] true)))
+  { st Nats 2 with absTy := #[.tNat, .tPi [] (.pi [⟨"n"⟩] [.nat] .nat) []] }).map (·.1) == some (some .tNat)
 
 end Ochr.Units
