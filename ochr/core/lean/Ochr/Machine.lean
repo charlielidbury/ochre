@@ -1,4 +1,5 @@
 import Ochr.Decide
+import Ochr.Certify
 
 /-!
 # The machine (RULES §3), observation and `Id` (§4), and typing (§5)
@@ -2776,6 +2777,8 @@ discarded. Every value of a proposition is `⋆` (C7) and only such terms evalua
 def eval (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none)
     (given : Option Value := none) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
+  -- TRIAL (`arch1`, certifying mode): "clean" tested at the exit (`Certify.lean`)
+  certified "eval" (fun s0 => Cert.evalExitPart s0.cfg.certify s0) do
   -- the editor: an error here is reported at `t`, and hovering `t` shows its value
   located t (noteValue t (evalAt fuel' typed t hint given)) (flight := some) (ownTyping := some typed)
     (hg := (hint, given))

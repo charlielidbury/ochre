@@ -57,3 +57,7 @@ lean_exe heapslice where
 lean_lib OchrMeaning where
   srcDir := "."
   roots := #[`Ochr.Meaning]
+
+-- TRIAL (`arch1`): the suite in production and in certifying mode (`CertDump.lean`), dev tooling
+lean_exe certdump where
+  root := `CertDump

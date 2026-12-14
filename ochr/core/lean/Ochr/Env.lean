@@ -196,6 +196,11 @@ structure Config where
   type (`LogEntry.evalRec`), in place of `recordDeep`'s entries. Off in every run that produces a verdict; no decision
   reads it. -/
   recordEvals : Bool := false
+  /-- TRIAL (`arch1`, certifying mode): test the whole-checker fact "clean" (`Certify.lean`) at the exit of every
+  evaluation against its entry, an internal error if it fails. Changes no verdict of a program the checker keeps
+  clean (every program of the suite). `0`: off (production); `4`: the whole test (the certifying mode the proof
+  reads); `1` to `3`: a part of it, for measuring its cost only (`Cert.evalExitPart`). -/
+  certify : Nat := 0
 deriving Inhabited, Repr, BEq
 
 /-- The universe a sort lives in: `Type_l : Type_{l+1}`, and `Prop : Type₁` beside `Type₀`
