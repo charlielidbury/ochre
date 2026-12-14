@@ -1,5 +1,4 @@
 import Ochr.Decide
-import Ochr.SelfCheck
 
 /-!
 # The machine (RULES §3), observation and `Id` (§4), and typing (§5)
@@ -2374,9 +2373,7 @@ only if the state is what the proof's invariant says, and the checker asserts it
 state (D178 amended: the first form tested only the branch with no type, which no run reaches, and
 returned a binding at a sort holding a borrow as a type). Below its root it holds no borrow: it is an
 evaluation's result (D177's invariant). -/
-def evalType (fuel : Nat) (t : Term) : M Value :=
-  -- D185, the self-checking mode: "clean" at the exit, the type a clean TYPE (no loan, no borrow anywhere)
-  selfChecked "evalType" SelfCheck.typeExitOk SelfCheck.typeExitFails <| inStatement do
+def evalType (fuel : Nat) (t : Term) : M Value := inStatement do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let (v, T) ← eval fuel' true t
   if let some T := T then
@@ -2809,9 +2806,6 @@ discarded. Every value of a proposition is `⋆` (C7) and only such terms evalua
 def eval (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none)
     (given : Option Value := none) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  -- D185, the self-checking mode: "clean" at the entry (the state, the term, the hint, the given type) and the exit
-  selfCheckedAt "eval" (SelfCheck.evalEntryOk t hint given) (SelfCheck.evalEntryFails t hint given) SelfCheck.evalExitOk
-    SelfCheck.evalExitFails do
   -- the editor: an error here is reported at `t`, and hovering `t` shows its value
   located t (noteValue t (evalAt fuel' typed t hint given)) (flight := some) (ownTyping := some typed)
 termination_by structural fuel
@@ -4174,9 +4168,6 @@ termination_by structural fuel
 def evalMatch (fuel : Nat) (typed : Bool) (p : Place) (z s : Term) (expected : Option Value := none)
     (tail : Bool := false) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  -- D185, the self-checking mode: "clean" at the match's entry, every re-entry (a projection step, an η in place,
-  -- a generalisation) included, which reaches no `eval`
-  selfCheckedEntry "a match" SelfCheck.stCleanLocB (SelfCheck.stCleanFails false) do
   -- D81 [Proj]: a scrutinee with a field step `q.i` is named by a match on `q` first
   if let some st ← projIn fuel' p then
     let (q, n, h, p') ← projStep fuel' st
@@ -4515,9 +4506,6 @@ termination_by structural fuel
 def evalMatchInd (fuel : Nat) (typed : Bool) (p : Place) (ty : String) (arms : List (Hint × Term))
     (expected : Option Value := none) (tail : Bool := false) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  -- D185, the self-checking mode: "clean" at the match's entry, every re-entry (a projection step, an η in place,
-  -- a generalisation) included, which reaches no `eval`
-  selfCheckedEntry "a match" SelfCheck.stCleanLocB (SelfCheck.stCleanFails false) do
   -- D81 [Proj]: a scrutinee with a field step `q.i` is named by a match on `q` first
   if let some st ← projIn fuel' p then
     let (q, n, h, p') ← projStep fuel' st
@@ -5360,9 +5348,6 @@ each arm is checked to the end under its refinement ([Split]), and ends with the
 as an instance's arm does ([Join], D119). -/
 def checkTail (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Unit := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  -- D185, the self-checking mode: "clean" at the entry (the state, the term) and the exit
-  selfCheckedAt "checkTail" (SelfCheck.tailEntryOk t) (SelfCheck.tailEntryFails t) (fun s0 _ s1 => SelfCheck.exitStateOk s0 s1)
-    (fun s0 _ s1 => SelfCheck.exitStateFails s0 s1) do
   -- the editor: an error here (`k`'s included) is reported at `t`, and hovering `t` shows its goal
   locatedTail t (checkTailAt fuel' t k)
 termination_by structural fuel
@@ -5452,7 +5437,7 @@ def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Uni
       checkTail fuel' t k
     | _ =>
       let (v, T) ← eval fuel' true t
-      selfCheckedCont k v T.get!     -- D185: a continuation's call at a leaf
+      k v T.get!
   | .matchInd p ty arms =>
     -- D145: a scrutinee with a field step `q.i` is named by a match on `q` first, the run's step
     if let some st ← projIn fuel' p then
@@ -5518,13 +5503,13 @@ def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Uni
       checkTail fuel' t k
     | _ =>
       let (v, T) ← eval fuel' true t
-      selfCheckedCont k v T.get!     -- D185: a continuation's call at a leaf
+      k v T.get!
   | _ =>
     -- the goal: a hint for a constructor's parameters; D157: and the type the term is checked
     -- against (a call's declared codomain, in a run)
     let (v, T) ← eval fuel' true t (← get).goal (← get).goal
     match T with
-    | some T => selfCheckedCont k v T     -- D185: a continuation's call at a leaf
+    | some T => k v T
     | none => err "internal: untyped result in the checker"
 termination_by structural fuel
 

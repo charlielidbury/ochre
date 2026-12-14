@@ -53,15 +53,9 @@ library's `False` (`IsFalseConst`).
 * **The library in front.** The conclusion names `False`. Without `Prelude`, `q` can declare
   an inhabited type of that name (`noPrelude` below). With it, `False` is the library's
   zero-constructor proposition, and freshness forbids a second.
-* **The self-checking mode (D185).** `Accepted` checks in the self-checking mode
-  (`Config.selfCheck`): the checker tests the proof's invariant "clean" at the proof's seams
-  and fails with an internal error where it does not hold, so that the proof reads the
-  invariant off a successful run instead of proving it of the whole checker. The theorem is
-  about a program accepted in that mode. Production is the same code with the tests off: it
-  accepts every program the self-checking mode accepts and differs from it only by an
-  `INTERNAL [self-check]` error, which no program of the suite or the case studies raises
-  (`lake exe selfcheck`). The other fields of `Config` record what the checker did and decide
-  nothing; there are no rule switches, so the configuration is the rules as they are.
+* **No hypothesis on the `Config`.** `Accepted` checks with the default `Config`. Its only
+  fields, `trace` and `derivation`, record what the checker did and decide nothing; there
+  are no rule switches, so the default is the rules as they are.
 * **A literal `False` loses nothing.** The conclusion is about declarations whose declared
   type is the identifier `False`, not about every type that computes to an empty one. The
   theorem quantifies over all programs, so the stronger form follows. If an accepted program
@@ -177,16 +171,13 @@ def NoHoles (p : Program) : Prop := ∀ d ∈ p, d.hasHole = false
 
 /-- `checkProgram` gives every declaration of `p` the verdict `accepted` under `cfg` at `fuel`
 (`Verdict.ok` is false on `rejected` and on `undecided`). Executable, for the `#guard`s; the
-theorem uses `Accepted`, the self-checking configuration (D185). -/
+theorem uses `Accepted`, the default `Config`. -/
 def accepts (cfg : Config) (fuel : Nat) (p : Program) : Bool :=
   (checkProgram p cfg fuel).all (·.2.1.ok)
 
-/-- The configuration the theorem is stated at: the self-checking mode (D185). -/
-def selfChecking : Config := { selfCheck := true }
-
-/-- `checkProgram` in the self-checking mode (D185) gives every declaration of `p` the verdict
-`accepted`, at `fuel`: none is rejected or undecided. -/
-def Accepted (p : Program) (fuel : Nat) : Prop := accepts selfChecking fuel p = true
+/-- `checkProgram` gives every declaration of `p` the verdict `accepted`, at `fuel`: none is
+rejected or undecided. -/
+def Accepted (p : Program) (fuel : Nat) : Prop := accepts {} fuel p = true
 
 /-- `d` is a definition with no parameters whose declared type is written `False` (its
 locations, `STerm.loc`, ignored): a closed proof of `False`, once `False` is the library's. -/
@@ -221,32 +212,32 @@ private def hasFalseConst (q : Program) : Bool :=
   q.any fun d => d.ind?.isNone && d.params.isEmpty && (match d.ret.unloc with | .ident "False" => true | _ => false)
 
 -- the library satisfies the hypotheses
-#guard !Prelude.decls.any (·.hasHole) && accepts selfChecking 2000000 (lib [])
+#guard !Prelude.decls.any (·.hasHole) && accepts {} 2000000 (lib [])
 
 /-- `NoHoles` is needed: a hole proves `False`. -/
 private def holeFalse : Program := [decl "H" F (.ident "?")]
-#guard holeFalse.any (·.hasHole) && hasFalseConst holeFalse && accepts selfChecking 2000000 (lib holeFalse)
+#guard holeFalse.any (·.hasHole) && hasFalseConst holeFalse && accepts {} 2000000 (lib holeFalse)
 
 /-- The library in front is needed: without it, `False` can be a user's inhabited type. -/
 private def noPrelude : Program :=
   [{ name := "False", ind? := some [("Mk", [])], expectAccept := true }, decl "Y" F (.ident "Mk")]
-#guard hasFalseConst noPrelude && accepts selfChecking 2000000 noPrelude
+#guard hasFalseConst noPrelude && accepts {} 2000000 noPrelude
 
 -- Exhaustion is not acceptance: at fuel 1 the checker runs out, the verdicts are
 -- `undecided`, and the program is not `Accepted`, although it is at the default fuel.
 #guard (checkProgram (lib holeFalse) {} 1).any (·.2.1 matches .undecided _) &&
-  !accepts selfChecking 1 (lib holeFalse)
+  !accepts {} 1 (lib holeFalse)
 
 /-- A type that computes to `False` (`Eq` on distinct constructors) gives a literal `False`. -/
 private def eqFalse : Program :=
   [decl "C" (.app "Eq" [.ident "Nat", .num 0, .num 1]) (.ident "?"), decl "B" F (.ident "C")]
-#guard accepts selfChecking 2000000 (lib eqFalse)
+#guard accepts {} 2000000 (lib eqFalse)
 
 /-- `False ∧ ⊤` gives a literal `False`, by its one arm. -/
 private def andFalse : Program :=
   [decl "A" (.and F .top) (.ident "?"),
    decl "B" F (.matchGen (.ident "A") [("Intro", ["l", "r"], .ident "l")])]
-#guard accepts selfChecking 2000000 (lib andFalse)
+#guard accepts {} 2000000 (lib andFalse)
 
 /-- A user's zero-constructor proposition gives a literal `False`, by an annotated zero-arm
 match (a constant's body is evaluated, never in tail position, so the match is annotated). -/
@@ -254,13 +245,13 @@ private def voidFalse : Program :=
   [{ name := "Void", ind? := some [], indSort := some (.sort 0), expectAccept := true },
    decl "V" (.ident "Void") (.ident "?"),
    decl "B" F (.letIn "v" none (.ident "V") (.letIn "x" (some F) (.matchGen (.ident "v") []) (.ident "x")))]
-#guard accepts selfChecking 2000000 (lib voidFalse)
+#guard accepts {} 2000000 (lib voidFalse)
 
 /-- A user's zero-constructor data type gives a literal `False` the same way. -/
 private def emptyFalse : Program :=
   [{ name := "Empty", ind? := some [], expectAccept := true },
    decl "E" (.ident "Empty") (.ident "?"),
    decl "B" F (.letIn "e" none (.ident "E") (.letIn "x" (some F) (.matchGen (.ident "e") []) (.ident "x")))]
-#guard accepts selfChecking 2000000 (lib emptyFalse)
+#guard accepts {} 2000000 (lib emptyFalse)
 
 end Ochr.Consistency

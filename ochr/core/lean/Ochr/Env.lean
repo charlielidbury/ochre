@@ -187,12 +187,6 @@ structure Config where
   decision reads it. -/
   recordDeep : Bool := false
   recordDeepPrivate : Bool := false
-  /-- D185, the self-checking mode: test the consistency proof's fact "clean" at its seams (`SelfCheck.lean`: `eval`'s
-  and `checkTail`'s entry and exit, a continuation's call at a leaf, the match's re-entries, `evalType`'s exit, a
-  definition's check), an internal error naming the clause if one fails. The consistency theorem is about this mode;
-  production is the same code with the tests off. Off by default: the whole-state tests cost too much to stand in
-  every run (D185's measurement). No decision reads it but the tests. -/
-  selfCheck : Bool := false
 deriving Inhabited, Repr, BEq
 
 /-- The universe a sort lives in: `Type_l : Type_{l+1}`, and `Prop : Type₁` beside `Type₀`

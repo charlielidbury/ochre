@@ -536,36 +536,11 @@ theorem sigPres_inStatement {α} (x : M α) : SigPres (inStatement x) := sigPres
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_privately)
 macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_inStatement)
 
-/-- D185: the self-checking mode's tests read the state and fail or pass, so they keep the signature. -/
-theorem sigPres_selfChecked {α} (what : String) (ok : MState → α → MState → Bool)
-    (fails : MState → α → MState → List String) {x : M α} (hx : SigPres x) : SigPres (selfChecked what ok fails x) :=
-  SigPres.bind SigPres.get fun _ => SigPres.ite _ (SigPres.bind hx fun r => SigPres.bind SigPres.get fun _ =>
-    SigPres.ite _ (SigPres.err _) (SigPres.pure r)) hx
-
-theorem sigPres_selfCheckedAt {α} (what : String) (eo : MState → Bool) (ef : MState → List String)
-    (ok : MState → α → MState → Bool) (fails : MState → α → MState → List String) {x : M α} (hx : SigPres x) :
-    SigPres (selfCheckedAt what eo ef ok fails x) :=
-  SigPres.bind SigPres.get fun _ => SigPres.ite _ (SigPres.ite _ (SigPres.err _) (SigPres.bind hx fun r =>
-    SigPres.bind SigPres.get fun _ => SigPres.ite _ (SigPres.err _) (SigPres.pure r))) hx
-
-theorem sigPres_selfCheckedEntry {α} (what : String) (ok : MState → Bool) (fails : MState → List String) {x : M α}
-    (hx : SigPres x) : SigPres (selfCheckedEntry what ok fails x) :=
-  SigPres.bind SigPres.get fun _ => SigPres.ite _ (SigPres.err _) hx
-
-theorem sigPres_selfCheckHere (what : String) (ok : MState → Bool) (fails : MState → List String) :
-    SigPres (selfCheckHere what ok fails) :=
-  SigPres.bind SigPres.get fun _ => SigPres.ite _ (SigPres.err _) (SigPres.pure ())
-
-macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_selfChecked)
-macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_selfCheckedAt)
-macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_selfCheckedEntry)
-macro_rules | `(tactic| sp_ext) => `(tactic| with_reducible apply sigPres_selfCheckHere)
-
-/- `evalType` (inside D185's exit test) and `sealedType` wrap their whole body, so they keep the signature at every fuel;
+/- `evalType` and `sealedType` wrap their whole body, so they keep the signature at every fuel;
 their equation lemmas are too costly to generate, so the wrapper is exposed by `rfl` per fuel. -/
 theorem sigPres_evalType : ∀ (n : Nat) (t : Term), SigPres (evalType n t)
-  | 0, _ => (show SigPres (selfChecked _ _ _ (inStatement _)) from sigPres_selfChecked _ _ _ (sigPres_inStatement _))
-  | _ + 1, _ => (show SigPres (selfChecked _ _ _ (inStatement _)) from sigPres_selfChecked _ _ _ (sigPres_inStatement _))
+  | 0, _ => (show SigPres (inStatement _) from sigPres_inStatement _)
+  | _ + 1, _ => (show SigPres (inStatement _) from sigPres_inStatement _)
 
 theorem sigPres_sealedType : ∀ (n : Nat) (t : Term), SigPres (sealedType n t)
   | 0, _ => (show SigPres (privately _) from sigPres_privately _)
