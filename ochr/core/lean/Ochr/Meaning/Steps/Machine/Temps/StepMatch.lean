@@ -32,13 +32,6 @@ theorem tstep_generalizeNeutral (ih : MachineTemps nf) :
   unfold Ochr.generalizeNeutral; tin_go ih
 
 set_option maxHeartbeats 1000000 in
-theorem tstep_sealedResultTypeQ (ih : MachineTemps nf) :
-    ∀ (t : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.sealedResultType? (nf + 1) t) := by
-  intros
-  refine TIn.of_ple fun hFP => ?_
-  unfold Ochr.sealedResultType?; tin_go ih
-
-set_option maxHeartbeats 1000000 in
 theorem tstep_renormAll (ih : MachineTemps nf) :
     ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.renormAll (nf + 1)) := by
   intros
@@ -61,17 +54,24 @@ theorem tstep_renormT (ih : MachineTemps nf) :
 
 set_option maxHeartbeats 1000000 in
 theorem tstep_splitThenClose (ih : MachineTemps nf) :
-    ∀ (p : Place) (z : Term) (s : Term) (σ : Nat) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.splitThenClose (nf + 1) p z s σ expected) := by
+    ∀ (p : Place) (z : Term) (s : Term) (σ : Option Nat) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.splitThenClose (nf + 1) p z s σ expected) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.splitThenClose; tin_go ih
 
 set_option maxHeartbeats 1000000 in
 theorem tstep_splitArmsThenClose (ih : MachineTemps nf) :
-    ∀ (mt : Term) (σ : Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.splitArmsThenClose (nf + 1) mt σ arms expected) := by
+    ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.splitArmsThenClose (nf + 1) mt σ? p arms expected) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.splitArmsThenClose; tin_go ih
+
+set_option maxHeartbeats 1000000 in
+theorem tstep_blockCall (ih : MachineTemps nf) :
+    ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.blockCall (nf + 1) typed mt p arms expected) := by
+  intros
+  refine TIn.of_ple fun hFP => ?_
+  unfold Ochr.blockCall; tin_go ih
 
 set_option maxHeartbeats 1000000 in
 theorem tstep_ctorRefinement (ih : MachineTemps nf) :

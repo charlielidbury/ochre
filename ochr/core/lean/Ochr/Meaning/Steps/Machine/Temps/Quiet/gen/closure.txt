@@ -20,7 +20,7 @@ popFrame
 packedErr
 convVal
 valType?
-sealedType?
+sealedType
 fieldTele
 fieldTypesOf
 indValType?

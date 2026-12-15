@@ -27,16 +27,6 @@ theorem kstep_joinCont (ih : MachineKeeps nf) :
   intro mt k hk
   unfold Ochr.joinCont; keeps_go ih
 
-theorem kstep_joinEnds (ih : MachineKeeps nf) :
-    ∀ (mt : Term) (tail : Bool) (run : M (Value × Option Value)) (hrun : ∀ S₀ : MState, KeepsIn S₀ run), ∀ S₀ : MState, KeepsIn S₀ (Ochr.joinEnds ((nf + 1)) mt tail run) := by
-  intro mt tail run hrun
-  unfold Ochr.joinEnds; keeps_go ih
-
-theorem kstep_blockEntry (ih : MachineKeeps nf) :
-    ∀ (mt : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockEntry ((nf + 1)) mt) := by
-  intro mt
-  unfold Ochr.blockEntry; keeps_go ih
-
 theorem kstep_entryAccess (ih : MachineKeeps nf) :
     ∀ (capsS : Array (Place × Nat)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.entryAccess ((nf + 1)) capsS) := by
   intro capsS
@@ -53,8 +43,8 @@ theorem kstep_blockCaptures (ih : MachineKeeps nf) :
   unfold Ochr.blockCaptures; keeps_go ih
 
 theorem kstep_closeBlock (ih : MachineKeeps nf) :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ S₀ : MState, KeepsIn S₀ a.setup) ∧ ∀ r, ∀ S₀ : MState, KeepsIn S₀ (a.body r)) (B? : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock ((nf + 1)) mt arms B?) := by
-  intro mt arms harms B?
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ S₀ : MState, KeepsIn S₀ a.setup) ∧ ∀ r, ∀ S₀ : MState, KeepsIn S₀ (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock ((nf + 1)) mt arms B? unchecked) := by
+  intro mt arms harms B? unchecked
   unfold Ochr.closeBlock; keeps_go ih
 
 end Ochr.Meaning.Steps.Machine

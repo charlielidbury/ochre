@@ -32,20 +32,6 @@ theorem tstep_joinCont (ih : MachineTemps nf) :
   unfold Ochr.joinCont; tin_go ih
 
 set_option maxHeartbeats 1000000 in
-theorem tstep_joinEnds (ih : MachineTemps nf) :
-    ∀ (mt : Term) (tail : Bool) (run : M (Value × Option Value)) (hrun : ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ run), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.joinEnds (nf + 1) mt tail run) := by
-  intros
-  refine TIn.of_ple fun hFP => ?_
-  unfold Ochr.joinEnds; tin_go ih
-
-set_option maxHeartbeats 1000000 in
-theorem tstep_blockEntry (ih : MachineTemps nf) :
-    ∀ (mt : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.blockEntry (nf + 1) mt) := by
-  intros
-  refine TIn.of_ple fun hFP => ?_
-  unfold Ochr.blockEntry; tin_go ih
-
-set_option maxHeartbeats 1000000 in
 theorem tstep_entryAccess (ih : MachineTemps nf) :
     ∀ (capsS : Array (Place × Nat)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.entryAccess (nf + 1) capsS) := by
   intros
@@ -68,7 +54,7 @@ theorem tstep_blockCaptures (ih : MachineTemps nf) :
 
 set_option maxHeartbeats 1000000 in
 theorem tstep_closeBlock (ih : MachineTemps nf) :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.setup) ∧ ∀ r, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.body r)) (B? : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.closeBlock (nf + 1) mt arms B?) := by
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.setup) ∧ ∀ r, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.closeBlock (nf + 1) mt arms B? unchecked) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.closeBlock; tin_go ih

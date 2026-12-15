@@ -16,7 +16,9 @@ part = {}
 HB = {}
 # heartbeats above Keeps' where the temporaries' walk needs more (mc9: evalCore after D170's `withErased` groups)
 HB_OVER = {'evalCore': '16000000'}
-ZOPEN = {'evalType': 'exact tin_inStatement', 'observe': 'exact tin_inStatement'}
+ZOPEN = {'evalType': 'exact tin_inStatement', 'observe': 'exact tin_inStatement',
+         # merge1: D182's read; its unfolding at fuel 0 times out (as in Machine/Zero.lean)
+         'sealedType': 'show TIn _ _ _ _ _ (privately (unlocated (exhausted "out of fuel")))'}
 OPEN = {}
 for f in FILES:
     src = open(f'Keeps/{f}.lean').read()

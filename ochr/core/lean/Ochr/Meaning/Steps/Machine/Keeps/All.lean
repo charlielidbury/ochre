@@ -80,7 +80,7 @@ theorem machineKeeps_zero : MachineKeeps 0 where
   convVal := kzero_convVal
   valType? := kzero_valTypeQ
   valType := kzero_valType
-  sealedType? := kzero_sealedTypeQ
+  sealedType := kzero_sealedType
   fieldTele := kzero_fieldTele
   fieldTypes := kzero_fieldTypes
   fieldTypesOf := kzero_fieldTypesOf
@@ -131,12 +131,12 @@ theorem machineKeeps_zero : MachineKeeps 0 where
   evalMatch := kzero_evalMatch
   natScrutinee := kzero_natScrutinee
   generalizeNeutral := kzero_generalizeNeutral
-  sealedResultType? := kzero_sealedResultTypeQ
   renormAll := kzero_renormAll
   renormV := kzero_renormV
   renormT := kzero_renormT
   splitThenClose := kzero_splitThenClose
   splitArmsThenClose := kzero_splitArmsThenClose
+  blockCall := kzero_blockCall
   ctorRefinement := kzero_ctorRefinement
   scrutType := kzero_scrutType
   evalMatchByType := kzero_evalMatchByType
@@ -147,8 +147,6 @@ theorem machineKeeps_zero : MachineKeeps 0 where
   staticJoin := kzero_staticJoin
   joinDrop := kzero_joinDrop
   joinCont := kzero_joinCont
-  joinEnds := kzero_joinEnds
-  blockEntry := kzero_blockEntry
   entryAccess := kzero_entryAccess
   dropAtJoin := kzero_dropAtJoin
   blockCaptures := kzero_blockCaptures
@@ -203,7 +201,7 @@ theorem machineKeeps_succ (nf : Nat) (ih : MachineKeeps nf) : MachineKeeps (nf +
   convVal := kstep_convVal ih
   valType? := kstep_valTypeQ ih
   valType := kstep_valType ih
-  sealedType? := kstep_sealedTypeQ ih
+  sealedType := kstep_sealedType ih
   fieldTele := kstep_fieldTele ih
   fieldTypes := kstep_fieldTypes ih
   fieldTypesOf := kstep_fieldTypesOf ih
@@ -254,12 +252,12 @@ theorem machineKeeps_succ (nf : Nat) (ih : MachineKeeps nf) : MachineKeeps (nf +
   evalMatch := kstep_evalMatch ih
   natScrutinee := kstep_natScrutinee ih
   generalizeNeutral := kstep_generalizeNeutral ih
-  sealedResultType? := kstep_sealedResultTypeQ ih
   renormAll := kstep_renormAll ih
   renormV := kstep_renormV ih
   renormT := kstep_renormT ih
   splitThenClose := kstep_splitThenClose ih
   splitArmsThenClose := kstep_splitArmsThenClose ih
+  blockCall := kstep_blockCall ih
   ctorRefinement := kstep_ctorRefinement ih
   scrutType := kstep_scrutType ih
   evalMatchByType := kstep_evalMatchByType ih
@@ -270,8 +268,6 @@ theorem machineKeeps_succ (nf : Nat) (ih : MachineKeeps nf) : MachineKeeps (nf +
   staticJoin := kstep_staticJoin ih
   joinDrop := kstep_joinDrop ih
   joinCont := kstep_joinCont ih
-  joinEnds := kstep_joinEnds ih
-  blockEntry := kstep_blockEntry ih
   entryAccess := kstep_entryAccess ih
   dropAtJoin := kstep_dropAtJoin ih
   blockCaptures := kstep_blockCaptures ih

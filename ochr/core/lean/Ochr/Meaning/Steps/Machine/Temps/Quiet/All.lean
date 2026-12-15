@@ -32,7 +32,7 @@ theorem machineQuiet_zero : MachineQuiet 0 where
   packedErr := qzero_packedErr
   convVal := qzero_convVal
   valType? := qzero_valTypeQ
-  sealedType? := qzero_sealedTypeQ
+  sealedType := qzero_sealedType
   fieldTele := qzero_fieldTele
   fieldTypesOf := qzero_fieldTypesOf
   indValType? := qzero_indValTypeQ
@@ -71,7 +71,7 @@ theorem machineQuiet_succ (nf : Nat) (ih : MachineQuiet nf) : MachineQuiet (nf +
   packedErr := qstep_packedErr ih
   convVal := qstep_convVal ih
   valType? := qstep_valTypeQ ih
-  sealedType? := qstep_sealedTypeQ ih
+  sealedType := qstep_sealedType ih
   fieldTele := qstep_fieldTele ih
   fieldTypesOf := qstep_fieldTypesOf ih
   indValType? := qstep_indValTypeQ ih

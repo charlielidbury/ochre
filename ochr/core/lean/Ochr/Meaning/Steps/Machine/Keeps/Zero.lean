@@ -197,10 +197,11 @@ theorem kzero_valType :
   intro v
   unfold Ochr.valType; keeps_go
 
-theorem kzero_sealedTypeQ :
-    ∀ (t : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.sealedType? 0 t) := by
+theorem kzero_sealedType :
+    ∀ (t : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.sealedType 0 t) := by
   intro t
-  unfold Ochr.sealedType?; keeps_go
+  have e : Ochr.sealedType 0 t = privately (unlocated (exhausted "out of fuel")) := rfl
+  rw [e]; keeps_go
 
 theorem kzero_fieldTele :
     ∀ (d : IndDecl) (ps : List Value) (c : Nat) (val : Nat → Value → M Value) (hval : ∀ i v, ∀ S₀ : MState, KeepsIn S₀ (val i v)) (upto : Option Nat), ∀ S₀ : MState, KeepsIn S₀ (Ochr.fieldTele 0 d ps c val upto) := by
@@ -364,8 +365,8 @@ theorem kzero_stmtCallee :
   unfold Ochr.stmtCallee; keeps_go
 
 theorem kzero_evalCall :
-    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCall 0 typed f as head cls? res? given) := by
-  intro typed f as head cls? res? given
+    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCall 0 typed f as head cls? res? given blockRun) := by
+  intro typed f as head cls? res? given blockRun
   unfold Ochr.evalCall; keeps_go
 
 theorem kzero_argHint :
@@ -414,18 +415,18 @@ theorem kzero_endBorrowArgs :
   unfold Ochr.endBorrowArgs; keeps_go
 
 theorem kzero_runBody :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBody 0 fv cs t rd ws B) := by
-  intro fv cs t rd ws B
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBody 0 fv cs t rd ws B blockRun) := by
+  intro fv cs t rd ws B blockRun
   unfold Ochr.runBody; keeps_go
 
 theorem kzero_runBodyCore :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBodyCore 0 fv cs t rd ws B self hs ds c dec body) := by
-  intro fv cs t rd ws B self hs ds c dec body
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBodyCore 0 fv cs t rd ws B self hs ds c dec body blockRun) := by
+  intro fv cs t rd ws B self hs ds c dec body blockRun
   unfold Ochr.runBodyCore; keeps_go
 
 theorem kzero_callFn :
-    ∀ (typed : Bool) (fT : Option Value) (n : Nat) (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat) (recUid? : Option Nat) (res : DeclInfo) (fills : Array Bool) (want : Bool) (defer : Bool) (resTy : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.callFn 0 typed fT n tys head cls? recUid? res fills want defer resTy) := by
-  intro typed fT n tys head cls? recUid? res fills want defer resTy
+    ∀ (typed : Bool) (fT : Option Value) (n : Nat) (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat) (recUid? : Option Nat) (res : DeclInfo) (fills : Array Bool) (want : Bool) (defer : Bool) (resTy : Option Value) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.callFn 0 typed fT n tys head cls? recUid? res fills want defer resTy blockRun) := by
+  intro typed fT n tys head cls? recUid? res fills want defer resTy blockRun
   unfold Ochr.callFn; keeps_go
 
 theorem kzero_closeCall :
@@ -453,11 +454,6 @@ theorem kzero_generalizeNeutral :
   intro p n hn
   unfold Ochr.generalizeNeutral; keeps_go
 
-theorem kzero_sealedResultTypeQ :
-    ∀ (t : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.sealedResultType? 0 t) := by
-  intro t
-  unfold Ochr.sealedResultType?; keeps_go
-
 theorem kzero_renormAll :
     ∀ S₀ : MState, KeepsIn S₀ (Ochr.renormAll 0) := by
   unfold Ochr.renormAll; keeps_go
@@ -473,14 +469,19 @@ theorem kzero_renormT :
   unfold Ochr.renormT; keeps_go
 
 theorem kzero_splitThenClose :
-    ∀ (p : Place) (z : Term) (s : Term) (σ : Nat) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitThenClose 0 p z s σ expected) := by
+    ∀ (p : Place) (z : Term) (s : Term) (σ : Option Nat) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitThenClose 0 p z s σ expected) := by
   intro p z s σ expected
   unfold Ochr.splitThenClose; keeps_go
 
 theorem kzero_splitArmsThenClose :
-    ∀ (mt : Term) (σ : Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitArmsThenClose 0 mt σ arms expected) := by
-  intro mt σ arms harms expected
+    ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitArmsThenClose 0 mt σ? p arms expected) := by
+  intro mt σ? p arms harms expected
   unfold Ochr.splitArmsThenClose; keeps_go
+
+theorem kzero_blockCall :
+    ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockCall 0 typed mt p arms expected) := by
+  intro typed mt p arms harms expected
+  unfold Ochr.blockCall; keeps_go
 
 theorem kzero_ctorRefinement :
     ∀ (d : IndDecl) (ps : List Value) (c : Nat), ∀ S₀ : MState, KeepsIn S₀ (Ochr.ctorRefinement 0 d ps c) := by
@@ -532,16 +533,6 @@ theorem kzero_joinCont :
   intro mt k hk
   unfold Ochr.joinCont; keeps_go
 
-theorem kzero_joinEnds :
-    ∀ (mt : Term) (tail : Bool) (run : M (Value × Option Value)) (hrun : ∀ S₀ : MState, KeepsIn S₀ run), ∀ S₀ : MState, KeepsIn S₀ (Ochr.joinEnds 0 mt tail run) := by
-  intro mt tail run hrun
-  unfold Ochr.joinEnds; keeps_go
-
-theorem kzero_blockEntry :
-    ∀ (mt : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockEntry 0 mt) := by
-  intro mt
-  unfold Ochr.blockEntry; keeps_go
-
 theorem kzero_entryAccess :
     ∀ (capsS : Array (Place × Nat)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.entryAccess 0 capsS) := by
   intro capsS
@@ -558,8 +549,8 @@ theorem kzero_blockCaptures :
   unfold Ochr.blockCaptures; keeps_go
 
 theorem kzero_closeBlock :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ S₀ : MState, KeepsIn S₀ a.setup) ∧ ∀ r, ∀ S₀ : MState, KeepsIn S₀ (a.body r)) (B? : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock 0 mt arms B?) := by
-  intro mt arms harms B?
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ S₀ : MState, KeepsIn S₀ a.setup) ∧ ∀ r, ∀ S₀ : MState, KeepsIn S₀ (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock 0 mt arms B? unchecked) := by
+  intro mt arms harms B? unchecked
   unfold Ochr.closeBlock; keeps_go
 
 theorem kzero_observe :

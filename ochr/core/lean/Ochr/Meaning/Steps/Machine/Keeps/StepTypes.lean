@@ -32,10 +32,11 @@ theorem kstep_valType (ih : MachineKeeps nf) :
   intro v
   unfold Ochr.valType; keeps_go ih
 
-theorem kstep_sealedTypeQ (ih : MachineKeeps nf) :
-    ∀ (t : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.sealedType? ((nf + 1)) t) := by
+
+theorem kstep_sealedType (ih : MachineKeeps nf) :
+    ∀ (t : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.sealedType ((nf + 1)) t) := by
   intro t
-  unfold Ochr.sealedType?; keeps_go ih
+  rw [sealedType_succ]; keeps_go ih
 
 theorem kstep_fieldDeclType (ih : MachineKeeps nf) :
     ∀ (p : Place), ∀ S₀ : MState, KeepsIn S₀ (Ochr.fieldDeclType ((nf + 1)) p) := by

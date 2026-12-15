@@ -32,11 +32,6 @@ theorem kstep_generalizeNeutral (ih : MachineKeeps nf) :
   intro p n hn
   unfold Ochr.generalizeNeutral; keeps_go ih
 
-theorem kstep_sealedResultTypeQ (ih : MachineKeeps nf) :
-    ∀ (t : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.sealedResultType? ((nf + 1)) t) := by
-  intro t
-  unfold Ochr.sealedResultType?; keeps_go ih
-
 theorem kstep_renormAll (ih : MachineKeeps nf) :
     ∀ S₀ : MState, KeepsIn S₀ (Ochr.renormAll ((nf + 1))) := by
   unfold Ochr.renormAll; keeps_go ih
@@ -52,14 +47,19 @@ theorem kstep_renormT (ih : MachineKeeps nf) :
   unfold Ochr.renormT; keeps_go ih
 
 theorem kstep_splitThenClose (ih : MachineKeeps nf) :
-    ∀ (p : Place) (z : Term) (s : Term) (σ : Nat) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitThenClose ((nf + 1)) p z s σ expected) := by
+    ∀ (p : Place) (z : Term) (s : Term) (σ : Option Nat) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitThenClose ((nf + 1)) p z s σ expected) := by
   intro p z s σ expected
   unfold Ochr.splitThenClose; keeps_go ih
 
 theorem kstep_splitArmsThenClose (ih : MachineKeeps nf) :
-    ∀ (mt : Term) (σ : Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitArmsThenClose ((nf + 1)) mt σ arms expected) := by
-  intro mt σ arms harms expected
+    ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitArmsThenClose ((nf + 1)) mt σ? p arms expected) := by
+  intro mt σ? p arms harms expected
   unfold Ochr.splitArmsThenClose; keeps_go ih
+
+theorem kstep_blockCall (ih : MachineKeeps nf) :
+    ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockCall ((nf + 1)) typed mt p arms expected) := by
+  intro typed mt p arms harms expected
+  unfold Ochr.blockCall; keeps_go ih
 
 theorem kstep_ctorRefinement (ih : MachineKeeps nf) :
     ∀ (d : IndDecl) (ps : List Value) (c : Nat), ∀ S₀ : MState, KeepsIn S₀ (Ochr.ctorRefinement ((nf + 1)) d ps c) := by

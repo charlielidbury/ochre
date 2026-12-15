@@ -35,7 +35,7 @@ structure MachineQuiet (nf : Nat) : Prop where
   packedErr : ∀ (v : Value) (T : Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.packedErr nf v T)
   convVal : ∀ (v : Value) (T : Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.convVal nf v T)
   valType? : ∀ (v : Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.valType? nf v)
-  sealedType? : ∀ (t : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.sealedType? nf t)
+  sealedType : ∀ (t : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.sealedType nf t)
   fieldTele : ∀ (d : IndDecl) (ps : List Value) (c : Nat) (val : Nat → Value → M Value) (hval : ∀ i v, ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (val i v)) (upto : Option Nat), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.fieldTele nf d ps c val upto)
   fieldTypesOf : ∀ (d : IndDecl) (ps : List Value) (c : Nat) (fs : List Value) (upto : Option Nat), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.fieldTypesOf nf d ps c fs upto)
   indValType? : ∀ (t : String) (c : Nat) (fs : List Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.indValType? nf t c fs)

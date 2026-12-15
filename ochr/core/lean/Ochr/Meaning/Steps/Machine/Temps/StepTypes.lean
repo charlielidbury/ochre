@@ -46,11 +46,11 @@ theorem tstep_valType (ih : MachineTemps nf) :
   unfold Ochr.valType; tin_go ih
 
 set_option maxHeartbeats 1000000 in
-theorem tstep_sealedTypeQ (ih : MachineTemps nf) :
-    ∀ (t : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.sealedType? (nf + 1) t) := by
+theorem tstep_sealedType (ih : MachineTemps nf) :
+    ∀ (t : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.sealedType (nf + 1) t) := by
   intros
   refine TIn.of_ple fun hFP => ?_
-  unfold Ochr.sealedType?; tin_go ih
+  rw [sealedType_succ]; tin_go ih
 
 set_option maxHeartbeats 1000000 in
 theorem tstep_fieldTele (ih : MachineTemps nf) :

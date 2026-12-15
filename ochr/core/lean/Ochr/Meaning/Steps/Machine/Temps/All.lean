@@ -92,7 +92,7 @@ theorem machineTemps_zero : MachineTemps 0 where
   convVal := tzero_convVal
   valType? := tzero_valTypeQ
   valType := tzero_valType
-  sealedType? := tzero_sealedTypeQ
+  sealedType := tzero_sealedType
   fieldTele := tzero_fieldTele
   fieldTypes := tzero_fieldTypes
   fieldTypesOf := tzero_fieldTypesOf
@@ -143,12 +143,12 @@ theorem machineTemps_zero : MachineTemps 0 where
   evalMatch := tzero_evalMatch
   natScrutinee := tzero_natScrutinee
   generalizeNeutral := tzero_generalizeNeutral
-  sealedResultType? := tzero_sealedResultTypeQ
   renormAll := tzero_renormAll
   renormV := tzero_renormV
   renormT := tzero_renormT
   splitThenClose := tzero_splitThenClose
   splitArmsThenClose := tzero_splitArmsThenClose
+  blockCall := tzero_blockCall
   ctorRefinement := tzero_ctorRefinement
   scrutType := tzero_scrutType
   evalMatchByType := tzero_evalMatchByType
@@ -159,8 +159,6 @@ theorem machineTemps_zero : MachineTemps 0 where
   staticJoin := tzero_staticJoin
   joinDrop := tzero_joinDrop
   joinCont := tzero_joinCont
-  joinEnds := tzero_joinEnds
-  blockEntry := tzero_blockEntry
   entryAccess := tzero_entryAccess
   dropAtJoin := tzero_dropAtJoin
   blockCaptures := tzero_blockCaptures
@@ -213,7 +211,7 @@ theorem machineTemps_succ (nf : Nat) (ih : MachineTemps nf) : MachineTemps (nf +
   convVal := tstep_convVal ih
   valType? := tstep_valTypeQ ih
   valType := tstep_valType ih
-  sealedType? := tstep_sealedTypeQ ih
+  sealedType := tstep_sealedType ih
   fieldTele := tstep_fieldTele ih
   fieldTypes := tstep_fieldTypes ih
   fieldTypesOf := tstep_fieldTypesOf ih
@@ -264,12 +262,12 @@ theorem machineTemps_succ (nf : Nat) (ih : MachineTemps nf) : MachineTemps (nf +
   evalMatch := tstep_evalMatch ih
   natScrutinee := tstep_natScrutinee ih
   generalizeNeutral := tstep_generalizeNeutral ih
-  sealedResultType? := tstep_sealedResultTypeQ ih
   renormAll := tstep_renormAll ih
   renormV := tstep_renormV ih
   renormT := tstep_renormT ih
   splitThenClose := tstep_splitThenClose ih
   splitArmsThenClose := tstep_splitArmsThenClose ih
+  blockCall := tstep_blockCall ih
   ctorRefinement := tstep_ctorRefinement ih
   scrutType := tstep_scrutType ih
   evalMatchByType := tstep_evalMatchByType ih
@@ -280,8 +278,6 @@ theorem machineTemps_succ (nf : Nat) (ih : MachineTemps nf) : MachineTemps (nf +
   staticJoin := tstep_staticJoin ih
   joinDrop := tstep_joinDrop ih
   joinCont := tstep_joinCont ih
-  joinEnds := tstep_joinEnds ih
-  blockEntry := tstep_blockEntry ih
   entryAccess := tstep_entryAccess ih
   dropAtJoin := tstep_dropAtJoin ih
   blockCaptures := tstep_blockCaptures ih

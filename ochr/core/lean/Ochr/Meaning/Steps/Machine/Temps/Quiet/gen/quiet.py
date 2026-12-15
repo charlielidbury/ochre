@@ -6,7 +6,9 @@ restoring functions by `qin_go!`), `Quiet/Zero.lean` (fuel 0) and `Quiet/All.lea
 import re
 HAND = {'endBorrow'}
 RESTORE = {'nfSealed', 'conv'}        # a run that ends by restoring the state read at its start: the `QFrom` walk
-ZOPEN = {'evalType': 'exact qin_inStatement'}
+ZOPEN = {'evalType': 'exact qin_inStatement',
+         # merge1: D182's read; its unfolding at fuel 0 times out (as in Machine/Zero.lean)
+         'sealedType': 'show QIn _ _ _ _ _ (privately (unlocated (exhausted "out of fuel")))'}
 QOPEN = {'evalType': 'exact qin_inStatement'}   # `inStatement do …` at every fuel: a private copy
 closure = open('Temps/Quiet/gen/closure.txt').read().split()
 ih = open('Temps/IH.lean').read()

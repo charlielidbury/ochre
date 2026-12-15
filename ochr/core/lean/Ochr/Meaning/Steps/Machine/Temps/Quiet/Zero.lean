@@ -165,11 +165,11 @@ theorem qzero_valTypeQ :
   unfold Ochr.valType?; qin_go
 
 set_option maxHeartbeats 1000000 in
-theorem qzero_sealedTypeQ :
-    ∀ (t : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.sealedType? 0 t) := by
+theorem qzero_sealedType :
+    ∀ (t : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.sealedType 0 t) := by
   intros
   refine QIn.of_ple fun hFP => ?_
-  unfold Ochr.sealedType?; qin_go
+  show QIn _ _ _ _ _ (privately (unlocated (exhausted "out of fuel"))); qin_go
 
 set_option maxHeartbeats 1000000 in
 theorem qzero_fieldTele :

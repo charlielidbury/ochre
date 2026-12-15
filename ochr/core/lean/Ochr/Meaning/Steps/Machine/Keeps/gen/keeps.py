@@ -30,7 +30,7 @@ def tr_proofs(src):
     s = s.replace('(ih : MachineGrows tb nf)', '(ih : MachineKeeps nf)')
     s = s.replace('theorem step_', 'theorem kstep_').replace('theorem zero_', 'theorem kzero_')
     s = tr_stmt(s).replace('grows_go', 'keeps_go')
-    for nm in ['evalType_succ', 'observe_succ']:  # defined in the originals, reused
+    for nm in ['evalType_succ', 'observe_succ', 'sealedType_succ']:  # defined in the originals, reused
         if 'theorem ' + nm in s:
             i = s.rfind('/--', 0, s.index('theorem ' + nm))
             j = s.index(':= rfl\n', s.index('theorem ' + nm)) + len(':= rfl\n')

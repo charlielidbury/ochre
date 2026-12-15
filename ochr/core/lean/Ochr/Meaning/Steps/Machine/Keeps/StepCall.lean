@@ -28,8 +28,8 @@ theorem kstep_stmtCallee (ih : MachineKeeps nf) :
   unfold Ochr.stmtCallee; keeps_go ih
 
 theorem kstep_evalCall (ih : MachineKeeps nf) :
-    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCall ((nf + 1)) typed f as head cls? res? given) := by
-  intro typed f as head cls? res? given
+    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCall ((nf + 1)) typed f as head cls? res? given blockRun) := by
+  intro typed f as head cls? res? given blockRun
   unfold Ochr.evalCall; keeps_go ih
 
 theorem kstep_argHint (ih : MachineKeeps nf) :
@@ -78,19 +78,19 @@ theorem kstep_endBorrowArgs (ih : MachineKeeps nf) :
   unfold Ochr.endBorrowArgs; keeps_go ih
 
 theorem kstep_runBody (ih : MachineKeeps nf) :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBody ((nf + 1)) fv cs t rd ws B) := by
-  intro fv cs t rd ws B
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBody ((nf + 1)) fv cs t rd ws B blockRun) := by
+  intro fv cs t rd ws B blockRun
   unfold Ochr.runBody; keeps_go ih
 
 theorem kstep_runBodyCore (ih : MachineKeeps nf) :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBodyCore ((nf + 1)) fv cs t rd ws B self hs ds c dec body) := by
-  intro fv cs t rd ws B self hs ds c dec body
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBodyCore ((nf + 1)) fv cs t rd ws B self hs ds c dec body blockRun) := by
+  intro fv cs t rd ws B self hs ds c dec body blockRun
   unfold Ochr.runBodyCore; keeps_go ih
 
 set_option maxHeartbeats 16000000 in
 theorem kstep_callFn (ih : MachineKeeps nf) :
-    ∀ (typed : Bool) (fT : Option Value) (n : Nat) (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat) (recUid? : Option Nat) (res : DeclInfo) (fills : Array Bool) (want : Bool) (defer : Bool) (resTy : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.callFn ((nf + 1)) typed fT n tys head cls? recUid? res fills want defer resTy) := by
-  intro typed fT n tys head cls? recUid? res fills want defer resTy
+    ∀ (typed : Bool) (fT : Option Value) (n : Nat) (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat) (recUid? : Option Nat) (res : DeclInfo) (fills : Array Bool) (want : Bool) (defer : Bool) (resTy : Option Value) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.callFn ((nf + 1)) typed fT n tys head cls? recUid? res fills want defer resTy blockRun) := by
+  intro typed fT n tys head cls? recUid? res fills want defer resTy blockRun
   unfold Ochr.callFn; keeps_go ih
 
 theorem kstep_closeCall (ih : MachineKeeps nf) :
