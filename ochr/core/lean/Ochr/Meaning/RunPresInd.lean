@@ -1049,6 +1049,9 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
       obtain ⟨hi₄, e₄, o₄⟩ := invalidate_props K φ L p hi₃
       exact ⟨hi₄, (fun l hl => by rw [hl₃] at hl; cases hl), e₁.trans (e₃.trans e₄),
         o₁.trans e₁ (o₃.trans e₃ o₄)⟩
+termination_by tl t _ _ _ _ _ _ => 2 * wt t + (if tl then 0 else 1)
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+
 
 theorem runAll_rinvT (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List Term) (t : Term), t ∈ ts →
     ∀ (tl' : Bool) (hint : TyS) (s s' : SState) (r : Res), RInv L s → runT K ρ φ tl' hint t s = some (r, s') →
@@ -1059,6 +1062,9 @@ theorem runAll_rinvT (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : Lis
     rcases ht with e | ht'
     · rw [e] at h; exact runT_rinv hK tl' a hint s s' r hi h
     · exact runAll_rinvT hK as t ht' tl' hint s s' r hi h
+termination_by ts _ _ _ _ _ _ _ _ _ => 2 * wtL ts + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+
 
 theorem runAll_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List Term) (t : Term), t ∈ ts →
     ∀ (hint : TyS) (s s' : SState) (r : Res), RInv L s → run K ρ φ hint t s = some (r, s') →
@@ -1069,6 +1075,9 @@ theorem runAll_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List
     rcases ht with e | ht'
     · rw [e] at h; exact runT_rinv hK false a hint s s' r hi h
     · exact runAll_rinv hK as t ht' hint s s' r hi h
+termination_by ts _ _ _ _ _ _ _ _ => 2 * wtL ts + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+
 
 theorem runArgs_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool) (fT : TyM) :
     ∀ (args : List Term) (earlier : List Sem) (s s' : SState) (rs : List Res), RInv L s →
@@ -1091,6 +1100,9 @@ theorem runArgs_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool) (
     obtain ⟨hi₁, e₁, o₁⟩ := hx
     obtain ⟨hi₂, e₂, o₂⟩ := runArgs_rinv hK stmt fT as _ s₁ _ y hi₁ h3
     exact ⟨hi₂, e₁.trans e₂, o₁.trans e₁ o₂⟩
+termination_by args _ _ _ _ _ _ => 2 * wtL args + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+
 
 theorem runFields_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool) (d : IndDecl) (c : Nat) :
     ∀ (args : List Term) (i : Nat) (rh : Option Rec) (sol : List (Option Sem)) (earlier : List Sem) (s s' : SState)
@@ -1114,6 +1126,9 @@ theorem runFields_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool)
     obtain ⟨hi₁, e₁, o₁⟩ := hx
     obtain ⟨hi₂, e₂, o₂⟩ := runFields_rinv hK stmt d c as _ _ _ _ s₁ _ y hi₁ h3
     exact ⟨hi₂, e₁.trans e₂, o₁.trans e₁ o₂⟩
+termination_by args _ _ _ _ _ _ _ _ _ => 2 * wtL args + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+
 
 theorem runArm_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat)
     (s s' : SState) (r : Res), RInv L s → runArm K ρ φ tl hint c arms s = some (r, s') →
@@ -1125,6 +1140,9 @@ theorem runArm_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
     split at h
     · exact runT_rinv hK tl t hint s s' r hi h
     · exact runArm_rinv hK tl rest hint (c - 1) s s' r hi h
+termination_by tl arms _ _ _ _ _ _ _ => 2 * wtA arms + (if tl then 0 else 1) + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+
 end
 
 /-- `runT_rinv` at a position that is not a tail. -/
