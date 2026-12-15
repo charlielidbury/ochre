@@ -101,6 +101,7 @@ theorem meanV_tPi_L (hd : DecL K.D) : (meanV K ρ noFuture (.plain .err) piLt).a
         | some ((v, _), _) => Sem.ty v.asTy
         | none => .ty TyM.err) := by
     classical
+    rw [piLt, meanV]  -- REFOUND (lead99): meanV at the Π-type value by its equation
     show (if CapsOk K.dm.read (capsVals K ρ noFuture []) (capsTys K ρ noFuture []) then
         match run K ρ noFuture (.plain .err) (.pi [⟨"n"⟩] [.nat] codL)
           (stateOf 0 (capsState (capsVals K ρ noFuture []) (capsTys K ρ noFuture []))) with

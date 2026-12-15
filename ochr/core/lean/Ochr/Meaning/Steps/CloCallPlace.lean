@@ -80,6 +80,7 @@ theorem strAgree_fTA (K : RunCtx) (hd0 : DecA0 K.D) (ρ : Assignment) :
       (match run K ρ noFuture (.plain .err) (.pi [⟨"x"⟩] [.nat] .nat) (stateOf 0 []) with
         | some ((v, _), _) => Sem.ty v.asTy
         | none => .ty TyM.err) := by
+    rw [fTA, meanV]  -- REFOUND (lead99): meanV at the Π-type value by its equation
     show (if CapsOk K.dm.read (capsVals K ρ noFuture []) (capsTys K ρ noFuture []) then
         match run K ρ noFuture (.plain .err) (.pi [⟨"x"⟩] [.nat] .nat)
           (stateOf 0 (capsState (capsVals K ρ noFuture []) (capsTys K ρ noFuture []))) with
@@ -168,6 +169,7 @@ theorem strAgree_fTB (K : RunCtx) (hd0 : DecB0 K.D) (ρ : Assignment) (a : Nat) 
       (match run K ρ noFuture (.plain .err) (.pi [⟨"x"⟩] [.nat] .nat) (sK a) with
         | some ((v, _), _) => Sem.ty v.asTy
         | none => .ty TyM.err) := by
+    rw [fTB, meanV]  -- REFOUND (lead99): meanV at the Π-type value by its equation
     show (if CapsOk K.dm.read (capsVals K ρ noFuture [.succ (.abs 0)]) (capsTys K ρ noFuture [(.other, .tNat)]) then
         match run K ρ noFuture (.plain .err) (.pi [⟨"x"⟩] [.nat] .nat)
           (stateOf 0 (capsState (capsVals K ρ noFuture [.succ (.abs 0)]) (capsTys K ρ noFuture [(.other, .tNat)]))) with
@@ -221,7 +223,7 @@ theorem callPtV_newB (K : RunCtx) {st : MState} (hdt : DecTab K.D st) (ρ : Assi
     (fvRB K ρ φ a).1 ∈ₛ[K.dm.read] (fvRB K ρ φ a).2.m ∧
     meanV K ρ ψ (.plain TyM.nat) .zero = .el0 Nat 0 ∧ StrAgree K ρ .tNat (.plain TyM.nat) := by
   have hd := decsB_of hdt
-  refine ⟨?_, strAgree_fTB K hd.2 ρ a hρ, ?_, rfl, rfl⟩
+  refine ⟨?_, strAgree_fTB K hd.2 ρ a hρ, ?_, by rw [meanV] <;> rfl, rfl⟩  -- REFOUND (lead99): meanV at 0 by its equation
   · rw [fvB, meanV_clo_hint K ρ ψ _ (.plain .err)]; exact meanV_lamB_tab K hdt ρ φ ψ a hρ
   · refine headMem_of_read (headArgsB K hdt ρ φ a).1 ?_
     intro h
