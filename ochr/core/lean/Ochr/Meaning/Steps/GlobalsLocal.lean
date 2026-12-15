@@ -215,7 +215,25 @@ theorem fJ_eq_fI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv)
   have e1 : fJ dm D = meanV (KJ dm D .err) ρ φ (.plain .err) (.clo [] fixI []) :=
     meanV_clo_closed _ (fun _ => rfl) fixI (fun _ => rfl) (fun _ => rfl) _ _ _ _
   have hfix : fixClo (KJ dm D .err) ρ φ (stateOf 0 []) [⟨"n"⟩] [.nat] .nat none bodyI = fI dm D ρ φ := by
-    rw [← fixClo_I (dm := dm) (ρ := ρ) (φ := φ) hDI]; rfl
+    rw [← fixClo_I (dm := dm) (ρ := ρ) (φ := φ) hDI]
+    -- REFOUND (lead99): by computation before the re-foundation (the closures under `KJ` and `KI`, which differ in the
+    -- globals, in Δ and in the start state); now the parameters and the codomain by their lemmas, then the closures'
+    -- functions by the run's congruence in the globals (`Knot.fixG_congrN`, `bodyI` naming no global) and in Δ
+    -- (`fixG_congrA`, `bodyI` holding no unknown)
+    have hpJ : (KJ dm D .err).D.paramDecls (scopeOf (stateOf 0 [])) [.nat] = [.other] := by
+      show D.paramDecls [] [.nat] = [.other]
+      simp [Decisions.paramDecls, Decisions.teleDecls, hd1]
+    have hpI : (KI dm D φ).D.paramDecls (scopeOf (emptyState 0)) [.nat] = [.other] := hpJ
+    unfold fixClo fixTy fixCod
+    simp only [runDoms_nat (KJ dm D .err) ρ φ (stateOf 0 []) hpJ, runDoms_nat (KI dm D φ) ρ φ (emptyState 0) hpI,
+      codOf_nat, bindsOf_nat (KJ dm D .err) ρ φ (stateOf 0 []) hpJ, bindsOf_nat (KI dm D φ) ρ φ (emptyState 0) hpI]
+    rw [DataModel.Exists.Knot.fixG_congrN (cur' := none) (KJ dm D .err) dm (CI dm.read φ) ρ φ
+      (fun hint s₂ => DataModel.Exists.Knot.runT_congrN (cur' := none) (KJ dm D .err) dm (CI dm.read φ)
+        ⟨fun _ => true, fun _ => true, fun _ => false⟩ ρ φ
+        ⟨fun _ _ _ _ => ⟨rfl, fun _ _ => rfl⟩, fun _ _ _ _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩ true bodyI hint s₂
+        (by decide))]
+    rw [fixG_congrA _ ΔI ρ ρ φ (fun hint s₂ => runT_congrA _ ΔI ρ ρ φ true bodyI hint s₂ (fun _ h => by cases h))]
+    rfl
   have hpd : (KJ dm D .err).D.paramDecls (scopeOf (stateOf 0 [])) [.nat] = [.other] := by
     show D.paramDecls [] [.nat] = [.other]
     simp [Decisions.paramDecls, Decisions.teleDecls, hd1]
