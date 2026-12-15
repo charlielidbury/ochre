@@ -68,7 +68,7 @@ The 24 new declarations: `AssignCongr` 1, `FrameLocal/Run` 1, `Knot/Congr` 1, `K
 - `Decisions.blockSplit`: DELETED (above).
 - `DecAligned`: unchanged (its `blockCaps` clause covers the split, which derives from the captures).
 - `Steps/Statements.ckBlockSplit`: the checker's split where a block forms, for the step's `BlockSplitSelectsG`.
-- The step's facts are stated in `Steps/MasterBlock.lean` (job 2) and listed in `OPEN.md`.
+- The step's facts: proposed in "For whoever does the block's step" below (not yet in Lean, nor in `OPEN.md`).
 
 ## Read, not built (job 1c iv)
 
@@ -76,9 +76,34 @@ The 24 new declarations: `AssignCongr` 1, `FrameLocal/Run` 1, `Knot/Congr` 1, `K
 - **K1(h)**: no difference for the step: the checker refuses a capture by `&` of a borrow-typed place in every run (D48's message), so an accepted run never forms such a block; the reference would borrow a borrow there.
 - **lead98's E1, the order of captures under a positional projection: a REAL difference, by reading.** `def P81 (q : Nat × Nat) : Nat := (let a = match q.0 { Z => q.1, S _ => 0 }; a)`. The checker's D81 [Proj] (`evalMatch`: `projIn`, `projStep`) runs it as `match q { Mk(..) => match q.f0 { Z => q.1, S _ => 0 } }`: the one-constructor match on `q` in place, then the block of `.matchNat (q.f0) …` whose captures `q.f0` (a field step, code `[2,0,0]`) and `q.1` (a positional step, code `[1,1,0]`) `blockCapOrder` sorts `(q.1, q.f0)`. The reference forms the block on `.matchNat (q.0) …` with the table's captures `(q.0, q.1)` (both positional). The two blocks' parameters are numbered in opposite orders and their bodies differ in their de Bruijn indices (the same computation up to that permutation), and the decisions are asked at different terms (`DecAligned.blockCaps` is stated at one term). Either the checker's `Step.code` sorts `.proj i` as the field `⟨_, 0, i, _⟩` that `stepEq` already equates it with (then the orders agree, and only the scrutinee's spelling differs, renamed away), or the reference runs D81's rewrite. Not fixed (the brief: report only).
 
-## What the step needs
+## For whoever does the block's step
 
-`Steps/MasterBlock.lean` (job 2) states the block's step at a known constructor in a run that is not type-checking and the facts it rests on.
+**(1) The statement.** New file `Steps/MasterBlock.lean`, beside `Steps/MasterCall.lean`. Model it on `stepCallG_unerased` (the composition), `CallHeadArgsG` with `CallPt` (up to the call point), `CallFnG` (the call itself) and `runT_callConst` (the reference unfolded), all in `MasterCall.lean`, with `IH.mono`. The shape, at `evalCore` (as `BlockCallMeansMatchG`, which it replaces for this class):
+```lean
+theorem stepBlockMatchInd {K : RunCtx} {φ : Future} (hH : BlockCallPtG K φ) (hF : BlockCallFnG K φ) :
+    ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)),
+      p.Direct → oneCtor K.Γ ty = false →
+      CoreSimK { K with Δ := Δ } ρ φ n (.matchInd p ty arms)
+        (fun st => 0 < st.env.size ∧ st.curTail = false ∧ ScrutCtor st p ∧   -- the content at `p` a constructor value
+          (∀ st₀, Kern st st₀ → ∀ b st₁ r, Runs (Ochr.byTypeMatch ty arms) st₀ b r st₁ → r = false) ∧
+          (K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms)).isProof = false)
+        (fun typed => typed = false)
+```
+and its twin `stepBlockMatchNat` (`ScrutCtor` = a numeral). First prove the model's unfolding `runT_matchInd_block` (as `runT_callConst`): at `tl = false`, flags `(false, false)`, a non-proof tag, `runT` is `tagOf`, `optCheck EntryAccessOk`, then `SM.blockCall …` at `entryAccess …`. `BlockCallPtG`: the checker's run reaches the block's call point (`closeBlock`'s `evalCall` of `anon` with the arguments held as temporaries) related to the reference after `SM.blockArgs` (a `BlockCallPt` like `CallPt`, plus: the checker's `anon` body is `blockBodyOf` at the entry state). `BlockCallFnG`: from related block call points, `callFn` of `anon` (`blockRun` set, unchecked) is simulated by the reference's block call after its arguments (`SM.blockCall` with `argsRun := pure args`).
+
+**(2) The new named facts, likeliest false first.**
+1. *The block's term and its captures' order* (CHECKER; FALSE today at a positional projection; true for `p.Direct`, which the class assumes). Refuted by lead98's `P81`: `def P81 (q : Nat × Nat) : Nat := (let a = match q.0 { Z => q.1, S _ => 0 }; a)` (checker `(q.1, q.f0)`, reference `(q.0, q.1)`). After the `Step.code` fix the D81 case still differs: the checker runs the one-arm match on `q` in place first and blocks on `.matchNat (q.f0) …`; it needs its own clause.
+2. *No borrow in the block frame's temporaries at the pop* (CHECKER, lead98's E3; low to medium): `popFrameRaw` drops temporaries without ending their borrows, `popBlockFrame` ends them. A refutation is an accepted program whose block arm ends with a borrow in flight in a temporary of the frame (none known; lead98's probe E3, an assertion in `runBodyCore` before `popBody` when `rd.length > cs.length`, decides it on the suite).
+3. *The call point's temporaries* (MIXED; medium): the checker's `takeCallTemps` removes the arguments' temporaries as the frame binds them; the reference leaves a moved argument's slot `.moved` and moves a borrow argument's holder into its parameter. Refuted if `Rel` compares the caller's temporaries positionally after a block with a by-move capture (look at D115's clause for calls first).
+4. *The pop* (MIXED; medium): `popBody` (the result pushed below, then `dropTopBind` per binding, `popFrameRaw`) against `popBlockFrame` (the drops, the ends `≥ start` or held in the frame but `keep`, the re-park). Refuted by a block returning a borrow of a by-move parameter (the checker's D87 refusal; the reference ends the label and returns it unlabelled).
+5. *[Lend]* (MIXED; medium): `callFn`'s reserved `g` and `lent_g` marks made before the frame against `lendSites` read before the push and applied after the pop, the label map `g ↦ keep`. Refuted by a borrow-typed block whose arm ends a borrow argument's lender in the frame (the sites would point into the removed frame).
+6. *The entry* (MIXED; low to medium; the deleted row 179's successor): `blockCaptures`' `movedPlace` re-rooting, `entryAccess`, `etaPlace` against `EntryAccessOk`/`entryAccess`.
+7. `BlockSplitSelectsG` (CHECKER; low): `blockSel ckSplit mt = blockSel (blockSplitOf caps) mt`. Refuted only if `jdMoves` records a field of a several-constructor value (the checker splits it by its constructor; the reference moves it whole).
+8. Hint independence where the checker hands the body none (`readsHint` false) and the reference its hint (MODEL, `HintIndep`'s block case; low).
+
+**(3) Which tagged holes the step consumes (my judgement).** Directly: `RunPresInd.runT_rinv` (the reference state's invariant after the block, in `Rel`), `Strict/Clauses2.fund_matchNat`/`fund_matchInd` (`SGood` after the block), `HintIndep` (fact 8), `RunCongr`/`UcCongr`/`AssignCongr` (the run under the extended assignment and the `uc` boundary at which the IH is applied). Through the call step's in-place bodies, not this step: `FrameMatch`, `FrameSimple`, `FrameCallInv`, `FrameLocal/Run`, `Strict/Clauses.fund_call`. The model's own: `Knot/Congr`, `Knot/CongrN`, `RunSubst`, `RunSubstAbs` (refinement), `HintM`, `Regress/ShapeAgree`, `Steps/ColumnQMean`.
+
+**(4) What job 1 taught.** Build the whole default target each round in the background (`scratchpad/lead100/bg.sh TAG`, the wrapper retried on 75): Lake builds every module whose imports build, so one round shows the whole frontier; a change to `Places.lean` costs a 9-minute model rebuild, a leaf fix seconds; 12 rounds took job 1. Lake replays cached logs, so a no-op build counts every `sorry`. Traps: (a) a new field or parameter of `checkerDecisionsFF`/`chainDecisions` breaks `_`-instantiations under `Steps/Machine/`; (b) `Sem.isProof` in a simp set unfolds `(.el0 …).isProof` and breaks a later `rw [hjo]`; (c) the call clause is `match blockHead? f`: add `blockHead?` to the simp set, or `(f := …) (hb := rfl)` (`(hb := rfl)` alone fails, `f` unknown); (d) the tail branch is `if tl = false then … else …`: `Bool.true_eq_false, ↓reduceIte` (and `false_and` for `.matchInd`); (e) the checker's own block closures (`BlockQ.anonQ`) carry readings, so the reference calls them as blocks, not through `callOf`; a user closure with no captures has none and still goes through `callOf`.
 
 ## Repair recipes (from the re-foundation; still the ones that apply)
 
