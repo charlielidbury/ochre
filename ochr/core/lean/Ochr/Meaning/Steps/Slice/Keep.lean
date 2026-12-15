@@ -1,4 +1,4 @@
-import Ochr.Meaning.DecideScope
+import Ochr.Meaning.Steps.RunAll
 
 /-!
 # A run that keeps the state, and the decision procedures keep it (the checker alone)

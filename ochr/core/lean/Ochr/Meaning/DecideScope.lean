@@ -1,4 +1,5 @@
 import Ochr.Meaning.DecisionsInst
+import Ochr.Meaning.Steps.RunAll
 
 /-!
 # Decisions read the state only through Σ, the unknowns' frozen readings and the top frame's readings
@@ -44,22 +45,6 @@ statements should be stated in this live form.
 namespace Ochr.Meaning.DecideScope
 
 open Ochr
-
-abbrev Out (α : Type) := ((Except Exhausted (Except Fail (α × MState))) × Fuel) × Array LogEntry
-def runAll {α : Type} (x : M α) (s : MState) (f : Fuel) (l : Array LogEntry) : Out α := x s f l
-
-theorem runAll_bind {α β : Type} (x : M α) (k : α → M β) (s : MState) (f : Fuel) (l : Array LogEntry) :
-    runAll (x >>= k) s f l = (match runAll x s f l with
-      | ((.ok (.ok (a, s')), f'), l') => runAll (k a) s' f' l'
-      | ((.ok (.error e), f'), l') => ((.ok (.error e), f'), l')
-      | ((.error e, f'), l') => ((.error e, f'), l')) := by
-  unfold runAll
-  simp only [bind, StateT.bind, ExceptT.bind, ExceptT.bindCont, ExceptT.mk]
-  generalize x s f l = o
-  rcases o with ⟨⟨e, f'⟩, l'⟩
-  rcases e with e | e
-  · rfl
-  · rcases e with e | ⟨a, s'⟩ <;> rfl
 
 def OutRel {α : Type} (R : MState → MState → Prop) : Out α → Out α → Prop
   | ((.ok (.ok (a, s₁)), f₁), l₁), ((.ok (.ok (b, s₂)), f₂), l₂) => a = b ∧ R s₁ s₂ ∧ f₁ = f₂ ∧ l₁ = l₂
@@ -114,16 +99,6 @@ theorem sim_ite {α : Type} {c : Prop} {_ : Decidable c} {x y : M α} (hx : Sim 
 theorem sim_dite {α : Type} {c : Prop} {_ : Decidable c} {x : c → M α} {y : ¬ c → M α}
     (hx : ∀ h, Sim R (x h)) (hy : ∀ h, Sim R (y h)) : Sim R (if h : c then x h else y h) := by
   split <;> rename_i h <;> first | exact hx h | exact hy h
-
-theorem runAll_tryCatch {α : Type} (x : M α) (h : Fail → M α) (s : MState) (f : Fuel) (l : Array LogEntry) :
-    runAll (tryCatch x h) s f l = (match runAll x s f l with
-      | ((.ok (.error e), f'), l') => runAll (h e) s f' l'
-      | o => o) := by
-  unfold runAll
-  simp only [tryCatch, MonadExcept.tryCatch, MonadExceptOf.tryCatch, tryCatchThe,
-    ExceptT.tryCatch, ExceptT.mk, bind, StateT.bind, ExceptT.bind, ExceptT.bindCont]
-  generalize x s f l = o
-  rcases o with ⟨⟨e | e | ⟨a, s'⟩, f'⟩, l'⟩ <;> rfl
 
 theorem sim_onFail {α : Type} {x : M α} {c : M Unit} (hx : Sim R x) (hc : Sim R c) :
     Sim R (onFail x c) := by
