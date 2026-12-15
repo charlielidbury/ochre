@@ -1,7 +1,6 @@
 import Ochr.Meaning.Places
 import Ochr.Meaning.Apply1
 import Ochr.Meaning.RunWeight
-import Ochr.Machine
 
 /-!
 # The reference run (docs/18 Def. "reference run", the meaning of code [Q2]; docs/31 D9, D10)
@@ -1045,28 +1044,13 @@ def blockArg (qk : Place × Nat) : Term :=
 theorem wt_blockArg_le (qk : Place × Nat) : wt (blockArg qk) ≤ 3 := by
   unfold blockArg; split <;> simp [wt, wtL]
 
-/-- The block's renaming of its places to its parameters (`Machine.closeBlock`'s function for `Term.mapFreePlace`): at
-depth `c`, a place under the `k`-th of the `n` captures `q` becomes parameter `k` (`var (c + n - 1 - k)`), under `*` for
-a capture by `&`, followed by the rest of the place's path; any other place is unchanged. -/
-def blockRen (caps : List (Place × Nat)) (c : Nat) (p : Place) : Place :=
-  match caps.zipIdx.find? fun ((q, _), _) => Ochr.placePrefix q p with
-  | some ((q, mode), k) =>
-    let param := Place.var (c + caps.length - 1 - k)
-    let base := if mode == 1 then Place.deref param else param
-    (p.steps.2.drop q.steps.2.length).foldl (fun acc st => match st with
-      | .deref => .deref acc | .proj i => .proj i acc | .field g => .field g acc) base
-  | none => p
-
-/-- **The block's body** (`Machine.closeBlock`): the match (or `J`'s transported term), the matches on its split
-captures reduced to their constructors' arms (K1(g), `Term.selectArms`), its places renamed to the parameters. -/
-def blockBody (split : List (Place × Option Nat)) (caps : List (Place × Nat)) (mt : Term) : Term :=
-  (if split.isEmpty then mt else mt.selectArms (fun p => (split.find? (Ochr.placeEq ·.1 p)).map (·.2)) 0).mapFreePlace
-    (blockRen caps) 0
+/-! The block's body is the checker's own text (`Ochr.blockBody`, `Obs.lean`: `blockSel` then `Term.mapFreePlace` of
+`blockRen`): the reference runs the function the checker runs, not a copy (lead100, after lead98's row 6a). -/
 
 /-- The block's body weighs no more than its match (`runT`'s decreasing proof at the block). -/
 theorem wt_blockBody_le (split : List (Place × Option Nat)) (caps : List (Place × Nat)) (mt : Term) :
-    wt (blockBody split caps mt) ≤ wt mt := by
-  unfold blockBody; rw [wt_mapFreePlace]; split
+    wt (Ochr.blockBody split caps mt) ≤ wt mt := by
+  unfold Ochr.blockBody Ochr.blockSel; rw [wt_mapFreePlace]; split
   · exact Nat.le_refl _
   · exact wt_selectArms_le _ 0 mt
 
@@ -1077,7 +1061,7 @@ noncomputable def blockCapsOf (s : SState) (mt : Term) : List Place × List (Pla
 
 /-- The body of the block `mt` closes off as, read at its start `s` (`blockBody` at the table's split and captures). -/
 noncomputable def blockBodyOf (s : SState) (mt : Term) : Term :=
-  blockBody (K.D.blockSplit (scopeOf s) (movedPlaces φ s) mt) (blockCapsOf K φ s mt).2 mt
+  Ochr.blockBody (K.D.blockSplit (scopeOf s) (movedPlaces φ s) mt) (blockCapsOf K φ s mt).2 mt
 
 theorem wt_blockBodyOf_le (s : SState) (mt : Term) : wt (blockBodyOf K φ s mt) ≤ wt mt :=
   wt_blockBody_le _ _ mt
@@ -1583,9 +1567,10 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     let (tg, s) ← SM.guarded (TagOk K φ p) (tagOf K φ p natTag) s
     if tl = false then
       -- D183, D187: not in tail position, the match on a number is its block's call (`SM.blockCall`): [Entry], the
-      -- arguments, the block's frame, its body (the match renamed) in tail position, the pop, [Lend]. The body has no
-      -- hint, so its arm has none, as the TYPED checker checks a non-tail match's arm (docs/31 D119; the unchecked
-      -- run hands it the match's, `blockRun`: a hint-independence fact at the step, as before D183)
+      -- arguments, the block's frame, its body (the match renamed) in tail position, the pop, [Lend]. D188's goal rule:
+      -- the body runs at the block's goal, the hint the match is handed (an ascription's annotation, `closeBlock`'s
+      -- `expected`: only an ascription hands a non-tail match one in a checked run; the unchecked run hands its block the
+      -- hint it is given, `blockRun`), in tail position, so its arms read it as a function body's tail reads its codomain
       -- STRICT END (ruling (A)): [Entry]'s ends, the pop's
       match tg.asNat with
       | some _ => do
@@ -1595,7 +1580,7 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
           (blockDecls (K.D.placeDecl (scopeOf s)) (blockCapsOf K φ s (.matchNat p z u)).2)
           (SM.blockArgs (fun qk => have _ha := wt_blockArg_le qk; runT false (.plain TyM.err) (blockArg qk))
             (blockCapsOf K φ s (.matchNat p z u)).2)
-          (runT true (.plain TyM.err) (blockBodyOf K φ s (.matchNat p z u))) (entryAccess K φ (blockCapsOf K φ s (.matchNat p z u)) s)
+          (runT true hint (blockBodyOf K φ s (.matchNat p z u))) (entryAccess K φ (blockCapsOf K φ s (.matchNat p z u)) s)
       | none => none
     else
     -- in tail position the arm runs, then D84's drop at the join
@@ -1618,7 +1603,8 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     let one := oneCtor K.Γ n
     if tl = false ∧ tg.isProof = false ∧ one = false then
       -- D183, D187: not in tail position, not on a proof (`evalMatchByType` has no block) and not on a one-constructor
-      -- type (D93), the match on a known constructor is its block's call (`SM.blockCall`)
+      -- type (D93), the match on a known constructor is its block's call (`SM.blockCall`), its body at the block's goal
+      -- (D188: the hint the match is handed, as on a number above)
       -- STRICT END (ruling (A)): [Entry]'s ends, the pop's
       match tg.asNat with
       | some _ => do
@@ -1628,7 +1614,7 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
           (blockDecls (K.D.placeDecl (scopeOf s)) (blockCapsOf K φ s (.matchInd p n arms)).2)
           (SM.blockArgs (fun qk => have _ha := wt_blockArg_le qk; runT false (.plain TyM.err) (blockArg qk))
             (blockCapsOf K φ s (.matchInd p n arms)).2)
-          (runT true (.plain TyM.err) (blockBodyOf K φ s (.matchInd p n arms))) (entryAccess K φ (blockCapsOf K φ s (.matchInd p n arms)) s)
+          (runT true hint (blockBodyOf K φ s (.matchInd p n arms))) (entryAccess K φ (blockCapsOf K φ s (.matchInd p n arms)) s)
       | none => none
     else
     -- STRICT END (ruling (A)): the join's ends

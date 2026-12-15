@@ -29,11 +29,19 @@ theorem runT_hintM : ∀ (tl : Bool) (t : Term) (h h' : TyS), h.m = h'.m → run
   | tl, .seq u w, h, h', hm => by
     rw [runT, runT, runT_hintM tl w (tailHint tl h) (tailHint tl h') (tailHint_m hm)]
   | tl, .matchNat p z u, h, h', hm => by
+    -- BLOCK(D187): D188's goal rule runs a non-tail match's block body at the match's hint, so the case owes the
+    -- statement at the block's body (`blockBodyOf …`, not a subterm: the induction on the measure, as `runT_rinv`)
+    have hB : ∀ s mt, runT K ρ φ true h (blockBodyOf K φ s mt) = runT K ρ φ true h' (blockBodyOf K φ s mt) := by
+      sorry
     rw [runT, runT, runT_hintM tl z (tailHint tl h) (tailHint tl h') (tailHint_m hm),
       runT_hintM tl u (tailHint tl h) (tailHint tl h') (tailHint_m hm)]
+    simp only [hB]
   | tl, .matchInd p ty arms, h, h', hm => by
+    -- BLOCK(D187): the block's body at the match's hint, as `.matchNat` above
+    have hB : ∀ s mt, runT K ρ φ true h (blockBodyOf K φ s mt) = runT K ρ φ true h' (blockBodyOf K φ s mt) := by
+      sorry
     rw [runT, runT]
-    simp only [fun c => runArm_hintM tl arms c (tailHint tl h) (tailHint tl h') (tailHint_m hm)]
+    simp only [fun c => runArm_hintM tl arms c (tailHint tl h) (tailHint tl h') (tailHint_m hm), hB]
   | tl, .ctor ty c hd ps args, h, h', hm => by
     rw [runT, runT, data_of_m hm]
   | tl, .val v, h, h', hm => by

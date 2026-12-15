@@ -422,6 +422,14 @@ def ckBlockCaps (fuel : Nat) (mt : Term) : M (List Place × List (Place × Nat))
   let capsS := blockCapOrder caps
   pure (mv, capsS.toList)
 
+/-- K1(g)'s split as the checker computes it where a block is formed (`Machine.closeBlock`: `staticJoin`, then
+`blockCaptures`' second component, the split places with their constructors), the split `Decisions.blockSplit` is
+aligned with (`DecAligned.blockSplit`; lead100). -/
+def ckBlockSplit (fuel : Nat) (mt : Term) : M (List (Place × Option Nat)) := do
+  let (_, net) ← Ochr.staticJoin fuel mt
+  let (_, split, _) ← Ochr.blockCaptures fuel mt net
+  pure split
+
 /-- Two checker states the same up to what no decision reads (the move log and the [Split]
 refinements: `DecideScope.EnvRel` ignores both, and its simulation of every decision is proved). -/
 def SameDec (st st' : MState) : Prop :=
@@ -467,6 +475,10 @@ captures are the checker's at each state (D90's obligation 1 there). -/
 structure DecAligned (D : Decisions) (st : MState) extends DecTab D st : Prop where
   blockCaps : ∀ st₀, SameDec st₀ st → ∀ fuel mt bc b st', Runs (ckBlockCaps fuel mt) st₀ b bc st' →
     D.blockCaps (DecideScope.topReadings st) (entryOf st) mt = bc
+  /-- K1(g)'s split (lead100, beside the captures): the decision `blockSplit` is the checker's `blockCaptures`' split
+  where a block is formed, as `blockCaps` is its captures. The block's body (`Ochr.blockBody`) reads it. -/
+  blockSplit : ∀ st₀, SameDec st₀ st → ∀ fuel mt sp b st', Runs (ckBlockSplit fuel mt) st₀ b sp st' →
+    D.blockSplit (DecideScope.topReadings st) (entryOf st) mt = sp
 
 /-- What may sit at a place declared an inductive `n`: `⊥`, `⋆`, an unknown, a sealed program, a
 loan, a constructor value of `n`, or a mark over any of these (the mark sits over the place's own
@@ -775,7 +787,9 @@ asked of the new state separately. -/
 theorem DecAligned.of_core {D : Decisions} {st st' : MState} (hd : DecAligned D st) (h : DecCore st' st)
     (hl : ∀ i, DecideScope.liveVal st' i = DecideScope.liveVal st i)
     (hbc : ∀ st₀, SameDec st₀ st' → ∀ fuel mt bc b st₁, Runs (ckBlockCaps fuel mt) st₀ b bc st₁ →
-      D.blockCaps (DecideScope.topReadings st') (entryOf st') mt = bc) : DecAligned D st' where
+      D.blockCaps (DecideScope.topReadings st') (entryOf st') mt = bc)
+    (hbs : ∀ st₀, SameDec st₀ st' → ∀ fuel mt sp b st₁, Runs (ckBlockSplit fuel mt) st₀ b sp st₁ →
+      D.blockSplit (DecideScope.topReadings st') (entryOf st') mt = sp) : DecAligned D st' where
   flags fuel sc t fl b st₁ hr := by
     obtain ⟨_, hr'⟩ := runs_envRel (DecideScope.sim_bind (DecideScope.sim_withLive _
       ((DecideScope.decideSim fuel).2.2.2.2.2.2.2.2.1 _ _ _ _)) fun d =>
@@ -811,17 +825,18 @@ theorem DecAligned.of_core {D : Decisions} {st st' : MState} (hd : DecAligned D 
     obtain ⟨_, hr'⟩ := runs_envRel (invalidatedM_sim fuel p) (envRel_scope_of_core h sc) hr
     exact hd.invalidated fuel sc p xs b _ hr'
   blockCaps := hbc
+  blockSplit := hbs
 
 /-- The decisions stay across what only the move log and the refinements change (`DecAligned.of_core`
 with the block's captures read from the same environment). -/
 theorem DecAligned.of_sameDec {D : Decisions} {st st' : MState} (hd : DecAligned D st) (h : SameDec st' st)
     (he : st'.env = st.env) : DecAligned D st' :=
-  hd.of_core (DecCore.of_sameDec h) (fun i => by simp [DecideScope.liveVal, he]) fun st₀ h₀ => by
-    have e1 : DecideScope.topReadings st' = DecideScope.topReadings st := by
-      unfold DecideScope.topReadings; rw [he]
-    have e2 : entryOf st' = entryOf st := by unfold entryOf; rw [he]
-    rw [e1, e2]
-    exact hd.blockCaps st₀ (h₀.trans h)
+  have e1 : DecideScope.topReadings st' = DecideScope.topReadings st := by
+    unfold DecideScope.topReadings; rw [he]
+  have e2 : entryOf st' = entryOf st := by unfold entryOf; rw [he]
+  hd.of_core (DecCore.of_sameDec h) (fun i => by simp [DecideScope.liveVal, he])
+    (fun st₀ h₀ => by rw [e1, e2]; exact hd.blockCaps st₀ (h₀.trans h))
+    (fun st₀ h₀ => by rw [e1, e2]; exact hd.blockSplit st₀ (h₀.trans h))
 
 /-! ### Helpers from `Steps/Borrow.lean` -/
 

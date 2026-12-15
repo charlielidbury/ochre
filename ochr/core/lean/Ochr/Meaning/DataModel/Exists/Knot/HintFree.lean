@@ -8,8 +8,9 @@ arms no hint (`tailHint false _ = err`), and every other clause runs its subterm
 (a call's arguments at the parameter types, a constructor's fields at the field types, an ascription
 at its annotation). Only three clauses read the hint they are given: a constructor whose parameters
 are not written (of a declaration that has some), which takes its record from the hint; an embedded
-value; and `clone`, `peek`, `inplace`, which hand it to their argument. A term headed by none of these
-(`hintFreeB`) runs the same at every hint (`runT_hintFree`).
+value; `clone`, `peek`, `inplace`, which hand it to their argument; and (D188's goal rule, lead100) a match, whose
+block body runs at the match's hint in tail position. A term headed by none of these (`hintFreeB`) runs the same at
+every hint (`runT_hintFree`).
 
 This is what weakens the grammar's condition (B2) (docs/34 §18.10): a value argument at
 a parameter whose declared type mentions a varying argument (`NF(DF, 0, ())`, with
@@ -33,6 +34,10 @@ def hintFreeB (Γ : List IndDecl) : Term → Bool
   | .val _ => false
   | .prim n [u] => if n == "clone" || n == "peek" || n == "inplace" then hintFreeB Γ u else true
   | .prim n _ => !(n == "clone" || n == "peek" || n == "inplace" || n == "split")
+  -- lead100: D188's goal rule runs a non-tail match's block body at the match's hint, in tail position, so a match's
+  -- arms read it: before, a match out of tail position handed its arms none and was hint-free (the statement below was
+  -- FALSE for a match once the reference's block took the goal rule: `match k { Z => Nil, S _ => Nil }` reads it)
+  | .matchNat .. | .matchInd .. => false
   | _ => true
 
 theorem runT_hintFree (K : RunCtx) (ρ : Assignment) (φ : Future) (H H' : TyS) :
@@ -64,8 +69,9 @@ theorem runT_hintFree (K : RunCtx) (ρ : Assignment) (φ : Future) (H H' : TyS) 
     obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := ht
     rw [runT.eq_def, runT.eq_def]
     split <;> simp_all
-  | .place _, _ | .borrow _, _ | .assign _ _, _ | .letIn _ _ _, _ | .seq _ _, _ | .matchNat _ _ _, _
-  | .matchInd _ _ _, _ | .tind _ _, _ | .const _, _ | .sort _, _ | .pi _ _ _, _ | .fix _ _ _ _ _ _, _
+  | .matchNat _ _ _, ht | .matchInd _ _ _, ht => by simp [hintFreeB] at ht
+  | .place _, _ | .borrow _, _ | .assign _ _, _ | .letIn _ _ _, _ | .seq _ _, _
+  | .tind _ _, _ | .const _, _ | .sort _, _ | .pi _ _ _, _ | .fix _ _ _ _ _ _, _
   | .call _ _ _, _ | .nat, _ | .unit, _ | .zero, _ | .tt, _ | .succ _, _ | .eq _ _ _, _ | .cong _ _, _
   | .ref _, _ | .id _ _ _, _ | .ascribe _ _, _ => by
     rw [runT, runT] <;> simp only [tailHint_false]

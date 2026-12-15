@@ -191,9 +191,11 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
     | some x =>
       obtain ⟨tg, s₁⟩ := x
       simp only [Bind.bind, hc, Option.bind_some']
-      -- D183, D187: the block's call runs its body at no hint, so it is the same at every hint (PROVED: `rfl`)
       by_cases hb : tl = false
-      · simp only [if_pos hb]
+      · -- BLOCK(D187): D188's goal rule runs the block's body at the match's hint, so the block's call is the same up
+        -- to `resVS` at two hints if its body is (the statement at `blockBodyOf …`, not a subterm: the measure) and the
+        -- block's call keeps `resVS`-congruence (a lemma about `SM.blockCall`: the pop and [Lend] read the result's label)
+        sorry
       simp only [if_neg hb]
       split <;> rename_i heq <;> (try simp only [heq])
       all_goals first
@@ -211,9 +213,9 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
     | some x =>
       obtain ⟨tg, s₁⟩ := x
       simp only [Bind.bind, hc, Option.bind_some']
-      -- D183, D187: the block's call runs its body at no hint, so it is the same at every hint (PROVED: `rfl`)
       by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ ty = false
-      · simp only [if_pos hb]
+      · -- BLOCK(D187): the block's call at two hints, as `.matchNat` above
+        sorry
       simp only [if_neg hb]
       split <;> rename_i heq <;> (try simp only [heq])
       all_goals first

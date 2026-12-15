@@ -110,7 +110,11 @@ def staticBlockCaps (D : Decisions) (Γ : List IndDecl) (fuel : Nat) (sc : List 
       else if whole && moved.any (· == .var o) then 2
       else if k == .borrow || k == .assign then 1
       else 0)
-  let wholeUses : List (Place × PKind) := occs.map fun (o, p, k) => (p.mapRoot fun _ => .var o, k)
+  -- K1(g') (D187): the block's own scrutinee is never split; `splitLoop` moves whole a place used whole other than as
+  -- a scrutinee, so the own scrutinee is listed as such a use (the checker's test comes just before that one and has
+  -- the same effect, `Machine.blockCaptures`)
+  let wholeUses : List (Place × PKind) := occs.map (fun (o, p, k) => (p.mapRoot fun _ => .var o, k)) ++
+    (match mt.scrutOf with | some q => [(q, .read)] | none => [])
   -- K1(c): maximal places
   let caps₀ := uses.foldl (fun caps (q, _) =>
     let hasPrefix := uses.any fun (q', _) => placePrefix q' q && !(placeEq q' q)
@@ -132,6 +136,97 @@ def staticBlockCaps (D : Decisions) (Γ : List IndDecl) (fuel : Nat) (sc : List 
   -- paths, then by path
   let sorted := (blockCapOrder out.toArray).toList
   (mv, sorted)
+
+/-- K1(g)'s worklist with the split list (`blockCaptures`' second component): `splitLoop`'s rounds, and each place split
+into its fields recorded with its constructor, the most recent first (`split := (q, ctor) :: split`). Statically the
+constructor is a one-constructor declaration's only one, `0` (`oneCtorFields`; the grain: a number is never split). -/
+def splitLoopS (Γ : List IndDecl) (placeDecl : Place → DeclInfo) (moved : List Place)
+    (uses : List (Place × Nat)) (wholeUses : List (Place × PKind)) :
+    Nat → List (Place × Nat) → List (Place × Nat) → List (Place × Option Nat) →
+      List (Place × Nat) × List (Place × Option Nat)
+  | 0, todo, out, sp => (out ++ todo, sp)
+  | _ + 1, [], out, sp => (out, sp)
+  | n + 1, (q, k) :: todo, out, sp =>
+    let inner := moved.filter fun m => placePrefix q m && !(placeEq m q)
+    if k == 2 || inner.isEmpty then splitLoopS Γ placeDecl moved uses wholeUses n todo (out ++ [(q, k)]) sp
+    else if wholeUses.any (fun (p, pk) => placeEq p q && pk != .scrut) then
+      splitLoopS Γ placeDecl moved uses wholeUses n todo (out ++ [(q, 2)]) sp
+    else match oneCtorFields Γ (placeDecl q) q with
+      | none => splitLoopS Γ placeDecl moved uses wholeUses n todo (out ++ [(q, 2)]) sp
+      | some chs =>
+        let new := chs.filterMap fun ch =>
+          let under := uses.filter fun (p, _) => placePrefix ch p
+          if under.isEmpty && !(moved.any fun m => placePrefix ch m) then none
+          else some (ch, if moved.any (placeEq · ch) then 2 else under.foldl (fun m (_, k) => max m k) 0)
+        splitLoopS Γ placeDecl moved uses wholeUses n (todo ++ new) out ((q, some 0) :: sp)
+
+/-- `splitLoopS`'s captures are `splitLoop`'s: one worklist, two outputs. -/
+theorem splitLoopS_fst (Γ : List IndDecl) (pd : Place → DeclInfo) (moved : List Place) (uses : List (Place × Nat))
+    (wholeUses : List (Place × PKind)) :
+    ∀ n todo out sp, (splitLoopS Γ pd moved uses wholeUses n todo out sp).1 = splitLoop Γ pd moved uses wholeUses n todo out
+  | 0, todo, out, sp => by simp only [splitLoopS, splitLoop]
+  | n + 1, [], out, sp => by simp only [splitLoopS, splitLoop]
+  | n + 1, (q, k) :: todo, out, sp => by
+    unfold splitLoopS splitLoop
+    dsimp only
+    split
+    · exact splitLoopS_fst Γ pd moved uses wholeUses n todo _ sp
+    · split
+      · exact splitLoopS_fst Γ pd moved uses wholeUses n todo _ sp
+      · split
+        · exact splitLoopS_fst Γ pd moved uses wholeUses n todo _ sp
+        · exact splitLoopS_fst Γ pd moved uses wholeUses n _ out _
+
+/-- **The split list, statically** (K1(g), the decision `Decisions.blockSplit`): `staticBlockCaps`' inputs (the same
+lets, in the same order) and `splitLoopS`'s second output. Before lead100 the table's split was the default `[]`, so a
+block whose arm moves a field of a one-constructor capture kept its inner match on the whole capture, renamed to the
+field's parameter (lead98's `S1`: `def S1 (q1 : Nat × Nat) (n : Nat) : Nat := (let a = match n { Z => match q1 {
+Mk(p1, p2) => p1 }, S _ => 0 }; q1.1)` failed at `n = 0`). Its alignment with `blockCaptures`' split is
+`DecAligned.blockSplit` (`Steps/Statements.lean`). -/
+def staticBlockSplit (D : Decisions) (Γ : List IndDecl) (fuel : Nat) (sc : List DeclInfo) (entry : List Place)
+    (mt : Term) : List (Place × Option Nat) :=
+  let pd := D.placeDecl sc
+  let net := (D.joinMoves sc entry mt).filter fun q => !entry.any (jdCovers · q)
+  let mv := (mt.fnOccs 0).foldl (fun mv (o, p) =>
+    let q := p.mapRoot fun _ => .var o
+    if D.copy (pd q) then mv else if mv.any (placeEq · q) then mv else mv ++ [q]) net
+  let moved := mv.foldl (fun acc q =>
+    let q' := staticReroot pd entry q
+    if acc.contains q' then acc else acc ++ [q']) []
+  let occs := mt.freeOccsBlock
+  let uses : List (Place × Nat) := occs.map fun (o, p, k) =>
+    let q := p.mapRoot fun _ => .var o
+    let whole := q matches .var _
+    let isBorrowVar := pd (.var o) matches .ref _
+    (q, if whole && isBorrowVar && (k == .read || k == .assign) then 2
+      else if whole && moved.any (· == .var o) then 2
+      else if k == .borrow || k == .assign then 1
+      else 0)
+  let wholeUses : List (Place × PKind) := occs.map (fun (o, p, k) => (p.mapRoot fun _ => .var o, k)) ++
+    (match mt.scrutOf with | some q => [(q, .read)] | none => [])
+  let caps₀ := uses.foldl (fun caps (q, _) =>
+    let hasPrefix := uses.any fun (q', _) => placePrefix q' q && !(placeEq q' q)
+    if !hasPrefix && !(caps.any fun (c, _) => placeEq c q) then
+      caps ++ [(q, (uses.filter fun (p, _) => placePrefix q p).foldl (fun m (_, k) => max m k) 0)]
+    else caps) []
+  let caps₁ := moved.foldl (fun caps m =>
+    if caps.any (fun (c, _) => placePrefix m c && !(placeEq m c)) then
+      (caps.filter fun (c, _) => !placePrefix m c) ++ [(m, 2)]
+    else caps) caps₀
+  let caps₂ := caps₁.map fun (q, k) => if moved.any (placeEq · q) then (q, 2) else (q, k)
+  let caps₃ := caps₂.map fun (q, k) => if k != 1 then (q, k) else if pd q matches .prop then (q, 0) else (q, k)
+  (splitLoopS Γ pd moved uses wholeUses fuel caps₃ [] []).2
+
+/-- The split list and the captures come from ONE worklist: `staticBlockCaps`' captures are the sorted first output of
+the `splitLoopS` whose second output is `staticBlockSplit` (both definitions unfold to the same lets; `rfl` fails the day
+one of them changes alone). -/
+theorem staticBlockCaps_split_one (D : Decisions) (Γ : List IndDecl) (fuel : Nat) (sc : List DeclInfo)
+    (entry : List Place) (mt : Term) :
+    ∃ pd moved uses wholeUses caps₃,
+      (staticBlockCaps D Γ fuel sc entry mt).2 =
+        (blockCapOrder (splitLoopS Γ pd moved uses wholeUses fuel caps₃ [] []).1.toArray).toList ∧
+      staticBlockSplit D Γ fuel sc entry mt = (splitLoopS Γ pd moved uses wholeUses fuel caps₃ [] []).2 :=
+  ⟨_, _, _, _, _, by unfold staticBlockCaps; rw [splitLoopS_fst], rfl⟩
 
 end BlockCaps
 

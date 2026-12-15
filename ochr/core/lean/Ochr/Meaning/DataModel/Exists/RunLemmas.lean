@@ -275,7 +275,7 @@ theorem runT_call_const (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool)
     ∃ (as : List Res) (s₁ : SState) (r' : Res) (s₂ : SState),
       runArgs K ρ φ (K.D.flags (scopeOf s) (.call (.const g) args hd)).1 (K.C.global g).2.m [] args s = some (as, s₁) ∧
       callOf K.dm.read (K.C.global g) as s₁ = some (r', s₂) ∧ r.1 = r'.1 := by
-  simp only [runT] at hr
+  simp only [runT, blockHead?] at hr
   obtain ⟨r₀, s₀, hx, hv⟩ := erasedIf_val hr
   simp only [bind, SM.headOf, pure] at hx
   revert hx
