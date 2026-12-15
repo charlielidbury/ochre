@@ -827,23 +827,6 @@ def canonNeutral (v : Value) : M Value := do
     | none => pure v
   | _ => pure v
 
-/-- Two steps name the same part: `.i` of a value of a type with one constructor is that
-constructor's field `i` (D81: the surface writes both, `p.i` and a pattern variable; a Nat's
-`.0`, its predecessor, is never a constructor field). -/
-def stepEq : Step → Step → Bool
-  | .proj i, .field g | .field g, .proj i => g.ctor == 0 && g.idx == i
-  | a, b => a == b
-
-/-- Place `q` is a prefix of place `p` (both rooted in the same frame). -/
-def placePrefix (q p : Place) : Bool :=
-  let (i, qs) := q.steps
-  let (j, ps) := p.steps
-  i == j && qs.length ≤ ps.length && ((ps.take qs.length).zip qs).all fun (a, b) => stepEq a b
-
-/-- The same place (up to `stepEq`). -/
-def placeEq (q p : Place) : Bool :=
-  q.steps.2.length == p.steps.2.length && placePrefix q p
-
 /-- D53: what a run left moved out among the bindings `(f0, i < n0)`, from its log of moves
 and assignments in order: a move adds its place, an assignment restores every moved place it
 covers. Places are rooted at the frame index the bindings had when the run started. -/
@@ -5079,18 +5062,8 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
           moved.any (fun m => m.root == o && m.steps.2.head? == some .deref) then
         err s!"[D53] a borrow ends while its content is partly moved out ({b.hint.name}: moved into a stuck match whose arm moves out through it)"
   -- the block's body: its match (or `J`), split captures' arms selected (K1(g)), its places renamed to the parameters
-  let mtSel := if split.isEmpty then mt else mt.selectArms (fun p => (split.find? (placeEq ·.1 p)).map (·.2)) 0
-  let body := mtSel.mapFreePlace (fun c p =>
-    match capsL.zipIdx.find? fun ((q, _), _) => placePrefix q p with
-    | some ((q, mode), k) =>
-      let param := Place.var (c + n - 1 - k)
-      let base := if mode == 1 then Place.deref param else param
-      let (_, qs) := q.steps
-      let (_, ps) := p.steps
-      (ps.drop qs.length).foldl (fun acc st => match st with
-        | .deref => .deref acc | .proj i => .proj i acc
-        | .field g => .field g acc) base
-    | none => p) 0
+  let mtSel := blockSel split mt
+  let body := blockBody split capsL mt
   -- D187: each arm runs in its own world (`enterWorld`/`inWorld`, split-model's (X)), as the block's body in the
   -- block's frame: the arguments taken as the call takes them (evaluated as `evalCall` evaluates them, held as the
   -- call's temporaries, D115), the frame pushed as `runBodyCore` pushes it (the own-name slot, then each parameter at
