@@ -60,7 +60,9 @@ theorem runT_fixId (K : RunCtx) (hd : DecI K.D) (ρ : Assignment) (φ : Future) 
   -- lead94 (the `.fix` clause's `PiOk`, measured): `Nat → Nat` is well formed, by computation
   have hpk : PiOk K.dm.read (runDoms K ρ φ (stateOf 0 []) [.nat]) []
       (codOf K ρ φ (stateOf 0 []) (bindsOf K ρ φ (stateOf 0 []) [.nat]) ([Term.nat].map Term.isRefTy) .nat) :=
-    ⟨rfl, fun _ _ => rfl⟩
+    -- REFOUND (lead99): runDoms/codOf by their equations first (as Strict.WitnessFix.run_fix_of_mem's default)
+    by simp only [runDoms, bindsOf, codOf, runBinds, run, runT, Term.refBody, Term.isRefTy]
+       repeat (first | exact rfl | refine ⟨rfl, fun _ _ => ?_⟩)
   simp only [SM.erasedIf, SM.stmtIf, FoldOk, hpk, and_true, true_and, Bool.false_eq_true, if_false, if_true, ↓reduceIte]
   exact strictS_some K.dm.read (selfG K ρ φ [⟨"n"⟩] [.nat] .nat none bodyId, .plain (piTG K ρ φ [⟨"n"⟩] [.nat] .nat)) _
     (selfG_mem_Id K hd ρ φ)
@@ -95,6 +97,7 @@ theorem meanV_tPi_Id (K : RunCtx) (hd : DecI K.D) (ρ : Assignment) :
         | some ((v, _), _) => Sem.ty v.asTy
         | none => .ty TyM.err) := by
     classical
+    rw [meanV]  -- REFOUND (lead99): meanV at the Π-type value by its equation
     show (if CapsOk K.dm.read (capsVals K ρ noFuture []) (capsTys K ρ noFuture []) then
         match run K ρ noFuture (.plain .err) (.pi [⟨"n"⟩] [.nat] .nat)
           (stateOf 0 (capsState (capsVals K ρ noFuture []) (capsTys K ρ noFuture []))) with
