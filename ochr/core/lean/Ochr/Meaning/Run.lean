@@ -1,6 +1,7 @@
 import Ochr.Meaning.Places
 import Ochr.Meaning.Apply1
 import Ochr.Meaning.RunWeight
+import Ochr.Machine
 
 /-!
 # The reference run (docs/18 Def. "reference run", the meaning of code [Q2]; docs/31 D9, D10)
@@ -997,42 +998,11 @@ def EntryAccessOk (bc : List Place × List (Place × Nat)) (s : SState) : Prop :
   FoldOk entryReroot (EntryRerootOk K φ) bc.1 s ∧
     FoldOk (entryCap K φ) (EntryCapOk K φ) bc.2 (bc.1.foldl entryReroot s)
 
-/-- The sites, as fills, of the borrows a block takes by move (`joinEnds`' marks for its
-reserved label, made after the entry and before the arm). -/
-noncomputable def entrySnapshot (bc : List Place × List (Place × Nat)) (s : SState) : List Site :=
-  bc.2.flatMap fun qk => if qk.2 == 2 then
-    match resolve s qk.1 with
-    | some (pos, []) => match s.shape pos with
-      | some j => (s.lent j).map fun x => { x with fill := true }
-      | none => []
-    | _ => []
-  else []
-
 /-- A LOAN site lying at or below one of the FILLS `fills` (same position, the fill's path a prefix): the checker's
 `Value.sitesOf` does not count a loan of `l` inside a fill over `l` (lead74, RULING-74-SITES, docs/31 D386: the
 model's tenth named change; `Regress/JoinSites.lean`). -/
 def absorbedBy (fills : List Site) (x : Site) : Bool :=
   !x.fill && fills.any fun y => y.fill && decide (y.pos = x.pos) && (pathKey y.path).isPrefixOf (pathKey x.path)
-
-/-- After the arm and the join of a borrow-typed non-tail match (`joinEnds`): the result's label
-is lent, as fills, the places the block takes by `&` and the snapshot (its reserved label's marks,
-handed to the result by `LendOp.ended g [k]`).
-
-Only a LIVE result label is lent (lead35, docs/31 D222). The checker lends a borrow-typed match's result at its join
-only when the arm returns a live borrow in flight: an arm whose result borrow has been ended is rejected where it ends
-(main's D106 in `ochr/core/DECISIONS.md`: an access that ends a borrow a value in flight holds is an error). As first written the model lent the
-label whatever, so a dead result label gained sites, which a later `let` binding the result made live again with them
-(`pushBindShaped`), possibly lent at its own new holder (its site at a binding the inner `let` dropped, re-created at the
-same index): a state the checker never makes, in which lending is not well founded (`LendWF`, which the frame property's
-commutation of ends needs). Lending only a live label keeps "a dead result label lends nothing" (`ResAtTemp`). -/
-noncomputable def entryLend (bc : List Place × List (Place × Nat)) (snap : List Site) (lab : Option Nat)
-    (s : SState) : SState :=
-  match lab with
-  | some k => if k ∈ s.liveLabels then
-      let added := (bc.2.filterMap fun qk => if qk.2 == 1 then
-        (resolve s qk.1).map fun ps => ({ pos := ps.1, path := ps.2, fill := true } : Site) else none) ++ snap
-      s.setLent k ((s.lent k).filter (fun x => !absorbedBy added x) ++ added) else s
-  | none => s
 
 /-- A proof's meaning, `⋆`. -/
 def Sem.isProof : Sem → Bool
@@ -1051,20 +1021,162 @@ def isRefDecl : DeclInfo → Bool
   | .ref _ => true
   | _ => false
 
-/-- **[Entry] at a match** (`Machine.joinEnds`), when `ent` (not in tail position, not on a
-proof): the state after the entry, and the lending to apply after the arm and the join to the
-result's label (nothing unless the match's declared type is a borrow). The captures are read at
-the match's start, with the places then moved (`movedPlaces`), as `blockEntry`'s `staticJoin`. -/
-noncomputable def matchEntry (ent : Bool) (mt : Term) (s : SState) : SState × (Option Nat → SState → SState) :=
-  if ent then
-    let bc := K.D.blockCaps (scopeOf s) (movedPlaces φ s) mt
-    let s₁ := entryAccess K φ bc s
-    (s₁, fun lab s₂ => if isRefDecl (K.D.declOf (scopeOf s₁) mt) then entryLend bc (entrySnapshot bc s₁) lab s₂ else s₂)
-  else (s, fun _ s₂ => s₂)
+/-! ### The block (D183, D184, D187): a non-tail match's and a computing `J`'s block, called as the checker calls it
 
-/-- STRICT END: [Entry]'s ends, when it is made. -/
-def MatchEntryOk (ent : Bool) (mt : Term) (s : SState) : Prop :=
-  ent = true → EntryAccessOk K φ (K.D.blockCaps (scopeOf s) (movedPlaces φ s) mt) s
+The checker makes a match not in tail position (on several constructors, or on a number) and a computing `J` the CALL of
+their block (`Machine.closeBlock`): the captures by K1 (`Decisions.blockCaps`), [Entry] (`entryAccess`), the arguments
+(by move the place, by `&` its borrow, in place its `inplace` read), then `evalCall` of the block's function, whose body
+is the match (or `J`'s transported term) with its places renamed to the parameters, run in tail position in a frame of the
+parameters (`runBodyCore`), popped as every body's frame (`popBody`), the result lent every place its borrow arguments
+lend ([Lend], `callFn`). The reference makes the same call: it is a DERIVED form of evaluation (the frame pushed on the
+current state, the body run there), never a closure value of the model (a model closure is total on its domains,
+`Lead95Block.closureL_err_of_fail`, a block is checked only at its captures' values). A sealed block (`⌈anon(ā)⌉`) is
+called the same way at its arguments (`runT`'s `.call` clause). -/
+
+/-- A capture's argument term in the block's call (`Machine.closeBlock`'s `args`): by move (`2`) the place, by `&`
+(`1`) its borrow, in place (`0`) its `inplace` read. -/
+def blockArg (qk : Place × Nat) : Term :=
+  match qk.2 with
+  | 2 => .place qk.1
+  | 1 => .borrow qk.1
+  | _ => .prim "inplace" [.place qk.1]
+
+/-- An argument term weighs at most `3`, less than any match (`wt`). -/
+theorem wt_blockArg_le (qk : Place × Nat) : wt (blockArg qk) ≤ 3 := by
+  unfold blockArg; split <;> simp [wt, wtL]
+
+/-- The block's renaming of its places to its parameters (`Machine.closeBlock`'s function for `Term.mapFreePlace`): at
+depth `c`, a place under the `k`-th of the `n` captures `q` becomes parameter `k` (`var (c + n - 1 - k)`), under `*` for
+a capture by `&`, followed by the rest of the place's path; any other place is unchanged. -/
+def blockRen (caps : List (Place × Nat)) (c : Nat) (p : Place) : Place :=
+  match caps.zipIdx.find? fun ((q, _), _) => Ochr.placePrefix q p with
+  | some ((q, mode), k) =>
+    let param := Place.var (c + caps.length - 1 - k)
+    let base := if mode == 1 then Place.deref param else param
+    (p.steps.2.drop q.steps.2.length).foldl (fun acc st => match st with
+      | .deref => .deref acc | .proj i => .proj i acc | .field g => .field g acc) base
+  | none => p
+
+/-- **The block's body** (`Machine.closeBlock`): the match (or `J`'s transported term), the matches on its split
+captures reduced to their constructors' arms (K1(g), `Term.selectArms`), its places renamed to the parameters. -/
+def blockBody (split : List (Place × Option Nat)) (caps : List (Place × Nat)) (mt : Term) : Term :=
+  (if split.isEmpty then mt else mt.selectArms (fun p => (split.find? (Ochr.placeEq ·.1 p)).map (·.2)) 0).mapFreePlace
+    (blockRen caps) 0
+
+/-- The block's body weighs no more than its match (`runT`'s decreasing proof at the block). -/
+theorem wt_blockBody_le (split : List (Place × Option Nat)) (caps : List (Place × Nat)) (mt : Term) :
+    wt (blockBody split caps mt) ≤ wt mt := by
+  unfold blockBody; rw [wt_mapFreePlace]; split
+  · exact Nat.le_refl _
+  · exact wt_selectArms_le _ 0 mt
+
+/-- The captures of the block a match (or `J`'s transported term) `mt` closes off as, read at its start `s`
+(`Decisions.blockCaps`: the re-rooted places, then the captures with their modes, in the block's order). -/
+noncomputable def blockCapsOf (s : SState) (mt : Term) : List Place × List (Place × Nat) :=
+  K.D.blockCaps (scopeOf s) (movedPlaces φ s) mt
+
+/-- The body of the block `mt` closes off as, read at its start `s` (`blockBody` at the table's split and captures). -/
+noncomputable def blockBodyOf (s : SState) (mt : Term) : Term :=
+  blockBody (K.D.blockSplit (scopeOf s) (movedPlaces φ s) mt) (blockCapsOf K φ s mt).2 mt
+
+theorem wt_blockBodyOf_le (s : SState) (mt : Term) : wt (blockBodyOf K φ s mt) ≤ wt mt :=
+  wt_blockBody_le _ _ mt
+
+/-- The parameters' declared readings (`Machine.closeBlock`'s `rd`, D80): each the place's, under `.ref` for a capture by
+`&`. -/
+def blockDecls (placeDecl : Place → DeclInfo) (caps : List (Place × Nat)) : List DeclInfo :=
+  caps.map fun qk => if qk.2 == 1 then .ref (placeDecl qk.1) else placeDecl qk.1
+
+/-- The arguments of a block's call, in K1's order, each run by `run1` (`runT` at its argument term, `blockArg`). -/
+noncomputable def SM.blockArgs (run1 : Place × Nat → SM Res) : List (Place × Nat) → SM (List Res)
+  | [] => pure []
+  | qk :: qs => do
+    let r ← run1 qk
+    let rs ← SM.blockArgs run1 qs
+    pure (r :: rs)
+
+/-- The block's frame, pushed as `runBodyCore` pushes it on the current state: the own-name slot (`()` at `Unit`, as
+`pushSelf` binds it for a function without `by`, D148), then each parameter holding its argument at the argument's type
+and the parameter's declared reading. A borrow argument's label moves to its parameter, its holder now (as a `let` binds
+it, `pushBindShaped`; D115: the arguments leave the caller's temporaries as the frame binds them). -/
+noncomputable def pushBlockFrame (ds : List DeclInfo) (args : List Res) (s : SState) : SState :=
+  (ds.zip args).foldl (fun s (d, r) => pushBindShaped s { ty := r.2, val := fun _ => r.1, decl := d })
+    (s.pushFrame.pushBind unitSlot)
+
+/-- The label the top frame's last binding holds. -/
+def topHeld (s : SState) : Option Nat :=
+  match s.env.getLast? with
+  | some fr => s.shape (.bind s.topIdx (fr.binds.length - 1))
+  | none => none
+
+/-- [Drop] of the top frame's last binding at the frame's pop (`Machine.popFrame`'s `dropTopBind`), as a `let`'s drop
+(`runT`'s `.letIn`): the borrow it holds ends, or, holding none, the borrows lent at it end; then it is forgotten. -/
+noncomputable def dropTop (s : SState) : SState :=
+  (match topHeld s with
+    | some l => s.endLabel l
+    | none => letLenders s).dropLast
+
+/-- STRICT END (ruling (A)): the ends of one [Drop] at the pop. -/
+def DropTopOk (s : SState) : Prop :=
+  match topHeld s with
+  | some l => EndOk K φ s l
+  | none => LetLendersOk K φ s
+
+/-- The pop of the block's frame (`Machine.popBody`): its `n` bindings dropped, most recent first, then the frame, the
+result held below it (the result's borrow, if it has one, parked in a temporary of the frame below, its holder). -/
+noncomputable def popBlockFrame (n : Nat) (r : Sem) (lab : Option Nat) (s : SState) : Option SState :=
+  match n with
+  | 0 =>
+    let s := match lab with | some k => s.takeLabel k | none => s
+    let f := s.topIdx
+    let s : SState := { s with env := s.env.dropLast, shape := fun p => if p.frameOf = f then none else s.shape p }
+    some (match lab with | some k => s.pushTempShaped (fun _ => r) k | none => s)
+  | n + 1 => if DropTopOk K φ s then popBlockFrame n r lab (dropTop s) else none
+
+/-- [Lend] of a block's call whose declared result is a borrow (`callFn`, static ends rule 1): the result's label is lent,
+as fills, every site its borrow arguments' labels had when the call was made (`sites`); only a live label is lent
+(docs/31 D222), and a loan inside one of the new fills is absorbed by it (`absorbedBy`, D386). -/
+noncomputable def lendSites (sites : List Site) (lab : Option Nat) (s : SState) : SState :=
+  match lab with
+  | some k => if sites.isEmpty then s else if k ∈ s.liveLabels then
+      s.setLent k ((s.lent k).filter (fun x => !absorbedBy sites x) ++ sites) else s
+  | none => s
+
+/-- **A block's call** (`Machine.callFn` of the block's function, D183, D187), given its arguments' run `argsRun` and its
+body's run `bodyRun` (`runT` in tail position at the body): the arguments; the sites [Lend] reads (every site of every
+borrow argument's label, as fills, when the declared result `isRef`); the frame (`pushBlockFrame`); the body; the pop
+(`popBlockFrame`: the own-name slot and the parameters); [Lend]. -/
+noncomputable def SM.blockCall (isRef : Bool) (ds : List DeclInfo) (argsRun : SM (List Res)) (bodyRun : SM Res) :
+    SM Res := fun s => do
+  let (args, s) ← argsRun s
+  let sites : List Site := if isRef then
+      ((args.filterMap (·.2.label)).flatMap s.lent).map fun x => { x with fill := true } else []
+  let ((r, R), s) ← bodyRun (pushBlockFrame ds args s)
+  let s ← popBlockFrame K φ (ds.length + 1) r R.label s
+  pure ((r, R), lendSites sites R.label s)
+
+/-- A sealed block's head (`closeBlock`'s `anon`, D183): a closure of no captures and no `by` with readings recorded for
+its parameters (`runBodyCore`'s own test: more readings than captures). Its body, codomain and parameters' readings. -/
+def blockHead? : Term → Option (Term × Term × List DeclInfo)
+  | .val (.clo [] (.fix _ _ _ c none body) rd) => if rd.isEmpty then none else some (body, c, rd.map (·.1))
+  | _ => none
+
+/-- A block's codomain term reads as a borrow (`declKind` of the block's type: `&…`, the declared reading's shape where
+unchecked, D183). -/
+def codIsRef : Term → Bool
+  | .ref _ => true
+  | .val (.tRef _) => true
+  | _ => false
+
+/-- A sealed block's body and codomain weigh less than its head (`runT`'s decreasing proof at its call). -/
+theorem wt_blockHead {f body c : Term} {ds : List DeclInfo} (h : blockHead? f = some (body, c, ds)) :
+    wt body < wt f ∧ wt c < wt f := by
+  unfold blockHead? at h
+  split at h
+  · split at h
+    · cases h
+    · cases h; simp only [wt, wtV]; omega
+  · cases h
 
 /-- An observation for `Id` (docs/27 Def. 5, D84 [Obs-ref]): after the side's run, each borrow
 binding the side re-points (`rePointed`, static) has a fresh value written through it, the
@@ -1444,32 +1556,55 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- [Match]: the arm by the tag of the scrutinee's meaning (after [Access] for the tag: the
     -- audit's A1); `⊥` is an error; then D84's drop at the join
     let (tg, s) ← SM.guarded (TagOk K φ p) (tagOf K φ p natTag) s
-    -- D90 [Entry]: not in tail position, the stuck block's captures are accessed first, and a
-    -- borrow-typed match's result is lent what the block's would be (`matchEntry`)
-    -- STRICT END (ruling (A)): [Entry]'s ends, and the join's
-    let _ ← optCheck (MatchEntryOk K φ (!tl) (.matchNat p z u) s)
-    let (s, lend) := matchEntry K φ (!tl) (.matchNat p z u) s
+    if hb : tl = false then
+      -- D183, D187: not in tail position, the match on a number is its block's call (`SM.blockCall`): [Entry], the
+      -- arguments, the block's frame, its body (the match renamed) in tail position at the match's hint, the pop, [Lend]
+      -- STRICT END (ruling (A)): [Entry]'s ends, the pop's
+      match tg.asNat with
+      | some _ => do
+        let _ ← optCheck (EntryAccessOk K φ (blockCapsOf K φ s (.matchNat p z u)) s)
+        have _hw := wt_blockBodyOf_le K φ s (.matchNat p z u)
+        SM.blockCall K φ (isRefDecl (K.D.declOf (scopeOf s) (.matchNat p z u)))
+          (blockDecls (K.D.placeDecl (scopeOf s)) (blockCapsOf K φ s (.matchNat p z u)).2)
+          (SM.blockArgs (fun qk => have _ha := wt_blockArg_le qk; runT false (.plain TyM.err) (blockArg qk))
+            (blockCapsOf K φ s (.matchNat p z u)).2)
+          (runT true hint (blockBodyOf K φ s (.matchNat p z u))) (entryAccess K φ (blockCapsOf K φ s (.matchNat p z u)) s)
+      | none => none
+    else
+    -- in tail position the arm runs, then D84's drop at the join
+    -- STRICT END (ruling (A)): the join's ends
     let entry := movedPlaces φ s
     match tg.asNat with
     | some 0 => do
       let ((r, R), s) ← runT tl (tailHint tl hint) z s
       let _ ← optCheck (JoinDropOk K φ entry (.matchNat p z u) s)
-      some ((r, R), lend R.label (joinDrop K φ entry (.matchNat p z u) s))
+      some ((r, R), joinDrop K φ entry (.matchNat p z u) s)
     | some (_ + 1) => do
       let ((r, R), s) ← runT tl (tailHint tl hint) u s
       let _ ← optCheck (JoinDropOk K φ entry (.matchNat p z u) s)
-      some ((r, R), lend R.label (joinDrop K φ entry (.matchNat p z u) s))
+      some ((r, R), joinDrop K φ entry (.matchNat p z u) s)
     | none => none) s
   | .matchInd p n arms => fun s => SM.erasedIf (K.D.flags (scopeOf s) (.matchInd p n arms)) (fun s => do
     let (tg, s) ← SM.guarded (TagOk K φ p) (tagOf K φ p indTag) s
     -- D93: a match on a type with one constructor never closes off, so it has no entry and no
     -- join, on any path (`Machine.evalMatchInd`: its one arm runs directly)
     let one := oneCtor K.Γ n
-    -- D90 [Entry], not in tail position, not on a proof (`evalMatchByType` has none), and not on a
-    -- one-constructor type (D93)
-    -- STRICT END (ruling (A)): [Entry]'s ends, and the join's
-    let _ ← optCheck (MatchEntryOk K φ (!tl && !tg.isProof && !one) (.matchInd p n arms) s)
-    let (s, lend) := matchEntry K φ (!tl && !tg.isProof && !one) (.matchInd p n arms) s
+    if hb : tl = false ∧ tg.isProof = false ∧ one = false then
+      -- D183, D187: not in tail position, not on a proof (`evalMatchByType` has no block) and not on a one-constructor
+      -- type (D93), the match on a known constructor is its block's call (`SM.blockCall`)
+      -- STRICT END (ruling (A)): [Entry]'s ends, the pop's
+      match tg.asNat with
+      | some _ => do
+        let _ ← optCheck (EntryAccessOk K φ (blockCapsOf K φ s (.matchInd p n arms)) s)
+        have _hw := wt_blockBodyOf_le K φ s (.matchInd p n arms)
+        SM.blockCall K φ (isRefDecl (K.D.declOf (scopeOf s) (.matchInd p n arms)))
+          (blockDecls (K.D.placeDecl (scopeOf s)) (blockCapsOf K φ s (.matchInd p n arms)).2)
+          (SM.blockArgs (fun qk => have _ha := wt_blockArg_le qk; runT false (.plain TyM.err) (blockArg qk))
+            (blockCapsOf K φ s (.matchInd p n arms)).2)
+          (runT true hint (blockBodyOf K φ s (.matchInd p n arms))) (entryAccess K φ (blockCapsOf K φ s (.matchInd p n arms)) s)
+      | none => none
+    else
+    -- STRICT END (ruling (A)): the join's ends
     let entry := movedPlaces φ s
     -- a proof scrutinee is matched by its type (D45): the one arm of a one-constructor
     -- proposition that is a subsingleton; a data scrutinee by the tag of its meaning
@@ -1486,7 +1621,7 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
       -- path; the audit's A4)
       some ((r, R), match tg with
         | .proof => s
-        | _ => if one then s else lend R.label (joinDrop K φ entry (.matchInd p n arms) s))
+        | _ => if one then s else joinDrop K φ entry (.matchInd p n arms) s)
     -- an erased match on a proof with other than one arm: the arms on copies (`SM.anyArm`)
     | none => match tg with
       | .proof =>
@@ -1692,7 +1827,17 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- its result carries no label (m2-proofs' finding 6): `SM.stmtIf`, as every clause
     -- a proof call is never applied: its value is `⋆` (P5; `Machine.callFn` at class 2), as
     -- every proof's is (`SM.erasedIf`)
-    SM.erasedIf fl (do
+    SM.erasedIf fl (match hh : blockHead? f with
+    | some (body, c, ds) =>
+      -- D183, D187 (lead95's finding 2): a sealed block's call runs its body at its arguments, as `runBodyCore` runs
+      -- it (`SM.blockCall`), never through its closure's meaning (a model closure is total on its domains, a block is
+      -- not): its body at its codomain, in tail position
+      have _hw := wt_blockHead hh
+      SM.blockCall K φ (codIsRef c) ds (runArgs fl.1 TyM.err [] args)
+        (fun s => runT true (.plain (match runT false (.plain TyM.err) c s with
+          | some ((v, _), _) => v.asTy
+          | none => TyM.err)) body s)
+    | none => do
       -- a call reads its head in place: it does not consume the function it calls (D53 (e),
       -- `evalCall`'s `inPlace`; D19, R2: `run f` moved a function variable out, so `f(f(n))`
       -- failed)
@@ -1770,21 +1915,17 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- main's D124: the transported term is handed the motive at the first endpoint, `P(a)`, on both of the
     -- checker's typed paths (`Machine.jMotiveAt`: `P` called at `a`'s value, on a private copy); docs/31 D184
     let rPa ← SM.onCopy (callOf K.dm.read rP [ra])
-    -- D90 [Entry]: `J` computes, so its transported term's stuck block's captures are accessed
-    -- first; then the term runs as the one arm of D84's join (`Machine.evalCore`'s `J`)
-    fun s =>
-      -- STRICT END (ruling (A)): [Entry]'s ends, and the join's
-      if MatchEntryOk K φ true t s then
-      let s := (matchEntry K φ true t s).1
-      let entry := movedPlaces φ s
-      -- the transported term runs at the hint `P(a)` (`evalCore`'s `J`, in place; D119, main's D124)
-      match runT false (.plain rPa.1.asTy) t s with
-      | some ((r, R), s) =>
-        if JoinDropOk K φ entry (.prim "J" [A, a, b, P, h, t]) s then
-          some ((r, R), joinDrop K φ entry (.prim "J" [A, a, b, P, h, t]) s)
-        else none
-      | none => none
-      else none) s
+    -- D184: `J` computes, so it is the call of its transported term's block (`SM.blockCall`, in every position): its
+    -- body the term renamed, run at the hint `P(a)` (D119, main's D124); the moved-in places die at the pop
+    -- STRICT END (ruling (A)): [Entry]'s ends, the pop's
+    fun s => do
+      let _ ← optCheck (EntryAccessOk K φ (blockCapsOf K φ s (t)) s)
+      have _hw := wt_blockBodyOf_le K φ s (t)
+      SM.blockCall K φ (isRefDecl (K.D.declOf (scopeOf s) (t)))
+        (blockDecls (K.D.placeDecl (scopeOf s)) (blockCapsOf K φ s (t)).2)
+        (SM.blockArgs (fun qk => have _ha := wt_blockArg_le qk; runT false (.plain TyM.err) (blockArg qk))
+          (blockCapsOf K φ s (t)).2)
+        (runT true (.plain rPa.1.asTy) (blockBodyOf K φ s (t))) (entryAccess K φ (blockCapsOf K φ s (t)) s)) s
   -- `clone`, `peek` and `inplace` of a place read it in place: not consumed (`inplace` is a stuck
   -- block's read-only capture; it used to be `run hint u`, a move: D19)
   | .prim "clone" [u] => fun s => SM.erasedIf (K.D.flags (scopeOf s) (.prim "clone" [u]))
@@ -1808,7 +1949,10 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     let (v, R) ← runT false T u
     fun s => if labTyOk s R.label T.m then some ((v, { T with label := R.label }), s) else none) s
 termination_by t => 2 * wt t + (if tl then 0 else 1)
-decreasing_by all_goals (try simp only [wt_refBody] at *); run_decreasing
+decreasing_by
+  all_goals (try simp only [wt_refBody] at *)
+  all_goals (try simp_all only [Bool.false_eq_true, if_false, if_true, and_true, true_and])
+  run_decreasing
 
 /-- Arm `c` of a match, run at the match's expected type. -/
 noncomputable def runArm (tl : Bool) (hint : TyS) (c : Nat) : List (Hint × Term) → SM Res
