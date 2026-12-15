@@ -261,6 +261,8 @@ theorem fbG_I (h : DecI K.D) : fbG K ρ φ [.nat] .nat = fbI := by
     simp [Decisions.teleDecls, h.1, h.2.1]
   rw [e2]
   congr 2
+  -- REFOUND (lead99): the closure's codomain by codOf_nat (computed before)
+  unfold fixCod; rw [ColumnI.codOf_nat]; rfl
 
 end
 
