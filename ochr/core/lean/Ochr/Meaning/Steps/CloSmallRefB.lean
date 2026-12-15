@@ -416,6 +416,7 @@ theorem meanV_lamB_eq (K : RunCtx) (hd : DecB K.D) (hd0 : DecB0 K.D) (ρ : Assig
     simp only [capsTys, meanV]; rfl
   have hsK : stateOf 0 (capsState [.el0 Nat (a + 1)] [(.other, .plain TyM.nat)]) = sK a := rfl
   have hok : CapsOk K.dm.read [.el0 Nat (a + 1)] [(.other, .plain TyM.nat)] := ⟨⟨a + 1, rfl⟩, trivial⟩
+  rw [meanV]  -- REFOUND (lead99): meanV at the closure by its equation
   show (if CapsOk K.dm.read (capsVals K ρ ψ [.succ (.abs 0)]) (capsTys K ρ ψ [(.other, .tNat)]) then
       (match runT K ρ ψ false (.plain TyM.err) lamB
           (stateOf 0 (capsState (capsVals K ρ ψ [.succ (.abs 0)]) (capsTys K ρ ψ [(.other, .tNat)]))) with

@@ -221,7 +221,8 @@ theorem outG_L_D (h : DecL K.D) (h' : DecL D') (h0 : DecL0 K.D) (h0' : DecL0 D')
     · exact .inr rfl
     · exact .inr rfl
   simp only [run]
-  rw [show Term.eq Term.nat (.place (.var 0)) (.place (.var 0)) = codL from rfl, runT_codL_D K D' ρ φ h h' h0 h0' false _ _ hs]
+  rw [show Term.eq Term.nat (.place (.var 0)) (.place (.var 0)) = codL from rfl,
+    show codL.refBody = codL from rfl, runT_codL_D K D' ρ φ h h' h0 h0' false _ _ hs]
 
 /-- The body's run alike at two tables meeting `DecLB`, at the frames the closure runs it in. -/
 theorem runT_bodyL_D (hb : DecLB K.D) (hb' : DecLB D') (tl : Bool) (hint : TyS) (s : SState)
@@ -235,7 +236,7 @@ theorem runT_bodyL_D (hb : DecLB K.D) (hb' : DecLB D') (tl : Bool) (hint : TyS) 
   rw [runT, runT]
   show SM.erasedIf (K.D.flags (scopeOf s) _) _ s = SM.erasedIf (D'.flags (scopeOf s) _) _ s
   rw [e1]
-  rfl
+  simp only [runParams, runFields]  -- REFOUND (lead99): the parameters' and fields' runs at [] by their equations (closes; the old rfl dropped)
 
 /-- The frames the closure runs `L`'s body in, at any argument list: the slot alone, or the slot and the parameter. -/
 theorem scopeOf_startL_any (h : DecL K.D) (args : List Sem) :
