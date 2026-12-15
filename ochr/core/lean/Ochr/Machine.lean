@@ -894,15 +894,13 @@ where
 
 /-- One arm of a block (`closeBlock`). D187: an arm is checked as the block's body, in the block's frame, so it is
 given by the block's renamed body: `term` picks the arm's term out of it (a match's arm by position; a `J`'s
-transported term), `setup`, run in the frame, puts the state in the arm's world and returns what it did (a known
-scrutinee's PARAMETER is written the arm's constructor over fresh unknowns; an unknown is refined everywhere; a `J`
-sets up nothing), and `check`, given the term and that, checks it and returns its result and type. The block runs
-all three itself, so that no block can be formed without its arms having been checked to their return (the producer
-obligation, D76). -/
+transported term), and `setup`, run in the frame, puts the state in the arm's world (a known scrutinee's PARAMETER is
+written the arm's constructor over fresh unknowns; an unknown is refined everywhere; a `J` sets up nothing). D188: the
+block checks the arm itself, as the tail of its body (`checkTail`, at the block's goal), so that no block can be
+formed without its arms having been checked to their return (the producer obligation, D76). -/
 structure BlockArm where
   term : Term → Option Term
-  setup : Term → M Value
-  check : Term → Value → M (Value × Value)
+  setup : Term → M Unit
 
 /-- D187: the `i`-th arm of a match, and its scrutinee (a block's renamed body). -/
 def Term.armAt : Term → Nat → Option Term
@@ -3060,12 +3058,14 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     -- D124, D157: as a `let`'s tail
     eval fuel' typed w (if typed || !tail then none else hint) (if typed then given else none)
   -- D124: an untyped match hands its arms the hint only in tail position, as the typed check does
-  | .matchNat p z s => evalMatch fuel' typed p z s (if typed || !tail then none else hint) (tail := tail)
+  -- D188: an untyped match not in tail position is its block's call, and hands the block the hint it is given (only an
+  -- ascription gives one there: its annotation, the block's goal)
+  | .matchNat p z s => evalMatch fuel' typed p z s (if typed then none else hint) (tail := tail)
   | .matchInd p ty arms =>
     -- D157: a typed match on a proof is checked against its given type (a match on data, as before:
     -- only an annotation gives it one, `.ascribe`)
     let E ← if typed then (do if ← byTypeMatch ty arms then pure given else pure none)
-      else pure (if tail then hint else none)
+      else pure hint
     evalMatchInd fuel' typed p ty arms E (tail := tail)
   | .tind n as => evalTInd fuel' typed n as
   | .ctor ty c h ps as => evalCtor fuel' typed ty c h ps as hint
@@ -3212,9 +3212,10 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
         -- `J` computes (below): the captures, entry and join of the block [T-J-stuck] closes it
         -- off as, whose body is the `J` itself
         return ← closeBlock fuel' u [] none (unchecked := some (want, none))
-      -- D124: `t`'s hint is `P(a)`, as on both typed paths, computed only where `t` reads it
-      -- (`readsHint`: not in tail position), as the typed check computes it (`jMotiveAt`)
-      let reads ← readsHint fuel' false false u
+      -- D124: `t`'s hint is `P(a)`, as on both typed paths, computed only where `t` reads it, as the typed check
+      -- computes it (`jMotiveAt`). D188: read at tail, since `t` is its block's body, run at tail, and its check hands
+      -- it the goal `P(a)` wherever a tail of it reads it
+      let reads ← readsHint fuel' true false u
       if !(← jErased fuel' P) then
         -- its endpoints are erased positions, on private copies; `A` and `h` are never run by
         -- the machine (A.191), nor `P` but for `t`'s hint
@@ -3252,15 +3253,10 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     let (Pb, _) ← withErased do
       pushTemp Pv PT "J"; pushTemp bv (some A') "J"
       callFn fuel' true PT 1 #[some A'] false
-    -- the block's one arm, on both typed paths: `t` checked against `P(a)`
+    -- the block's one arm, on both typed paths: `t` checked against `P(a)`, its goal (D188)
     -- D187: checked as the block's body, in its frame: the transported term renamed (the stuck `J`'s last argument;
     -- a computing `J`'s whole body)
-    let jCheck : Term → Value → M (Value × Value) := fun t _ => do
-      let (tv, Tu) ← eval fuel' true t (some Pa)
-      let fl ← getFlags
-      expectTy fuel' "the transported term" Tu Pa
-      setFlags fl
-      pure (tv, Pa)
+    let jGoal := some (Pa, fun T G => s!"the transported term has type {T}, expected {G}")
     if !(← jErased fuel' P) && !(← conv fuel' av bv) then
       -- [T-J-stuck]: the machine would be stuck, so typing checks `t` against `P(a)` on a
       -- private copy and closes the `J` off as a stuck block of type `P(b)`, as [Split] closes
@@ -3274,14 +3270,14 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
       -- program as whole, `JBlocks.BoomJ`)
       let tJ := Term.prim "J" [.val A', .val av, .val bv, .val Pv, .ascribe (.val .proof) (.val hT), u]
       let jArm : BlockArm := ⟨fun b => match b with | .prim "J" [_, _, _, _, _, u'] => some u' | _ => none,
-        fun _ => pure .unit, jCheck⟩
-      return ← closeBlock fuel' tJ [jArm] (some Pb)
+        fun _ => pure ()⟩
+      return ← closeBlock fuel' tJ [jArm] (some Pb) (goal? := jGoal)
     -- D184: computing, `J` is the call of the block of its transported term: the stuck block's
     -- captures, entry and join (its other arguments are embedded values, which capture nothing), its
     -- one arm `t` checked against `P(a)` (D124: the hint the stuck path hands it), then the call,
     -- which runs. Its body is `t`, not the `J`, which has computed: the stuck block's body must
     -- test the conversion again when its sealed program is re-run; this one's never needs to
-    closeBlock fuel' u [⟨some, fun _ => pure .unit, jCheck⟩] (some Pb)
+    closeBlock fuel' u [⟨some, fun _ => pure ()⟩] (some Pb) (goal? := jGoal)
   -- D169: a proof former's arm runs erased whatever the caller's flag (as `cong`'s)
   | .prim "symm" [h] => withErased do
     demand want
@@ -3380,7 +3376,9 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
     if !typed && !want then
       -- D89: the annotation is the hint of a constructor its fields do not determine; D124: it is
       -- the term's hint wherever the typed check hands it, which is always
-      let h ← if ← readsHint fuel' false false u then some <$> evalType fuel' A else pure none
+      -- D188: a match is its block's call, whose body reads the hint at tail
+      let blk := u matches .matchNat .. | .matchInd ..
+      let h ← if ← readsHint fuel' blk false u then some <$> evalType fuel' A else pure none
       return ((← eval fuel' false u h).1, none)
     let A' ← evalType fuel' A
     if !typed then return ((← eval fuel' false u (some A')).1, some A')
@@ -3635,7 +3633,8 @@ termination_by structural fuel
 
 def evalCall (fuel : Nat) (typed : Bool) (f : Term) (as : List Term) (head : Bool)
     (cls? : Option Nat := none) (res? : Option DeclInfo := none)
-    (given : Option (Value × List Value) := none) (blockRun : Option (Bool × Option Value) := none) :
+    (given : Option (Value × List Value) := none) (blockRun : Option (Bool × Option Value) := none)
+    (blockHint : Option (Option Value) := none) :
     M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   -- D80: what the call's declared result type says (η at `Unit`, R2), and which borrow
@@ -3693,7 +3692,7 @@ def evalCall (fuel : Nat) (typed : Bool) (f : Term) (as : List Term) (head : Boo
   -- type, the codomain of the function type `closeBlock` assembled (`given`)
   let resTy := given.bind fun (T, _) => match T with | .tPi _ (.pi _ _ (.val B)) _ => some B | _ => none
   atLoc (← enderLoc ender ws) <| callFn fuel' typed fT as.length tys head cls? recUid? res fills want defer resTy
-    blockRun
+    blockRun blockHint
 termination_by structural fuel
 
 /-- The type of the next parameter of `fv`, with the earlier ones bound to the arguments
@@ -3854,9 +3853,12 @@ head and the arguments `ws` are the last temporaries of the caller's frame until
 them, moved out of the temporaries (`takeCallTemps`) with nothing run in between. Returns the
 result and the type the body's run returned. D183: an unchecked block's call (`blockRun`, whether
 its type is wanted and the match's hint) hands its body the hint and holds the result at the
-body's type, the call having no other. -/
+body's type, the call having no other. D188: a block's call in a type-checking run (`blockHint`, the block's goal: its
+annotation, `P(a)`, or none) hands its body that goal where a tail of the body reads a hint, not its codomain: a
+block's body is checked and run at its goal. -/
 def runBody (fuel : Nat) (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value)
-    (B : Option Value) (blockRun : Option (Bool × Option Value) := none) : M (Value × Option Value) := do
+    (B : Option Value) (blockRun : Option (Bool × Option Value) := none) (blockHint : Option (Option Value) := none) :
+    M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let .fix self hs ds c dec body := t | err "internal: not a fix"
   -- K2/K3: a model function's body never runs at runtime
@@ -3864,7 +3866,7 @@ def runBody (fuel : Nat) (fv : Value) (cs : List Value) (t : Term) (rd : List (D
     | .gfn n => do pure (← lookupGlobal n).model
     | _ => pure false
   if model then modify fun s => { s with modelDepth := s.modelDepth + 1 }
-  let r ← onFail (runBodyCore fuel' fv cs t rd ws B self hs ds c dec body blockRun)
+  let r ← onFail (runBodyCore fuel' fv cs t rd ws B self hs ds c dec body blockRun blockHint)
     (if model then modify fun s => { s with modelDepth := s.modelDepth - 1 } else pure ())
   if model then modify fun s => { s with modelDepth := s.modelDepth - 1 }
   pure r
@@ -3872,7 +3874,8 @@ termination_by structural fuel
 
 def runBodyCore (fuel : Nat) (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value)
     (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat)
-    (body : Term) (blockRun : Option (Bool × Option Value)) : M (Value × Option Value) := do
+    (body : Term) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)) :
+    M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let d := (← get).depth
   if d ≥ 2000 then exhausted "call depth exceeded (a non-terminating recursion)"
@@ -3921,7 +3924,10 @@ def runBodyCore (fuel : Nat) (fv : Value) (cs : List Value) (t : Term) (rd : Lis
   -- D183: an unchecked block's body is handed the match's hint (its codomain is not a type)
   let hint ← if let some (_, h) := blockRun then pure h
     else if ← readsHint fuel' true false body then do
-      if ws.all (fun w => !(w matches .borrow ..)) then pure (some (hintLater piTy ws))
+      -- D188: a block's call in a typed run hands its body the block's goal (`blockHint`), as its arms were checked at
+      -- it, not its codomain, which for a match with no annotation is its arms' type, computed after them
+      if let some h := blockHint then pure h
+      else if ws.all (fun w => !(w matches .borrow ..)) then pure (some (hintLater piTy ws))
       else some <$> declCallType fuel' piTy ws
     else pure none
   -- static ends: the body is in tail position, as `checkTail` checks it at the generic call
@@ -3948,7 +3954,8 @@ def callFn (fuel : Nat) (typed : Bool) (fT : Option Value) (n : Nat)
     (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat := none)
     (recUid? : Option Nat := none) (res : DeclInfo := .other) (fills : Array Bool := #[])
     (want : Bool := true) (defer : Bool := false) (resTy : Option Value := none)
-    (blockRun : Option (Bool × Option Value) := none) : M (Value × Option Value) := do
+    (blockRun : Option (Bool × Option Value) := none) (blockHint : Option (Option Value) := none) :
+    M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   let f0 ← topIdx
   let (fv, ws) ← callTemps f0 n
@@ -4025,7 +4032,7 @@ def callFn (fuel : Nat) (typed : Bool) (fT : Option Value) (n : Nat)
       -- stands, as the match's arm was before it was a call
       -- D104, D183: the body's result is held across the pop at the call's type, a block's (`resTy`)
       -- where the call's own is not read
-      catchStuck (runBody fuel' fv cs t rd ws (B <|> resTy) blockRun) fun on =>
+      catchStuck (runBody fuel' fv cs t rd ws (B <|> resTy) blockRun blockHint) fun on =>
         if head || blockRun.isSome then throw (.stuck on) else do pure (← closeCall fuel' n kind res fills tys, none)
     | _ => err s!"call of {fv}, which is not a function"
   let B := if blockRun.isSome then Tb else B
@@ -4329,25 +4336,13 @@ def splitArmsThenClose (fuel : Nat) (mt : Term) (σ? : Option Nat) (arms : List 
           | some r => pure r
           | none => mk
         refine fuel' σ r
-        pure r
       | none => do
         let r ← mk
         let some q := b.scrutOf | err "internal: [Block] a block's body that is not a match (please report)"
-        setPlace q r
-        pure r)
-    (fun t r => do
-      let (av, T) ← eval fuel' true t
-      let fl ← getFlags
-      let some T := T | err "internal: untyped arm"
-      if let some E := expected then
-        let E' ← match σ? with
-          | some σ => substV fuel' (.abs σ) r E
-          | none => pure E
-        unless ← conv fuel' T E' do
-          err s!"an arm of the annotated match has type {T}, but the annotation refined to this arm is {E'}"
-      setFlags fl
-      pure (av, T))
+        setPlace q r)
+  -- D188: the annotation is the arms' goal, refined in each arm's world by its refinement as every stored type is
   closeBlock fuel' mt blockArms expected
+    (goal? := expected.map fun E => (E, fun T G => s!"an arm of the annotated match has type {T}, but the annotation refined to this arm is {G}"))
 termination_by structural fuel
 
 /-- D183: a match not in tail position on a known constructor is the call of its block, the
@@ -4531,7 +4526,9 @@ def evalMatchInd (fuel : Nat) (typed : Bool) (p : Place) (ty : String) (arms : L
     match carms[c]? with
     | some (_, a) => do
       let w ← wanted
-      let run := do demand w; modify fun s => { s with tailNext := tail }; eval fuel' typed a (if typed then none else expected)
+      -- D188: an untyped match off tail position is handed a hint for its block; a match that is no block (one
+      -- constructor) does not hand it to its arm there, as the typed check does not
+      let run := do demand w; modify fun s => { s with tailNext := tail }; eval fuel' typed a (if typed || !tail then none else expected)
       -- D93: a match on a type with one constructor has one arm and no other path to agree
       -- with: it never closes off in a typed run (an unknown is refined in place, below), so it
       -- is never a block and has no join (D84), on every path
@@ -4952,8 +4949,10 @@ computed first, from syntax and declared types, and its entry accesses them all 
 parameters and its body are built, and (D187) the block checks each of its arms itself (`BlockArm`) AS ITS BODY, IN
 ITS FRAME: in the arm's world, from the state after the entry, the arguments taken as its call takes them, the frame
 pushed with the parameters, the arm's world made there (a known scrutinee's parameter written the arm's constructor
-over fresh unknowns; an unknown refined everywhere), the arm's renamed term checked, and the frame's own return
-([Return] at the frame's borrow parameters and moved-in borrows, then the pop), as every function body returns. So a
+over fresh unknowns; an unknown refined everywhere), the arm's renamed term checked AS THE TAIL OF THE BODY (D188:
+`checkTail` at the block's goal `goal?`, the annotation or `P(a)`, as a function's body is checked at its codomain;
+none for a match with no annotation), and the frame's own return at the end of each of its paths ([Return] at the
+frame's borrow parameters and moved-in borrows, then the pop), as every function body returns. So a
 block cannot be formed without its arms having been checked whole where its borrows end: the producer obligation for
 the sealed programs a block leaves, of which D72 (a match's arms) and D75 (a `J`'s transported term) were two
 instances found missing. And what is checked is what runs: nothing runs an arm in place (before D187 the arms were
@@ -4973,7 +4972,8 @@ borrow, `Unit`, or neither: the match's declared reading's, [Close]'s row), the 
 its body's, and a stuck body is stuck where the match stands, never sealed. -/
 -- Two paths, value-dependent by design (notes/two-paths-census.md, site 13): captures read a split capture's constructor, type-directed or surviving refinement; the moved places and their grain (D84, `staticJoin`) and copy-ness (D80, `copyRead`) are read from syntax and declared types.
 def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Value)
-    (unchecked : Option (Bool × Option Value) := none) : M (Value × Option Value) := do
+    (unchecked : Option (Bool × Option Value) := none)
+    (goal? : Option (Value × (Value → Value → String)) := none) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   -- K1: the block takes each outer place by the largest effect any arm has on it (`blockCaptures`);
   -- D84: the places it moves are the static join's, which the direct run drops; what the arms'
@@ -5067,19 +5067,34 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
   -- D187: each arm runs in its own world (`enterWorld`/`inWorld`, split-model's (X)), as the block's body in the
   -- block's frame: the arguments taken as the call takes them (evaluated as `evalCall` evaluates them, held as the
   -- call's temporaries, D115), the frame pushed as `runBodyCore` pushes it (the own-name slot, then each parameter at
-  -- its place's type and reading, D159's test, the [Rec] marks), the arm's world made there (`setup`), the arm checked
-  -- on its term in the renamed body, then the frame's own return: D87 and [Return] (D76) at the frame's places, and
-  -- the frame's pop, as every function body returns. A fact an arm learns is never visible in a sibling arm or after
+  -- its place's type and reading, D159's test, the [Rec] marks), the block's goal set and the arm's world made there
+  -- (`setup`), the arm checked on its term in the renamed body as the body's tail (D188, `checkTail`), then, at the end
+  -- of each of its paths, the frame's own return: D87 and [Return] (D76) at the frame's places, and the frame's pop, as
+  -- every function body returns. A fact an arm learns is never visible in a sibling arm or after
   -- the block. Nothing runs the arm in place.
+  -- D84: what the static join says an arm may move, read before the arms, in the state each arm starts from (the
+  -- assertion is made at the end of each path, below). D187: still needed with the arms in the block's frame: K1's
+  -- moved set must cover every arm's moves, since a parameter taken in place or by `&` that an arm moved would duplicate
+  -- or take an outer value the call did not move
+  let logged ← joinLogged st
+  -- a path's moves, as the outer places they reach (for D84's assertion)
+  let outerOf (mv : List Place) : List Place := mv.foldl (fun outer m =>
+      match (if m.root < n then capsS[n - 1 - m.root]? else none) with
+      | some (q, mode) =>
+        let sts := m.steps.2
+        let sts := if mode == 1 then (match sts with | .deref :: r => r | r => r) else sts
+        let qo := sts.foldl stepPlace q
+        if outer.any (placeEq · qo) then outer else outer ++ [qo]
+      | none => outer) []
   let w ← enterWorld
+  -- the type each path of each arm ends with
   let mut tys : Array Value := #[]
-  let mut armMovedAll : List Place := []
-  -- v1.7 (D35): the block is erased exactly when its match would be, when every arm is a proof
+  -- v1.7 (D35): the block is erased exactly when its match would be, when every path of every arm is a proof
   -- (a block with no arms runs nothing and is not erased)
   let mut allProof := !arms.isEmpty
   for arm in arms do
     let some armT := arm.term body | err "internal: [Block] an arm with no term in the block's body (please report)"
-    let (T, pf, armMoved) ← inWorld w do
+    let ends ← inWorld w do
       let fo ← topIdx
       -- the head's slot (the block's function is formed once its type is known, after the arms)
       pushTemp .unit (some .tUnit) "closeBlock"
@@ -5097,67 +5112,76 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
       markCapRec marks
       let fb ← topIdx
       let nbF := (← get).env[fb]!.binds.size
-      let r ← arm.setup body
+      -- D188: the block's goal is the arm's, as a function's codomain is its body's goal (`checkFix`): set before the
+      -- arm's world is made, so that its refinement reaches it as it reaches every stored type; `exitWorld` restores the
+      -- enclosing body's goal (a world fact), so nothing after the arm reads this one
+      modify fun s => { s with goal := goal?.map (·.1) }
+      arm.setup body
       let ls := (← get).placeLog.size
-      let (av, T) ← arm.check armT r
-      let pf := (← getFlags).2
+      -- the frame's own return, at the end of a path of the arm with the result `av : T`
+      let ret (av T : Value) : M Unit := do
+        -- the arm's result is held as a temporary, so that a borrow it returns into a lent place is still in Ω when that
+        -- place is checked
+        pushTemp av (some T) "closeBlock"
+        -- D87: a place the block takes by move is its by-value parameter, which dies where the arm returns, so the
+        -- arm's result may not borrow it: D65's in-flight check at a function's return, and what [Join] checks when a
+        -- tail match runs (`dropAtJoin`), with the same message
+        for ((_, mode), k) in capsL.zipIdx do
+          if mode == 2 then
+            let pv := Place.var (n - 1 - k)
+            match ← content? pv with
+            | none | some .bot | some .proof | some (.borrow _ _) => pure ()
+            | some v =>
+              unless ← copyRead fuel' pv do
+                for l in liveLoansIn (← get).env v do
+                  if let some (.temp _ _) := findBorrow (← get).env l then
+                    err s!"[Join] {names[k]!} is moved by another arm of the match, so it is dropped at the end of this one, while the arm's result borrows it"
+        -- [Return] at the arm's end (D76), the producer obligation's one check, as at every function body's return: each
+        -- borrow parameter's content (`*p`, the place the block takes by `&`, whose borrow ends at the pop) and each
+        -- borrow variable it moves in whole (ended by its frame) must be of its type again, and so must the result.
+        -- Without it an arm's lie about a dependent field is never re-checked (`StuckBlocks.LieSeq`, D72;
+        -- `JBlocks.JLie`, D75)
+        fire .Return fun _ => s!"a stuck match's arm returns it: {av} : {T}"
+        for ((_, mode), k) in capsL.zipIdx do
+          let pv := Place.var (n - 1 - k)
+          let isLent ← match mode with
+            | 1 => pure true
+            | 2 =>
+              let b := (← get).env[fb]!.binds[nbF - 1 - (n - 1 - k)]!
+              pure (b.val.isBorrow || (b.ty matches some (.tRef _)))
+            | _ => pure false
+          if isLent then
+            let pl := if mode == 1 then Place.deref pv else pv
+            let Tq ← placeType fuel' pl
+            if let some v ← content? pl then
+              unless v matches .bot do
+                repackCheck fuel' s!"{names[k]!} is lent to a stuck match, whose arm returns with it" v Tq
+        repackCheck fuel' "a stuck match's arm returns it" av T
+        discard popTemp
+        discard (popBody fuel' none av (some T) "closeBlock")
       -- the arm's effect on the parameters, read from its log of moves and assignments (D53: by place, at the
       -- granularity of the move; an inner block's moves are its arguments', so they compose; fuzz-port M1, N1)
-      let mv ← armMoves ((← get).placeLog.extract ls (← get).placeLog.size) fb nbF
-      -- the arm's result is held as a temporary, so that a borrow it returns into a lent place is still in Ω when that
-      -- place is checked
-      pushTemp av (some T) "closeBlock"
-      -- D87: a place the block takes by move is its by-value parameter, which dies where the arm returns, so the
-      -- arm's result may not borrow it: D65's in-flight check at a function's return, and what [Join] checks when a
-      -- tail match runs (`dropAtJoin`), with the same message
-      for ((_, mode), k) in capsL.zipIdx do
-        if mode == 2 then
-          let pv := Place.var (n - 1 - k)
-          match ← content? pv with
-          | none | some .bot | some .proof | some (.borrow _ _) => pure ()
-          | some v =>
-            unless ← copyRead fuel' pv do
-              for l in liveLoansIn (← get).env v do
-                if let some (.temp _ _) := findBorrow (← get).env l then
-                  err s!"[Join] {names[k]!} is moved by another arm of the match, so it is dropped at the end of this one, while the arm's result borrows it"
-      -- [Return] at the arm's end (D76), the producer obligation's one check, as at every function body's return: each
-      -- borrow parameter's content (`*p`, the place the block takes by `&`, whose borrow ends at the pop) and each
-      -- borrow variable it moves in whole (ended by its frame) must be of its type again, and so must the result.
-      -- Without it an arm's lie about a dependent field is never re-checked (`StuckBlocks.LieSeq`, D72;
-      -- `JBlocks.JLie`, D75)
-      fire .Return fun _ => s!"a stuck match's arm returns it: {av} : {T}"
-      for ((_, mode), k) in capsL.zipIdx do
-        let pv := Place.var (n - 1 - k)
-        let isLent ← match mode with
-          | 1 => pure true
-          | 2 =>
-            let b := (← get).env[fb]!.binds[nbF - 1 - (n - 1 - k)]!
-            pure (b.val.isBorrow || (b.ty matches some (.tRef _)))
-          | _ => pure false
-        if isLent then
-          let pl := if mode == 1 then Place.deref pv else pv
-          let Tq ← placeType fuel' pl
-          if let some v ← content? pl then
-            unless v matches .bot do
-              repackCheck fuel' s!"{names[k]!} is lent to a stuck match, whose arm returns with it" v Tq
-      repackCheck fuel' "a stuck match's arm returns it" av T
-      discard popTemp
-      discard (popBody fuel' none av (some T) "closeBlock")
-      -- the arm's moves, as the outer places they reach (for D84's assertion)
-      let mut outer : List Place := []
-      for m in mv do
-        let j := m.root
-        if j < n then
-          if let some (q, mode) := capsS[n - 1 - j]? then
-            let sts := m.steps.2
-            let sts := if mode == 1 then (match sts with | .deref :: r => r | r => r) else sts
-            let qo := sts.foldl stepPlace q
-            unless outer.any (placeEq · qo) do outer := outer ++ [qo]
-      pure (T, pf, outer)
-    allProof := allProof && pf
-    for q in armMoved do
-      unless armMovedAll.any (placeEq · q) do armMovedAll := armMovedAll ++ [q]
-    tys := tys.push T
+      let mvOf : M (List Place) := do armMoves ((← get).placeLog.extract ls (← get).placeLog.size) fb nbF
+      -- D188: the arm is checked as the tail of the block's body (`checkTail`, as a function's body is): a match at its
+      -- tail is split or runs its live arm with its join, as the block's call runs it, and each path ends against the
+      -- goal as it stands there (refined by the path's splits, rewritten by its `rewrite`s), then makes the frame's return
+      checkTail fuel' armT fun av T => do
+        if let some (_, msg) := goal? then
+          if let some G := (← get).goal then
+            unless ← conv fuel' T G do err (msg T G)
+        let mv ← mvOf
+        ret av T
+        -- D84, per path: what it moved agrees with the static join (an assertion)
+        for q in outerOf mv do
+          unless logged.any (jdCovers · q) do
+            err s!"INTERNAL [D84] an arm of a stuck match moves {← ppPlace q}, which the static join misses (please report)"
+    for (T, pf) in ends do
+      allProof := allProof && pf
+      tys := tys.push T
+  -- D188: a block none of whose arms ends on a path (each arm absurd, a match with no arms at its tail) has no type and
+  -- no class
+  if !arms.isEmpty && tys.isEmpty then
+    err "[Block] no arm of this match returns (each ends in a match with no arms), so the block has no type: write the absurd match outside the block, or in tail position of the function"
   -- D183: an unchecked block has no computed type
   let B? ← if unchecked.isSome then pure none else match B? with
     | some E => pure (some E)
@@ -5167,13 +5191,6 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
         unless ← conv fuel' T T0 do
           err s!"the arms of a non-tail match have different types ({T0} and {T}); annotate it (let x : T = match …)"
       pure (some T0)
-  -- D84: what the arms' runs moved agrees with the static join (an assertion). D187: still needed with the arms in the
-  -- block's frame: K1's moved set must cover every arm's moves, since a parameter taken in place or by `&` that an arm
-  -- moved would duplicate or take an outer value the call did not move
-  let logged ← joinLogged st
-  for q in armMovedAll do
-    unless logged.any (jdCovers · q) do
-      err s!"INTERNAL [D84] an arm of a stuck match moves {← ppPlace q}, which the static join misses (please report)"
   -- [Fix] captures no borrow (D63, rule-audit item 7): a closure or Π-type in an arm that
   -- mentions a place the block takes by `&` would capture the block's borrow parameter when
   -- the block re-runs, so the block is rejected where it is formed, alike on every path
@@ -5227,6 +5244,7 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
   -- D104: the block's call holds its head and arguments at the block's function type and domains
   let (v, Tb) ← evalCall fuel' false (.val anon) args.toList false (some (if allProof then 2 else 0)) (some res)
     (given := some (.tPi [] (.pi hints.toList domTs cod) rd.toList, doms.toList)) (blockRun := unchecked)
+    (blockHint := if unchecked.isNone then some (goal?.map (·.1)) else none)
   pure (v, B? <|> Tb)
 termination_by structural fuel
 
@@ -5405,14 +5423,17 @@ termination_by structural fuel
 /-- Check a term in tail position. At the end of every path, `k` gets the result and
 its type (in that path's refined state). A match on an abstract `σ` here is split:
 each arm is checked to the end under its refinement ([Split]), and ends with the match's join
-as an instance's arm does ([Join], D119). -/
-def checkTail (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Unit := do
+as an instance's arm does ([Join], D119). D188: returns, for each path, the type it ends with and whether it is a proof
+(the flags `k` is called with), which a block's arm (`closeBlock`) reads, a block's type and class being its paths';
+a function's body (`checkFix`) does not. A list of those two, not a result of `k`'s of any type: a continuation's result
+type that varies is refused by the structural recursion of this mutual block (a universe error in its `brecOn`). -/
+def checkTail (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M (List (Value × Bool)) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   -- the editor: an error here (`k`'s included) is reported at `t`, and hovering `t` shows its goal
   locatedTail t (checkTailAt fuel' t k)
 termination_by structural fuel
 
-def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Unit := do
+def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M (List (Value × Bool)) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
   match t with
   | .prim "split" [.const f, u] =>
@@ -5422,24 +5443,27 @@ def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Uni
     let w ← enterWorld
     match T with
     | .tNat =>
-      inWorld w do
+      let a ← inWorld w do
         refine fuel' σ .zero
         trace fun _ => s!"[Split] σ{σ} := 0"
         checkTail fuel' u k
-      inWorld w do
+      let b ← inWorld w do
         let σ' ← freshAbsR fuel' .tNat
         refine fuel' σ (.succ (.abs σ'))
         trace fun _ => s!"[Split] σ{σ} := S σ{σ'}"
         checkTail fuel' u k
+      pure (a ++ b)
     | .tInd n ps =>
       let d ← lookupInd n
       if d.declaring then err (d.declaringMsg s!"split {f}")
+      let mut out : List (Value × Bool) := []
       for c in List.range d.ctors.length do
-        inWorld w do
+        out := out ++ (← inWorld w do
           let r ← ctorRefinement fuel' d ps c
           refine fuel' σ r
           trace fun _ => s!"[Split] σ{σ} := {r}"
-          checkTail fuel' u k
+          checkTail fuel' u k)
+      pure out
     | _ => err s!"split {f}: its result type {T} is not an inductive type"
   | .prim "rewrite" [h, u] | .prim "rewriteR" [h, u] =>
     -- D60: in tail position the rewritten goal becomes the path's goal, so `u` may split
@@ -5483,21 +5507,24 @@ def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Uni
       -- another arm moves ([Join], `joinCont`), so the generic call's end states are the
       -- instances' (`runBodyCore`'s tail match, `joinDrop`)
       let w ← enterWorld
-      inWorld w do
+      let a ← inWorld w do
         refine fuel' σ .zero
         trace fun _ => s!"[Split] σ{σ} := 0"
         checkTail fuel' z (← joinCont fuel' t k)
-      inWorld w do
+      let b ← inWorld w do
         let σ' ← freshAbsR fuel' .tNat
         refine fuel' σ (.succ (.abs σ'))
         trace fun _ => s!"[Split] σ{σ} := S σ{σ'}"
         checkTail fuel' s (← joinCont fuel' t k)
+      pure (a ++ b)
     | v@(.sealed _) | v@(.loan _) =>
       discard (generalizeNeutral fuel' p v)
       checkTail fuel' t k
     | _ =>
       let (v, T) ← eval fuel' true t
+      let pf := (← getFlags).2
       k v T.get!
+      pure [(T.get!, pf)]
   | .matchInd p ty arms =>
     -- D145: a scrutinee with a field step `q.i` is named by a match on `q` first, the run's step
     if let some st ← projIn fuel' p then
@@ -5521,14 +5548,15 @@ def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Uni
       match v with
       | .ind _ c _ _ _ =>     -- not reached: a Prop inductive's values are `⋆` (D42)
         match carms[c]? with
-        | some (_, a) => checkTail fuel' a k'
+        | some (_, a) => return ← checkTail fuel' a k'
         | none => err s!"[Match] no arm for constructor {c}"
       | _ =>
         let w ← enterWorld
+        let mut out : List (Value × Bool) := []
         for ((_, a), c) in carms.zipIdx do
-          inWorld w do
-            checkTail fuel' (← bindDataFields fuel' p d ps c a) k'     -- D49 (3)
-      return
+          out := out ++ (← inWorld w do
+            checkTail fuel' (← bindDataFields fuel' p d ps c a) k')     -- D49 (3)
+        return out
     accessPath fuel' p
     accessNeutralHead fuel' p
     match ← matchContent p with
@@ -5552,24 +5580,31 @@ def checkTailAt (fuel : Nat) (t : Term) (k : Value → Value → M Unit) : M Uni
         return ← checkTail fuel' t k
       -- D119: each world's arm ends with the join, as a known constructor's does (above)
       let w ← enterWorld
+      let mut out : List (Value × Bool) := []
       for ((_, a), c) in carms.zipIdx do
-        inWorld w do
+        out := out ++ (← inWorld w do
           let r ← ctorRefinement fuel' d ps c
           refine fuel' σ r
           trace fun _ => s!"[Split] σ{σ} := {r}"
-          checkTail fuel' a (← joinCont fuel' t k)
+          checkTail fuel' a (← joinCont fuel' t k))
+      pure out
     | v@(.sealed _) | v@(.loan _) =>
       discard (generalizeNeutral fuel' p v)
       checkTail fuel' t k
     | _ =>
       let (v, T) ← eval fuel' true t
+      let pf := (← getFlags).2
       k v T.get!
+      pure [(T.get!, pf)]
   | _ =>
     -- the goal: a hint for a constructor's parameters; D157: and the type the term is checked
     -- against (a call's declared codomain, in a run)
     let (v, T) ← eval fuel' true t (← get).goal (← get).goal
     match T with
-    | some T => k v T
+    | some T =>
+      let pf := (← getFlags).2
+      k v T
+      pure [(T, pf)]
     | none => err "internal: untyped result in the checker"
 termination_by structural fuel
 
@@ -5666,7 +5701,7 @@ def checkFix (fuel : Nat) (fv : Value) (cs : List Value) (t : Term)
   -- D142: and its effects do not outlive the check of the body: the frame's pop sees Ω as it was
   -- here (`popBody`)
   let start ← if bodyCopies then pure (some (← get).env) else pure none
-  withErasedIf bodyCopies <| checkTail fuel' body fun v T => do
+  discard <| withErasedIf bodyCopies <| checkTail fuel' body fun v T => do
     wholeReturned v
     bodyReturns fuel' s!"{self.name} returns it" v T [] ""
     discard (popBody fuel' start v (some T) "checkFix")

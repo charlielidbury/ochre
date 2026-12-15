@@ -137,7 +137,7 @@ def placeContent? (p : Place) : M (Option Value) := do
 /-- `checkTail t`'s entry, located (`located`): hovering `t` shows the goal it is checked
 against, and a match's scrutinee shows its content on each path: before the split, and in
 each arm, as that arm's refinement made it. -/
-def locatedTail (t : Term) (x : M Unit) : M Unit := located t do
+def locatedTail {α : Type} (t : Term) (x : M α) : M α := located t do
   let s ← get
   if !s.locs.table.isEmpty && s.depth == 0 && s.locs.on then
     if let some G := s.goal then noteAt t (.goal G)
