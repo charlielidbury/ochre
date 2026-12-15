@@ -296,6 +296,7 @@ theorem globalTyS_tPi (K : RunCtx) (hs : List Hint) (ds : List Term) (c : Term)
         | some ((v, _), _) => Sem.ty v.asTy
         | none => .ty TyM.err) := by
     classical
+    rw [meanV]  -- REFOUND (lead99): meanV at the Π-type value by its equation
     show (if CapsOk K.dm.read (capsVals K (fun _ => .err) (fun _ => .err) []) (capsTys K (fun _ => .err) (fun _ => .err) []) then
         match run K (fun _ => .err) (fun _ => .err) (.plain .err) (.pi hs ds c)
           (stateOf 0 (capsState (capsVals K (fun _ => .err) (fun _ => .err) []) (capsTys K (fun _ => .err) (fun _ => .err) []))) with

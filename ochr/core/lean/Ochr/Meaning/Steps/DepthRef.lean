@@ -444,6 +444,7 @@ theorem runCtorA (hd : ParDecCtor K.D sc) (hΓ : K.Γ = [declA]) (hf : CtxFaithf
   have hrf : ∀ (rh : Option Rec), runFields K ρ φ false declA 0 0 rh [] [] [.place (.var 0)] s =
       some (([.el0 Nat a], []), s.setAt (.bind 1 1) fun _ => .moved) := by
     intro rh
+    rw [runFields.eq_def]  -- REFOUND (lead99): kind 2
     simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, bind]
     rw [runRead_box (K := K) (ρ := ρ) h hd.flRd hd.cpRd false]
     rfl
@@ -544,7 +545,7 @@ theorem runT_sort (tl : Bool) (h : TyS) (l : Nat) (s : SState) :
   rw [runT]; rfl
 
 theorem codOf_type (s : SState) (bs : List PBind) (rs : List Bool) : codOf K ρ φ s bs rs (.sort 1) = outT := by
-  unfold codOf; simp only [runT_sort]; rfl
+  unfold codOf; simp only [Term.refBody, Term.isRefTy, runT_sort]; all_goals rfl  -- REFOUND (lead99): kind 3
 
 /-- The body state the `.fix` clause builds for `X` at the argument `a`, `self` bound by `b`. -/
 noncomputable def sX (b : SBinding) (a : Nat) : SState := ((emptyState 0).under.pushBind b).pushBind (nBnd a)

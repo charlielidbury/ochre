@@ -370,7 +370,8 @@ theorem body_isSome_of_runCallRef (K : RunCtx) (ρ : Assignment) (φ : Future) (
     split at h'
     · rename_i r R s₁ heq
       have e : runT K ρ φ true ((fbG K ρ φ ds c).2.1 (args.map (·.1))) body (inStart K ρ φ fres dec ds c args s') =
-          some ((r, R), s₁) := heq
+          some ((r, R), s₁) := by
+        simp only [capsVals, capsTys] at heq; exact heq  -- REFOUND (lead99): the captures at [] by their equations
       rw [e]; rfl
     · simp at h'
   cases c with
