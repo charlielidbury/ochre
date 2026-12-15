@@ -108,10 +108,11 @@ def LazyNum (K : RunCtx) (ρ : Assignment) (R : List DeclInfo) (st : MState) : P
 theorem num_mean {v : Value} (h : v.Num) : ∃ m : Nat, ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS),
     meanV K ρ φ hint v = .el0 Nat m := by
   induction h with
-  | zero => exact ⟨0, fun _ _ _ _ => rfl⟩
+  | zero => exact ⟨0, fun _ _ _ _ => by rw [meanV]⟩
   | succ _ ih =>
     obtain ⟨m, hm⟩ := ih
     refine ⟨m + 1, fun K ρ φ hint => ?_⟩
+    rw [meanV]
     show (meanV K ρ φ (.plain TyM.nat) _).succ = _
     rw [hm, Sem.succ, Sem.asNat_el0]
 

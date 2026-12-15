@@ -378,8 +378,8 @@ theorem column_C (hE : EvalInv) (hZ : ZeroInv) (hS : SuccInv) (hV : VarNumInv) (
       (sgood_stC dm D ρ φ) (valsOk_bodyC ρ φ _) (absBelow_bodyC _) hasHolePrim_bodyC
       (by rw [hsc]; exact flags_bodyC hd) (fun e => by cases e) hD bh h
   have h1 : r.1 = .el0 Nat 1 := by
-    have hz : ∀ (K : RunCtx) ρ ψ hint, meanV K ρ ψ hint Value.zero = .el0 Nat 0 := fun _ _ _ _ => rfl
-    rw [← hmean]; show (meanV _ _ _ (.plain TyM.nat) Value.zero).succ = _; rw [hz, Sem.succ, Sem.asNat_el0]
+    have hz : ∀ (K : RunCtx) ρ ψ hint, meanV K ρ ψ hint Value.zero = .el0 Nat 0 := fun _ _ _ _ => by rw [meanV]
+    rw [← hmean, meanV]; show (meanV _ _ _ (.plain TyM.nat) Value.zero).succ = _; rw [hz, Sem.succ, Sem.asNat_el0]
   refine ⟨r, s', hx, h1, by rw [h1]; exact ⟨1, rfl⟩, ?_⟩
   rw [← hagree _ rfl (.inr rfl)]; rfl
 

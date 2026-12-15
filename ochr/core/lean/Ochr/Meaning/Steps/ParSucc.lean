@@ -118,7 +118,8 @@ theorem succA_core (hS : SuccInv) (hI : InvSteps) (hN : InvNumA) {n : Nat} {u : 
   · rw [hk₀.nextLoan]; exact Nat.le_trans he.lab hq.nextLoan
   · intro σ hσ; rw [hk₀.absTy] at hσ; exact he.agree σ hσ
   · intro l hl; rw [hk₀.nextLoan] at hl; exact he.ren l hl
-  · show (meanV _ _ _ (.plain TyM.nat) v₀).succ = _
+  · rw [meanV]
+    show (meanV _ _ _ (.plain TyM.nat) v₀).succ = _
     rw [hm', Sem.succ, Sem.asNat_el0]
   · cases hT; exact strAgree_tNat
   · refine ⟨hp₁.ctx.of_eq (hq.inds.symm) (hq.globals.symm), ?_, ?_⟩

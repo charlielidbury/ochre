@@ -24,9 +24,9 @@ variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 theorem plain_hint : ∀ {v : Value}, Plain v → ∀ h h', meanV K ρ φ h v = meanV K ρ φ h' v
   | _, .zero, _, _ | _, .unit, _, _ | _, .gfn _, _, _ | _, .loan _, _, _ | _, .bot, _, _
   | _, .abs _, _, _ | _, .proof, _, _ | _, .tNat, _, _ | _, .tUnit, _, _ | _, .sort _, _, _
-  | _, .succ _, _, _ | _, .tRef _, _, _ | _, .tEq _ _ _, _, _ | _, .tInd _, _, _ => rfl
-  | _, .borrow pa, h, h' => plain_hint pa h h'
-  | _, .gloan pa, h, h' => plain_hint pa h h'
+  | _, .succ _, _, _ | _, .tRef _, _, _ | _, .tEq _ _ _, _, _ | _, .tInd _, _, _ => by simp only [meanV]
+  | _, .borrow pa, h, h' => by rw [meanV, meanV]; exact plain_hint pa h h'
+  | _, .gloan pa, h, h' => by rw [meanV, meanV]; exact plain_hint pa h h'
 
 theorem mem_univ0' {v : Sem} (h : v ∈ₛ[K.dm.read] TyM.univ 0) : ∃ P : Prop, v = .ty (TyM.prop P) := by
   obtain ⟨⟨P⟩, he⟩ := h
@@ -52,8 +52,8 @@ theorem unitOk_plain (hl : LibOk K ρ φ) (ha : AndParams K) : UnitOk K ρ φ Pl
     have nq : NoProp K q := nv.2.1
     rcases meanV_tInd_cases K ρ φ h "And" [p, q] with he | ⟨d, hd, hpk⟩
     · rw [he] at fv; exact absurd fv ty_err_not_fit
-    have m0 := hpk 0 _ rfl
-    have m1 := hpk 1 _ rfl
+    have m0 := hpk 0 _ (by simp only [meanParams] <;> rfl)
+    have m1 := hpk 1 _ (by simp only [meanParams] <;> rfl)
     have m0' : meanV K ρ φ (.plain (K.dm.paramTy d 0 [])) p ∈ₛ[K.dm.read] TyM.univ 0 := by
       have e := ha d hd 0 ((meanParams K ρ φ d 0 [] [p, q]).take 0) (by decide)
       rw [e] at m0; exact m0

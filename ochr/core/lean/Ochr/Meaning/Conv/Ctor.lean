@@ -123,6 +123,7 @@ theorem meanFields_alike (d d₁ : IndDecl) (r : Rec) (c : Nat) :
   | [], _ :: _, _, _, _, h, _, _, _, _ => h.elim
   | _ :: _, [], _, _, _, h, _, _, _, _ => h.elim
   | f :: fs, g :: gs, i, n, e, ⟨hfg, hrest⟩, ⟨nf, nfs⟩, ⟨ng, ngs⟩, hF, hG => by
+    rw [meanFields, meanFields]
     show meanV K ρ φ (.plain (K.dm.fieldTyR d r c i e)) f ::
         meanFields K ρ φ d r c (i + 1) (e ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i e)) f]) fs =
       meanV K ρ φ (.plain (K.dm.fieldTyR d r c i e)) g ::
@@ -133,9 +134,9 @@ theorem meanFields_alike (d d₁ : IndDecl) (r : Rec) (c : Nat) :
       obtain ⟨f0, fs0, hfs, h1, h2⟩ := hF
       obtain ⟨g0, gs0, hgs, k1, k2⟩ := hG
       have hfs' : meanV K ρ φ (.plain (K.dm.fieldTyR d r c i e)) f ::
-          meanFields K ρ φ d r c (i + 1) (e ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i e)) f]) fs = f0 :: fs0 := hfs
+          meanFields K ρ φ d r c (i + 1) (e ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i e)) f]) fs = f0 :: fs0 := by rw [meanFields] at hfs; exact hfs
       have hgs' : meanV K ρ φ (.plain (K.dm.fieldTyR d r c i e)) g ::
-          meanFields K ρ φ d r c (i + 1) (e ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i e)) g]) gs = g0 :: gs0 := hgs
+          meanFields K ρ φ d r c (i + 1) (e ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i e)) g]) gs = g0 :: gs0 := by rw [meanFields] at hgs; exact hgs
       simp only [List.cons.injEq] at hfs' hgs'
       obtain ⟨rfl, rfl⟩ := hfs'
       obtain ⟨rfl, rfl⟩ := hgs'
@@ -271,15 +272,15 @@ borrows and marks), whose meaning is never a type value. -/
 theorem FO.hint : ∀ {v : Value}, FO v →
     (∀ h h', meanV K ρ φ h v = meanV K ρ φ h' v) ∨ (∀ h X, meanV K ρ φ h v ≠ .ty X)
   | _, .zero | _, .unit | _, .gfn _ | _, .loan _ | _, .bot | _, .abs _ | _, .proof | _, .tNat
-  | _, .tUnit | _, .sort _ | _, .succ _ | _, .tRef _ | _, .tEq _ _ _ | _, .tInd _ => .inl fun _ _ => rfl
+  | _, .tUnit | _, .sort _ | _, .succ _ | _, .tRef _ | _, .tEq _ _ _ | _, .tInd _ => .inl fun _ _ => by simp only [meanV]
   | .borrow l a, .borrow p => by
     rcases FO.hint (v := a) p with e | e
-    · exact .inl fun h₁ h₂ => e h₁ h₂
-    · exact .inr fun h₁ X => e h₁ X
+    · exact .inl fun h₁ h₂ => by rw [meanV, meanV]; exact e h₁ h₂
+    · exact .inr fun h₁ X => by rw [meanV]; exact e h₁ X
   | .gloan l a, .gloan p => by
     rcases FO.hint (v := a) p with e | e
-    · exact .inl fun h₁ h₂ => e h₁ h₂
-    · exact .inr fun h₁ X => e h₁ X
+    · exact .inl fun h₁ h₂ => by rw [meanV, meanV]; exact e h₁ h₂
+    · exact .inr fun h₁ X => by rw [meanV]; exact e h₁ X
   | .ind t c hh ps fs, .ind _ => .inr fun h X he => by
     rcases meanV_ind_cases K ρ φ h t c hh ps fs with e | ⟨d, r, -, e⟩
     · rw [e] at he; cases he
@@ -316,8 +317,8 @@ theorem unitOk_fo (hl : LibOk K ρ φ) (ha : AndParams K) : UnitOk K ρ φ FO :=
     have nq : NoProp K q := nv.2.1
     rcases meanV_tInd_cases K ρ φ h "And" [p, q] with he | ⟨d, hd, hpk⟩
     · rw [he] at fv; exact absurd fv ty_err_not_fit
-    have m0 := hpk 0 _ rfl
-    have m1 := hpk 1 _ rfl
+    have m0 := hpk 0 _ (by simp only [meanParams] <;> rfl)
+    have m1 := hpk 1 _ (by simp only [meanParams] <;> rfl)
     have m0' : meanV K ρ φ (.plain (K.dm.paramTy d 0 [])) p ∈ₛ[K.dm.read] TyM.univ 0 := by
       have e := ha d hd 0 ((meanParams K ρ φ d 0 [] [p, q]).take 0) (by decide)
       rw [e] at m0; exact m0

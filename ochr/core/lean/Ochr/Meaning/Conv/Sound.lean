@@ -106,21 +106,22 @@ theorem Alike.rfl' (v : Value) : Alike K ρ φ v v := fun _ _ _ _ _ _ => rfl
 
 theorem alike_succ {a b : Value} (ih : Alike K ρ φ a b) : Alike K ρ φ (.succ a) (.succ b) := by
   intro h T na nb fa fb
+  rw [meanV] at fa fb; rw [meanV, meanV]
   have fa' := succ_fit fa
   have fb' := succ_fit fb
   show (meanV K ρ φ (.plain TyM.nat) a).succ = (meanV K ρ φ (.plain TyM.nat) b).succ
   rw [ih _ _ na nb (.inr (.inl fa')) (.inr (.inl fb'))]
 
 theorem alike_tRef {A B : Value} (ih : Alike K ρ φ A B) : Alike K ρ φ (.tRef A) (.tRef B) :=
-  fun _ T na nb fa fb => ih (.plain TyM.err) T na nb fa fb
+  fun _ T na nb fa fb => by rw [meanV] at fa fb; rw [meanV, meanV]; exact ih (.plain TyM.err) T na nb fa fb
 
 theorem alike_borrow {l : Nat} {a b : Value} (ih : Alike K ρ φ a b) :
     Alike K ρ φ (.borrow l a) (.borrow l b) :=
-  fun h T na nb fa fb => ih h T na nb fa fb
+  fun h T na nb fa fb => by rw [meanV] at fa fb; rw [meanV, meanV]; exact ih h T na nb fa fb
 
 theorem alike_gloan {l : Nat} {a b : Value} (ih : Alike K ρ φ a b) :
     Alike K ρ φ (.gloan l a) (.gloan l b) :=
-  fun h T na nb fa fb => ih h T na nb fa fb
+  fun h T na nb fa fb => by rw [meanV] at fa fb; rw [meanV, meanV]; exact ih h T na nb fa fb
 
 /-- An equation type: its type at the error hint (a type with a level), its sides at its type. -/
 theorem alike_tEq {A a b B c d : Value} (iA : Alike K ρ φ A B) (ia : Alike K ρ φ a c)
@@ -160,9 +161,11 @@ theorem meanParams_alike (d : IndDecl) : ∀ (as bs : List Value) (i : Nat) (e :
   | [], _ :: _, _, _, h, _, _, _, _ => h.elim
   | _ :: _, [], _, _, h, _, _, _, _ => h.elim
   | a :: as, b :: bs, i, e, ⟨hab, hrest⟩, ⟨na, nas⟩, ⟨nb, nbs⟩, pa, pb => by
+    rw [meanParams] at pa pb
     obtain ⟨m1, pa'⟩ := POk.cons (m := meanV K ρ φ (.plain (K.dm.paramTy d i e)) a) pa
     obtain ⟨m2, pb'⟩ := POk.cons (m := meanV K ρ φ (.plain (K.dm.paramTy d i e)) b) pb
     have e1 := hab _ _ na nb (.inr (.inl m1)) (.inr (.inl m2))
+    rw [meanParams, meanParams]
     show meanV K ρ φ (.plain (K.dm.paramTy d i e)) a :: meanParams K ρ φ d (i + 1)
         (e ++ [meanV K ρ φ (.plain (K.dm.paramTy d i e)) a]) as =
       meanV K ρ φ (.plain (K.dm.paramTy d i e)) b :: meanParams K ρ φ d (i + 1)

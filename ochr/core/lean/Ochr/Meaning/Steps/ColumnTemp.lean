@@ -530,10 +530,11 @@ theorem rel_of_withTempT_num {K : RunCtx} {ρ : Assignment} {φ : Future} {π : 
 theorem _root_.Ochr.Value.Num.mean {v : Value} (hv : v.Num) :
     ∃ m : Nat, ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS), meanV K ρ φ hint v = .el0 Nat m := by
   induction hv with
-  | zero => exact ⟨0, fun _ _ _ _ => rfl⟩
+  | zero => exact ⟨0, fun _ _ _ _ => by rw [meanV]⟩
   | succ _ ih =>
     obtain ⟨m, hm⟩ := ih
     refine ⟨m + 1, fun K ρ φ hint => ?_⟩
+    rw [meanV]
     show (meanV K ρ φ (.plain TyM.nat) _).succ = _
     rw [hm, Sem.succ, Sem.asNat_el0]
 

@@ -50,15 +50,15 @@ theorem side_succ_num {T : TyM} {x : Value} (h : SideOkV K ρ φ T (.succ x)) :
     ∃ n, meanV K ρ φ (.plain TyM.nat) x = .el0 Nat n := by
   rcases h with h | h
   · cases h
-  · exact sem_succ_num (mem_whole K.dm.read_wholeFields h)
+  · rw [meanV] at h; exact sem_succ_num (mem_whole K.dm.read_wholeFields h)
 
 theorem side_of_num {x : Value} {n : Nat} (hn : meanV K ρ φ (.plain TyM.nat) x = .el0 Nat n) :
     SideOkV K ρ φ (capTy K ρ φ .tNat) x :=
-  .inr (by show meanV K ρ φ (.plain TyM.nat) x ∈ₛ[K.dm.read] TyM.nat; rw [hn]; exact ⟨n, rfl⟩)
+  .inr (by unfold capTy; rw [meanV]; show meanV K ρ φ (.plain TyM.nat) x ∈ₛ[K.dm.read] TyM.nat; rw [hn]; exact ⟨n, rfl⟩)
 
 theorem fit_of_sideV {T : TyM} {a : Value} (h : SideOkV K ρ φ T a) : Fit K.dm.read T (meanV K ρ φ (.plain T) a) := by
   rcases h with rfl | h
-  · exact .inl rfl
+  · exact .inl (by rw [meanV])
   · exact .inr (.inl h)
 
 theorem beq_bot_iff (a : Value) : Value.beq a .bot = true ↔ a = .bot := by
@@ -67,7 +67,7 @@ theorem beq_bot_iff (a : Value) : Value.beq a .bot = true ↔ a = .bot := by
 theorem sideOk_of_sideV {T : TyM} {a : Value} (h : SideOkV K ρ φ T a) :
     SideOk K.dm.read T (meanV K ρ φ (.plain T) a) := by
   rcases h with rfl | h
-  · exact .inl rfl
+  · exact .inl (by rw [meanV])
   · exact .inr h
 
 theorem disj_plain_absurd {T : TyM} {a b : Value} (pa : Plain a) (hd : distinctCtors a b = true)
@@ -78,7 +78,7 @@ theorem disj_plain_absurd {T : TyM} {a b : Value} (pa : Plain a) (hd : distinctC
     cases b with
     | succ b' =>
       obtain ⟨m, hm⟩ := side_succ_num sb
-      have e' : Sem.el0 Nat 0 = (meanV K ρ φ (.plain TyM.nat) b').succ := e
+      have e' : Sem.el0 Nat 0 = (meanV K ρ φ (.plain TyM.nat) b').succ := by rw [meanV, meanV] at e; exact e
       rw [hm, sem_succ_el0] at e'
       cases e'
     | _ => simp [distinctCtors] at hd
@@ -86,14 +86,14 @@ theorem disj_plain_absurd {T : TyM} {a b : Value} (pa : Plain a) (hd : distinctC
     cases b with
     | zero =>
       obtain ⟨n, hn⟩ := side_succ_num sa
-      have e' : (meanV K ρ φ (.plain TyM.nat) a').succ = Sem.el0 Nat 0 := e
+      have e' : (meanV K ρ φ (.plain TyM.nat) a').succ = Sem.el0 Nat 0 := by rw [meanV, meanV] at e; exact e
       rw [hn, sem_succ_el0] at e'
       cases e'
     | _ => simp [distinctCtors] at hd
   | ind => cases pa
   | _ => simp [distinctCtors] at hd
 
-theorem capTy_tNat : capTy K ρ φ .tNat = TyM.nat := rfl
+theorem capTy_tNat : capTy K ρ φ .tNat = TyM.nat := by unfold capTy; rw [meanV] <;> rfl
 
 end
 
@@ -120,7 +120,7 @@ theorem eqTo_plain (hp : PremFn K ρ φ G) (hu : UnitOk K ρ φ Plain) (hl : Lib
         rw [(beq_bot_iff a).2 hab, (beq_bot_iff b).2 hb']
       rcases sb with hb' | hb'
       · exact hb hb'
-      · subst hab; exact mem_ne_moved hb' (e.symm.trans rfl)
+      · subst hab; exact mem_ne_moved hb' (e.symm.trans (by rw [meanV]))
     · rcases sa with ha' | ha'
       · exact hab ha'
       · have hb : b = .bot := by
@@ -131,7 +131,7 @@ theorem eqTo_plain (hp : PremFn K ρ φ G) (hu : UnitOk K ρ φ Plain) (hl : Lib
           · exact absurd ((beq_bot_iff b).1 e2) hnb
           · exact absurd ((beq_bot_iff a).1 e1) hab
           · rfl
-        subst hb; exact mem_ne_moved ha' (e.trans rfl)
+        subst hb; exact mem_ne_moved ha' (e.trans (by rw [meanV]))
   | _, _, _, _, .refl d, pa, pb, na, nb, sa, sb, _ => fun hint => by
     rw [hl.tru hint, convV_alike_plain hp hu d pa pb _ _ na nb (fit_of_sideV sa) (fit_of_sideV sb)]
     congr 2
@@ -139,10 +139,11 @@ theorem eqTo_plain (hp : PremFn K ρ φ G) (hu : UnitOk K ρ φ Plain) (hl : Lib
   | A, .succ a', .succ b', P, .succ d, .succ pa, .succ pb, na, nb, sa, sb, _ => by
     obtain ⟨n, hn⟩ := side_succ_num sa
     obtain ⟨m, hm⟩ := side_succ_num sb
-    have ih := eqTo_plain hp hu hl d pa pb na nb (side_of_num hn) (side_of_num hm) rfl
+    have ih := eqTo_plain hp hu hl d pa pb na nb (side_of_num hn) (side_of_num hm) (by rw [capTy_tNat]; rfl)
     intro hint
     rw [ih hint]
     congr 2
+    rw [capTy_tNat, meanV, meanV]
     show (meanV K ρ φ (.plain TyM.nat) a' = meanV K ρ φ (.plain TyM.nat) b') =
       ((meanV K ρ φ (.plain TyM.nat) a').succ = (meanV K ρ φ (.plain TyM.nat) b').succ)
     rw [hn, hm, sem_succ_el0, sem_succ_el0]

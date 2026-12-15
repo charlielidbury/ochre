@@ -45,7 +45,7 @@ theorem zero_core (hZ : ZeroInv) (hI : InvSteps) {n : Nat} {typed : Bool} {hint 
   have hinv : Inv K.D K.Γ (st'.withTempT .zero (some .tNat)).norm :=
     hI.pushInert K.D K.Γ st' .zero _ (.inl .zero) (by rw [← hk.norm]; exact hp.inv)
   refine ⟨ρ, K.Δ, π, (.el0 Nat 0, .plain TyM.nat), s, ⟨?_, ?_, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
-    runT_zero _ _ _, rfl, fun T hT _ => ?_, rfl, ?_, ?_⟩
+    runT_zero _ _ _, by rw [meanV], fun T hT _ => ?_, rfl, ?_, ?_⟩
   · rw [hk.absTy]; exact Nat.le_refl _
   · rw [hk.nextLoan]; exact Nat.le_refl _
   · cases hT; exact strAgree_tNat
@@ -409,7 +409,8 @@ theorem succ_core (hS : SuccInv) (hI : InvSteps) {n : Nat} {u : Term} {P Pu : MS
   · rw [hk₀.nextLoan]; exact Nat.le_trans he.lab hq.nextLoan
   · intro σ hσ; rw [hk₀.absTy] at hσ; exact he.agree σ hσ
   · intro l hl; rw [hk₀.nextLoan] at hl; exact he.ren l hl
-  · show (meanV _ _ _ (.plain TyM.nat) v₀).succ = _
+  · rw [meanV]
+    show (meanV _ _ _ (.plain TyM.nat) v₀).succ = _
     rw [hm', Sem.succ, Sem.asNat_el0]
   · cases hT; exact strAgree_tNat
   · refine ⟨hp₁.ctx.of_eq (hq.inds.symm) (hq.globals.symm), ?_, ?_⟩
