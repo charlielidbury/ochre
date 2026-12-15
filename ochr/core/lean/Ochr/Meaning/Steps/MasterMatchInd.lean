@@ -83,18 +83,13 @@ theorem runT_matchInd_tailData {K : RunCtx} {ρ : Assignment} {φ : Future} (hin
     runT K ρ φ true hint (.matchInd p n arms) s =
       some (r, if oneCtor K.Γ n = true then s₁ else joinDrop K φ (movedPlaces φ sA) (.matchInd p n arms) s₁) := by
   have hip : tg.isProof = false := by cases tg <;> first | exact absurd rfl hnp | rfl
-  have hme : optCheck (MatchEntryOk K φ (!true && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) sA) = some ⟨⟩ := by
-    unfold optCheck; rw [if_pos]; intro e; simp at e
-  have hent : matchEntry K φ (!true && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) sA = (sA, fun _ s₂ => s₂) := by
-    simp [matchEntry]
   have hjo : optCheck (tg.isProof = true ∨ oneCtor K.Γ n = true ∨
       JoinDropOk K φ (movedPlaces φ sA) (.matchInd p n arms) s₁) = some ⟨⟩ := by
     unfold optCheck; rw [if_pos]; exact Or.inr hj
   rw [runT]
   simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false]
   rw [SM.guarded_of hT, htag]
-  simp only [bind, Option.bind, hent, tailHint_true]
-  rw [hme]
+  simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, ↓reduceIte, tailHint_true]
   simp only [hc, harm]
   rw [hjo]
 
@@ -295,10 +290,6 @@ theorem runT_matchInd_tailProof {K : RunCtx} {ρ : Assignment} {φ : Future} (hi
     (hj : K.D.joinMoves (scopeOf s₁) (movedPlaces φ sA) (.matchInd p n arms) = []) :
     runT K ρ φ true hint (.matchInd p n arms) s = some ((.proof, .plain (TyM.prop True)), s) := by
   have hip : tg.isProof = false := by cases tg <;> first | exact absurd rfl hnp | rfl
-  have hme : optCheck (MatchEntryOk K φ (!true && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) sA) = some ⟨⟩ := by
-    unfold optCheck; rw [if_pos]; intro e; simp at e
-  have hent : matchEntry K φ (!true && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) sA = (sA, fun _ s₂ => s₂) := by
-    simp [matchEntry]
   have hjo : optCheck (tg.isProof = true ∨ oneCtor K.Γ n = true ∨
       JoinDropOk K φ (movedPlaces φ sA) (.matchInd p n arms) s₁) = some ⟨⟩ := by
     unfold optCheck; rw [if_pos]; right; right; unfold JoinDropOk; rw [hj]; trivial
@@ -308,8 +299,7 @@ theorem runT_matchInd_tailProof {K : RunCtx} {ρ : Assignment} {φ : Future} (hi
   rw [runT]
   simp only [SM.erasedIf, hfl2, if_true]
   rw [SM.guarded_of hT, htag]
-  simp only [bind, Option.bind, hent, tailHint_true]
-  rw [hme]
+  simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, ↓reduceIte, tailHint_true]
   simp only [hc, harm]
   rw [hjo]
 

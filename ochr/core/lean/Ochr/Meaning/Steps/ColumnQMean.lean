@@ -33,27 +33,8 @@ theorem dropN_setN0 (K : RunCtx) (s : SState) : dropN K (setN0 K s) = dropN K s 
   simp only [Function.comp_apply, List.modify_modify_eq]
   rfl
 
-/-- **[Entry] at `Q`'s match** (not in tail position): the captures are `n` by move (the decision `ParDecQ.caps`); its
-access changes nothing on a state with no live label, its ends are strict-OK, and the lending after the arm does
-nothing to a result with no label. -/
-theorem entryQ (hd : ParDecQ K.D) (h : RefP ρ φ g s RIu) (hmv : movedPlaces φ s = []) :
-    optCheck (MatchEntryOk K φ true matchQ s) = some ⟨⟩ ∧ (matchEntry K φ true matchQ s).1 = s ∧
-      ∀ s₂, (matchEntry K φ true matchQ s).2 none s₂ = s₂ := by
-  have hbc : K.D.blockCaps (scopeOf s) (movedPlaces φ s) matchQ = ([.var 0], [(.var 0, 2)]) := by
-    rw [h.scope, hmv]; exact hd.caps
-  have hre : entryReroot s (.var 0) = s := by
-    unfold entryReroot; rw [h.resolve0]; exact ColumnP.accessLentPrefix_nil s _
-  refine ⟨?_, ?_, ?_⟩
-  · unfold optCheck; rw [if_pos]; intro _
-    unfold EntryAccessOk; rw [hbc]
-    refine ⟨⟨?_, trivial⟩, ⟨⟨?_, ?_⟩, trivial⟩⟩
-    · unfold EntryRerootOk; rw [h.resolve0]; dsimp only; unfold LentPrefixOk; rw [ColumnP.lentPrefix_nil]; trivial
-    · simp only [List.foldl_cons, List.foldl_nil, hre]; rw [h.resolve0]; exact h.accessOk K φ _ _
-    · intro e; cases e
-  · unfold matchEntry; simp only [if_true]; unfold entryAccess; rw [hbc]
-    simp only [List.foldl_cons, List.foldl_nil, hre]
-    unfold entryCap; rw [h.resolve0]; dsimp only; rw [h.access]; rfl
-  · intro s₂; unfold matchEntry; simp only [if_true]; split <;> rfl
+-- lead100 (R1): `entryQ` ([Entry] at `Q`'s match through `matchEntry`) DELETED with `matchEntry`: the match is its
+-- block's call now (`SM.blockCall`), whose entry is `entryAccess` at the same captures.
 
 /-- **The match, not in tail position, at both tags** (as `ColumnP.runP`, with [Entry] first): on `0` the arm `Z`, on
 `a + 1` the arm's read of `n.0`; then the join's drop of `n`. The state after is `n` moved in both. -/
@@ -61,51 +42,12 @@ theorem runMatchQ (hd : ParDecQ K.D) (h : RefP ρ φ g s RIu) (hg : ∀ q, Sem.m
     (ρ 0 = .el0 Nat 0 → runT K ρ φ false hint matchQ s = some ((.el0 Nat 0, .plain TyM.nat), dropN K s)) ∧
     (∀ a, ρ 0 = .el0 Nat (a + 1) →
       runT K ρ φ false hint matchQ s = some ((.el0 Nat a, .plain TyM.nat), dropN K s)) := by
-  have hfl : K.D.flags (scopeOf s) (.matchNat (.var 0) .zero (.place pn0)) = (false, false) := by
-    rw [h.scope]; exact hd.p.1
-  have htag : TagOk K φ (.var 0) s := by unfold TagOk; rw [h.resolve0]; exact h.accessOk K φ _ _
-  have htg : ∀ k, ρ 0 = .el0 Nat k →
-      SM.guarded (TagOk K φ (.var 0)) (tagOf K φ (.var 0) natTag) s = some (natTag (.el0 Nat k) (s.tyAt (.bind 1 1)), s) := by
-    intro k hk
-    rw [SM.guarded_of htag]; unfold tagOf; rw [h.resolve0]; dsimp only
-    rw [h.access, h.typedFuture, h.valN, hk]; rfl
-  have hj : ∀ s', RefJ s' RIu → optCheck (JoinDropOk K φ [] (.matchNat (.var 0) .zero (.place pn0)) s') = some ⟨⟩ ∧
-      joinDrop K φ [] (.matchNat (.var 0) .zero (.place pn0)) s' = dropN K s' := fun s' h' => by
-    obtain ⟨hjok, hjd⟩ := ColumnP.joinP (φ := φ) hd.p h'
-    exact ⟨by unfold optCheck; exact if_pos hjok, hjd⟩
-  refine ⟨fun h0 => ?_, fun a h0 => ?_⟩
-  · have hz : runT K ρ φ false (.plain TyM.err) .zero s = some ((.el0 Nat 0, .plain TyM.nat), s) := by
-      rw [runT]; rfl
-    have hmv := h.movedPlaces h0 hg
-    obtain ⟨hme, hent1, hent2⟩ := entryQ hd h hmv
-    change optCheck (MatchEntryOk K φ true (.matchNat (.var 0) .zero (.place pn0)) s) = some ⟨⟩ at hme
-    change (matchEntry K φ true (.matchNat (.var 0) .zero (.place pn0)) s).1 = s at hent1
-    change ∀ s₂, (matchEntry K φ true (.matchNat (.var 0) .zero (.place pn0)) s).2 none s₂ = s₂ at hent2
-    have hnt : natTag (.el0 Nat 0) (s.tyAt (.bind 1 1)) = .el0 Nat 0 := by simp [natTag, Sem.asNat_el0]
-    show runT K ρ φ false hint (.matchNat (.var 0) .zero (.place pn0)) s = _
-    rw [runT]
-    simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false]
-    rw [htg 0 h0, hnt]
-    simp only [bind, Option.bind, Bool.not_false, hme, hent1, Sem.asNat_el0, tailHint_false, hz, hmv]
-    rw [(hj s h.toRefJ).1, (hj s h.toRefJ).2]
-    simp only [TyS.plain, hent2]
-    rw [hme]
-  · have hmv := h.movedPlaces h0 hg
-    obtain ⟨hme, hent1, hent2⟩ := entryQ hd h hmv
-    change optCheck (MatchEntryOk K φ true (.matchNat (.var 0) .zero (.place pn0)) s) = some ⟨⟩ at hme
-    change (matchEntry K φ true (.matchNat (.var 0) .zero (.place pn0)) s).1 = s at hent1
-    change ∀ s₂, (matchEntry K φ true (.matchNat (.var 0) .zero (.place pn0)) s).2 none s₂ = s₂ at hent2
-    have hnt : natTag (.el0 Nat (a + 1)) (s.tyAt (.bind 1 1)) = .el0 Nat 1 := by simp [natTag, Sem.asNat_el0]
-    have harm := ColumnP.runArmS (K := K) hd.p h h0 false (.plain TyM.err)
-    have hj₁ : RefJ (setN0 K s) RIu := h.toRefJ.setAt _ _
-    show runT K ρ φ false hint (.matchNat (.var 0) .zero (.place pn0)) s = _
-    rw [runT]
-    simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false]
-    rw [htg (a + 1) h0, hnt]
-    simp only [bind, Option.bind, Bool.not_false, hme, hent1, Sem.asNat_el0, tailHint_false, harm, hmv]
-    rw [(hj _ hj₁).1, (hj _ hj₁).2, dropN_setN0]
-    simp only [TyS.plain, hent2]
-    rw [hme]
+  -- BLOCK(D187): not in tail position the match is its block's call (`SM.blockCall`): [Entry] at `n` by move (no
+  -- change), the argument `n` moved (`n` reads moved after), the frame with the parameter holding `ρ σ0`, the body
+  -- (the match renamed) at tail ( `ColumnP.runP`'s computation in the frame), the pop and no lending. Owed: the block's
+  -- unfolding at this state, and that the state after the pop is `dropN K s` (the frame's removal and the argument's
+  -- temporary; MAY BE FALSE as stated, up to the moved argument's parked temporary)
+  sorry
 
 /-- **`Q`'s body, run directly**: `S(ρ σ0 - 1)` at `Nat`, `n` moved. -/
 theorem runBodyQ (hd : ParDecQ K.D) (h : RefP ρ φ g s RIu) (hg : ∀ q, Sem.movedIn g q = []) (tl : Bool) (hint : TyS)
@@ -291,16 +233,14 @@ theorem runT_sealQ (hd : ParDecQ K.D) (h : TyS) {m : Nat} (h0 : ρ 0 = .el0 Nat 
     rw [runArgs]
     simp only [Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false, Bind.bind]
     rw [runT, meanV]; simp only [runArgs]; rfl  -- REFOUND (lead99): meanV and the rest's runArgs by their equations
-  unfold sealQ
-  rw [runT]
-  simp only [show K.D.flags (scopeOf (emptyState 0)) (.call (.val anonQ) [.val (.abs 0)] true) = (false, false)
-    from hd.flSeal]
-  simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
-  simp only [SM.headOf, Bind.bind, h1]
-  rw [h2]
-  dsimp only
-  rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl)), h0]
-  exact callOf_A hd m _ rfl _
+  -- BLOCK(D187): `anonQ` is a sealed block's head (`blockHead?`: no captures, no `by`, a reading recorded for its
+  -- parameter), so the reference calls it as the block it is (`SM.blockCall` at the argument `ρ σ0`, its body `matchQ`
+  -- renamed at its codomain's meaning, in tail position), not through the closure's meaning (`callOf_A`, the proof as it
+  -- stood). Owed: the block's unfolding here (the frame pushed on `emptyState 0`, `ColumnP.runP`'s computation in the
+  -- frame, the pop back to a state equal to `emptyState 0`: the shape after the removal is `none` everywhere, by `funext`).
+  -- MECHANICAL, likely true
+  have _ := h1; have _ := h2
+  sorry
 
 /-- **What the checker's closed-off block means**: `⌈anonQ(σ0)⌉` means `ρ σ0 - 1` wherever `ρ σ0` is a number, at every
 hint: the reference's direct run of the match (`runMatchQ`) gives the same, at every assignment. -/

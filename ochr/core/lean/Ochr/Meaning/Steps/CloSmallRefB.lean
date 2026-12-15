@@ -166,7 +166,7 @@ theorem gB_at (K : RunCtx) (hd : DecB K.D) (ρ : Assignment) (φ : Future) (a x 
   rw [hcd, fnErasedD_other, SM.bodyRun_false]
   have hsc : scopeOf s₂ = RLB := by unfold scopeOf; rw [henv]; rfl
   rw [runT_clone K ρ φ true _ _ s₂ (by rw [hsc]; exact hd.flClone)]
-  simp only [SM.headOf]
+  simp only [SM.headOf, blockHead?]
   have hres : resolve s₂ (.var 2) = some (.bind 2 2, []) := by
     unfold resolve; simp [SState.varPos, henv, SState.topIdx, Place.steps]
   rw [readCopy_nat K φ s₂ 2 (.bind 2 2) (a + 1) (funext hsh) hres (live_nb s₂ hsh)
@@ -281,7 +281,7 @@ theorem runT_callB (K : RunCtx) (hd : DecB K.D) (ρ : Assignment) (φ : Future) 
   rw [runT]
   show SM.erasedIf (K.D.flags (scopeOf s) callB) _ s = _
   rw [hsc, hd.flCall]
-  simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false, SM.headOf]
+  simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false, SM.headOf, blockHead?]
   have hb1 : ∀ (f : Res → SM Res), (SM.guarded (ContentOk K φ (.var 0)) (readPlace K φ (.var 0) true) >>= f) s =
       f (closureAt K.dm.read 1 φ psI outI (gB K ρ φ a), .plain (piTyAt K.dm.read 1 psI outI)) s := fun f => by
     simp only [bind, hhead]
@@ -392,7 +392,7 @@ theorem gK_at (K : RunCtx) (hd : DecB0 K.D) (ρ : Assignment) (φ : Future) (a x
   rw [hcd, fnErasedD_other, SM.bodyRun_false]
   have hsc : scopeOf s₂ = RLB0 := by unfold scopeOf; rw [henv]; rfl
   rw [runT_clone K ρ φ true _ _ s₂ (by rw [hsc]; exact hd.flClone)]
-  simp only [SM.headOf]
+  simp only [SM.headOf, blockHead?]
   have hres : resolve s₂ (.var 2) = some (.bind 1 0, []) := by
     unfold resolve; simp [SState.varPos, henv, SState.topIdx, Place.steps]
   rw [readCopy_nat K φ s₂ 2 (.bind 1 0) (a + 1) (funext hsh) hres (live_nb s₂ hsh)

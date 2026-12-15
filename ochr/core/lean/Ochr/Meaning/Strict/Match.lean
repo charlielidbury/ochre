@@ -75,18 +75,13 @@ theorem accessLentPrefix_cases (pos : Pos) (steps : List Step) (s : SState) :
   · exact .inl rfl
 
 /-- A block's entry: accesses, and D112's invalidation for the captures by `&`, where their ends are
-strict (`MatchEntryOk`). -/
-theorem sgood_matchEntry {s : SState} (hs : SGood K.dm K.Γ φ s) (ent : Bool) (mt : Term)
-    (hok : MatchEntryOk K φ ent mt s) : SGood K.dm K.Γ φ (matchEntry K φ ent mt s).1 := by
-  unfold matchEntry
-  split
-  · rename_i he
-    have h := hok he
-    dsimp only
-    unfold entryAccess
-    exact sgood_foldOk (entryCap K φ) (EntryCapOk K φ) (fun s qk hs h => sgood_entryCap hs qk h) _
-      (sgood_foldOk entryReroot (EntryRerootOk K φ) (fun s q hs h => sgood_entryReroot hs q h) _ hs h.1) h.2
-  · exact hs
+strict (`EntryAccessOk`). lead100: restated from `sgood_matchEntry` (its `matchEntry` deleted with the reference's
+imitation of the block): the block's call makes the entry (`SM.blockCall`'s caller, `runT`'s match and `J` clauses). -/
+theorem sgood_entryAccess {s : SState} (hs : SGood K.dm K.Γ φ s) (bc : List Place × List (Place × Nat))
+    (h : EntryAccessOk K φ bc s) : SGood K.dm K.Γ φ (entryAccess K φ bc s) := by
+  unfold entryAccess
+  exact sgood_foldOk (entryCap K φ) (EntryCapOk K φ) (fun s qk hs h => sgood_entryCap hs qk h) _
+    (sgood_foldOk entryReroot (EntryRerootOk K φ) (fun s q hs h => sgood_entryReroot hs q h) _ hs h.1) h.2
 
 theorem sgood_tagOf {p : Place} {tag : Sem → TyS → Sem} {s s' : SState} {tg : Sem} (hs : SGood K.dm K.Γ φ s)
     (hok : TagOk K φ p s) (h : tagOf K φ p tag s = some (tg, s')) : SGood K.dm K.Γ φ s' := by

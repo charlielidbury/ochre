@@ -149,36 +149,33 @@ theorem runT_bodyR_label {h : TyS} {s s' : SState} {r : Res} {q : Pos} {T : TyM}
       have hty₁ : ((s.access p hit).tyAt q).m = T := by rw [Strict.tyAt_access]; exact hty
       rw [hg] at hx
       simp only [bind, Option.bind] at hx
-      -- the entry is the identity in tail position
-      have hme : ∀ t, (matchEntry K φ (!true) t (s.access p hit)).fst = s.access p hit := fun _ => rfl
-      simp only [hme] at hx
+      -- tail position: the in-place branch, no entry (lead100: `matchEntry` deleted)
+      simp only [Bool.true_eq_false, ↓reduceIte] at hx
       split at hx
-      · cases hx
-      · split at hx
-        · -- the arm `Z`: unlabelled
-          split at hx
-          · cases hx
-          · rename_i hz
-            dsimp only at hx
-            split at hx
-            · cases hx
-            · simp only [Option.some.injEq, Prod.mk.injEq] at hx
-              obtain ⟨rfl, -⟩ := hx
-              rw [runT] at hz
-              simp only [Pure.pure, Option.some.injEq, Prod.mk.injEq] at hz
-              obtain ⟨⟨-, rfl⟩, -⟩ := hz
-              rfl
-        · -- the arm `S`: the call
-          split at hx
-          · cases hx
-          · rename_i hc
-            dsimp only at hx
-            split at hx
-            · cases hx
-            · simp only [Option.some.injEq, Prod.mk.injEq] at hx
-              obtain ⟨rfl, -⟩ := hx
-              exact runT_callR_label hres₁ hty₁ hcall hc
+      · -- the arm `Z`: unlabelled
+        split at hx
         · cases hx
+        · rename_i hz
+          dsimp only at hx
+          split at hx
+          · cases hx
+          · simp only [Option.some.injEq, Prod.mk.injEq] at hx
+            obtain ⟨rfl, -⟩ := hx
+            rw [runT] at hz
+            simp only [Pure.pure, Option.some.injEq, Prod.mk.injEq] at hz
+            obtain ⟨⟨-, rfl⟩, -⟩ := hz
+            rfl
+      · -- the arm `S`: the call
+        split at hx
+        · cases hx
+        · rename_i hc
+          dsimp only at hx
+          split at hx
+          · cases hx
+          · simp only [Option.some.injEq, Prod.mk.injEq] at hx
+            obtain ⟨rfl, -⟩ := hx
+            exact runT_callR_label hres₁ hty₁ hcall hc
+      · cases hx
   · exact hl
 
 end

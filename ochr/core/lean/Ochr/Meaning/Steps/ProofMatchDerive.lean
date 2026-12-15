@@ -25,17 +25,10 @@ theorem runT_matchInd_proofErased {K : RunCtx} {ρ : Assignment} {φ : Future} (
     (hfl2 : (K.D.flags (scopeOf s) (.matchInd p n arms)).2 = true)
     (hT : TagOk K φ p s) (htag : tagOf K φ p indTag s = some (.proof, sA)) (hns : K.D.subsingleton n = false) :
     runT K ρ φ tl hint (.matchInd p n arms) s = some ((.proof, .plain (TyM.prop True)), s) := by
-  have hme : optCheck (MatchEntryOk K φ (!tl && !Sem.proof.isProof && !oneCtor K.Γ n) (.matchInd p n arms) sA)
-      = some ⟨⟩ := by
-    unfold optCheck; rw [if_pos]; intro e; simp [Sem.isProof] at e
-  have hent : matchEntry K φ (!tl && !Sem.proof.isProof && !oneCtor K.Γ n) (.matchInd p n arms) sA =
-      (sA, fun _ s₂ => s₂) := by
-    simp [matchEntry, Sem.isProof]
   rw [runT]
   simp only [SM.erasedIf, hfl2, if_true]
   rw [SM.guarded_of hT, htag]
-  simp only [bind, Option.bind, hent]
-  rw [hme]
+  simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, Sem.isProof, ↓reduceIte]
   simp [hns]
 
 /-! ## The witness's assignment -/

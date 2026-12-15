@@ -103,16 +103,11 @@ theorem runT_matchInd_one {K : RunCtx} {ρ : Assignment} {φ : Future} (tl : Boo
   dsimp only
   congr 1
   funext s'
-  have hme : ∀ (s₁ : SState), optCheck (MatchEntryOk K φ false (.matchInd p n [(h, a)]) s₁) = some ⟨⟩ := by
-    intro s₁; unfold optCheck; rw [if_pos]; intro e; cases e
-  have hent : ∀ (s₁ : SState), matchEntry K φ false (.matchInd p n [(h, a)]) s₁ = (s₁, fun _ s₂ => s₂) := by
-    intro s₁; simp [matchEntry]
   have hjo : ∀ (P Q : Prop), optCheck (P ∨ True ∨ Q) = some ⟨⟩ := by
     intro P Q; unfold optCheck; rw [if_pos (.inr (.inl trivial))]
   rcases hg : SM.guarded (TagOk K φ p) (tagOf K φ p indTag) s' with _ | ⟨tg, s₁⟩
   · rfl
-  · simp only [bind, Option.bind, hone, Bool.not_true, Bool.and_false, hent]
-    rw [hme]
+  · simp only [bind, Option.bind, hone, Bool.not_true, Bool.and_false, Bool.true_eq_false, false_and, and_false, ↓reduceIte]
     cases tg with
     | proof =>
       simp only [List.length_singleton, and_true]

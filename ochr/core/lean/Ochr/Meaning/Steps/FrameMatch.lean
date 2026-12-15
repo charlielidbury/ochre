@@ -760,31 +760,17 @@ theorem tag_frameInv (hs₀ : FrameStart s₀ ks) {s s' : SState} (h : FrameInv 
           (shrinks_tagOf K φ e1) (shrinks_tagOf K φ e2)⟩
   · rw [if_neg ht, if_neg (fun h' => ht (hok.2 h'))]; trivial
 
-/-- **[Entry] of a match** (`matchEntry`'s state, its strict test): related states after, the same test, and the same
-places moved at the start (what the join drops is read from them). -/
-theorem entry_frameInv (hs₀ : FrameStart s₀ ks) {s s' : SState} (h : FrameInv K φ σ s₀ ks s s') (ent : Bool)
-    (mt : Term) :
-    (MatchEntryOk K φ ent mt s ↔ MatchEntryOk K φ ent mt s') ∧
-      (MatchEntryOk K φ ent mt s → FrameInv K φ σ s₀ ks (matchEntry K φ ent mt s).1 (matchEntry K φ ent mt s').1) := by
-  have hbc : K.D.blockCaps (scopeOf s) (movedPlaces φ s) mt = K.D.blockCaps (scopeOf s') (movedPlaces φ s') mt := by
-    rw [scopeOf_corr h.acc.rel, movedPlaces_corr φ h.acc.rel h.acc.shape h.acc.loc]
-  generalize hb : K.D.blockCaps (scopeOf s') (movedPlaces φ s') mt = bc at hbc
-  have e1 : ∀ e, MatchEntryOk K φ e mt s ↔ (e = true → EntryAccessOk K φ bc s) := fun e => by
-    unfold MatchEntryOk; rw [hbc]
-  have e1' : ∀ e, MatchEntryOk K φ e mt s' ↔ (e = true → EntryAccessOk K φ bc s') := fun e => by
-    unfold MatchEntryOk; rw [hb]
-  have e2 : (matchEntry K φ true mt s).1 = entryAccess K φ bc s := by unfold matchEntry; rw [hbc]; rfl
-  have e2' : (matchEntry K φ true mt s').1 = entryAccess K φ bc s' := by unfold matchEntry; rw [hb]; rfl
+/-- **[Entry] of a block** (`entryAccess` at the captures `bc`, its strict test): related states after, the same test.
+lead100: restated from `entry_frameInv` (its `matchEntry` deleted); the block's call makes the entry. -/
+theorem entryAccess_frameInv (hs₀ : FrameStart s₀ ks) {s s' : SState} (h : FrameInv K φ σ s₀ ks s s')
+    (bc : List Place × List (Place × Nat)) :
+    (EntryAccessOk K φ bc s ↔ EntryAccessOk K φ bc s') ∧
+      (EntryAccessOk K φ bc s → FrameInv K φ σ s₀ ks (entryAccess K φ bc s) (entryAccess K φ bc s')) := by
   obtain ⟨hacc, hok⟩ := entryAccess_corr φ hs₀ bc h.acc
-  refine ⟨by rw [e1, e1']; exact imp_congr_right fun _ => hok, fun hme => ?_⟩
-  cases ent with
-  | false => exact h
-  | true =>
-    have hme' := (e1 true).1 hme rfl
-    have g1 := Strict.sgood_matchEntry (K := K) (φ := φ) h.good true mt hme
-    have g2 := Strict.sgood_matchEntry (K := K) (φ := φ) h.good' true mt ((e1' true).2 fun _ => hok.1 hme')
-    rw [e2] at g1 ⊢; rw [e2'] at g2 ⊢
-    exact h.of_ops hacc g1 g2 (shrinks_entryAccess K φ _ _) (shrinks_entryAccess K φ _ _)
+  refine ⟨hok, fun hme => ?_⟩
+  exact h.of_ops hacc (Strict.sgood_entryAccess (K := K) (φ := φ) h.good bc hme)
+    (Strict.sgood_entryAccess (K := K) (φ := φ) h.good' bc (hok.1 hme)) (shrinks_entryAccess K φ _ _)
+    (shrinks_entryAccess K φ _ _)
 
 end
 
@@ -844,44 +830,9 @@ theorem absorbedBy_up {ys ys' : List Site}
       · exfalso; rw [he] at hp; obtain ⟨xp, xπ, xf⟩ := x; cases xp <;> simp [upPos] at hp
   simp only [upSite]; rw [e]; rfl
 
-/-- The sites `entryLend` makes for the captures by `&`, read at a state. -/
-def capSites (bc2 : List (Place × Nat)) (t : SState) : List Site :=
-  bc2.filterMap fun qk => if qk.2 == 1 then (resolve t qk.1).map fun ps => ({ pos := ps.1, path := ps.2, fill := true } : Site)
-    else none
-
-theorem entryLend_eq (bc : List Place × List (Place × Nat)) (snap : List Site) (k : Nat) (t : SState) (hk : t.Live k) :
-    entryLend bc snap (some k) t = t.setLent k ((t.lent k).filter (fun x => !absorbedBy (capSites bc.2 t ++ snap) x) ++
-      (capSites bc.2 t ++ snap)) := by
-  unfold entryLend capSites; dsimp only; rw [if_pos (show k ∈ t.liveLabels from hk)]
-
-theorem entryLend_dead (bc : List Place × List (Place × Nat)) (snap : List Site) (k : Nat) (t : SState)
-    (hk : ¬ t.Live k) : entryLend bc snap (some k) t = t := by
-  unfold entryLend; dsimp only; rw [if_neg (show k ∉ t.liveLabels from hk)]
-
-theorem capSites_corr (h : FrameRel σ s₀ ks t t') (bc2 : List (Place × Nat)) :
-    capSites bc2 t' = (capSites bc2 t).map (upSite ks.length) := by
-  unfold capSites
-  rw [List.map_filterMap]
-  congr 1; funext qk
-  cases hq : (qk.2 == 1)
-  · rfl
-  · simp only [if_true]
-    rw [(resolve_corr h qk.1).1]
-    cases resolve t qk.1 <;> rfl
-
-theorem mem_capSites {bc2 : List (Place × Nat)} {t : SState} {x : Site} (hx : x ∈ capSites bc2 t) :
-    x.fill = true ∧ ∃ q steps, resolve t q = some (x.pos, steps) := by
-  unfold capSites at hx
-  obtain ⟨qk, -, hqk⟩ := List.mem_filterMap.mp hx
-  split at hqk
-  · cases e : resolve t qk.1 with
-    | none => rw [e] at hqk; cases hqk
-    | some ps =>
-      rw [e] at hqk
-      simp only [Option.map_some, Option.some.injEq] at hqk
-      subst hqk
-      exact ⟨rfl, qk.1, ps.2, e⟩
-  · cases hqk
+-- lead100 (R1): `capSites`, `entryLend_eq`, `entryLend_dead`, `capSites_corr`, `mem_capSites`, `entrySnapshot_rel`,
+-- `capSites_pos`, `lend_frameInv`, `snapshot_pos`, `joinLend_frameInv` DELETED with `entryLend` and `entrySnapshot` (the
+-- reference's imitation of the block's [Lend] at a known non-tail match); the block's [Lend] is `lendSites`.
 
 /-- **The snapshot an entry takes** (the sites of the borrows a block takes by move, as fills) **corresponds**: in the
 callee's frame, the same places; in the closure, besides, only the cells; all fills; in place, at bindings. -/
@@ -933,48 +884,10 @@ theorem snap_label (h : FrameRel σ s₀ ks t t') (hb : BSites s₀ t) {p : Pos}
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
     exact hb _ y hy hxf
 
-theorem entrySnapshot_rel (h : AccInv K σ s₀ ks t t') (hb : BSites s₀ t) (bc : List Place × List (Place × Nat)) :
-    SnapRel σ s₀ ks (entrySnapshot bc t) (entrySnapshot bc t') := by
-  unfold entrySnapshot
-  induction bc.2 with
-  | nil => exact SnapRel.nil
-  | cons qk qks ih =>
-    simp only [List.flatMap_cons]
-    refine SnapRel.append ?_ ih
-    cases hq : (qk.2 == 2)
-    · exact SnapRel.nil
-    · simp only [if_true]
-      obtain ⟨hres, hframe⟩ := resolve_corr h.rel qk.1
-      rw [hres]
-      cases hrq : resolve t qk.1 with
-      | none => exact SnapRel.nil
-      | some x =>
-        obtain ⟨pos, steps⟩ := x
-        have hp := hframe pos steps hrq
-        dsimp only [Option.map_some]
-        cases steps with
-        | cons _ _ => exact SnapRel.nil
-        | nil =>
-          dsimp only
-          rw [h.rel.topShape pos hp]
-          cases hj : t'.shape (upPos ks.length pos) with
-          | none => exact SnapRel.nil
-          | some j => exact snap_label h.rel hb hp hj
-
 end
 
 section
 variable {K : RunCtx} {φ : Future} {σ : Nat → Nat} {s₀ : SState} {ks : List Nat}
-
-theorem capSites_pos {bc2 : List (Place × Nat)} {t t' : SState} (h : FrameRel σ s₀ ks t t') {x : Site}
-    (hx : x ∈ capSites bc2 t) : x.fill = true ∧ x.pos.frameOf = s₀.topIdx ∧ ∃ i, x.pos = .bind s₀.topIdx i := by
-  obtain ⟨hf, q, steps, hq⟩ := mem_capSites hx
-  have hfr := (resolve_corr h q).2 _ _ hq
-  refine ⟨hf, hfr, ?_⟩
-  have hb := resolve_bind hq
-  cases e : x.pos with
-  | bind f i => rw [e] at hfr; exact ⟨i, by simp only [Pos.frameOf] at hfr; rw [hfr]⟩
-  | temp f i => rw [e] at hb; exact absurd trivial hb
 
 /-- **A label is live in the closure exactly when its image is in place** (the paper's (F6) with (F9)): an in-place
 holder of an image is in the callee's frame, since the caller holds only its own labels, below the call's counter and no
@@ -999,92 +912,6 @@ theorem live_corr {s s' : SState} (h : FrameInv K φ σ s₀ ks s s') (hs₀ : F
       rw [e] at hps
       have := h.acc.rel.inj _ _ (Option.some.inj hps); subst this
       exact (SState.live_iff s' _).2 ⟨_, h.acc.shape' _ _ e, e⟩
-
-/-- **[Entry]'s lending after the join keeps the internal relation** (the paper's row "A match": the result's label is
-held in the callee's frame; its new sites are corresponding places of the callee's frame and the snapshot; (F8) kept;
-`P2`'s case when the arm returns a borrow parameter, (I3)). Given the result's label parked (`ResAtTemp`): nothing is
-lent at its holder, so lending it further keeps lending well founded. -/
-theorem lend_frameInv (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : FrameInv K φ σ s₀ ks t t')
-    (bc : List Place × List (Place × Nat)) {snap snap' : List Site} (hsn : SnapRel σ s₀ ks snap snap')
-    (lab' : Option Nat) (hres : ResAtTemp s₀ t (lab'.map σ)) (hresD : ResDead t' lab')
-    (hsnapPos : ∀ x ∈ snap, x.pos.frameOf = s₀.topIdx → x.pos ∈ t.positions) :
-    FrameInv K φ σ s₀ ks (entryLend bc snap (lab'.map σ) t) (entryLend bc snap' lab' t') ∧
-      (ResAtTemp s₀ (entryLend bc snap (lab'.map σ) t) (lab'.map σ) ∧ ResDead (entryLend bc snap' lab' t') lab') := by
-  cases lab' with
-  | none => exact ⟨h, hres, hresD⟩
-  | some l =>
-    simp only [Option.map_some] at hres ⊢
-    by_cases hkl : t.Live (σ l)
-    rotate_left
-    · have hkl' : ¬ t'.Live l := fun h' => hkl (live_img h.acc.rel h.acc.shape h')
-      rw [entryLend_dead _ _ _ _ hkl, entryLend_dead _ _ _ _ hkl']; exact ⟨h, hres, hresD⟩
-    have hkl' : t'.Live l := (live_corr h hs₀ l).1 hkl
-    rw [entryLend_eq _ _ _ _ hkl, entryLend_eq _ _ _ _ hkl', capSites_corr h.acc.rel bc.2]
-    have hpark : t.Live (σ l) → ∀ q, t.shape q = some (σ l) → ∃ j, q = .temp s₀.topIdx j := fun hk q hq => by
-      obtain ⟨j, hj⟩ := (hres (σ l) rfl).1 hk
-      exact ⟨j, h.acc.uniq _ _ _ hq hj⟩
-    have hnotb : t.Live (σ l) → ∀ (y : Site), t.shape y.pos = some (σ l) →
-        y.pos.frameOf = s₀.topIdx ∧ ∀ i, y.pos ≠ .bind s₀.topIdx i := fun hk y hy => by
-      obtain ⟨j, hj⟩ := hpark hk _ hy
-      rw [hj]; exact ⟨rfl, fun i => by simp⟩
-    have hys : ∀ x : Site, x.pos.frameOf = s₀.topIdx → (x ∈ capSites bc.2 t ++ snap ↔
-        upSite ks.length x ∈ (capSites bc.2 t).map (upSite ks.length) ++ snap') := fun x hx => by
-      simp only [List.mem_append]
-      refine or_congr ⟨fun hm => List.mem_map_of_mem hm, fun hm => ?_⟩ (hsn.top x hx)
-      obtain ⟨y, hy, e⟩ := List.mem_map.mp hm
-      have hyf := (capSites_pos h.acc.rel hy).2.1
-      rwa [site_up_inj (hyf.trans hx.symm) e] at hy
-    have hys' : ∀ x ∈ (capSites bc.2 t).map (upSite ks.length) ++ snap', (∃ p, p.frameOf = s₀.topIdx ∧
-        x.pos = upPos ks.length p) ∨ ∃ i, i < ks.length ∧ x.pos = .bind 0 i := fun x hx => by
-      rcases List.mem_append.mp hx with hx | hx
-      · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-        exact .inl ⟨y.pos, (capSites_pos h.acc.rel hy).2.1, rfl⟩
-      · exact hsn.cl x hx
-    have hacc := accInv_setLentF h.acc l (fun x => !absorbedBy (capSites bc.2 t ++ snap) x)
-      (fun x => !absorbedBy ((capSites bc.2 t).map (upSite ks.length) ++ snap') x)
-      (capSites bc.2 t ++ snap) ((capSites bc.2 t).map (upSite ks.length) ++ snap')
-      (fun x hx => congrArg (fun b => !b) (absorbedBy_up hys hys' x hx)) hys hys'
-      (fun p hp hs => by
-        obtain ⟨hk, hlt⟩ := hs₀.callerHeld p (σ l) hp hs
-        rcases h.srange l with e | e
-        · exact hk e
-        · omega)
-      (fun _ y hy _ => by
-        rcases List.mem_append.mp hy with hy | hy
-        · exact (capSites_pos h.acc.rel hy).1
-        · exact hsn.fill y hy)
-      (fun hk a y _ hy hs => by
-        obtain ⟨hf, hnb⟩ := hnotb hk y hs
-        obtain ⟨i, hi⟩ := h.bsites a y hy hf
-        exact hnb i hi)
-      (fun hk y hy hs => by
-        obtain ⟨hf, hnb⟩ := hnotb hk y hs
-        rcases List.mem_append.mp hy with hy | hy
-        · obtain ⟨-, -, i, hi⟩ := capSites_pos h.acc.rel hy; exact hnb i hi
-        · obtain ⟨i, hi⟩ := hsn.bind y hy hf; exact hnb i hi)
-    refine ⟨⟨hacc, Strict.sgood_setLent h.good _ _, Strict.sgood_setLent h.good' _ _, h.counter, h.srange,
-      fun m y hy hf => ?_, fun m y hm hy hf => ?_, h.heldAll, h.orderAll, h.monoAll⟩,
-      fun k e => by cases e; exact ⟨(hres _ rfl).1, fun hd => absurd hkl hd⟩,
-      fun k e => by cases e; exact ⟨(hresD _ rfl).1, fun hd => absurd hkl' hd⟩⟩
-    · simp only [SState.setLent] at hy
-      split at hy
-      · rcases List.mem_append.mp hy with hy | hy
-        · exact h.bsites _ y (List.mem_filter.mp hy).1 hf
-        · rcases List.mem_append.mp hy with hy | hy
-          · exact (capSites_pos h.acc.rel hy).2.2
-          · exact hsn.bind y hy hf
-      · exact h.bsites m y hy hf
-    · show y.pos ∈ t.positions
-      have hm' : t.Live m := hm
-      simp only [SState.setLent] at hy
-      split at hy
-      · rename_i e; subst e
-        rcases List.mem_append.mp hy with hy | hy
-        · exact h.psites _ y hm' (List.mem_filter.mp hy).1 hf
-        · rcases List.mem_append.mp hy with hy | hy
-          · obtain ⟨-, q, steps, hq⟩ := mem_capSites hy; exact resolve_mem hq
-          · exact hsnapPos y hy hf
-      · exact h.psites m y hm' hy hf
 
 end
 
@@ -1174,22 +1001,6 @@ theorem agreeI_bind {o o' : Option (Res × SState)} (h : FrameAgreeI K φ σ s�
   | none, none, _ => trivial
   | some ((v, R), t), some ((v', R'), t'), ⟨e, hR, hI, hres⟩ => simp only at e; subst e; exact hf v R R' t t' hR hI hres
 
-/-- The snapshot an entry takes lies at existing positions (`FrameInv.psites`: it is the sites of live labels). -/
-theorem snapshot_pos {t t' : SState} (h : FrameInv K φ σ s₀ ks t t') {bc : List Place × List (Place × Nat)} {x : Site}
-    (hx : x ∈ entrySnapshot bc t) (hf : x.pos.frameOf = s₀.topIdx) : x.pos ∈ t.positions := by
-  unfold entrySnapshot at hx
-  obtain ⟨qk, -, hq⟩ := List.mem_flatMap.mp hx
-  split at hq
-  · split at hq
-    · rename_i pos hr
-      split at hq
-      · rename_i j hj
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hq
-        exact h.psites j y ((SState.live_iff t j).2 ⟨pos, resolve_mem hr, hj⟩) hy hf
-      · cases hq
-    · cases hq
-  · cases hq
-
 /-- `agreeI_bind` with the in-place outcome's equation (what a run property of that run needs, e.g. `runT_rinv`). -/
 theorem agreeI_bind_eq {o o' : Option (Res × SState)} (h : FrameAgreeI K φ σ s₀ ks o o')
     {f f' : Res × SState → Option (Res × SState)}
@@ -1213,41 +1024,19 @@ theorem runArm_envLe (hK : ∀ n, (K.C.global n).2.label = none) {L : Nat → Pr
     · exact (runT_rinv K ρ φ L hK tl a hint s s' r hi h).2.2.1
     · exact runArm_envLe hK rest (c - 1) tl hint s s' r hi h
 
-/-- **The join and [Entry]'s lending after an arm** (the paper's row "A match", after the arm): from the internal relation
-before the entry (`t`, `t'`: the entry's places and lending are read from it) and after the arm, the join's drop and the
-lending keep the internal relation and the result's label parked. -/
-theorem joinLend_frameInv (hs₀ : FrameStart s₀ ks) {t t' : SState} (h₀ : FrameInv K φ σ s₀ ks t t') (ent : Bool)
-    (mt : Term) (hme : MatchEntryOk K φ ent mt t) (entry : List Place) {u u' : SState} (h : FrameInv K φ σ s₀ ks u u')
-    (lab' : Option Nat) (hres : ResAtTemp s₀ u (lab'.map σ)) (hresD : ResDead u' lab') (hj : JoinDropOk K φ entry mt u)
-    (henv : EnvLe (matchEntry K φ ent mt t).1 u) :
-    FrameInv K φ σ s₀ ks ((matchEntry K φ ent mt t).2 (lab'.map σ) (joinDrop K φ entry mt u))
-        ((matchEntry K φ ent mt t').2 lab' (joinDrop K φ entry mt u')) ∧
-      (ResAtTemp s₀ ((matchEntry K φ ent mt t).2 (lab'.map σ) (joinDrop K φ entry mt u)) (lab'.map σ) ∧
-        ResDead ((matchEntry K φ ent mt t').2 lab' (joinDrop K φ entry mt u')) lab') := by
+/-- **The join after an arm** (the paper's row "A match", after the arm, in tail position): from the internal relation
+after the arm, the join's drop keeps it and the result's label parked. lead100: restated from `joinLend_frameInv` (its
+entry's lending deleted with `matchEntry`: a non-tail match is its block's call). -/
+theorem join_frameInv (hs₀ : FrameStart s₀ ks) (entry : List Place) (mt : Term) {u u' : SState}
+    (h : FrameInv K φ σ s₀ ks u u') (lab' : Option Nat) (hres : ResAtTemp s₀ u (lab'.map σ)) (hresD : ResDead u' lab')
+    (hj : JoinDropOk K φ entry mt u) :
+    FrameInv K φ σ s₀ ks (joinDrop K φ entry mt u) (joinDrop K φ entry mt u') ∧
+      (ResAtTemp s₀ (joinDrop K φ entry mt u) (lab'.map σ) ∧ ResDead (joinDrop K φ entry mt u') lab') := by
   obtain ⟨hjacc, hjok⟩ := joinDrop_corr (φ := φ) hs₀ entry mt h.acc
   have hsh := shrinks_joinDrop K φ entry mt u
   have hsh' := shrinks_joinDrop K φ entry mt u'
-  have hJ : FrameInv K φ σ s₀ ks (joinDrop K φ entry mt u) (joinDrop K φ entry mt u') :=
-    h.of_ops hjacc (Strict.sgood_joinDrop h.good entry mt hj) (Strict.sgood_joinDrop h.good' entry mt (hjok.1 hj)) hsh
-      hsh'
-  have hresJ : ResAtTemp s₀ (joinDrop K φ entry mt u) (lab'.map σ) := hres.shrinks h.acc.uniq hsh
-  have hresJ' : ResDead (joinDrop K φ entry mt u') lab' := hresD.shrinks hsh'
-  have hbc : K.D.blockCaps (scopeOf t) (movedPlaces φ t) mt = K.D.blockCaps (scopeOf t') (movedPlaces φ t') mt := by
-    rw [scopeOf_corr h₀.acc.rel, movedPlaces_corr φ h₀.acc.rel h₀.acc.shape h₀.acc.loc]
-  cases ent with
-  | false => exact ⟨hJ, hresJ, hresJ'⟩
-  | true =>
-    have hE := (entry_frameInv hs₀ h₀ true mt).2 hme
-    unfold matchEntry at hE henv ⊢
-    simp only [if_true] at hE henv ⊢
-    rw [← hbc] at hE ⊢
-    generalize K.D.blockCaps (scopeOf t) (movedPlaces φ t) mt = bc at hE henv ⊢
-    rw [← scopeOf_corr hE.acc.rel]
-    split
-    · refine lend_frameInv hs₀ hJ bc (entrySnapshot_rel hE.acc hE.bsites bc) lab' hresJ hresJ' fun x hx hxf => ?_
-      refine EnvLe.mem (joinDrop_envLe K φ entry mt u) (EnvLe.mem henv ?_)
-      exact snapshot_pos hE hx hxf
-    · exact ⟨hJ, hresJ, hresJ'⟩
+  exact ⟨h.of_ops hjacc (Strict.sgood_joinDrop h.good entry mt hj) (Strict.sgood_joinDrop h.good' entry mt (hjok.1 hj))
+    hsh hsh', hres.shrinks h.acc.uniq hsh, hresD.shrinks hsh'⟩
 
 end
 
@@ -1256,37 +1045,32 @@ end
 section
 variable {K : RunCtx} {ρ : Assignment} {φ : Future} {σ : Nat → Nat} {s₀ : SState} {ks : List Nat}
 
-/-- **An arm of a match, then the join's drop and [Entry]'s lending** (the part of the match clause after the entry):
-from the internal relation before the entry, the arm's frame property gives the whole tail. -/
-theorem matchArm_agree (hK : ∀ n, (K.C.global n).2.label = none) (hs₀ : FrameStart s₀ ks) {t t' : SState}
-    (ht : FrameInv K φ σ s₀ ks t t') (ent : Bool)
-    (mt : Term) (hme : MatchEntryOk K φ ent mt t) {w : Term} (ihw : TermFrame K ρ φ σ s₀ ks w) (tl : Bool) (hint : TyS) :
+/-- **An arm of a match in tail position, then the join's drop** (the part of the match clause after the tag): from the
+internal relation after the tag, the arm's frame property gives the whole tail. lead100: restated from `matchArm_agree`
+(no entry and no lending in tail position; out of it the match is its block's call). -/
+theorem matchArm_agree (hs₀ : FrameStart s₀ ks) {t t' : SState} (ht : FrameInv K φ σ s₀ ks t t')
+    (mt : Term) {w : Term} (ihw : TermFrame K ρ φ σ s₀ ks w) (tl : Bool) (hint : TyS) :
     FrameAgreeI K φ σ s₀ ks
-      (runT K ρ φ tl hint w (matchEntry K φ ent mt t).1 >>= fun x =>
-        optCheck (JoinDropOk K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt x.2) >>= fun _ =>
-          some ((x.1.1, x.1.2), (matchEntry K φ ent mt t).2 x.1.2.label
-            (joinDrop K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt x.2)))
-      (runT K ρ φ tl hint w (matchEntry K φ ent mt t').1 >>= fun x =>
-        optCheck (JoinDropOk K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt x.2) >>= fun _ =>
-          some ((x.1.1, x.1.2), (matchEntry K φ ent mt t').2 x.1.2.label
-            (joinDrop K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt x.2))) := by
-  have hE := (entry_frameInv hs₀ ht ent mt).2 hme
-  refine agreeI_bind_eq (ihw tl hint _ _ hE) fun v R R' a a' hrun hR ha hres => ?_
-  have henv : EnvLe (matchEntry K φ ent mt t).1 a := (runT_rinv K ρ φ (fun _ => True) hK tl w hint _ a (v, R)
-    hE.good.acyc hrun).2.2.1
+      (runT K ρ φ tl hint w t >>= fun x =>
+        optCheck (JoinDropOk K φ (movedPlaces φ t') mt x.2) >>= fun _ =>
+          some ((x.1.1, x.1.2), joinDrop K φ (movedPlaces φ t') mt x.2))
+      (runT K ρ φ tl hint w t' >>= fun x =>
+        optCheck (JoinDropOk K φ (movedPlaces φ t') mt x.2) >>= fun _ =>
+          some ((x.1.1, x.1.2), joinDrop K φ (movedPlaces φ t') mt x.2)) := by
+  refine agreeI_bind_eq (ihw tl hint _ _ ht) fun v R R' a a' hrun hR ha hres => ?_
   dsimp only
   have hlab : R.label = R'.label.map σ := by rw [hR]
-  obtain ⟨-, hjok⟩ := joinDrop_corr (φ := φ) hs₀ (movedPlaces φ (matchEntry K φ ent mt t').1) mt ha.acc
-  by_cases hj : JoinDropOk K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt a
+  obtain ⟨-, hjok⟩ := joinDrop_corr (φ := φ) hs₀ (movedPlaces φ t') mt ha.acc
+  by_cases hj : JoinDropOk K φ (movedPlaces φ t') mt a
   · rw [optCheck_of hj, optCheck_of (hjok.1 hj)]
-    rw [hlab] at hres ⊢
-    obtain ⟨hF, hres'⟩ := joinLend_frameInv hs₀ ht ent mt hme _ ha R'.label hres.1 hres.2 hj henv
+    rw [hlab] at hres
+    obtain ⟨hF, hres'⟩ := join_frameInv hs₀ _ mt ha R'.label hres.1 hres.2 hj
     exact ⟨rfl, hR, hF, by show ResAtTemp s₀ _ R.label ∧ _; rw [hlab]; exact hres'⟩
   · rw [optCheck_neg hj, optCheck_neg (fun h => hj (hjok.2 h))]; trivial
 
 /-- **The frame property's clause for a match on a number** (the paper's row "A match", `<sec-frame-proof>`): the tag
-(`tag_frameInv`), [Entry]'s accesses and invalidation (`entry_frameInv`), the arm (the induction: `ihz`, `ihu`), the join's
-drop and [Entry]'s lending (`matchArm_agree`, `joinLend_frameInv`). -/
+(`tag_frameInv`), then in tail position the arm (the induction: `ihz`, `ihu`) and the join's drop (`matchArm_agree`,
+`join_frameInv`); out of it the block's call (lead100: open, BLOCK(D187)). -/
 theorem runFrameI_matchNat (hK : ∀ n, (K.C.global n).2.label = none) (hs₀ : FrameStart s₀ ks) {p : Place} {z u : Term}
     (ihz : TermFrame K ρ φ σ s₀ ks z) (ihu : TermFrame K ρ φ σ s₀ ks u) :
     TermFrame K ρ φ σ s₀ ks (.matchNat p z u) := by
@@ -1296,15 +1080,18 @@ theorem runFrameI_matchNat (hK : ∀ n, (K.C.global n).2.label = none) (hs₀ : 
   refine agreeI_erasedIf _ hI ?_
   refine oagree_bind (tag_frameInv hs₀ hI p natTag (fun _ _ _ => rfl)) fun tg t t' ht => ?_
   dsimp only
-  obtain ⟨hmeI, hmeF⟩ := entry_frameInv hs₀ ht (!tl) (.matchNat p z u)
-  by_cases hme : MatchEntryOk K φ (!tl) (.matchNat p z u) t
-  · have hE := hmeF hme
-    rw [optCheck_of hme, optCheck_of (hmeI.1 hme), movedPlaces_corr φ hE.acc.rel hE.acc.shape hE.acc.loc]
-    rcases tg.asNat with _ | _ | n
-    · trivial
-    · exact matchArm_agree hK hs₀ ht _ _ hme ihz _ _
-    · exact matchArm_agree hK hs₀ ht _ _ hme ihu _ _
-  · rw [optCheck_neg hme, optCheck_neg (fun h => hme (hmeI.2 h))]; trivial
+  by_cases hb : tl = false
+  · -- BLOCK(D187): not in tail position the match is its block's call (`SM.blockCall`): [Entry]
+    -- (`entryAccess_frameInv`), the arguments (the frame property at `blockArg`), the block's frame pushed on both sides
+    -- above the relation's, the body (the frame property at `blockBodyOf`, not a subterm), the pop and [Lend]
+    -- (`lendSites`) against `FrameInv`: the frame property's first clause that pushes a frame on the current state
+    sorry
+  simp only [if_neg hb]
+  rw [movedPlaces_corr φ ht.acc.rel ht.acc.shape ht.acc.loc]
+  rcases tg.asNat with _ | _ | n
+  · trivial
+  · exact matchArm_agree hs₀ ht _ ihz _ _
+  · exact matchArm_agree hs₀ ht _ ihu _ _
 
 /-- An erased match on a proof with other than one arm (`SM.anyArm`): the arms on copies, the first that runs to a
 proof chosen alike on both sides (a run to a proof is read off the value, which agrees). -/
@@ -1341,25 +1128,20 @@ theorem anyArm_agree {n : Nat} {f f' : Nat → SM Res} {s s' : SState} (h : Fram
         exact ⟨rfl, by subst hR; rfl, h, ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩⟩
   · trivial
 
-/-- **The arm of a match on an inductive, not on a proof**, then the join's drop and [Entry]'s lending, or, on a type with
-one constructor (D93), neither. -/
-theorem matchIndArm_agree (hK : ∀ n, (K.C.global n).2.label = none) (hs₀ : FrameStart s₀ ks) {t t' : SState}
-    (ht : FrameInv K φ σ s₀ ks t t') (ent : Bool)
-    (mt : Term) (hme : MatchEntryOk K φ ent mt t) {arms : List (Hint × Term)}
+/-- **The arm of a match on an inductive, not on a proof, in tail position**, then the join's drop, or, on a type with one
+constructor (D93), none. lead100: restated from the entry's version (no entry and no lending in tail position or on a
+type with one constructor; a non-tail match on several constructors is its block's call). -/
+theorem matchIndArm_agree (hs₀ : FrameStart s₀ ks) {t t' : SState}
+    (ht : FrameInv K φ σ s₀ ks t t') (mt : Term) {arms : List (Hint × Term)}
     (iharms : ∀ a ∈ arms, TermFrame K ρ φ σ s₀ ks a.2) (c : Nat) (tl : Bool) (hint : TyS) (one : Bool) :
     FrameAgreeI K φ σ s₀ ks
-      (runArm K ρ φ tl hint c arms (matchEntry K φ ent mt t).1 >>= fun x =>
-        optCheck (false = true ∨ one = true ∨ JoinDropOk K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt x.2) >>= fun _ =>
-          some ((x.1.1, x.1.2), if one = true then x.2 else (matchEntry K φ ent mt t).2 x.1.2.label
-            (joinDrop K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt x.2)))
-      (runArm K ρ φ tl hint c arms (matchEntry K φ ent mt t').1 >>= fun x =>
-        optCheck (false = true ∨ one = true ∨ JoinDropOk K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt x.2) >>= fun _ =>
-          some ((x.1.1, x.1.2), if one = true then x.2 else (matchEntry K φ ent mt t').2 x.1.2.label
-            (joinDrop K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt x.2))) := by
-  have hE := (entry_frameInv hs₀ ht ent mt).2 hme
-  refine agreeI_bind_eq (runArm_agree arms iharms c tl hint _ _ hE) fun v R R' a a' hrun hR ha hres => ?_
-  have henv : EnvLe (matchEntry K φ ent mt t).1 a :=
-    runArm_envLe hK arms c tl hint _ a (v, R) (L := fun _ => True) hE.good.acyc hrun
+      (runArm K ρ φ tl hint c arms t >>= fun x =>
+        optCheck (false = true ∨ one = true ∨ JoinDropOk K φ (movedPlaces φ t') mt x.2) >>= fun _ =>
+          some ((x.1.1, x.1.2), if one = true then x.2 else joinDrop K φ (movedPlaces φ t') mt x.2))
+      (runArm K ρ φ tl hint c arms t' >>= fun x =>
+        optCheck (false = true ∨ one = true ∨ JoinDropOk K φ (movedPlaces φ t') mt x.2) >>= fun _ =>
+          some ((x.1.1, x.1.2), if one = true then x.2 else joinDrop K φ (movedPlaces φ t') mt x.2)) := by
+  refine agreeI_bind_eq (runArm_agree arms iharms c tl hint _ _ ht) fun v R R' a a' hrun hR ha hres => ?_
   dsimp only
   cases one with
   | true =>
@@ -1367,16 +1149,16 @@ theorem matchIndArm_agree (hK : ∀ n, (K.C.global n).2.label = none) (hs₀ : F
     exact ⟨rfl, hR, ha, hres⟩
   | false =>
     have hlab : R.label = R'.label.map σ := by rw [hR]
-    obtain ⟨-, hjok⟩ := joinDrop_corr (φ := φ) hs₀ (movedPlaces φ (matchEntry K φ ent mt t').1) mt ha.acc
-    by_cases hj : JoinDropOk K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt a
+    obtain ⟨-, hjok⟩ := joinDrop_corr (φ := φ) hs₀ (movedPlaces φ t') mt ha.acc
+    by_cases hj : JoinDropOk K φ (movedPlaces φ t') mt a
     · rw [optCheck_of (Or.inr (Or.inr hj)), optCheck_of (Or.inr (Or.inr (hjok.1 hj)))]
       simp only [Bool.false_eq_true, if_false]
-      rw [hlab] at hres ⊢
-      obtain ⟨hF, hres'⟩ := joinLend_frameInv hs₀ ht ent mt hme _ ha R'.label hres.1 hres.2 hj henv
+      rw [hlab] at hres
+      obtain ⟨hF, hres'⟩ := join_frameInv hs₀ _ mt ha R'.label hres.1 hres.2 hj
       exact ⟨rfl, hR, hF, by show ResAtTemp s₀ _ R.label ∧ _; rw [hlab]; exact hres'⟩
-    · have n1 : ¬ (false = true ∨ false = true ∨ JoinDropOk K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt a) := by
+    · have n1 : ¬ (false = true ∨ false = true ∨ JoinDropOk K φ (movedPlaces φ t') mt a) := by
         simp [hj]
-      have n2 : ¬ (false = true ∨ false = true ∨ JoinDropOk K φ (movedPlaces φ (matchEntry K φ ent mt t').1) mt a') := by
+      have n2 : ¬ (false = true ∨ false = true ∨ JoinDropOk K φ (movedPlaces φ t') mt a') := by
         simp only [Bool.false_eq_true, false_or]; exact fun h => hj (hjok.2 h)
       rw [optCheck_neg n1, optCheck_neg n2]; trivial
 
@@ -1407,30 +1189,31 @@ theorem runFrameI_matchInd (hK : ∀ n, (K.C.global n).2.label = none) (hs₀ : 
   refine agreeI_erasedIf _ hI ?_
   refine oagree_bind (tag_frameInv hs₀ hI p indTag (fun _ _ _ => rfl)) fun tg t t' ht => ?_
   dsimp only
-  obtain ⟨hmeI, hmeF⟩ := entry_frameInv hs₀ ht (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms)
-  by_cases hme : MatchEntryOk K φ (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) t
-  · have hE := hmeF hme
-    rw [optCheck_of hme, optCheck_of (hmeI.1 hme), movedPlaces_corr φ hE.acc.rel hE.acc.shape hE.acc.loc]
-    cases tg with
-    | proof =>
-      dsimp only [Sem.isProof]
-      split
-      · exact proofArm_agree hE iharms _ tl _ _ _
-      · -- docs/31 D229: on a proof of a non-subsingleton no arm runs, on either side: `•`, the states as they are
-        by_cases hsub : K.D.subsingleton n = true
-        · simp only [hsub, if_true]
-          exact anyArm_agree hE fun c => runArm_agree arms iharms c tl _ _ _ hE
-        · simp only [hsub, if_false, Bool.false_eq_true]
-          first
-            | exact ⟨rfl, rfl, hE, ⟨fun k hk => by simp [TyS.plain] at hk, fun k hk => by simp [TyS.plain] at hk⟩⟩
-            | exact ⟨hE, fun k hk => by simp [TyS.plain] at hk, fun k hk => by simp [TyS.plain] at hk⟩
-            | exact ⟨rfl, hE, fun k hk => by simp [TyS.plain] at hk, fun k hk => by simp [TyS.plain] at hk⟩
-    | _ =>
-      dsimp only [Sem.isProof]
-      rcases Sem.asNat _ with _ | c
-      · trivial
-      · exact matchIndArm_agree hK hs₀ ht _ _ hme iharms c tl _ _
-  · rw [optCheck_neg hme, optCheck_neg (fun h => hme (hmeI.2 h))]; trivial
+  by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ n = false
+  · -- BLOCK(D187): the block's call, as `runFrameI_matchNat`'s
+    sorry
+  simp only [if_neg hb]
+  have hE := ht
+  rw [movedPlaces_corr φ hE.acc.rel hE.acc.shape hE.acc.loc]
+  cases tg with
+  | proof =>
+    dsimp only [Sem.isProof]
+    split
+    · exact proofArm_agree hE iharms _ tl _ _ _
+    · -- docs/31 D229: on a proof of a non-subsingleton no arm runs, on either side: `•`, the states as they are
+      by_cases hsub : K.D.subsingleton n = true
+      · simp only [hsub, if_true]
+        exact anyArm_agree hE fun c => runArm_agree arms iharms c tl _ _ _ hE
+      · simp only [hsub, if_false, Bool.false_eq_true]
+        first
+          | exact ⟨rfl, rfl, hE, ⟨fun k hk => by simp [TyS.plain] at hk, fun k hk => by simp [TyS.plain] at hk⟩⟩
+          | exact ⟨hE, fun k hk => by simp [TyS.plain] at hk, fun k hk => by simp [TyS.plain] at hk⟩
+          | exact ⟨rfl, hE, fun k hk => by simp [TyS.plain] at hk, fun k hk => by simp [TyS.plain] at hk⟩
+  | _ =>
+    dsimp only [Sem.isProof]
+    rcases Sem.asNat _ with _ | c
+    · trivial
+    · exact matchIndArm_agree hs₀ ht _ iharms c tl _ _
 
 end
 

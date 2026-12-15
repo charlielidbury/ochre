@@ -117,7 +117,7 @@ theorem runCallR (hd : ParDecR K.D) (h : RefP ρ₀ φ g s) {T : TyM} (hts : (s.
   rw [runT]
   simp only [show K.D.flags (scopeOf s) (.call (.place (.var 1)) [.place pn0] false) = (false, false) from hfl]
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
-  simp only [SM.headOf, Bind.bind, h1]
+  simp only [blockHead?, SM.headOf, Bind.bind, h1]
   rw [show (TyS.plain T).m = T from rfl, h2]
   dsimp only
   rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl))]
@@ -138,9 +138,6 @@ theorem runR (hd : ParDecR K.D) (h : RefP ρ₀ φ g s) (hg : ∀ q, Sem.movedIn
     intro k hk
     rw [SM.guarded_of htag]; unfold tagOf; rw [h.resolve0]; dsimp only
     rw [h.access, h.typedFuture, h.valN, hk]; rfl
-  have hme : ∀ t, optCheck (MatchEntryOk K φ (!true) t s) = some ⟨⟩ := fun t => by
-    unfold optCheck; rw [if_pos]; intro e; cases e
-  have hent : ∀ t, matchEntry K φ (!true) t s = (s, fun _ s₂ => s₂) := fun t => rfl
   have hj : ∀ s', RefJ s' → optCheck (JoinDropOk K φ [] (.matchNat (.var 0) .zero callR) s') = some ⟨⟩ ∧
       joinDrop K φ [] (.matchNat (.var 0) .zero callR) s' = dropN K s' := fun s' h' => by
     obtain ⟨hjok, hjd⟩ := joinR (φ := φ) hd h'
@@ -154,8 +151,8 @@ theorem runR (hd : ParDecR K.D) (h : RefP ρ₀ φ g s) (hg : ∀ q, Sem.movedIn
     rw [runT]
     simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false]
     rw [htg 0 h0, hnt]
-    simp only [bind, Option.bind, hent, Sem.asNat_el0, tailHint_true, hz, hmv]
-    rw [hme, (hj s h.toRefJ).1, (hj s h.toRefJ).2]
+    simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, ↓reduceIte, Sem.asNat_el0, tailHint_true, hz, hmv]
+    rw [(hj s h.toRefJ).1, (hj s h.toRefJ).2]
   · have hmv := h.movedPlaces h0 hg
     have hnt : natTag (.el0 Nat (a + 1)) (s.tyAt (.bind 1 1)) = .el0 Nat 1 := by simp [natTag, Sem.asNat_el0]
     have harm : runT K ρ φ true hint callR s = some (r, setN0 K s) := by
@@ -165,8 +162,8 @@ theorem runR (hd : ParDecR K.D) (h : RefP ρ₀ φ g s) (hg : ∀ q, Sem.movedIn
     rw [runT]
     simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false]
     rw [htg (a + 1) h0, hnt]
-    simp only [bind, Option.bind, hent, Sem.asNat_el0, tailHint_true, harm, hmv]
-    rw [hme, (hj _ hj₁).1, (hj _ hj₁).2]
+    simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, ↓reduceIte, Sem.asNat_el0, tailHint_true, harm, hmv]
+    rw [(hj _ hj₁).1, (hj _ hj₁).2]
 
 end
 
@@ -195,7 +192,7 @@ theorem runT_sealR (hfl : K.D.flags [] sealR = (false, false)) (tl : Bool) (h : 
   simp only [show K.D.flags (scopeOf (emptyState 0)) (.call (.val (.gfn "R")) [.val (.abs 1)] true) = (false, false)
     from hfl]
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
-  simp only [SM.headOf, Bind.bind, h1]
+  simp only [blockHead?, SM.headOf, Bind.bind, h1]
   rw [h2]
   dsimp only
   rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl))]

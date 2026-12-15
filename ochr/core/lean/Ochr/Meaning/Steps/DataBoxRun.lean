@@ -213,9 +213,6 @@ theorem runUnbox (hd : ParDecUnbox K.D) (hΓ : K.Γ = [declBox])
   have harm : runArm K ρ φ true hint 0 [(⟨"MkBox"⟩, .place pbn)] s =
       some ((.el0 Nat m, .plain TyM.nat), moveBn K s) := by
     simp only [runArm, if_true]; exact runReadBn hd hΓ hsh h true _
-  have hme : ∀ t, optCheck (MatchEntryOk K φ false t s) = some ⟨⟩ := fun t => by
-    unfold optCheck; rw [if_pos]; intro h'; cases h'
-  have hent : ∀ t, matchEntry K φ false t s = (s, fun _ s₂ => s₂) := fun _ => rfl
   have hjok : ∀ e s', optCheck ((Sem.el0 Nat 0).isProof = true ∨ True ∨ JoinDropOk K φ e bodyUnbox s') =
       some ⟨⟩ := fun _ _ => by unfold optCheck; rw [if_pos (.inr (.inl trivial))]
   show runT K ρ φ true hint (.matchInd (.var 0) "Box" _) s = _
@@ -223,8 +220,8 @@ theorem runUnbox (hd : ParDecUnbox K.D) (hΓ : K.Γ = [declBox])
   simp only [SM.erasedIf, SM.stmtIf, ← show bodyUnbox = .matchInd (.var 0) "Box" _ from rfl, hfl,
     Bool.false_eq_true, if_false]
   rw [htg]
-  simp only [bind, Option.bind, Bool.not_true, Bool.false_and, hent, tailHint_true, harm, hone, Sem.asNat_el0]
-  rw [hjok, hme]; simp
+  simp only [bind, Option.bind, Bool.not_true, Bool.false_and, Bool.true_eq_false, false_and, and_false, ↓reduceIte, tailHint_true, harm, hone, Sem.asNat_el0]
+  rw [hjok]; try simp
 
 end
 

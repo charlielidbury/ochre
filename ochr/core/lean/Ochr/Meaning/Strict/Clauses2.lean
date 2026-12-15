@@ -181,15 +181,16 @@ theorem fund_matchNat (hc : FundCtx K) {p : Place} {z u : Term} (hz : Fund K ρ 
   simp only [Bind.bind, Option.bind_eq_some_iff] at h₀
   obtain ⟨⟨tg, s₁⟩, h1, h₀⟩ := h₀
   obtain ⟨htok, h1⟩ := SM.guarded_some h1
-  have hs₁ := sgood_tagOf hs₀ htok h1
-  obtain ⟨_, hme, h₀⟩ := h₀
-  have hs₁' := sgood_matchEntry (K := K) (φ := φ) hs₁ (!tl) (.matchNat p z u) (optCheck_some hme)
-  have hlend := matchEntry_lend K φ (!tl) (.matchNat p z u) s₁
-  generalize matchEntry K φ (!tl) (.matchNat p z u) s₁ = me at h₀ hs₁' hlend
-  obtain ⟨s₂, lend⟩ := me
-  dsimp only at h₀ hs₁' hlend
+  have hs₁' := sgood_tagOf hs₀ htok h1
+  by_cases hb : tl = false
+  · -- BLOCK(D187): the block's call (`SM.blockCall`): [Entry] (`sgood_entryAccess`), the arguments (`Fund` at
+    -- `blockArg`, not a subterm: the measure), the frame's push and pop keep `SGood`, the body (`Fund` at `blockBodyOf`,
+    -- not a subterm), [Lend] (`sgood_setLent`)
+    sorry
+  rw [if_neg hb] at h₀
+  dsimp only at h₀
   split at h₀
-  · cases h2 : runT K ρ φ tl (tailHint tl hint) z s₂ with
+  · cases h2 : runT K ρ φ tl (tailHint tl hint) z s₁ with
     | none => rw [h2] at h₀; cases h₀
     | some a =>
       rw [h2] at h₀
@@ -198,8 +199,8 @@ theorem fund_matchNat (hc : FundCtx K) {p : Place} {z u : Term} (hz : Fund K ρ 
       obtain ⟨_, hjd, h₀⟩ := h₀
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h₀)
       obtain ⟨hg, hlab, hlou, hs₄⟩ := hz tl (tailHint tl hint) _ _ _ hs₁' h2
-      exact fund_join hc lend hlend _ _ hg hlab hlou hs₄ (optCheck_some hjd)
-  · cases h2 : runT K ρ φ tl (tailHint tl hint) u s₂ with
+      exact fund_join hc (fun _ s => s) (fun _ _ => .inl rfl) _ _ hg hlab hlou hs₄ (optCheck_some hjd)
+  · cases h2 : runT K ρ φ tl (tailHint tl hint) u s₁ with
     | none => rw [h2] at h₀; cases h₀
     | some a =>
       rw [h2] at h₀
@@ -208,7 +209,7 @@ theorem fund_matchNat (hc : FundCtx K) {p : Place} {z u : Term} (hz : Fund K ρ 
       obtain ⟨_, hjd, h₀⟩ := h₀
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h₀)
       obtain ⟨hg, hlab, hlou, hs₄⟩ := hu tl (tailHint tl hint) _ _ _ hs₁' h2
-      exact fund_join hc lend hlend _ _ hg hlab hlou hs₄ (optCheck_some hjd)
+      exact fund_join hc (fun _ s => s) (fun _ _ => .inl rfl) _ _ hg hlab hlou hs₄ (optCheck_some hjd)
   · cases h₀
 
 end
@@ -242,17 +243,15 @@ theorem fund_matchInd (hc : FundCtx K) {p : Place} {n : String} {arms : List (Hi
   simp only [Bind.bind, Option.bind_eq_some_iff] at h₀
   obtain ⟨⟨tg, s₁⟩, h1, h₀⟩ := h₀
   obtain ⟨htok, h1⟩ := SM.guarded_some h1
-  have hs₁ := sgood_tagOf hs₀ htok h1
-  obtain ⟨_, hme, h₀⟩ := h₀
-  generalize hent : (!tl && !tg.isProof && !oneCtor K.Γ n) = ent at h₀ hme
-  have hs₁' := sgood_matchEntry (K := K) (φ := φ) hs₁ ent (.matchInd p n arms) (optCheck_some hme)
-  have hlend := matchEntry_lend K φ ent (.matchInd p n arms) s₁
-  generalize matchEntry K φ ent (.matchInd p n arms) s₁ = me at h₀ hs₁' hlend
-  obtain ⟨s₂, lend⟩ := me
-  dsimp only at h₀ hs₁' hlend
+  have hs₁' := sgood_tagOf hs₀ htok h1
+  by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ n = false
+  · -- BLOCK(D187): the block's call, as `fund_matchNat`'s
+    sorry
+  rw [if_neg hb] at h₀
+  dsimp only at h₀
   split at h₀
   · rename_i c _
-    cases h2 : runArm K ρ φ tl (tailHint tl hint) c arms s₂ with
+    cases h2 : runArm K ρ φ tl (tailHint tl hint) c arms s₁ with
     | none => rw [h2] at h₀; cases h₀
     | some a =>
       rw [h2] at h₀
@@ -268,7 +267,7 @@ theorem fund_matchInd (hc : FundCtx K) {p : Place} {n : String} {arms : List (Hi
         split
         · exact ⟨hg, hlab, hlou, hs₄⟩
         · rename_i hone
-          refine fund_join hc lend hlend _ _ hg hlab hlou hs₄ ?_
+          refine fund_join hc (fun _ s => s) (fun _ _ => .inl rfl) _ _ hg hlab hlou hs₄ ?_
           rcases hjd with hp | ho | hj
           · exact absurd hp (by cases tg <;> simp_all [Sem.isProof])
           · exact absurd ho (by simpa using hone)
@@ -302,7 +301,7 @@ section
 variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
 /-- `J(A, a, b, P, h, t)`: the endpoints, motive and proof on copies, the motive at the first endpoint on a copy
-(the transported term's hint, main's D124), the block entry, the transported term, the join. -/
+(the transported term's hint, main's D124), then the block's call (D184). -/
 theorem fund_J (hc : FundCtx K) {A a b P h t : Term} (ht : Fund K ρ φ t) :
     Fund K ρ φ (.prim "J" [A, a, b, P, h, t]) := fun tl hint => by
   intro s s' r hs hr
@@ -322,17 +321,8 @@ theorem fund_J (hc : FundCtx K) {A a b P h t : Term} (ht : Fund K ρ φ t) :
   obtain ⟨_, t₆, g₆, k₅⟩ := SM.bind_some k₅
   rw [SM.onCopy_state g₆] at k₅
   dsimp only at k₅
-  obtain ⟨hme, k₅⟩ := open Classical in ite_none_some k₅
-  have hs₁ := sgood_matchEntry (K := K) (φ := φ) hs₀ true t hme
-  generalize (matchEntry K φ true t s₀).1 = s₂ at k₅ hs₁
-  have h₀ := k₅
-  split at h₀
-  · rename_i r' R s₄ h2
-    obtain ⟨hjd, h₀⟩ := open Classical in ite_none_some h₀
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h₀)
-    obtain ⟨hg, hlab, hlou, hs₄⟩ := ht false _ _ _ _ hs₁ h2
-    exact fund_join hc (fun _ s => s) (fun _ _ => .inl rfl) _ _ hg hlab hlou hs₄ hjd
-  · cases h₀
+  -- BLOCK(D187): `J`'s block's call (D184), as a match's block (`fund_matchNat`)
+  sorry
 
 /-- `clone`, `peek`, `inplace` of a term: a place read in place, or the term's run. -/
 theorem fund_inPlace (_hc : FundCtx K) {u : Term} (hu : Fund K ρ φ u) {fl : Bool × Bool} (tl : Bool) (hint : TyS) :

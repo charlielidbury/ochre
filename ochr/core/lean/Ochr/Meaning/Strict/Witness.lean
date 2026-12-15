@@ -390,14 +390,10 @@ theorem run_join (dm : DataModel) (inv : List Place) (ρ : Assignment) (hint : T
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   rw [SM.guarded_of (tagOk_noLive live_sC _)]
   simp only [htag, Option.bind_eq_bind, Option.bind_some]
-  rw [optCheck_of (show MatchEntryOk (Kw dm inv) φw (!true) (.matchNat (.var 0) (.const "c") (.place (pred 1))) sC
-    from fun h => by cases h)]
-  simp only [Option.bind_some]
-  rw [show matchEntry (Kw dm inv) φw (!true) (.matchNat (.var 0) (.const "c") (.place (pred 1))) sC =
-    (sC, fun _ s₂ => s₂) from rfl]
-  dsimp only
+  simp only [Bool.true_eq_false, ↓reduceIte]
+  try dsimp only
   rw [Sem.asNat_el0]
-  dsimp only
+  try dsimp only
   rw [hconst]
   simp only [Option.bind_some]
   have hjd : JoinDropOk (Kw dm inv) φw (movedPlaces φw sC) (.matchNat (.var 0) (.const "c") (.place (pred 1))) sC := by

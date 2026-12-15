@@ -58,7 +58,7 @@ theorem runT_lemmaCall (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) 
       (runArgs K ρ φ (K.D.flags (scopeOf s) (.call (.const g) as hd)).1 (K.C.global g).2.m [] as s).map
         fun _ => ((.proof, .plain (TyM.prop True)), s) := by
   rw [runT]
-  simp only [SM.erasedIf, hfl, if_true, SM.headOf]
+  simp only [SM.erasedIf, hfl, if_true, SM.headOf, blockHead?]
   have hc : runT K ρ φ false (.plain TyM.err) (.const g) = pure (K.C.global g) := by rw [runT]
   rw [hc]
   simp only [bind, pure]

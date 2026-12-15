@@ -350,7 +350,7 @@ theorem runT_callA (K : RunCtx) (hd : DecA K.D) (dF : DeclInfo) (hc : DecCallA K
   rw [runT]
   show SM.erasedIf (K.D.flags (scopeOf s) callA) _ s = _
   rw [hsc, hc.flCall]
-  simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false, SM.headOf]
+  simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false, SM.headOf, blockHead?]
   have hfl1 : (K.D.flags (dF :: RA) callA).1 = false := by rw [hc.flCall]
   have hb1 : ∀ (f : Res → SM Res), (SM.guarded (ContentOk K φ (.var 0)) (readPlace K φ (.var 0) true) >>= f) s =
       f (c, .plain (piTyAt K.dm.read 1 psI outI)) s := fun f => by

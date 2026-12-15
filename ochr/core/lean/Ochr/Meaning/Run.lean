@@ -1059,9 +1059,25 @@ theorem wt_blockBody_le (split : List (Place × Option Nat)) (caps : List (Place
 noncomputable def blockCapsOf (s : SState) (mt : Term) : List Place × List (Place × Nat) :=
   K.D.blockCaps (scopeOf s) (movedPlaces φ s) mt
 
-/-- The body of the block `mt` closes off as, read at its start `s` (`blockBody` at the table's split and captures). -/
+/-- **The split a block's captures determine** (K1(g), lead100): every strict prefix of a capture, split by its
+declaration's only constructor (`some 0`). `blockCaptures` splits a capture part of which an arm moves out into its fields,
+and statically only a place of a one-constructor type is split (the grain, `BlockCaps.lean`); the captures are an
+antichain, so a place a block's match scrutinises is split exactly when it is a strict prefix of a capture (K1(g'): the
+block's own scrutinee never is, it is captured whole). `Ochr.blockSel` reads the split only at the scrutinees of the
+block's matches, so this list selects the arms `blockCaptures`' own split selects (`BlockSplitSelectsG`, the step's named
+fact). Derived from the captures, it needs no decision of its own and no fuel (lead96's `Decisions.blockSplit`, a table
+field left at its default `[]`, is deleted: at lead98's `S1` the inner match on `q1` kept its whole capture's name, renamed
+to the field's parameter, and failed at `n = 0`). -/
+def blockSplitOf (caps : List (Place × Nat)) : List (Place × Option Nat) :=
+  caps.flatMap fun qk =>
+    let (r, ss) := qk.1.steps
+    (List.range ss.length).map fun k => ((ss.take k).foldl (fun acc st => match st with
+      | .deref => .deref acc | .proj i => .proj i acc | .field g => .field g acc) (Place.var r), some 0)
+
+/-- The body of the block `mt` closes off as, read at its start `s` (`Ochr.blockBody` at the split its captures determine
+and the captures). -/
 noncomputable def blockBodyOf (s : SState) (mt : Term) : Term :=
-  Ochr.blockBody (K.D.blockSplit (scopeOf s) (movedPlaces φ s) mt) (blockCapsOf K φ s mt).2 mt
+  Ochr.blockBody (blockSplitOf (blockCapsOf K φ s mt).2) (blockCapsOf K φ s mt).2 mt
 
 theorem wt_blockBodyOf_le (s : SState) (mt : Term) : wt (blockBodyOf K φ s mt) ≤ wt mt :=
   wt_blockBody_le _ _ mt

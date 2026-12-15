@@ -118,7 +118,7 @@ theorem run_pred2 (v : Value) (k : Nat) (hv : ∀ T, meanV (Kp dm Γ (gPred2 dm.
     (hint : TyS) (s : SState) (hvt : v.hintTested = false := by decide) (hvt2 : v.isTyVal = false := by decide) :
     run (Kp dm Γ (gPred2 dm.read)) ρ φ hint (.call (.const "Pred2") [.val v] true) s
       = some ((.el0 Nat k, .plain TyM.nat), s) := by
-  rw [run_call]
+  rw [run_call (f := .const "Pred2") (hb := rfl)]
   simp only [SM.headOf, bind, run_const]
   have ha : ∀ fT, runArgs (Kp dm Γ (gPred2 dm.read)) ρ φ false fT [] [.val v] s =
       some ([(.el0 Nat (k + 1), { valT (Kp dm Γ (gPred2 dm.read)) ρ φ (.plain (fT.domAfter dm.read [])) v with label := none })], s) := by

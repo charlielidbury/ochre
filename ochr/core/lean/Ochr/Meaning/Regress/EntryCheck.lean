@@ -117,11 +117,8 @@ theorem ref_entry (K : RunCtx) (φ : Future) (hK : ∀ sc p, K.D.invalidated sc 
   rw [hf]
   decide +kernel
 
-/-- Without the entry (in tail position, `NTTail`) the reference leaves `r` live, as the checker's
-generic call does (a tail match is split, never closed off: D90's `G4`). -/
-theorem ref_no_entry_tail (K : RunCtx) (φ : Future) :
-    (matchEntry K φ false mtNT sRefNT).1.liveLabels = [0] := by
-  show sRefNT.liveLabels = [0]
-  decide +kernel
+-- lead100 (R1): `ref_no_entry_tail` (in tail position the reference's `matchEntry` made no entry, leaving `r` live) is
+-- DELETED with `matchEntry`: a tail match now has no entry by construction (`runT`'s in-place branch), and a non-tail
+-- one is its block's call (`SM.blockCall`), whose entry is `ref_entry`'s.
 
 end Ochr.Meaning.Regress.EntryCheck

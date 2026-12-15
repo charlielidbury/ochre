@@ -122,9 +122,7 @@ def checkerDecisions₀ (st : MState) (fuel : Nat) : Decisions where
 state; which of its inputs read values, and what replaces each, is that file's docstring). -/
 def checkerDecisions (st : MState) (fuel : Nat) : Decisions :=
   { checkerDecisions₀ st fuel with
-    blockCaps := fun sc entry t => BlockCaps.staticBlockCaps (checkerDecisions₀ st fuel) st.inds fuel sc entry t
-    -- K1(g)'s split, statically from the same inputs (lead100; until then the default `[]`)
-    blockSplit := fun sc entry t => BlockCaps.staticBlockSplit (checkerDecisions₀ st fuel) st.inds fuel sc entry t }
+    blockCaps := fun sc entry t => BlockCaps.staticBlockCaps (checkerDecisions₀ st fuel) st.inds fuel sc entry t }
 
 /-! ## Sanity: the fields compute (by the kernel, at any tables `st`) -/
 

@@ -126,7 +126,7 @@ theorem runT_bodyJ (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h :
     rw [runT]
     simp only [runArgs]
     all_goals rfl
-  simp only [SM.headOf, Bind.bind, h1]
+  simp only [blockHead?, SM.headOf, Bind.bind, h1]
   rw [h2]
   dsimp only
   rw [if_pos (borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl)), hc]

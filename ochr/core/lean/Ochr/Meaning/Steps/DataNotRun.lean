@@ -163,15 +163,12 @@ theorem runNot (hd : ParDecNot K.D) (hΓ : K.Γ.find? (·.name == "B") = some de
   simp only [SM.erasedIf, SM.stmtIf, ← show bodyNot = .matchInd (.var 0) "B" _ from rfl, hfl, Bool.false_eq_true,
     if_false]
   rw [htg]
-  have hme : ∀ t, optCheck (MatchEntryOk K φ false t s) = some ⟨⟩ := fun t => by
-    unfold optCheck; rw [if_pos]; intro h'; cases h'
-  have hent : ∀ t, matchEntry K φ false t s = (s, fun _ s₂ => s₂) := fun _ => rfl
   have hjd : joinDrop K φ [] bodyNot s = s := by unfold joinDrop; rw [hjm]; rfl
   have hjok : optCheck ((Sem.el0 Nat c).isProof = true ∨ false = true ∨ JoinDropOk K φ [] bodyNot s) = some ⟨⟩ := by
     unfold optCheck; rw [if_pos]; right; right; unfold JoinDropOk; rw [hjm]; trivial
-  simp only [bind, Option.bind, Bool.not_true, Bool.false_and, hme, hent, tailHint_true, harm, hmv, hone, hjok,
+  simp only [bind, Option.bind, Bool.not_true, Bool.false_and, Bool.true_eq_false, false_and, and_false, ↓reduceIte, tailHint_true, harm, hmv, hone, hjok,
     hjd, Sem.asNat_el0]
-  rw [hme, hjok]; rfl
+  rw [hjok]; rfl
 
 end
 

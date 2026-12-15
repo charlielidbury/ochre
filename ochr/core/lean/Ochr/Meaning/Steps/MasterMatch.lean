@@ -64,16 +64,12 @@ theorem runT_matchNat_tailData {K : RunCtx} {ρ : Assignment} {φ : Future} (hin
     (harm : runT K ρ φ true hint (if c = 0 then z else u) sA = some (r, s₁))
     (hj : JoinDropOk K φ (movedPlaces φ sA) (.matchNat p z u) s₁) :
     runT K ρ φ true hint (.matchNat p z u) s = some (r, joinDrop K φ (movedPlaces φ sA) (.matchNat p z u) s₁) := by
-  have hme : optCheck (MatchEntryOk K φ (!true) (.matchNat p z u) sA) = some ⟨⟩ := by
-    unfold optCheck; rw [if_pos]; intro e; cases e
-  have hent : matchEntry K φ (!true) (.matchNat p z u) sA = (sA, fun _ s₂ => s₂) := rfl
   have hjo : optCheck (JoinDropOk K φ (movedPlaces φ sA) (.matchNat p z u) s₁) = some ⟨⟩ := by
     unfold optCheck; exact if_pos hj
   rw [runT]
   simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false]
   rw [SM.guarded_of hT, htag]
-  simp only [bind, Option.bind, hent, hc, tailHint_true]
-  rw [hme]
+  simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, ↓reduceIte, hc, tailHint_true]
   rcases c with _ | c
   · simp only [if_true] at harm
     simp only [harm]; rw [hjo]
@@ -599,9 +595,6 @@ theorem runT_matchNat_tailProof {K : RunCtx} {ρ : Assignment} {φ : Future} (hi
     (harm : runT K ρ φ true hint (if c = 0 then z else u) sA = some (r, s₁)) (hr1 : r.1 = .proof)
     (hj : K.D.joinMoves (scopeOf s₁) (movedPlaces φ sA) (.matchNat p z u) = []) :
     runT K ρ φ true hint (.matchNat p z u) s = some ((.proof, .plain (TyM.prop True)), s) := by
-  have hme : optCheck (MatchEntryOk K φ (!true) (.matchNat p z u) sA) = some ⟨⟩ := by
-    unfold optCheck; rw [if_pos]; intro e; cases e
-  have hent : matchEntry K φ (!true) (.matchNat p z u) sA = (sA, fun _ s₂ => s₂) := rfl
   have hjo : optCheck (JoinDropOk K φ (movedPlaces φ sA) (.matchNat p z u) s₁) = some ⟨⟩ := by
     unfold optCheck; rw [if_pos]; unfold JoinDropOk; rw [hj]; trivial
   obtain ⟨r1, r2⟩ := r
@@ -610,8 +603,7 @@ theorem runT_matchNat_tailProof {K : RunCtx} {ρ : Assignment} {φ : Future} (hi
   rw [runT]
   simp only [SM.erasedIf, hfl2, if_true]
   rw [SM.guarded_of hT, htag]
-  simp only [bind, Option.bind, hent, hc, tailHint_true]
-  rw [hme]
+  simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, ↓reduceIte, hc, tailHint_true]
   rcases c with _ | c
   · simp only [if_true] at harm
     simp only [harm]; rw [hjo]

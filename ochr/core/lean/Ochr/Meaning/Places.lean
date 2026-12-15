@@ -61,12 +61,6 @@ structure Decisions : Type where
   paths). Its alignment with `Machine.blockCaptures` is D90's first obligation (docs/31 D37); the
   instance is `BlockCaps.staticBlockCaps`. -/
   blockCaps : List DeclInfo → List Place → Term → List Place × List (Place × Nat) := fun _ _ _ => ([], [])
-  /-- K1(g) (D187 (g'): never the block's own scrutinee): the captures a block splits into their fields, each with the
-  constructor it is split by (`some k` for an inductive's `k`, `none` for `S`), as `Machine.blockCaptures` returns them
-  beside the captures; the block's body selects their matches' arms (`Term.selectArms`). Its alignment with
-  `blockCaptures` is part of `blockCaps`' (D90's first obligation); lead96: the instance is still the default (no split),
-  a row of `BLOCK-HANDOFF.md`. -/
-  blockSplit : List DeclInfo → List Place → Term → List (Place × Option Nat) := fun _ _ _ => []
   /-- D112 [Open], the dependent-values unit: the places a write or a borrow of `p` invalidates (set
   to `⊥`): for each field step `(q, g)` of `p` with `g` an index field of its constructor, every
   sibling `q.j` whose declared field type mentions `g` and is a proof field or a LEAF field (a field

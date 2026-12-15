@@ -177,12 +177,12 @@ theorem splitLoopS_fst (Γ : List IndDecl) (pd : Place → DeclInfo) (moved : Li
         · exact splitLoopS_fst Γ pd moved uses wholeUses n todo _ sp
         · exact splitLoopS_fst Γ pd moved uses wholeUses n _ out _
 
-/-- **The split list, statically** (K1(g), the decision `Decisions.blockSplit`): `staticBlockCaps`' inputs (the same
-lets, in the same order) and `splitLoopS`'s second output. Before lead100 the table's split was the default `[]`, so a
-block whose arm moves a field of a one-constructor capture kept its inner match on the whole capture, renamed to the
-field's parameter (lead98's `S1`: `def S1 (q1 : Nat × Nat) (n : Nat) : Nat := (let a = match n { Z => match q1 {
-Mk(p1, p2) => p1 }, S _ => 0 }; q1.1)` failed at `n = 0`). Its alignment with `blockCaptures`' split is
-`DecAligned.blockSplit` (`Steps/Statements.lean`). -/
+/-- **The split list, statically** (K1(g)): `staticBlockCaps`' inputs (the same lets, in the same order) and `splitLoopS`'s
+second output, the list `blockCaptures` returns beside the captures, read statically. The reference does not read it: it
+derives its split from the captures (`Run.blockSplitOf`: every strict prefix of a capture), which selects the same arms
+(the block step's `BlockSplitSelectsG`); this is the static loop's own answer, for stating that agreement. lead98's `S1`
+(`def S1 (q1 : Nat × Nat) (n : Nat) : Nat := (let a = match n { Z => match q1 { Mk(p1, p2) => p1 }, S _ => 0 }; q1.1)`):
+the captures `[(q1.f0, 2), (n, 0)]` (ordered), the split `[(q1, some 0)]` on both readings. -/
 def staticBlockSplit (D : Decisions) (Γ : List IndDecl) (fuel : Nat) (sc : List DeclInfo) (entry : List Place)
     (mt : Term) : List (Place × Option Nat) :=
   let pd := D.placeDecl sc

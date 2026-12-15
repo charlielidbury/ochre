@@ -48,11 +48,14 @@ variable (dm : DataModel) (Γ : List IndDecl) (G : String → Sem × TyS) (ρ : 
 
 /-- A call, where no term is a statement or a proof: its head, its arguments along the callee's
 code, and the application. -/
-theorem run_call (f : Term) (args : List Term) (hd : Bool) (hint : TyS) (s : SState) :
+-- lead100 (R4): a head that is not a sealed block (`blockHead? f = none`); a sealed block's call is `SM.blockCall` (D183,
+-- D187), so the statement was false there. Uses name the head (`(f := …)`), whose test is then `rfl`.
+theorem run_call (f : Term) (args : List Term) (hd : Bool) (hint : TyS) (s : SState) (hb : blockHead? f = none) :
     run (Kp dm Γ G) ρ φ hint (.call f args hd) s =
       (SM.headOf f (fun p => SM.guarded (ContentOk (Kp dm Γ G) φ p) (readPlace (Kp dm Γ G) φ p true)) (run (Kp dm Γ G) ρ φ (.plain TyM.err) f) >>= fun fv =>
         runArgs (Kp dm Γ G) ρ φ false fv.2.m [] args >>= fun as =>
-          fun s => if BorrowArgsTyped dm.read fv as s then callOf dm.read fv as s else none) s := by rw [run, runT] <;> rfl
+          fun s => if BorrowArgsTyped dm.read fv as s then callOf dm.read fv as s else none) s := by
+  rw [run, runT]; simp only [hb]; rfl
 
 theorem run_const (n : String) (hint : TyS) (s : SState) : run (Kp dm Γ G) ρ φ hint (.const n) s = some (G n, s) := by rw [run, runT] <;> rfl
 
@@ -153,7 +156,7 @@ theorem run_adder2 (hint : TyS) (s : SState) :
     run (Kp dm Γ (gAdder dm.read)) ρ φ hint (.call (.const "Adder") [num 2] false) s
       = some ((closureL (lvl0 dm.read) noFuture tNN (addBody dm.read 2), .plain (piTyL (lvl0 dm.read) tNN)), s) := by
   obtain ⟨-, -, -, h3, -⟩ := adder_call noFuture
-  rw [run_call]
+  rw [run_call (f := .const "Adder") (hb := rfl)]
   simp only [SM.headOf, bind, run_const, Option.bind, runArgs_num]
   exact callOf_data0 dm tAdd _ _ s _ _ (by simp [telRefsL, tAdd, dec_nat]) h3
 
@@ -178,7 +181,7 @@ theorem useAdder (hint : TyS) : ∃ T s', run (Kp dm Γ (gAdder dm.read)) ρ φ 
   obtain ⟨-, -, -, -, h5⟩ := adder_call noFuture
   rw [run_letIn, run_adder2]
   simp only [bind, Option.bind]
-  rw [Attack.pushBindShaped_noLabel _ _ rfl, Attack.pushBind_emptyState, run_call]
+  rw [Attack.pushBindShaped_noLabel _ _ rfl, Attack.pushBind_emptyState, run_call (f := .place (.var 0)) (hb := rfl)]
   simp only [bind, Option.bind]
   erw [AdequacyFlip.head_in_place _ φ _ 0 _ (closure_whole dm 2) (closure_good dm 2)]
   simp only [runArgs_num]
@@ -268,7 +271,7 @@ noncomputable def gFn (R : DataRead) : String → Sem × TyS :=
 theorem run_fnNat (hint : TyS) (s : SState) :
     run (Kp dm Γ (gFn dm.read)) ρ φ hint (.call (.const "Fn") [.nat] false) s
       = some ((.ty (piTyL (lvl0 dm.read) tNN), .plain ((lvl1 dm.read).toTy Code1.univ1)), s) := by
-  rw [run_call]
+  rw [run_call (f := .const "Fn") (hb := rfl)]
   simp only [SM.headOf, bind, run_const, Option.bind, runArgs_nat]
   have hA : Code1.univ1.dec dm.read (.ty TyM.nat) = some ⟨Nat, ⟨Code0.nat, rfl⟩⟩ :=
     Code1.dec_enc dm.read Code1.univ1 ⟨Nat, ⟨Code0.nat, rfl⟩⟩
@@ -293,7 +296,7 @@ theorem useFn (G : NN) (hint : TyS) :
         (AdequacyFlip.one { ty := .plain (piTyL (lvl0 dm.read) tNN), val := fun _ => .fn0 NN tNN G, decl := .other } 0)
       = some ((.el0 Nat (G 3).1, .plain TyM.nat),
           AdequacyFlip.one { ty := .plain (piTyL (lvl0 dm.read) tNN), val := fun _ => .fn0 NN tNN G, decl := .other } 0) := by
-  rw [run_call]
+  rw [run_call (f := .place (.var 0)) (hb := rfl)]
   simp only [bind, Option.bind]
   rw [AdequacyFlip.head_in_place _ φ _ 0 _ (by simp [Sem.whole]) (fn_good dm G)]
   simp only [runArgs_num]
@@ -399,7 +402,7 @@ theorem run_callVar (bs : List SBinding) (i : Nat) (hi : i < bs.length) (Gf : NN
     (hint : TyS) :
     run (Kp dm Γ G) ρ φ hint (.call (.place (.var i)) [num n] false) (frame bs)
       = some ((.el0 Nat (Gf n).1, .plain TyM.nat), frame bs) := by
-  rw [run_call]
+  rw [run_call (f := .place (.var i)) (hb := rfl)]
   simp only [bind, Option.bind, SM.headOf]
   rw [readPlace_frame φ _ bs i _ hi hb (by simp [Sem.whole]) (by show ReadGood _ T.m _; rw [hT]; exact fn_good dm Gf)]
   simp only [runArgs_num]
@@ -485,7 +488,7 @@ theorem idLet (Gf : NN) (hint : TyS) : ∃ T s', run (Kp dm Γ (gId dm.read)) ρ
     Code1.dec_enc dm.read (Code1.lift NN (Code0.pi NN tNN)) ⟨Gf⟩
   have hcall : run (Kp dm Γ (gId dm.read)) ρ φ (.plain .err) (.call (.const "id") [.pi [⟨"n"⟩] [.nat] .nat, .place (.var 0)] false)
       (frame [fB Gf]) = some ((.fn0 NN tNN Gf, .plain (piTyL (lvl0 dm.read) tNN)), frame [fB Gf]) := by
-    rw [run_call]
+    rw [run_call (f := .const "id") (hb := rfl)]
     simp only [SM.headOf, bind, run_const, Option.bind, runArgs, Bool.false_and, SM.stmtIf, Bool.false_eq_true,
       if_false, Term.argHinted]
     rw [show runT (Kp dm Γ (gId dm.read)) ρ φ false (TyS.plain TyM.err) (Term.pi [⟨"n"⟩] [Term.nat] Term.nat)
@@ -590,7 +593,7 @@ noncomputable def gPred (R : DataRead) : String → Sem × TyS :=
 theorem run_predNat (hint : TyS) (s : SState) :
     run (Kp dm Γ (gPred dm.read)) ρ φ hint (.call (.const "Pred") [.nat] false) s
       = some ((.ty (piTyL (lvl1 dm.read) tPN), .plain ((lvl2 dm.read).toTy Code2.univ2)), s) := by
-  rw [run_call]
+  rw [run_call (f := .const "Pred") (hb := rfl)]
   simp only [SM.headOf, bind, run_const, Option.bind, runArgs_nat]
   have hA : (Code2.lift Ty0 Code1.univ1).dec dm.read (.ty TyM.nat) = some ⟨⟨Nat, ⟨Code0.nat, rfl⟩⟩⟩ :=
     Code2.dec_enc dm.read (Code2.lift Ty0 Code1.univ1) ⟨⟨Nat, ⟨Code0.nat, rfl⟩⟩⟩
@@ -617,7 +620,7 @@ theorem usePred (Pf : PNCar) (hint : TyS) :
     rw [show Sem.asFn1 PNCar tPN (.fn1 PNCar tPN Pf) = some Pf from (lvl1_lawful dm.read).unpack_pack _ _ _, Option.bind_some]
     simp only [tPN, applyTelL, lvl1, hx]
     rfl
-  rw [run_call]
+  rw [run_call (f := .place (.var 0)) (hb := rfl)]
   simp only [bind, Option.bind, SM.headOf]
   rw [readPlace_frame φ _ _ 0 _ (by simp) rfl (by simp [Sem.whole]) (by exact Or.inl ⟨Pf, rfl⟩)]
   simp only [runArgs_num]

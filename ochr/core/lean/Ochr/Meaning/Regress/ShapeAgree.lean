@@ -109,6 +109,13 @@ theorem call_cod (hint : TyS) (f : Term) (args : List Term) (hd : Bool) (s s' : 
   dsimp only at h
   unfold SM.erasedIf at h
   rw [if_neg (by simp [hfl])] at h
+  cases hbh : blockHead? f with
+  | some x =>
+    -- BLOCK(D187): a sealed block's call (`blockHead?`, `SM.blockCall`) returns its BODY's type (run at the codomain's
+    -- meaning), with the pop's label: owed, that it is the codomain's code at the arguments (or a proposition's token)
+    sorry
+  | none =>
+  simp only [hbh] at h
   have key : ∀ r₀ s₀, (do
       let fv ← SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain TyM.err) f)
       let as ← runArgs K ρ φ (K.D.flags (scopeOf s) (.call f args hd)).1 fv.2.m [] args

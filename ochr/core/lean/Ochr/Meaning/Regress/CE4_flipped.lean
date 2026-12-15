@@ -188,11 +188,14 @@ theorem holder_a2 (n : Nat) : (a2 K n).holderOf n = some (.temp 0 0) := by
 
 theorem noStmt_KF : NoStmt KF := fun _ _ => rfl
 
-theorem run_call_KF (f : Term) (args : List Term) (hd : Bool) (hint : TyS) (s : SState) :
+-- lead100 (R4): restated for a head that is not a sealed block (`blockHead? f = none`); a sealed block's call is
+-- `SM.blockCall` (D183, D187), not the closure's meaning, so the statement was false there
+theorem run_call_KF (f : Term) (args : List Term) (hd : Bool) (hint : TyS) (s : SState) (hb : blockHead? f = none) :
     run KF ρ φ hint (.call f args hd) s
       = (SM.headOf f (fun p => SM.guarded (ContentOk KF φ p) (readPlace KF φ p true)) (run KF ρ φ (.plain .err) f) >>= fun fv =>
           runArgs KF ρ φ false fv.2.m [] args >>= fun as =>
-            fun s => if BorrowArgsTyped KF.dm.read fv as s then callOf KF.dm.read fv as s else none) s := by rw [run, runT]; rfl
+            fun s => if BorrowArgsTyped KF.dm.read fv as s then callOf KF.dm.read fv as s else none) s := by
+  rw [run, runT]; simp only [hb]; rfl
 
 theorem runArgs_borrow (n : Nat) :
     runArgs KF ρ φ false (.t0 FCar (.pi FCar telF)) [] [.borrow (.var 0)] (a1 KF n)
@@ -215,7 +218,7 @@ noncomputable def a4 (n : Nat) : SState := (a2 KF n).mapVals fun _ v φ' => v (�
 theorem call_a1 (n : Nat) :
     run KF ρ φ (.plain .err) (.call (.const "f") [.borrow (.var 0)] false) (a1 KF n)
       = some ((.el0 Nat 0, .plain TyM.nat), a4 n) := by
-  rw [run_call_KF, SM.bind_apply]
+  rw [run_call_KF (f := .const "f") (hb := rfl), SM.bind_apply]
   rw [run, runT]
   show (runArgs KF ρ φ false (.t0 FCar (.pi FCar telF)) [] [.borrow (.var 0)] >>= fun as =>
     fun s => if BorrowArgsTyped KF.dm.read _ as s then callOf KF.dm.read _ as s else none) (a1 KF n) = _

@@ -521,7 +521,7 @@ theorem callOf_vagree {s s' : SState} (hI : FrameInv K φ σ s₀ ks s s') {fv f
 
 /-- **The frame property's clause for `J`** (the paper's row "A match", with one arm: `J` computes): its endpoints,
 motive and proof as statements on copies (`VAgree`), the motive at the first endpoint on a copy (`callOf_vagree`), then
-[Entry] (`entry_frameInv`), the transported term (the induction), the join's drop (`joinDrop_corr`). -/
+the block's call (D184; lead100: open, BLOCK(D187)). -/
 theorem runFrameI_J (hs₀ : FrameStart s₀ ks) {A a b P h t : Term} (ihA : TermFrame K ρ φ σ s₀ ks A)
     (iha : TermFrame K ρ φ σ s₀ ks a) (ihb : TermFrame K ρ φ σ s₀ ks b) (ihP : TermFrame K ρ φ σ s₀ ks P)
     (ihh : TermFrame K ρ φ σ s₀ ks h) (iht : TermFrame K ρ φ σ s₀ ks t) :
@@ -538,41 +538,11 @@ theorem runFrameI_J (hs₀ : FrameStart s₀ ks) {A a b P h t : Term} (ihA : Ter
   refine agreeI_vbind (callOf_vagree h5 e4 [ra] [ra'] (by simp [e2.1])) fun rPa rPa' t6 t6' e6 h6 => ?_
   obtain ⟨e61, -⟩ := e6
   rw [e61]
-  obtain ⟨hmeI, hmeF⟩ := entry_frameInv hs₀ h6 true t
-  by_cases hme : MatchEntryOk K φ true t t6
-  rotate_left
-  · rw [if_neg hme, if_neg (fun h' => hme (hmeI.2 h'))]; trivial
-  rw [if_pos hme, if_pos (hmeI.1 hme)]
-  have hE := hmeF hme
-  rw [movedPlaces_corr φ hE.acc.rel hE.acc.shape hE.acc.loc]
-  have hrun := iht false (.plain rPa'.1.asTy) _ _ hE
-  generalize movedPlaces φ (matchEntry K φ true t t6').1 = entry
-  cases e7 : runT K ρ φ false (.plain rPa'.1.asTy) t (matchEntry K φ true t t6).1 with
-  | none =>
-    rw [e7] at hrun
-    cases e8 : runT K ρ φ false (.plain rPa'.1.asTy) t (matchEntry K φ true t t6').1 with
-    | none => trivial
-    | some _ => rw [e8] at hrun; exact hrun.elim
-  | some y =>
-    rw [e7] at hrun
-    cases e8 : runT K ρ φ false (.plain rPa'.1.asTy) t (matchEntry K φ true t t6').1 with
-    | none => rw [e8] at hrun; exact hrun.elim
-    | some y' =>
-      rw [e8] at hrun
-      obtain ⟨⟨r, R⟩, u⟩ := y
-      obtain ⟨⟨r', R'⟩, u'⟩ := y'
-      obtain ⟨er, hR, hu, hres⟩ := hrun
-      simp only at er; subst er
-      dsimp only
-      obtain ⟨hjacc, hjok⟩ := joinDrop_corr (φ := φ) hs₀ entry (.prim "J" [A, a, b, P, h, t]) hu.acc
-      by_cases hj : JoinDropOk K φ entry (.prim "J" [A, a, b, P, h, t]) u
-      · rw [if_pos hj, if_pos (hjok.1 hj)]
-        have hsh := shrinks_joinDrop K φ entry (.prim "J" [A, a, b, P, h, t]) u
-        have hsh' := shrinks_joinDrop K φ entry (.prim "J" [A, a, b, P, h, t]) u'
-        refine ⟨rfl, hR, hu.of_ops hjacc (Strict.sgood_joinDrop hu.good entry _ hj)
-          (Strict.sgood_joinDrop hu.good' entry _ (hjok.1 hj)) hsh hsh', hres.1.shrinks hu.acc.uniq hsh,
-          hres.2.shrinks hsh'⟩
-      · rw [if_neg hj, if_neg (fun h' => hj (hjok.2 h'))]; trivial
+  -- BLOCK(D187): `J` computes, so it is its block's call (`SM.blockCall`, D184): [Entry] (`entryAccess_corr`), the
+  -- arguments (the frame property at `blockArg`), the block's frame pushed on both sides (above the callee's frame
+  -- `s₀`: a new frame on top of the relation's), the body (the frame property at `blockBodyOf`, not a subterm), the
+  -- pop and [Lend] (the frame's removal against `FrameInv`): the frame property's first clause that pushes a frame
+  sorry
 
 
 /-- A primitive's run where no pattern of `runT` applies: a failure on both sides. -/

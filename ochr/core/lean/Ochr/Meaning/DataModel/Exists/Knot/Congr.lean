@@ -222,8 +222,6 @@ theorem entryCap_R : entryCap (KR K d R) φ = entryCap K φ := by
 theorem entryAccess_R : entryAccess (KR K d R) φ = entryAccess K φ := by
   funext bc s; unfold entryAccess; rw [entryCap_R] <;> rfl
 
-theorem matchEntry_R : matchEntry (KR K d R) φ = matchEntry K φ := by
-  funext ent mt s; unfold matchEntry; rw [entryAccess_R] <;> rfl
 
 theorem EntryCapOk_R : EntryCapOk (KR K d R) φ = EntryCapOk K φ := by
   funext s qk; unfold EntryCapOk; rw [InvalidateOk_R] <;> rfl
@@ -231,8 +229,7 @@ theorem EntryCapOk_R : EntryCapOk (KR K d R) φ = EntryCapOk K φ := by
 theorem EntryAccessOk_R : EntryAccessOk (KR K d R) φ = EntryAccessOk K φ := by
   funext bc s; unfold EntryAccessOk; rw [entryCap_R, EntryCapOk_R] <;> rfl
 
-theorem MatchEntryOk_R : MatchEntryOk (KR K d R) φ = MatchEntryOk K φ := by
-  funext ent mt s; unfold MatchEntryOk; rw [EntryAccessOk_R] <;> rfl
+-- lead100 (R1): `matchEntry_R`, `MatchEntryOk_R` DELETED with `matchEntry`, `MatchEntryOk`.
 
 theorem joinDrop_R : joinDrop (KR K d R) φ = joinDrop K φ := by
   funext entry t s; unfold joinDrop; rw [dropAt_R] <;> rfl
@@ -388,6 +385,13 @@ theorem runT_congrR : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Avoi
     rw [runT, runT]
     dsimp only
     refine SM.erasedIf_congr ?_
+    cases hbh : blockHead? f with
+    | some x =>
+      -- BLOCK(D187): a sealed block's call (`SM.blockCall`): the arguments (`runArgs_congrR`), the frame's push and pop
+      -- and [Lend] (no record read), the body at the codomain (the statement at the body: the measure)
+      sorry
+    | none =>
+    dsimp only
     have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain .err) f) s
         = SM.headOf f (fun p => SM.guarded (ContentOk (KR K d R) φ p) (readPlace (KR K d R) φ p true))
           (runT (KR K d R) ρ φ false (.plain .err) f) s :=
@@ -398,45 +402,45 @@ theorem runT_congrR : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Avoi
       (avoids_of_list (by simp_all [Avoids, Term.mentionsType]) (by simp_all [Avoids, Term.anyAtom])))
     intro _ _ _; rfl
   | tl, .matchNat p z u, hint, s, ha => by
-    rw [runT, runT, tagOf_R, joinDrop_R, JoinDropOk_R, matchEntry_R, MatchEntryOk_R]
+    rw [runT, runT, tagOf_R, joinDrop_R, JoinDropOk_R]
     refine SM.erasedIf_congr ?_
     dsimp only
     apply Option.bind_congr' rfl
     rintro ⟨tg, s₀⟩ _
     dsimp only
-    apply Option.bind_congr' rfl
-    intro _ _
-    generalize matchEntry K φ (!tl) (.matchNat p z u) s₀ = me
-    obtain ⟨s₁, lend⟩ := me
-    dsimp only
+    by_cases hb : tl = false
+    · -- BLOCK(D187): the block's call (`SM.blockCall`): the captures, split and [Entry] read no record
+      -- (`entryAccess_R`), the arguments and the body by the statement at `blockArg`/`blockBodyOf` (not subterms: the
+      -- measure), the frame's push and pop and [Lend] read no record
+      sorry
+    simp only [if_neg hb]
     split
-    · apply Option.bind_congr' (runT_congrR tl z (tailHint tl hint) s₁ (by avd))
+    · apply Option.bind_congr' (runT_congrR tl z (tailHint tl hint) s₀ (by avd))
       intro _ _; rfl
-    · apply Option.bind_congr' (runT_congrR tl u (tailHint tl hint) s₁ (by avd))
+    · apply Option.bind_congr' (runT_congrR tl u (tailHint tl hint) s₀ (by avd))
       intro _ _; rfl
     · rfl
   | tl, .matchInd p n arms, hint, s, ha => by
-    rw [runT, runT, tagOf_R, joinDrop_R, JoinDropOk_R, matchEntry_R, MatchEntryOk_R]
+    rw [runT, runT, tagOf_R, joinDrop_R, JoinDropOk_R]
     refine SM.erasedIf_congr ?_
     dsimp only
     apply Option.bind_congr' rfl
     rintro ⟨tg, s₀⟩ _
     dsimp only
-    apply Option.bind_congr' rfl
-    intro _ _
-    generalize matchEntry K φ (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) s₀ = me
-    obtain ⟨s₁, lend⟩ := me
-    dsimp only
+    by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ n = false
+    · -- BLOCK(D187): the block's call, as `.matchNat` above
+      sorry
+    simp only [show (KR K d R).Γ = K.Γ from rfl, if_neg hb]
     have harms := avoids_of_arms (n := d.name) (as := arms) (by simp_all [Avoids, Term.mentionsType])
       (by simp_all [Avoids, Term.anyAtom])
     rw [show (KR K d R).D.subsingleton n = K.D.subsingleton n from rfl]
     split
     · rename_i c _
-      apply Option.bind_congr' (runArm_congrR tl arms (tailHint tl hint) c s₁ harms)
+      apply Option.bind_congr' (runArm_congrR tl arms (tailHint tl hint) c s₀ harms)
       intro _ _; rfl
     · split
       · split
-        · exact SM.anyArm_congr fun c => runArm_congrR tl arms (tailHint tl hint) c s₁ harms
+        · exact SM.anyArm_congr fun c => runArm_congrR tl arms (tailHint tl hint) c s₀ harms
         · rfl
       · rfl
   | tl, .letIn x u w, hint, s, ha => by
@@ -513,7 +517,7 @@ theorem runT_congrR : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Avoi
     by_cases hJ : ∃ A a b P h t, n = "J" ∧ args = [A, a, b, P, h, t]
     · obtain ⟨A, a, b, P, h', t, rfl, hargs⟩ := hJ
       have hm : ∀ x, x ∈ [A, a, b, P, h', t] → x ∈ args := fun x hx => by rw [hargs]; exact hx
-      rw [hargs, runT, runT, matchEntry_R, MatchEntryOk_R, joinDrop_R, JoinDropOk_R]
+      rw [hargs, runT, runT]
       refine SM.erasedIf_congr ?_
       apply SM.bind_congr (SM.onCopy_congr (hall A (hm A (by simp)) _ s))
       intro _ s₁ e1; have e := SM.onCopy_state e1; subst e
@@ -528,8 +532,8 @@ theorem runT_congrR : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Avoi
       apply SM.bind_congr rfl
       intro _ s₆ e6; have e := SM.onCopy_state e6; subst e
       dsimp only
-      rw [show ∀ (hh : TyS) s₀, runT K ρ φ false hh t s₀ = runT (KR K d R) ρ φ false hh t s₀ from
-        fun hh s₀ => hall t (hm t (by simp)) hh s₀]
+      -- BLOCK(D187): `J`'s block's call (D184), as a match's block (above)
+      sorry
     by_cases hc : ∃ u, (n = "clone" ∨ n = "peek" ∨ n = "inplace") ∧ args = [u]
     · obtain ⟨u, hn, hargs⟩ := hc
       have hu : u ∈ args := by rw [hargs]; simp

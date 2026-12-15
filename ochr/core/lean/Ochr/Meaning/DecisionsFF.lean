@@ -80,8 +80,7 @@ succeeds, in the scope state of the readings (`scopeState`, as `checkerDecisions
 `checkerDecisions₀`'s. D90's [Entry] captures are given separately (`blockCaps`), as their own
 statement moves out of `CtxOk` (the orchestrator's queue). -/
 noncomputable def checkerDecisionsFF (st : MState)
-    (bc : List DeclInfo → List Place → Term → List Place × List (Place × Nat) := fun _ _ _ => ([], []))
-    (bs : List DeclInfo → List Place → Term → List (Place × Option Nat) := fun _ _ _ => []) :
+    (bc : List DeclInfo → List Place → Term → List Place × List (Place × Nat) := fun _ _ _ => ([], [])) :
     Decisions where
   flags sc t := readDecisionFF (scopeState st sc) (false, false) (flagsD t)
   placeDecl sc p := readDecisionFF (scopeState st sc) .other (placeDeclD p)
@@ -92,7 +91,6 @@ noncomputable def checkerDecisionsFF (st : MState)
   rePointed sc t := (readDecisionFF (scopeState st sc) ({} : Ochr.TypeState) (typeStateD t)).repointed
   typeDecl sc T := readDecisionFF (scopeState st sc) .other (typeDeclD T)
   blockCaps := bc
-  blockSplit := bs
   -- D112's invalidation (lead83, RULING-83-1): until then the default `[]`, so the reference invalidated nothing
   invalidated sc p := (readDecisionFF (scopeState st sc) [] (invalidatedD p)).map (·.1)
   -- `Machine.evalMatchByType`'s `largeElim` of the scrutinee's declaration (docs/31 D229; no fuel)
@@ -101,9 +99,8 @@ noncomputable def checkerDecisionsFF (st : MState)
 /-- **The fuel-free table meets `DecTab`** (proved), given that the machine's decisions agree across
 fuels at the scope states (`decide_fuel_agree`). -/
 theorem decTab_ff (st : MState) (bc : List DeclInfo → List Place → Term → List Place × List (Place × Nat))
-    (bs : List DeclInfo → List Place → Term → List (Place × Option Nat))
     (hag : ∀ sc, DecideFuelAgree (scopeState st sc)) (hagc : DecideFuelAgree st) :
-    DecTab (checkerDecisionsFF st bc bs) st where
+    DecTab (checkerDecisionsFF st bc) st where
   flags fuel sc t fl b st' h := readDecisionFF_of_runs ((hag sc).1 t) (f := fuel) h
   placeDecl fuel sc p d b st' h := readDecisionFF_of_runs ((hag sc).2.1 p) (f := fuel) h
   declOf fuel sc t d b st' h := readDecisionFF_of_runs ((hag sc).2.2.1 t) (f := fuel) h
@@ -123,7 +120,6 @@ captures read statically at the program's fuel until their clause leaves `CtxOk`
 step's hypothesis (queued with the typed-temporaries migration), after which no fuel remains. -/
 noncomputable def chainDecisions (fuel : Nat) (st : MState) : Decisions :=
   checkerDecisionsFF st (BlockCaps.staticBlockCaps (checkerDecisionsFF st) st.inds fuel)
-    (BlockCaps.staticBlockSplit (checkerDecisionsFF st) st.inds fuel)
 
 /-- (leaf, OPEN) **D90's [Entry] captures at the chain's table**: the static captures equal the
 checker's wherever the checker computes them. As `DecAligned` states it (every fuel of
@@ -136,22 +132,11 @@ theorem chainDecisions_blockCaps (fuel : Nat) (st : MState) :
       (chainDecisions fuel st).blockCaps (DecideScope.topReadings st) (entryOf st) mt = bc := by
   sorry
 
-/-- (leaf, OPEN, lead100) **K1(g)'s split at the chain's table**: the static split (`BlockCaps.staticBlockSplit`, the
-second output of the worklist whose first is the static captures, `staticBlockCaps_split_one`) equals `blockCaptures`'
-wherever the checker computes it. The same kind of fact as `chainDecisions_blockCaps`, and the same reasons to suspect
-its every-fuel form; on lead98's `S1` both are `[(q1, some 0)]` by reading. -/
-theorem chainDecisions_blockSplit (fuel : Nat) (st : MState) :
-    ∀ st₀, SameDec st₀ st → ∀ f mt sp b st', Runs (ckBlockSplit f mt) st₀ b sp st' →
-      (chainDecisions fuel st).blockSplit (DecideScope.topReadings st) (entryOf st) mt = sp := by
-  -- BLOCK(D187): K1(g)'s split aligned with the checker's (the captures' leaf above, for the second output)
-  sorry
-
 /-- **The chain's table is the checker's at every state** (assembled): `DecTab` from the fuel-free
-reading and the machine's fuel agreement (`decTab_ff`, `decide_fuel_agree`), the captures and the split from
-their leaves. What `CtxOk.dec` asks, now satisfiable at the chain's decisions. -/
+reading and the machine's fuel agreement (`decTab_ff`, `decide_fuel_agree`), the captures from
+their leaf. What `CtxOk.dec` asks, now satisfiable at the chain's decisions. -/
 theorem chainDecisions_aligned (fuel : Nat) : ∀ st, DecAligned (chainDecisions fuel st) st := fun st =>
-  { toDecTab := decTab_ff st _ _ (fun sc => decide_fuel_agree _) (decide_fuel_agree st)
-    blockCaps := chainDecisions_blockCaps fuel st
-    blockSplit := chainDecisions_blockSplit fuel st }
+  { toDecTab := decTab_ff st _ (fun sc => decide_fuel_agree _) (decide_fuel_agree st)
+    blockCaps := chainDecisions_blockCaps fuel st }
 
 end Ochr.Meaning

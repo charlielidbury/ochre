@@ -605,7 +605,7 @@ theorem runT_callJ2 (tl : Bool) (h : TyS) {s : SState} {a : Nat}
   rw [runT]
   simp only [hfl']
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
-  simp only [SM.headOf, Bind.bind, h1]
+  simp only [blockHead?, SM.headOf, Bind.bind, h1]
   rw [h2]
   dsimp only
   rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl))]

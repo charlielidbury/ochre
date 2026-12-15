@@ -90,7 +90,7 @@ theorem mean_sealJ2 (hd : DecTab D FrameJ2.Guards.stJ2) (ρ : Assignment) (φ : 
     simp only [show (KJ dm D (GlobalsLocal.fJ dm D)).D.flags (scopeOf (emptyState 0))
       (.call (.val (.gfn "I")) [.val (.succ .zero)] true) = (false, false) from hfl]
     simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
-    simp only [SM.headOf, Bind.bind, h1]
+    simp only [blockHead?, SM.headOf, Bind.bind, h1]
     rw [h2]
     dsimp only
     rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl)), Sem.succ_el0]

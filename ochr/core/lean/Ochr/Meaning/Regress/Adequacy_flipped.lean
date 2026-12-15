@@ -90,8 +90,8 @@ theorem erased_match_proof_fails (p : Place) (n : String) (arms : List (Hint × 
   by_cases hT : ¬ TagOk K φ p s
   · simp [SM.erasedIf, hfl, bind, Option.bind, SM.guarded, hT]
   have hT : TagOk K φ p s := Classical.byContradiction hT
-  simp only [SM.erasedIf, hfl, if_true, bind, Option.bind, SM.guarded_of hT, htag, matchEntry, Sem.isProof, Bool.not_true,
-    Bool.and_false, Bool.false_and, if_false, harms, and_false, hsub, optCheck, MatchEntryOk]
+  simp only [SM.erasedIf, hfl, if_true, bind, Option.bind, SM.guarded_of hT, htag, Sem.isProof, Bool.not_true,
+    Bool.and_false, Bool.false_and, if_false, harms, and_false, hsub, optCheck, Bool.true_eq_false, false_and, ↓reduceIte]
   have hf : List.find? (fun _ => false) (List.range arms.length) = none := by
     rw [List.find?_eq_none]; intro _ _; exact Bool.false_ne_true
   simp [SM.anyArm, hno, hf]
@@ -107,8 +107,8 @@ theorem erased_match_proof_runs (p : Place) (n : String) (h₁ h₂ : Hint) (t�
     (h1 : runT K ρ φ tl (tailHint tl hint) t₁ s₁ = none) (h2 : runT K ρ φ tl (tailHint tl hint) t₂ s₁ = some ((.proof, R), s₂)) :
     runT K ρ φ tl hint (.matchInd p n [(h₁, t₁), (h₂, t₂)]) s = some ((.proof, .plain (TyM.prop True)), s) := by
   rw [runT]
-  simp only [SM.erasedIf, hfl, if_true, bind, Option.bind, SM.guarded_of hT, htag, matchEntry, Sem.isProof, Bool.not_true,
-    Bool.and_false, Bool.false_and, if_false, optCheck, MatchEntryOk]
+  simp only [SM.erasedIf, hfl, if_true, bind, Option.bind, SM.guarded_of hT, htag, Sem.isProof, Bool.not_true,
+    Bool.and_false, Bool.false_and, if_false, optCheck, Bool.true_eq_false, false_and, and_false, ↓reduceIte]
   simp [hsub]
 
 /-- The audit's A9: a field of type `A` (the one parameter) given a `Nat` solves `A := Nat`

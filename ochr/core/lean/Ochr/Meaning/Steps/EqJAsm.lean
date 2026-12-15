@@ -316,52 +316,9 @@ theorem SimConclT.of_prefix {st st₂ st' : MState} {s s₂ : SState} {π π₂ 
   rw [hxy ρ' fun σ hσ => (ag' σ hσ).1]
   exact hrun
 
-/-- The reference's `J` clause, whatever the tail flag (proved): neither a statement nor a proof,
-its statement positions on copies (each run succeeds), the motive at the first endpoint on a copy (`P(a)`, the
-transported term's hint since main's D124; lead27, docs/31 D184), then its transported term after its entry,
-at the join's grain. Since the orchestrator's ruling (A) (strict ends) the entry's and the join's
-ends are tested (`MatchEntryOk`, `JoinDropOk`); the statement takes both (`hme`, `hjd`). -/
-theorem runT_J_some (tl : Bool) (hint : TyS) (A a b P h t : Term) (s : SState)
-    (hme : MatchEntryOk K φ true t s)
-    (xa xP yc : Res × SState) (ea : runT K ρ φ false (.plain .err) a s = some xa)
-    (eP : runT K ρ φ false (.plain .err) P s = some xP) (ec : callOf K.dm.read xP.1 [xa.1] s = some yc)
-    (hjd : ∀ r R s₂, runT K ρ φ false (.plain yc.1.1.asTy) t (matchEntry K φ true t s).1 = some ((r, R), s₂) →
-      JoinDropOk K φ (movedPlaces φ (matchEntry K φ true t s).1) (.prim "J" [A, a, b, P, h, t]) s₂)
-    (hns : K.D.flags (scopeOf s) (.prim "J" [A, a, b, P, h, t]) = (false, false))
-    (hA : (runT K ρ φ false (.plain .err) A s).isSome)
-    (hb : (runT K ρ φ false (.plain .err) b s).isSome)
-    (hh : (runT K ρ φ false (.plain .err) h s).isSome) :
-    runT K ρ φ tl hint (.prim "J" [A, a, b, P, h, t]) s =
-      (match runT K ρ φ false (.plain yc.1.1.asTy) t (matchEntry K φ true t s).1 with
-        | some ((r, R), s₂) => some ((r, R), joinDrop K φ (movedPlaces φ (matchEntry K φ true t s).1) (.prim "J" [A, a, b, P, h, t]) s₂)
-        | none => none) := by
-  obtain ⟨xA, eA⟩ := Option.isSome_iff_exists.mp hA
-  obtain ⟨xb, eb⟩ := Option.isSome_iff_exists.mp hb
-  obtain ⟨xh, eh⟩ := Option.isSome_iff_exists.mp hh
-  have key : (open Classical in if MatchEntryOk K φ true t s then
-      (match runT K ρ φ false (.plain yc.1.1.asTy) t (matchEntry K φ true t s).1 with
-        | some ((r, R), s₂) =>
-          open Classical in if JoinDropOk K φ (movedPlaces φ (matchEntry K φ true t s).1) (.prim "J" [A, a, b, P, h, t]) s₂ then
-            some ((r, R), joinDrop K φ (movedPlaces φ (matchEntry K φ true t s).1) (.prim "J" [A, a, b, P, h, t]) s₂)
-          else none
-        | none => none) else none) =
-      (match runT K ρ φ false (.plain yc.1.1.asTy) t (matchEntry K φ true t s).1 with
-        | some ((r, R), s₂) => some ((r, R), joinDrop K φ (movedPlaces φ (matchEntry K φ true t s).1) (.prim "J" [A, a, b, P, h, t]) s₂)
-        | none => none) := by
-    rw [if_pos hme]
-    cases hr : runT K ρ φ false (.plain yc.1.1.asTy) t (matchEntry K φ true t s).1 with
-    | none => rfl
-    | some y =>
-      obtain ⟨⟨r, R⟩, s₂⟩ := y
-      dsimp only
-      rw [if_pos (hjd r R s₂ hr)]
-  rw [← key]
-  cases tl <;> (rw [runT]; simp only [SM.erasedIf, SM.stmtIf, hns, Bool.false_eq_true, if_false, SM.onCopy, bind,
-    eA, ea, eb, eP, eh, ec, Option.map_some]; rfl)
-
--- merge1 (R1, D184): `jArm` (the transported term in place at the join's grain), `grows_jArm` and `J_split` (`evalCore`'s
--- `J` taken apart into the entry `blockEntry` then `jArm`, or the stuck block) DELETED: a computing `J` is now its block's
--- call, in every run (`closeBlock` with the one arm `jArm` of the checker); `blockEntry` and the in-place paths are gone.
+-- lead100 (R1): `runT_J_some` (the reference's `J` clause as `matchEntry`, the transported term in place and the join's
+-- drop) DELETED with `matchEntry`: a computing `J` is its block's call (`SM.blockCall`, D184), whose step is the block's
+-- (`Steps/MasterBlock.lean`); nothing used it (`J_step_asm` is open since the merge, MERGE(D184)).
 
 /-- **`J`'s statement positions run** (leaf): the reference's runs of the type, the endpoints, the
 motive and the equation succeed from the related state, under every assignment agreeing on the old
@@ -411,7 +368,7 @@ noncomputable def jHintS (K : RunCtx) (ρ : Assignment) (φ : Future) (a P : Ter
 /-- **`J`, assembled** (no `sorry` in the body): the front a private computation (`J_split`), the
 relation kept (`Rel.kept`); then at convertible endpoints the entry (`J_entry`) and the transported
 term at the join's grain (`J_arm`), which is the reference's clause after its statement positions
-(`runT_J_some`, `J_stmts_run`); or the stuck block, by the induction hypothesis (`closeBlock_step`),
+(`J_stmts_run`; the clause is the block's call since D184); or the stuck block, by the induction hypothesis (`closeBlock_step`),
 which is the reference's `J` (`J_stuck_bridge`); either composed with the front
 (`SimConclT.of_prefix`). -/
 theorem J_step_asm (fuel : Nat) (ih : StepsIHBelow fuel) : J_step_stmt K ρ φ (fuel + 1) := by

@@ -26,7 +26,7 @@ theorem res_means_fwd (dm : DataModel) (C : CodeMeaning) (n : Nat) (F : GCar) (Ï
   simp only [SM.strictS, strictVal, valGood_ty_nat, pure, labTyOk, reduceCtorEq, false_implies, implies_true, if_true, mem_nat]
   rw [pushBindShaped_noLabel _ _ rfl, pushBind_emptyState]
   simp only [runArgs, bind, pure]
-  simp only [run, SM.erasedIf, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, runT]
+  simp only [run, SM.erasedIf, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, runT, blockHead?]
   simp only [SM.strictS]
   erw [SM.guarded_of (contentOk_one _ _ _ _)]
   rw [borrowPlace_var0_one _ _ _ _ (by simp [Sem.whole])]

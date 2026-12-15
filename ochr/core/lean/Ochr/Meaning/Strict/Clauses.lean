@@ -359,6 +359,14 @@ theorem fund_call (_hc : FundCtx K) {f : Term} {args : List Term} {hd : Bool} (h
   rw [runT] at h
   refine fund_erasedS ?_ s s' r hs h
   intro s₀ s₃ r₀ hs₀ h₀
+  cases hbh : blockHead? f with
+  | some x =>
+    -- BLOCK(D187): a sealed block's call (`SM.blockCall` at its arguments, its body at its codomain): the arguments by
+    -- `runArgsS_pres`, the frame's push and pop keep `SGood`, the body's run by `Fund` at the body (not a subterm of the
+    -- call: the measure), the result a member of the codomain's meaning
+    sorry
+  | none =>
+  simp only [hbh] at h₀
   obtain ⟨fv, s₁, h1, h2⟩ := SM.bind_some h₀
   have hfv : GoodRes K.dm.read fv ∧ SGood K.dm K.Γ φ s₁ := by
     rcases headOf_some' h1 with ⟨p, -, h1⟩ | h1

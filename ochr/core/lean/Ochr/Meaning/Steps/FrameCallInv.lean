@@ -950,6 +950,14 @@ theorem runFrameI_call (hs₀ : FrameStart s₀ ks) {f : Term} {args : List Term
   rw [runT]; dsimp only
   rw [scopeOf_corr hI.acc.rel]
   refine agreeI_erasedIf _ hI ?_
+  cases hbh : blockHead? f with
+  | some x =>
+    -- BLOCK(D187): a sealed block's call (`SM.blockCall` at its arguments, its body at its codomain): the arguments
+    -- (`runArgs_agree`), the block's frame pushed on both sides above the relation's, the body (the frame property at
+    -- the body, not a subterm), the pop and [Lend] against `FrameInv`: the clause `runFrameI_matchNat`'s block owes too
+    sorry
+  | none =>
+  simp only [hbh]
   rw [sm_bind_eq, sm_bind_eq]
   refine agreeI_obind (head_agree hs₀ f ihf hI) fun fv t t' ht => ?_
   dsimp only

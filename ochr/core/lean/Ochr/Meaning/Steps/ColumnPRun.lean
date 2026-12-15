@@ -204,9 +204,6 @@ theorem runP (hd : ParDecP K.D sc) (h : RefP ρ φ g s sc) (hg : ∀ q, Sem.move
     intro k hk
     rw [SM.guarded_of htag]; unfold tagOf; rw [h.resolve0]; dsimp only
     rw [h.access, h.typedFuture, h.valN, hk]; rfl
-  have hme : ∀ t, optCheck (MatchEntryOk K φ (!true) t s) = some ⟨⟩ := fun t => by
-    unfold optCheck; rw [if_pos]; intro e; cases e
-  have hent : ∀ t, matchEntry K φ (!true) t s = (s, fun _ s₂ => s₂) := fun t => rfl
   have hj : ∀ s', RefJ s' sc → optCheck (JoinDropOk K φ [] (.matchNat (.var 0) .zero (.place pn0)) s') = some ⟨⟩ ∧
       joinDrop K φ [] (.matchNat (.var 0) .zero (.place pn0)) s' = dropN K s' := fun s' h' => by
     obtain ⟨hjok, hjd⟩ := joinP (φ := φ) hd h'
@@ -220,8 +217,8 @@ theorem runP (hd : ParDecP K.D sc) (h : RefP ρ φ g s sc) (hg : ∀ q, Sem.move
     rw [runT]
     simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false]
     rw [htg 0 h0, hnt]
-    simp only [bind, Option.bind, hent, Sem.asNat_el0, tailHint_true, hz, hmv]
-    rw [hme, (hj s h.toRefJ).1, (hj s h.toRefJ).2]
+    simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, ↓reduceIte, Sem.asNat_el0, tailHint_true, hz, hmv]
+    rw [(hj s h.toRefJ).1, (hj s h.toRefJ).2]
   · have hmv := h.movedPlaces h0 hg
     have hnt : natTag (.el0 Nat (a + 1)) (s.tyAt (.bind 1 1)) = .el0 Nat 1 := by simp [natTag, Sem.asNat_el0]
     have harm := runArmS (K := K) hd h h0 true hint
@@ -230,8 +227,8 @@ theorem runP (hd : ParDecP K.D sc) (h : RefP ρ φ g s sc) (hg : ∀ q, Sem.move
     rw [runT]
     simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false]
     rw [htg (a + 1) h0, hnt]
-    simp only [bind, Option.bind, hent, Sem.asNat_el0, tailHint_true, harm, hmv]
-    rw [hme, (hj _ hj₁).1, (hj _ hj₁).2]
+    simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, ↓reduceIte, Sem.asNat_el0, tailHint_true, harm, hmv]
+    rw [(hj _ hj₁).1, (hj _ hj₁).2]
 
 end
 

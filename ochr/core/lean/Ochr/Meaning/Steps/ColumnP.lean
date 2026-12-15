@@ -300,6 +300,7 @@ theorem runT_bodyP (K : RunCtx) (ρ ρ' : Assignment) (h h' : TyS) (s : SState) 
     funext fun s => by rw [runT, runT]
   conv => lhs; rw [runT]
   conv => rhs; rw [runT]
+  simp only [Bool.true_eq_false, ↓reduceIte]
   rw [e1, e2]
 
 /-- **The checker's start state, read as a reference state** under `σ0 ↦ a`: the frames `[{}, frI]`, as for `I`. -/

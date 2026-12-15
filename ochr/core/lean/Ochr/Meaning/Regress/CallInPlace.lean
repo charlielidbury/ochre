@@ -414,7 +414,7 @@ theorem useInc_callOf (hint : TyS) :
   obtain ⟨Ty, hy⟩ := readY_SI dm φ
   have hcall : run (Kc dm) ρ φ (.plain .err) (.call (.val incClo) [.borrow (.var 0)] false) ((emptyState 0).pushBind yB)
       = some ((.el0 Unit (), TU), SI) := by
-    rw [show Kc dm = Kp dm [] (fun _ => (.err, .plain TyM.err)) from rfl, run_call]
+    rw [show Kc dm = Kp dm [] (fun _ => (.err, .plain TyM.err)) from rfl, run_call (f := .val incClo) (hb := rfl)]
     rw [show Kp dm [] (fun _ => (.err, .plain TyM.err)) = Kc dm from rfl]
     simp only [SM.headOf, run_incClo, bind, Option.bind, runArgs_borrowY]
     rw [if_pos (by exact borrowArgs_psInc dm outInc _ yB rfl)]
@@ -1049,7 +1049,7 @@ theorem run_callId1 :
         = some ((.el0 Nat 2, TU), SC1 dm) := by
   obtain ⟨TU, hTm, hTU, hc⟩ := callOf_id1 dm ρ φ (Attack.S₂ yB 0 (.el0 Nat 2)) yB.ty 0
   refine ⟨TU, hTm, by rw [hTU, Attack.takeLabel_S₂]; rfl, ?_⟩
-  rw [show Kc dm = Kp dm [] (fun _ => (.err, .plain TyM.err)) from rfl, run_call]
+  rw [show Kc dm = Kp dm [] (fun _ => (.err, .plain TyM.err)) from rfl, run_call (f := .val id1Clo) (hb := rfl)]
   rw [show Kp dm [] (fun _ => (.err, .plain TyM.err)) = Kc dm from rfl]
   simp only [SM.headOf, run_id1Clo, bind, Option.bind, fresId1, runArgs_borrowY]
   rw [if_pos (by exact borrowArgs_psInc dm outId1 _ yB rfl)]

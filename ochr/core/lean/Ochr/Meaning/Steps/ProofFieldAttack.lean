@@ -259,7 +259,8 @@ theorem runT_matchInd_proof_noSub (K : RunCtx) (ρ : Assignment) (φ : Future) (
   unfold SM.erasedIf SM.stmtIf
   simp only [Bind.bind, htag, Option.bind_some, Sem.isProof, Bool.not_true, Bool.false_and, Bool.and_false,
     hns, Bool.false_eq_true, false_and, if_false]
-  simp only [optCheck, MatchEntryOk, matchEntry, Bool.false_eq_true, false_implies, if_true, Option.bind_some]
-  split <;> (try split) <;> simp_all
+  simp only [optCheck, Bool.false_eq_true, false_implies, if_true, Option.bind_some]
+  split <;> (try split) <;> (try simp_all)
+  all_goals (rename_i hx heq; exact hx _ _ heq.symm)
 
 end Ochr.Meaning.Steps.Form.ProofFieldAtk
