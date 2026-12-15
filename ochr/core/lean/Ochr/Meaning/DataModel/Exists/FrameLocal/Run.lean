@@ -100,7 +100,7 @@ theorem runBinds_cons (s : SState) (dcs : List DeclInfo) (pre : List PBind) (rs 
       mkBind dcs pre (fun acc => runT K ρ φ false (.plain TyM.err) (domTerm d) (extendBy s pre rs acc)) ::
         runBinds K ρ φ s dcs (pre ++ [mkBind dcs pre (fun acc => runT K ρ φ false (.plain TyM.err) (domTerm d)
           (extendBy s pre rs acc))]) (rs ++ [d.isRefTy]) ds := by
-  cases d <;> rfl
+  cases d <;> simp only [runBinds, domTerm, Term.isRefTy]
 
 theorem runBinds_length (s : SState) (dcs : List DeclInfo) : ∀ (ds : List Term) (pre : List PBind) (rs : List Bool),
     (runBinds K ρ φ s dcs pre rs ds).length = ds.length
@@ -1030,7 +1030,7 @@ theorem runFields_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLoca
     (c : Nat) : ∀ (args : List Term) (i : Nat) (rh : Option Rec) (sol : List (Option Sem)) (earlier : List Sem)
       (s : SState) (Q : Pos → Prop) (β β' : Pos → SBinding), Adm K Q β β' s → (∀ a ∈ args, VarsAvoid Q s a) →
       RInv (fun _ => True) s → Comm Q β' (runFields K ρ φ stmt d c i rh sol earlier args) s
-  | [], _, _, _, _, _, _, _, _, _, _, _ => rfl
+  | [], _, _, _, _, _, _, _, _, _, _, _ => by simp only [runFields]; rfl
   | a :: as, i, rh, sol, earlier, s, Q, β, β', hA, hV, hR => by
     unfold Comm; rw [runFields.eq_def]; dsimp only; rw [hA.scope]
     have ha := hV a (by simp)
@@ -1047,7 +1047,7 @@ theorem runArgs_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal 
     ∀ (args : List Term) (earlier : List Sem) (s : SState) (Q : Pos → Prop) (β β' : Pos → SBinding),
       Adm K Q β β' s → (∀ a ∈ args, VarsAvoid Q s a) → RInv (fun _ => True) s →
       Comm Q β' (runArgs K ρ φ stmt fT earlier args) s
-  | [], _, _, _, _, _, _, _, _ => rfl
+  | [], _, _, _, _, _, _, _, _ => by simp only [runArgs]; rfl
   | a :: as, earlier, s, Q, β, β', hA, hV, hR => by
     unfold Comm; rw [runArgs.eq_def]; dsimp only; rw [hA.scope]
     have ha := hV a (by simp)
@@ -1122,7 +1122,7 @@ theorem runParams_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLoca
     ∀ (as : List Term) (i : Nat) (earlier : List Sem) (s : SState) (Q : Pos → Prop) (β β' : Pos → SBinding),
       Adm K Q β β' s → (∀ a ∈ as, VarsAvoid Q s a) → RInv (fun _ => True) s →
       Comm Q β' (runParams K ρ φ d i earlier as) s
-  | [], _, _, _, _, _, _, _, _, _ => rfl
+  | [], _, _, _, _, _, _, _, _, _ => by simp only [runParams]; rfl
   | a :: as, i, earlier, s, Q, β, β', hA, hV, hR => by
     unfold Comm; rw [runParams]
     refine comm_bind (comm_onCopy (runT_qset hK hD false a _ s Q β β' hA (hV a (by simp)) hR)) fun x s₁ h1 => ?_

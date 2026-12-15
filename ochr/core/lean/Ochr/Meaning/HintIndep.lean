@@ -263,35 +263,35 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
     · simp [Term.tailHintFree] at ht
     · cases u <;> first
         | (simp only [Term.tailHintFree, Bool.or_eq_true, beq_iff_eq] at ht
-           rcases ht with rfl | rfl <;> rfl)
+           rcases ht with rfl | rfl <;> simp only [runT])
         | (simp [Term.tailHintFree] at ht)
     · simp [Term.tailHintFree] at ht
-  | tl, .place p, _, h, h', s => rfl
-  | tl, .borrow p, _, h, h', s => rfl
-  | tl, .assign p t, _, h, h', s => rfl
-  | tl, .const n, _, h, h', s => rfl
-  | tl, .sort l, _, h, h', s => rfl
+  | tl, .place p, _, h, h', s => by simp only [runT]
+  | tl, .borrow p, _, h, h', s => by simp only [runT]
+  | tl, .assign p t, _, h, h', s => by simp only [runT]
+  | tl, .const n, _, h, h', s => by simp only [runT]
+  | tl, .sort l, _, h, h', s => by simp only [runT]
   | tl, .pi hs ds c, _, h, h', s => by
     first | rfl | (rw [runT, runT]) | (rw [runT, runT]; rfl)
   | tl, .fix sf hs ds c dec b, _, h, h', s => by
     first | rfl | (rw [runT, runT]) | (rw [runT, runT]; rfl)
-  | tl, .call f args hd, _, h, h', s => rfl
-  | tl, .nat, _, h, h', s => rfl
-  | tl, .zero, _, h, h', s => rfl
-  | tl, .succ t, _, h, h', s => rfl
-  | tl, .unit, _, h, h', s => rfl
-  | tl, .tt, _, h, h', s => rfl
-  | tl, .eq A t u, _, h, h', s => rfl
-  | tl, .cong f hh, _, h, h', s => rfl
-  | tl, .ref A, _, h, h', s => rfl
-  | tl, .id A t u, _, h, h', s => rfl
-  | tl, .ascribe t A, _, h, h', s => rfl
-  | tl, .tind n args, _, h, h', s => rfl
+  | tl, .call f args hd, _, h, h', s => by simp only [runT]
+  | tl, .nat, _, h, h', s => by simp only [runT]
+  | tl, .zero, _, h, h', s => by simp only [runT]
+  | tl, .succ t, _, h, h', s => by simp only [runT]
+  | tl, .unit, _, h, h', s => by simp only [runT]
+  | tl, .tt, _, h, h', s => by simp only [runT]
+  | tl, .eq A t u, _, h, h', s => by simp only [runT]
+  | tl, .cong f hh, _, h, h', s => by simp only [runT]
+  | tl, .ref A, _, h, h', s => by simp only [runT]
+  | tl, .id A t u, _, h, h', s => by simp only [runT]
+  | tl, .ascribe t A, _, h, h', s => by simp only [runT]
+  | tl, .tind n args, _, h, h', s => by simp only [runT]
 
 theorem runArm_hintIndep : ∀ (tl : Bool) (arms : List (Hint × Term)), Term.armsHintFree K.Γ arms = true →
     ∀ (c : Nat) (h h' : TyS) (s : SState),
     (runArm K ρ φ tl h c arms s).map resVS = (runArm K ρ φ tl h' c arms s).map resVS
-  | _, [], _, c, h, h', s => rfl
+  | _, [], _, c, h, h', s => by simp only [runArm]
   | tl, (x, t) :: rest, ha, c, h, h', s => by
     simp only [Term.armsHintFree, Bool.and_eq_true] at ha
     simp only [runArm]
@@ -304,12 +304,15 @@ theorem meanV_hintIndep : ∀ (v : Value), Value.topHintFree K.Γ v = true → �
     meanV K ρ φ h v = meanV K ρ φ h' v
   | .borrow l w, hv, h, h' => by
     simp only [Value.topHintFree] at hv
+    rw [meanV, meanV]
     exact meanV_hintIndep w hv h h'
   | .gloan l w, hv, h, h' => by
     simp only [Value.topHintFree] at hv
+    rw [meanV, meanV]
     exact meanV_hintIndep w hv h h'
   | .sealed t, hv, h, h' => by
     simp only [Value.topHintFree] at hv
+    rw [meanV, meanV]
     show (match runT K ρ φ false h t (emptyState _) with
         | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err)
       = (match runT K ρ φ false h' t (emptyState _) with
@@ -330,22 +333,22 @@ theorem meanV_hintIndep : ∀ (v : Value), Value.topHintFree K.Γ v = true → �
         simp [hv]
       · rfl
     | cons p ps => simp
-  | .zero, _, _, _ => rfl
-  | .unit, _, _, _ => rfl
-  | .gfn _, _, _, _ => rfl
-  | .clo _ _ _, _, _, _ => rfl
-  | .loan _, _, _, _ => rfl
-  | .bot, _, _, _ => rfl
-  | .abs _, _, _, _ => rfl
-  | .proof, _, _, _ => rfl
-  | .tNat, _, _, _ => rfl
-  | .tUnit, _, _, _ => rfl
-  | .tEq _ _ _, _, _, _ => rfl
-  | .tRef _, _, _, _ => rfl
-  | .tPi _ _ _, _, _, _ => rfl
-  | .sort _, _, _, _ => rfl
-  | .tInd _ _, _, _, _ => rfl
-  | .succ _, _, _, _ => rfl
+  | .zero, _, _, _ => by simp only [meanV]
+  | .unit, _, _, _ => by simp only [meanV]
+  | .gfn _, _, _, _ => by simp only [meanV]
+  | .clo _ _ _, _, _, _ => by simp only [meanV]
+  | .loan _, _, _, _ => by simp only [meanV]
+  | .bot, _, _, _ => by simp only [meanV]
+  | .abs _, _, _, _ => by simp only [meanV]
+  | .proof, _, _, _ => by simp only [meanV]
+  | .tNat, _, _, _ => by simp only [meanV]
+  | .tUnit, _, _, _ => by simp only [meanV]
+  | .tEq _ _ _, _, _, _ => by simp only [meanV]
+  | .tRef _, _, _, _ => by simp only [meanV]
+  | .tPi _ _ _, _, _, _ => by simp only [meanV]
+  | .sort _, _, _, _ => by simp only [meanV]
+  | .tInd _ _, _, _, _ => by simp only [meanV]
+  | .succ _, _, _, _ => by simp only [meanV]
 end
 
 /-- `runT_hintIndep` at a position that is not a tail. -/

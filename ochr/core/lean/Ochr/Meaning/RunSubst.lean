@@ -198,9 +198,7 @@ theorem codOf_data {c : Term} (h : ∀ U, c ≠ .ref U) (s : SState) (bs : List 
     codOf K ρ ψ s bs rs c = ⟨false, fun acc => match run K ρ ψ (.plain .err) c (extendBy s bs rs acc) with
       | some ((v, _), _) => v.asTy
       | none => TyM.err⟩ := by
-  unfold codOf; split
-  · exact absurd rfl (h _)
-  · rfl
+  unfold codOf; rw [Term.isRefTy_of_ne h, Term.refBody_of_ne h]; rfl
 
 theorem substLoan_not_ref {c : Term} (h : ∀ U, c ≠ .ref U) : ∀ U, Term.substLoan l w c ≠ .ref U := by
   intro U e
@@ -214,7 +212,7 @@ theorem codOf_subst_of {c : Term} (hc : ∀ hint, run K ρ ψ hint (Term.substLo
     codOf K ρ ψ s bs rs (Term.substLoan l w c) = codOf K ρ ψ s bs rs c := by
   by_cases h : ∃ U, c = .ref U
   · obtain ⟨U, rfl⟩ := h
-    simp only [Term.substLoan, codOf, hU U rfl]
+    simp only [Term.substLoan, codOf, Term.refBody, Term.isRefTy, hU U rfl]
   · have h' : ∀ U, c ≠ .ref U := fun U e => h ⟨U, e⟩
     rw [codOf_data K ρ ψ (substLoan_not_ref l w h') s bs rs, codOf_data K ρ ψ h' s bs rs]
     simp only [hc]
@@ -385,7 +383,7 @@ theorem runT_substSame (hF : FillOK K ρ ψ l w) : ∀ (tl : Bool) (t : Term) (h
               { valT K ρ ψ hint (Value.loan l') with label := none }) s =
               some ((meanV K ρ ψ hint (Value.loan l'), { valT K ρ ψ hint (Value.loan l') with label := none }), s) := rfl
           rw [hR]; rw [hR] at h
-          have hm : meanV K ρ ψ hint w = meanV K ρ ψ hint (Value.loan l') := hF.mean hint
+          have hm : meanV K ρ ψ hint w = meanV K ρ ψ hint (Value.loan l') := by rw [hF.mean hint, meanV]
           rw [hm] at h
           cases hw : strictVal K.dm.read w (meanV K ρ ψ hint (Value.loan l'), { valT K ρ ψ hint w with label := none }) s with
           | none => rw [hw] at h; cases h
@@ -568,18 +566,22 @@ theorem meanV_substSame (hF : FillOK K ρ ψ l w) : ∀ (v : Value) (hint : TyS)
     cases v with
     | loan l' =>
       by_cases e : l' = l
-      · subst e; simp only [Value.substLoan, if_true]; rw [hF.mean hint]; rfl
+      · subst e; simp only [Value.substLoan, if_true]; rw [hF.mean hint, meanV]
       · simp only [Value.substLoan, e, if_false]
     | succ u =>
+      rw [Value.substLoan, meanV, meanV]
       show (meanV K ρ ψ _ (Value.substLoan l w u)).succ = (meanV K ρ ψ _ u).succ
       rw [meanV_substSame hF u]
     | borrow m u =>
+      rw [Value.substLoan, meanV, meanV]
       show meanV K ρ ψ hint (Value.substLoan l w u) = meanV K ρ ψ hint u
       exact meanV_substSame hF u hint
     | gloan m u =>
+      rw [Value.substLoan, meanV, meanV]
       show meanV K ρ ψ hint (Value.substLoan l w u) = meanV K ρ ψ hint u
       exact meanV_substSame hF u hint
     | tRef A =>
+      rw [Value.substLoan, meanV, meanV]
       show meanV K ρ ψ _ (Value.substLoan l w A) = meanV K ρ ψ _ A
       exact meanV_substSame hF A _
     | tEq A a b =>
@@ -615,14 +617,14 @@ theorem runAll_substSame (hF : FillOK K ρ ψ l w) : ∀ (ts : List Term) (t : T
 
 theorem runArm_substSame (hF : FillOK K ρ ψ l w) : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat),
     runArm K ρ ψ tl hint c (Term.substLoanArms l w arms) = runArm K ρ ψ tl hint c arms
-  | _, [], _, _ => rfl
+  | _, [], _, _ => by simp only [Term.substLoanArms, runArm]
   | tl, (h, t) :: rest, hint, c => by
     simp only [Term.substLoanArms, runArm, runT_substSame hF tl t, runArm_substSame hF tl rest]
 
 theorem runArgs_substSame (hF : FillOK K ρ ψ l w) (stmt : Bool) (fT : TyM) :
     ∀ (args : List Term) (earlier : List Sem),
     runArgs K ρ ψ stmt fT earlier (Term.substLoanList l w args) = runArgs K ρ ψ stmt fT earlier args
-  | [], _ => rfl
+  | [], _ => by simp only [Term.substLoanList, runArgs]
   | a :: as, earlier => by
     simp only [Term.substLoanList, runArgs, runT_substSame hF false a, runArgs_substSame hF stmt fT as, hF.dec.2.1,
       argHinted_substLoan]
@@ -630,21 +632,22 @@ theorem runArgs_substSame (hF : FillOK K ρ ψ l w) (stmt : Bool) (fT : TyM) :
 theorem runFields_substSame (hF : FillOK K ρ ψ l w) (stmt : Bool) (d : IndDecl) (c : Nat) :
     ∀ (args : List Term) (i : Nat) (rh : Option Rec) (sol : List (Option Sem)) (earlier : List Sem),
     runFields K ρ ψ stmt d c i rh sol earlier (Term.substLoanList l w args) = runFields K ρ ψ stmt d c i rh sol earlier args
-  | [], _, _, _, _ => rfl
+  | [], _, _, _, _ => by simp only [Term.substLoanList, runFields]
   | a :: as, i, rh, sol, earlier => by
-    simp only [Term.substLoanList, runFields, runT_substSame hF false a, runFields_substSame hF stmt d c as, hF.dec.2.1,
+    rw [runFields.eq_def, runFields.eq_def]
+    simp only [Term.substLoanList, runT_substSame hF false a, runFields_substSame hF stmt d c as, hF.dec.2.1,
       argHinted_substLoan]
 
 theorem runParams_substSame (hF : FillOK K ρ ψ l w) (d : IndDecl) :
     ∀ (args : List Term) (i : Nat) (earlier : List Sem),
     runParams K ρ ψ d i earlier (Term.substLoanList l w args) = runParams K ρ ψ d i earlier args
-  | [], _, _ => rfl
+  | [], _, _ => by simp only [Term.substLoanList, runParams]
   | a :: as, i, earlier => by
     simp only [Term.substLoanList, runParams, runT_substSame hF false a, runParams_substSame hF d as]
 
 theorem runBinds_substSame (hF : FillOK K ρ ψ l w) : ∀ (ds : List Term) (s : SState) (dcs : List DeclInfo)
     (pre : List PBind) (rs : List Bool), runBinds K ρ ψ s dcs pre rs (Term.substLoanList l w ds) = runBinds K ρ ψ s dcs pre rs ds
-  | [], _, _, _, _ => rfl
+  | [], _, _, _, _ => by simp only [Term.substLoanList, runBinds]
   | d :: ds, s, dcs, pre, rs => by
     have hd := runT_substSame hF false d
     have hds := fun pre' rs' => runBinds_substSame hF ds s dcs pre' rs'
@@ -656,26 +659,26 @@ theorem runBinds_substSame (hF : FillOK K ρ ψ l w) : ∀ (ds : List Term) (s :
 
 theorem capsVals_substSame (hF : FillOK K ρ ψ l w) : ∀ (vs : List Value),
     capsVals K ρ ψ (Value.substLoanList l w vs) = capsVals K ρ ψ vs
-  | [] => rfl
+  | [] => by simp only [Value.substLoanList, capsVals]
   | v :: vs => by simp only [Value.substLoanList, capsVals, meanV_substSame hF v, capsVals_substSame hF vs]
 
 theorem capsTys_substSame (hF : FillOK K ρ ψ l w) : ∀ (rd : List (DeclInfo × Value)),
     capsTys K ρ ψ (Value.substLoanRd l w rd) = capsTys K ρ ψ rd
-  | [] => rfl
+  | [] => by simp only [Value.substLoanRd, capsTys]
   | (d, T) :: rest => by
     simp only [Value.substLoanRd, capsTys, meanV_substSame hF T, capsTys_substSame hF rest]
 
 theorem meanFields_substSame (hF : FillOK K ρ ψ l w) (d : IndDecl) (r : Rec) (c : Nat) :
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem),
     meanFields K ρ ψ d r c i earlier (Value.substLoanList l w vs) = meanFields K ρ ψ d r c i earlier vs
-  | [], _, _ => rfl
+  | [], _, _ => by simp only [Value.substLoanList, meanFields]
   | v :: vs, i, earlier => by
     simp only [Value.substLoanList, meanFields, meanV_substSame hF v, meanFields_substSame hF d r c vs]
 
 theorem meanParams_substSame (hF : FillOK K ρ ψ l w) (d : IndDecl) :
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem),
     meanParams K ρ ψ d i earlier (Value.substLoanList l w vs) = meanParams K ρ ψ d i earlier vs
-  | [], _, _ => rfl
+  | [], _, _ => by simp only [Value.substLoanList, meanParams]
   | v :: vs, i, earlier => by
     simp only [Value.substLoanList, meanParams, meanV_substSame hF v, meanParams_substSame hF d vs]
 

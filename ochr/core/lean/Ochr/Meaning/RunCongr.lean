@@ -1116,6 +1116,7 @@ theorem valT_tyUniv {K : RunCtx} {ρ : Assignment} {φ : Future} {hint : TyS} (v
 
 theorem runT_val_def (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (v : Value) (s : SState) {tl : Bool} :
     runT K ρ φ tl hint (.val v) s = strictVal K.dm.read v (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none }) s := by
+  rw [runT]
   cases v <;> rfl
 
 theorem run_val_def (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (v : Value) (s : SState) :
@@ -1437,8 +1438,8 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
     | ref U =>
       have hU : ∀ bs rs acc, runT K ρ φ false (.plain .err) U (extendBy s bs rs acc) = runT K ρ φ' false (.plain .err) U (extendBy s bs rs acc) :=
         fun bs rs acc => runT_congrE hK false U _ _ L hφ (fun l h => ht l (by simp [Term.anyAtom, h])) (rinv_extendBy hi bs rs acc)
-      simp only [hU]
-    | _ => simp only [hc]
+      simp only [Term.refBody, Term.isRefTy, hU] <;> rfl
+    | _ => simp only [Term.refBody, Term.isRefTy, hc] <;> rfl
   | tl, .ctor ty c hh ps args, hint, s, L, hφ, ht, hi => by
     rw [runT, runT]
     refine SM.erasedIf_congr ?_
@@ -1540,8 +1541,8 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
       | ref U =>
         have hU : ∀ bs rs acc, runT K ρ φ false (.plain .err) U (extendBy s bs rs acc) = runT K ρ φ' false (.plain .err) U (extendBy s bs rs acc) :=
           fun bs rs acc => runT_congrE hK false U _ _ L hφ (fun l h => ht l (by simp [Term.anyAtom, h])) (rinv_extendBy hi bs rs acc)
-        simp only [codOf, hU]
-      | _ => simp only [codOf, hc]
+        simp only [codOf, Term.refBody, Term.isRefTy, hU] <;> rfl
+      | _ => simp only [codOf, Term.refBody, Term.isRefTy, hc] <;> rfl
     have hcod : ∀ bs rs, fixCod K ρ φ s bs rs c = fixCod K ρ φ' s bs rs c := fun bs rs => by unfold fixCod; rw [hout]
     rw [run_fix_def, run_fix_def, hds, hbs, hout, hcod, propext (capsOk_congr K hφ _ hi)]
     obtain ⟨hg1, hg2⟩ := fixG_congr K ρ hK hφ hb hi (K.D.piSort (scopeOf s) (.pi hs ds c)) (runDoms K ρ φ' s ds)
@@ -1551,21 +1552,27 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
 
 theorem meanV_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (v : Value) (hint : TyS),
     (∀ l, v.hasLoanM l = true → φ l = φ' l) → meanV K ρ φ hint v = meanV K ρ φ' hint v
-  | .loan l, hint, hv => hv l (by
+  | .loan l, hint, hv => by
+    rw [meanV, meanV]
+    exact hv l (by
       show (Value.loan l).anyAtom (· == .loan l) = true
       unfold Value.anyAtom
       show (Value.beq (.loan l) (.loan l) || _) = true
       simp [Value.beq])
   | .succ w, hint, hv => by
+    rw [meanV, meanV]
     show (meanV K ρ φ _ w).succ = (meanV K ρ φ' _ w).succ
     rw [meanV_congrE hK w _ fun l h => hv l (by simp [Value.hasLoanM, Value.anyAtom] at h ⊢; simp [h])]
   | .borrow _ w, hint, hv => by
+    rw [meanV, meanV]
     show meanV K ρ φ hint w = meanV K ρ φ' hint w
     exact meanV_congrE hK w hint fun l h => hv l (by simp [Value.hasLoanM] at h ⊢; simp [Value.anyAtom, h])
   | .gloan _ w, hint, hv => by
+    rw [meanV, meanV]
     show meanV K ρ φ hint w = meanV K ρ φ' hint w
     exact meanV_congrE hK w hint fun l h => hv l (by simp [Value.hasLoanM] at h ⊢; simp [Value.anyAtom, h])
   | .tRef A, hint, hv => by
+    rw [meanV, meanV]
     show meanV K ρ φ _ A = meanV K ρ φ' _ A
     exact meanV_congrE hK A _ fun l h => hv l (by simp [Value.hasLoanM] at h ⊢; simp [Value.anyAtom, h])
   | .tEq A a b, hint, hv => by
@@ -1606,15 +1613,15 @@ theorem meanV_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (v : Valu
     · rename_i d _
       rw [meanParams_congrE hK d args _ _ fun l h => hv l (by simp [Value.hasLoanM, Value.anyAtom, h])]
     · rfl
-  | .zero, _, _ => rfl
-  | .unit, _, _ => rfl
-  | .gfn _, _, _ => rfl
-  | .bot, _, _ => rfl
-  | .abs _, _, _ => rfl
-  | .proof, _, _ => rfl
-  | .tNat, _, _ => rfl
-  | .tUnit, _, _ => rfl
-  | .sort _, _, _ => rfl
+  | .zero, _, _ => by simp only [meanV]
+  | .unit, _, _ => by simp only [meanV]
+  | .gfn _, _, _ => by simp only [meanV]
+  | .bot, _, _ => by simp only [meanV]
+  | .abs _, _, _ => by simp only [meanV]
+  | .proof, _, _ => by simp only [meanV]
+  | .tNat, _, _ => by simp only [meanV]
+  | .tUnit, _, _ => by simp only [meanV]
+  | .sort _, _, _ => by simp only [meanV]
 
 theorem runAll_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List Term) (t : Term), t ∈ ts →
     ∀ (tl : Bool) (hint : TyS) (s : SState) (L : Nat → Prop), (∀ l, L l → φ l = φ' l) →
@@ -1630,7 +1637,7 @@ theorem runBinds_congrE (hK : ∀ n, (K.C.global n).2.label = none) (s : SState)
     (hφ : ∀ l, L l → φ l = φ' l) (hi : RInv L s) (dcs : List DeclInfo) : ∀ (ds : List Term) (pre : List PBind) (rs : List Bool),
     (∀ l, Term.anyAtomList (· == .loan l) ds = true → L l) →
     runBinds K ρ φ s dcs pre rs ds = runBinds K ρ φ' s dcs pre rs ds
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [runBinds]
   | d :: ds, pre, rs, ht => by
     have hds := fun pre' rs' => runBinds_congrE hK s L hφ hi dcs ds pre' rs' (fun l h => ht l (by simp [Term.anyAtomList, h]))
     have hd : (fun acc => runT K ρ φ false (.plain .err) d (extendBy s pre rs acc))
@@ -1649,7 +1656,7 @@ theorem runArgs_congrE (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool)
     ∀ (args : List Term) (earlier : List Sem) (s : SState) (L : Nat → Prop), (∀ l, L l → φ l = φ' l) →
     (∀ l, Term.anyAtomList (· == .loan l) args = true → L l) → RInv L s →
     runArgs K ρ φ stmt fT earlier args s = runArgs K ρ φ' stmt fT earlier args s
-  | [], _, _, _, _, _, _ => rfl
+  | [], _, _, _, _, _, _ => by simp only [runArgs]
   | a :: as, earlier, s, L, hφ, ht, hi => by
     simp only [runArgs]
     apply SM.bind_congr (SM.stmtIf_congr (runT_congrE hK false a _ s L hφ (fun l h => ht l (by simp [Term.anyAtomList, h])) hi))
@@ -1666,9 +1673,9 @@ theorem runFields_congrE (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Boo
     (∀ l, L l → φ l = φ' l) →
     (∀ l, Term.anyAtomList (· == .loan l) args = true → L l) → RInv L s →
     runFields K ρ φ stmt d c i rh sol earlier args s = runFields K ρ φ' stmt d c i rh sol earlier args s
-  | [], _, _, _, _, _, _, _, _, _ => rfl
+  | [], _, _, _, _, _, _, _, _, _ => by simp only [runFields]
   | a :: as, i, rh, sol, earlier, s, L, hφ, ht, hi => by
-    simp only [runFields]
+    rw [runFields.eq_def, runFields.eq_def]; simp only
     apply SM.bind_congr (SM.stmtIf_congr (runT_congrE hK false a _ s L hφ (fun l h => ht l (by simp [Term.anyAtomList, h])) hi))
     intro r s₁ h1
     have hi₁ : RInv L s₁ := by
@@ -1683,7 +1690,7 @@ theorem runParams_congrE (hK : ∀ n, (K.C.global n).2.label = none) (d : IndDec
     ∀ (args : List Term) (i : Nat) (earlier : List Sem) (s : SState) (L : Nat → Prop), (∀ l, L l → φ l = φ' l) →
     (∀ l, Term.anyAtomList (· == .loan l) args = true → L l) → RInv L s →
     runParams K ρ φ d i earlier args s = runParams K ρ φ' d i earlier args s
-  | [], _, _, _, _, _, _, _ => rfl
+  | [], _, _, _, _, _, _, _ => by simp only [runParams]
   | a :: as, i, earlier, s, L, hφ, ht, hi => by
     simp only [runParams]
     apply SM.bind_congr (SM.onCopy_congr (runT_congrE hK false a _ s L hφ (fun l h => ht l (by simp [Term.anyAtomList, h])) hi))
@@ -1697,7 +1704,7 @@ theorem runArm_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bo
     (c : Nat) (s : SState) (L : Nat → Prop), (∀ l, L l → φ l = φ' l) →
     (∀ l, Term.anyAtomArms (· == .loan l) arms = true → L l) → RInv L s →
     runArm K ρ φ tl hint c arms s = runArm K ρ φ' tl hint c arms s
-  | _, [], _, _, _, _, _, _, _ => rfl
+  | _, [], _, _, _, _, _, _, _ => by simp only [runArm]
   | tl, (_, t) :: rest, hint, c, s, L, hφ, ht, hi => by
     simp only [runArm]
     split
@@ -1706,7 +1713,7 @@ theorem runArm_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bo
 
 theorem capsVals_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (vs : List Value),
     (∀ l, Value.anyAtomList (· == .loan l) vs = true → φ l = φ' l) → capsVals K ρ φ vs = capsVals K ρ φ' vs
-  | [], _ => rfl
+  | [], _ => by simp only [capsVals]
   | v :: vs, hv => by
     simp only [capsVals]
     rw [meanV_congrE hK v _ (fun l h => hv l (by simp [Value.hasLoanM] at h; simp [Value.anyAtomList, h])),
@@ -1714,7 +1721,7 @@ theorem capsVals_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (vs : 
 
 theorem capsTys_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (rd : List (DeclInfo × Value)),
     (∀ l, Value.anyAtomRd (· == .loan l) rd = true → φ l = φ' l) → capsTys K ρ φ rd = capsTys K ρ φ' rd
-  | [], _ => rfl
+  | [], _ => by simp only [capsTys]
   | (d, T) :: rest, hv => by
     simp only [capsTys]
     rw [meanV_congrE hK T _ (fun l h => hv l (by simp [Value.hasLoanM] at h; simp [Value.anyAtomRd, h])),
@@ -1724,7 +1731,7 @@ theorem meanFields_congrE (hK : ∀ n, (K.C.global n).2.label = none) (d : IndDe
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem),
     (∀ l, Value.anyAtomList (· == .loan l) vs = true → φ l = φ' l) →
     meanFields K ρ φ d r c i earlier vs = meanFields K ρ φ' d r c i earlier vs
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [meanFields]
   | v :: vs, i, earlier, hv => by
     simp only [meanFields]
     rw [meanV_congrE hK v _ (fun l h => hv l (by simp [Value.hasLoanM] at h; simp [Value.anyAtomList, h])),
@@ -1734,7 +1741,7 @@ theorem meanParams_congrE (hK : ∀ n, (K.C.global n).2.label = none) (d : IndDe
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem),
     (∀ l, Value.anyAtomList (· == .loan l) vs = true → φ l = φ' l) →
     meanParams K ρ φ d i earlier vs = meanParams K ρ φ' d i earlier vs
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [meanParams]
   | v :: vs, i, earlier, hv => by
     simp only [meanParams]
     rw [meanV_congrE hK v _ (fun l h => hv l (by simp [Value.hasLoanM] at h; simp [Value.anyAtomList, h])),

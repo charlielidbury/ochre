@@ -30,10 +30,12 @@ theorem hintFree_of_recorded (φ : Future) :
   | .borrow l w, hb, hs => by
     intro h h'
     simp only [Value.anyAtom, Value.bareCtor, Value.isSealed, Bool.false_or] at hb hs
+    simp only [meanV]
     exact hintFree_of_recorded φ w hb hs h h'
   | .gloan l w, hb, hs => by
     intro h h'
     simp only [Value.anyAtom, Value.bareCtor, Value.isSealed, Bool.false_or] at hb hs
+    simp only [meanV]
     exact hintFree_of_recorded φ w hb hs h h'
   | .ind ty c hd ps fs, hb, _ => by
     intro h h'
@@ -52,7 +54,7 @@ theorem hintFree_of_recorded (φ : Future) :
   | .sealed _, _, hs => by simp [Value.anyAtom, Value.isSealed] at hs
   | .zero, _, _ | .unit, _, _ | .gfn _, _, _ | .clo _ _ _, _, _ | .loan _, _, _ | .bot, _, _
   | .abs _, _, _ | .proof, _, _ | .tNat, _, _ | .tUnit, _, _ | .tEq _ _ _, _, _ | .tRef _, _, _
-  | .tPi _ _ _, _, _ | .sort _, _, _ | .tInd _ _, _, _ | .succ _, _, _ => fun _ _ => rfl
+  | .tPi _ _ _, _, _ | .sort _, _, _ | .tInd _ _, _, _ | .succ _, _, _ => fun _ _ => by simp only [meanV]
 
 /-- The decisions do not see the substitution (m2-proofs' C): every `Decisions` field answers the
 same on `t[loan l := w]` as on `t`, in every scope and for every place. The real `Decide` has this

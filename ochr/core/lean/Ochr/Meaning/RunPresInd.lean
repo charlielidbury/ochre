@@ -29,6 +29,7 @@ theorem SM.onCopy_state {α : Type 3} {x : SM α} {s s' : SState} {a : α} (h : 
 
 theorem run_val_eq (hint : TyS) (v : Value) (s : SState) {tl : Bool} :
     ∃ T : TyS, runT K ρ φ tl hint (.val v) s = strictVal K.dm.read v (meanV K ρ φ hint v, T) s ∧ T.label = none := by
+  rw [runT]
   cases v <;> exact ⟨_, rfl, rfl⟩
 
 /-- A strict `.val`'s run: the value and the state unchanged, or a failure. -/
@@ -1139,7 +1140,7 @@ theorem runFields_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
     exact ⟨hi, EnvLe.refl _, OrdKeep.refl _⟩
   | a :: as, i, rh, sol, earlier, s, s', fs, hi, h => by
-    simp only [runFields] at h
+    rw [runFields.eq_def] at h; simp only at h
     obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some h
     obtain ⟨h2, -⟩ := SM.ite_fail_some h2
     obtain ⟨y, s₂, h3, h4⟩ := SM.bind_some h2
