@@ -1,5 +1,6 @@
 import Ochr.Meaning.Places
 import Ochr.Meaning.Apply1
+import Ochr.Meaning.RunWeight
 
 /-!
 # The reference run (docs/18 Def. "reference run", the meaning of code [Q2]; docs/31 D9, D10)
@@ -319,6 +320,16 @@ def mkBind (dcs : List DeclInfo) (pre : List PBind) (r : List Sem → Option ((S
 def _root_.Ochr.Term.isRefTy : Term → Bool
   | .ref _ => true
   | _ => false
+
+/-- A codomain term's content: `U` for a returned borrow `&U`, else the term itself (the `.pi` and `.fix` clauses
+run it at each tuple of arguments; `isRefTy` says which). -/
+def _root_.Ochr.Term.refBody : Term → Term
+  | .ref U => U
+  | c => c
+
+/-- `refBody` drops at most the `&` (`runT`'s decreasing proofs). -/
+theorem wt_refBody (c : Term) : wt c.refBody = wt c - (if c.isRefTy then 1 else 0) := by
+  cases c <;> simp [Term.refBody, Term.isRefTy, wt]
 
 /-- The parameters of a Π-term as the telescope's description (`PiDom`), from their binders and
 domain terms: `&A` marks a borrow parameter; the type is the binder's. -/
@@ -1563,11 +1574,10 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- (`runBinds`), the carrier at the declared sort (D55, `Decisions.piSort`)
     let bs := runBinds s (K.D.paramDecls (scopeOf s) ds) [] [] ds
     let ps := psOf bs ds
-    let out : PiCod := match c with
-      | .ref U => ⟨true, fun acc => match runT false (.plain TyM.err) U (extendBy s bs (ds.map Term.isRefTy) acc) with
-        | some ((v, _), _) => v.asTy
-        | none => TyM.err⟩
-      | c => ⟨false, fun acc => match runT false (.plain TyM.err) c (extendBy s bs (ds.map Term.isRefTy) acc) with
+    -- (lead96: `c.isRefTy` and `c.refBody`, not a `match` on `c` with a run in each arm: the same meaning, but a run
+    -- inside a `match`'s arm inside the argument of another run, the `.fix` clause's body run at `cod`, defeats Lean's
+    -- derivation of the well-founded block's unfolding equation; `codOf` is the same form)
+    let out : PiCod := ⟨c.isRefTy, fun acc => match runT false (.plain TyM.err) c.refBody (extendBy s bs (ds.map Term.isRefTy) acc) with
         | some ((v, _), _) => v.asTy
         | none => TyM.err⟩
     let l := K.D.piSort (scopeOf s) (.pi hs ds c)
@@ -1585,11 +1595,10 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- closure, built strictly at the true type, is `err` unless the codomain holds it.
     let bs := runBinds s (K.D.paramDecls (scopeOf s) ds) [] [] ds
     let ps := psOf bs ds
-    let out : PiCod := match c with
-      | .ref U => ⟨true, fun acc => match runT false (.plain TyM.err) U (extendBy s bs (ds.map Term.isRefTy) acc) with
-        | some ((v, _), _) => v.asTy
-        | none => TyM.err⟩
-      | c => ⟨false, fun acc => match runT false (.plain TyM.err) c (extendBy s bs (ds.map Term.isRefTy) acc) with
+    -- (lead96: `c.isRefTy` and `c.refBody`, not a `match` on `c` with a run in each arm: the same meaning, but a run
+    -- inside a `match`'s arm inside the argument of another run, the `.fix` clause's body run at `cod`, defeats Lean's
+    -- derivation of the well-founded block's unfolding equation; `codOf` is the same form)
+    let out : PiCod := ⟨c.isRefTy, fun acc => match runT false (.plain TyM.err) c.refBody (extendBy s bs (ds.map Term.isRefTy) acc) with
         | some ((v, _), _) => v.asTy
         | none => TyM.err⟩
     -- the codomain, the body's hint (the audit's A8: a body that is a bare `Nil` reads its
@@ -1790,13 +1799,15 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     let T : TyS := .plain TA.asTy
     let (v, R) ← runT false T u
     fun s => if labTyOk s R.label T.m then some ((v, { T with label := R.label }), s) else none) s
-termination_by structural t => t
+termination_by t => 2 * wt t + (if tl then 0 else 1)
+decreasing_by all_goals (try simp only [wt_refBody] at *); run_decreasing
 
 /-- Arm `c` of a match, run at the match's expected type. -/
 noncomputable def runArm (tl : Bool) (hint : TyS) (c : Nat) : List (Hint × Term) → SM Res
   | [] => SM.fail
   | (_, t) :: rest => if c = 0 then runT tl hint t else runArm tl hint (c - 1) rest
-termination_by structural arms => arms
+termination_by arms => 2 * wtA arms + (if tl then 0 else 1) + 1
+decreasing_by run_decreasing
 
 /-- The parameters of a Π-term as a frame binds them (`PBind`): each domain term run in the
 forming state extended by the earlier parameters at THEIR types and readings (`pre`), giving the
@@ -1811,7 +1822,8 @@ noncomputable def runBinds (s : SState) (dcs : List DeclInfo) (pre : List PBind)
   | d :: ds =>
     mkBind dcs pre (fun acc => runT false (.plain TyM.err) d (extendBy s pre rs acc)) ::
       runBinds s dcs (pre ++ [mkBind dcs pre (fun acc => runT false (.plain TyM.err) d (extendBy s pre rs acc))]) (rs ++ [false]) ds
-termination_by structural ds => ds
+termination_by ds => 2 * wtL ds + 1
+decreasing_by run_decreasing
 
 /-- An inductive's parameters, each at its parameter type (a statement position, on a copy). -/
 noncomputable def runParams (d : IndDecl) (i : Nat) (earlier : List Sem) : List Term → SM (List Sem)
@@ -1822,7 +1834,8 @@ noncomputable def runParams (d : IndDecl) (i : Nat) (earlier : List Sem) : List 
     let (v, _) ← SM.onCopy (runT false (.plain TyM.err) a)
     let rest ← runParams d (i + 1) (earlier ++ [v]) as
     pure (v :: rest)
-termination_by structural as => as
+termination_by as => 2 * wtL as + 1
+decreasing_by run_decreasing
 
 /-- A constructor's fields, each at its field type at the earlier fields. With `stmt` (a proof
 constructor's, D42) each field is a statement position, on its own copy (`stmtArgIf`), unless its
@@ -1856,7 +1869,8 @@ noncomputable def runFields (stmt : Bool) (d : IndDecl) (c i : Nat) (rh : Option
       | none => sol
     let (rest, sol₂) ← runFields stmt d c (i + 1) rh sol₁ (earlier ++ [v]) as
     pure (v :: rest, sol₂)) s
-termination_by structural as => as
+termination_by as => 2 * wtL as + 1
+decreasing_by run_decreasing
 
 /-- A call's arguments, each at its parameter type read off the callee's type code at the earlier
 arguments (D82, [Call-type]). With `stmt` (a statement call's) each argument is a statement
@@ -1871,7 +1885,8 @@ noncomputable def runArgs (stmt : Bool) (fT : TyM) (earlier : List Sem) : List T
     let r ← SM.stmtIf (stmt && !(K.D.declOf (scopeOf s) a matches .ref _)) (runT false T a)
     let rest ← runArgs stmt fT (earlier ++ [r.1]) as
     pure (r :: rest)) s
-termination_by structural as => as
+termination_by as => 2 * wtL as + 1
+decreasing_by run_decreasing
 
 /-- The meaning of a value, with the code-dependent forms given by the run itself (the knot of
 `Value.mean`'s `CodeMeaning`): a sealed program is its program run from the empty state (the
@@ -1939,27 +1954,31 @@ noncomputable def meanV (hint : TyS) : Value → Sem
       if paramsOk K.dm d (meanParams d 0 [] args) then .ty (K.dm.tyM d (meanParams d 0 [] args))
       else .ty TyM.err
     | none => .ty TyM.err
-termination_by structural v => v
+termination_by v => 2 * wtV v + 1
+decreasing_by run_decreasing
 
 noncomputable def meanFields (d : IndDecl) (r : Rec) (c i : Nat) (earlier : List Sem) : List Value → List Sem
   | [] => []
   | v :: vs =>
     let s := meanV (.plain (K.dm.fieldTyR d r c i earlier)) v
     s :: meanFields d r c (i + 1) (earlier ++ [s]) vs
-termination_by structural vs => vs
+termination_by vs => 2 * wtVL vs + 1
+decreasing_by run_decreasing
 
 noncomputable def meanParams (d : IndDecl) (i : Nat) (earlier : List Sem) : List Value → List Sem
   | [] => []
   | v :: vs =>
     let s := meanV (.plain (K.dm.paramTy d i earlier)) v
     s :: meanParams d (i + 1) (earlier ++ [s]) vs
-termination_by structural vs => vs
+termination_by vs => 2 * wtVL vs + 1
+decreasing_by run_decreasing
 
 /-- A closure's or Π-closure's captured values, each read as a value (D51). -/
 noncomputable def capsVals : List Value → List Sem
   | [] => []
   | v :: vs => meanV (.plain TyM.err) v :: capsVals vs
-termination_by structural vs => vs
+termination_by vs => 2 * wtVL vs + 1
+decreasing_by run_decreasing
 
 /-- The captures' recorded declared types, each read as a type (D82; a type is future-free): its
 code, with its whole structure (the audit's A10: a call through a captured function runs along
@@ -1967,7 +1986,8 @@ it). -/
 noncomputable def capsTys : List (DeclInfo × Value) → List (DeclInfo × TyS)
   | [] => []
   | (d, T) :: rest => (d, .plain (meanV (.plain TyM.err) T).asTy) :: capsTys rest
-termination_by structural rest => rest
+termination_by rest => 2 * wtRd rest + 1
+decreasing_by run_decreasing
 end
 
 /-- The reference run in a position that is not a tail (`runT false`): every run but a function's
@@ -1984,11 +2004,8 @@ noncomputable def runDoms (s : SState) (ds : List Term) : List PiDom := psOf (bi
 /-- A Π-term's or closure's codomain, as the `.pi` and `.fix` clauses read it: a returned borrow
 or borrow-free data, its type at each tuple of arguments, read with the parameters bound as [Def] binds them
 (`extendBy`; `rs` the borrow parameters, `ds.map Term.isRefTy` at the clauses). -/
-noncomputable def codOf (s : SState) (bs : List PBind) (rs : List Bool) (c : Term) : PiCod := match c with
-  | .ref U => ⟨true, fun acc => match run K ρ φ (.plain TyM.err) U (extendBy s bs rs acc) with
-    | some ((v, _), _) => v.asTy
-    | none => TyM.err⟩
-  | c => ⟨false, fun acc => match run K ρ φ (.plain TyM.err) c (extendBy s bs rs acc) with
+noncomputable def codOf (s : SState) (bs : List PBind) (rs : List Bool) (c : Term) : PiCod :=
+  ⟨c.isRefTy, fun acc => match run K ρ φ (.plain TyM.err) c.refBody (extendBy s bs rs acc) with
     | some ((v, _), _) => v.asTy
     | none => TyM.err⟩
 
@@ -2045,6 +2062,8 @@ theorem mean_sealed_at_future (K : RunCtx) (ρ : Assignment) (φ : Future) (hint
 /-- The Π-closure clause of the knot: `meanV` of a Π-closure is already a type value. -/
 theorem meanV_tPi_ty (hint : TyS) (caps : List Value) (t : Term) (rd : List (DeclInfo × Value)) :
     meanV K ρ φ hint (.tPi caps t rd) = .ty (meanV K ρ φ (.plain TyM.err) (.tPi caps t rd)).asTy := by
+  -- lead96: `meanV` is well-founded (irreducible): its clause by its equation, not by `show`
+  rw [meanV, meanV]
   show (if CapsOk K.dm.read (capsVals K ρ φ caps) (capsTys K ρ φ rd) then
         match run K ρ φ (.plain TyM.err) t (stateOf 0 (capsState (capsVals K ρ φ caps) (capsTys K ρ φ rd))) with
         | some ((v, _), _) => Sem.ty v.asTy
@@ -2064,24 +2083,28 @@ mutual
 through `codeMeaning`, the Π-closure's by `meanV_tPi_ty`. -/
 theorem meanV_eq_mean_aux (hint : TyS) : (v : Value) →
     Value.mean K.dm (codeMeaning K) K.Γ ρ φ hint v = meanV K ρ φ hint v
-  | .zero => rfl
+  | .zero => by simp only [meanV]; rfl
   | .succ v => by
+    rw [meanV]
     show (Value.mean K.dm (codeMeaning K) K.Γ ρ φ (.plain TyM.nat) v).succ
       = (meanV K ρ φ (.plain TyM.nat) v).succ
     rw [meanV_eq_mean_aux (.plain TyM.nat) v]
-  | .unit => rfl
-  | .gfn _ => rfl
-  | .clo _ _ _ => rfl
-  | .borrow _ w => meanV_eq_mean_aux hint w
-  | .gloan _ w => meanV_eq_mean_aux hint w
-  | .loan _ => rfl
-  | .bot => rfl
-  | .abs _ => rfl
+  | .unit => by simp only [meanV]; rfl
+  | .gfn _ => by simp only [meanV]; rfl
+  | .clo caps t rd => by
+    show meanV K ρ φ (.plain TyM.err) (.clo caps t rd) = meanV K ρ φ hint (.clo caps t rd)
+    rw [meanV, meanV]
+  | .borrow _ w => by rw [meanV]; exact meanV_eq_mean_aux hint w
+  | .gloan _ w => by rw [meanV]; exact meanV_eq_mean_aux hint w
+  | .loan _ => by simp only [meanV]; rfl
+  | .bot => by simp only [meanV]; rfl
+  | .abs _ => by simp only [meanV]; rfl
   | .sealed _ => rfl
-  | .proof => rfl
-  | .tNat => rfl
-  | .tUnit => rfl
+  | .proof => by simp only [meanV]; rfl
+  | .tNat => by simp only [meanV]; rfl
+  | .tUnit => by simp only [meanV]; rfl
   | .tEq A a b => by
+    rw [meanV]
     show (if EqOk K.dm.read (Value.mean K.dm (codeMeaning K) K.Γ ρ φ (.plain TyM.err) A)
           (Value.mean K.dm (codeMeaning K) K.Γ ρ φ (.plain (Value.mean K.dm (codeMeaning K) K.Γ ρ φ (.plain TyM.err) A).asTy) a)
           (Value.mean K.dm (codeMeaning K) K.Γ ρ φ (.plain (Value.mean K.dm (codeMeaning K) K.Γ ρ φ (.plain TyM.err) A).asTy) b)
@@ -2097,9 +2120,9 @@ theorem meanV_eq_mean_aux (hint : TyS) : (v : Value) →
         = meanV K ρ φ (.plain (meanV K ρ φ (.plain TyM.err) A).asTy) b))
         else .ty TyM.err)
     rw [meanV_eq_mean_aux (.plain TyM.err) A, meanV_eq_mean_aux _ a, meanV_eq_mean_aux _ b]
-  | .tRef A => meanV_eq_mean_aux (.plain TyM.err) A
+  | .tRef A => by rw [meanV]; exact meanV_eq_mean_aux (.plain TyM.err) A
   | .tPi caps t rd => (meanV_tPi_ty K ρ φ hint caps t rd).symm
-  | .sort _ => rfl
+  | .sort _ => by simp only [meanV]; rfl
   | .ind ty c h ps fs => by
     have hP : ∀ d, Value.meanParams K.dm (codeMeaning K) K.Γ ρ φ d 0 [] ps = meanParams K ρ φ d 0 [] ps :=
       fun d => meanParams_eq_mean d 0 [] ps
@@ -2123,8 +2146,9 @@ termination_by structural v => v
 theorem meanFields_eq_mean (d : IndDecl) (r : Rec) (c : Nat) :
     (i : Nat) → (earlier : List Sem) → (vs : List Value) →
     Value.meanFields K.dm (codeMeaning K) K.Γ ρ φ d r c i earlier vs = meanFields K ρ φ d r c i earlier vs
-  | _, _, [] => rfl
+  | _, _, [] => by simp only [meanFields]; rfl
   | i, earlier, v :: vs => by
+    rw [meanFields]
     show Value.mean K.dm (codeMeaning K) K.Γ ρ φ (.plain (K.dm.fieldTyR d r c i earlier)) v
         :: Value.meanFields K.dm (codeMeaning K) K.Γ ρ φ d r c (i + 1)
           (earlier ++ [Value.mean K.dm (codeMeaning K) K.Γ ρ φ (.plain (K.dm.fieldTyR d r c i earlier)) v]) vs
@@ -2136,8 +2160,9 @@ termination_by structural _ _ vs => vs
 theorem meanParams_eq_mean (d : IndDecl) :
     (i : Nat) → (earlier : List Sem) → (vs : List Value) →
     Value.meanParams K.dm (codeMeaning K) K.Γ ρ φ d i earlier vs = meanParams K ρ φ d i earlier vs
-  | _, _, [] => rfl
+  | _, _, [] => by simp only [meanParams]; rfl
   | i, earlier, v :: vs => by
+    rw [meanParams]
     show Value.mean K.dm (codeMeaning K) K.Γ ρ φ (.plain (K.dm.paramTy d i earlier)) v
         :: Value.meanParams K.dm (codeMeaning K) K.Γ ρ φ d (i + 1)
           (earlier ++ [Value.mean K.dm (codeMeaning K) K.Γ ρ φ (.plain (K.dm.paramTy d i earlier)) v]) vs
