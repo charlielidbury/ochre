@@ -102,6 +102,7 @@ theorem constG_tt (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F ite
     · exact fun T hT => by cases hT; exact tyClean_of_closed (T := .tInd "True" []) (by decide) (by decide)
   · intro ρ' Δ' π' r' _ hmv _ _
     rw [← hmv, globalTyS_top hT]
+    rw [meanV]  -- REFOUND (lead99): meanV at the proof by its equation
     show Sem.proof ∈ₛ[dm.read] dm.tyM trueD []
     rw [hQ]; exact ⟨⟨hq⟩, rfl⟩
   · intro ρ φ r' s' _ _

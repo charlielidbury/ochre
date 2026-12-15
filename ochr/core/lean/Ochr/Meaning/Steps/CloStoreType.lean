@@ -211,7 +211,7 @@ theorem meanV_clo_self (hint : TyS) (self self' : Hint) (hs : List Hint) (ds : L
     meanV K ρ φ hint (.clo [] (.fix self hs ds c dec body) []) = meanV K ρ φ hint (.clo [] (.fix self' hs ds c dec body) []) := by
   simp only [meanV]
   rw [run_fix_self K ρ φ false _ self self' hs ds c dec body _
-    (by rw [show scopeOf (stateOf 0 (capsState (capsVals K ρ φ []) (capsTys K ρ φ []))) = [] from rfl]; exact hfl)]
+    (by rw [show scopeOf (stateOf 0 (capsState (capsVals K ρ φ []) (capsTys K ρ φ []))) = [] from (by simp only [capsVals, capsTys]; rfl)]; exact hfl)]  -- REFOUND (lead99): the captures at [] by their equations
 
 /-- **A codomain read through a type function: two globals that mean the same give the same function type**
 (PROVED from the named equalities): the λ's own type with codomain `n(…)` and the annotation's with codomain
@@ -273,7 +273,7 @@ theorem n2_mean_eq {st : MState} (hG : GlobalsOk K st) (g : GDef) (hf : st.globa
     (hpd0 : K.D.paramDecls [] [.nat] = [.other]) (hpd : K.D.paramDecls (scopeOf s) [.nat] = [.other])
     (hsrt : K.D.piSort [] (.pi [⟨"x"⟩] [.nat] .nat) = K.D.piSort (scopeOf s) (.pi [⟨"x"⟩] [.nat] .nat)) :
     (K.C.global "FnT").1.asTy = ownTy K ρ φ s [⟨"x"⟩] [.nat] .nat := by
-  have hs0 : scopeOf (s00 K ρ φ) = [] := rfl
+  have hs0 : scopeOf (s00 K ρ φ) = [] := by unfold s00; simp only [capsVals, capsTys]; rfl  -- REFOUND (lead99)
   have hok : PiOk K.dm.read (runDoms K ρ φ (s00 K ρ φ) [.nat]) []
       (codOf K ρ φ (s00 K ρ φ) (bindsOf K ρ φ (s00 K ρ φ) [.nat]) ([Term.nat].map Term.isRefTy) .nat) := by
     rw [ColumnI.runDoms_nat K ρ φ _ (by rw [hs0]; exact hpd0), ColumnI.codOf_nat]; exact ⟨rfl, fun _ _ => rfl⟩
