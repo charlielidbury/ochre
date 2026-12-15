@@ -160,6 +160,8 @@ theorem not_retKindG_I (K : RunCtx) (hd : DecI K.D) (st : MState) (hf : st.globa
       simp [Decisions.teleDecls, hd.1, hd.2.1]
     rw [e2]
     congr 2
+    -- REFOUND (lead99): the closure's codomain by codOf_nat (computed before)
+    unfold fixCod; rw [ColumnI.codOf_nat]; rfl
   have hps : runDoms K (fun _ => .err) noFuture sJ [.nat] = psI := ColumnI.runDoms_nat K _ _ sJ hpd
   have hout : codOf K (fun _ => .err) noFuture sJ (bindsOf K (fun _ => .err) noFuture sJ [.nat])
       ([Term.nat].map Term.isRefTy) .nat = outI := ColumnI.codOf_nat K _ _ sJ _ _
