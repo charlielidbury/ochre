@@ -51,7 +51,7 @@ theorem runT_hintM : ∀ (tl : Bool) (t : Term) (h h' : TyS), h.m = h'.m → run
     by_cases hc : n = "clone" ∨ n = "peek" ∨ n = "inplace"
     · rcases hc with rfl | rfl | rfl <;> rw [runT, runT, runT_hintM false u h h' hm]
     by_cases e1 : n = "symm"
-    · subst e1; rfl
+    · subst e1; simp only [runT]
     have fail : ∀ hint : TyS, runT K ρ φ tl hint (.prim n [u]) s = none := fun hint => by
       rw [runT]
       · rfl
@@ -60,7 +60,7 @@ theorem runT_hintM : ∀ (tl : Bool) (t : Term) (h h' : TyS), h.m = h'.m → run
   | tl, .prim n [a, b], h, h', hm => by
     funext s
     by_cases e2 : n = "trans" ∨ n = "rewrite" ∨ n = "rewriteR"
-    · rcases e2 with rfl | rfl | rfl <;> rfl
+    · rcases e2 with rfl | rfl | rfl <;> simp only [runT]
     by_cases hsp : n = "split" ∧ ∃ f, a = .const f
     · obtain ⟨rfl, f, rfl⟩ := hsp
       rw [runT, runT, runT_hintM tl b h h' hm]
@@ -93,7 +93,7 @@ theorem runT_hintM : ∀ (tl : Bool) (t : Term) (h h' : TyS), h.m = h'.m → run
   | tl, .prim n [A, a, b, P, h₀, t], h, h', _ => by
     funext s
     by_cases hJ : n = "J"
-    · subst hJ; rfl
+    · subst hJ; simp only [runT]
     have fail : ∀ hint : TyS, runT K ρ φ tl hint (.prim n [A, a, b, P, h₀, t]) s = none := fun hint => by
       rw [runT]
       · rfl
@@ -107,31 +107,31 @@ theorem runT_hintM : ∀ (tl : Bool) (t : Term) (h h' : TyS), h.m = h'.m → run
         · rfl
         all_goals (intros; simp_all)
     rw [fail h, fail h']
-  | tl, .place p, h, h', _ => rfl
-  | tl, .borrow p, h, h', _ => rfl
-  | tl, .assign p t, h, h', _ => rfl
-  | tl, .const n, h, h', _ => rfl
-  | tl, .sort l, h, h', _ => rfl
+  | tl, .place p, h, h', _ => by simp only [runT]
+  | tl, .borrow p, h, h', _ => by simp only [runT]
+  | tl, .assign p t, h, h', _ => by simp only [runT]
+  | tl, .const n, h, h', _ => by simp only [runT]
+  | tl, .sort l, h, h', _ => by simp only [runT]
   | tl, .pi hs ds c, h, h', _ => by
     first | rfl | (rw [runT, runT]) | (rw [runT, runT]; rfl)
   | tl, .fix sf hs ds c dec b, h, h', _ => by
     first | rfl | (rw [runT, runT]) | (rw [runT, runT]; rfl)
-  | tl, .call f args hd, h, h', _ => rfl
-  | tl, .nat, h, h', _ => rfl
-  | tl, .zero, h, h', _ => rfl
-  | tl, .succ t, h, h', _ => rfl
-  | tl, .unit, h, h', _ => rfl
-  | tl, .tt, h, h', _ => rfl
-  | tl, .eq A t u, h, h', _ => rfl
-  | tl, .cong f hh, h, h', _ => rfl
-  | tl, .ref A, h, h', _ => rfl
-  | tl, .id A t u, h, h', _ => rfl
-  | tl, .ascribe t A, h, h', _ => rfl
-  | tl, .tind n args, h, h', _ => rfl
+  | tl, .call f args hd, h, h', _ => by simp only [runT]
+  | tl, .nat, h, h', _ => by simp only [runT]
+  | tl, .zero, h, h', _ => by simp only [runT]
+  | tl, .succ t, h, h', _ => by simp only [runT]
+  | tl, .unit, h, h', _ => by simp only [runT]
+  | tl, .tt, h, h', _ => by simp only [runT]
+  | tl, .eq A t u, h, h', _ => by simp only [runT]
+  | tl, .cong f hh, h, h', _ => by simp only [runT]
+  | tl, .ref A, h, h', _ => by simp only [runT]
+  | tl, .id A t u, h, h', _ => by simp only [runT]
+  | tl, .ascribe t A, h, h', _ => by simp only [runT]
+  | tl, .tind n args, h, h', _ => by simp only [runT]
 
 theorem runArm_hintM : ∀ (tl : Bool) (arms : List (Hint × Term)) (c : Nat) (h h' : TyS), h.m = h'.m →
     runArm K ρ φ tl h c arms = runArm K ρ φ tl h' c arms
-  | _, [], c, h, h', _ => rfl
+  | _, [], c, h, h', _ => by simp only [runArm]
   | tl, (x, t) :: rest, c, h, h', hm => by
     funext s
     simp only [runArm]
@@ -141,9 +141,10 @@ theorem runArm_hintM : ∀ (tl : Bool) (arms : List (Hint × Term)) (c : Nat) (h
 
 /-- **A value means the same at hints with the same type.** -/
 theorem meanV_hintM : ∀ (v : Value) (h h' : TyS), h.m = h'.m → meanV K ρ φ h v = meanV K ρ φ h' v
-  | .borrow l w, h, h', hm => meanV_hintM w h h' hm
-  | .gloan l w, h, h', hm => meanV_hintM w h h' hm
+  | .borrow l w, h, h', hm => by rw [meanV, meanV]; exact meanV_hintM w h h' hm
+  | .gloan l w, h, h', hm => by rw [meanV, meanV]; exact meanV_hintM w h h' hm
   | .sealed t, h, h', hm => by
+    rw [meanV, meanV]
     show (match runT K ρ φ false h t (emptyState _) with
         | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err)
       = (match runT K ρ φ false h' t (emptyState _) with
@@ -151,22 +152,22 @@ theorem meanV_hintM : ∀ (v : Value) (h h' : TyS), h.m = h'.m → meanV K ρ φ
     rw [runT_hintM false t h h' hm]
   | .ind ty c hd ps fs, h, h', hm => by
     simp only [meanV, data_of_m hm]
-  | .zero, _, _, _ => rfl
-  | .unit, _, _, _ => rfl
-  | .gfn _, _, _, _ => rfl
-  | .clo _ _ _, _, _, _ => rfl
-  | .loan _, _, _, _ => rfl
-  | .bot, _, _, _ => rfl
-  | .abs _, _, _, _ => rfl
-  | .proof, _, _, _ => rfl
-  | .tNat, _, _, _ => rfl
-  | .tUnit, _, _, _ => rfl
-  | .tEq _ _ _, _, _, _ => rfl
-  | .tRef _, _, _, _ => rfl
-  | .tPi _ _ _, _, _, _ => rfl
-  | .sort _, _, _, _ => rfl
-  | .tInd _ _, _, _, _ => rfl
-  | .succ _, _, _, _ => rfl
+  | .zero, _, _, _ => by simp only [meanV]
+  | .unit, _, _, _ => by simp only [meanV]
+  | .gfn _, _, _, _ => by simp only [meanV]
+  | .clo _ _ _, _, _, _ => by simp only [meanV]
+  | .loan _, _, _, _ => by simp only [meanV]
+  | .bot, _, _, _ => by simp only [meanV]
+  | .abs _, _, _, _ => by simp only [meanV]
+  | .proof, _, _, _ => by simp only [meanV]
+  | .tNat, _, _, _ => by simp only [meanV]
+  | .tUnit, _, _, _ => by simp only [meanV]
+  | .tEq _ _ _, _, _, _ => by simp only [meanV]
+  | .tRef _, _, _, _ => by simp only [meanV]
+  | .tPi _ _ _, _, _, _ => by simp only [meanV]
+  | .sort _, _, _, _ => by simp only [meanV]
+  | .tInd _ _, _, _, _ => by simp only [meanV]
+  | .succ _, _, _, _ => by simp only [meanV]
 
 /-- An embedded value's type, label dropped, at hints with the same type. -/
 theorem valT_hintM : ∀ (v : Value) (h h' : TyS), h.m = h'.m →
@@ -192,13 +193,13 @@ theorem valT_hintM : ∀ (v : Value) (h h' : TyS), h.m = h'.m →
   | .gloan _ _, _, _, hm => by simp [valT, hm]
   | .bot, _, _, hm => by simp [valT, hm]
   | .proof, _, _, hm => by simp [valT, hm]
-  | .tNat, _, _, _ => rfl
-  | .tUnit, _, _, _ => rfl
-  | .tEq _ _ _, _, _, _ => rfl
-  | .tRef _, _, _, _ => rfl
-  | .tPi _ _ _, _, _, _ => rfl
-  | .sort _, _, _, _ => rfl
-  | .tInd _ _, _, _, _ => rfl
+  | .tNat, _, _, _ => by simp only [valT, meanV]
+  | .tUnit, _, _, _ => by simp only [valT, meanV]
+  | .tEq _ _ _, _, _, _ => by simp only [valT, meanV]
+  | .tRef _, _, _, _ => by simp only [valT, meanV]
+  | .tPi _ _ _, _, _, _ => by simp only [valT, meanV]
+  | .sort _, _, _, _ => by simp only [valT, meanV]
+  | .tInd _ _, _, _, _ => by simp only [valT, meanV]
 end
 
 end

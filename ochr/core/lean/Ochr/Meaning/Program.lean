@@ -294,7 +294,7 @@ namespace ProgSanity
 def oneDef : Def := { name := "one", hs := [], doms := [], cod := .nat, body := .succ .zero }
 
 theorem run_const (K : RunCtx) (ρ : Assignment) (φ : Future) (h : TyS) (n : String) (s : SState) :
-    run K ρ φ h (.const n) s = some (K.C.global n, s) := rfl
+    run K ρ φ h (.const n) s = some (K.C.global n, s) := by rw [run, runT]; rfl
 
 theorem run_succ_zero (K : RunCtx) (ρ : Assignment) (φ : Future) (h : TyS) (s : SState)
     (hne : (K.D.flags (scopeOf s) (.succ .zero)).2 = false) :

@@ -165,7 +165,7 @@ theorem codOf_substAbs_of {c : Term} (hc : ∀ hint, run K ρ ψ hint (Term.subs
     codOf K ρ ψ s bs rs (Term.substAbs σ w c) = codOf K ρ ψ s bs rs c := by
   by_cases h : ∃ U, c = .ref U
   · obtain ⟨U, rfl⟩ := h
-    simp only [Term.substAbs, codOf, hU U rfl]
+    simp only [Term.substAbs, codOf, Term.refBody, Term.isRefTy, hU U rfl]
   · have h' : ∀ U, c ≠ .ref U := fun U e => h ⟨U, e⟩
     rw [codOf_data K ρ ψ (substAbs_not_ref σ w h') s bs rs, codOf_data K ρ ψ h' s bs rs]
     simp only [hc]
@@ -315,7 +315,7 @@ theorem runT_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (tl : Bool) (t : T
               { valT K ρ ψ hint (Value.abs σ') with label := none }) s =
               some ((meanV K ρ ψ hint (Value.abs σ'), { valT K ρ ψ hint (Value.abs σ') with label := none }), s) := rfl
           rw [hR]; rw [hR] at h
-          have hm : meanV K ρ ψ hint w = meanV K ρ ψ hint (Value.abs σ') := hF.mean hint
+          have hm : meanV K ρ ψ hint w = meanV K ρ ψ hint (Value.abs σ') := by rw [hF.mean hint, meanV]
           rw [hm] at h
           cases hw : strictVal K.dm.read w (meanV K ρ ψ hint (Value.abs σ'), { valT K ρ ψ hint w with label := none }) s with
           | none => rw [hw] at h; cases h
@@ -498,18 +498,22 @@ theorem meanV_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (v : Value) (hint
     cases v with
     | abs σ' =>
       by_cases e : σ' = σ
-      · subst e; simp only [Value.substAbs, if_true]; rw [hF.mean hint]; rfl
+      · subst e; simp only [Value.substAbs, if_true]; rw [hF.mean hint, meanV]
       · simp only [Value.substAbs, e, if_false]
     | succ u =>
+      rw [Value.substAbs, meanV, meanV]
       show (meanV K ρ ψ _ (Value.substAbs σ w u)).succ = (meanV K ρ ψ _ u).succ
       rw [meanV_substAbsSame hF u]
     | borrow m u =>
+      rw [Value.substAbs, meanV, meanV]
       show meanV K ρ ψ hint (Value.substAbs σ w u) = meanV K ρ ψ hint u
       exact meanV_substAbsSame hF u hint
     | gloan m u =>
+      rw [Value.substAbs, meanV, meanV]
       show meanV K ρ ψ hint (Value.substAbs σ w u) = meanV K ρ ψ hint u
       exact meanV_substAbsSame hF u hint
     | tRef A =>
+      rw [Value.substAbs, meanV, meanV]
       show meanV K ρ ψ _ (Value.substAbs σ w A) = meanV K ρ ψ _ A
       exact meanV_substAbsSame hF A _
     | tEq A a b =>
@@ -545,14 +549,14 @@ theorem runAll_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (ts : List Term)
 
 theorem runArm_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat),
     runArm K ρ ψ tl hint c (Term.substAbsArms σ w arms) = runArm K ρ ψ tl hint c arms
-  | _, [], _, _ => rfl
+  | _, [], _, _ => by simp only [Term.substAbsArms, runArm]
   | tl, (h, t) :: rest, hint, c => by
     simp only [Term.substAbsArms, runArm, runT_substAbsSame hF tl t, runArm_substAbsSame hF tl rest]
 
 theorem runArgs_substAbsSame (hF : AbsFillOK K ρ ψ σ w) (stmt : Bool) (fT : TyM) :
     ∀ (args : List Term) (earlier : List Sem),
     runArgs K ρ ψ stmt fT earlier (Term.substAbsList σ w args) = runArgs K ρ ψ stmt fT earlier args
-  | [], _ => rfl
+  | [], _ => by simp only [Term.substAbsList, runArgs]
   | a :: as, earlier => by
     simp only [Term.substAbsList, runArgs, runT_substAbsSame hF false a, runArgs_substAbsSame hF stmt fT as, hF.dec.2.1,
       argHinted_substAbs]
@@ -560,21 +564,22 @@ theorem runArgs_substAbsSame (hF : AbsFillOK K ρ ψ σ w) (stmt : Bool) (fT : T
 theorem runFields_substAbsSame (hF : AbsFillOK K ρ ψ σ w) (stmt : Bool) (d : IndDecl) (c : Nat) :
     ∀ (args : List Term) (i : Nat) (rh : Option Rec) (sol : List (Option Sem)) (earlier : List Sem),
     runFields K ρ ψ stmt d c i rh sol earlier (Term.substAbsList σ w args) = runFields K ρ ψ stmt d c i rh sol earlier args
-  | [], _, _, _, _ => rfl
+  | [], _, _, _, _ => by simp only [Term.substAbsList, runFields]
   | a :: as, i, rh, sol, earlier => by
-    simp only [Term.substAbsList, runFields, runT_substAbsSame hF false a, runFields_substAbsSame hF stmt d c as, hF.dec.2.1,
+    rw [runFields.eq_def, runFields.eq_def]
+    simp only [Term.substAbsList, runT_substAbsSame hF false a, runFields_substAbsSame hF stmt d c as, hF.dec.2.1,
       argHinted_substAbs]
 
 theorem runParams_substAbsSame (hF : AbsFillOK K ρ ψ σ w) (d : IndDecl) :
     ∀ (args : List Term) (i : Nat) (earlier : List Sem),
     runParams K ρ ψ d i earlier (Term.substAbsList σ w args) = runParams K ρ ψ d i earlier args
-  | [], _, _ => rfl
+  | [], _, _ => by simp only [Term.substAbsList, runParams]
   | a :: as, i, earlier => by
     simp only [Term.substAbsList, runParams, runT_substAbsSame hF false a, runParams_substAbsSame hF d as]
 
 theorem runBinds_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (ds : List Term) (s : SState) (dcs : List DeclInfo)
     (pre : List PBind) (rs : List Bool), runBinds K ρ ψ s dcs pre rs (Term.substAbsList σ w ds) = runBinds K ρ ψ s dcs pre rs ds
-  | [], _, _, _, _ => rfl
+  | [], _, _, _, _ => by simp only [Term.substAbsList, runBinds]
   | d :: ds, s, dcs, pre, rs => by
     have hd := runT_substAbsSame hF false d
     have hds := fun pre' rs' => runBinds_substAbsSame hF ds s dcs pre' rs'
@@ -586,26 +591,26 @@ theorem runBinds_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (ds : List Ter
 
 theorem capsVals_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (vs : List Value),
     capsVals K ρ ψ (Value.substAbsList σ w vs) = capsVals K ρ ψ vs
-  | [] => rfl
+  | [] => by simp only [Value.substAbsList, capsVals]
   | v :: vs => by simp only [Value.substAbsList, capsVals, meanV_substAbsSame hF v, capsVals_substAbsSame hF vs]
 
 theorem capsTys_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (rd : List (DeclInfo × Value)),
     capsTys K ρ ψ (Value.substAbsRd σ w rd) = capsTys K ρ ψ rd
-  | [] => rfl
+  | [] => by simp only [Value.substAbsRd, capsTys]
   | (d, T) :: rest => by
     simp only [Value.substAbsRd, capsTys, meanV_substAbsSame hF T, capsTys_substAbsSame hF rest]
 
 theorem meanFields_substAbsSame (hF : AbsFillOK K ρ ψ σ w) (d : IndDecl) (r : Rec) (c : Nat) :
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem),
     meanFields K ρ ψ d r c i earlier (Value.substAbsList σ w vs) = meanFields K ρ ψ d r c i earlier vs
-  | [], _, _ => rfl
+  | [], _, _ => by simp only [Value.substAbsList, meanFields]
   | v :: vs, i, earlier => by
     simp only [Value.substAbsList, meanFields, meanV_substAbsSame hF v, meanFields_substAbsSame hF d r c vs]
 
 theorem meanParams_substAbsSame (hF : AbsFillOK K ρ ψ σ w) (d : IndDecl) :
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem),
     meanParams K ρ ψ d i earlier (Value.substAbsList σ w vs) = meanParams K ρ ψ d i earlier vs
-  | [], _, _ => rfl
+  | [], _, _ => by simp only [Value.substAbsList, meanParams]
   | v :: vs, i, earlier => by
     simp only [Value.substAbsList, meanParams, meanV_substAbsSame hF v, meanParams_substAbsSame hF d vs]
 

@@ -331,6 +331,14 @@ def _root_.Ochr.Term.refBody : Term → Term
 theorem wt_refBody (c : Term) : wt c.refBody = wt c - (if c.isRefTy then 1 else 0) := by
   cases c <;> simp [Term.refBody, Term.isRefTy, wt]
 
+/-- A codomain that is not a borrow type is its own content. -/
+theorem _root_.Ochr.Term.refBody_of_ne {c : Term} (h : ∀ U, c ≠ .ref U) : c.refBody = c := by
+  cases c <;> simp_all [Term.refBody]
+
+/-- A codomain that is not a borrow type is not `&`-marked. -/
+theorem _root_.Ochr.Term.isRefTy_of_ne {c : Term} (h : ∀ U, c ≠ .ref U) : c.isRefTy = false := by
+  cases c <;> simp_all [Term.isRefTy]
+
 /-- The parameters of a Π-term as the telescope's description (`PiDom`), from their binders and
 domain terms: `&A` marks a borrow parameter; the type is the binder's. -/
 def psOf : List PBind → List Term → List PiDom

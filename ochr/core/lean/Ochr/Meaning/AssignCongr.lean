@@ -250,8 +250,8 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     | ref U =>
       have hU : ∀ bs rs acc, runT K ρ φ false (.plain .err) U (extendBy s bs rs acc) = runT (KA K Δ') ρ' φ false (.plain .err) U (extendBy s bs rs acc) :=
         fun bs rs acc => runT_congrA false U _ _ fun σ h => ha σ (by simp [Term.anyAtom, h])
-      simp only [hU]
-    | _ => simp only [hc]
+      simp only [Term.refBody, Term.isRefTy, hU] <;> rfl
+    | _ => simp only [Term.refBody, Term.isRefTy, hc] <;> rfl
   | tl, .ctor ty c hh ps args, hint, s, ha => by
     rw [runT, runT]
     refine SM.erasedIf_congr ?_
@@ -345,8 +345,8 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
       | ref U =>
         have hU : ∀ bs rs acc, runT K ρ φ false (.plain .err) U (extendBy s bs rs acc) = runT (KA K Δ') ρ' φ false (.plain .err) U (extendBy s bs rs acc) :=
           fun bs rs acc => runT_congrA false U _ _ fun σ h => ha σ (by simp [Term.anyAtom, h])
-        simp only [codOf, hU]
-      | _ => simp only [codOf, hc]
+        simp only [codOf, Term.refBody, Term.isRefTy, hU] <;> rfl
+      | _ => simp only [codOf, Term.refBody, Term.isRefTy, hc] <;> rfl
     have hcod : ∀ bs rs, fixCod K ρ φ s bs rs c = fixCod (KA K Δ') ρ' φ s bs rs c := fun bs rs => by unfold fixCod; rw [hout]
     rw [run_fix_def, run_fix_def, hds, hbs, hout, hcod]
     rw [fixG_congrA K Δ' ρ ρ' φ hb]
@@ -354,17 +354,21 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
 
 theorem meanV_congrA : ∀ (v : Value) (hint : TyS),
     (∀ σ, v.anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ) → meanV K ρ φ hint v = meanV (KA K Δ') ρ' φ hint v
-  | .abs σ, hint, hv => (hv σ (by simp [Value.anyAtom, BEq.beq, Value.beq])).1
+  | .abs σ, hint, hv => by rw [meanV, meanV]; exact (hv σ (by simp [Value.anyAtom, BEq.beq, Value.beq])).1
   | .succ w, hint, hv => by
+    rw [meanV, meanV]
     show (meanV K ρ φ _ w).succ = (meanV (KA K Δ') ρ' φ _ w).succ
     rw [meanV_congrA w _ fun σ h => hv σ (by simp [Value.anyAtom, h])]
   | .borrow _ w, hint, hv => by
+    rw [meanV, meanV]
     show meanV K ρ φ hint w = meanV (KA K Δ') ρ' φ hint w
     exact meanV_congrA w hint fun σ h => hv σ (by simp [Value.anyAtom, h])
   | .gloan _ w, hint, hv => by
+    rw [meanV, meanV]
     show meanV K ρ φ hint w = meanV (KA K Δ') ρ' φ hint w
     exact meanV_congrA w hint fun σ h => hv σ (by simp [Value.anyAtom, h])
   | .tRef A, hint, hv => by
+    rw [meanV, meanV]
     show meanV K ρ φ _ A = meanV (KA K Δ') ρ' φ _ A
     exact meanV_congrA A _ fun σ h => hv σ (by simp [Value.anyAtom, h])
   | .tEq A a b, hint, hv => by
@@ -403,15 +407,15 @@ theorem meanV_congrA : ∀ (v : Value) (hint : TyS),
     · rename_i d _
       rw [meanParams_congrA d args _ _ fun σ h => hv σ (by simp [Value.anyAtom, h])]
     · rfl
-  | .zero, _, _ => rfl
-  | .unit, _, _ => rfl
-  | .gfn _, _, _ => rfl
-  | .bot, _, _ => rfl
-  | .loan _, _, _ => rfl
-  | .proof, _, _ => rfl
-  | .tNat, _, _ => rfl
-  | .tUnit, _, _ => rfl
-  | .sort _, _, _ => rfl
+  | .zero, _, _ => by simp only [meanV]
+  | .unit, _, _ => by simp only [meanV]
+  | .gfn _, _, _ => by simp only [meanV]
+  | .bot, _, _ => by simp only [meanV]
+  | .loan _, _, _ => by simp only [meanV]
+  | .proof, _, _ => by simp only [meanV]
+  | .tNat, _, _ => by simp only [meanV]
+  | .tUnit, _, _ => by simp only [meanV]
+  | .sort _, _, _ => by simp only [meanV]
 
 theorem runAll_congrA : ∀ (ts : List Term) (t : Term), t ∈ ts → ∀ (tl : Bool) (hint : TyS) (s : SState),
     (∀ σ, t.anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ) →
@@ -426,7 +430,7 @@ theorem runAll_congrA : ∀ (ts : List Term) (t : Term), t ∈ ts → ∀ (tl : 
 theorem runBinds_congrA (s : SState) (dcs : List DeclInfo) : ∀ (ds : List Term) (pre : List PBind) (rs : List Bool),
     (∀ σ, Term.anyAtomList (· == .abs σ) ds = true → AgreeA K Δ' ρ ρ' σ) →
     runBinds K ρ φ s dcs pre rs ds = runBinds (KA K Δ') ρ' φ s dcs pre rs ds
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [runBinds]
   | d :: ds, pre, rs, ha => by
     have hds := fun pre' rs' => runBinds_congrA s dcs ds pre' rs' (fun σ h => ha σ (by simp [Term.anyAtomList, h]))
     have hd : (fun acc => runT K ρ φ false (.plain .err) d (extendBy s pre rs acc))
@@ -444,7 +448,7 @@ theorem runArgs_congrA (stmt : Bool) (fT : TyM) :
     ∀ (args : List Term) (earlier : List Sem) (s : SState),
     (∀ σ, Term.anyAtomList (· == .abs σ) args = true → AgreeA K Δ' ρ ρ' σ) →
     runArgs K ρ φ stmt fT earlier args s = runArgs (KA K Δ') ρ' φ stmt fT earlier args s
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [runArgs]
   | a :: as, earlier, s, ha => by
     simp only [runArgs]
     apply SM.bind_congr (SM.stmtIf_congr (runT_congrA false a _ s (fun σ h => ha σ (by simp [Term.anyAtomList, h]))))
@@ -456,9 +460,9 @@ theorem runFields_congrA (stmt : Bool) (d : IndDecl) (c : Nat) :
     ∀ (args : List Term) (i : Nat) (rh : Option Rec) (sol : List (Option Sem)) (earlier : List Sem) (s : SState),
     (∀ σ, Term.anyAtomList (· == .abs σ) args = true → AgreeA K Δ' ρ ρ' σ) →
     runFields K ρ φ stmt d c i rh sol earlier args s = runFields (KA K Δ') ρ' φ stmt d c i rh sol earlier args s
-  | [], _, _, _, _, _, _ => rfl
+  | [], _, _, _, _, _, _ => by simp only [runFields]
   | a :: as, i, rh, sol, earlier, s, ha => by
-    simp only [runFields]
+    rw [runFields.eq_def, runFields.eq_def]; simp only
     apply SM.bind_congr (SM.stmtIf_congr (runT_congrA false a _ s (fun σ h => ha σ (by simp [Term.anyAtomList, h]))))
     intro r s₁ _
     refine SM.ite_fail_congr (fun _ => ?_)
@@ -469,7 +473,7 @@ theorem runParams_congrA (d : IndDecl) :
     ∀ (args : List Term) (i : Nat) (earlier : List Sem) (s : SState),
     (∀ σ, Term.anyAtomList (· == .abs σ) args = true → AgreeA K Δ' ρ ρ' σ) →
     runParams K ρ φ d i earlier args s = runParams (KA K Δ') ρ' φ d i earlier args s
-  | [], _, _, _, _ => rfl
+  | [], _, _, _, _ => by simp only [runParams]
   | a :: as, i, earlier, s, ha => by
     simp only [runParams]
     apply SM.bind_congr (SM.onCopy_congr (runT_congrA false a _ s (fun σ h => ha σ (by simp [Term.anyAtomList, h]))))
@@ -482,7 +486,7 @@ theorem runParams_congrA (d : IndDecl) :
 theorem runArm_congrA : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat) (s : SState),
     (∀ σ, Term.anyAtomArms (· == .abs σ) arms = true → AgreeA K Δ' ρ ρ' σ) →
     runArm K ρ φ tl hint c arms s = runArm (KA K Δ') ρ' φ tl hint c arms s
-  | _, [], _, _, _, _ => rfl
+  | _, [], _, _, _, _ => by simp only [runArm]
   | tl, (_, t) :: rest, hint, c, s, ha => by
     simp only [runArm]
     split
@@ -492,7 +496,7 @@ theorem runArm_congrA : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS
 theorem capsVals_congrA : ∀ (vs : List Value),
     (∀ σ, Value.anyAtomList (· == .abs σ) vs = true → AgreeA K Δ' ρ ρ' σ) →
     capsVals K ρ φ vs = capsVals (KA K Δ') ρ' φ vs
-  | [], _ => rfl
+  | [], _ => by simp only [capsVals]
   | v :: vs, hv => by
     simp only [capsVals]
     rw [meanV_congrA v _ (fun σ h => hv σ (by simp [Value.anyAtomList, h])),
@@ -501,7 +505,7 @@ theorem capsVals_congrA : ∀ (vs : List Value),
 theorem capsTys_congrA : ∀ (rd : List (DeclInfo × Value)),
     (∀ σ, Value.anyAtomRd (· == .abs σ) rd = true → AgreeA K Δ' ρ ρ' σ) →
     capsTys K ρ φ rd = capsTys (KA K Δ') ρ' φ rd
-  | [], _ => rfl
+  | [], _ => by simp only [capsTys]
   | (d, T) :: rest, hv => by
     simp only [capsTys]
     rw [meanV_congrA T _ (fun σ h => hv σ (by simp [Value.anyAtomRd, h])),
@@ -511,7 +515,7 @@ theorem meanFields_congrA (d : IndDecl) (r : Rec) (c : Nat) :
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem),
     (∀ σ, Value.anyAtomList (· == .abs σ) vs = true → AgreeA K Δ' ρ ρ' σ) →
     meanFields K ρ φ d r c i earlier vs = meanFields (KA K Δ') ρ' φ d r c i earlier vs
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [meanFields]
   | v :: vs, i, earlier, hv => by
     simp only [meanFields]
     rw [meanV_congrA v _ (fun σ h => hv σ (by simp [Value.anyAtomList, h])),
@@ -521,7 +525,7 @@ theorem meanParams_congrA (d : IndDecl) :
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem),
     (∀ σ, Value.anyAtomList (· == .abs σ) vs = true → AgreeA K Δ' ρ ρ' σ) →
     meanParams K ρ φ d i earlier vs = meanParams (KA K Δ') ρ' φ d i earlier vs
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [meanParams]
   | v :: vs, i, earlier, hv => by
     simp only [meanParams]
     rw [meanV_congrA v _ (fun σ h => hv σ (by simp [Value.anyAtomList, h])),
@@ -588,8 +592,8 @@ theorem paramTy_congrA (P : Value) (ws : List Value) (j : Nat)
           have hU : ∀ bs rs acc, runT K ρ noFuture false (.plain .err) U (extendBy s bs rs acc)
               = runT (KA K Δ') ρ' noFuture false (.plain .err) U (extendBy s bs rs acc) :=
             fun bs rs acc => runT_congrA K Δ' ρ ρ' noFuture false U _ _ fun σ h => ht σ (by simp [Term.anyAtom, h])
-          simp only [codOf, hU]
-        | _ => simp only [codOf, hc]
+          simp only [codOf, Term.refBody, Term.isRefTy, hU] <;> rfl
+        | _ => simp only [codOf, Term.refBody, Term.isRefTy, hc] <;> rfl
       have hcod : ∀ bs rs, fixCod K ρ noFuture s bs rs c = fixCod (KA K Δ') ρ' noFuture s bs rs c :=
         fun bs rs => by unfold fixCod; rw [hout]
       rw [hbs, hcod]
@@ -618,8 +622,8 @@ theorem paramTy_congrA (P : Value) (ws : List Value) (j : Nat)
           have hU : ∀ bs rs acc, runT K ρ noFuture false (.plain .err) U (extendBy s bs rs acc)
               = runT (KA K Δ') ρ' noFuture false (.plain .err) U (extendBy s bs rs acc) :=
             fun bs rs acc => runT_congrA K Δ' ρ ρ' noFuture false U _ _ fun σ h => ht σ (by simp [Term.anyAtom, h])
-          simp only [codOf, hU]
-        | _ => simp only [codOf, hc]
+          simp only [codOf, Term.refBody, Term.isRefTy, hU] <;> rfl
+        | _ => simp only [codOf, Term.refBody, Term.isRefTy, hc] <;> rfl
       have hcod : ∀ bs rs, fixCod K ρ noFuture s bs rs c = fixCod (KA K Δ') ρ' noFuture s bs rs c :=
         fun bs rs => by unfold fixCod; rw [hout]
       rw [hbs, hcod]
