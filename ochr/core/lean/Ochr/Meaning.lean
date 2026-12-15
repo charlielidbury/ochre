@@ -184,8 +184,6 @@ import Ochr.Meaning.Regress.JoinOrder
 import Ochr.Meaning.Steps.TableFacts
 import Ochr.Meaning.Regress.ReservedMarkSealed
 import Ochr.Meaning.Regress.JoinSites
-import Ochr.Meaning.Steps.MatchLend
-import Ochr.Meaning.Regress.JoinFacts
 import Ochr.Meaning.Steps.EmbAnchor
 import Ochr.Meaning.Steps.MasterDepth
 import Ochr.Meaning.Steps.Machine.EvalInvF
@@ -356,6 +354,7 @@ import Ochr.Meaning.Steps.DeepFitChecker
 import Ochr.Meaning.Steps.StepValFacts
 import Ochr.Meaning.Steps.StepValDerive
 import Ochr.Meaning.Steps.StepValKinds
+import Ochr.Meaning.Steps.MergeFacts
 import Ochr.Meaning.Steps.TrustBridges
 import Ochr.Meaning.Steps.UnderCheckAttack
 import Ochr.Meaning.Steps.ParamCellAttack
@@ -400,8 +399,6 @@ import Ochr.Meaning.Steps.MasterMatchInd
 import Ochr.Meaning.Steps.MasterMatchOne
 import Ochr.Meaning.Steps.Machine.MatchOneInv
 import Ochr.Meaning.Steps.MasterMatchOneStep
-import Ochr.Meaning.Steps.MasterMatchSevStep
-import Ochr.Meaning.Steps.MasterMatchLendStep
 import Ochr.Meaning.Steps.MasterMatchUnkStep
 import Ochr.Meaning.Steps.CallInPlaceFrame
 import Ochr.Meaning.Steps.CallStartInv
@@ -474,8 +471,6 @@ import Ochr.Meaning.Steps.Machine.Temps.LoanFree
 import Ochr.Meaning.Steps.Machine.RerunMode
 import Ochr.Meaning.Steps.RerunModeR
 import Ochr.Meaning.Steps.Machine.Temps.Quiet.Discharge
-import Ochr.Meaning.Steps.Machine.Temps.Quiet.JoinDischarge
-import Ochr.Meaning.Steps.MasterMatchLendDone
 import Ochr.Meaning.Steps.Machine.Temps.CallFacts
 import Ochr.Meaning.Steps.Machine.Temps.CallSegs
 

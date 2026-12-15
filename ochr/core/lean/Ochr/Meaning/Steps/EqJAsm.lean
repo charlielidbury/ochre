@@ -359,44 +359,9 @@ theorem runT_J_some (tl : Bool) (hint : TyS) (A a b P h t : Term) (s : SState)
   cases tl <;> (rw [runT]; simp only [SM.erasedIf, SM.stmtIf, hns, Bool.false_eq_true, if_false, SM.onCopy, bind,
     eA, ea, eb, eP, eh, ec, Option.map_some]; rfl)
 
-/-- `J`'s computing tail (`evalCore`'s `J`, after the entry): the transported term at the join's
-grain; typed, checked against `P(a)` and typed `P(b)`. -/
-def jArm (fuel : Nat) (typed want : Bool) (J u : Term) (Pa Pb : Value) : M (Value × Option Value) :=
-  if typed then do
-    let (v, Tu) ← Ochr.joinDrop fuel J (Ochr.eval fuel true u)
-    let fl ← Ochr.getFlags
-    Ochr.expectTy fuel "the transported term" Tu Pa
-    Ochr.setFlags fl
-    pure (v, some Pb)
-  else Ochr.joinDrop fuel J (do Ochr.demand want; Ochr.eval fuel false u)
-
-theorem grows_jArm (fuel : Nat) (typed want : Bool) (J u : Term) (Pa Pb : Value) :
-    GrowsM (jArm fuel typed want J u Pa Pb) := by
-  unfold jArm
-  grows_go
-
-/-- **`J` taken apart** (leaf): `evalCore`'s `J`, neither a statement nor a proof (`hns`, so its motive
-is not into `Prop`: `jErased` is the decision `declOf` reads, aligned), is a front that is a private
-computation (the type, endpoints, motive and equation on copies, `P(a)` and `P(b)` by calls of the
-motive that leave Ω as it was, the endpoints' conversion) followed by one of: at convertible
-endpoints, or untyped (a run's [J-run] included), the entry of the transported term and `jArm`; or,
-typed at endpoints that are not convertible, the stuck block `tJ` (the statement positions replaced by
-their values, the transported term its one arm), which is neither a statement nor a proof. -/
-theorem J_split (fuel : Nat) {st st' : MState} {typed : Bool} {A a b P hh u : Term} {hint : Option Value} {v : Value}
-    {T? : Option Value} {bh : Nat} (s : SState)
-    (hns : K.D.flags (scopeOf s) (.prim "J" [A, a, b, P, hh, u]) = (false, false)) (hctx : CtxOk K ρ st)
-    (h : Runs (Ochr.evalCore (fuel + 1) typed (.prim "J" [A, a, b, P, hh, u]) hint) st bh (v, T?) st') :
-    ∃ (st₁ : MState) (Pa Pb : Value) (want : Bool),
-      KeptAfter st st₁ ∧ st₁.tailNext = st.tailNext ∧
-      (Good K.dm K.M K.Γ ρ st → DecTab K.D st₁ → ∃ (ρ₁ : Assignment) (Δ₁ : Nat → TyS), ExtOk K ρ st st₁ ρ₁ Δ₁) ∧
-      ((∃ (st₂ : MState) (caps : Array (Place × Nat)) (b₁ b₂ : Nat), Runs (Ochr.blockEntry fuel u) st₁ b₁ caps st₂ ∧
-          Runs (jArm fuel typed want (.prim "J" [A, a, b, P, hh, u]) u Pa Pb) st₂ b₂ (v, T?) st') ∨
-        (typed = true ∧ ∃ (tJ : Term) (arm : BlockArm) (b₁ : Nat),
-          (∀ (ρ₁ : Assignment) (Δ₁ : Nat → TyS), ExtOk K ρ st st₁ ρ₁ Δ₁ →
-            K.D.flags (scopeOf s) tJ = (false, false)) ∧
-          (∃ A' av bv Pv hT : Value, tJ = .prim "J" [.val A', .val av, .val bv, .val Pv, .ascribe (.val .proof) (.val hT), u]) ∧
-          Runs (Ochr.closeBlock fuel tJ [arm] (some Pb)) st₁ b₁ (v, T?) st' ∧ T? = some Pb)) := by
-  sorry
+-- merge1 (R1, D184): `jArm` (the transported term in place at the join's grain), `grows_jArm` and `J_split` (`evalCore`'s
+-- `J` taken apart into the entry `blockEntry` then `jArm`, or the stuck block) DELETED: a computing `J` is now its block's
+-- call, in every run (`closeBlock` with the one arm `jArm` of the checker); `blockEntry` and the in-place paths are gone.
 
 /-- **`J`'s statement positions run** (leaf): the reference's runs of the type, the endpoints, the
 motive and the equation succeed from the related state, under every assignment agreeing on the old
@@ -413,37 +378,8 @@ theorem J_stmts_run {st : MState} {typed : Bool} {A a b P hh u : Term} {s : SSta
         (callOf K.dm.read xP.1 [xa.1] s).isSome) := by
   sorry
 
-/-- **The entry of the transported term** (leaf; static ends rule 2, D90): the checker's `blockEntry`
-accesses the captures the stuck block would take, in its order; the reference's `matchEntry` does the
-same at the aligned `blockCaps`. From related states, the states after are related, under an
-extension at the unknowns an end's [Repack] makes, the tail flag untouched. -/
-theorem J_entry (fuel : Nat) {st st₁ st₂ : MState} {u : Term} {caps : Array (Place × Nat)} {b : Nat}
-    {s : SState} {π : Nat → Nat} {ρ₁ : Assignment} {Δ₁ : Nat → TyS}
-    (e₁ : ExtOk K ρ st st₁ ρ₁ Δ₁) (hs : Rel { K with Δ := Δ₁ } ρ₁ φ π st₁ s)
-    (h : Runs (Ochr.blockEntry fuel u) st₁ b caps st₂) (hD : DecTab K.D st₂) :
-    ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
-      st₁.absTy.size ≤ st₂.absTy.size ∧ st₁.nextLoan ≤ st₂.nextLoan ∧ (∀ l, l < st₁.nextLoan → π₂ l = π l) ∧
-      ExtOk { K with Δ := Δ₁ } ρ₁ st₁ st₂ ρ₂ Δ₂ ∧
-      Rel { K with Δ := Δ₂ } ρ₂ φ π₂ st₂ (matchEntry K φ true u s).1 ∧ st₂.tailNext = st₁.tailNext := by
-  sorry
-
-/-- **The transported term at the join's grain** (leaf; [Join], D84, the arm of a match on a known
-constructor, `evalMatch`'s): the arm by `eval_step` (out of tail position; the checker runs it at no
-hint, the reference at `J`'s, `HintIndep`), then the join's drop (`joinDrop_step`) at the entry set the
-reference read before the entry (`joinEntry`); typed, the check against `P(a)` is private and `P(b)`
-is the result's type (`conv_sound` at the endpoints: they mean the same, so do `P(a)` and `P(b)`). -/
-theorem J_arm (fuel : Nat) (ih : StepsIHBelow fuel) (hJ : Assignment → TyS) {st st₂ st' : MState} {typed want : Bool} {J u : Term}
-    {Pa Pb : Value} {hint : Option Value} {v : Value} {T? : Option Value} {b : Nat} {s s₁ : SState}
-    {π₂ : Nat → Nat} {ρ₂ : Assignment} {Δ₂ : Nat → TyS}
-    (hg : Good K.dm ({ K with Δ := Δ₂ } : RunCtx).M K.Γ ρ₂ st₂) (hctx : CtxOk { K with Δ := Δ₂ } ρ₂ st₂)
-    (hs : Rel { K with Δ := Δ₂ } ρ₂ φ π₂ st₂ s₁) (htn : st₂.tailNext = false)
-    (hok : typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) J s).isSome)
-    (h : Runs (jArm fuel typed want J u Pa Pb) st₂ b (v, T?) st') (hD : DecTab K.D st') :
-    SimConclT { K with Δ := Δ₂ } ρ₂ φ π₂ st₂ st' s₁
-      (fun ρ' s₁' => match runT K ρ' φ false (hJ ρ') u s₁' with
-        | some ((r, R), s₂) => some ((r, R), joinDrop K φ (movedPlaces φ s₁') J s₂)
-        | none => none) v T? := by
-  sorry
+-- merge1 (R1, D184): `J_entry` (the checker's `blockEntry` against the reference's entry) and `J_arm` (the transported
+-- term at the join's grain, in place) DELETED with `blockEntry` and `J`'s in-place computing paths.
 
 /-- **The stuck block is the `J`** (leaf; [T-J-stuck], D63): the block's run (`closeBlock_step`: the run
 of `tJ` at `P(b)`) is the reference's `J` at its own hint: the statement positions are discarded
@@ -479,40 +415,8 @@ term at the join's grain (`J_arm`), which is the reference's clause after its st
 which is the reference's `J` (`J_stuck_bridge`); either composed with the front
 (`SimConclT.of_prefix`). -/
 theorem J_step_asm (fuel : Nat) (ih : StepsIHBelow fuel) : J_step_stmt K ρ φ (fuel + 1) := by
-  intro st st' typed A a b P hh u hint v T? hg hctx s π hs hns hok htn hD bh h
-  obtain ⟨st₁, Pa, Pb, want, k₁, ht₁, hfront, hbr⟩ := J_split K ρ fuel s hns hctx h
-  rcases hbr with ⟨st₂, caps, b₁, b₂, hent, harm⟩ | ⟨htyped, tJ, arm, b₁, hflJ, ⟨A', av, bv, Pv, hT, rfl⟩, hcb, hT?⟩
-  · -- convertible endpoints: the entry, then the transported term at the join's grain
-    have hD₂ : DecTab K.D st₂ := hD.back (harm.grows (grows_jArm _ _ _ _ _ _ _))
-    obtain ⟨ρ₁, Δ₁, e₁⟩ := hfront hg (hD₂.back (hent.grows (grows_blockEntry _ _)))
-    have hs₁ := Rel.kept K ρ φ hg hctx hs k₁ e₁
-    obtain ⟨ρ₂, Δ₂, π₂, sz₂, nl₂, hπ₂, e₂, hs₂, ht₂⟩ := J_entry K ρ φ fuel e₁ hs₁ hent hD₂
-    have harm' := J_arm K ρ φ fuel ih (fun ρ' => jHintS K ρ' φ a P s) e₂.2.2 e₂.2.1 hs₂ (ht₂.trans (ht₁.trans htn)) hok harm hD
-    have e₁₂ := ExtOk.trans K ρ k₁ e₁ e₂
-    refine SimConclT.of_prefix K ρ φ (Nat.le_trans k₁.2.2.2.2.1 sz₂) (Nat.le_trans k₁.2.2.2.2.2.2 nl₂)
-      (fun l hl => hπ₂ l (Nat.lt_of_lt_of_le hl k₁.2.2.2.2.2.2)) e₁₂.1 (fun ρ' hρ' => ?_) harm'
-    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := J_stmts_run K ρ φ hg hctx hok ρ' hρ'
-    obtain ⟨xa, ea⟩ := Option.isSome_iff_exists.mp h2
-    obtain ⟨xP, eP⟩ := Option.isSome_iff_exists.mp h4
-    obtain ⟨yc, ec⟩ := Option.isSome_iff_exists.mp (h6 xa xP ea eP)
-    have hjh : jHintS K ρ' φ a P s = .plain yc.1.1.asTy := by
-      unfold jHintS; rw [ea, eP]; dsimp only; rw [ec]
-    -- SORRY (model lane, 2026-11-21, ruling (A), for (II)): the strict ends of `J`'s entry and join:
-    -- every borrow [Entry] and the join's drop end has a member content at every typed future. The
-    -- checker's rule (main's D98: no borrow ends over moved-out content) is what discharges it.
-    show _ = (match runT K ρ' φ false (jHintS K ρ' φ a P s) u _ with
-        | some ((r, R), s₂) => some ((r, R), joinDrop K φ (movedPlaces φ _) _ s₂)
-        | none => none)
-    rw [hjh]
-    exact runT_J_some K ρ' φ st.curTail (hintM K ρ hint) A a b P hh u s (by sorry) xa xP yc ea eP ec
-      (fun _ _ _ _ => by sorry) hns h1 h3 h5
-  · -- endpoints not convertible (typed): the stuck block
-    obtain ⟨ρ₁, Δ₁, e₁⟩ := hfront hg (hD.back (hcb.grows (grows_closeBlock _ _ _ _)))
-    have hs₁ := Rel.kept K ρ φ hg hctx hs k₁ e₁
-    have hcl := (ih.at { K with Δ := Δ₁ } ρ₁ φ).closeBlock_step st₁ st' _ [arm] (some Pb) v T?
-      e₁.2.2 e₁.2.1 rfl s π hs₁ (hflJ ρ₁ Δ₁ e₁) hD b₁ hcb
-    exact SimConclT.of_prefix K ρ φ k₁.2.2.2.2.1 k₁.2.2.2.2.2.2 (fun _ _ => rfl) e₁.1 (fun _ _ => rfl)
-      (J_stuck_bridge K ρ φ e₁ hok hcl hT?)
+  -- MERGE(D184): a computing J is its block's call now
+  sorry
 
 end
 

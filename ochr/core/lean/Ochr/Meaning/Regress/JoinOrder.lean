@@ -1,5 +1,6 @@
 import Ochr.Test
-import Ochr.Meaning.Steps.MatchLend
+import Ochr.Meaning.Steps.MasterMatch
+import Ochr.Meaning.Steps.FrameMatch
 
 /-!
 # The static join's list before and after an arm differs in order (lead79, RULING-79-SJS; docs/31 D402)

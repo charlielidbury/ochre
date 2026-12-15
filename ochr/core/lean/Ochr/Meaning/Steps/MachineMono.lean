@@ -147,8 +147,6 @@ theorem grows_evalType (fuel : Nat) (t : Term) : GrowsM (Ochr.evalType fuel t) :
   growsM_of_growsIn fun _ => (machineGrows fuel).evalType t
 theorem grows_eval (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value) {given : Option Value} :
     GrowsM (Ochr.eval fuel typed t hint given) := growsM_of_growsIn fun _ => (machineGrows fuel).eval typed t hint given
-theorem grows_blockEntry (fuel : Nat) (mt : Term) : GrowsM (Ochr.blockEntry fuel mt) :=
-  growsM_of_growsIn fun _ => (machineGrows fuel).blockEntry mt
 /-- FALSE as stated: the arms run inside `closeBlock`, and an arm's world exit (`exitWorld`) keeps
 the arm's frozen readings and counters, so an arm that lowers them leaves them lowered. True when
 every arm only extends the tables: `grows_closeBlock_of`. Kept (with its `sorry`) only while its
@@ -212,7 +210,6 @@ macro "grows_step" : tactic => `(tactic| first
   | with_reducible exact grows_mkEqM _ _ _ _
   | with_reducible exact grows_evalType _ _
   | with_reducible exact grows_eval _ _ _ _
-  | with_reducible exact grows_blockEntry _ _
   | with_reducible exact grows_closeBlock _ _ _ _
   | with_reducible exact grows_demand _
   | with_reducible exact grows_getFlags

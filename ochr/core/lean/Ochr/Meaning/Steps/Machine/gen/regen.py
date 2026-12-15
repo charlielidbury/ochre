@@ -13,12 +13,12 @@ groups=[
  ('StepSubst','substitution and normal forms','substV,substT,substEnv,nfSealed'),
  ('StepBorrow','borrows ([End], [Access], [Repack])','endBorrow,lentUnknown,repackCheck,repackAt,bodyReturns,endAll,obsResult,endTopLoan,accessPath,accessInside,accessNeutralHead'),
  ('StepPlace',"reads, borrows, assignments, drops, a place's type",'openWrite,readPlace,copyRead,borrowPlace,assignPlace,dropTopBind,endLoansOfTopBind,dropValue,endLoansOfTopTemp,popFrame,popBody,placeType?,placeType,natPlace,projIn,projMatch,projStep,depFieldType'),
- ('StepTypes',"values' types, fields, captures",'packedErr,convVal,valType?,valType,sealedType?,fieldDeclType,fieldTele,fieldTypes,fieldTypesOf,fieldsGeneric,fieldTypeAt,indValType?,bindDataFields,piSort,evalType,capture'),
+ ('StepTypes',"values' types, fields, captures",'packedErr,convVal,valType?,valType,sealedType,fieldDeclType,fieldTele,fieldTypes,fieldTypesOf,fieldsGeneric,fieldTypeAt,indValType?,bindDataFields,piSort,evalType,capture'),
  ('StepConv','the comparison','conv,convList,convTList,convPi,convT,convFn,convFnRun'),
  ('StepEval','evaluation','mkEqM,rewriteGoal,expectTy,eval,evalAt,jMotiveAt,evalCore,lentProofAssign,evalTInd,evalParams,checkParams,evalCtor'),
  ('StepCall','calls','unknownLent,lentLeafCheck,stmtCallee,evalCall,argHint,funType?,funType,callType,declCallType,forceHint,paramTypes,bindTy?,endBorrowArgs,runBody,runBodyCore,callFn,closeCall'),
- ('StepMatch','matches, refinement, generalisation','refine,evalMatch,natScrutinee,generalizeNeutral,sealedResultType?,renormAll,renormV,renormT,splitThenClose,splitArmsThenClose,ctorRefinement,scrutType,evalMatchByType,evalMatchInd,etaInPlace,etaPlace,movedPlace'),
- ('StepJoin','the join and stuck blocks','staticJoin,joinDrop,joinCont,joinEnds,blockEntry,entryAccess,dropAtJoin,blockCaptures,closeBlock'),
+ ('StepMatch','matches, refinement, generalisation','refine,evalMatch,natScrutinee,generalizeNeutral,renormAll,renormV,renormT,splitThenClose,splitArmsThenClose,blockCall,ctorRefinement,scrutType,evalMatchByType,evalMatchInd,etaInPlace,etaPlace,movedPlace'),
+ ('StepJoin','the join and stuck blocks','staticJoin,joinDrop,joinCont,entryAccess,dropAtJoin,blockCaptures,closeBlock'),
  ('StepTail','observations, Id, tail position, [Fix]','observe,idType,stuckScrutinee,findSplit,generalizeFound,splitTarget,checkTail,checkTailAt,checkFix'),
 ]
 res=json.load(open('sigs.json'))
@@ -50,6 +50,12 @@ variable {{tb : Tab}} {{nf : Nat}}
 theorem evalType_succ (n : Nat) (t : Term) : Ochr.evalType (n + 1) t = inStatement (do
 '''+body('evalType')+') := rfl\n')
             st=st.replace('unfold Ochr.evalType; grows_go ih','rw [evalType_succ]; grows_go ih')
+        if nm=='sealedType':
+            # merge1: D182's read; its generated unfolding times out (as evalType's)
+            out.append('''/-- `sealedType` at `n + 1` (D182; as `evalType_succ`: `unfold` times out, at `n + 1` the unfolding is `rfl`). -/
+theorem sealedType_succ (n : Nat) (t : Term) : Ochr.sealedType (n + 1) t = privately (unlocated (do
+'''+body('sealedType')+')) := rfl\n')
+            st=st.replace('unfold Ochr.sealedType; grows_go ih','rw [sealedType_succ]; grows_go ih')
         if nm=='observe':
             out.append('''/-- `observe` at `n + 1` (as `evalType_succ`: the fuel's match sits under `inStatement`). -/
 theorem observe_succ (n : Nat) (typed : Bool) (t : Term) (A : Value) (W : List Pos)
@@ -85,6 +91,9 @@ for n in names:
     z=stubs[n][1]
     if n=='evalType':
         z=z.replace('unfold Ochr.evalType; grows_go','have e : Ochr.evalType 0 t = inStatement (exhausted "out of fuel") := rfl\n  rw [e]; grows_go')
+    if n=='sealedType':
+        # merge1: D182's read; unfolding at fuel 0 times out (the whole do-block is elaborated)
+        z=z.replace('unfold Ochr.sealedType; grows_go','have e : Ochr.sealedType 0 t = privately (unlocated (exhausted "out of fuel")) := rfl\n  rw [e]; grows_go')
     if n=='observe':
         z=z.replace('unfold Ochr.observe; grows_go','have e : Ochr.observe 0 typed t A W refs consumed = inStatement (exhausted "out of fuel") := rfl\n  rw [e]; grows_go')
     out.append(z)

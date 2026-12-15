@@ -4,7 +4,7 @@ HYP={
  'fieldTele': {'val':'(hval : ∀ i v, GrowsIn tb (val i v))'},
  'splitArmsThenClose': {'arms':'(harms : ∀ a ∈ arms, GrowsIn tb a.1)'},
  'joinDrop': {'run':'(hrun : GrowsIn tb run)'},
- 'joinEnds': {'run':'(hrun : GrowsIn tb run)'},
+ 'blockCall': {'arms':'(harms : ∀ a ∈ arms, GrowsIn tb a.1)'},
  'joinCont': {'k':'(hk : ∀ r R, GrowsIn tb (k r R))'},
  'checkTail': {'k':'(hk : ∀ r R, GrowsIn tb (k r R))'},
  'checkTailAt': {'k':'(hk : ∀ r R, GrowsIn tb (k r R))'},

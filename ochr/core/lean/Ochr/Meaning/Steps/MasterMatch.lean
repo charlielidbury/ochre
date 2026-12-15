@@ -819,29 +819,9 @@ in flight (`joinDrop`), and, where the match's declared type is a borrow, the re
 scrutinee closes off as a stuck block in a typed run (out of scope: decision (b) pending) and is stuck in an untyped one
 (no successful run). The facts the step needs, each classed: -/
 
-/-- **[Entry] at a match on a known constructor** (mixed, NEW; D90's static ends, the paper's [Entry]): the checker's
-`blockEntry` (the captures of the block the match would close off as, in `closeBlock`'s order, each accessed, a capture by
-`&` invalidating, D112) against the reference's `matchEntry` (`Decisions.blockCaps` at the places moved after the tag,
-`entryAccess`, its strict test `MatchEntryOk`): the relation after, under an extension, what a run keeps. Its parts: the
-captures and modes the same on both sides (`blockCaps` aligned with `blockCaptures`, the moved places by `joinEntry_stmt`),
-each access `AccessG`'s, the re-rootings `movedPlace`'s. With the goal's meaning kept (the goal clause, lead48, docs/31
-D290; READ TRUE: the entry's η-refinement of a captured one-constructor prefix writes the goal, `G[C(σ̄)/σ]`, under an
-extension naming the fields of `σ`'s value, D288; no consumer yet).
-lead91: CONCLUDES the captures' alignment its relation already rests on (`caps.toList` is the second half of the table's
-`blockCaps` at the reference's entry, in order, with the modes: what the lending path's marking and lending read,
-`JoinMarkG`, `JoinLendG`); M7's [Entry] captures, at the state where the block is entered (measured equal at 335 of the
-suite's 338 block entries, the rest rejections). -/
-def MatchEntryG : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stE : MState) (sA : SState) (t : Term)
-    (caps : Array (Place × Nat)) (m bE : Nat),
-    0 < stA.env.size → Pre K ρ stA → Rel K ρ φ π stA sA → Strict.SGood K.dm K.Γ φ sA → DecTab K.D stE →
-    Runs (Ochr.blockEntry m t) stA bE caps stE →
-    MatchEntryOk K φ true t sA ∧ caps.toList = (K.D.blockCaps (scopeOf sA) (movedPlaces φ sA) t).2 ∧ ∃ (ρE : Assignment) (ΔE : Nat → TyS) (πE : Nat → Nat),
-      Ext K ρ π stA stE ρE ΔE πE ∧ Kept stA stE ∧
-      Pre { K with Δ := ΔE } ρE stE ∧ Rel { K with Δ := ΔE } ρE φ πE stE (matchEntry K φ true t sA).1 ∧
-      hintM { K with Δ := ΔE } ρE stE.goal = hintM K ρ stA.goal ∧
-      -- the twelfth change (lead89, per-fact: the entry's `movedPlace` refines and generalises): the entry's clause
-      TempsMean K ρ φ π stA stE ρE ΔE πE
+-- merge1 (R1, D183): `MatchEntryG` (row 179: [Entry] at a match on a known constructor, the checker's `blockEntry`
+-- against the reference's `matchEntry`) DELETED with `blockEntry`: a non-tail match is now its block's call on every
+-- path, whose entry is the call's argument evaluation (`BlockCallMeansMatchG`, stated by merge1).
 
 /-- The join's drops with the arm's value waiting: `Machine.joinDrop`'s lines after a non-empty list (the value held as a
 temporary across the drops, the value POPPED returned). -/
@@ -933,12 +913,7 @@ theorem JoinDropG.val (h : JoinDropG) {K : RunCtx} {ρ : Assignment} {φ : Futur
   · exact hm' r hg hm
   · exact (hnb hs hb).elim
 
-/-! `JoinLendG` (mixed): at a match whose declared type is a borrow, `joinEnds`' lending, in two parts around the arm
-(before: a label `g` reserved and the by-move borrow variables' lent places marked for it; after the drops: the result's
-label `k` given `g`'s marks, the by-`&` captures' places lent to `k`), against the reference's `entrySnapshot` (taken
-after the entry) and `entryLend` at the result's label, which lends only a live label (D222) and absorbs its own loans
-beneath (D386). STATED in Lean by lead75 (`Steps/MatchLend.lean`: `JoinMarkG`, `ReservedKeptG`, `JoinLendG`; the model
-half PROVED; all three satisfied at `W1`, `Regress/JoinFacts.lean`). Attacked on `MatchAtk.A7` (accepted). -/
+-- merge1 (R1, D183): the note on `JoinLendG` (`joinEnds`' lending, `Steps/MatchLend.lean`) DELETED with `joinEnds`.
 
 /-! ## The facts attacked on the real checker (`MatchAtk`'s programs) -/
 

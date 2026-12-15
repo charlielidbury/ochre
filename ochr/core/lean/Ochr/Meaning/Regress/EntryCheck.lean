@@ -64,22 +64,13 @@ def bcNT : List Place × List (Place × Nat) := ([], [(.var 2, 1), (.var 0, 0)])
 #guard Env.shape stNT.env (.bind 1 2) == some 0 && liveLoan stNT.env 0
 #guard (Env.sitesOf stNT.env 0).map (fun x => (x.pos, x.path.length, x.fill)) == [(.bind 1 1, 0, false)]
 
-/-- The checker's match, up to the arm: [Access] of the scrutinee for its tag, then the entry
-(`joinEnds`, not in tail position). -/
-def ckEntry (fuel : Nat) : M Unit := do
-  accessPath fuel (.var 0); accessNeutralHead fuel (.var 0); discard (blockEntry fuel mtNT)
-
+-- merge1 (D183): `ckEntry` (the scrutinee's access then `blockEntry`) and its guard deleted: `blockEntry` is gone; a
+-- non-tail match is its block's call, whose entry is the call's argument evaluation (the guard below keeps the whole match).
 def after (x : M Unit) (st : MState) (fuel : Nat) : Option MState :=
   match (runMachine x st fuel).1 with
   | .ok () st' => some st'
   | _ => none
 
--- after the entry nothing is live: `r`'s borrow ended, though the arm that runs (`S _`) does not
--- touch `a`; `r` holds nothing, and no label has a site
-#guard match after (ckEntry 100000) stNT 1000000 with
-  | some st' => !liveLoan st'.env 0 && (allPos st'.env).all (fun p => Env.shape st'.env p == none) &&
-      (Env.sitesOf st'.env 0).isEmpty
-  | none => false
 -- the whole match (the arm `S _`, then the join) leaves the same
 #guard match after (discard (evalMatch 100000 true (.var 0) (match mtNT with | .matchNat _ z _ => z | _ => .unit)
     (match mtNT with | .matchNat _ _ u => u | _ => .unit) none false)) stNT 1000000 with
