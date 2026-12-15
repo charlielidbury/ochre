@@ -10,6 +10,8 @@ Columns:
 
 **How the map reads a status (lead92, RULING-92-2 (1); `Scratch/map81.py`'s `classify`):** FALSE (or DELETED); PROVED; DERIVED; **swept** (a gating row with its numbers in the swept column) for a CHECKER fact, or a MIXED fact whose status says "model half PROVED"; **half**: a MIXED fact (kind MIXED, or CHECKER and MODEL) whose CHECKER half is swept and whose MODEL half is read or unproved; **at programs**; **read** (read true, not swept); untested. Every mixed fact's status names the half that is swept (RULING-92-1). The map prints two second rows: (a) derived from facts none untested or false ("half", "read", "at programs" counted as tested); (b) STRICT, every fact proved, derived, or swept with no model half outstanding. "read true" is what missed the embedded value's inversion (row 98): (b) is the number reported.
 
+**merge2 (D188 and its fix 0df02db62, 2026-12-15), inside a block tail position is the block's:** no row deleted or added. `checkTail` now returns each path's type and proof flag, so rows 25 (`TailMatchNatInv`) and 37 (`TailMatchIndInv`) are RESTATED with the run's list (a `pt` binder, one more existential component per arm path); their status stands. The two untyped match-hint facts of `HintSites` (never rows here) were deleted as FALSE since D188 (`Steps/MERGE-HANDOFF.md`, "D188's merge", says what replaces them).
+
 **merge2 (D187, 2026-12-15), a block's arms checked as its body in its frame:** no row deleted or added (D187 removed the in-place arm runs, `bodyReturns` at each arm's end, D87 on the outer places and `armMoves` on the outer frame, none of which a row names); rows 201 and 212 noted. The block's design is still moving (D188 in trial): the lead lane's block facts stay as stated, not repaired.
 
 **D404 (RULING-79-B1):** the top theorem asked the steps at EVERY context; the seven table facts are now stated at the decision procedure's tables (`OfTables`), and the top's hypothesis on steps takes the premise `TableOf D K` (the table is the procedure's at some state), PROVED at every context the top builds.
@@ -67,7 +69,7 @@ Columns:
 
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
-| 25 | `TailMatchNatInv` | MasterMatch.lean | CHECKER | tStepMatchNat_of | satisfied at programs (guarded) | |  |
+| 25 | `TailMatchNatInv` | MasterMatch.lean | CHECKER | tStepMatchNat_of | satisfied at programs (guarded) | | merge2 (D188): restated with `checkTail`'s list of path types (`pt`) |
 | 26 | `JoinContInv` | MasterMatch.lean | CHECKER | both tail matches | read true (its KeepsTab part PROVED) | M03: 2,900 runs, 0 at gated runs |  |
 | 27 | `MatchFlagsT` → `MatchFlagsTG` (at the procedure's tables, D404) | MasterMatch.lean | CHECKER (table) | tStepMatchNat_of | read true | M05: 9,746 runs, 0 at gated runs |  |
 | 28 | `ProofJoinG` → `ProofJoinTablesG` (at the procedure's tables, D404) | MasterMatch.lean | CHECKER | tStepMatchNat_of | read true | M06: 116 runs, 0 at gated runs | restated after a falsity |
@@ -84,7 +86,7 @@ Columns:
 
 | # | fact | file | kind | consumer | status today | swept? | note |
 |---|---|---|---|---|---|---|---|
-| 37 | `TailMatchIndInv` | MasterMatchInd.lean | CHECKER | tStepMatchInd_of | satisfied at programs (attacked) | |  |
+| 37 | `TailMatchIndInv` | MasterMatchInd.lean | CHECKER | tStepMatchInd_of | satisfied at programs (attacked) | | merge2 (D188): restated with `checkTail`'s list of path types (`pt`) |
 | 38 | `MatchIndFlagsT` → `MatchIndFlagsTG` (at the procedure's tables, D404) | MasterMatchInd.lean | CHECKER (table) | tStepMatchInd_of | read true | M15: 160,306 runs, 0 at gated runs |  |
 | 39 | `ProofJoinIndG` → `ProofJoinIndTablesG` (at the procedure's tables, D404) | MasterMatchInd.lean | CHECKER | tStepMatchInd_of | none | M16: 1,237 runs, 0 at gated runs |  |
 | 40 | `MatchIndTagG` | MasterMatchInd.lean | MIXED | tStepMatchInd_of; the match not at tail (lead86) | none | M11: 2,218 runs, 0 at gated runs; M11e (checker side at a match not at tail, lead86): dev run 0 in 100 |  |
