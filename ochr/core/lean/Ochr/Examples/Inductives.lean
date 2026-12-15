@@ -1454,7 +1454,7 @@ ochr PositivityDeclaring uses Lists {
 #guard (run "PositivityDeclaring" PositivityDeclaring).rejectedWith [
   ("E", "a match on b reads the constructors of E, which are not known while E is declared (D107)"),
   ("EP", "a match on b reads the constructors of EP, which are not known while EP is declared (D107)"),
-  ("EL", "[Match] on b, which was moved out"),
+  ("EL", "[Read] b was moved out or its borrow ended (reading ⊥)"),
   ("EA", "a match on b reads the constructors of EA, which are not known while EA is declared (D107)"),
   ("EJ", "b.0 reads the constructors of EJ, which are not known while EJ is declared (D107)"),
   ("EC", "the constructor LeafC reads the constructors of EC, which are not known while EC is declared (D107)"),

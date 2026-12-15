@@ -580,7 +580,7 @@ ochr MovedBorrows uses Nats {
   ("ParReadAP", "[Read] q is a borrow whose content is partly moved out ((⊥, σ2)): restore it before reading q (D127)"),
   ("ParCallI", "unknown constant ParCallP"),
   ("NestP", "[Read] r is a borrow whose content is partly moved out (((⊥, σ1), σ2)): restore it before reading r (D127)"),
-  ("BlkP", "[Read] r is a borrow whose content is partly moved out ((⊥, σ1)): restore it before reading r (D127)"),
+  ("BlkP", "[D53] a borrow ends while its content is partly moved out (r: moved into a stuck match whose arm moves out through it)"),
   ("BlkTP", "[Read] r is a borrow whose content is partly moved out ((⊥, σ1)): restore it before reading r (D127)"),
   ("BlkPI", "unknown constant BlkP"),
   ("CloneOP", "[Read] x was partly moved out, and is not copied either (D127)"),

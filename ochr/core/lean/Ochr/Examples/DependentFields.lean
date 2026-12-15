@@ -582,8 +582,8 @@ ochr DepFields uses Logic, WordType, Options {
   ("QN", "field z of MkQN : QN(QN(A, n), Succ(Zero)): QN occurs at the parameter A of QN, which is not nestable in QN"),
   ("DeltaQ", "unknown inductive type QN"), ("BoomQ", "unknown"),
   ("NegBox", "field f of MkNegBox : Neg(A) computes to Π"),
-  ("CellGetRun", "annotate a match with no arms outside tail position (let x : T = match p {})"),
-  ("BoomGetLentOk", "annotate a match with no arms outside tail position (let x : T = match p {})")]
+  ("CellGetRun", "a match with no arms on c_h : True, which has constructors"),
+  ("BoomGetLentOk", "a match with no arms on c_h : True, which has constructors")]
 
 /-! ## Stuck blocks are calls (D72)
 
@@ -2471,7 +2471,7 @@ ochr DirectArm uses DepFields {
   ("StuckCallIdxNoLie", "[Repack] a borrow of it ends, but it is open"),
   ("JoinLie", "[Repack] *v is lent to a stuck match, whose arm returns with it, but it is open"),
   ("JoinLieTail", "[Repack] a borrow of it ends, but it is open"),
-  ("RepairOnePath", "[Repack] *v is lent to a stuck match, whose arm returns with it, but it is open"),
+  ("RepairOnePath", "[Repack] *v is captured whole by a stuck match, but it is open"),
   ("LenSPf", "[Match] on c.x, whose type ⌈Fin1(σ1)⌉ is not an inductive type"),
   ("BoomS", "unknown constant LenSPf")]
 
