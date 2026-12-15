@@ -411,10 +411,10 @@ the `n` arguments taken off the top frame. -/
 theorem profM_callFn {nf : Nat} {typed : Bool} {fT : Option Value} {n : Nat} {tys : Array (Option Value)} {hd : Bool}
     {cls? recUid? : Option Nat} {res : DeclInfo} {fills : Array Bool} {want defer : Bool} {resTy : Option Value}
     {st st' : MState} {b : Nat} {a : Value × Option Value} (hRL : Machine.RefsLF st)
-    (h : Runs (Ochr.callFn nf typed fT n tys hd cls? recUid? res fills want defer resTy) st b a st') :
+    (h : Runs (Ochr.callFn nf typed fT n tys hd cls? recUid? res fills want defer resTy) st b a st') :  -- merge2 (D188): blockHint none
     profM st' = Machine.subTop (n + 1) (profM st) := by
   obtain ⟨f, l, f', l', e⟩ := Machine.runAll_of_runs h
-  obtain ⟨h₁, -, -, -⟩ := (Machine.machineTemps nf).callFn typed fT n tys hd cls? recUid? res fills want defer resTy none st
+  obtain ⟨h₁, -, -, -⟩ := (Machine.machineTemps nf).callFn typed fT n tys hd cls? recUid? res fills want defer resTy none none st
     (Machine.subTop (n + 1) (Machine.prof st)) (Machine.prof st) (Machine.PLe.refl _) st f l a st' f' l'
     ⟨rfl, ple_subTop _ _, Machine.RelBelow.refl _ _, hRL⟩ e
   rw [profM_eq, profM_eq, h₁]

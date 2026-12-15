@@ -103,7 +103,7 @@ Guarded in `Steps/SplitGuards.lean` (the leaves' kernels, the order, the entry c
 def SplitPInv : Prop :=
   ∀ (fuel : Nat) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat),
     Kern stP st → Mode st → st.tailDecl = none → KeepsAtZ k →
-    Runs (Ochr.checkTail fuel bodyP k) st bh () st' →
+    ∀ {pt : List (Value × Bool)}, Runs (Ochr.checkTail fuel bodyP k) st bh pt st' →
     (∃ stl bk stk, Kern leafZ stl ∧ Runs (k .zero .tNat) stl bk () stk) ∧
     (∃ stl bk stk, Kern leafS stl ∧ Runs (k (.abs 1) .tNat) stl bk () stk)
 

@@ -144,7 +144,7 @@ theorem globGrow_I (dm : DataModel) (hr : ResolvesTo pq F items) :
   obtain ⟨rfl, hPg, hPm⟩ := atStage_I hr hin
   have hrun' := hrun
   rw [hPg] at hrun'
-  obtain ⟨-, -, -, -, -, -, -, hg', -⟩ := I_check_inv hrun'
+  obtain ⟨-, -, -, -, -, -, -, -, hg', -⟩ := I_check_inv hrun'
   have hd0 : DecI (P.ctx dm (chainDecisions F) (indsOf {} F items) st').D := decI_chain st'
   have hstep : ProgState.step dm (chainDecisions F) (indsOf {} F items) (fun _ => .err) {} F P (.defn defId) =
       (stageI dm (indsOf {} F items) P st') := by

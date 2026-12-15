@@ -2698,8 +2698,9 @@ def generic_good_stmt (K : RunCtx) (ρ : Assignment) (φ : Future) (fuel : Nat) 
     (hg : Good K.dm K.M K.Γ ρ st) (hctx : CtxOk K ρ st)
     (hD : DecTab K.D st')
     (bh : Nat) (h : Runs (Ochr.checkFix fuel fv cs (.fix self hs ds c dec body) capRec rd) st bh () st'),
-    ∃ (stgen stend : MState) (erased : Bool) (bt : Nat),
-      Runs (Ochr.withErasedIf erased (Ochr.checkTail (fuel - 1) body (fixReturn (fuel - 1) self))) stgen bt () stend ∧
+    -- MERGE(D188): `checkTail` returns each path's type and proof flag (`checkFix` discards them)
+    ∃ (stgen stend : MState) (erased : Bool) (bt : Nat) (ps : List (Value × Bool)),
+      Runs (Ochr.withErasedIf erased (Ochr.checkTail (fuel - 1) body (fixReturn (fuel - 1) self))) stgen bt ps stend ∧
       stgen.tailNext = false ∧
       ∀ (args : List Res), ArgsMember K.dm.read (meanV K ρ φ (.plain .err) (.tPi cs (.pi hs ds c) rd)).asTy args →
         ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π : Nat → Nat), ExtOk K ρ st stgen ρ' Δ' ∧
@@ -2722,7 +2723,8 @@ def checkTail_step_stmt (K : RunCtx) (ρ : Assignment) (φ : Future) (fuel : Nat
     (hg : Good K.dm K.M K.Γ ρ st) (hctx : CtxOk K ρ st)
     (s : SState) (π : Nat → Nat) (hs : Rel K ρ φ π st s) (htn : st.tailNext = false)
     (hD : DecTab K.D st')
-    (bh : Nat) (h : Runs (Ochr.checkTail fuel t k) st bh () st'),
+    -- MERGE(D188): `checkTail` returns each path's type and proof flag
+    (bh : Nat) (ps : List (Value × Bool)) (h : Runs (Ochr.checkTail fuel t k) st bh ps st'),
     ∃ (stl stl' : MState) (v T : Value) (bk : Nat), Runs (k v T) stl bk () stl' ∧
       SimConclT K ρ φ π st stl s (fun ρ' => runT K ρ' φ true (hintM K ρ st.goal) t) v (some T)
 

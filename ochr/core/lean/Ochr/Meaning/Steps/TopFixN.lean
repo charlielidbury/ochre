@@ -38,7 +38,8 @@ entry is appended after the check) and its [Rec] stack is empty (no `by`, D136);
 def FixNCheckAt (P : ProgState) (d : Def) (st' : MState) (w : FixWit) : Prop :=
   ModeR w.st₀ ∧ w.st₀.tailNext = false ∧ 0 < w.st₀.env.size ∧ w.st₀.tailDecl = none ∧
   w.st₀.globals = P.globals ∧ w.st₀.recStack = [] ∧
-  Runs (Ochr.checkTail w.n d.body (fixCont w.n d.name w.start)) w.st₀ w.bh () w.st₁ ∧
+  -- MERGE(D188): `checkTail` returns each path's type and proof flag
+  (∃ pt, Runs (Ochr.checkTail w.n d.body (fixCont w.n d.name w.start)) w.st₀ w.bh pt w.st₁) ∧
   (∀ v T, GrowsM (fixCont w.n d.name w.start v T)) ∧ (∀ v T, KeepsTab (fixCont w.n d.name w.start v T)) ∧
   KeepsCleanFrom w.st₀ (fixCont w.n d.name w.start) ∧ StClean w.st₀ ∧ d.body.valsOk (EmbOk Γ) ∧
   st'.globals = P.globals ++ [fnEntry d w.model] ∧
@@ -134,7 +135,7 @@ theorem fixN_good
           (psG (P.ctx dm D Γ w.st₁) ρ φ d.doms) (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod) 0 d.body a = some o ∧
         OutGood' dm.read (psG (P.ctx dm D Γ w.st₁) ρ φ d.doms) (outG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod) a o := by
   intro a ha
-  obtain ⟨hm, htn, hsz, htd, -, -, hrt, hgr, hkt, hkc, hcl0, hrb, -, -⟩ := hck
+  obtain ⟨hm, htn, hsz, htd, -, -, ⟨_, hrt⟩, hgr, hkt, hkc, hcl0, hrb, -, -⟩ := hck
   obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, het, hhole, hdt, hhint⟩ := hstart ρ φ a ha
   have hfc0 : Strict.FundCtx (P.ctx dm D Γ w.st₁) := fundCtx_progCtx dm D Γ P w.st₁ hP.mem hP.lab hsorts
   have hfc : Strict.FundCtx (ctxN dm D Γ P w Δa) := ⟨hfc0.globals, hfc0.sorts⟩

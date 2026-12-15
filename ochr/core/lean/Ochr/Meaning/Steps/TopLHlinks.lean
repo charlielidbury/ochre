@@ -173,7 +173,7 @@ theorem globGrow_L (hgoal : GoalLG) (dm : DataModel) (hr : ResolvesTo pq F items
   obtain ⟨rfl, hPg, hPm, -⟩ := atStage_L hr hin
   have hrun' := hrun
   rw [hPg] at hrun'
-  obtain ⟨-, -, -, -, -, -, -, hg', -⟩ := L_check_inv hgoal hrun'
+  obtain ⟨-, -, -, -, -, -, -, -, hg', -⟩ := L_check_inv hgoal hrun'
   have hd0 : DecL (P.ctx dm (chainDecisions F) (indsOf {} F items) st').D := decL_chain st'
   have hstep : ProgState.step dm (chainDecisions F) (indsOf {} F items) (fun _ => .err) {} F P (.defn defL) =
       (stageL dm (indsOf {} F items) P st') := by
@@ -317,11 +317,11 @@ theorem fixNG_L (hcl : MachineClean) (hgoal : GoalLG) (dm : DataModel) (hr : Res
   obtain ⟨rfl, hPg, hPm, hPi⟩ := atStage_L hr hin
   have hrun' := hrun
   rw [hPg] at hrun'
-  obtain ⟨n, bh, u, st₁, hct, hg1, hi1, hg', hi'⟩ := L_check_inv hgoal hrun'
+  obtain ⟨n, bh, u, st₁, pt, hct, hg1, hi1, hg', hi'⟩ := L_check_inv hgoal hrun'
   refine ⟨⟨n, st0L P.inds u, st₁, bh, false, some (st0L P.inds u).env⟩, ?_, fixFits_L P st',
     fixNStart_L hPg hPm hPi hfaith hcov hΓP _ u rfl hi1, fixNCongr_L P _, fixNLeaf_L P _ (hi1.trans hPi),
     fixNStable_L P st' _ (hi1.trans hPi) (hi'.trans hPi), fixParts_L P st', fixClosed_L, fixFlag_L P st'⟩
-  exact ⟨⟨rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, rfl, hct,
+  exact ⟨⟨rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, rfl, ⟨pt, hct⟩,
     fun v T => RT.grows_fixCont n "L" _ v T, fun v T => keepsTab_fixCont n "L" _ v T,
     keepsCleanFixFrom hcl (stClean_st0L P.inds u) (.inr rfl) n "L", stClean_st0L P.inds u,
     valsOk_of_valFree _ _ (by decide), by rw [hg', hPg]; rfl, by rw [hg']; rfl⟩

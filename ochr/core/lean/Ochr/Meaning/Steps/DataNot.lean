@@ -90,7 +90,7 @@ reading, with a continuation `k` that keeps the counters in world `T`, it ran `k
 def SplitNotInv : Prop :=
   ∀ (fuel : Nat) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat),
     Kern stNot st → Mode st → st.tailDecl = none → KeepsAtT k →
-    Runs (Ochr.checkTail fuel bodyNot k) st bh () st' →
+    ∀ {pt : List (Value × Bool)}, Runs (Ochr.checkTail fuel bodyNot k) st bh pt st' →
     (∃ stl bk stk, Kern leafT stl ∧ Runs (k vF tyB) stl bk () stk) ∧
     (∃ stl bk stk, Kern leafF stl ∧ Runs (k vT tyB) stl bk () stk)
 

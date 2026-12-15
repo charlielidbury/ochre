@@ -113,10 +113,11 @@ def ann : String := "annotate a match on a proof outside tail position (let x : 
 -- each rejection's reason, pinned. Since D157 (main, merged by lead60) `Q`, `LE3` to `LE7`, `RF3`, `EQ1` and `SQ` stop at
 -- "annotate" (their unannotated match outside tail position), and `OF3` at the comparison inside the match; main's battery
 -- (`Examples/Propositions.lean`, `ProofMatchAttacks`) carries each annotated as its author would write it, rejected for
--- its own reason. No row became accepted.
+-- its own reason. No row became accepted. merge2 (D188): `LE4`'s proof match is at the tail of the outer block's arm,
+-- in tail position of the block's body, so it is refused by D45 (large elimination) where D157 asked for an annotation.
 #guard verdicts.filter (fun r => r.2 != "accepted") == [
   ("Q", ann),
-  ("LE1", d45 "Or2"), ("LE2", d45 "Or2"), ("LE3", ann), ("LE4", ann), ("LE5", ann),
+  ("LE1", d45 "Or2"), ("LE2", d45 "Or2"), ("LE3", ann), ("LE4", d45 "Or2"), ("LE5", ann),
   ("LE6", ann), ("LE7", ann), ("LE8", d45 "Or2"), ("LE9", d45 "Or2"),
   ("LE10", "[D55] A is written where a type is expected, but its declared type is not a sort (it is a type only by computation)"),
   ("LE11", "[D45] a match on a proof of ExZ returns a non-proof, but ExZ is not a subsingleton (its constructor has a field that is not a proposition): large elimination would tell apart proofs that proof irrelevance identifies"),

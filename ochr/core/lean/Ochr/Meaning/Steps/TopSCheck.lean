@@ -40,7 +40,7 @@ and then appended its entry (`model` false) to the state `restoreKeep` left; Σ 
 declarations `I`; the state the body's check ends in keeps Σ empty and the declarations `I`. -/
 theorem I_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
     (hr : (runMachine (checkItem (.defn defSn)) { globals := [], inds := I } fuel).1 = .ok () st') :
-    ∃ (n bh u : Nat) (st₁ : MState), Runs (Ochr.checkTail n bodySn (fixCont n "Sn" none)) (st0I I u) bh () st₁ ∧
+    ∃ (n bh u : Nat) (st₁ : MState) (pt : List (Value × Bool)), Runs (Ochr.checkTail n bodySn (fixCont n "Sn" none)) (st0I I u) bh pt st₁ ∧
       st₁.globals = [] ∧ st₁.inds = I ∧ st'.globals = [gSn] ∧ st'.inds = I := by
   have h := Machine.runs_of_runMachine_fst hr
   unfold checkItem at h
@@ -160,7 +160,8 @@ theorem I_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
   simp only [withErasedIf, bne_self_eq_false, Bool.false_eq_true, if_false, runs_pure_bind', pure_bind] at h₂₃
   obtain ⟨_, st₁, b₂₄, hct, hrk⟩ := Runs.bind_inv h₂₃
   clear h₂₃
-  have hS0 : Runs (Ochr.checkTail (k + 1) bodySn (fixCont (k + 1) "Sn" none)) (st0I I nr₂) b₂₃ () st₁ := hct
+  -- merge2 (D188): `checkFix` discards `checkTail`'s list of the paths' types and flags
+  obtain ⟨_, hS0⟩ := runs_discard_inv hct
   have hg0 : TablesGrow (st0I I nr₂) st₁ :=
     Runs.grows (Machine.growsM_of_growsIn fun G => (Machine.machineGrows (k + 1)).checkTail bodySn _
       fun v T => Machine.growsIn_of_growsM (grows_fixCont (k + 1) "Sn" none v T)) hS0
@@ -168,7 +169,7 @@ theorem I_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
     TablesGrow.trans (show TablesGrow { globals := [], inds := I } (st0I I nr₂) from
       ⟨rfl, rfl, Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _), Nat.zero_le _, Nat.le_refl _⟩) hg0
   have h1 := restoreKeep_grows hsv hrk
-  refine ⟨k + 1, b₂₃, nr₂, st₁, hS0, by rw [hg0.globals]; rfl, by rw [hg0.inds]; rfl, ?_, ?_⟩
+  refine ⟨k + 1, b₂₃, nr₂, st₁, _, hS0, by rw [hg0.globals]; rfl, by rw [hg0.inds]; rfl, ?_, ?_⟩
   · rw [hs7]; show s₇.globals ++ [gSn] = [gSn]; rw [h1.globals, hg0.globals]; rfl
   · rw [hs7]; show s₇.inds = I; rw [h1.inds, hg0.inds]; rfl
 

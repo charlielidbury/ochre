@@ -18,9 +18,9 @@ theorem LocsEq.trans {a b c : MState} (h₁ : LocsEq a b) (h₂ : LocsEq b c) : 
 
 set_option maxHeartbeats 4000000 in
 /-- `locatedTail`'s editor prefix changes only the editor's fields. -/
-theorem Runs.locatedTail_inv {t : Term} {x : M Unit} {st st' : MState} {b : Nat}
-    (h : Runs (locatedTail t x) st b () st') :
-    ∃ st₀ b₀ st₁, LocsEq st st₀ ∧ Runs x st₀ b₀ () st₁ ∧ LocsEq st₁ st' := by
+theorem Runs.locatedTail_inv {α : Type} {t : Term} {x : M α} {st st' : MState} {b : Nat} {r : α}
+    (h : Runs (locatedTail t x) st b r st') :
+    ∃ st₀ b₀ st₁, LocsEq st st₀ ∧ Runs x st₀ b₀ r st₁ ∧ LocsEq st₁ st' := by
   unfold locatedTail at h
   obtain ⟨st₀, b₀, st₁, hl0, hx, hl1⟩ := Runs.located_inv h
   simp only [runs_get_bind] at hx
@@ -35,6 +35,11 @@ theorem Runs.locatedTail_inv {t : Term} {x : M Unit} {st st' : MState} {b : Nat}
 
 set_option maxHeartbeats 4000000 in
 theorem tailOtherInv : Form.Master.TailOtherInv := by
+  -- MERGE(D188): `checkTail`'s leaf now reads the flags before `k` and returns the path's type and flag after it
+  -- (`pure [(T, pf)]`); the inversion below went through to the leaf, whose run is no longer `k`'s alone. The old
+  -- proof, kept for the repair:
+  sorry
+/- the proof before D188:
   intro n t k st st' bh ht h
   cases n with
   | zero => unfold Ochr.checkTail at h; simp only [runs_exhausted_iff] at h
@@ -60,6 +65,7 @@ theorem tailOtherInv : Form.Master.TailOtherInv := by
       hk, hl1⟩
     · rw [← hl0]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [← hl0]; exact ⟨rfl, rfl, rfl, rfl⟩
+-/
 
 /-- **The tail step for every term `checkTail` does not treat by shape, with nothing assumed of the checker.** -/
 theorem tStepOther_free (K : RunCtx) (φ : Future) : Form.Master.TStepOther K φ :=

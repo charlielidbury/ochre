@@ -204,7 +204,7 @@ theorem globGrow_R (hret : RetKindR) (dm : DataModel) (hr : ResolvesTo pq F item
   obtain ⟨rfl, hPg, hPm⟩ := atStage_R hr hin
   have hrun' := hrun
   rw [hPg] at hrun'
-  obtain ⟨-, -, -, -, -, -, hg', -⟩ := R_check_inv hrun'
+  obtain ⟨-, -, -, -, -, -, -, hg', -⟩ := R_check_inv hrun'
   have hd0 : DecR (KS dm (indsOf {} F items) P st').D := decR_KS (m := false) (rest := []) P st' hg'
   have hstep : ProgState.step dm (chainDecisions F) (indsOf {} F items) (fun _ => .err) {} F P (.defn defR) =
       (stageR dm (indsOf {} F items) P st') := by

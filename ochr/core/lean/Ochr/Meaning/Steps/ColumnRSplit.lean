@@ -746,7 +746,7 @@ decisions `ParDecR` (`parDecR` gives them at the table aligned with the checker 
 theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem → Option BodyOut}
     (hgb : GoodBelow dm.read b fn) (hd : ParDecR D) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtZR k) {st st' : MState} {bh : Nat} (hkern : Kern stR st) (hm : Mode st) (htd : st.tailDecl = none)
-    (hrun : Runs (Ochr.checkTail fuel bodyR k) st bh () st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
+    {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyR k) st bh pt_hrun st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
     (hab : ∀ m, ρ 0 = .el0 Nat m → m ≤ b)
     (hpre : Pre (KR dm D Δ (GR dm.read φ b fn) b) ρ st) (hr : Rel (KR dm D Δ (GR dm.read φ b fn) b) ρ φ π st s)
     (hint : TyS) :
@@ -807,7 +807,7 @@ theorem split_simR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
     (hk : KeepsAtZR k) {st : MState} (hkern : Kern stR st) (hm : Mode st) (htd : st.tailDecl = none) (ρ : Assignment)
     (hab : ∀ m, ρ 0 = .el0 Nat m → m ≤ b) :
     TailSim (KR dm D Δ (GR dm.read φ b fn) b) ρ φ fuel st bodyR k :=
-  fun _ _ _ _ hpre hr _ hrun => split_outR hSp hgb hd hk hkern hm htd hrun hab hpre hr _
+  fun _ _ _ _ _ hpre hr _ hrun => split_outR hSp hgb hd hk hkern hm htd hrun hab hpre hr _
 
 end
 

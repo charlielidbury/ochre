@@ -68,7 +68,7 @@ false where the editor's table is not empty (counterexample in `TailGuards` belo
 `locs.callArgs`). -/
 def TailOtherInv : Prop :=
   ∀ (n : Nat) (t : Term) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat),
-    tailShaped t = false → Runs (Ochr.checkTail n t k) st bh () st' →
+    tailShaped t = false → ∀ {pt : List (Value × Bool)}, Runs (Ochr.checkTail n t k) st bh pt st' →
     ∃ (m : Nat) (st₀ st₁ st₂ : MState) (v T : Value) (b₁ b₂ : Nat),
       m + 2 ≤ n ∧ Kern st st₀ ∧ ModeEq st st₀ ∧ st₀.tailDecl = st.tailDecl ∧ st₀.tailNext = st.tailNext ∧
       st₀.goal = st.goal ∧
@@ -113,7 +113,7 @@ end TailGuards
 context and future. ASSUMES 1 fact about the checker, `TailOtherInv`; the model fact it uses,
 `runT_tl_indep`, is proved. -/
 theorem tStepOther (hT : TailOtherInv) (K : RunCtx) (φ : Future) : TStepOther K φ := by
-  intro n ih Δ ρ t ht st k s π bh st' huc hm htn hne htd hk _ _ hcl hrf hp hrt hr hS hv hab het hnh hD hrun
+  intro n ih Δ ρ t ht st k s π bh st' huc hm htn hne htd hk _ _ hcl hrf hp hrt hr hS hv hab het hnh hD _ hrun
   obtain ⟨m, st₀, st₁, st₂, v, T, b₁, b₂, hmn, hk₀, hme₀, htd₀, htn₀, hg₀, hev, hkr, hst₂⟩ :=
     hT n t k st st' bh ht hrun
   -- the run's end is the continuation's but for the editor's fields, which no table reads

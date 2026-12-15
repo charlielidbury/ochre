@@ -1033,7 +1033,7 @@ def TailAt (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : P
     (∀ v T, KeepsTab (k v T)) → KeepsCleanFrom st k → StClean st → t.valsOk (EmbOk K.Γ) →
     EntryC K ρ φ π st s t (t.hasHolePrim = false →
     DecTab K.D st' →
-    Runs (Ochr.checkTail n t k) st bh () st' →
+    ∀ {pt : List (Value × Bool)}, Runs (Ochr.checkTail n t k) st bh pt st' →
     TailConcl K ρ φ π st s t (runT K ρ φ true (hintM K ρ st.goal) t) k)
 
 /-- **The induction hypothesis at fuel `n`**: at every smaller fuel, every `Δ`, every assignment and every boundary of

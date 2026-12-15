@@ -80,7 +80,7 @@ generic state `st0R I u` (`u` the check's fresh mark), and its `restoreKeep` onl
 body's check left; Σ after is `R`'s entry, the declarations `I`. -/
 theorem R_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
     (hr : (runMachine (checkItem (.defn defR)) { globals := [], inds := I } fuel).1 = .ok () st') :
-    ∃ (n bh u : Nat) (st₁ : MState), Runs (Ochr.checkTail n bodyR (fixCont n "R" none)) (st0R I u) bh () st₁ ∧
+    ∃ (n bh u : Nat) (st₁ : MState) (pt : List (Value × Bool)), Runs (Ochr.checkTail n bodyR (fixCont n "R" none)) (st0R I u) bh pt st₁ ∧
       TablesGrow st₁ st' ∧ st'.globals = [gR] ∧ st'.inds = I := by
   have h := Machine.runs_of_runMachine_fst hr
   unfold checkItem at h
@@ -207,7 +207,8 @@ theorem R_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
   simp only [withErasedIf, bne_self_eq_false, Bool.false_eq_true, if_false, runs_pure_bind', pure_bind] at h₂₃
   obtain ⟨_, st₁, b₂₄, hct, hrk⟩ := Runs.bind_inv h₂₃
   clear h₂₃
-  have hS0 : Runs (Ochr.checkTail (k + 1) bodyR (fixCont (k + 1) "R" none)) (st0R I nr₂) b₂₃ () st₁ := hct
+  -- merge2 (D188): `checkFix` discards `checkTail`'s list of the paths' types and flags
+  obtain ⟨_, hS0⟩ := runs_discard_inv hct
   have hg0 : TablesGrow (st0R I nr₂) st₁ :=
     Runs.grows (Machine.growsM_of_growsIn fun G => (Machine.machineGrows (k + 1)).checkTail bodyR _
       fun v T => Machine.growsIn_of_growsM (grows_fixCont (k + 1) "R" none v T)) hS0
@@ -215,7 +216,7 @@ theorem R_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
     TablesGrow.trans (show TablesGrow { globals := [] ++ [gE false], inds := I } (st0R I nr₂) from
       ⟨rfl, rfl, Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _), Nat.zero_le _, Nat.le_refl _⟩) hg0
   have h1 := restoreKeep_grows hsv hrk
-  refine ⟨k + 1, b₂₃, nr₂, st₁, hS0, h1, ?_, ?_⟩
+  refine ⟨k + 1, b₂₃, nr₂, st₁, _, hS0, h1, ?_, ?_⟩
   · rw [h1.globals, hg0.globals]; rfl
   · rw [h1.inds, hg0.inds]; rfl
 

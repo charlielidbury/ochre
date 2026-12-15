@@ -98,7 +98,8 @@ at a function whose calls are erased, `KeepsCleanAttack`), and the entry stored.
 def FixCheckAt (P : ProgState) (d : Def) (st' : MState) (w : FixWit) : Prop :=
   ModeR w.st₀ ∧ w.st₀.tailNext = false ∧ 0 < w.st₀.env.size ∧ w.st₀.tailDecl = none ∧
   w.st₀.globals = P.globals ++ [fnEntry d w.model] ∧
-  Runs (Ochr.checkTail w.n d.body (fixCont w.n d.name w.start)) w.st₀ w.bh () w.st₁ ∧
+  -- MERGE(D188): `checkTail` returns each path's type and proof flag
+  (∃ pt, Runs (Ochr.checkTail w.n d.body (fixCont w.n d.name w.start)) w.st₀ w.bh pt w.st₁) ∧
   (∀ v T, GrowsM (fixCont w.n d.name w.start v T)) ∧ (∀ v T, KeepsTab (fixCont w.n d.name w.start v T)) ∧
   KeepsCleanFrom w.st₀ (fixCont w.n d.name w.start) ∧ StClean w.st₀ ∧ d.body.valsOk (EmbOk Γ) ∧
   st'.globals = P.globals ++ [fnEntry d w.model] ∧
@@ -382,7 +383,7 @@ theorem knot_step
       ∃ o, stG (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body (b + 1) a = some o ∧
         OutGood' dm.read (psG (P.ctx dm D Γ st') ρ φ d.doms) (outG (P.ctx dm D Γ st') ρ φ d.doms d.cod) a o := by
   intro a ha hlt
-  obtain ⟨hm, htn, hsz, htd, -, hrt, hgr, hkt, hkc, hcl0, hrb, -, -⟩ := hck
+  obtain ⟨hm, htn, hsz, htd, -, ⟨_, hrt⟩, hgr, hkt, hkc, hcl0, hrb, -, -⟩ := hck
   obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, het, hhole, hdt, hhint⟩ := hstart ρ φ b a hIH ha hlt
   have hGmem := stageClo_mem (P.ctx dm D Γ st') ρ φ d b (hfits ρ φ) hIH
   have hfc0 : Strict.FundCtx (ctxB dm D Γ P d st' ρ φ b) :=

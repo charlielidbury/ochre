@@ -172,7 +172,7 @@ theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
         -- tail position, else its block's call (`matchValInv_sev`, separate)
         (d.ctors.length = 1 →
           Runs (do Ochr.demand stS.wantHere; modify fun s => { s with tailNext := tail }
-                   Ochr.eval n typed a (if typed then none else E))
+                   Ochr.eval n typed a (if typed || !tail then none else E))
             stS b₁ (v, T?) st')) ∨
        (typed = true ∧ ∃ u : Value,
         ((∃ σ, u = .abs σ) ∨ (∃ t', u = .sealed t') ∨ (∃ l, u = .loan l)) ∧ ckContent stA.env p = some u ∧
@@ -339,7 +339,7 @@ theorem matchValInv_sev {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
     (h : Runs (Ochr.evalMatchInd (n + 1) typed p ty arms E tail) st b (v, T?) st') :
     Runs (if tail then Ochr.joinDrop n (.matchInd p ty arms)
             (do Ochr.demand stS.wantHere; modify fun s => { s with tailNext := tail }
-                Ochr.eval n typed a (if typed then none else E))
+                Ochr.eval n typed a (if typed || !tail then none else E))
           else (do
             let ps ← if typed then (·.2) <$> Ochr.scrutType n p ty else pure []
             Ochr.blockCall n typed (.matchInd p ty arms)
@@ -375,7 +375,8 @@ theorem runs_evalCore_matchInd {m : Nat} {typed : Bool} {p : Place} {ty : String
     {hint given : Option Value} {st st' : MState} {bh : Nat} {r : Value × Option Value}
     (hnb : ∀ b' st₁ x, Runs (Ochr.byTypeMatch ty arms) st b' x st₁ → x = false)
     (h : Runs (Ochr.evalCore (m + 1) typed (.matchInd p ty arms) hint given) st bh r st') :
-    ∃ b, Runs (Ochr.evalMatchInd m typed p ty arms (if typed then none else if st.curTail then hint else none)
+    -- merge2 (D188): untyped, the match is handed its hint at every tail flag (its one arm takes it only at tail, below)
+    ∃ b, Runs (Ochr.evalMatchInd m typed p ty arms (if typed then none else hint)
       st.curTail) st b r st' := by
   unfold Ochr.evalCore at h
   obtain ⟨b₁, h₁⟩ := Runs.tick_bind h
