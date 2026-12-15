@@ -126,17 +126,8 @@ theorem joinDrop_substAbs (hD : DecInvariantAbs K.D σ w) (φ : Future) (t : Ter
     joinDrop K φ entry (Term.substAbs σ w t) s = joinDrop K φ entry t s := by
   unfold joinDrop; rw [hD.2.2.2.1]
 
-theorem matchEntry_substAbs (hD : DecInvariantAbs K.D σ w) (φ : Future) (ent : Bool) (t : Term) (s : SState) :
-    matchEntry K φ ent (Term.substAbs σ w t) s = matchEntry K φ ent t s := by
-  unfold matchEntry; simp only [hD.2.2.2.2.2.2, hD.2.1]
-
 theorem fixMoves_substAbs (t : Term) (s : SState) : fixMoves K (Term.substAbs σ w t) s = fixMoves K t s := by
   unfold fixMoves capOrder; rw [freeVars_substAbs]
-
-/-- The strict ends' tests (ruling (A)) read the term only through the decisions. -/
-theorem matchEntryOk_substAbs (hD : DecInvariantAbs K.D σ w) (φ : Future) (ent : Bool) (t : Term) (s : SState) :
-    MatchEntryOk K φ ent (Term.substAbs σ w t) s = MatchEntryOk K φ ent t s := by
-  unfold MatchEntryOk; rw [hD.2.2.2.2.2.2]
 
 theorem joinDropOk_substAbs (hD : DecInvariantAbs K.D σ w) (φ : Future) (t : Term) (entry : List Place) (s : SState) :
     JoinDropOk K φ entry (Term.substAbs σ w t) s = JoinDropOk K φ entry t s := by
@@ -224,19 +215,17 @@ theorem run_prim_substAbsSame (hD : DecInvariantAbs K.D σ w) (tl : Bool) (n : S
   by_cases hJ : ∃ A a b P h t, n = "J" ∧ args = [A, a, b, P, h, t]
   · obtain ⟨A, a, b, P, h', t, rfl, rfl⟩ := hJ
     simp only [Term.substAbsList] at hfl' ⊢
-    have hme : ∀ s, matchEntry K ψ true (Term.substAbs σ w t) s = matchEntry K ψ true t s :=
-      matchEntry_substAbs K σ w hD ψ true t
     have hj : ∀ e s, joinDrop K ψ e (.prim "J" [Term.substAbs σ w A, Term.substAbs σ w a, Term.substAbs σ w b,
         Term.substAbs σ w P, Term.substAbs σ w h', Term.substAbs σ w t]) s = joinDrop K ψ e (.prim "J" [A, a, b, P, h', t]) s :=
       joinDrop_substAbs K σ w hD ψ (.prim "J" [A, a, b, P, h', t])
-    have hmeOk : ∀ s, MatchEntryOk K ψ true (Term.substAbs σ w t) s = MatchEntryOk K ψ true t s :=
-      matchEntryOk_substAbs K σ w hD ψ true t
     have hjOk : ∀ e s, JoinDropOk K ψ e (.prim "J" [Term.substAbs σ w A, Term.substAbs σ w a, Term.substAbs σ w b,
         Term.substAbs σ w P, Term.substAbs σ w h', Term.substAbs σ w t]) s = JoinDropOk K ψ e (.prim "J" [A, a, b, P, h', t]) s :=
       joinDropOk_substAbs K σ w hD ψ (.prim "J" [A, a, b, P, h', t])
     rw [runT, runT]
     simp only [hfl', hall A (by simp), hall a (by simp), hall b (by simp),
-      hall P (by simp), hall h' (by simp), hall t (by simp), hme, hj, hmeOk, hjOk]
+      hall P (by simp), hall h' (by simp), hall t (by simp)]
+    -- BLOCK(D187): `J`'s block's call (D184) commutes with the substitution, as the match's block (`runT_substAbsSame`)
+    sorry
   by_cases hc : ∃ u, (n = "clone" ∨ n = "peek" ∨ n = "inplace") ∧ args = [u]
   · obtain ⟨u, hn, rfl⟩ := hc
     simp only [Term.substAbsList] at hfl' ⊢
@@ -364,32 +353,32 @@ theorem runT_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (tl : Bool) (t : T
       have hu := fun tl' => runT_substAbsSame hF tl' u
       have hj : ∀ e s, joinDrop K ψ e (.matchNat p (Term.substAbs σ w z) (Term.substAbs σ w u)) s
           = joinDrop K ψ e (.matchNat p z u) s := joinDrop_substAbs K σ w hF.dec ψ (.matchNat p z u)
-      have hme : ∀ e s, matchEntry K ψ e (.matchNat p (Term.substAbs σ w z) (Term.substAbs σ w u)) s
-          = matchEntry K ψ e (.matchNat p z u) s := fun e => matchEntry_substAbs K σ w hF.dec ψ e (.matchNat p z u)
       funext s
       show runT K ρ ψ tl hint (.matchNat p (Term.substAbs σ w z) (Term.substAbs σ w u)) s = _
       have hfl : ∀ sc, K.D.flags sc (.matchNat p (Term.substAbs σ w z) (Term.substAbs σ w u)) = K.D.flags sc (.matchNat p z u) :=
         fun sc => hF.dec.1 sc (.matchNat p z u)
       have hjOk : ∀ e s, JoinDropOk K ψ e (.matchNat p (Term.substAbs σ w z) (Term.substAbs σ w u)) s
           = JoinDropOk K ψ e (.matchNat p z u) s := joinDropOk_substAbs K σ w hF.dec ψ (.matchNat p z u)
-      have hmeOk : ∀ e s, MatchEntryOk K ψ e (.matchNat p (Term.substAbs σ w z) (Term.substAbs σ w u)) s
-          = MatchEntryOk K ψ e (.matchNat p z u) s := fun e => matchEntryOk_substAbs K σ w hF.dec ψ e (.matchNat p z u)
-      rw [runT, runT]; simp only [hz, hu, hj, hfl, hme, hjOk, hmeOk]
+      rw [runT, runT]; simp only [hz, hu, hj, hfl, hjOk]
+      -- BLOCK(D187): what the simp leaves is the block's branch: the block's call commutes with the substitution (its
+      -- captures and split by `DecInvariant`, its body by the substitution commuting with the checker's renaming and
+      -- arm selection, `blockBody`; its arguments and body by the IH at `blockArg` and `blockBodyOf`: the measure)
+      sorry
     | matchInd p n arms =>
       have ha := fun tl' => runArm_substAbsSame hF tl' arms
       have hj : ∀ e s, joinDrop K ψ e (.matchInd p n (Term.substAbsArms σ w arms)) s
           = joinDrop K ψ e (.matchInd p n arms) s := joinDrop_substAbs K σ w hF.dec ψ (.matchInd p n arms)
-      have hme : ∀ e s, matchEntry K ψ e (.matchInd p n (Term.substAbsArms σ w arms)) s
-          = matchEntry K ψ e (.matchInd p n arms) s := fun e => matchEntry_substAbs K σ w hF.dec ψ e (.matchInd p n arms)
       funext s
       show runT K ρ ψ tl hint (.matchInd p n (Term.substAbsArms σ w arms)) s = _
       have hfl : ∀ sc, K.D.flags sc (.matchInd p n (Term.substAbsArms σ w arms)) = K.D.flags sc (.matchInd p n arms) :=
         fun sc => hF.dec.1 sc (.matchInd p n arms)
       have hjOk : ∀ e s, JoinDropOk K ψ e (.matchInd p n (Term.substAbsArms σ w arms)) s
           = JoinDropOk K ψ e (.matchInd p n arms) s := joinDropOk_substAbs K σ w hF.dec ψ (.matchInd p n arms)
-      have hmeOk : ∀ e s, MatchEntryOk K ψ e (.matchInd p n (Term.substAbsArms σ w arms)) s
-          = MatchEntryOk K ψ e (.matchInd p n arms) s := fun e => matchEntryOk_substAbs K σ w hF.dec ψ e (.matchInd p n arms)
-      rw [runT, runT]; simp only [ha, hj, length_substAbsArms, hfl, hme, hjOk, hmeOk]
+      rw [runT, runT]; simp only [ha, hj, length_substAbsArms, hfl, hjOk]
+      -- BLOCK(D187): what the simp leaves is the block's branch: the block's call commutes with the substitution (its
+      -- captures and split by `DecInvariant`, its body by the substitution commuting with the checker's renaming and
+      -- arm selection, `blockBody`; its arguments and body by the IH at `blockArg` and `blockBodyOf`: the measure)
+      sorry
     | succ u =>
       have hu := fun tl' => runT_substAbsSame hF tl' u
       show runT K ρ ψ tl hint (.succ (Term.substAbs σ w u)) = _
@@ -445,6 +434,10 @@ theorem runT_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (tl : Bool) (t : T
       funext s
       show runT K ρ ψ tl hint (.call (Term.substAbs σ w f) (Term.substAbsList σ w args) hd) s = _
       rw [runT, runT]; simp only [hf, ha, hfl, headOf_substAbs]
+      -- BLOCK(D187): what the simp leaves is the block's branch: a sealed block's call commutes with the substitution (its
+      -- captures and split by `DecInvariant`, its body by the substitution commuting with the checker's renaming and
+      -- arm selection, `blockBody`; its arguments and body by the IH at `blockArg` and `blockBodyOf`: the measure)
+      sorry
     | pi hs ds c =>
       have hc := fun tl' => runT_substAbsSame hF tl' c
       have hbs : ∀ s, bindsOf K ρ ψ s (Term.substAbsList σ w ds) = bindsOf K ρ ψ s ds := fun s => by

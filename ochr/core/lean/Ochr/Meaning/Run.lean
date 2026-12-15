@@ -1156,9 +1156,12 @@ noncomputable def SM.blockCall (isRef : Bool) (ds : List DeclInfo) (argsRun : SM
   pure ((r, R), lendSites sites R.label s)
 
 /-- A sealed block's head (`closeBlock`'s `anon`, D183): a closure of no captures and no `by` with readings recorded for
-its parameters (`runBodyCore`'s own test: more readings than captures). Its body, codomain and parameters' readings. -/
-def blockHead? : Term → Option (Term × Term × List DeclInfo)
-  | .val (.clo [] (.fix _ _ _ c none body) rd) => if rd.isEmpty then none else some (body, c, rd.map (·.1))
+its parameters (`runBodyCore`'s own test: more readings than captures). Its body, codomain and parameters' readings,
+with the fact that the body and the codomain weigh less than the head (`runT`'s decreasing proof at its call). -/
+def blockHead? (f : Term) : Option {x : Term × Term × List DeclInfo // wt x.1 < wt f ∧ wt x.2.1 < wt f} :=
+  match f with
+  | .val (.clo [] (.fix _ _ _ c none body) rd) =>
+    if rd.isEmpty then none else some ⟨(body, c, rd.map (·.1)), by simp only [wt, wtV]; omega⟩
   | _ => none
 
 /-- A block's codomain term reads as a borrow (`declKind` of the block's type: `&…`, the declared reading's shape where
@@ -1167,16 +1170,6 @@ def codIsRef : Term → Bool
   | .ref _ => true
   | .val (.tRef _) => true
   | _ => false
-
-/-- A sealed block's body and codomain weigh less than its head (`runT`'s decreasing proof at its call). -/
-theorem wt_blockHead {f body c : Term} {ds : List DeclInfo} (h : blockHead? f = some (body, c, ds)) :
-    wt body < wt f ∧ wt c < wt f := by
-  unfold blockHead? at h
-  split at h
-  · split at h
-    · cases h
-    · cases h; simp only [wt, wtV]; omega
-  · cases h
 
 /-- An observation for `Id` (docs/27 Def. 5, D84 [Obs-ref]): after the side's run, each borrow
 binding the side re-points (`rePointed`, static) has a fresh value written through it, the
@@ -1556,9 +1549,11 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- [Match]: the arm by the tag of the scrutinee's meaning (after [Access] for the tag: the
     -- audit's A1); `⊥` is an error; then D84's drop at the join
     let (tg, s) ← SM.guarded (TagOk K φ p) (tagOf K φ p natTag) s
-    if hb : tl = false then
+    if tl = false then
       -- D183, D187: not in tail position, the match on a number is its block's call (`SM.blockCall`): [Entry], the
-      -- arguments, the block's frame, its body (the match renamed) in tail position at the match's hint, the pop, [Lend]
+      -- arguments, the block's frame, its body (the match renamed) in tail position, the pop, [Lend]. The body has no
+      -- hint, so its arm has none, as the TYPED checker checks a non-tail match's arm (docs/31 D119; the unchecked
+      -- run hands it the match's, `blockRun`: a hint-independence fact at the step, as before D183)
       -- STRICT END (ruling (A)): [Entry]'s ends, the pop's
       match tg.asNat with
       | some _ => do
@@ -1568,7 +1563,7 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
           (blockDecls (K.D.placeDecl (scopeOf s)) (blockCapsOf K φ s (.matchNat p z u)).2)
           (SM.blockArgs (fun qk => have _ha := wt_blockArg_le qk; runT false (.plain TyM.err) (blockArg qk))
             (blockCapsOf K φ s (.matchNat p z u)).2)
-          (runT true hint (blockBodyOf K φ s (.matchNat p z u))) (entryAccess K φ (blockCapsOf K φ s (.matchNat p z u)) s)
+          (runT true (.plain TyM.err) (blockBodyOf K φ s (.matchNat p z u))) (entryAccess K φ (blockCapsOf K φ s (.matchNat p z u)) s)
       | none => none
     else
     -- in tail position the arm runs, then D84's drop at the join
@@ -1589,7 +1584,7 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- D93: a match on a type with one constructor never closes off, so it has no entry and no
     -- join, on any path (`Machine.evalMatchInd`: its one arm runs directly)
     let one := oneCtor K.Γ n
-    if hb : tl = false ∧ tg.isProof = false ∧ one = false then
+    if tl = false ∧ tg.isProof = false ∧ one = false then
       -- D183, D187: not in tail position, not on a proof (`evalMatchByType` has no block) and not on a one-constructor
       -- type (D93), the match on a known constructor is its block's call (`SM.blockCall`)
       -- STRICT END (ruling (A)): [Entry]'s ends, the pop's
@@ -1601,7 +1596,7 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
           (blockDecls (K.D.placeDecl (scopeOf s)) (blockCapsOf K φ s (.matchInd p n arms)).2)
           (SM.blockArgs (fun qk => have _ha := wt_blockArg_le qk; runT false (.plain TyM.err) (blockArg qk))
             (blockCapsOf K φ s (.matchInd p n arms)).2)
-          (runT true hint (blockBodyOf K φ s (.matchInd p n arms))) (entryAccess K φ (blockCapsOf K φ s (.matchInd p n arms)) s)
+          (runT true (.plain TyM.err) (blockBodyOf K φ s (.matchInd p n arms))) (entryAccess K φ (blockCapsOf K φ s (.matchInd p n arms)) s)
       | none => none
     else
     -- STRICT END (ruling (A)): the join's ends
@@ -1827,12 +1822,11 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
     -- its result carries no label (m2-proofs' finding 6): `SM.stmtIf`, as every clause
     -- a proof call is never applied: its value is `⋆` (P5; `Machine.callFn` at class 2), as
     -- every proof's is (`SM.erasedIf`)
-    SM.erasedIf fl (match hh : blockHead? f with
-    | some (body, c, ds) =>
+    SM.erasedIf fl (match blockHead? f with
+    | some ⟨(body, c, ds), _hw⟩ =>
       -- D183, D187 (lead95's finding 2): a sealed block's call runs its body at its arguments, as `runBodyCore` runs
       -- it (`SM.blockCall`), never through its closure's meaning (a model closure is total on its domains, a block is
       -- not): its body at its codomain, in tail position
-      have _hw := wt_blockHead hh
       SM.blockCall K φ (codIsRef c) ds (runArgs fl.1 TyM.err [] args)
         (fun s => runT true (.plain (match runT false (.plain TyM.err) c s with
           | some ((v, _), _) => v.asTy
