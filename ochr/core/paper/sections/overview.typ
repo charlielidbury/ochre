@@ -69,21 +69,21 @@ AddMZero(x : &Nat) : Id(Unit, AddM(&*x, 0), ()) by x :=
 
 The match on `*x` splits on `σ`. In the `Z` branch the goal is `Eq(Nat, N(Z), Z)`; `N(Z)` runs to `Z`, the equation is reflexive and so `⊤`, and `refl` proves it. In the `S` branch the goal is `Eq(Nat, N(S(σ')), S(σ'))`, which normalises to `Eq(Nat, S(N(σ')), S(σ'))`, and then, since `Eq` takes apart two successors, to `Eq(Nat, N(σ'), σ')`.
 
-The recursive call is checked by the same rule that produced the goal: the callee's statement is evaluated at the call site, with its parameter bound to the argument. At the call site the environment is
+The recursive call is checked by the same rule that produced the goal: the callee's statement is evaluated at the call site, with its parameter bound to the argument, on the callee's frame alone. At the call site the environment is
 
 ```
 { c ↦ loan₀ | x ↦ borrow₀ (S(loan₁)) }   and the argument is   borrow₁ σ'
 ```
 
-because matching `S(p)` through the borrow and taking `&p` leaves the successor in place, around a loan for the predecessor. The owner of the argument's loan is found by following it outwards: `loan₁` sits inside `x`'s borrow, whose loan sits in `c`. So the recursive call's statement observes `c`, and running `AddM` on the argument fills `loan₁` with `N(σ')`, after which `c` holds `S(N(σ'))`:
+because matching `S(p)` through the borrow and taking `&p` leaves the successor in place, around a loan for the predecessor. Its observation is detached from the caller: the argument gets a cell of its own, `x° ↦ loan₁`, as in `AddMZero`'s own check, and running `AddM` fills it with `N(σ')`:
 
 ```
-Obs(AddM(&*x, 0)), x := borrow₁ σ'  =  ((), S(N(σ')))
-Obs(()),           x := borrow₁ σ'  =  ((), S(σ'))
-AddMZero(&p) : Eq(Nat, S(N(σ')), S(σ'))  ≡  Eq(Nat, N(σ'), σ')
+Obs(AddM(&*x, 0)), x := borrow₁ σ'  =  ((), N(σ'))
+Obs(()),           x := borrow₁ σ'  =  ((), σ')
+AddMZero(&p) : Eq(Nat, N(σ'), σ')
 ```
 
-This is the goal: evaluated at the call site, the callee's statement about the place it borrowed is about the caller's number, successor included, which is the frame argument that a proof about a translated program makes by hand. The recursive call is a proof, and proofs are erased at runtime, so the checker does not run it: its borrow argument is returned unchanged.
+This is the goal. The callee's statement means at the call site what it means in its own check, about the number it borrows; the caller's goal, about `x`'s number, met it by `Eq` taking apart the successor. That is the frame argument that a proof about a translated program makes by hand. The recursive call is a proof, and proofs are erased at runtime, so the checker does not run it: its borrow argument is returned unchanged.
 
 The same theorem about the pure wrapper, `AddZero(x : Nat) : Id(Nat, Add(x, 0), x)`, has the same goal, since `Add(x, 0)` writes nothing outside itself. It is proved by lending the owned `x` to the in-place lemma: `AddZero(x) := AddMZero(&x)` type-checks, because both statements normalise to the same proposition. Neither proof mentions a model of `AddM`: the statement is about the program itself.
 
@@ -113,7 +113,7 @@ AddMEq(x : &Nat, y : Nat) : Id(Unit, AddM(x, y), AddM'(x, y)) by x :=
   match *x { Z => refl, S p => AddMEq(&p, y) }
 ```
 
-In the successor branch, re-running `AddM'`’s sealed program on `S(σ')` unfolds `TailM` once, closes off its inner call with a fresh hole, and the pending write `*r := y` fills that hole; the recursive call's statement, evaluated at the call site, performs the same steps through the caller's borrow. The theorem for an owned number follows by lending it, as for `AddZero`.
+In the successor branch, re-running `AddM'`’s sealed program on `S(σ')` unfolds `TailM` once, closes off its inner call with a fresh hole, and the pending write `*r := y` fills that hole; the recursive call's statement, evaluated at the call site, performs the same steps on its argument's cell. The theorem for an owned number follows by lending it, as for `AddZero`.
 
 == Proofs about the current state
 

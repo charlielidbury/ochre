@@ -67,10 +67,16 @@ ochr ReturnedBorrows uses Nats, Fixtures {
   def LeakTOk : Type := Π(n : Nat) (x : &Nat). &Nat
 
   -- Every function of type `Π(x : &Nat). &Nat` returns a borrow into `*x`, so writing
-  -- different numbers through its result leaves different numbers in `*x`.
+  -- different numbers through its result leaves different numbers in `*x`. True, and since D186
+  -- not provable: `e`, formed at `Inj`'s own check, compares `x`'s cell, which holds `g`'s fill
+  -- around what is written through `r`, `Eq(Nat, F(0), F(1))`; `L`'s parameter type at `r` is
+  -- observed detached from `Inj`'s frame and compares `r`'s own cell, `Eq(Nat, 0, 1)`, which is
+  -- `False`. Passing `e` there needs `g`'s backward function `F` to be injective, which nothing
+  -- in Ochr proves; before D186 the observation at `L`'s call followed `r`'s loan into `Inj`'s
+  -- frame, to `x`'s cell, and got `e`'s type back. The same for `QOk`, `QFOk` and `BoomOk` below.
   def L (x : &Nat) (e : Id(Unit, *x := 0, *x := 1)) : False := e
 
-  def Inj (g : Π(x : &Nat). &Nat) (x : &Nat) (e : Id(Unit, let r = g(x); *r := 0, let r = g(x); *r := 1)) :
+  reject def Inj (g : Π(x : &Nat). &Nat) (x : &Nat) (e : Id(Unit, let r = g(x); *r := 0, let r = g(x); *r := 1)) :
       False := (
     let r = g(x);
     L(r, e)
@@ -78,10 +84,12 @@ ochr ReturnedBorrows uses Nats, Fixtures {
 
   -- ## What goes wrong without these rules
   -- Without D44 a function type could return a borrow that comes from nowhere. Closing off
-  -- `g(5)` would give a borrow whose hole is in no place at all, so an `Id` about writes
-  -- through it would observe nothing and be trivially true. `Q` would then refute
-  -- `Π(n : Nat). &Nat`, which Rust inhabits with `Box::leak`: given such a function as an
-  -- opaque `leak`, `Boom` is a closed proof of `Empty`.
+  -- `g(5)` would give a borrow whose hole is in no place at all; before D186 an `Id` about
+  -- writes through it observed no owner and was trivially true, so `Q` refuted
+  -- `Π(n : Nat). &Nat`, which Rust inhabits with `Box::leak`, and given such a function as an
+  -- opaque `leak`, `Boom` was a closed proof of `Empty`. Since D186 a borrow with no site is
+  -- observed at a cell of its own, so that `Id` is `Eq(Nat, 0, 1)`, `False`; D44 stays as the
+  -- language's rule (no `'static` borrows).
   def M (n : Nat) : Type := (
     match n {
       Z => Unit,
@@ -92,19 +100,19 @@ ochr ReturnedBorrows uses Nats, Fixtures {
   def P (x : &Nat) (e : Id(Unit, *x := 0, *x := 1)) : Empty := J(Nat, 0, 1, M, e, ())
   reject def Q (g : Π(n : Nat). &Nat) : Empty := P(g(5), refl)
   -- twin of Q: `g` takes a borrow, and the hypothesis is the `Id` about writes through its result, not `refl`
-  def QOk (g : Π(x : &Nat). &Nat) (x : &Nat) (e : Id(Unit, let r = g(x); *r := 0, let r = g(x); *r := 1)) : Empty := (
+  reject def QOk (g : Π(x : &Nat). &Nat) (x : &Nat) (e : Id(Unit, let r = g(x); *r := 0, let r = g(x); *r := 1)) : Empty := (
     let r = g(x);
     P(r, e)
   )
   reject def Boom (leak : Π(n : Nat). &Nat) : Empty := Q(leak)
   -- twin of Boom: `leak` takes a borrow, so it is a borrow into `*x` and the contradiction needs the `Id` hypothesis
-  def BoomOk (leak : Π(x : &Nat). &Nat) (x : &Nat) (e : Id(Unit, let r = leak(x); *r := 0, let r = leak(x); *r := 1)) : Empty :=
+  reject def BoomOk (leak : Π(x : &Nat). &Nat) (x : &Nat) (e : Id(Unit, let r = leak(x); *r := 0, let r = leak(x); *r := 1)) : Empty :=
     QOk(leak, x, e)
   -- the same with the library's `False`
   def PF (x : &Nat) (e : Id(Unit, *x := 0, *x := 1)) : False := e
   reject def QF (g : Π(n : Nat). &Nat) : False := PF(g(5), refl)
   -- twin of QF: `g` takes a borrow, and the hypothesis is the `Id` about writes through its result, not `refl`
-  def QFOk (g : Π(x : &Nat). &Nat) (x : &Nat) (e : Id(Unit, let r = g(x); *r := 0, let r = g(x); *r := 1)) : False := (
+  reject def QFOk (g : Π(x : &Nat). &Nat) (x : &Nat) (e : Id(Unit, let r = g(x); *r := 0, let r = g(x); *r := 1)) : False := (
     let r = g(x);
     PF(r, e)
   )

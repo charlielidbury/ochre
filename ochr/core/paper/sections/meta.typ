@@ -19,7 +19,7 @@ This section states the properties Ochr is designed to have and the evidence for
     [3. The sealed programs of [Close] compute the call's result, the final contents of its borrowed places and its backward function.], [conjecture], [the checker's traces (@sec-impl); the fuzzer, which compares re-run sealed programs with direct runs],
     [4. The order in which borrows end does not change the resolved state.], [assumed for F], [@tf-ass-t (T3)],
     [5. The machine is deterministic.], [by construction], [the checker's machine is a function],
-    [6. Substituting a value for a returned borrow's hole is injective, and so is the caller's context around it when every owner of the hole is observed; with fewer owners it can be constant.], [assumed for F], [@tf-ass-t (T4); with fewer owners, a counterexample of @fig-why],
+    [6. Substituting a value for a returned borrow's hole is injective, and so is the caller's context around it when every owner of the hole is observed; with fewer owners it can be constant.], [not needed], [since D186 an observation compares a borrow lent from below at a cell of its own, never through the caller's context (@sec-tf)],
     [7. Concrete runs of programs accepted by [Rec] terminate.], [conjecture], [for F, part of @thm-f, under its assumptions],
     table.cell(colspan: 3, emph[Typing]),
     [8. Stability: the two evaluation paths take the same decisions (@lem-stable), a substitution lemma for typing decisions.], [conjecture], [the counterexamples of @fig-why and their near-misses (@sec-impl), and the differential fuzzer; a probe corrected item (6), footprints (`FootprintProbe`)],

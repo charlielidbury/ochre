@@ -290,4 +290,39 @@ def footprint (env : Env) (ts : List Term) : List Pos := Id.run do
               unless out.contains q do out := out ++ [q]
   pure out
 
+/-- D186 [Id]: the observing frame detached from everything below it (`Ω^O`), the state on which
+`idType` computes the footprint and runs both sides. Two frames: a new frame 0 of cells, then the
+top frame `O`, unchanged; every frame below `O` is dropped, and with it every site below `O` of a
+label `O` holds. A borrow binding of `O` (declared `&T`, holding `borrow_ℓ`) gets a cell when ℓ is
+*lent from below*: it has a site below `O`, or no site at all (a borrow a stuck call returned with
+no borrow argument to lend it at). A site is a loan, a mark `lent_ℓ` or a hole of a sealed program
+(`Value.hasLoan`). The cell, named after the binding, holds `loan_ℓ` at type `T`, as a function's
+own check makes one cell per borrow parameter (`checkFix`): at ℓ's end it receives what was last
+written through the borrow, ℓ's final. It is ℓ's one loan outside sealed programs: a borrow of a
+place has one site, that place, so a label lent from below has no loan in `O`, only marks or
+holes. A label every site of which is in `O` (a borrow of a local, a reborrow of a borrow `O`
+holds) is internal: `owners` finds its owners in `O`, as before. A borrow a temporary of `O` holds
+(an argument in flight) gets no cell: a side names no temporary, so no footprint reaches it, and
+its sites below go with their frames. So an `Id` compares the same things in its function's own
+check, at a call site and in a body run in place (the borrow arguments' finals, at their cells),
+and no observation ends, tests or reads a borrow or a place below its own frame.
+Defined on every state: a site in `O` of a label whose borrow is held below `O` (which F4 excludes
+outside private copies, `endTopLoan`) is left as it is, and its loan is inert in `Ω^O`, as a loan
+whose borrow lies outside a sealed program's re-run is ([End]).
+Two paths, value-dependent by design (notes/two-paths-census.md, site 14): which labels are lent
+from below is read off the environment's borrows and loans, as the footprint's owners are; every
+path lends the same borrows from below (D90). -/
+def detachEnv (env : Env) : Env := Id.run do
+  let f := env.size - 1
+  let fr := env[f]!
+  let inO : Pos → Bool := fun | .bind g _ | .temp g _ => g == f
+  let (top, below) := (allPos env).partition inO
+  let mut cells : Array Binding := #[]
+  for b in fr.binds do
+    let (some (.tRef T), .borrow l _) := (b.ty, b.val) | continue
+    if top.any (fun q => (valAt env q).hasLoan l) && !below.any (fun q => (valAt env q).hasLoan l) then
+      continue
+    cells := cells.push { hint := ⟨s!"{b.hint.name}°"⟩, ty := some T, val := .loan l }
+  pure #[{ binds := cells }, fr]
+
 end Ochr

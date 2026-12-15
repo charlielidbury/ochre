@@ -125,19 +125,17 @@ A proof of @tf-ass-n would go rule by rule; @tf-remains lists what it needs.
   (T1) _Well-formedness._ The rules of F preserve well-formedness conditions 1–5 (@app-wf; property 1 of @fig-claims).
   (T2) _Frame._ The frame property holds for F: a run changes the environment below its own frame only through the loans held by that frame's borrows, and a call's effect is its isolated run, plugged back into the caller (property 2).
   (T3) _Order-independence._ In a well-formed state of F in which no borrow holds a moved-out `⊥`, resolution exists, ending the held borrows one at a time in any order reaches it, and ending some of them first does not change it (property 4).
-  (T4) _Injectivity of contexts._ A context that holds a loan is injective in the loan's final value (property 6).
 ]) <tf-ass-t>
 
-None of (T1)–(T4) is proved, on paper or in Lean. (T1)–(T3) are about runs of the machine and (T4) is about values. The table lists where each is used.
+None of (T1)–(T3) is proved, on paper or in Lean; all three are about runs of the machine. The table lists where each is used.
 
 #table(columns: (16%, 1fr), stroke: none, inset: (x: 4pt, y: 3pt), align: left,
   table.hline(stroke: 0.5pt),
   [*Assumption*], [*Used for*],
   table.hline(stroke: 0.4pt),
-  [(T1)], [@tf-lem-res; values in flight are loan-free in @tf-lem-types; one owner per loan in @tf-lem-call],
+  [(T1)], [@tf-lem-res; values in flight are loan-free in @tf-lem-types],
   [(T2)], [@tf-lem-w; @tf-lem-call; the calls of @tf-thm],
   [(T3)], [@tf-lem-res],
-  [(T4)], [@tf-lem-call],
   table.hline(stroke: 0.5pt),
 )
 
@@ -216,9 +214,7 @@ Before borrow ends were static, the symbolic side's extra positions did occur, a
 #proof[
   - *Setup.* At the call site the types are evaluated in $Omega_g";" (overline(x) |-> overline(w))$, and at the instance in $Gamma beta";" phi beta$. The two states differ only below the parameter frame. At the instance the borrow parameters' loans sit in the cells $c_i$; at the call site they sit in the caller's places.
   - *Runs.* Apply (T2) with the parameter frame as the core; its ports are exactly the cells. Each run made while evaluating a type at the call site is then the run at the instance, with the ports' final values substituted into the caller's frames. So results, and the final contents of the parameter frame's own positions, coincide.
-  - *Borrow parameters.* An `Id` conjunct over a borrow parameter's owner compares, at the instance, the final contents of $c_i$. At the call site it compares the final contents of the owners of $ell_i$.
-  - *One owner.* At a ground state a loan occurs at most once: only sealed programs may hold a loan twice (well-formedness condition 2, by T1), and a ground state has none. So $ell_i$ has one owner, reached through a chain of borrow contents, and its final content is $K[v]$ for the borrow's final value $v$ and a context $K$ that holds the hole once.
-  - *Injectivity.* By @tf-ass-t (T4), $K$ is injective, so $"eq"(K[v], K[v'])$ is true iff $"eq"(v, v')$ is.
+  - *Borrow parameters.* An `Id` conjunct over a borrow parameter compares the final contents of its cell, at the instance $c_i$, and at the call site the cell the detached observation gives $ell_i$ (@app-conv): the same value, by the runs above.
 ]
 
 #thm([Lemma], [runs agree], [
