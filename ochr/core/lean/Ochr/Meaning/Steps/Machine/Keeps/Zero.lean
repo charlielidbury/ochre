@@ -365,8 +365,8 @@ theorem kzero_stmtCallee :
   unfold Ochr.stmtCallee; keeps_go
 
 theorem kzero_evalCall :
-    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCall 0 typed f as head cls? res? given blockRun) := by
-  intro typed f as head cls? res? given blockRun
+    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalCall 0 typed f as head cls? res? given blockRun blockHint) := by
+  intro typed f as head cls? res? given blockRun blockHint
   unfold Ochr.evalCall; keeps_go
 
 theorem kzero_argHint :
@@ -415,18 +415,18 @@ theorem kzero_endBorrowArgs :
   unfold Ochr.endBorrowArgs; keeps_go
 
 theorem kzero_runBody :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBody 0 fv cs t rd ws B blockRun) := by
-  intro fv cs t rd ws B blockRun
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBody 0 fv cs t rd ws B blockRun blockHint) := by
+  intro fv cs t rd ws B blockRun blockHint
   unfold Ochr.runBody; keeps_go
 
 theorem kzero_runBodyCore :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBodyCore 0 fv cs t rd ws B self hs ds c dec body blockRun) := by
-  intro fv cs t rd ws B self hs ds c dec body blockRun
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.runBodyCore 0 fv cs t rd ws B self hs ds c dec body blockRun blockHint) := by
+  intro fv cs t rd ws B self hs ds c dec body blockRun blockHint
   unfold Ochr.runBodyCore; keeps_go
 
 theorem kzero_callFn :
-    ∀ (typed : Bool) (fT : Option Value) (n : Nat) (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat) (recUid? : Option Nat) (res : DeclInfo) (fills : Array Bool) (want : Bool) (defer : Bool) (resTy : Option Value) (blockRun : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.callFn 0 typed fT n tys head cls? recUid? res fills want defer resTy blockRun) := by
-  intro typed fT n tys head cls? recUid? res fills want defer resTy blockRun
+    ∀ (typed : Bool) (fT : Option Value) (n : Nat) (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat) (recUid? : Option Nat) (res : DeclInfo) (fills : Array Bool) (want : Bool) (defer : Bool) (resTy : Option Value) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.callFn 0 typed fT n tys head cls? recUid? res fills want defer resTy blockRun blockHint) := by
+  intro typed fT n tys head cls? recUid? res fills want defer resTy blockRun blockHint
   unfold Ochr.callFn; keeps_go
 
 theorem kzero_closeCall :
@@ -549,8 +549,8 @@ theorem kzero_blockCaptures :
   unfold Ochr.blockCaptures; keeps_go
 
 theorem kzero_closeBlock :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, ∀ S₀ : MState, KeepsIn S₀ (a.setup b)) ∧ ∀ t r, ∀ S₀ : MState, KeepsIn S₀ (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock 0 mt arms B? unchecked) := by
-  intro mt arms harms B? unchecked
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, ∀ b, ∀ S₀ : MState, KeepsIn S₀ (a.setup b)) (B? : Option Value) (unchecked : Option (Bool × Option Value)) (goal? : Option (Value × (Value → Value → String))), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock 0 mt arms B? unchecked goal?) := by
+  intro mt arms harms B? unchecked goal?
   unfold Ochr.closeBlock; keeps_go
 
 theorem kzero_observe :

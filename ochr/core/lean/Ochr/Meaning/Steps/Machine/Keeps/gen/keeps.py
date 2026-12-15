@@ -15,9 +15,9 @@ INTROS = [('  intro x r types\n  unfold Ochr.substEnv', '  intro x r types hx\n 
           ('  intro p n\n  unfold Ochr.generalizeNeutral', '  intro p n hn\n  unfold Ochr.generalizeNeutral'),
           ('  intro n T\n  unfold Ochr.generalizeFound', '  intro n T hn\n  unfold Ochr.generalizeFound')]
 def tr_stmt(s):
-    # merge2 (D187): an arm is `term`, `setup` (on the block's renamed body) and `check` (on the arm's term)
-    s = s.replace('(harms : ∀ a ∈ arms, (∀ b, GrowsIn tb (a.setup b)) ∧ ∀ t r, GrowsIn tb (a.check t r))',
-                  '(harms : ∀ a ∈ arms, (∀ b, ∀ S₀ : MState, KeepsIn S₀ (a.setup b)) ∧ ∀ t r, ∀ S₀ : MState, KeepsIn S₀ (a.check t r))')
+    # merge2 (D187, D188): an arm is `term` and `setup` (on the block's renamed body); D188 removed `check`
+    s = s.replace('(harms : ∀ a ∈ arms, ∀ b, GrowsIn tb (a.setup b))',
+                  '(harms : ∀ a ∈ arms, ∀ b, ∀ S₀ : MState, KeepsIn S₀ (a.setup b))')
     for a, b in SIDE: s = s.replace(a, b)
     return s.replace('GrowsIn tb ', ANC)
 def tr_proofs(src):

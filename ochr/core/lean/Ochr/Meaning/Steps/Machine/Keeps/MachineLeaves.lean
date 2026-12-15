@@ -159,7 +159,7 @@ theorem keepsIn_hasDependent_both :
     KeepsIn A (located t x flight ownTyping hg) := by
   unfold located; keeps_go
 
-@[keeps] theorem keepsIn_locatedTail (t : Term) {x : M Unit} (hx : ∀ A, KeepsIn A x) : KeepsIn A (locatedTail t x) := by
+@[keeps] theorem keepsIn_locatedTail {α : Type} (t : Term) {x : M α} (hx : ∀ A, KeepsIn A x) : KeepsIn A (locatedTail t x) := by
   unfold locatedTail; keeps_go
 
 set_option maxHeartbeats 4000000 in

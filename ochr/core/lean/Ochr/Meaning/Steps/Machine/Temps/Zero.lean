@@ -509,7 +509,7 @@ theorem tzero_stmtCallee :
 
 set_option maxHeartbeats 1000000 in
 theorem tzero_evalCall :
-    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)) (blockRun : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.evalCall 0 typed f as head cls? res? given blockRun) := by
+    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.evalCall 0 typed f as head cls? res? given blockRun blockHint) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.evalCall; tin_go
@@ -579,21 +579,21 @@ theorem tzero_endBorrowArgs :
 
 set_option maxHeartbeats 1000000 in
 theorem tzero_runBody :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (blockRun : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (ws.size + 1) P₀) → TIn s₀ F₀ P₀ F₀ (subTop (ws.size + 1) P₀) (Ochr.runBody 0 fv cs t rd ws B blockRun) := by
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (ws.size + 1) P₀) → TIn s₀ F₀ P₀ F₀ (subTop (ws.size + 1) P₀) (Ochr.runBody 0 fv cs t rd ws B blockRun blockHint) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.runBody; tin_go
 
 set_option maxHeartbeats 1000000 in
 theorem tzero_runBodyCore :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term) (blockRun : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (ws.size + 1) P₀) → TIn s₀ F₀ P₀ F₀ (subTop (ws.size + 1) P₀) (Ochr.runBodyCore 0 fv cs t rd ws B self hs ds c dec body blockRun) := by
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (ws.size + 1) P₀) → TIn s₀ F₀ P₀ F₀ (subTop (ws.size + 1) P₀) (Ochr.runBodyCore 0 fv cs t rd ws B self hs ds c dec body blockRun blockHint) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.runBodyCore; tin_go
 
 set_option maxHeartbeats 16000000 in
 theorem tzero_callFn :
-    ∀ (typed : Bool) (fT : Option Value) (n : Nat) (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat) (recUid? : Option Nat) (res : DeclInfo) (fills : Array Bool) (want : Bool) (defer : Bool) (resTy : Option Value) (blockRun : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (n + 1) P₀) → TIn s₀ F₀ P₀ F₀ (subTop (n + 1) P₀) (Ochr.callFn 0 typed fT n tys head cls? recUid? res fills want defer resTy blockRun) := by
+    ∀ (typed : Bool) (fT : Option Value) (n : Nat) (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat) (recUid? : Option Nat) (res : DeclInfo) (fills : Array Bool) (want : Bool) (defer : Bool) (resTy : Option Value) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (n + 1) P₀) → TIn s₀ F₀ P₀ F₀ (subTop (n + 1) P₀) (Ochr.callFn 0 typed fT n tys head cls? recUid? res fills want defer resTy blockRun blockHint) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.callFn; tin_go
@@ -768,7 +768,7 @@ theorem tzero_blockCaptures :
 
 set_option maxHeartbeats 1000000 in
 theorem tzero_closeBlock :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.setup b)) ∧ ∀ t r, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.closeBlock 0 mt arms B? unchecked) := by
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, ∀ b, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.setup b)) (B? : Option Value) (unchecked : Option (Bool × Option Value)) (goal? : Option (Value × (Value → Value → String))), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.closeBlock 0 mt arms B? unchecked goal?) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.closeBlock; tin_go

@@ -366,8 +366,8 @@ theorem zero_stmtCallee :
   unfold Ochr.stmtCallee; grows_go
 
 theorem zero_evalCall :
-    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)) (blockRun : Option (Bool × Option Value)), GrowsIn tb (Ochr.evalCall 0 typed f as head cls? res? given blockRun) := by
-  intro typed f as head cls? res? given blockRun
+    ∀ (typed : Bool) (f : Term) (as : List Term) (head : Bool) (cls? : Option Nat) (res? : Option DeclInfo) (given : Option (Value × List Value)) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), GrowsIn tb (Ochr.evalCall 0 typed f as head cls? res? given blockRun blockHint) := by
+  intro typed f as head cls? res? given blockRun blockHint
   unfold Ochr.evalCall; grows_go
 
 theorem zero_argHint :
@@ -416,18 +416,18 @@ theorem zero_endBorrowArgs :
   unfold Ochr.endBorrowArgs; grows_go
 
 theorem zero_runBody :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (blockRun : Option (Bool × Option Value)), GrowsIn tb (Ochr.runBody 0 fv cs t rd ws B blockRun) := by
-  intro fv cs t rd ws B blockRun
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), GrowsIn tb (Ochr.runBody 0 fv cs t rd ws B blockRun blockHint) := by
+  intro fv cs t rd ws B blockRun blockHint
   unfold Ochr.runBody; grows_go
 
 theorem zero_runBodyCore :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term) (blockRun : Option (Bool × Option Value)), GrowsIn tb (Ochr.runBodyCore 0 fv cs t rd ws B self hs ds c dec body blockRun) := by
-  intro fv cs t rd ws B self hs ds c dec body blockRun
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), GrowsIn tb (Ochr.runBodyCore 0 fv cs t rd ws B self hs ds c dec body blockRun blockHint) := by
+  intro fv cs t rd ws B self hs ds c dec body blockRun blockHint
   unfold Ochr.runBodyCore; grows_go
 
 theorem zero_callFn :
-    ∀ (typed : Bool) (fT : Option Value) (n : Nat) (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat) (recUid? : Option Nat) (res : DeclInfo) (fills : Array Bool) (want : Bool) (defer : Bool) (resTy : Option Value) (blockRun : Option (Bool × Option Value)), GrowsIn tb (Ochr.callFn 0 typed fT n tys head cls? recUid? res fills want defer resTy blockRun) := by
-  intro typed fT n tys head cls? recUid? res fills want defer resTy blockRun
+    ∀ (typed : Bool) (fT : Option Value) (n : Nat) (tys : Array (Option Value)) (head : Bool) (cls? : Option Nat) (recUid? : Option Nat) (res : DeclInfo) (fills : Array Bool) (want : Bool) (defer : Bool) (resTy : Option Value) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), GrowsIn tb (Ochr.callFn 0 typed fT n tys head cls? recUid? res fills want defer resTy blockRun blockHint) := by
+  intro typed fT n tys head cls? recUid? res fills want defer resTy blockRun blockHint
   unfold Ochr.callFn; grows_go
 
 theorem zero_closeCall :
@@ -550,8 +550,8 @@ theorem zero_blockCaptures :
   unfold Ochr.blockCaptures; grows_go
 
 theorem zero_closeBlock :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, GrowsIn tb (a.setup b)) ∧ ∀ t r, GrowsIn tb (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), GrowsIn tb (Ochr.closeBlock 0 mt arms B? unchecked) := by
-  intro mt arms harms B? unchecked
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, ∀ b, GrowsIn tb (a.setup b)) (B? : Option Value) (unchecked : Option (Bool × Option Value)) (goal? : Option (Value × (Value → Value → String))), GrowsIn tb (Ochr.closeBlock 0 mt arms B? unchecked goal?) := by
+  intro mt arms harms B? unchecked goal?
   unfold Ochr.closeBlock; grows_go
 
 theorem zero_observe :

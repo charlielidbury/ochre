@@ -43,8 +43,8 @@ theorem step_blockCaptures (ih : MachineGrows tb nf) :
   unfold Ochr.blockCaptures; grows_go ih
 
 theorem step_closeBlock (ih : MachineGrows tb nf) :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, GrowsIn tb (a.setup b)) ∧ ∀ t r, GrowsIn tb (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), GrowsIn tb (Ochr.closeBlock ((nf + 1)) mt arms B? unchecked) := by
-  intro mt arms harms B? unchecked
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, ∀ b, GrowsIn tb (a.setup b)) (B? : Option Value) (unchecked : Option (Bool × Option Value)) (goal? : Option (Value × (Value → Value → String))), GrowsIn tb (Ochr.closeBlock ((nf + 1)) mt arms B? unchecked goal?) := by
+  intro mt arms harms B? unchecked goal?
   unfold Ochr.closeBlock; grows_go ih
 
 end Ochr.Meaning.Steps.Machine
