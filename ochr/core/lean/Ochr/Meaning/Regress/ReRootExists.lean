@@ -51,7 +51,9 @@ ochr ReRootExists uses Nats, Lists {
     match k { Z => (rr := Whole(&c); ()), S m => (let a = (c.0).0; ()) };
     (c.0).1)
   -- control: without the lending only `(c.0).0` is moved
-  def NotLentRead (xs : List(Nat)) (ys : List(Nat)) (zs : List(Nat)) (us : List(Nat)) (vs : List(Nat)) (ws : List(Nat)) : List(Nat) := (
+  -- merge1 (D183): REJECTED now ("[Read] rr was moved out or its borrow ended"), as main's `JoinPlaces.NotLentRead`: the
+  -- non-tail match on the known `k` is its block's call, whose entry ends `rr`'s borrow (D90's gap EK, D183's class 2)
+  reject def NotLentRead (xs : List(Nat)) (ys : List(Nat)) (zs : List(Nat)) (us : List(Nat)) (vs : List(Nat)) (ws : List(Nat)) : List(Nat) := (
     let k = Z;
     let c = MkOut(MkIn(xs, ys), zs);
     let e = MkOut(MkIn(us, vs), ws);

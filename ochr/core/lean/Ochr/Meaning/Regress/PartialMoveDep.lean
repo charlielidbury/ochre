@@ -34,7 +34,10 @@ ochr PartialMoveDep uses Nats, Logic {
   def Fin1N (n : Nat) : Type := match n { Z => Void, S m => One }
   inductive Pk (n : Nat) := MkPk(a : Fin1N(n), b : Nat)
   inductive WP := MkWP(n : Nat, x : Pk(n))
-  def JK (w : WP) : Nat := (let k = Z; match k { Z => (let a = w.0; Z), S j => (let c = (w.1).1; Z) }; Z)
+  -- merge1 (D183): REJECTED now, as its generic twin `JGen`: the non-tail match on the known `Z` is its block's call, and
+  -- the block's capture rule meets `w.0` moved where `w.1`'s type reads it (D183's class 2, "the block form's limits, now
+  -- also on a known scrutinee"); the model lemma below is unchanged
+  reject def JK (w : WP) : Nat := (let k = Z; match k { Z => (let a = w.0; Z), S j => (let c = (w.1).1; Z) }; Z)
   reject def JKRead (w : WP) : Nat := (
     let k = Z; match k { Z => (let a = w.0; Z), S j => (let c = (w.1).1; Z) }; let d = (w.1).0; Z)
   reject def Direct (w : WP) : Nat := (let a = w.0; let c = (w.1).1; Z)

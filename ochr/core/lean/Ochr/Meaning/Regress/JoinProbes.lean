@@ -45,7 +45,10 @@ ochr JoinProbes uses Nats, Lists, Boxes {
     p.0
   )
   -- so two sides that differ only in refilling it are `Id`: both leave it moved
-  def IdRefill (xs : List(Nat)) (ys : List(Nat)) : Nat := (
+  -- merge1 (D183): REJECTED now ("[Borrow] p.fst was moved out"): each side's non-tail match on the known `k` is its
+  -- block's call, which takes `p.0` by `&` for the arm that refills it, and `p.0` is moved (D183's class 2, "re-initialising
+  -- a moved place", `Moves84.RefillBoth`'s shape); the join's grain below is unchanged (a tail match keeps its join)
+  reject def IdRefill (xs : List(Nat)) (ys : List(Nat)) : Nat := (
     let k = Z;
     let p = (xs, Z);
     let a = p.0;

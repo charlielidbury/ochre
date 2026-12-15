@@ -76,8 +76,9 @@ def c1States : List MState := Id.run do
         if let .deep _ none st := e then out := out ++ [st]
   return out
 
--- at a match's arm: a state with a dangling mark exists; there the old clause fails and (L′) holds
-#guard v1States.any fun st => danglingMarkB st && !oldLB st && newLB st
+-- merge1 (R1, D183): the guard "at a match's arm: a state with a dangling mark exists" DELETED: it pinned `joinEnds`'
+-- rule-2 marks for a label reserved before the arm, which are gone; `V1`'s match is now its block's call, whose arm runs
+-- inside the call (rule 1, the call's twin below)
 -- the call's twin: inside the callee's body, the same
 #guard c1States.any fun st => danglingMarkB st && !oldLB st && newLB st
 -- (L′) holds at every recorded state of both

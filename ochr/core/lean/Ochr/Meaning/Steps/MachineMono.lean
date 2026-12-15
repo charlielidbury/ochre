@@ -157,7 +157,7 @@ theorem grows_closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : O
 theorem grows_closeBlock_of (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Value)
     (h : ∀ a ∈ arms, GrowsM a.setup ∧ ∀ r, GrowsM (a.body r)) : GrowsM (Ochr.closeBlock fuel mt arms B?) :=
   growsM_of_growsIn fun _ => (machineGrows fuel).closeBlock mt arms
-    (fun a ha => ⟨growsIn_of_growsM (h a ha).1, fun r => growsIn_of_growsM ((h a ha).2 r)⟩) B?
+    (fun a ha => ⟨growsIn_of_growsM (h a ha).1, fun r => growsIn_of_growsM ((h a ha).2 r)⟩) B? none
 theorem grows_joinDrop (fuel : Nat) (mt : Term) {run : M (Value × Option Value)} (h : GrowsM run) :
     GrowsM (Ochr.joinDrop fuel mt run) :=
   growsM_of_growsIn fun _ => (machineGrows fuel).joinDrop mt run (growsIn_of_growsM h)
