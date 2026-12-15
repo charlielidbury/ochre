@@ -661,7 +661,7 @@ theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fu
   cases m with
   | zero =>
     refine ⟨stlZ, .zero, .tNat, ⟨bkZ, stkZ, hrZ⟩, ρ, Δ, π, (.el0 Nat 0, .plain TyM.nat), dropN (KP dm D φ Δ) s,
-      ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hZ hm0, rfl, fun T e _ => by cases e; rfl, rfl, ?_, ?_⟩
+      ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hZ hm0, by rw [meanV], fun T e _ => by cases e; rfl, rfl, ?_, ?_⟩
     · rw [hsz, ← hkZ.absTy]; decide
     · rw [← hkZ.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
     · exact (pre_lzT Δ ρ hm0).of_kern (kern_lzT.trans (hkZ.withTempT _ _))
@@ -675,7 +675,7 @@ theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fu
     · rw [hsz] at hσ
       obtain rfl : σ = 0 := by omega
       exact ⟨rfl, by show ΔPS 0 = Δ 0; rw [hΔ0]; rfl⟩
-    · show ρS ρ a 1 = _; simp [ρS]
+    · rw [meanV]; show ρS ρ a 1 = _; simp [ρS]
     · exact (pre_lsT ρ hm0).of_kern (kern_lsT.trans (hkS.withTempT _ _))
     · exact rel_withTempT_inertA ((rel_leafS hr0 hm0).of_kern hkS) (abs_inertA 1) _
 

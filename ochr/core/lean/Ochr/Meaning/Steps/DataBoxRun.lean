@@ -131,7 +131,7 @@ theorem runWrap (hd : ParDecWrap K.D) (hΓ : K.Γ = [declBox])
   have hrf : ∀ (T : TyS) (rh : Option Rec), runFields K ρ φ false declBox 0 0 rh [] [] [.place (.var 0)] s =
       some (([.el0 Nat a], []), moveRoot K s) := by
     intro T rh
-    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, bind, Option.bind]
+    simp only [runFields.eq_def, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, bind, Option.bind]
     rw [runReadN (K := K) (ρ := ρ) h hd.2.1 hd.2.2 false]
     simp only [pure, fieldTerm_box]
     rfl

@@ -72,8 +72,8 @@ theorem eta_eq : ((outSt? E).map fun s => s.etaRefs.map fun (σ, r) => (σ, r ==
 theorem meanV_popped (K : RunCtx) (ρ : Assignment) (φ φ' : Future) (T T' : TyS)
     (hΓ : K.Γ.find? (·.name == "PQ") = some pqDecl) :
     meanV K ρ φ T poppedV = meanV K ρ φ' T' poppedV := by
-  simp only [poppedV, meanV, hΓ]
-  rfl
+  simp only [poppedV, meanV, hΓ, meanParams, meanFields]
+  all_goals rfl
 
 /-- (β) THE CLAUSE FOR THE `subst` REWRITE AT THE PINNED STATE: the waiting value `σ0` (pushed) and the popped
 `MkPQ(σ1, σ2)` mean the same at every type and future, under any exit assignment `ρ'` meeting the assignment's `eta`
@@ -85,6 +85,6 @@ theorem subst_keeps_meaning (K : RunCtx) (Δ' : Nat → TyS) (ρ ρ' : Assignmen
     meanV { K with Δ := Δ' } ρ' φ' T poppedV = meanV K ρ φ T (.abs 0) := by
   have hΓ' : ({ K with Δ := Δ' } : RunCtx).Γ.find? (·.name == "PQ") = some pqDecl := hΓ
   rw [meanV_popped { K with Δ := Δ' } ρ' φ' (fun _ => .err) T (.plain A) hΓ', ← meanV_eq_mean, ← heta, hagree]
-  rfl
+  rw [meanV]
 
 end Ochr.Meaning.Regress.JoinDropEta

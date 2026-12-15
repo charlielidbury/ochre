@@ -337,7 +337,7 @@ theorem runFields_of_ref {K : RunCtx} {ρ : Assignment} {φ : Future} {d : IndDe
       have := hlab (j + 1) r' (by simpa using hj)
       rwa [show i + (j + 1) = i + 1 + j by omega] at this
     simp only [fieldHintR] at hr
-    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT]
+    rw [runFields.eq_def]; simp only [SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT]
     have hc : ¬ (r.2.label.isSome = true ∧ (!fieldTermRef d c i) = true) := by
       rintro ⟨h1, h2⟩
       rcases hl0 with h0 | h0
@@ -528,7 +528,7 @@ theorem meanParams_of_ext {K : RunCtx} {ρ ρ' : Assignment} {Δ' : Nat → TyS}
       ∀ l, p.hasLoanM l = true → l < st.nextLoan) →
     meanParams { K with Δ := Δ' } ρ' (fun l => φ (π' l)) d i earlier ps =
       meanParams K ρ (fun l => φ (π l)) d i earlier ps
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [meanParams]
   | p :: ps, i, earlier, hb => by
     have hp := hb p (List.mem_cons_self ..)
     simp only [meanParams]
@@ -586,7 +586,7 @@ theorem runFields_cons_inv {K : RunCtx} {ρ : Assignment} {φ : Future} {d : Ind
       (runFields K ρ φ false d c (i + 1) rh (unifyTyS K.dm d.params.length FT r.2 msol) (earlier ++ [r.1]) as
         s₁).isSome := by
   simp only [fieldHintR, hFT]
-  simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT] at hok
+  rw [runFields.eq_def] at hok; simp only [SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT] at hok
   split at hok
   · rename_i r s₁ heq
     refine ⟨r, s₁, heq, ?_⟩
@@ -606,7 +606,7 @@ theorem runFields_cons_label {K : RunCtx} {ρ : Assignment} {φ : Future} {d : I
     (hx : runT K ρ φ false (fieldHintR K d c i rh msol earlier a) a s = some (r, s₁)) :
     r.2.label = none ∨ fieldTermRef d c i = true := by
   simp only [fieldHintR, hFT] at hx
-  simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT] at hok
+  rw [runFields.eq_def] at hok; simp only [SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT] at hok
   split at hok
   · rename_i r' s' heq
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hx.symm.trans heq))
@@ -1042,7 +1042,7 @@ theorem refFields_labels {K : RunCtx} {ρ : Assignment} {φ : Future} {d : IndDe
   | nil => intro j r hj; simp at hj
   | @cons i msol msolF earlier a as s s₁ sF r rs FT hFT hr hrest ih =>
     simp only [fieldHintR, hFT] at hr
-    simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT] at hok
+    rw [runFields.eq_def] at hok; simp only [SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind, hFT] at hok
     split at hok
     · rename_i a' s' heq
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hr.symm.trans heq))

@@ -132,7 +132,7 @@ theorem stepNat (hIT : InvPushType) (K : RunCtx) (φ : Future) : StepNat K φ :=
   exact outLK_of_outK (fun f as h e => by cases e) <| eval_of_coreK (K := { K with Δ := Δ }) evalInvD (P := fun _ => True) (TY := fun _ => True)
     (fun _ _ _ _ _ => trivial) (fun w e => by cases e) (fun f as h e => by cases e)
     hany (type_coreSimK hIT .tNat TyM.nat (.inl rfl) (natInvE m) (fun _ _ _ => by rw [runT]; rfl)
-      (fun _ _ _ _ => rfl))
+      (fun _ _ _ _ => by rw [meanV] <;> rfl))
     st st' typed hint v T? s π hue trivial trivial hm htl htd hp hrt hr hS hv hab het hhb hec hnh (hfz _) hok hD given hgc bh h
 
 /-- **The step for `Unit`, in general**: `StepUnit` for every context and future. ASSUMES 1 fact about the
@@ -149,7 +149,7 @@ theorem stepUnit (hIT : InvPushType) (K : RunCtx) (φ : Future) : StepUnit K φ 
   exact outLK_of_outK (fun f as h e => by cases e) <| eval_of_coreK (K := { K with Δ := Δ }) evalInvD (P := fun _ => True) (TY := fun _ => True)
     (fun _ _ _ _ _ => trivial) (fun w e => by cases e) (fun f as h e => by cases e)
     hany (type_coreSimK hIT .tUnit TyM.unit (.inr rfl) (unitInvE m) (fun _ _ _ => by rw [runT]; rfl)
-      (fun _ _ _ _ => rfl))
+      (fun _ _ _ _ => by rw [meanV] <;> rfl))
     st st' typed hint v T? s π hue trivial trivial hm htl htd hp hrt hr hS hv hab het hhb hec hnh (hfz _) hok hD given hgc bh h
 
 end Ochr.Meaning.Steps.Form.Master

@@ -137,7 +137,7 @@ theorem varAbs_core (hV : VarNumAInv) (hN : InvNumA) {n i : Nat} :
   have hRσ₁ : st₁.norm.Refd σ := .val (.abs σ) (by
     show _ ∈ Env.values st₁.env.erase
     rw [values_erase]; exact List.mem_map.mpr ⟨_, (lookup_pos hb₁).1, by rw [hvb₁, hbv]⟩) (abs_hasAbs σ)
-  have hmeanV : ∀ ψ hint', meanV K ρ ψ hint' b.val = .el0 Nat m := fun ψ hint' => by rw [hbv]; exact hmρ
+  have hmeanV : ∀ ψ hint', meanV K ρ ψ hint' b.val = .el0 Nat m := fun ψ hint' => by rw [hbv, meanV]; exact hmρ
   have hagree : ∀ T, T? = some T → StrAgree K ρ T { s.tyAt (.bind f j) with label := none } := by
     intro T e
     have := hT T e; rw [hty] at this; cases this

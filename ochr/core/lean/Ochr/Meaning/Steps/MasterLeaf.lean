@@ -105,7 +105,7 @@ theorem tt_coreSimK {n : Nat} {P : MState → Prop} {TY : Bool → Prop} : CoreS
   have hinv : Inv K.D K.Γ (st.withTempT .unit (some .tUnit)).norm :=
     invSteps.pushInert K.D K.Γ st .unit _ (.inr rfl) hp.inv
   refine ⟨⟨ρ, K.Δ, π, (.el0 Unit (), .plain TyM.unit), s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩,
-    fun _ _ => rfl⟩, runT_tt _ _ _, rfl, fun T hT _ => ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, hinv,
+    fun _ _ => rfl⟩, runT_tt _ _ _, by rw [meanV], fun T hT _ => ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, hinv,
     asg_withTempT_inert hp.asg Value.inert_unit _⟩, rel_withTempT_inert hr Value.inert_unit _, rfl,
     TempsMean.refl _ _ _ _ _⟩, Kept.rfl' _,
     Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩

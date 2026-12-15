@@ -54,6 +54,7 @@ theorem run_fix_of_mem (tl : Bool) (hint : TyS) (self : Hint) (hs : List Hint) (
     -- lead94 (the `.fix` clause's `PiOk`, measured): the function type well formed; at a concrete closure, by
     -- computation (each domain and the codomain have a level)
     (hpi : PiOk K.dm.read (runDoms K ρ φ s ds) [] (codOf K ρ φ s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) c) := by
+      simp only [runDoms, bindsOf, codOf, runBinds, run, runT, Term.refBody, Term.isRefTy]
       repeat (first | exact rfl | refine ⟨rfl, fun _ _ => ?_⟩)) :
     runT K ρ φ tl hint (.fix self hs ds c dec body) s =
       some ((fixClo K ρ φ s hs ds c dec body, .plain (fixTy K ρ φ s hs ds c)), fixMoves K (.fix self hs ds c dec body) s) := by

@@ -27,7 +27,7 @@ theorem bindsOf_nat (s : SState) (hd : K.D.paramDecls (scopeOf s) [.nat] = [.oth
   simp only [runBinds, mkBind, runT_nat]
   rfl
 theorem codOf_nat (s : SState) (bs : List PBind) (rs : List Bool) : codOf K ρ φ s bs rs .nat = outI := by
-  unfold codOf; simp only [runT_nat]; rfl
+  unfold codOf; simp only [Term.refBody, Term.isRefTy, runT_nat]; all_goals rfl
 theorem runDoms_nat (s : SState) (hd : K.D.paramDecls (scopeOf s) [.nat] = [.other]) :
     runDoms K ρ φ s [.nat] = psI := by
   unfold runDoms; rw [bindsOf_nat K ρ φ s hd]; rfl

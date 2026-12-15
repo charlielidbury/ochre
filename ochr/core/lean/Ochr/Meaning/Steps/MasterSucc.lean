@@ -465,6 +465,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
       exact hST { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) m u hu st₀ st₁ st₂ bh₁ bh₂ v₀ T₀ r hu₀ hx₂ hp₁ (fun T e => hagr T e hue.agree) hmean hgu
   have hrun := hcl hmem
   have hmv : meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) (.plain TyM.nat) (.succ v₀) = r.1.succ := by
+    rw [meanV]
     show (meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) (.plain TyM.nat) v₀).succ = _
     -- the argument's value in flight is top-hint-free: the invariant's (WF10), (WF16) at it
     have hne₁ : 0 < st₁.env.size := by

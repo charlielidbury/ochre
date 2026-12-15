@@ -184,7 +184,7 @@ theorem disj_fo_absurd {T : TyM} {a b : Value} (hd : distinctCtors a b = true)
     cases b with
     | succ b' =>
       obtain ⟨m, hm⟩ := side_succ_num sb
-      have e' : Sem.el0 Nat 0 = (meanV K ρ φ (.plain TyM.nat) b').succ := e
+      have e' : Sem.el0 Nat 0 = (meanV K ρ φ (.plain TyM.nat) b').succ := by rw [meanV, meanV] at e; exact e
       rw [hm, sem_succ_el0] at e'
       cases e'
     | _ => simp [distinctCtors] at hd
@@ -192,7 +192,7 @@ theorem disj_fo_absurd {T : TyM} {a b : Value} (hd : distinctCtors a b = true)
     cases b with
     | zero =>
       obtain ⟨n, hn⟩ := side_succ_num sa
-      have e' : (meanV K ρ φ (.plain TyM.nat) a').succ = Sem.el0 Nat 0 := e
+      have e' : (meanV K ρ φ (.plain TyM.nat) a').succ = Sem.el0 Nat 0 := by rw [meanV, meanV] at e; exact e
       rw [hn, sem_succ_el0] at e'
       cases e'
     | _ => simp [distinctCtors] at hd
@@ -217,8 +217,9 @@ end
 
 theorem meanParams_length (K : RunCtx) (ρ : Assignment) (φ : Future) (d : IndDecl) :
     ∀ (i : Nat) (e : List Sem) (as : List Value), (meanParams K ρ φ d i e as).length = as.length
-  | _, _, [] => rfl
+  | _, _, [] => by simp only [meanParams] <;> rfl
   | i, e, a :: as => by
+    rw [meanParams]
     show (_ :: meanParams K ρ φ d (i + 1) _ as).length = _
     simp [meanParams_length K ρ φ d (i + 1) _ as]
 
@@ -249,7 +250,7 @@ theorem eqTo_fo (hp : PremFn K ρ φ G) (hu : UnitOk K ρ φ FO) (hl : LibOk K �
         rw [(beq_bot_iff a).2 hab, (beq_bot_iff b).2 hb']
       rcases sb with hb' | hb'
       · exact hb hb'
-      · subst hab; exact mem_ne_moved hb' (e.symm.trans rfl)
+      · subst hab; exact mem_ne_moved hb' (e.symm.trans (by rw [meanV]))
     · rcases sa with ha' | ha'
       · exact hab ha'
       · have hb : b = .bot := by
@@ -260,7 +261,7 @@ theorem eqTo_fo (hp : PremFn K ρ φ G) (hu : UnitOk K ρ φ FO) (hl : LibOk K �
           · exact absurd ((beq_bot_iff b).1 e2) hnb
           · exact absurd ((beq_bot_iff a).1 e1) hab
           · rfl
-        subst hb; exact mem_ne_moved ha' (e.trans rfl)
+        subst hb; exact mem_ne_moved ha' (e.trans (by rw [meanV]))
   | _, _, _, _, .refl d, pa, pb, na, nb, sa, sb, _ => fun hint => by
     rw [hl.tru hint, convV_alike_fo hp hu d pa pb _ _ na nb (fit_of_sideV sa) (fit_of_sideV sb)]
     congr 2
@@ -268,10 +269,11 @@ theorem eqTo_fo (hp : PremFn K ρ φ G) (hu : UnitOk K ρ φ FO) (hl : LibOk K �
   | A, .succ a', .succ b', P, .succ d, .succ pa, .succ pb, na, nb, sa, sb, _ => by
     obtain ⟨n, hn⟩ := side_succ_num sa
     obtain ⟨m, hm⟩ := side_succ_num sb
-    have ih := eqTo_fo hp hu hl hf hlf hΓ d pa pb na nb (side_of_num hn) (side_of_num hm) rfl
+    have ih := eqTo_fo hp hu hl hf hlf hΓ d pa pb na nb (side_of_num hn) (side_of_num hm) (by rw [capTy_tNat]; rfl)
     intro hint
     rw [ih hint]
     congr 2
+    rw [capTy_tNat, meanV, meanV]
     show (meanV K ρ φ (.plain TyM.nat) a' = meanV K ρ φ (.plain TyM.nat) b') =
       ((meanV K ρ φ (.plain TyM.nat) a').succ = (meanV K ρ φ (.plain TyM.nat) b').succ)
     rw [hn, hm, sem_succ_el0, sem_succ_el0]
@@ -364,7 +366,7 @@ theorem eqL_fo (hp : PremFn K ρ φ G) (hu : UnitOk K ρ φ FO) (hl : LibOk K ρ
         (capTy K ρ φ T).level.isSome = true) →
       PropU K ρ φ (andList Ps) (meanFields K ρ φ d r c i ea fs = meanFields K ρ φ d r c i eb gs)
   | _, _, _, _, .nil, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ =>
-    propU_congr (propU_andList_nil hl) (propext ⟨fun _ => rfl, fun _ => trivial⟩)
+    propU_congr (propU_andList_nil hl) (propext ⟨fun _ => by simp only [meanFields], fun _ => trivial⟩)
   | _, _, _, _, @EqL.cons _ _ _ _ T f g P Ts fs gs Ps hT hrest, i, n, ea, eb, hok, hc, hn, hla, hlb, hag,
       hidx, pfs, pgs, nfs, ngs, hFa, hFb, hTs => by
     obtain ⟨nf, nfs'⟩ := nfs
@@ -384,17 +386,18 @@ theorem eqL_fo (hp : PremFn K ρ φ G) (hu : UnitOk K ρ φ FO) (hl : LibOk K ρ
       intro k T' hk
       obtain ⟨e1, e2⟩ := hTs (k + 1) T' (by simpa using hk)
       refine ⟨?_, e2⟩
-      rw [e1, show i + (k + 1) = i + 1 + k by omega]
+      rw [e1, show i + (k + 1) = i + 1 + k by omega, meanFields]
       show K.dm.fieldTyR d r c (i + 1 + k) (ea ++ (meanV K ρ φ (.plain (K.dm.fieldTyR d r c i ea)) f ::
           meanFields K ρ φ d r c (i + 1) (ea ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i ea)) f]) fs).take (k + 1)) = _
       simp [List.take_succ_cons]
     have hFa' : FitsM K.dm.sig d r c i n (ea.map Sem.small)
         (meanV K ρ φ (.plain (K.dm.fieldTyR d r c i ea)) f ::
-          meanFields K ρ φ d r c (i + 1) (ea ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i ea)) f]) fs) := hFa
+          meanFields K ρ φ d r c (i + 1) (ea ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i ea)) f]) fs) := by rw [meanFields] at hFa; exact hFa
     have hFb' : FitsM K.dm.sig d r c i n (eb.map Sem.small)
         (meanV K ρ φ (.plain (K.dm.fieldTyR d r c i eb)) g ::
-          meanFields K ρ φ d r c (i + 1) (eb ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i eb)) g]) gs) := hFb
+          meanFields K ρ φ d r c (i + 1) (eb ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i eb)) g]) gs) := by rw [meanFields] at hFb; exact hFb
     have ihT := eqTo_fo hp hu hl hf hlf hΓ hT pf pg nf ng
+    rw [meanFields, meanFields]
     show PropU K ρ φ (andList (P :: Ps))
       (meanV K ρ φ (.plain (K.dm.fieldTyR d r c i ea)) f ::
           meanFields K ρ φ d r c (i + 1) (ea ++ [meanV K ρ φ (.plain (K.dm.fieldTyR d r c i ea)) f]) fs =

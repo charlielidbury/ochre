@@ -181,8 +181,8 @@ theorem skel_envB (Δ : Nat → TyS) (ρ : Assignment) (st : MState) (v : Value)
   have h1 : Binding.refTy (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (envB v) 1 1 (bB v) =
       .plain (tyBM dm) := by
     rw [Binding.refTy_unmarked _ _ _ _ _ _ _ _ rfl]
-    show TyS.plain (meanV (KNot dm D φ Δ rest) ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = _
-    rw [meanV_tyB _ rfl]; rfl
+    show TyS.plain (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = _
+    rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
   simp only [envB, List.zipIdx, List.map, Nat.zero_add]
   simp only [bindSkel]; erw [h0, h1]; rfl
 
@@ -278,8 +278,11 @@ theorem rel_refineB {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {st'
 /-- `b` holding a constructor of `B` means it. -/
 theorem mean_envB_ctor (Δ : Nat → TyS) (ρ : Assignment) (ψ : Future) (c : Nat) (x : Hint) :
     Env.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ ψ (envB (.ind "B" c x [] [])) (.bind 1 1) =
-      datB dm c :=
-  meanV_ctorB (KNot dm D φ Δ rest) rfl ρ ψ (Value.tyS (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ tyB) c x
+      datB dm c := by
+  show Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ ψ
+    (Value.tyS (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ tyB) (.ind "B" c x [] []) = _
+  rw [meanV_eq_mean]
+  exact meanV_ctorB (KNot dm D φ Δ rest) rfl ρ ψ (Value.tyS (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ tyB) c x
 
 /-- **World `T`'s leaf is related to the reference's state after the match** (the refinement; the arm and the join
 change nothing). -/
@@ -561,11 +564,12 @@ theorem pre_leafB (hdm : DataModelB dm D rest) (hdec : DecNot D) (Δ : Nat → T
     · intro σ w h; rw [heta] at h; cases h
     · intro σ r h; rw [hrefs] at h; simp only [List.mem_singleton, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
       rw [h0, hvc]
+      rw [meanV_eq_mean]
       exact (meanV_ctorB (KNot dm D φ Δ rest) rfl ρ (fun _ => .err)
         (.plain (MState.absTyM (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ st 0)) c x).symm
     · intro G h; rw [MState.goalM, hg] at h; simp only [Option.map_some, Option.some.injEq] at h; subst h
-      show (meanV (KNot dm D φ Δ rest) ρ (fun _ => .err) (.plain TyM.err) tyB).asTy.level.isSome = true
-      rw [meanV_tyB _ rfl]; exact tyBM_level dm
+      show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy.level.isSome = true
+      rw [meanV_eq_mean, meanV_tyB _ rfl]; exact tyBM_level dm
 
 theorem pre_ltT (hdm : DataModelB dm D rest) (hdec : DecNot D) (Δ : Nat → TyS)
     (ρ : Assignment) (h0 : ρ 0 = datB dm 0) : Pre (KNot dm D φ Δ rest) ρ ltT :=
@@ -618,8 +622,8 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
     have h := hp0.asg.asg.mem 0 hrefd (by rw [norm_stNot]; decide)
     rw [norm_stNot] at h
     have e : MState.absTyM (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ stNot 0 = tyBM dm := by
-      show (meanV (KNot dm D φ Δ rest) ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = _
-      rw [meanV_tyB _ rfl]; rfl
+      show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = _
+      rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
     rw [e] at h
     exact mem_B dm h
   have hP := refNot_of_rel hr0
@@ -631,8 +635,8 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
     · rw [hsz, ← hkT.absTy]; decide
     · rw [← hkT.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
     · intro T e _; cases e
-      show (meanV (KNot dm D φ Δ rest) ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
-      rw [meanV_tyB _ rfl]; rfl
+      show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
+      rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
     · exact (pre_ltT hdm hdec Δ ρ h0).of_kern (kern_ltT.trans (hkT.withTempT _ _))
     · exact rel_withTempT_inertO ((rel_leafT hr0 h0).of_kern hkT) (inertO_ctorB 1 _) _
   · refine ⟨stlF, vT, tyB, ⟨bkF, stkF, hrF⟩, ρ, Δ, π, (datB dm 0, .plain (tyBM dm)), s,
@@ -640,8 +644,8 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
     · rw [hsz, ← hkF.absTy]; decide
     · rw [← hkF.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
     · intro T e _; cases e
-      show (meanV (KNot dm D φ Δ rest) ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
-      rw [meanV_tyB _ rfl]; rfl
+      show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
+      rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
     · exact (pre_lfT hdm hdec Δ ρ h0).of_kern (kern_lfT.trans (hkF.withTempT _ _))
     · exact rel_withTempT_inertO ((rel_leafF hr0 h0).of_kern hkF) (inertO_ctorB 0 _) _
   · omega

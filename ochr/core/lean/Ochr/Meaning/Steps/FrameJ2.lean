@@ -146,7 +146,8 @@ theorem callFrame_J2 (K : RunCtx) (ρ : Assignment) (φ : Future) (s₂ : SState
     callFrame K ρ φ [] [] (f, .plain (piTyAt K.dm.read 1 psI outI)) none .other bs [(.el0 Nat a, .plain TyM.nat)] s₂ =
       inPlaceJ2 K.dm.read s₂ f a := by
   subst hbs
-  rfl
+  simp only [callFrame, capsVals, capsTys]
+  all_goals rfl
 
 /-- **The instance of the frame property `J2`'s step needs** (a model fact; docs/31 D128; PROVED by
 `FrameFrag.frameJ2_holds`, docs/31 D129, with none of the hypotheses `FundCtx`, `FrameStart`, `SGood`

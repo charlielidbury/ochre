@@ -209,7 +209,7 @@ theorem column_B (hE : EvalInv) (hZ : ZeroInv) (hS : SuccInv) (hB : BorrowNumInv
       ((rel_stC dm D ρ φ).of_kern hk) (sgood_stC dm D ρ φ) (by simp [bodyB, Term.valsOk])
       (fun σ h => by simp [bodyB, Term.anyAtom] at h) (by decide)
       (by rw [hsc]; exact flags_bodyB hd) (fun e => by cases e) hD bh h
-  have h0 : r.1 = .el0 Nat 0 := by rw [← hmean]; rfl
+  have h0 : r.1 = .el0 Nat 0 := by rw [← hmean, meanV]
   refine ⟨r, s', hx, h0, by rw [h0]; exact ⟨0, rfl⟩, ?_⟩
   rw [← hagree _ rfl (.inr rfl)]; rfl
 

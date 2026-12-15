@@ -37,13 +37,14 @@ theorem _root_.Ochr.Value.NumA.mean {v : Value} (h : v.NumA) {ρ : Assignment}
     (hρ : ∀ σ, v.hasAbs σ = true → ∃ m, ρ σ = .el0 Nat m) :
     ∃ m : Nat, ∀ (K : RunCtx) (φ : Future) (hint : TyS), meanV K ρ φ hint v = .el0 Nat m := by
   induction h with
-  | zero => exact ⟨0, fun _ _ _ => rfl⟩
+  | zero => exact ⟨0, fun _ _ _ => by rw [meanV]⟩
   | abs σ =>
     obtain ⟨m, hm⟩ := hρ σ (abs_hasAbs σ)
-    exact ⟨m, fun _ _ _ => hm⟩
+    exact ⟨m, fun _ _ _ => by rw [meanV]; exact hm⟩
   | succ _ ih =>
     obtain ⟨m, hm⟩ := ih (fun σ hσ => hρ σ (by rw [hasAbs_succ]; exact hσ))
     refine ⟨m + 1, fun K φ hint => ?_⟩
+    rw [meanV]
     show (meanV K ρ φ (.plain TyM.nat) _).succ = _
     rw [hm, Sem.succ, Sem.asNat_el0]
 

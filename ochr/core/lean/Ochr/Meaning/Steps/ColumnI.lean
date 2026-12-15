@@ -164,7 +164,7 @@ theorem body_runI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv
       (by rw [hsc]; exact flags_bodyI hDI) (fun e => by cases e) hD bh h
   refine ⟨r, s', hx, ?_, ?_, liveLabels_of_rel hrel (hnb.withTempT _ (fun _ _ e => by cases e))⟩
   · have h0 : ρ' 0 = ρAt ρ a 0 := (hext.agree 0 (by rw [← kern_absTy hk]; decide)).1
-    rw [← hmean]
+    rw [← hmean, meanV, meanV]
     show (ρ' 0).succ = _
     rw [h0]
     show Sem.succ (.el0 Nat a) = _

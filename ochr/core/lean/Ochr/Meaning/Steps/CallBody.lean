@@ -192,6 +192,7 @@ theorem bodyLazy_out (hB : BodyLazyInv) (hN : InvNumA) {R : List DeclInfo} (hd :
   have hvR : ∀ σ, (Value.succ b.val).hasAbs σ = true → st₁.norm.Refd σ := fun σ h' => by
     rw [hsN.hasAbs σ] at h'; cases h'
   have hmean : ∀ ψ, meanV K ρ ψ (.plain TyM.nat) (Value.succ b.val) = .el0 Nat (m + 1) := fun ψ => by
+    rw [meanV]
     show (meanV K ρ ψ (.plain TyM.nat) b.val).succ = _
     rw [hmv, Sem.succ, Sem.asNat_el0]
   cases hc : K.D.copy (K.D.placeDecl R (.var 0))
