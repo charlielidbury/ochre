@@ -867,6 +867,52 @@ ochr TailGoal uses Logic, Nats, Bools {
   ("WGxr", "the body of WGxr has type ⊤, but the goal is Eq(Nat, σ0, 1)"),
   ("WGxt", "the body of WGxt has type ⊤, but the goal is False")]
 
+/-! D188, amended (lane checker39): a block of the erased class (every arm a proof: an annotated match of proposition
+type, `J`'s block with a motive into `Prop`, an unannotated match of proofs) whose arm's `let` prefix moves a place.
+Checked as the tail of the block's body, that prefix's move was logged in the block's frame, while the static join,
+which skips an erased term (it runs on its own copy, D68), records none: D84's internal assertion fired on these
+programs (found by the proof line's probe programs). The arms of such a block are now checked as a lemma's body is, and
+D84's assertion is made for blocks whose call runs. Every row has `main`-before-D188's verdict (D187's checker, run on
+this file): a proof block's move is a statement's, so the code after it may still read the place (`EtaTR`); a data
+block's move is real (`EtaNR`, refused); a false statement stays refused (`EtaF`, `EtaFU`). -/
+ochr EtaClass {
+  inductive PQ := MkPQ(a : Nat, b : Nat)
+  inductive Two := Lo | Hi
+  -- the four programs (the INTERNAL on D188)
+  def EtaT (p : PQ) : Nat := (let k = Lo; let r : Eq(PQ, p, p) = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  def EtaU (p : PQ) (k : Two) : Nat := (let r : Eq(PQ, p, p) = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  def EtaP (p : PQ) : Nat := (let k = Lo; let r : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  def EtaN (p : PQ) : Nat := (let k = Lo; let r : Nat = match k { Lo => 0, Hi => (let a = p.0; a), }; r)
+  -- the code after the block reads the moved place: a proof block's move is a statement's (it never happens), a data
+  -- block's is real
+  def EtaTR (p : PQ) : Nat := (let k = Lo; let r : Eq(PQ, p, p) = match k { Lo => refl, Hi => (let a = p.0; refl), }; let b = p.0; b)
+  def EtaUR (p : PQ) (k : Two) : Nat := (let r : Eq(PQ, p, p) = match k { Lo => refl, Hi => (let a = p.0; refl), }; let b = p.0; b)
+  reject def EtaNR (p : PQ) : Nat := (let k = Lo; let r : Nat = match k { Lo => 0, Hi => (let a = p.0; a), }; let b = p.0; b)
+  -- `J`'s block of proposition type
+  def EtaJ (p : PQ) : Nat := (let r : Eq(PQ, p, p) = J(Nat, 0, 0, (λ(z : Nat) : Prop => Eq(Nat, z, z)), refl, (let a = p.0; refl)); 0)
+  def EtaJR (p : PQ) : Nat := (let r : Eq(Nat, 0, 0) = J(Nat, 0, 0, (λ(z : Nat) : Prop => Eq(Nat, z, z)), refl, (let a = p.0; refl)); let b = p.0; b)
+  -- an unannotated block of proof class
+  def EtaA (p : PQ) : Nat := (let k = Lo; let r = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  def EtaAU (p : PQ) (k : Two) : Nat := (let r = match k { Lo => refl, Hi => (let a = p.0; refl), }; let b = p.0; b)
+  -- the prefix moves a borrow, a data value, and uses it only in the proof
+  def EtaBw (p : PQ) (q : &Nat) : Nat := (let k = Lo; let r : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let q2 = q; refl), }; 0)
+  def EtaBwR (p : PQ) (q : &Nat) : Nat := (let k = Lo; let r : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let q2 = q; refl), }; *q := 1; 0)
+  def EtaV (p : PQ) : Nat := (let k = Lo; let r : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let a = p.0; let e : Eq(Nat, a, a) = refl; refl), }; 0)
+  -- a proof block inside a data block's arm, and a data block inside a proof block's arm
+  def EtaPD (p : PQ) (j : Two) : Nat := (let k = Lo; let r : Nat = match k { Lo => 0, Hi => (let h : Eq(PQ, p, p) = match j { Lo => refl, Hi => (let a = p.0; refl), }; 1), }; r)
+  def EtaPDR (p : PQ) (j : Two) : Nat := (let k = Lo; let r : Nat = match k { Lo => 0, Hi => (let h : Eq(PQ, p, p) = match j { Lo => refl, Hi => (let a = p.0; refl), }; 1), }; let b = p.0; b)
+  def EtaDP (p : PQ) (j : Two) : Nat := (let k = Lo; let h : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let r : Nat = match j { Lo => 0, Hi => (let a = p.0; a), }; refl), }; 0)
+  def EtaDPR (p : PQ) (j : Two) : Nat := (let k = Lo; let h : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let r : Nat = match j { Lo => 0, Hi => (let a = p.0; a), }; refl), }; let b = p.0; b)
+  -- a false statement through the prefix stays refused
+  reject def EtaF (p : PQ) : Nat := (let k = Lo; let r : Eq(Nat, 0, 1) = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  reject def EtaFU (p : PQ) (k : Two) : Nat := (let r : Eq(Nat, 0, 1) = match k { Lo => (let a = p.0; refl), Hi => refl, }; 0)
+}
+
+#guard (run "EtaClass" EtaClass).rejectedWith [
+  ("EtaNR", "[Read] p.a was moved out or its borrow ended (reading ⊥)"),
+  ("EtaF", "an arm of the annotated match has type ⊤, but the annotation refined to this arm is False"),
+  ("EtaFU", "an arm of the annotated match has type ⊤, but the annotation refined to this arm is False")]
+
 
 /-! ## A match on a value of a one-constructor type never closes off (D93)
 
