@@ -733,6 +733,187 @@ ochr KnownJ uses Nats, Fixtures {
   ("RiK", "[Borrow] a was moved out (borrowing ⊥)"),
   ("RiU", "[Borrow] a was moved out (borrowing ⊥)")]
 
+/-! ## D188: tail position inside a block (lane checker39)
+
+A block's call runs its body at tail, so a match at the tail of an arm runs IN PLACE with its join. Before D188 the
+block's check checked the arm as a non-tail term, so that match was checked as a nested block of its own (every arm
+checked, captures, a frame): it checked one construction and ran another (`T1`, rejected, against its inline twin `T2`,
+accepted, both run the same way). Since D188 the arm is checked as the tail of the block's body (`checkTail` in the
+block's frame, at the block's goal: its annotation, `J`'s `P(a)`, or none), the frame's return made at the end of each
+path. `TailKin`: a match at an arm's tail on a scrutinee known at the check (its dead arm ill-typed, moving, returning
+a borrow of a moved place: now not checked, as in a function body's tail), on an unknown, on the block's own scrutinee's
+field (forgotten at its parameter, D183: split), an annotation refined by the inner split, absurd arms. `TailHints`: a
+constructor taking its parameters from the block's goal. `TailGoal`: every way a WRONG goal could be read in a block's
+frame (the enclosing function's, an enclosing block's, a closure's) and accept, through an annotated, an unannotated
+(the goal as a hint), a known-scrutinee, a nested, a `J` and a closure's block, and through `rewrite` and `split` (which
+read the goal) with their twins against the right goal; and after the block, the restore (the enclosing body's leaf
+fits the block's goal, not the function's). -/
+ochr TailKin uses Nats, Logic {
+  def T1 (n : Nat) : Nat := (let k2 = 0; let a = match n { Z => match k2 { Z => 0, S _ => (let h : Eq(Nat, 0, 1) = refl; 7) }, S _ => 2 }; a)
+  def T2 (n : Nat) : Nat := (let k2 = 0; match n { Z => match k2 { Z => 0, S _ => (let h : Eq(Nat, 0, 1) = refl; 7) }, S _ => 2 })
+  -- the false statement in the LIVE inner arm: refused in both positions
+  reject def T1F (n : Nat) : Nat := (let k2 = 0; let a = match n { Z => match k2 { Z => (let h : Eq(Nat, 0, 1) = refl; 0), S _ => 7 }, S _ => 2 }; a)
+  reject def T2F (n : Nat) : Nat := (let k2 = 0; match n { Z => match k2 { Z => (let h : Eq(Nat, 0, 1) = refl; 0), S _ => 7 }, S _ => 2 })
+  -- a dead inner arm that MOVES a captured place: the move is static (K1's join is syntax), so `x` is gone after
+  reject def MvD (n : Nat) (x : Nat) : Nat := (let k2 = 0; let a = match n { Z => match k2 { Z => 0, S _ => (let y = x; y) }, S _ => 2 }; let z = x; a)
+  def MvDOk (n : Nat) (x : Nat) : Nat := (let k2 = 0; let a = match n { Z => match k2 { Z => 0, S _ => (let y = x; y) }, S _ => 2 }; a)
+  -- the live inner arm moves it: the same
+  reject def MvL (n : Nat) (x : Nat) : Nat := (let k2 = 0; let a = match n { Z => match k2 { Z => (let y = x; y), S _ => 0 }, S _ => 2 }; let z = x; a)
+  -- D87: the LIVE inner arm returns a borrow of a place another inner arm moves (dropped at the inner join)
+  reject def D87L (n : Nat) (a : Nat) (y : &Nat) : Nat := (let k = 0; let r : &Nat = match n { Z => match k { Z => &a, S _ => (let q = a; y) }, S _ => y }; clone(*r))
+  -- D87 at the OUTER block: an outer arm returns a borrow of a by-move parameter
+  reject def D87O (n : Nat) (a : Nat) (y : &Nat) : Nat := (let k = 0; let r : &Nat = match n { Z => match k { Z => &a, S _ => y }, S _ => (let q = a; y) }; clone(*r))
+  -- the same borrow in the DEAD inner arm (no run returns it)
+  def D87D (n : Nat) (a : Nat) (y : &Nat) : Nat := (let k = 0; let r : &Nat = match n { Z => match k { Z => (let q = a; y), S _ => &a }, S _ => y }; clone(*r))
+  -- D183's class 2 one level down: a place moved in an arm and re-initialised in every arm of the match at its tail,
+  -- on a known and on an unknown scrutinee (before D188 the inner match was a block taking `x` by `&` while it was moved:
+  -- "[Borrow] x was moved out"; its tail twin `RIT` was accepted)
+  def RI (n : Nat) (x : Nat) : Nat := (let a = match n { Z => (let y = x; let k = 0; match k { Z => (x := 5; y), S _ => (x := 6; y) }), S _ => 0 }; a)
+  def RIU (n : Nat) (m : Nat) (x : Nat) : Nat := (let a = match n { Z => (let y = x; match m { Z => (x := 5; y), S _ => (x := 6; y) }), S _ => 0 }; a)
+  def RIT (n : Nat) (x : Nat) : Nat := (let y = x; let k = 0; match k { Z => (x := 5; y), S _ => (x := 6; y) })
+  -- a nested tail match on an UNKNOWN inside a block on an unknown and on a known scrutinee
+  def NU (n : Nat) (m : Nat) : Nat := (let a = match n { Z => match m { Z => 0, S _ => 1 }, S _ => 2 }; a)
+  reject def NUF (n : Nat) (m : Nat) : Nat := (let a = match n { Z => match m { Z => 0, S _ => (let h : Eq(Nat, 0, 1) = refl; 1) }, S _ => 2 }; a)
+  def NK (m : Nat) : Nat := (let n = 0; let a = match n { Z => match m { Z => 0, S _ => 1 }, S _ => 2 }; a)
+  reject def NKF (m : Nat) : Nat := (let n = 0; let a = match n { Z => match m { Z => 0, S _ => (let h : Eq(Nat, 0, 1) = refl; 1) }, S _ => 2 }; a)
+  -- the inner match on the block's OWN scrutinee's field, known outside: forgotten at the parameter (D183), so split
+  reject def OwnF (u : Unit) : Nat := (let n = S(Z); let a = match n { Z => 0, S m => match m { Z => 0, S _ => (let h : Eq(Nat, 0, 1) = refl; 1) } }; a)
+  -- a refinement made by the outer arm reaches the inner arm: false there
+  reject def DepF (n : Nat) : Nat := (let a = match n { Z => match n { Z => (let h : Eq(Nat, n, 1) = refl; 0), S _ => 7 }, S _ => 2 }; a)
+  -- the annotation as the goal, refined by the inner split: true and false
+  def GT (n : Nat) : Nat := (let h : Eq(Nat, n, n) = match n { Z => refl, S m => match m { Z => refl, S _ => refl } }; 0)
+  reject def GF (n : Nat) : Nat := (let h : Eq(Nat, n, 0) = match n { Z => refl, S m => match m { Z => refl, S _ => refl } }; 0)
+  reject def GF2 (n : Nat) : Nat := (let h : Eq(Nat, n, 0) = match n { Z => refl, S m => match m { Z => (let e : Eq(Nat, n, 0) = refl; e), S _ => refl } }; 0)
+  -- an absurd inner arm, and a block every arm of which is absurd
+  def Abs1 (n : Nat) (e : False) : Nat := (let a = match n { Z => 0, S _ => match e {} }; a)
+  reject def Abs2 (n : Nat) (e : False) : Nat := (let a = match n { Z => match e {}, S _ => match e {} }; a)
+  reject def Abs3 (n : Nat) (e : False) : False := (let a : False = match n { Z => match e {}, S _ => match e {} }; a)
+  -- a block on an unknown whose arm proves False from nothing at its tail: refused
+  reject def FalseT (n : Nat) : False := (let a : False = match n { Z => match n { Z => refl, S _ => refl }, S _ => refl }; a)
+}
+
+#guard (run "TailKin" TailKin).rejectedWith [
+  ("T1F", "the ascribed term has type ⊤, expected False"),
+  ("T2F", "the ascribed term has type ⊤, expected False"),
+  ("MvD", "[Read] x was moved out or its borrow ended (reading ⊥)"),
+  ("MvL", "[Read] x was moved out or its borrow ended (reading ⊥)"),
+  ("D87L", "[Join] a is moved by another arm of the match, so it is dropped at the end of this one, while the ar"),
+  ("D87O", "[Join] a is moved by another arm of the match, so it is dropped at the end of this one, while the ar"),
+  ("NUF", "the ascribed term has type ⊤, expected False"),
+  ("NKF", "the ascribed term has type ⊤, expected False"),
+  ("OwnF", "the ascribed term has type ⊤, expected False"),
+  ("DepF", "the ascribed term has type ⊤, expected False"),
+  ("GF", "an arm of the annotated match has type ⊤, but the annotation refined to this arm is False"),
+  ("GF2", "the ascribed term has type ⊤, expected False"),
+  ("Abs2", "[Block] no arm of this match returns (each ends in a match with no arms), so the block has no type: "),
+  ("Abs3", "[Block] no arm of this match returns (each ends in a match with no arms), so the block has no type: "),
+  ("FalseT", "an arm of the annotated match has type ⊤, but the annotation refined to this arm is False")]
+
+ochr TailHints uses Logic, Nats {
+  inductive L (A : Type) := N | C(h : A, t : L(A))
+  def JH (u : Unit) : L(Nat) := J(Nat, 0, 0, (λ(z : Nat) : Type => L(Nat)), refl, (let x = 0; N))
+  def IJH : Eq(L(Nat), JH(()), N[Nat]) := refl
+  def JH2 (n : Nat) : L(Nat) := (let r : L(Nat) = J(Nat, 0, 0, (λ(z : Nat) : Type => L(Nat)), refl, (let x = 0; N)); r)
+  def IJH2 : Eq(L(Nat), JH2(3), N[Nat]) := refl
+  def AH (n : Nat) : L(Nat) := (let r : L(Nat) = match n { Z => N, S _ => (let x = 0; N) }; r)
+  def IAH : Eq(L(Nat), AH(3), N[Nat]) := refl
+  def UH (n : Nat) : L(Nat) := (let r = match n { Z => N[Nat], S _ => (let x = 0; C(1, N)) }; r)
+  def IUH : Eq(L(Nat), UH(3), C[Nat](1, N[Nat])) := refl
+}
+
+ochr TailGoal uses Logic, Nats, Bools {
+  inductive L (A : Type) := N | C(h : A, t : L(A))
+  def IsZ (n : Nat) : Bool := match n { Z => true, S _ => false }
+  def Pick (n : Nat) : Nat := (let b = IsZ(n); match b { false => 1, true => 2 })
+  -- a leaf of the ENCLOSING function's codomain, not the block's: annotated, and unannotated (the goal as a hint)
+  reject def WGa (n : Nat) : Unit := (let a : Nat = match n { Z => (), S _ => () }; ())
+  reject def WGu (n : Nat) : L(Nat) := (let a = match n { Z => N, S _ => N }; a)
+  reject def WGk (u : Unit) : Unit := (let n = 0; let a : Nat = match n { Z => (), S _ => () }; ())
+  -- through a nested block (its goal the inner annotation, not the outer block's or the function's)
+  reject def WGn (n : Nat) (m : Nat) : Unit := (let a : Unit = match n { Z => (), S _ => (let b : Nat = match m { Z => (), S _ => () }; ()) }; ())
+  reject def WGnu (n : Nat) (m : Nat) : L(Nat) := (let a : L(Nat) = match n { Z => N, S _ => (let b = match m { Z => N, S _ => N }; b) }; a)
+  def WGnOk (n : Nat) (m : Nat) : L(Nat) := (let a : L(Nat) = match n { Z => N, S _ => (let b : L(Nat) = match m { Z => N, S _ => N }; b) }; a)
+  -- through `J`'s block (its goal `P(a)`), alone and inside a block's arm
+  reject def WGj (u : Unit) : Unit := (let a : Nat = J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, ()); ())
+  reject def WGjb (n : Nat) : Unit := (let a : Unit = match n { Z => (), S _ => (let b : Nat = J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, ()); ()) }; ())
+  -- through a block inside a closure (the closure's goal is its codomain)
+  reject def WGc (n : Nat) : Unit := (let m = clone(n); let c = (λ(u : Unit) : Unit => (let a : Nat = match m { Z => (), S _ => () }; ())); c(()))
+  -- `rewrite` and `split` at an arm's tail read the goal: the block's, true and false
+  reject def WGr (n : Nat) (m : Nat) (h : Eq(Nat, n, 0)) : Eq(Nat, n, 0) := (let a : Eq(Nat, n, 1) = match m { Z => rewrite h in refl, S _ => rewrite h in refl }; h)
+  def WGrOk (n : Nat) (m : Nat) (h : Eq(Nat, n, 0)) : Eq(Nat, n, 0) := (let a : Eq(Nat, n, 0) = match m { Z => rewrite h in refl, S _ => rewrite h in refl }; a)
+  reject def WGs (n : Nat) (m : Nat) : Eq(Bool, IsZ(Pick(n)), false) := (let a : Eq(Bool, true, true) = match m { Z => split IsZ in refl, S _ => refl }; split IsZ in refl)
+  def WGsOk (n : Nat) (m : Nat) : Eq(Bool, IsZ(Pick(n)), false) := (let a : Eq(Bool, IsZ(Pick(n)), false) = match m { Z => split IsZ in refl, S _ => split IsZ in refl }; a)
+  -- AFTER the block: the enclosing body's leaf fits the block's goal, not the function's (the restore), after a plain
+  -- block, after one whose arm split, after one whose arm rewrote its goal
+  reject def WGx (n : Nat) : Unit := (let a : Nat = match n { Z => 0, S _ => 1 }; 5)
+  reject def WGxs (n : Nat) (m : Nat) : Unit := (let a : Nat = match n { Z => match m { Z => 0, S _ => 1 }, S _ => 2 }; 5)
+  reject def WGxr (n : Nat) (m : Nat) (h : Eq(Nat, n, 0)) : Eq(Nat, n, 1) := (let a : Eq(Nat, n, 0) = match m { Z => rewrite h in refl, S _ => h }; refl)
+  reject def WGxt (n : Nat) (m : Nat) : Eq(Bool, IsZ(Pick(n)), true) := (let a : Eq(Bool, IsZ(Pick(n)), false) = match m { Z => split IsZ in refl, S _ => split IsZ in refl }; split IsZ in refl)
+}
+
+#guard (run "TailGoal" TailGoal).rejectedWith [
+  ("WGa", "an arm of the annotated match has type Unit, but the annotation refined to this arm is Nat"),
+  ("WGu", "cannot infer the parameter A of N: write it, N[…](…), or annotate, (N(…) : L(…))"),
+  ("WGk", "an arm of the annotated match has type Unit, but the annotation refined to this arm is Nat"),
+  ("WGn", "an arm of the annotated match has type Unit, but the annotation refined to this arm is Nat"),
+  ("WGnu", "cannot infer the parameter A of N: write it, N[…](…), or annotate, (N(…) : L(…))"),
+  ("WGj", "the transported term has type Unit, expected Nat"),
+  ("WGjb", "the transported term has type Unit, expected Nat"),
+  ("WGc", "an arm of the annotated match has type Unit, but the annotation refined to this arm is Nat"),
+  ("WGr", "an arm of the annotated match has type ⊤, but the annotation refined to this arm is Eq(Nat, σ0, S(σ0"),
+  ("WGs", "split IsZ: the goal ⊤ is not stuck on the result of a call of IsZ"),
+  ("WGx", "the body of WGx has type Nat, but the goal is Unit"),
+  ("WGxs", "the body of WGxs has type Nat, but the goal is Unit"),
+  ("WGxr", "the body of WGxr has type ⊤, but the goal is Eq(Nat, σ0, 1)"),
+  ("WGxt", "the body of WGxt has type ⊤, but the goal is False")]
+
+/-! D188, amended (lane checker39): a block of the erased class (every arm a proof: an annotated match of proposition
+type, `J`'s block with a motive into `Prop`, an unannotated match of proofs) whose arm's `let` prefix moves a place.
+Checked as the tail of the block's body, that prefix's move was logged in the block's frame, while the static join,
+which skips an erased term (it runs on its own copy, D68), records none: D84's internal assertion fired on these
+programs (found by the proof line's probe programs). The arms of such a block are now checked as a lemma's body is, and
+D84's assertion is made for blocks whose call runs. Every row has `main`-before-D188's verdict (D187's checker, run on
+this file): a proof block's move is a statement's, so the code after it may still read the place (`EtaTR`); a data
+block's move is real (`EtaNR`, refused); a false statement stays refused (`EtaF`, `EtaFU`). -/
+ochr EtaClass {
+  inductive PQ := MkPQ(a : Nat, b : Nat)
+  inductive Two := Lo | Hi
+  -- the four programs (the INTERNAL on D188)
+  def EtaT (p : PQ) : Nat := (let k = Lo; let r : Eq(PQ, p, p) = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  def EtaU (p : PQ) (k : Two) : Nat := (let r : Eq(PQ, p, p) = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  def EtaP (p : PQ) : Nat := (let k = Lo; let r : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  def EtaN (p : PQ) : Nat := (let k = Lo; let r : Nat = match k { Lo => 0, Hi => (let a = p.0; a), }; r)
+  -- the code after the block reads the moved place: a proof block's move is a statement's (it never happens), a data
+  -- block's is real
+  def EtaTR (p : PQ) : Nat := (let k = Lo; let r : Eq(PQ, p, p) = match k { Lo => refl, Hi => (let a = p.0; refl), }; let b = p.0; b)
+  def EtaUR (p : PQ) (k : Two) : Nat := (let r : Eq(PQ, p, p) = match k { Lo => refl, Hi => (let a = p.0; refl), }; let b = p.0; b)
+  reject def EtaNR (p : PQ) : Nat := (let k = Lo; let r : Nat = match k { Lo => 0, Hi => (let a = p.0; a), }; let b = p.0; b)
+  -- `J`'s block of proposition type
+  def EtaJ (p : PQ) : Nat := (let r : Eq(PQ, p, p) = J(Nat, 0, 0, (λ(z : Nat) : Prop => Eq(Nat, z, z)), refl, (let a = p.0; refl)); 0)
+  def EtaJR (p : PQ) : Nat := (let r : Eq(Nat, 0, 0) = J(Nat, 0, 0, (λ(z : Nat) : Prop => Eq(Nat, z, z)), refl, (let a = p.0; refl)); let b = p.0; b)
+  -- an unannotated block of proof class
+  def EtaA (p : PQ) : Nat := (let k = Lo; let r = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  def EtaAU (p : PQ) (k : Two) : Nat := (let r = match k { Lo => refl, Hi => (let a = p.0; refl), }; let b = p.0; b)
+  -- the prefix moves a borrow, a data value, and uses it only in the proof
+  def EtaBw (p : PQ) (q : &Nat) : Nat := (let k = Lo; let r : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let q2 = q; refl), }; 0)
+  def EtaBwR (p : PQ) (q : &Nat) : Nat := (let k = Lo; let r : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let q2 = q; refl), }; *q := 1; 0)
+  def EtaV (p : PQ) : Nat := (let k = Lo; let r : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let a = p.0; let e : Eq(Nat, a, a) = refl; refl), }; 0)
+  -- a proof block inside a data block's arm, and a data block inside a proof block's arm
+  def EtaPD (p : PQ) (j : Two) : Nat := (let k = Lo; let r : Nat = match k { Lo => 0, Hi => (let h : Eq(PQ, p, p) = match j { Lo => refl, Hi => (let a = p.0; refl), }; 1), }; r)
+  def EtaPDR (p : PQ) (j : Two) : Nat := (let k = Lo; let r : Nat = match k { Lo => 0, Hi => (let h : Eq(PQ, p, p) = match j { Lo => refl, Hi => (let a = p.0; refl), }; 1), }; let b = p.0; b)
+  def EtaDP (p : PQ) (j : Two) : Nat := (let k = Lo; let h : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let r : Nat = match j { Lo => 0, Hi => (let a = p.0; a), }; refl), }; 0)
+  def EtaDPR (p : PQ) (j : Two) : Nat := (let k = Lo; let h : Eq(Nat, 0, 0) = match k { Lo => refl, Hi => (let r : Nat = match j { Lo => 0, Hi => (let a = p.0; a), }; refl), }; let b = p.0; b)
+  -- a false statement through the prefix stays refused
+  reject def EtaF (p : PQ) : Nat := (let k = Lo; let r : Eq(Nat, 0, 1) = match k { Lo => refl, Hi => (let a = p.0; refl), }; 0)
+  reject def EtaFU (p : PQ) (k : Two) : Nat := (let r : Eq(Nat, 0, 1) = match k { Lo => (let a = p.0; refl), Hi => refl, }; 0)
+}
+
+#guard (run "EtaClass" EtaClass).rejectedWith [
+  ("EtaNR", "[Read] p.a was moved out or its borrow ended (reading ⊥)"),
+  ("EtaF", "an arm of the annotated match has type ⊤, but the annotation refined to this arm is False"),
+  ("EtaFU", "an arm of the annotated match has type ⊤, but the annotation refined to this arm is False")]
+
+
 /-! ## A match on a value of a one-constructor type never closes off (D93)
 
 A projection `x.i` (D81), a destructuring `let` and an explicit one-arm match are matches on a

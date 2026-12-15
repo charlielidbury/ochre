@@ -176,7 +176,7 @@ theorem tin_hasDependent_both :
     TIn s₀ F₀ P₀ F₀ P₀ (located t x flight ownTyping hg) := by
   unfold located; tin_go
 
-@[temps] theorem tin_locatedTail (t : Term) {x : M Unit} (hx : ∀ s₀ F₀ P₀, TIn s₀ F₀ P₀ F₀ P₀ x) : TIn s₀ F₀ P₀ F₀ P₀ (locatedTail t x) := by
+@[temps] theorem tin_locatedTail {α : Type} (t : Term) {x : M α} (hx : ∀ s₀ F₀ P₀, TIn s₀ F₀ P₀ F₀ P₀ x) : TIn s₀ F₀ P₀ F₀ P₀ (locatedTail t x) := by
   unfold locatedTail; tin_go
 
 set_option maxHeartbeats 4000000 in

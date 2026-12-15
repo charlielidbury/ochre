@@ -715,7 +715,9 @@ ochr ProofMatchGiven {
   reject def T1 (h : ExA) : Nat := (let q : True = match h { W(n) => MkU1(refl), }; Z)
   reject def T2 (h : Or2(U1, U1)) : Nat := (let q : U1 = match h { inl(a) => a, inr(b) => refl, }; Z)
   reject def T3 (h : ExZ) : Nat := (let q : Eq(Nat, Z, Z) = match h { WZ(n, e) => e, }; Z)
-  reject def J1 (h : ExA) (e : Eq(Nat, Z, Z)) : Nat := (let x = J(Nat, Z, Z, λ(n : Nat) : Prop => PU(n), e, match h { W(n) => MkU1(refl), }); let k = x.0; Z)
+  -- D188: the match on the proof `h` is at the tail of `J`'s block's arm, so it is checked against the block's goal
+  -- `P(a)` (`PU(Z)`, which is `U1`), as `J2` writes it (before: refused, "annotate a match on a proof outside tail position")
+  def J1 (h : ExA) (e : Eq(Nat, Z, Z)) : Nat := (let x = J(Nat, Z, Z, λ(n : Nat) : Prop => PU(n), e, match h { W(n) => MkU1(refl), }); let k = x.0; Z)
   def J2 (h : ExA) (e : Eq(Nat, Z, Z)) : Nat := (let x = J(Nat, Z, Z, λ(n : Nat) : Prop => PU(n), e, (match h { W(n) => MkU1(refl), } : U1)); let k = x.0; Z)
   def J2c : Nat := J2(W(Z), refl)
   def S1 (h : And(True, U1)) : Nat := (let a = match h { Intro(x, y) => y, }; let k = a.0; Z)
@@ -727,5 +729,4 @@ ochr ProofMatchGiven {
   ("P1", "annotate a match on a proof outside tail position (let x : T = match p {…})"),
   ("T1", "an arm of the annotated match has type U1, but the annotation is ⊤"),
   ("T2", "an arm of the annotated match has type ⊤, but the annotation is U1"),
-  ("T3", "an arm of the annotated match has type Eq(Nat, σ0, 0), but the annotation is ⊤"),
-  ("J1", "annotate a match on a proof outside tail position (let x : T = match p {…})")]
+  ("T3", "an arm of the annotated match has type Eq(Nat, σ0, 0), but the annotation is ⊤")]

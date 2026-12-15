@@ -268,7 +268,7 @@ reference state under `σ0 ↦ a` (`split_outP`, the world `a` falls in): the ru
 ASSUMES the checker fact `SplitPInv`. -/
 theorem body_runP (hSp : SplitPInv) (ρ : Assignment) (a : Nat) (hDP : DecTab D stP) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtZ k) {st st' : MState} {bh : Nat} (hkern : Kern stP st) (hm : Mode st)
-    (htd : st.tailDecl = none) (h : Runs (Ochr.checkTail fuel bodyP k) st bh () st') (hint : TyS) :
+    (htd : st.tailDecl = none) {pt_h : List (Value × Bool)} (h : Runs (Ochr.checkTail fuel bodyP k) st bh pt_h st') (hint : TyS) :
     ∃ r s', runT (KP dm D φ ΔP) (ρAt ρ a) φ true hint bodyP (SM' (KP dm D φ ΔP) (ρAt ρ a) stP) = some (r, s') ∧
       r.1 = .el0 Nat (a - 1) ∧ r.2.m = TyM.nat ∧ s'.liveLabels = [] := by
   have hpd := parDecP hDP
@@ -349,7 +349,7 @@ from the checker's one run of the body. ASSUMES `SplitPInv`. -/
 theorem fixBodyAt_P (hSp : SplitPInv) (ρ : Assignment) (fb : List PBind × PBind)
     (h1 : fb.1 = [(fun _ => .plain TyM.nat, .other)]) (h2 : fb.2.2 = .other) (hDP : DecTab D stP) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtZ k) {st st' : MState} {bh : Nat} (hkern : Kern stP st) (hm : Mode st)
-    (htd : st.tailDecl = none) (h : Runs (Ochr.checkTail fuel bodyP k) st bh () st') (a : Nat) :
+    (htd : st.tailDecl = none) {pt_h : List (Value × Bool)} (h : Runs (Ochr.checkTail fuel bodyP k) st bh pt_h st') (a : Nat) :
     ∃ o, fixBodyU (KP dm D φ ΔP) ρ φ fb (emptyState 0) psI outI 0 bodyP
         [.el0 Nat a] = some o ∧ o.result = .el0 Nat (a - 1) ∧ o.finals = [] := by
   obtain ⟨r, s', hr, hr1, -, hl⟩ := body_runP (dm := dm) (φ := φ) hSp ρ a hDP hk hkern hm htd h (fb.2.1 [.el0 Nat a])
@@ -371,7 +371,7 @@ theorem capOrder_fixP : capOrder fixP = [] := rfl
 successful run of the body, at a table aligned with the checker at `stP`. ASSUMES `SplitPInv`. -/
 theorem column_P_run (hSp : SplitPInv) (ρ : Assignment) (hDP : DecTab D stP) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtZ k) {st st' : MState} {bh : Nat} (hkern : Kern stP st) (hm : Mode st) (htd : st.tailDecl = none)
-    (h : Runs (Ochr.checkTail fuel bodyP k) st bh () st') (tl : Bool) (hint' : TyS) :
+    {pt_h : List (Value × Bool)} (h : Runs (Ochr.checkTail fuel bodyP k) st bh pt_h st') (tl : Bool) (hint' : TyS) :
     ∃ f, runT (KP dm D φ ΔP) ρ φ tl hint' fixP (emptyState 0) =
         some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI := by
   obtain ⟨hd1, hd2, hps, hfl⟩ := fixDecP hDP
@@ -425,7 +425,7 @@ it; for every data model, assignment, future, tail flag and hint. ASSUMES 1 fact
 (stated, guarded, unproved); no model fact. -/
 theorem column_P_ff (hSp : SplitPInv) (dm : DataModel) (ρ : Assignment) (φ : Future) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtZ k) {st st' : MState} {bh : Nat} (hkern : Kern stP st) (hm : Mode st)
-    (htd : st.tailDecl = none) (h : Runs (Ochr.checkTail fuel bodyP k) st bh () st') (tl : Bool) (hint : TyS) :
+    (htd : st.tailDecl = none) {pt_h : List (Value × Bool)} (h : Runs (Ochr.checkTail fuel bodyP k) st bh pt_h st') (tl : Bool) (hint : TyS) :
     ∃ f, runT (KP dm (checkerDecisionsFF st) φ ΔP) ρ φ tl hint fixP (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI := by
   have hD : DecTab (checkerDecisionsFF st) st :=
@@ -441,8 +441,8 @@ the two path ends); the start state's kernel is `ParGuards`' (`kernelOk`, record
 signature, independent of the body). -/
 def FixRunP : Prop :=
   ∀ (fuel : Nat) (st₁ : MState), Runs (checkDef ParGuards.defP) {} fuel () st₁ →
-    ∃ (n : Nat) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat),
-      Kern stP st ∧ Mode st ∧ st.tailDecl = none ∧ KeepsAtZ k ∧ Runs (Ochr.checkTail n bodyP k) st bh () st'
+    ∃ (n : Nat) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat) (pt : List (Value × Bool)),
+      Kern stP st ∧ Mode st ∧ st.tailDecl = none ∧ KeepsAtZ k ∧ Runs (Ochr.checkTail n bodyP k) st bh pt st'
 
 namespace Guards
 
@@ -470,7 +470,7 @@ theorem column_P_def (hF : FixRunP) (hSp : SplitPInv) (dm : DataModel) (ρ : Ass
     {fuel : Nat} {st₁ : MState} (hacc : Runs (checkDef ParGuards.defP) {} fuel () st₁) (tl : Bool) (hint : TyS) :
     ∃ st : MState, ∃ f, runT (KP dm (checkerDecisionsFF st) φ ΔP) ρ φ tl hint fixP (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI := by
-  obtain ⟨n, k, st, st', bh, hk, hm, htd, hkz, h⟩ := hF fuel st₁ hacc
+  obtain ⟨n, k, st, st', bh, _, hk, hm, htd, hkz, h⟩ := hF fuel st₁ hacc
   exact ⟨st, column_P_ff hSp dm ρ φ hkz hk hm htd h tl hint⟩
 
 end Ochr.Meaning.Steps.Form.ColumnP

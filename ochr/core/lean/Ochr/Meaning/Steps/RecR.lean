@@ -114,7 +114,7 @@ recursion check ran (guarded in `Steps/RecGuards.lean`: the leaves, the order, t
 def SplitRInv : Prop :=
   ∀ (fuel : Nat) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat),
     Kern stR st → Mode st → st.tailDecl = none → KeepsAtZR k →
-    Runs (Ochr.checkTail fuel bodyR k) st bh () st' →
+    ∀ {pt : List (Value × Bool)}, Runs (Ochr.checkTail fuel bodyR k) st bh pt st' →
     (∃ stl bk stk, Kern leafZR stl ∧ Runs (k .zero .tNat) stl bk () stk) ∧
     (∃ stl bk stk, Kern leafSR stl ∧ Runs (k vR .tNat) stl bk () stk)
 
@@ -125,7 +125,7 @@ reading, and that continuation keeps the counters in world `Z` (`ColumnP.FixRunP
 defR`'s trace in `Steps/RecGuards.lean`). -/
 def FixRunR : Prop :=
   ∀ (fuel : Nat) (st₁ : MState), Runs (checkDef defR) {} fuel () st₁ →
-    ∃ (n : Nat) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat),
-      Kern stR st ∧ Mode st ∧ st.tailDecl = none ∧ KeepsAtZR k ∧ Runs (Ochr.checkTail n bodyR k) st bh () st'
+    ∃ (n : Nat) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat) (pt : List (Value × Bool)),
+      Kern stR st ∧ Mode st ∧ st.tailDecl = none ∧ KeepsAtZR k ∧ Runs (Ochr.checkTail n bodyR k) st bh pt st'
 
 end Ochr.Meaning.Steps.Form.ColumnR

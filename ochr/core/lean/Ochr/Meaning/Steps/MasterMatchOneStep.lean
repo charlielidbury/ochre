@@ -126,7 +126,8 @@ theorem matchOneVal_mi (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKept
     (hfl : K.D.flags (scopeOf s) (.matchInd p ty arms) = (false, false))
     (hok : typed = false → (runT K ρ φ tl (hintM K ρ hint) (.matchInd p ty arms) s).isSome)
     (hD : DecTab K.D st') {b₀ : Nat}
-    (h₀ : Runs (Ochr.evalMatchInd (n + 1) typed p ty arms (if typed then none else if tl then hint else none) tl)
+    -- merge2 (D188): untyped, the match is handed its hint at every tail flag (`runs_evalCore_matchInd`)
+    (h₀ : Runs (Ochr.evalMatchInd (n + 1) typed p ty arms (if typed then none else hint) tl)
       st b₀ (v, T?) st') :
     OutG K ρ φ π st st' s (runT K ρ φ tl (hintM K ρ hint) (.matchInd p ty arms)) v T? ∧ Kept st st' ∧ v.KindOf T? := by
   have hone' : ∀ d, st.inds.find? (·.name == ty) = some d → d.ctors.length = 1 := fun d hd => by
@@ -146,7 +147,7 @@ theorem matchOneVal_mi (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKept
   -- the arm's entry: `scrutType`'s end (typed) or the access's (untyped), its want flag and tail flag set
   have harm' : Runs (Ochr.eval n typed a (if typed then none else if tl then hint else none))
       { stS with wantTy := stS.wantHere, tailNext := tl } b₁ (v, T?) st' := by
-    cases typed <;> exact harm
+    cases typed <;> cases tl <;> exact harm
   clear harm
   have hk₀ : Kern stS { stS with wantTy := stS.wantHere, tailNext := tl } :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

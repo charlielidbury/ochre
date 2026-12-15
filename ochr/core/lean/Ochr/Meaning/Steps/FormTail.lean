@@ -45,9 +45,10 @@ good, the checker's successful `checkTail` of `t` with the continuation `k` make
 in tail position (at the hint the goal gives) succeed at the leaf of the world the assignment selects. -/
 def TailSim (K : RunCtx) (ρ : Assignment) (φ : Future) (fuel : Nat) (st : MState) (t : Term)
     (k : Value → Value → M Unit) : Prop :=
-  ∀ (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState),
+  -- MERGE(D188): `checkTail` returns each path's type and proof flag (`ps`)
+  ∀ (s : SState) (π : Nat → Nat) (bh : Nat) (st' : MState) (ps : List (Value × Bool)),
     Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    Runs (Ochr.checkTail fuel t k) st bh () st' →
+    Runs (Ochr.checkTail fuel t k) st bh ps st' →
     TailOut K ρ φ π st s (runT K ρ φ true (hintM K ρ st.goal) t) k
 
 end Ochr.Meaning.Steps.Form

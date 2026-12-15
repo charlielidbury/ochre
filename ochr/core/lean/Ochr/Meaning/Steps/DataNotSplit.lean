@@ -610,7 +610,7 @@ function's own binding's reading (`hdec`), which the table aligned with the chec
 theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat → TyS} (hd : ParDecNot D)
     (hdec : DecNot D) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtT k) {st st' : MState} {bh : Nat} (hkern : Kern stNot st) (hm : Mode st) (htd : st.tailDecl = none)
-    (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh () st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
+    {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
     (hpre : Pre (KNot dm D φ Δ rest) ρ st) (hr : Rel (KNot dm D φ Δ rest) ρ φ π st s) (hint : TyS) :
     TailOut (KNot dm D φ Δ rest) ρ φ π st s (runT (KNot dm D φ Δ rest) ρ φ true hint bodyNot) k := by
   obtain ⟨⟨stlT, bkT, stkT, hkT, hrT⟩, ⟨stlF, bkF, stkF, hkF, hrF⟩⟩ := hSp fuel k st st' bh hkern hm htd hk hrun
@@ -656,7 +656,7 @@ theorem split_simNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
     (hdec : DecNot D) {fuel : Nat} {k : Value → Value → M Unit} (hk : KeepsAtT k)
     {st : MState} (hkern : Kern stNot st) (hm : Mode st) (htd : st.tailDecl = none) (ρ : Assignment) :
     TailSim (KNot dm D φ Δ rest) ρ φ fuel st bodyNot k :=
-  fun _ _ _ _ hpre hr _ hrun => split_outNot hSp hdm hd hdec hk hkern hm htd hrun hpre hr _
+  fun _ _ _ _ _ hpre hr _ hrun => split_outNot hSp hdm hd hdec hk hkern hm htd hrun hpre hr _
 
 end
 

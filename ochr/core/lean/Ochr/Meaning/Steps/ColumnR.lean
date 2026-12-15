@@ -459,7 +459,7 @@ For every data model, assignment, future, tail flag and hint. ASSUMES 1 fact abo
 stated, guarded, unproved); no model fact. -/
 theorem column_R_ff (hSp : SplitRInv) (dm : DataModel) (ρ : Assignment) (φ : Future) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtZR k) {st st' : MState} {bh : Nat} (hkern : Kern stR st) (hm : Mode st)
-    (htd : st.tailDecl = none) (h : Runs (Ochr.checkTail fuel bodyR k) st bh () st') (tl : Bool) (hint : TyS) :
+    (htd : st.tailDecl = none) {pt_h : List (Value × Bool)} (h : Runs (Ochr.checkTail fuel bodyR k) st bh pt_h st') (tl : Bool) (hint : TyS) :
     (∃ f, runT (K0R dm (checkerDecisionsFF st) φ) ρ φ tl hint fixR (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI) ∧
     ∀ (b : Nat) (Δ : Nat → TyS) (ρ' : Assignment), (∀ m, ρ' 0 = .el0 Nat m → m ≤ b) →
@@ -483,7 +483,7 @@ theorem column_R_def (hF : FixRunR) (hSp : SplitRInv) (dm : DataModel) (ρ : Ass
       ∀ (b : Nat) (Δ : Nat → TyS) (ρ' : Assignment), (∀ m, ρ' 0 = .el0 Nat m → m ≤ b) →
         TailSim (KR dm (checkerDecisionsFF st) Δ (GR dm.read φ b (stgR dm (checkerDecisionsFF st) ρ φ b)) b) ρ' φ n st
           bodyR k := by
-  obtain ⟨n, k, st, st', bh, hk, hm, htd, hkz, h⟩ := hF fuel st₁ hacc
+  obtain ⟨n, k, st, st', bh, _, hk, hm, htd, hkz, h⟩ := hF fuel st₁ hacc
   exact ⟨st, n, k, column_R_ff hSp dm ρ φ hkz hk hm htd h tl hint⟩
 
 

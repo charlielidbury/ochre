@@ -385,7 +385,7 @@ inductive WorldsReach {β : Type} (R : Nat → M β) (arm : Nat → Option Term)
   | next {stB stW stJ cur stB' : MState} {c : Nat} {a : Term} {r : β} {kc : Value → Value → M Unit}
       {bw bj b₁ bx : Nat} :
       WorldsReach R arm m t k stS stB → arm c = some a → Runs (R c) stB bw r stW →
-      Runs (Ochr.joinCont m t k) stW bj kc stJ → Runs (Ochr.checkTail m a kc) stJ b₁ () cur →
+      Runs (Ochr.joinCont m t k) stW bj kc stJ → ∀ {pt : List (Value × Bool)}, Runs (Ochr.checkTail m a kc) stJ b₁ pt cur →
       TablesGrow stS cur → TabInv cur → Runs (Ochr.exitWorld ⟨stS⟩) cur bx () stB' →
       WorldsReach R arm m t k stS stB'
 
@@ -394,7 +394,7 @@ theorem world_clean (hcl : MachineClean) {β : Type} {R : Nat → M β} {m : Nat
     {k kc : Value → Value → M Unit} {stS stB stW stJ cur : MState} {c bw bj b₁ : Nat} {r : β}
     (hR : ∀ c (A : MState), stS.absTy.size ≤ A.absTy.size → CleanIn A (R c)) (ha : TermClean stS.absTy.size a)
     (hk : KeepsCleanFrom stS k) (hB : OnAnchorC stS stB) (hr : Runs (R c) stB bw r stW) (hj : Runs (Ochr.joinCont m t k) stW bj kc stJ)
-    (harm : Runs (Ochr.checkTail m a kc) stJ b₁ () cur) : OnAnchorC stS cur := by
+    {pt_harm : List (Value × Bool)} (harm : Runs (Ochr.checkTail m a kc) stJ b₁ pt_harm cur) : OnAnchorC stS cur := by
   have hW := ((hR c stB hB.le).run hB.clean hr).1
   obtain ⟨hJ, hkc⟩ := (hcl.joinCont m t k stW).run hW.clean hj
   have hSJ := (hB.trans hW).trans hJ

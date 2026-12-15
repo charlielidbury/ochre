@@ -178,7 +178,7 @@ theorem qin_hasDependent_both :
     QIn s₀ F₀ P₀ F₀ P₀ (located t x flight ownTyping hg) := by
   unfold located; qin_go
 
-@[quiet] theorem qin_locatedTail (t : Term) {x : M Unit} (hx : ∀ s₀ F₀ P₀, QIn s₀ F₀ P₀ F₀ P₀ x) : QIn s₀ F₀ P₀ F₀ P₀ (locatedTail t x) := by
+@[quiet] theorem qin_locatedTail {α : Type} (t : Term) {x : M α} (hx : ∀ s₀ F₀ P₀, QIn s₀ F₀ P₀ F₀ P₀ x) : QIn s₀ F₀ P₀ F₀ P₀ (locatedTail t x) := by
   unfold locatedTail; qin_go
 
 set_option maxHeartbeats 4000000 in

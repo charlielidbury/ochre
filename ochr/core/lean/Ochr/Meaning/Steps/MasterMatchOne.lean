@@ -79,7 +79,7 @@ def MatchOneInvD : Prop :=
         ckContent stA.env p = some (.ind ty c h ps fs) ∧
         (typed = true → ∃ dps, Runs (Ochr.scrutType n p ty) stA bS dps stS) ∧ (typed = false → stS = stA) ∧
         (∃ bC, Runs (Ochr.ctorArms d p arms) stS bC carms stS) ∧ carms[c]? = some (h', a) ∧
-        Runs (Ochr.eval n typed a (if typed then none else E))
+        Runs (Ochr.eval n typed a (if typed || !tail then none else E))
           { stS with wantTy := stS.wantHere, tailNext := tail } b₁ (v, T?) st') ∨
        (typed = true ∧ ∃ u : Value,
         ((∃ σ, u = .abs σ) ∨ (∃ t', u = .sealed t') ∨ (∃ l, u = .loan l)) ∧ ckContent stA.env p = some u))

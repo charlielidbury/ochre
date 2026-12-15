@@ -285,7 +285,7 @@ constructor, and `Out` holds at that world's leaf. Assumes the checker fact `Spl
 `DataModelB` (an instance: `dataModelB_triv`). -/
 theorem body_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) (hD : DecTab D stNot) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtT k) {st st' : MState} {bh : Nat} (hkern : Kern stNot st) (hm : Mode st)
-    (htd : st.tailDecl = none) (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh () st') (ρ : Assignment)
+    (htd : st.tailDecl = none) {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') (ρ : Assignment)
     (hρ : ρ 0 ∈ₛ[dm.read] tyBM dm) (hint : TyS) :
     TailOut (KNot dm D φ (ΔN dm) rest) ρ φ id st (SM' (KNot dm D φ (ΔN dm) rest) ρ stNot)
       (runT (KNot dm D φ (ΔN dm) rest) ρ φ true hint bodyNot) k :=
@@ -298,7 +298,7 @@ end
 /-- The same at the instance `dmTriv`, for every table aligned at `stNot`: the bundles are inhabited. -/
 theorem body_outNot_triv (hSp : SplitNotInv) {D : Decisions} (hD : DecTab D stNot) (φ : Future) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtT k) {st st' : MState} {bh : Nat} (hkern : Kern stNot st) (hm : Mode st)
-    (htd : st.tailDecl = none) (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh () st') (ρ : Assignment)
+    (htd : st.tailDecl = none) {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') (ρ : Assignment)
     (hρ : ρ 0 ∈ₛ[dmTriv.read] tyBM dmTriv) (hint : TyS) :
     TailOut (KNot dmTriv D φ (ΔN dmTriv)) ρ φ id st (SM' (KNot dmTriv D φ (ΔN dmTriv)) ρ stNot)
       (runT (KNot dmTriv D φ (ΔN dmTriv)) ρ φ true hint bodyNot) k :=
@@ -315,7 +315,7 @@ discharged at the longer list at the start (`inv_stNot`) and at both leaves (`Da
 having one name. Assumes the checker fact `SplitNotInv`. -/
 theorem body_outNot_oneMore (hSp : SplitNotInv) {D : Decisions} (hD : DecTab D stNot) (φ : Future) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtT k) {st st' : MState} {bh : Nat} (hkern : Kern stNot st) (hm : Mode st)
-    (htd : st.tailDecl = none) (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh () st') (ρ : Assignment)
+    (htd : st.tailDecl = none) {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') (ρ : Assignment)
     (hρ : ρ 0 ∈ₛ[dmTriv.read] tyBM dmTriv) (hint : TyS) :
     TailOut (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ φ id st (SM' (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ stNot)
       (runT (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ φ true hint bodyNot) k :=

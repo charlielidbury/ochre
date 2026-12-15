@@ -207,7 +207,7 @@ theorem keep_noteStateAt (l : Option Loc) (exit : Bool) (v : Option (Value × Op
     GrowsIn G (located t x flight ownTyping hg) := by
   unfold located; grows_go
 
-@[grows] theorem growsIn_locatedTail (t : Term) {x : M Unit} (hx : GrowsIn G x) : GrowsIn G (locatedTail t x) := by
+@[grows] theorem growsIn_locatedTail {α : Type} (t : Term) {x : M α} (hx : GrowsIn G x) : GrowsIn G (locatedTail t x) := by
   unfold locatedTail; grows_go
 
 /-- Main's D159: the root test's report, a read of the declared inductives and an error. -/

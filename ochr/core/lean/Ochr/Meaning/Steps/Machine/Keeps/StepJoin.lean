@@ -43,8 +43,8 @@ theorem kstep_blockCaptures (ih : MachineKeeps nf) :
   unfold Ochr.blockCaptures; keeps_go ih
 
 theorem kstep_closeBlock (ih : MachineKeeps nf) :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, ∀ S₀ : MState, KeepsIn S₀ (a.setup b)) ∧ ∀ t r, ∀ S₀ : MState, KeepsIn S₀ (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock ((nf + 1)) mt arms B? unchecked) := by
-  intro mt arms harms B? unchecked
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, ∀ b, ∀ S₀ : MState, KeepsIn S₀ (a.setup b)) (B? : Option Value) (unchecked : Option (Bool × Option Value)) (goal? : Option (Value × (Value → Value → String))), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock ((nf + 1)) mt arms B? unchecked goal?) := by
+  intro mt arms harms B? unchecked goal?
   unfold Ochr.closeBlock; keeps_go ih
 
 end Ochr.Meaning.Steps.Machine

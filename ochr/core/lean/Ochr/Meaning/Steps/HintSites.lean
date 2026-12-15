@@ -13,9 +13,9 @@ run hands none there too. Smallest run: `let y = Z; N` with
 `inductive L (A : Type) := N`, untyped, out of tail position, at the hint `L(Nat)`: the tail's bare `N` records the
 hint's parameter (`N` at `[Nat]`) before D124; at no hint it records none; the typed run rejects it ("cannot
 infer"). Since D124 the untyped run at the hint records `[]` too. The untyped steps state it as named checker facts,
-one per site (`UntypedLetTailNoHint`, `UntypedSeqTailNoHint`, `UntypedMatchNatArmNoHint`,
-`UntypedMatchIndArmNoHint`): TRUE since the merge, PROVED (`Machine.untypedLetTailNoHint` and its three siblings,
-`Steps/Machine/HintFacts.lean`).
+one per site (`UntypedLetTailNoHint`, `UntypedSeqTailNoHint`; the two match sites' facts were deleted at D188, which
+hands an untyped match off tail its hint, through its block): TRUE since the merge, PROVED (`Machine.untypedLetTailNoHint`
+and its sibling, `Steps/Machine/HintFacts.lean`).
 
 **`split` has no reference clause (finding).** `split f in u` and `split f { … }` (D61) are accepted in tail position;
 `runT` has no clause for them (`.prim _ _ => SM.fail`), so the reference's run of every body ending in one fails
@@ -155,8 +155,11 @@ def nNil : Value := .ind "L" 0 ⟨"N"⟩ [] []
 -- (`Value.exact` reads the recorded parameters; `==` (`Value.beq`) ignores them; each pin is beside its negation)
 #guard Value.exact (outVal (Ochr.eval 100 false tSeqN (some (.tInd "L" [.tNat]))) stL 100000).1 nNil
 #guard !Value.exact (outVal (Ochr.eval 100 false tSeqN (some (.tInd "L" [.tNat]))) stL 100000).1 nNat
-#guard Value.exact (outVal (Ochr.eval 100 false tMatchNatN (some (.tInd "L" [.tNat]))) stLx 100000).1 nNil
-#guard !Value.exact (outVal (Ochr.eval 100 false tMatchNatN (some (.tInd "L" [.tNat]))) stLx 100000).1 nNat
+-- FLIPPED BACK at main's D188 (merged by merge2): an untyped match off tail on several constructors is its block's call,
+-- and the block's body is run at its goal, the hint it is handed (D188's hint rule), so `N` records `Nat` again; the
+-- one-constructor match (no block) below still hands its arm none off tail
+#guard Value.exact (outVal (Ochr.eval 100 false tMatchNatN (some (.tInd "L" [.tNat]))) stLx 100000).1 nNat
+#guard !Value.exact (outVal (Ochr.eval 100 false tMatchNatN (some (.tInd "L" [.tNat]))) stLx 100000).1 nNil
 #guard Value.exact (outVal (Ochr.eval 100 false tMatchIndN (some (.tInd "L" [.tNat]))) stLx 100000).1 nNil
 #guard !Value.exact (outVal (Ochr.eval 100 false tMatchIndN (some (.tInd "L" [.tNat]))) stLx 100000).1 nNat
 -- in tail position each hands the hint
@@ -191,20 +194,9 @@ def UntypedSeqTailNoHint : Prop :=
     (Runs (Ochr.evalCore (n + 1) false (.seq u w) hint) st bh r st' ↔
       Runs (Ochr.evalCore (n + 1) false (.seq u w) none) st bh r st')
 
-/-- **D124 at a match on a number's arms** (pin `tMatchNatN`; PROVED, `Machine.untypedMatchNatArmNoHint`). -/
-def UntypedMatchNatArmNoHint : Prop :=
-  ∀ (n : Nat) (p : Place) (z u : Term) (hint : Option Value) (st st' : MState) (bh : Nat) (r : Value × Option Value),
-    st.curTail = false →
-    (Runs (Ochr.evalCore (n + 1) false (.matchNat p z u) hint) st bh r st' ↔
-      Runs (Ochr.evalCore (n + 1) false (.matchNat p z u) none) st bh r st')
-
-/-- **D124 at a match on a declared inductive's arms** (pin `tMatchIndN`; PROVED, `Machine.untypedMatchIndArmNoHint`). -/
-def UntypedMatchIndArmNoHint : Prop :=
-  ∀ (n : Nat) (p : Place) (ty : String) (arms : List (Hint × Term)) (hint : Option Value) (st st' : MState) (bh : Nat)
-    (r : Value × Option Value),
-    st.curTail = false →
-    (Runs (Ochr.evalCore (n + 1) false (.matchInd p ty arms) hint) st bh r st' ↔
-      Runs (Ochr.evalCore (n + 1) false (.matchInd p ty arms) none) st bh r st')
+-- merge2 (D188), R1: `UntypedMatchNatArmNoHint` and `UntypedMatchIndArmNoHint` (an untyped run of a match out of tail
+-- position ignores its hint) DELETED: FALSE since D188, which hands an untyped match off tail its hint, run by its
+-- block's body at its goal (the pin `tMatchNatN` above, flipped back); they had no consumer.
 
 /-! ## `J`'s transported term: the typed check's two paths (the lead's (c); docs/31 D175)
 

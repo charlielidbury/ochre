@@ -98,7 +98,7 @@ state with the kernel `endWrap`. Guarded in `Steps/DataBoxGuards.lean`. -/
 def WrapInv : Prop :=
   ∀ (fuel : Nat) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat),
     Kern stWrap st → Mode st → st.tailDecl = none →
-    Runs (Ochr.checkTail fuel bodyWrap k) st bh () st' →
+    ∀ {pt : List (Value × Bool)}, Runs (Ochr.checkTail fuel bodyWrap k) st bh pt st' →
     ∃ stl bk stk, Kern endWrap stl ∧ Runs (k (mkBox (.abs 0)) tyBox) stl bk () stk
 
 /-- **The checker at `Unbox`'s body** (a fact about the checker alone): where `checkTail` of
@@ -107,7 +107,7 @@ reading, it ran `k` on `σ1` at `Nat` from a state with the kernel `leafUnbox`. 
 def UnboxInv : Prop :=
   ∀ (fuel : Nat) (k : Value → Value → M Unit) (st st' : MState) (bh : Nat),
     Kern stUnbox st → Mode st → st.tailDecl = none →
-    Runs (Ochr.checkTail fuel bodyUnbox k) st bh () st' →
+    ∀ {pt : List (Value × Bool)}, Runs (Ochr.checkTail fuel bodyUnbox k) st bh pt st' →
     ∃ stl bk stk, Kern leafUnbox stl ∧ Runs (k (.abs 1) .tNat) stl bk () stk
 
 end Ochr.Meaning.Steps.Form.ColumnBox

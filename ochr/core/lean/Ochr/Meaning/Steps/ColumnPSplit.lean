@@ -640,7 +640,7 @@ and `Out` holds. Assumes the checker fact `SplitPInv` and the decisions `ParDecP
 aligned with the checker at `stP`). -/
 theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtZ k) {st st' : MState} {bh : Nat} (hkern : Kern stP st) (hm : Mode st) (htd : st.tailDecl = none)
-    (hrun : Runs (Ochr.checkTail fuel bodyP k) st bh () st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
+    {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyP k) st bh pt_hrun st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
     (hpre : Pre (KP dm D φ Δ) ρ st) (hr : Rel (KP dm D φ Δ) ρ φ π st s) (hint : TyS) :
     TailOut (KP dm D φ Δ) ρ φ π st s (runT (KP dm D φ Δ) ρ φ true hint bodyP) k := by
   obtain ⟨⟨stlZ, bkZ, stkZ, hkZ, hrZ⟩, ⟨stlS, bkS, stkS, hkS, hrS⟩⟩ := hSp fuel k st st' bh hkern hm htd hk hrun
@@ -683,7 +683,7 @@ theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fu
 theorem split_simP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtZ k) {st : MState} (hkern : Kern stP st) (hm : Mode st) (htd : st.tailDecl = none) (ρ : Assignment) :
     TailSim (KP dm D φ Δ) ρ φ fuel st bodyP k :=
-  fun _ _ _ _ hpre hr _ hrun => split_outP hSp hd hk hkern hm htd hrun hpre hr _
+  fun _ _ _ _ _ hpre hr _ hrun => split_outP hSp hd hk hkern hm htd hrun hpre hr _
 
 end
 

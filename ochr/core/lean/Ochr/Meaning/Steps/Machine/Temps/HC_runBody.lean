@@ -12,7 +12,7 @@ variable {nf : Nat}
 
 set_option maxHeartbeats 16000000 in
 theorem tstep_runBody (ih : MachineTemps nf) :
-    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (blockRun : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (ws.size + 1) P₀) → TIn s₀ F₀ P₀ F₀ (subTop (ws.size + 1) P₀) (Ochr.runBody (nf + 1) fv cs t rd ws B blockRun) := by
+    ∀ (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value) (B : Option Value) (blockRun : Option (Bool × Option Value)) (blockHint : Option (Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), PLe F₀ (subTop (ws.size + 1) P₀) → TIn s₀ F₀ P₀ F₀ (subTop (ws.size + 1) P₀) (Ochr.runBody (nf + 1) fv cs t rd ws B blockRun blockHint) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.runBody; tin_go ih

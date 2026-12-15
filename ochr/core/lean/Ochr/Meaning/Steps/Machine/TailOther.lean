@@ -18,9 +18,9 @@ theorem LocsEq.trans {a b c : MState} (h₁ : LocsEq a b) (h₂ : LocsEq b c) : 
 
 set_option maxHeartbeats 4000000 in
 /-- `locatedTail`'s editor prefix changes only the editor's fields. -/
-theorem Runs.locatedTail_inv {t : Term} {x : M Unit} {st st' : MState} {b : Nat}
-    (h : Runs (locatedTail t x) st b () st') :
-    ∃ st₀ b₀ st₁, LocsEq st st₀ ∧ Runs x st₀ b₀ () st₁ ∧ LocsEq st₁ st' := by
+theorem Runs.locatedTail_inv {α : Type} {t : Term} {x : M α} {st st' : MState} {b : Nat} {r : α}
+    (h : Runs (locatedTail t x) st b r st') :
+    ∃ st₀ b₀ st₁, LocsEq st st₀ ∧ Runs x st₀ b₀ r st₁ ∧ LocsEq st₁ st' := by
   unfold locatedTail at h
   obtain ⟨st₀, b₀, st₁, hl0, hx, hl1⟩ := Runs.located_inv h
   simp only [runs_get_bind] at hx
@@ -35,7 +35,7 @@ theorem Runs.locatedTail_inv {t : Term} {x : M Unit} {st st' : MState} {b : Nat}
 
 set_option maxHeartbeats 4000000 in
 theorem tailOtherInv : Form.Master.TailOtherInv := by
-  intro n t k st st' bh ht h
+  intro n t k st st' bh ht pt h
   cases n with
   | zero => unfold Ochr.checkTail at h; simp only [runs_exhausted_iff] at h
   | succ n =>
@@ -56,8 +56,16 @@ theorem tailOtherInv : Form.Master.TailOtherInv := by
   cases T? with
   | none => exact absurd hk (fun h => runs_err_false h)
   | some T =>
+    -- merge2 (D188): the leaf reads the flags (a read of the state), runs `k`, then returns its path's type and flag
+    simp only [Ochr.getFlags, bind_assoc, runs_get_bind, runs_pure_bind'] at hk
+    obtain ⟨⟨⟩, s₃, b₃, hkr, hp⟩ := Runs.bind_inv hk
+    have hs₃ : st₁ = s₃ := by
+      obtain ⟨L, left, log, hp⟩ := hp
+      simp only [runMachineL_pure, Prod.mk.injEq, Outcome.ok.injEq] at hp
+      exact hp.1.2.symm
+    subst hs₃
     refine ⟨m, st₀, s₂, st₁, v, T, b₀, b₂, by omega, ?_, ?_, by rw [← hl0], by rw [← hl0], hg, by rw [← hg]; exact hev,
-      hk, hl1⟩
+      hkr, hl1⟩
     · rw [← hl0]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [← hl0]; exact ⟨rfl, rfl, rfl, rfl⟩
 

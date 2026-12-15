@@ -1461,12 +1461,12 @@ def sbMatch (a : Term) : Term := .matchNat (.var 0) a .zero
 -- type of the value loan_1")
 #guard [sbMatch (.val (.gloan 1 .zero)), sbMatch (.ascribe (.val (.loan 1)) .nat), sbMatch (.val (.loan 1))].all
   fun m => errAt (Ochr.eval 100 true m none none) sbSt == some d156Val
--- ... in the branch of an inner match on a known `0` that no run takes: since D183 that match, not
--- in tail position, checks every arm, so the arm's run refuses the mark there too (before: the
--- function's test, "INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n { Z => let z = 0;
--- match z { Z => 0, S _ => lent_1 0 }, S _ => 0 } holds a loan or a mark")
+-- ... in the branch of an inner match on a known `0` that no run takes: since D188 that match is at the tail of
+-- the block's arm, so it runs its live arm only (an arm no run takes of a tail match is not checked) and the
+-- function's test refuses the text, as before D183 (D183 to D187: the inner match was a block of its own, every arm
+-- checked, and the arm's run refused the mark, `d156Val`). A text no surface program writes: an embedded mark
 #guard errAt (Ochr.eval 100 true (sbMatch (.letIn ⟨"z"⟩ .zero (.matchNat (.var 0) .zero (.val (.gloan 1 .zero))))) none none) sbSt ==
-  some d156Val
+  some "INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n { Z => let z = 0; match z { Z => 0, S _ => lent_1 0 }, S _ => 0 } holds a loan or a mark (D167: a closure or a Π-type holds none; please report)"
 -- ... the function's test, where no arm is run before the function is built: a match on a known `0`
 -- in a run that is not type-checking, which is its block's call (D183); its codomain is no type
 /-- `n ↦ 0`, `n : Nat`, a type wanted. -/
@@ -2179,13 +2179,13 @@ def u177Clean (vs : List Value) : Bool := vs.all fun v => !v.borrowBelowRoot
     some s!"INTERNAL [Capture] the closure fix f (n : Nat) : Nat := borrow_1 0 holds a borrow {d177}a closure or a Π-type holds none; please report)" &&
   u177Err ty (.pi [⟨"n"⟩] [.nat] (.val (.borrow 1 .zero))) u177St0 ==
     some s!"INTERNAL [Capture] the Π-type Π(n : Nat). borrow_1 0 holds a borrow {d177}a closure or a Π-type holds none; please report)"
--- ... a borrow in the branch of an inner match on a known `0` that no run takes: since D183 the arm is
--- checked, and its type is not the other arm's (before: the stuck block's function's test, "INTERNAL
--- [Capture] the closure fix _ (n : Nat) : Nat := match n { Z => let z = 0; match z { Z => 0, S _ =>
--- borrow_1 0 }, S _ => 0 } holds a borrow"); the function's test where no arm is run first: a match on
--- a known `0` in a run that is not type-checking (D183)
+-- ... a borrow in the branch of an inner match on a known `0` that no run takes: since D188 that match is at the
+-- tail of the block's arm and runs its live arm only, so the stuck block's function's test refuses the text, as
+-- before D183 (D183 to D187: the arm was checked, and its type was not the other arm's, "the arms of a non-tail match
+-- have different types (Nat and &Nat)"). A text no surface program writes: an embedded borrow; the function's test
+-- where no arm is run first: a match on a known `0` in a run that is not type-checking (D183)
 #guard errAt (Ochr.eval 100 true (sbMatch (.letIn ⟨"z"⟩ .zero (.matchNat (.var 0) .zero (.val (.borrow 1 .zero))))) none none) sbSt ==
-  some "the arms of a non-tail match have different types (Nat and &Nat); annotate it (let x : T = match …)"
+  some "INTERNAL [Capture] the closure fix _ (n : Nat) : Nat := match n { Z => let z = 0; match z { Z => 0, S _ => borrow_1 0 }, S _ => 0 } holds a borrow (D177: no borrows inside data, tested where data is built; a closure or a Π-type holds none; please report)"
 #guard errAt (Ochr.eval 100 false (sbMatch (.val (.borrow 1 .zero))) none none) sbStK ==
   some s!"INTERNAL [Capture] the closure fix _ (n : Nat) : uncheckedBlockType := match n \{ Z => borrow_1 0, S _ => 0 } holds a borrow {d177}a closure or a Π-type holds none; please report)"
 -- ... a loan beside the borrow: D167's and D173's messages, as before (the walk says which it found)

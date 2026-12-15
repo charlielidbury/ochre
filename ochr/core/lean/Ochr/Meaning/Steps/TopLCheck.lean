@@ -26,8 +26,8 @@ at `start = some` the start's environment (D142: `L`'s calls are erased, class `
 is `L`'s entry, the declarations `I`; the state the body's check ends in keeps Σ empty and the declarations `I`. -/
 theorem L_check_inv (hgoal : GoalLG) {I : List IndDecl} {fuel : Nat} {st' : MState}
     (hr : (runMachine (checkItem (.defn defL)) { globals := [], inds := I } fuel).1 = .ok () st') :
-    ∃ (n bh u : Nat) (st₁ : MState),
-      Runs (Ochr.checkTail n bodyL (fixCont n "L" (some (st0L I u).env))) (st0L I u) bh () st₁ ∧
+    ∃ (n bh u : Nat) (st₁ : MState) (pt : List (Value × Bool)),
+      Runs (Ochr.checkTail n bodyL (fixCont n "L" (some (st0L I u).env))) (st0L I u) bh pt st₁ ∧
       st₁.globals = [] ∧ st₁.inds = I ∧ st'.globals = [gL] ∧ st'.inds = I := by
   have h := Machine.runs_of_runMachine_fst hr
   unfold checkItem at h
@@ -150,9 +150,9 @@ theorem L_check_inv (hgoal : GoalLG) {I : List IndDecl} {fuel : Nat} {st' : MSta
     runs_pure_bind', pure_bind, bind_assoc] at h₂₃
   obtain ⟨_, st₁e, b₂₄, hct, hrk⟩ := Runs.bind_inv h₂₃
   clear h₂₃
-  obtain ⟨b', st₁, hct', rfl⟩ := Runs.withErased_inv hct
-  have hS0 : Runs (Ochr.checkTail (k + 1) bodyL (fixCont (k + 1) "L" (some (st0L I nr₁).env))) (st0L I nr₁) b' ()
-      st₁ := hct'
+  -- merge2 (D188): `checkFix` discards `checkTail`'s list of the paths' types and flags
+  obtain ⟨_, hct⟩ := runs_discard_inv hct
+  obtain ⟨b', st₁, hS0, rfl⟩ := Runs.withErased_inv hct
   have hg0 : TablesGrow (st0L I nr₁) st₁ :=
     Runs.grows (Machine.growsM_of_growsIn fun G => (Machine.machineGrows (k + 1)).checkTail bodyL _
       fun v T => Machine.growsIn_of_growsM (grows_fixCont (k + 1) "L" _ v T)) hS0
@@ -161,7 +161,7 @@ theorem L_check_inv (hgoal : GoalLG) {I : List IndDecl} {fuel : Nat} {st' : MSta
       ⟨rfl, rfl, Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _), Nat.zero_le _, Nat.le_refl _⟩)
       ⟨hg0.globals, hg0.inds, hg0.size, hg0.old, hg0.nextAbs, hg0.nextLoan⟩
   have h1 := restoreKeep_grows hsv hrk
-  refine ⟨k + 1, b', nr₁, st₁, hS0, by rw [hg0.globals]; rfl, by rw [hg0.inds]; rfl, ?_, ?_⟩
+  refine ⟨k + 1, b', nr₁, st₁, _, hS0, by rw [hg0.globals]; rfl, by rw [hg0.inds]; rfl, ?_, ?_⟩
   · rw [hs7]; show s₇.globals ++ [gL] = [gL]; rw [h1.globals]; show st₁.globals ++ [gL] = [gL]; rw [hg0.globals]; rfl
   · rw [hs7]; show s₇.inds = I; rw [h1.inds]; show st₁.inds = I; rw [hg0.inds]; rfl
 
