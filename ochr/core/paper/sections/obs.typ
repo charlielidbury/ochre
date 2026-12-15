@@ -8,11 +8,11 @@ A computation affects the world only through the places it names. The places a t
 
 $ "owners"(ell) = union.big_("occurrences of" "loan"_ell) cases("owners"(m) & "if the occurrence lies inside the content of" "borrow"_m, {x} & "if it lies inside the owned binding" x) $
 
-Following loans outward through enclosing borrows is what connects a reborrow with the place it ultimately writes. In the successor case of `AddMZero`, the argument `borrow₁ σ'` has its loan inside the content of `x`'s `borrow₀`, whose loan is in the generic caller's `c`; so the owner of the recursive call's argument is `c`, the same place the goal observes. The owners form a set because a hole left by a returned borrow can occur in several sealed programs at once, and all of them must be observed (@fig-why).
+Following loans outward through enclosing borrows is what connects a reborrow with the place it ultimately writes: the owners of `r` in `let r = &*x` are `x`'s. The owners form a set because a hole left by a returned borrow can occur in several sealed programs at once, and all of them must be observed (@fig-why).
 
 The _footprint_ $W(t, u)$ is the union of the owners of the places $t$ or $u$ may write. The places are read off the syntax, so the footprint does not depend on unrelated places in the environment; their owners are found by following loans and the places lent to a returned borrow, which a later refinement does not change.
 
-The _observation_ of $t$ at $Ω$ on footprint $W$ runs $t$ on a private copy of $Ω$, ends every borrow that remains, and reads off the result and the contents of the footprint:
+`Id` observes $Ω$ _detached_ from the frames below its own: they are dropped, and each borrow of the frame lent from below gets a cell, as a function's own check gives each borrow parameter one, so a statement means at a call site what it means in that check. The _observation_ of $t$ at $Ω$ on footprint $W$ runs $t$ on a private copy of $Ω$, ends every borrow that remains, and reads off the result and the contents of the footprint:
 
 $ obs(t, w: W, s: Omega) = (v, Omega'(k)_(k in W)) quad "where" cfg(Omega, t) arrow.b.double cfg(Omega'', v) "and" Omega'' arrow.squiggly^* Omega' "with no borrows left" $
 
