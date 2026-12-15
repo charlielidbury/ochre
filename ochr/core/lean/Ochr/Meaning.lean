@@ -183,7 +183,6 @@ import Ochr.Meaning.Regress.ProofBindSelf
 import Ochr.Meaning.Regress.JoinOrder
 import Ochr.Meaning.Steps.TableFacts
 import Ochr.Meaning.Regress.ReservedMarkSealed
-import Ochr.Meaning.Regress.JoinSites
 import Ochr.Meaning.Steps.EmbAnchor
 import Ochr.Meaning.Steps.MasterDepth
 import Ochr.Meaning.Steps.Machine.EvalInvF

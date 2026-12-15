@@ -32,8 +32,10 @@ its consequence swept as V06. -/
 def ParamRootFitG : Prop :=
   ∀ (fuel : Nat) (fv : Value) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) (ws : Array Value)
     (B : Option Value) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term)
-    (st st' : MState) (bh : Nat) (v : Value),
-    Runs (Ochr.runBodyCore fuel fv cs t rd ws B self hs ds c dec body) st bh v st' →
+    (st st' : MState) (bh : Nat) (v : Value)
+    -- merge1 (D183): `runBodyCore` takes `blockRun` and returns the body's type too
+    (blockRun : Option (Bool × Option Value)) (T? : Option Value),
+    Runs (Ochr.runBodyCore fuel fv cs t rd ws B self hs ds c dec body blockRun) st bh (v, T?) st' →
     ∃ (stB : MState) (fr : Frame), stB.env[stB.env.size - 1]? = some fr ∧ ws.size ≤ fr.binds.size ∧
       ∀ b ∈ fr.binds.toList.drop (fr.binds.size - ws.size), Machine.RootFit stB b.decl b.val
 

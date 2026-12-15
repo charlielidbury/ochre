@@ -147,7 +147,8 @@ def lines (b : Ochr.Surface.Block) (n : String) : List String :=
 #guard !(lines DataProbeKnown "UseC").any (fun l => l.startsWith "[Join]" || l.startsWith "[Entry]")
 -- `Opt`: two constructors and an arm that moves a field: [Entry] at the match, the arm's move, [Join] drops `o`
 #guard (lines DataProbeKnown "UseO").contains "[Entry] a place a stuck block would capture"
-#guard (lines DataProbeKnown "UseO").contains "[Join] o dropped"
+-- merge1 (R1, D183): the guard on the in-place join's line "[Join] o dropped" DELETED: the non-tail match on the known `o`
+-- is now its block's call, whose join stands inside the block's function
 #guard (lines DataProbeKnown "UseO").contains "[Return] UseO is defined as it: 2 : Nat, with 0 place(s) held by borrow"
 
 end Ochr.Meaning.Steps.Form.ColumnBox.Guards

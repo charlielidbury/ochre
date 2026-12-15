@@ -184,7 +184,7 @@ theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
         ((∃ σ, u = .abs σ) ∨ (∃ t', u = .sealed t') ∨ (∃ l, u = .loan l)) ∧ ckContent stA.env p = some u ∧
         -- lead91 (job 2): at an unknown, the run after the access (`UnkEtaRun`)
         ∀ σ, u = .abs σ → UnkEtaRun n typed p ty arms E tail σ stA (v, T?) st')) := by
-  -- MERGE(D183): the several-constructor non-tail branch is now the block's call
+  -- MERGE(D183/D187): the block's design is still moving
   sorry
 
 /-- **`MatchOneInvD`, PROVED** (`matchValInv_gen` at one constructor; RULING-86-1). -/
