@@ -112,7 +112,7 @@ theorem runCallR (hd : ParDecR K.D) (h : RefP ρ₀ φ g s) {T : TyM} (hts : (s.
   have h2 : runArgs K ρ φ false T [] [.place pn0] s = some ([(.el0 Nat a, .plain TyM.nat)], setN0 K s) := by
     rw [runArgs]
     simp only [Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false, Bind.bind, Term.argHinted]
-    rw [runArgR hd h h0]; rfl
+    rw [runArgR hd h h0]; simp only [runArgs]; all_goals rfl
   unfold callR
   rw [runT]
   simp only [show K.D.flags (scopeOf s) (.call (.place (.var 1)) [.place pn0] false) = (false, false) from hfl]
@@ -183,13 +183,13 @@ theorem runT_sealR (hfl : K.D.flags [] sealR = (false, false)) (tl : Bool) (h : 
         [(ρ 1, { K.Δ 1 with label := none })] (emptyState 0) := by
   have h1 : runT K ρ φ false (TyS.plain TyM.err) (Term.val (.gfn "R")) (emptyState 0) =
       some (((K.C.global "R").1, { (K.C.global "R").2 with label := none }), emptyState 0) := by
-    rw [runT]; rfl
+    rw [runT]; simp only [meanV]; all_goals rfl
   have h2 : ∀ T, runArgs K ρ φ false T [] [Term.val (.abs 1)] (emptyState 0) =
       some ([(ρ 1, { K.Δ 1 with label := none })], emptyState 0) := by
     intro T
     rw [runArgs]
     simp only [Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false, Bind.bind]
-    rw [runT]; rfl
+    rw [runT]; simp only [meanV, runArgs]; all_goals rfl
   unfold sealR
   rw [runT]
   simp only [show K.D.flags (scopeOf (emptyState 0)) (.call (.val (.gfn "R")) [.val (.abs 1)] true) = (false, false)
@@ -207,6 +207,7 @@ theorem mean_vR (hfl : K.D.flags [] sealR = (false, false)) (hint : TyS) {r : Re
     -- lead94 (the sealed meaning measured: a sealed program means its run's value where WHOLE): the call's result whole
     (hw : r.1.whole) :
     meanV K ρ φ hint vR = r.1 := by
+  unfold vR; rw [meanV]
   show (match runT K ρ φ false hint sealR (emptyState 0) with
     | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err) = r.1
   rw [runT_sealR hfl, hc]

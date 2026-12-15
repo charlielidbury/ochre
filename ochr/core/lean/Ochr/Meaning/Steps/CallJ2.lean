@@ -598,7 +598,7 @@ theorem runT_callJ2 (tl : Bool) (h : TyS) {s : SState} {a : Nat}
   have h2 : runArgs K ρ φ false (K.C.global "I").2.m [] [.place (.var 0)] s =
       some ([(.el0 Nat a, .plain TyM.nat)], moveX K s) := by
     rw [runArgs]
-    simp only [Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false, Bind.bind, Term.argHinted]; rw [harg]; rfl
+    simp only [Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false, Bind.bind, Term.argHinted]; rw [harg]; simp only [runArgs]; all_goals rfl
   have hfl' : K.D.flags (scopeOf s) (.call (.const "I") [.place (.var 0)] false) = (false, false) := by
     rw [hsc]; exact hfl
   unfold callJ2

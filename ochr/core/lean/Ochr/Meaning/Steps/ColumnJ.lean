@@ -124,7 +124,8 @@ theorem runT_bodyJ (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h :
     rw [runArgs]
     simp only [Bool.false_and]
     rw [runT]
-    rfl
+    simp only [runArgs]
+    all_goals rfl
   simp only [SM.headOf, Bind.bind, h1]
   rw [h2]
   dsimp only
@@ -332,7 +333,7 @@ theorem callJ_sim (hC : CallJInv) (hI : InvSteps) (K : RunCtx) (ρ : Assignment)
     runT_bodyJ K ρ φ _ _ s _ s hfl (hcall s), ?_, fun T hT _ => ?_, rfl, ?_, ?_⟩
   · rw [hkk.absTy]; exact Nat.le_refl _
   · rw [hkk.nextLoan]; exact Nat.le_refl _
-  · show Sem.succ (.el0 Nat 0) = _
+  · rw [meanV, meanV]; show Sem.succ (.el0 Nat 0) = _
     rw [Sem.succ, Sem.asNat_el0]
   · cases hT; exact strAgree_tNat
   · exact (hp.of_kern hkk).withTempT_num (.succ .zero) _ hinv
@@ -374,7 +375,7 @@ theorem column_J_ff (hC : CallJInv) (hV : VarNumAInv) (hN : InvNumA) (dm : DataM
   refine ⟨_, _, runT_bodyJ _ ρ φ _ _ _ _ _ (by rw [hsc]; exact flags_bodyJ hDJ)
     (callOf_fI Machine.evalInvR succInv Machine.invSteps hV hN Machine.evalLow hDI hkI hmI htdI hDI' hrI _),
     rfl, ⟨1, rfl⟩, rfl, rfl, rfl, ?_⟩
-  show Sem.succ (.el0 Nat 0) = _
+  rw [meanV, meanV]; show Sem.succ (.el0 Nat 0) = _
   rw [Sem.succ, Sem.asNat_el0]
 
 /-- **`checkDef`'s acceptance of the constant `J`, inverted down to its body's run** (a fact about the

@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.ColumnJ
+import Ochr.Meaning.DataModel.Exists.Knot.CongrN
 
 /-!
 # Frame locality of a global's meaning: `GlobalsOk.fn` for the global `I` (model6, 2026-11-21; docs/31 D129)
@@ -41,7 +42,11 @@ noncomputable def fJ (dm : DataModel) (D : Decisions) : Sem :=
 /-- `I`'s closure does not read the context's entry for `I` (its code reads no global). -/
 theorem clo_I_ctx (dm : DataModel) (D : Decisions) (f g : Sem) (ρ : Assignment) (φ : Future) :
     meanV (KJ dm D f) ρ φ (.plain .err) (.clo [] fixI []) = meanV (KJ dm D g) ρ φ (.plain .err) (.clo [] fixI []) :=
-  rfl
+  -- REFOUND (lead97): by computation before the re-foundation; now by the run's congruence in the globals
+  -- (`Knot.meanV_congrN`), `I`'s code naming no global
+  DataModel.Exists.Knot.meanV_congrN (cur' := (KJ dm D f).cur) (KJ dm D f) dm (CJ dm.read g)
+    ⟨fun _ => true, fun _ => true, fun _ => false⟩ ρ φ
+    ⟨fun _ _ _ _ => ⟨rfl, fun _ _ => rfl⟩, fun _ _ _ _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩ _ _ (by decide)
 
 /-- **`I`'s entry in `J`'s context is its closure at every assignment and future.** -/
 theorem fn_I (dm : DataModel) (D : Decisions) (ρ : Assignment) (φ : Future) :
@@ -222,7 +227,7 @@ theorem fJ_eq_fI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv)
   have hrun := run_fix_of_mem (K := KJ dm D .err) (ρ := ρ) (φ := φ) false (.plain .err) ⟨"I"⟩ [⟨"n"⟩] [.nat] .nat none
     bodyI (stateOf 0 []) hfl (by show FoldOk _ _ [] _; trivial)
     (by rw [hfix, hty]; exact fI_mem hE hS hI hV hN hlow hDI hk hm htd hD h)
-  rw [e1]
+  rw [e1, meanV]; simp only [capsVals, capsTys]
   show (if CapsOk dm.read [] [] then
       (match runT (KJ dm D .err) ρ φ false (.plain .err) fixI (stateOf 0 (capsState [] [])) with
         | some ((w, _), _) => w

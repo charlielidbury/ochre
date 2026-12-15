@@ -44,6 +44,7 @@ theorem (`Strict.valsP_of_hintTested`). -/
 theorem not_valsP_proof (K : RunCtx) (ρ : Assignment) (φ : Future) :
     ¬ Strict.GoodRes K.dm.read (oldValRes K ρ φ (.plain TyM.nat) .proof) := by
   intro h1
+  unfold oldValRes at h1; rw [meanV] at h1
   rcases h1 with h1 | h1 | ⟨h1, -⟩
   · obtain ⟨a, ha⟩ := h1; cases ha
   · cases h1
@@ -55,6 +56,7 @@ change (`Strict.valsP_of_hintTested`). -/
 theorem not_valsP_tNat (K : RunCtx) (ρ : Assignment) (φ : Future) :
     ¬ Strict.GoodRes K.dm.read (oldValRes K ρ φ (.plain TyM.nat) .tNat) := by
   intro h1
+  unfold oldValRes at h1; rw [meanV] at h1
   rcases h1 with h1 | h1 | ⟨h1, -⟩
   · obtain ⟨a, ha⟩ := h1; cases ha
   · cases h1

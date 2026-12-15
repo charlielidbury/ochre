@@ -109,6 +109,7 @@ theorem runT_pi_sort (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h
   · cases hr
     refine ⟨_, _, _, _, rfl, fun acc => ?_, rfl⟩
     dsimp only
+    simp only [Term.refBody]
     rw [RunLemmas.runT_sort]
     rfl
   · cases hr
@@ -143,13 +144,12 @@ theorem globalTyS_tPi_sort (ρ : Assignment) (K : RunCtx) (cs : List Value) (hs 
         subst h3
         exact .inr ⟨R, l', ps, out, h1, h2, rfl⟩
     · exact .inl rfl
-  exact key _ rfl
+  exact key _ (by rw [meanV] <;> rfl)
 
 /-- The meaning of the stored type `.bot` (a definition whose stored type was not found) is `err`. -/
 theorem globalTyS_bot (ρ : Assignment) (K : RunCtx) : (globalTyS ρ K .bot).m = TyM.err := by
   unfold globalTyS Value.tyS
-  rw [meanV_eq_mean]
-  rfl
+  rw [meanV_eq_mean, meanV] <;> rfl
 
 /-! ## Calls through such a type -/
 

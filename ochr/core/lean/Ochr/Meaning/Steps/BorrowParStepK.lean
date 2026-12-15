@@ -178,7 +178,7 @@ theorem body_simK (hB : BodyKInv) (hI : InvMoveBorrow) {n : Nat} {hint : Option 
     · rw [abs_hasAbs_eq (σ := 0) (σ' := σ') (by simpa [Value.hasAbs, Value.anyAtom] using h')]; exact hRσ
   refine ⟨ρ, K.Δ, π, _, _, ⟨by rw [← hk'.absTy, ← hk.absTy]; exact Nat.le_refl _,
       by rw [← hk'.nextLoan, ← hk.nextLoan]; exact Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
-    hrun, hmρ, fun T e _ => ?_, rfl, ⟨hp.ctx.of_eq ?_ ?_, hinv, hasg⟩, hrel⟩
+    hrun, by unfold vK; simp only [meanV]; exact hmρ, fun T e _ => ?_, rfl, ⟨hp.ctx.of_eq ?_ ?_, hinv, hasg⟩, hrel⟩
   · cases e; show (Value.tyS K.dm K.M K.Γ ρ (.tRef .tNat)).m = (s.tyAt (.bind 1 1)).m; rw [htyN]; rfl
   · show st'.inds = st.inds; rw [← hk'.inds, ← hk.inds]; rfl
   · show st'.globals = st.globals; rw [← hk'.globals, ← hk.globals]; rfl

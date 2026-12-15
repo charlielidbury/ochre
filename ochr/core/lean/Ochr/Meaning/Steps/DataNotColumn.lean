@@ -235,8 +235,8 @@ variable {dm : DataModel} {D : Decisions} {φ : Future} {rest : List IndDecl}
 
 theorem absTyM_stNot (ρ : Assignment) :
     MState.absTyM (KNot dm D φ (ΔN dm) rest).dm (KNot dm D φ (ΔN dm) rest).M (KNot dm D φ (ΔN dm) rest).Γ ρ stNot 0 = tyBM dm := by
-  show (meanV (KNot dm D φ (ΔN dm) rest) ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = _
-  rw [meanV_tyB _ rfl]; rfl
+  show (Value.mean (KNot dm D φ (ΔN dm) rest).dm (KNot dm D φ (ΔN dm) rest).M (KNot dm D φ (ΔN dm) rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = _
+  rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
 
 theorem asg_stNot (ρ : Assignment) (hρ : ρ 0 ∈ₛ[dm.read] tyBM dm) : Asg (KNot dm D φ (ΔN dm) rest) ρ stNot := by
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
@@ -250,13 +250,13 @@ theorem asg_stNot (ρ : Assignment) (hρ : ρ 0 ∈ₛ[dm.read] tyBM dm) : Asg (
     obtain rfl : σ = 0 := by have := refd_stNot h; omega
     rw [absTyM_stNot]; exact tyBM_level dm
   · intro G h; simp only [MState.goalM, stNot, Option.map_some, Option.some.injEq] at h; subst h
-    show (meanV (KNot dm D φ (ΔN dm) rest) ρ (fun _ => .err) (.plain TyM.err) tyB).asTy.level.isSome = true
-    rw [meanV_tyB _ rfl]; exact tyBM_level dm
+    show (Value.mean (KNot dm D φ (ΔN dm) rest).dm (KNot dm D φ (ΔN dm) rest).M (KNot dm D φ (ΔN dm) rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy.level.isSome = true
+    rw [meanV_eq_mean, meanV_tyB _ rfl]; exact tyBM_level dm
   · intro σ h _
     obtain rfl : σ = 0 := by have := refd_stNot h; omega
     show ΔN dm 0 = Value.tyS _ _ _ ρ tyB
-    show _ = TyS.plain (meanV (KNot dm D φ (ΔN dm) rest) ρ (fun _ => .err) (.plain TyM.err) tyB).asTy
-    rw [meanV_tyB _ rfl]; rfl
+    show _ = TyS.plain (Value.mean (KNot dm D φ (ΔN dm) rest).dm (KNot dm D φ (ΔN dm) rest).M (KNot dm D φ (ΔN dm) rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy
+    rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
 
 /-- **`Pre` at `Not`'s start**, under `DataModelB`, at an assignment giving `σ0` a member of `B`. -/
 theorem pre_stNot (hdm : DataModelB dm D rest) (hdec : DecNot D) (ρ : Assignment)

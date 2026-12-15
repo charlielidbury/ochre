@@ -95,7 +95,7 @@ theorem body_simW (hB : BodyWInv) (hN : InvNumA) {n : Nat} {hint : Option Value}
     refine hN.push K.D K.Γ st' _ _ hNA ?_
     rw [← hkk.norm]; exact hp.inv
   refine ⟨ρ, K.Δ, π, _, s, ⟨by rw [← hkk.absTy]; exact Nat.le_refl _, by rw [← hkk.nextLoan]; exact Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
-    hrun, hmρ.symm ▸ rfl, fun T e _ => ?_, rfl, ?_, ?_⟩
+    hrun, by unfold vW; rw [meanV]; exact hmρ, fun T e _ => ?_, rfl, ?_, ?_⟩
   · cases e; show _ = (s.tyAt (.bind 1 1)).m; rw [htyN]; rfl
   · refine ⟨hp.ctx.of_eq ?_ ?_, hinv, ?_⟩
     · show st'.inds = st.inds; rw [← hkk.inds]
