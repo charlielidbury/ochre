@@ -159,7 +159,8 @@ def qinStep (ih? : Option Name) (extra : List Name := []) : TacticM Unit := do
   | some ``Eq => evalTactic (← `(tactic| prof_close))
   -- `substEnv`'s side condition: the target is a loan, or the value substituted holds no loan and no mark
   | some ``Or => evalTactic (← `(tactic| first | exact Or.inl ⟨_, rfl⟩ | exact Or.inr rfl | (right; assumption) | (simp_all; done)))
-  | some ``Membership.mem => evalTactic (← `(tactic| assumption))
+  -- merge2 (D187): an arm built from `arms.zipIdx` (`splitArmsThenClose`) is in `arms`
+  | some ``Membership.mem => evalTactic (← `(tactic| first | assumption | exact List.fst_mem_of_mem_zipIdx ‹_›))
   -- the quiet lend's side condition (`qin_lendEnv`: not `.into`) and the quiet fill's (`substEnv` at a loan)
   | some ``Ne => evalTactic (← `(tactic| (intro h; cases h)))
   | some ``Not => evalTactic (← `(tactic| (intro h; cases h)))

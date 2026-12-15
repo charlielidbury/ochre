@@ -52,13 +52,13 @@ theorem step_splitThenClose (ih : MachineGrows tb nf) :
   unfold Ochr.splitThenClose; grows_go ih
 
 theorem step_splitArmsThenClose (ih : MachineGrows tb nf) :
-    ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.splitArmsThenClose ((nf + 1)) mt σ? p arms expected) := by
-  intro mt σ? p arms harms expected
+    ∀ (mt : Term) (σ? : Option Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.splitArmsThenClose ((nf + 1)) mt σ? arms expected) := by
+  intro mt σ? arms harms expected
   unfold Ochr.splitArmsThenClose; grows_go ih
 
 theorem step_blockCall (ih : MachineGrows tb nf) :
-    ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.blockCall ((nf + 1)) typed mt p arms expected) := by
-  intro typed mt p arms harms expected
+    ∀ (typed : Bool) (mt : Term) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.blockCall ((nf + 1)) typed mt arms expected) := by
+  intro typed mt arms harms expected
   unfold Ochr.blockCall; grows_go ih
 
 theorem step_ctorRefinement (ih : MachineGrows tb nf) :

@@ -663,14 +663,14 @@ theorem tzero_splitThenClose :
 
 set_option maxHeartbeats 1000000 in
 theorem tzero_splitArmsThenClose :
-    ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.splitArmsThenClose 0 mt σ? p arms expected) := by
+    ∀ (mt : Term) (σ? : Option Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.splitArmsThenClose 0 mt σ? arms expected) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.splitArmsThenClose; tin_go
 
 set_option maxHeartbeats 1000000 in
 theorem tzero_blockCall :
-    ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.blockCall 0 typed mt p arms expected) := by
+    ∀ (typed : Bool) (mt : Term) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.blockCall 0 typed mt arms expected) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.blockCall; tin_go
@@ -768,7 +768,7 @@ theorem tzero_blockCaptures :
 
 set_option maxHeartbeats 1000000 in
 theorem tzero_closeBlock :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.setup) ∧ ∀ r, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.closeBlock 0 mt arms B? unchecked) := by
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.setup b)) ∧ ∀ t r, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.closeBlock 0 mt arms B? unchecked) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.closeBlock; tin_go

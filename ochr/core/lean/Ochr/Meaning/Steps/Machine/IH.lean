@@ -141,8 +141,8 @@ structure MachineGrows (tb : Tab) (nf : Nat) : Prop where
   renormV : ∀ (v : Value), GrowsIn tb (Ochr.renormV nf v)
   renormT : ∀ (t : Term), GrowsIn tb (Ochr.renormT nf t)
   splitThenClose : ∀ (p : Place) (z : Term) (s : Term) (σ : Option Nat) (expected : Option Value), GrowsIn tb (Ochr.splitThenClose nf p z s σ expected)
-  splitArmsThenClose : ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.splitArmsThenClose nf mt σ? p arms expected)
-  blockCall : ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.blockCall nf typed mt p arms expected)
+  splitArmsThenClose : ∀ (mt : Term) (σ? : Option Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.splitArmsThenClose nf mt σ? arms expected)
+  blockCall : ∀ (typed : Bool) (mt : Term) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.blockCall nf typed mt arms expected)
   ctorRefinement : ∀ (d : IndDecl) (ps : List Value) (c : Nat), GrowsIn tb (Ochr.ctorRefinement nf d ps c)
   scrutType : ∀ (p : Place) (ty : String), GrowsIn tb (Ochr.scrutType nf p ty)
   evalMatchByType : ∀ (typed : Bool) (p : Place) (ty : String) (arms : List (Hint × Term)) (expected : Option Value) (tail : Bool), GrowsIn tb (Ochr.evalMatchByType nf typed p ty arms expected tail)
@@ -156,7 +156,7 @@ structure MachineGrows (tb : Tab) (nf : Nat) : Prop where
   entryAccess : ∀ (capsS : Array (Place × Nat)), GrowsIn tb (Ochr.entryAccess nf capsS)
   dropAtJoin : ∀ (q : Place), GrowsIn tb (Ochr.dropAtJoin nf q)
   blockCaptures : ∀ (mt : Term) (armMovedAll : List Place), GrowsIn tb (Ochr.blockCaptures nf mt armMovedAll)
-  closeBlock : ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, GrowsIn tb a.setup ∧ ∀ r, GrowsIn tb (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), GrowsIn tb (Ochr.closeBlock nf mt arms B? unchecked)
+  closeBlock : ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, GrowsIn tb (a.setup b)) ∧ ∀ t r, GrowsIn tb (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), GrowsIn tb (Ochr.closeBlock nf mt arms B? unchecked)
   observe : ∀ (typed : Bool) (t : Term) (A : Value) (W : List Pos) (refs : List (Place × Value × Value)) (consumed : List Place), GrowsIn tb (Ochr.observe nf typed t A W refs consumed)
   idType : ∀ (typed : Bool) (A : Term) (t : Term) (u : Term), GrowsIn tb (Ochr.idType nf typed A t u)
   stuckScrutinee : ∀ (t : Term), GrowsIn tb (Ochr.stuckScrutinee nf t)
@@ -168,5 +168,4 @@ structure MachineGrows (tb : Tab) (nf : Nat) : Prop where
   checkFix : ∀ (fv : Value) (cs : List Value) (t : Term) (capRec : Array (Option Nat)) (rd : List (DeclInfo × Value)), GrowsIn tb (Ochr.checkFix nf fv cs t capRec rd)
   joinContRet : ∀ (mt : Term) (k : Value → Value → M Unit) (hk : ∀ r R, GrowsIn tb (k r R)),
     RetOk tb (Ochr.joinCont nf mt k) (fun k' => ∀ r R, GrowsIn tb (k' r R))
-
 end Ochr.Meaning.Steps.Machine

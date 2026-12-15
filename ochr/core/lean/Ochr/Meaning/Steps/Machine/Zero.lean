@@ -475,13 +475,13 @@ theorem zero_splitThenClose :
   unfold Ochr.splitThenClose; grows_go
 
 theorem zero_splitArmsThenClose :
-    ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.splitArmsThenClose 0 mt σ? p arms expected) := by
-  intro mt σ? p arms harms expected
+    ∀ (mt : Term) (σ? : Option Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.splitArmsThenClose 0 mt σ? arms expected) := by
+  intro mt σ? arms harms expected
   unfold Ochr.splitArmsThenClose; grows_go
 
 theorem zero_blockCall :
-    ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.blockCall 0 typed mt p arms expected) := by
-  intro typed mt p arms harms expected
+    ∀ (typed : Bool) (mt : Term) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, GrowsIn tb a.1) (expected : Option Value), GrowsIn tb (Ochr.blockCall 0 typed mt arms expected) := by
+  intro typed mt arms harms expected
   unfold Ochr.blockCall; grows_go
 
 theorem zero_ctorRefinement :
@@ -550,7 +550,7 @@ theorem zero_blockCaptures :
   unfold Ochr.blockCaptures; grows_go
 
 theorem zero_closeBlock :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, GrowsIn tb a.setup ∧ ∀ r, GrowsIn tb (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), GrowsIn tb (Ochr.closeBlock 0 mt arms B? unchecked) := by
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, GrowsIn tb (a.setup b)) ∧ ∀ t r, GrowsIn tb (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), GrowsIn tb (Ochr.closeBlock 0 mt arms B? unchecked) := by
   intro mt arms harms B? unchecked
   unfold Ochr.closeBlock; grows_go
 

@@ -52,13 +52,13 @@ theorem kstep_splitThenClose (ih : MachineKeeps nf) :
   unfold Ochr.splitThenClose; keeps_go ih
 
 theorem kstep_splitArmsThenClose (ih : MachineKeeps nf) :
-    ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitArmsThenClose ((nf + 1)) mt σ? p arms expected) := by
-  intro mt σ? p arms harms expected
+    ∀ (mt : Term) (σ? : Option Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitArmsThenClose ((nf + 1)) mt σ? arms expected) := by
+  intro mt σ? arms harms expected
   unfold Ochr.splitArmsThenClose; keeps_go ih
 
 theorem kstep_blockCall (ih : MachineKeeps nf) :
-    ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockCall ((nf + 1)) typed mt p arms expected) := by
-  intro typed mt p arms harms expected
+    ∀ (typed : Bool) (mt : Term) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockCall ((nf + 1)) typed mt arms expected) := by
+  intro typed mt arms harms expected
   unfold Ochr.blockCall; keeps_go ih
 
 theorem kstep_ctorRefinement (ih : MachineKeeps nf) :

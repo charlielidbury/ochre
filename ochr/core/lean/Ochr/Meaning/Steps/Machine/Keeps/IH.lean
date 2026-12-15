@@ -121,8 +121,8 @@ structure MachineKeeps (nf : Nat) : Prop where
   renormV : ∀ (v : Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.renormV nf v)
   renormT : ∀ (t : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.renormT nf t)
   splitThenClose : ∀ (p : Place) (z : Term) (s : Term) (σ : Option Nat) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitThenClose nf p z s σ expected)
-  splitArmsThenClose : ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitArmsThenClose nf mt σ? p arms expected)
-  blockCall : ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockCall nf typed mt p arms expected)
+  splitArmsThenClose : ∀ (mt : Term) (σ? : Option Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitArmsThenClose nf mt σ? arms expected)
+  blockCall : ∀ (typed : Bool) (mt : Term) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockCall nf typed mt arms expected)
   ctorRefinement : ∀ (d : IndDecl) (ps : List Value) (c : Nat), ∀ S₀ : MState, KeepsIn S₀ (Ochr.ctorRefinement nf d ps c)
   scrutType : ∀ (p : Place) (ty : String), ∀ S₀ : MState, KeepsIn S₀ (Ochr.scrutType nf p ty)
   evalMatchByType : ∀ (typed : Bool) (p : Place) (ty : String) (arms : List (Hint × Term)) (expected : Option Value) (tail : Bool), ∀ S₀ : MState, KeepsIn S₀ (Ochr.evalMatchByType nf typed p ty arms expected tail)
@@ -136,7 +136,7 @@ structure MachineKeeps (nf : Nat) : Prop where
   entryAccess : ∀ (capsS : Array (Place × Nat)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.entryAccess nf capsS)
   dropAtJoin : ∀ (q : Place), ∀ S₀ : MState, KeepsIn S₀ (Ochr.dropAtJoin nf q)
   blockCaptures : ∀ (mt : Term) (armMovedAll : List Place), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockCaptures nf mt armMovedAll)
-  closeBlock : ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ S₀ : MState, KeepsIn S₀ a.setup) ∧ ∀ r, ∀ S₀ : MState, KeepsIn S₀ (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock nf mt arms B? unchecked)
+  closeBlock : ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, ∀ S₀ : MState, KeepsIn S₀ (a.setup b)) ∧ ∀ t r, ∀ S₀ : MState, KeepsIn S₀ (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock nf mt arms B? unchecked)
   observe : ∀ (typed : Bool) (t : Term) (A : Value) (W : List Pos) (refs : List (Place × Value × Value)) (consumed : List Place), ∀ S₀ : MState, KeepsIn S₀ (Ochr.observe nf typed t A W refs consumed)
   idType : ∀ (typed : Bool) (A : Term) (t : Term) (u : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.idType nf typed A t u)
   stuckScrutinee : ∀ (t : Term), ∀ S₀ : MState, KeepsIn S₀ (Ochr.stuckScrutinee nf t)
@@ -148,5 +148,4 @@ structure MachineKeeps (nf : Nat) : Prop where
   checkFix : ∀ (fv : Value) (cs : List Value) (t : Term) (capRec : Array (Option Nat)) (rd : List (DeclInfo × Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.checkFix nf fv cs t capRec rd)
   joinContRet : ∀ (mt : Term) (k : Value → Value → M Unit) (hk : ∀ r R, ∀ S₀ : MState, KeepsIn S₀ (k r R)),
     RetK (Ochr.joinCont nf mt k) (fun k' => ∀ r R, ∀ S₀ : MState, KeepsIn S₀ (k' r R))
-
 end Ochr.Meaning.Steps.Machine

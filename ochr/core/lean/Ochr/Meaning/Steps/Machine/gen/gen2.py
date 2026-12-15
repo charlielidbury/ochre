@@ -8,7 +8,8 @@ HYP={
  'joinCont': {'k':'(hk : ∀ r R, GrowsIn tb (k r R))'},
  'checkTail': {'k':'(hk : ∀ r R, GrowsIn tb (k r R))'},
  'checkTailAt': {'k':'(hk : ∀ r R, GrowsIn tb (k r R))'},
- 'closeBlock': {'arms':'(harms : ∀ a ∈ arms, GrowsIn tb a.setup ∧ ∀ r, GrowsIn tb (a.body r))'},
+ # merge2 (D187): an arm is `term`, `setup` (on the block's renamed body) and `check` (on the arm's term)
+ 'closeBlock': {'arms':'(harms : ∀ a ∈ arms, (∀ b, GrowsIn tb (a.setup b)) ∧ ∀ t r, GrowsIn tb (a.check t r))'},
 }
 def ren(x): return {'self':'self'}.get(x,x)
 def binders(name,params):

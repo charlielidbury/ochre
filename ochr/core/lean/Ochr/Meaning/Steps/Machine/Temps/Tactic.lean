@@ -159,7 +159,8 @@ def tinStep (ih? : Option Name) (extra : List Name := []) : TacticM Unit := do
   | some ``Eq => evalTactic (← `(tactic| prof_close))
   -- `substEnv`'s side condition: the target is a loan, or the value substituted holds no loan and no mark
   | some ``Or => evalTactic (← `(tactic| first | exact Or.inl ⟨_, rfl⟩ | exact Or.inr rfl | (right; assumption) | (simp_all; done)))
-  | some ``Membership.mem => evalTactic (← `(tactic| assumption))
+  -- merge2 (D187): an arm built from `arms.zipIdx` (`splitArmsThenClose`) is in `arms`
+  | some ``Membership.mem => evalTactic (← `(tactic| first | assumption | exact List.fst_mem_of_mem_zipIdx ‹_›))
   -- a body's start, recorded where it was read (`tin_start_bind`)
   | some ``AncEnv => evalTactic (← `(tactic| first | assumption | (injections; done) | (injections; subst_vars; apply AncEnv.of_anc; assumption) | solve_by_elim))
   -- a write above the floor: the position below it is excluded

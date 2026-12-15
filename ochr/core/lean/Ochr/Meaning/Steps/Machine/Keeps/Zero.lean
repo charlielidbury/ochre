@@ -474,13 +474,13 @@ theorem kzero_splitThenClose :
   unfold Ochr.splitThenClose; keeps_go
 
 theorem kzero_splitArmsThenClose :
-    ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitArmsThenClose 0 mt σ? p arms expected) := by
-  intro mt σ? p arms harms expected
+    ∀ (mt : Term) (σ? : Option Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.splitArmsThenClose 0 mt σ? arms expected) := by
+  intro mt σ? arms harms expected
   unfold Ochr.splitArmsThenClose; keeps_go
 
 theorem kzero_blockCall :
-    ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockCall 0 typed mt p arms expected) := by
-  intro typed mt p arms harms expected
+    ∀ (typed : Bool) (mt : Term) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ S₀ : MState, KeepsIn S₀ a.1) (expected : Option Value), ∀ S₀ : MState, KeepsIn S₀ (Ochr.blockCall 0 typed mt arms expected) := by
+  intro typed mt arms harms expected
   unfold Ochr.blockCall; keeps_go
 
 theorem kzero_ctorRefinement :
@@ -549,7 +549,7 @@ theorem kzero_blockCaptures :
   unfold Ochr.blockCaptures; keeps_go
 
 theorem kzero_closeBlock :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ S₀ : MState, KeepsIn S₀ a.setup) ∧ ∀ r, ∀ S₀ : MState, KeepsIn S₀ (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock 0 mt arms B? unchecked) := by
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, ∀ S₀ : MState, KeepsIn S₀ (a.setup b)) ∧ ∀ t r, ∀ S₀ : MState, KeepsIn S₀ (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ S₀ : MState, KeepsIn S₀ (Ochr.closeBlock 0 mt arms B? unchecked) := by
   intro mt arms harms B? unchecked
   unfold Ochr.closeBlock; keeps_go
 

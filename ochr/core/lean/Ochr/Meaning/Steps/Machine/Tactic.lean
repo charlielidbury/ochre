@@ -162,7 +162,8 @@ def growsStep (ih? : Option Name) : TacticM Unit := do
   match t.getAppFn.constName? with
   | some ``OnTab => evalTactic (← `(tactic| assumption))
   | some ``And => evalTactic (← `(tactic| constructor))
-  | some ``Membership.mem => evalTactic (← `(tactic| assumption))
+  -- merge2 (D187): an arm built from `arms.zipIdx` (`splitArmsThenClose`) is in `arms`
+  | some ``Membership.mem => evalTactic (← `(tactic| first | assumption | exact List.fst_mem_of_mem_zipIdx ‹_›))
   | some ``Steps.TablesGrow =>
     evalTactic (← `(tactic| exact tablesGrow_of_eq rfl rfl rfl rfl rfl))
   | some ``GrowsIn =>

@@ -122,8 +122,8 @@ structure MachineTemps (nf : Nat) : Prop where
   renormV : ∀ (v : Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.renormV nf v)
   renormT : ∀ (t : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.renormT nf t)
   splitThenClose : ∀ (p : Place) (z : Term) (s : Term) (σ : Option Nat) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.splitThenClose nf p z s σ expected)
-  splitArmsThenClose : ∀ (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.splitArmsThenClose nf mt σ? p arms expected)
-  blockCall : ∀ (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.blockCall nf typed mt p arms expected)
+  splitArmsThenClose : ∀ (mt : Term) (σ? : Option Nat) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.splitArmsThenClose nf mt σ? arms expected)
+  blockCall : ∀ (typed : Bool) (mt : Term) (arms : List (M Value × Term)) (harms : ∀ a ∈ arms, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.1) (expected : Option Value), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.blockCall nf typed mt arms expected)
   ctorRefinement : ∀ (d : IndDecl) (ps : List Value) (c : Nat), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.ctorRefinement nf d ps c)
   scrutType : ∀ (p : Place) (ty : String), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.scrutType nf p ty)
   evalMatchByType : ∀ (typed : Bool) (p : Place) (ty : String) (arms : List (Hint × Term)) (expected : Option Value) (tail : Bool), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.evalMatchByType nf typed p ty arms expected tail)
@@ -137,7 +137,7 @@ structure MachineTemps (nf : Nat) : Prop where
   entryAccess : ∀ (capsS : Array (Place × Nat)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.entryAccess nf capsS)
   dropAtJoin : ∀ (q : Place), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.dropAtJoin nf q)
   blockCaptures : ∀ (mt : Term) (armMovedAll : List Place), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.blockCaptures nf mt armMovedAll)
-  closeBlock : ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.setup) ∧ ∀ r, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.closeBlock nf mt arms B? unchecked)
+  closeBlock : ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.setup b)) ∧ ∀ t r, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.closeBlock nf mt arms B? unchecked)
   observe : ∀ (typed : Bool) (t : Term) (A : Value) (W : List Pos) (refs : List (Place × Value × Value)) (consumed : List Place), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.observe nf typed t A W refs consumed)
   idType : ∀ (typed : Bool) (A : Term) (t : Term) (u : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.idType nf typed A t u)
   stuckScrutinee : ∀ (t : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.stuckScrutinee nf t)
@@ -147,5 +147,4 @@ structure MachineTemps (nf : Nat) : Prop where
   checkFix : ∀ (fv : Value) (cs : List Value) (t : Term) (capRec : Array (Option Nat)) (rd : List (DeclInfo × Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.checkFix nf fv cs t capRec rd)
   joinContRet : ∀ (mt : Term) (k : Value → Value → M Unit) (hk : ∀ r R, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (k r R)),
     RetK (Ochr.joinCont nf mt k) (fun k' => ∀ r R, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (k' r R))
-
 end Ochr.Meaning.Steps.Machine

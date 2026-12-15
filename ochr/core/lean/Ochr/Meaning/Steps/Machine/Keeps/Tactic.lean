@@ -186,7 +186,8 @@ def keepsStep (ih? : Option Name) : TacticM Unit := do
     let renormS := mkIdent `Ochr.Meaning.Steps.Machine.retK_renormV_sort
     evalTactic (← `(tactic| first | contradiction |
       (apply $atSort; intro; first | (apply $substS; simp_all; done) | apply $renormS)))
-  | some ``Membership.mem => evalTactic (← `(tactic| assumption))
+  -- merge2 (D187): an arm built from `arms.zipIdx` (`splitArmsThenClose`) is in `arms`
+  | some ``Membership.mem => evalTactic (← `(tactic| first | assumption | exact List.fst_mem_of_mem_zipIdx ‹_›))
   | some ``Steps.TablesGrow =>
     (do closeGrow g 8; replaceMainGoal []) <|>
       evalTactic (← `(tactic| exact tablesGrow_of_eq rfl rfl rfl rfl rfl))

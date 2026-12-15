@@ -54,7 +54,7 @@ theorem tstep_blockCaptures (ih : MachineTemps nf) :
 
 set_option maxHeartbeats 1000000 in
 theorem tstep_closeBlock (ih : MachineTemps nf) :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ a.setup) ∧ ∀ r, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.closeBlock (nf + 1) mt arms B? unchecked) := by
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, (∀ b, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.setup b)) ∧ ∀ t r, ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (a.check t r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), ∀ (s₀ : MState) (F₀ P₀ : List Nat), TIn s₀ F₀ P₀ F₀ P₀ (Ochr.closeBlock (nf + 1) mt arms B? unchecked) := by
   intros
   refine TIn.of_ple fun hFP => ?_
   unfold Ochr.closeBlock; tin_go ih
