@@ -35,12 +35,7 @@ theorem Runs.locatedTail_inv {α : Type} {t : Term} {x : M α} {st st' : MState}
 
 set_option maxHeartbeats 4000000 in
 theorem tailOtherInv : Form.Master.TailOtherInv := by
-  -- MERGE(D188): `checkTail`'s leaf now reads the flags before `k` and returns the path's type and flag after it
-  -- (`pure [(T, pf)]`); the inversion below went through to the leaf, whose run is no longer `k`'s alone. The old
-  -- proof, kept for the repair:
-  sorry
-/- the proof before D188:
-  intro n t k st st' bh ht h
+  intro n t k st st' bh ht pt h
   cases n with
   | zero => unfold Ochr.checkTail at h; simp only [runs_exhausted_iff] at h
   | succ n =>
@@ -61,11 +56,18 @@ theorem tailOtherInv : Form.Master.TailOtherInv := by
   cases T? with
   | none => exact absurd hk (fun h => runs_err_false h)
   | some T =>
+    -- merge2 (D188): the leaf reads the flags (a read of the state), runs `k`, then returns its path's type and flag
+    simp only [Ochr.getFlags, bind_assoc, runs_get_bind, runs_pure_bind'] at hk
+    obtain ⟨⟨⟩, s₃, b₃, hkr, hp⟩ := Runs.bind_inv hk
+    have hs₃ : st₁ = s₃ := by
+      obtain ⟨L, left, log, hp⟩ := hp
+      simp only [runMachineL_pure, Prod.mk.injEq, Outcome.ok.injEq] at hp
+      exact hp.1.2.symm
+    subst hs₃
     refine ⟨m, st₀, s₂, st₁, v, T, b₀, b₂, by omega, ?_, ?_, by rw [← hl0], by rw [← hl0], hg, by rw [← hg]; exact hev,
-      hk, hl1⟩
+      hkr, hl1⟩
     · rw [← hl0]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [← hl0]; exact ⟨rfl, rfl, rfl, rfl⟩
--/
 
 /-- **The tail step for every term `checkTail` does not treat by shape, with nothing assumed of the checker.** -/
 theorem tStepOther_free (K : RunCtx) (φ : Future) : Form.Master.TStepOther K φ :=
