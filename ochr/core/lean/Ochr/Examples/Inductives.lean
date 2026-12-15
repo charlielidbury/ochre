@@ -766,10 +766,13 @@ ochr UntypedHints uses Logic, Nats {
   def IJf : Eq(L(Nat), GJf(0, refl), C[Nat](0, N[Nat])) := refl
   def GJrf (n : Nat) : L(Nat) := J(Nat, n, n, λ(z : Nat) : Type => L(Nat), refl, IdL(C[Nat](clone(n), N[Nat])))
   def IJrf : Eq(L(Nat), GJrf(3), C[Nat](3, N[Nat])) := refl
-  reject def GJl (n : Nat) (h : Eq(Nat, n, 0)) : L(Nat) := J(Nat, n, 0, λ(z : Nat) : Type => L(Nat), h, (let y = Z; N))
-  reject def IJl : Eq(L(Nat), GJl(0, refl), N[Nat]) := refl
-  reject def GJrl (n : Nat) : L(Nat) := J(Nat, n, n, λ(z : Nat) : Type => L(Nat), refl, (let y = Z; N))
-  reject def IJrl : Eq(L(Nat), GJrl(3), N[Nat]) := refl
+  -- D188: `J`'s transported term is its block's body, checked at its goal `P(a)` as a body's tail is, so `N` at the
+  -- tail of its `let` takes its parameter from `P(a)` (before, the typed check handed the hint at the term's top only:
+  -- refused), and the untyped run hands `P(a)` there too (`readsHint` at tail)
+  def GJl (n : Nat) (h : Eq(Nat, n, 0)) : L(Nat) := J(Nat, n, 0, λ(z : Nat) : Type => L(Nat), h, (let y = Z; N))
+  def IJl : Eq(L(Nat), GJl(0, refl), N[Nat]) := refl
+  def GJrl (n : Nat) : L(Nat) := J(Nat, n, n, λ(z : Nat) : Type => L(Nat), refl, (let y = Z; N))
+  def IJrl : Eq(L(Nat), GJrl(3), N[Nat]) := refl
   -- `J` away from the end of a body: a `let`'s right-hand side and a call's argument
   def GJsLet (n : Nat) (h : Eq(Nat, n, 0)) : L(Nat) := (let r = J(Nat, n, 0, λ(z : Nat) : Type => L(Nat), h, N); r)
   def IJsLet : Eq(L(Nat), GJsLet(0, refl), N[Nat]) := refl
@@ -819,11 +822,7 @@ ochr UntypedHints uses Logic, Nats {
   ("GKmN", "cannot infer the parameter A of N"),
   ("GUlN", "cannot infer the parameter A of N"),
   ("GUsN", "cannot infer the parameter A of N"),
-  ("GUmN", "cannot infer the parameter A of N"),
-  ("GJl", "cannot infer the parameter A of N"),
-  ("GJrl", "cannot infer the parameter A of N"),
-  ("IJl", "unknown constant GJl"),
-  ("IJrl", "unknown constant GJrl")]
+  ("GUmN", "cannot infer the parameter A of N")]
 
 namespace Ochr.Examples.UntypedHints
 open Ochr
@@ -853,7 +852,9 @@ def tN : Term := .ctor "L" 0 ⟨"N"⟩ [] []
 #guard recorded (runAt (.letIn ⟨"y"⟩ .zero tN) true) == some [.tNat]
 #guard recorded (runAt (.seq .zero tN) false) == some []
 #guard recorded (runAt (.seq .zero tN) true) == some [.tNat]
-#guard recorded (runAt (.matchNat (.var 1) tN tN) false) == some []
+-- D188: a match off tail position is its block's call, which hands its body the hint the match is given (in a program
+-- only an ascription gives one there, its annotation, the block's goal), so its arm's `N` records `Nat` (before: none)
+#guard recorded (runAt (.matchNat (.var 1) tN tN) false) == some [.tNat]
 #guard recorded (runAt (.matchNat (.var 1) tN tN) true) == some [.tNat]
 -- an assigned constructor takes the place's type, as in the typed check (before D124: none), and the
 -- value assigned records it

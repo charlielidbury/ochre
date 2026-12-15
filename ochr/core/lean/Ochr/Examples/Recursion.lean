@@ -1820,3 +1820,79 @@ ochr BlockRec uses Nats {
   ("LAndB", "[Rec] LAndB occurs in its own body other than as the head of a call (fix L1)"),
   ("FBlk", "[Rec] at FBlk(S(σ1))"),
   ("FBlkK", "[Rec] at FBlkK(σ0)")]
+
+/-! ## D188: [Rec] through a match at the tail of a block's arm (lane checker39)
+
+Since D188 a block's arm is checked as the tail of the block's body (`checkTail`, in the block's frame), so a match at
+the tail of an arm is split, or runs its live arm with its join, as the block's call runs it: no nested block. Each
+route of `BlockRec` again, the recursive call now inside a match at the tail of an arm of the block (on the arm's
+field, an unknown; on a captured unknown; on a known scrutinee, the call in its live arm): the non-decreasing
+recursion refused by [Rec], its decreasing twin accepted. `LKnD`: the non-decreasing call in the DEAD arm of a match on
+a scrutinee known at the check (`j = 1`), not checked, as a function body's tail match's dead arm is not (D183's tail
+rule): no run takes it, so no run recurses through it (refused before D188, the inner match being a block of its own,
+every arm checked). -/
+ochr TailRec uses Nats {
+  -- (a) a lemma's token in place, the block on an unknown, the inner tail match on the arm's field (unknown)
+  def LUnkT (n : Nat) : Eq(Nat, n, n) by n := (let u : Unit = match n { Z => (), S m => match m { Z => (), S _ => (let h = LUnkT(clone(m)); ()) } }; refl)
+  reject def LUnkTBad (n : Nat) : Eq(Nat, n, n) by n := (let u : Unit = match n { Z => (), S m => match m { Z => (), S _ => (let h = LUnkTBad(clone(n)); ()) } }; refl)
+  -- (b) the block on a KNOWN scrutinee; the inner tail match on a captured unknown
+  def LKnT (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let k = 1; let u : Unit = match k { Z => (), S _ => match m { Z => (), S _ => (let h = LKnT(clone(m)); ()) } }; refl) }
+  reject def LKnTBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let k = 1; let u : Unit = match k { Z => (), S _ => match m { Z => (), S _ => (let h = LKnTBad(clone(n)); ()) } }; refl) }
+  -- (b') the inner tail match on a KNOWN scrutinee, the call in its LIVE arm
+  def LKnL (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let k = 1; let j = 1; let u : Unit = match k { Z => (), S _ => match j { Z => (), S _ => (let h = LKnL(clone(m)); ()) } }; refl) }
+  reject def LKnLBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let k = 1; let j = 1; let u : Unit = match k { Z => (), S _ => match j { Z => (), S _ => (let h = LKnLBad(clone(n)); ()) } }; refl) }
+  -- (b'') the same, the non-decreasing call in the inner match's DEAD arm (no run takes it): the tail rule
+  def LKnD (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let k = 1; let j = 1; let u : Unit = match k { Z => (), S _ => match j { Z => (let h = LKnD(clone(n)); ()), S _ => () } }; refl) }
+  -- (c) a data function's own binding
+  def DInT (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => match m { Z => 0, S _ => DInT(clone(m)) } }; k)
+  reject def DInTBad (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => match m { Z => 0, S _ => DInTBad(clone(n)) } }; k)
+  -- (d), (e) by move and by `&`: fix L1
+  reject def DMvT (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => match m { Z => 0, S _ => (let g = DMvT; g(clone(m))) } }; k)
+  reject def DRfT (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => match m { Z => 0, S _ => (let r = &DRfT; (*r)(clone(m))) } }; k)
+  -- (f) a captured closure, called in the inner tail match's arms
+  def CClT (n : Nat) : Nat by n := match n { Z => 0, S m => (let m2 = clone(m); let m3 = clone(m); let c = (λ(u : Unit) : Nat => CClT(clone(m2))); let k : Nat = match m3 { Z => 0, S j => match j { Z => c(()), S _ => c(()) } }; k) }
+  reject def CClTBad (n : Nat) : Nat by n := match n { Z => 0, S m => (let m2 = clone(m); let m3 = clone(m); let c = (λ(u : Unit) : Nat => CClTBad(S(clone(m2)))); let k : Nat = match m3 { Z => 0, S j => match j { Z => c(()), S _ => c(()) } }; k) }
+  -- (g) a closure formed in the inner tail arm
+  def CArmT (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => match m { Z => 0, S _ => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => CArmT(clone(m2))); c(())) } }; k)
+  reject def CArmTBad (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => match m { Z => 0, S _ => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => CArmTBad(S(clone(m2)))); c(())) } }; k)
+  -- (h) a non-tail block inside the inner tail arm
+  def LNestT (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => match m { Z => 0, S _ => (let b = 1; let h : Eq(Nat, m, m) = match b { Z => LNestT(clone(m)), S _ => LNestT(clone(m)) }; 1) } }; refl)
+  reject def LNestTBad (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => match m { Z => 0, S _ => (let b = 1; let h : Eq(Nat, m, m) = match b { Z => LNestTBad(clone(m)), S _ => LNestTBad(clone(n)) }; 1) } }; refl)
+  def DNestT (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => match m { Z => 0, S p => (let j : Nat = match p { Z => 0, S _ => DNestT(clone(m)) }; j) } }; k)
+  reject def DNestTBad (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => match m { Z => 0, S p => (let j : Nat = match p { Z => 0, S _ => DNestTBad(clone(n)) }; j) } }; k)
+  -- (i) `J`'s block at the tail of an arm, and a match at the tail of `J`'s own arm, computing and stuck
+  def JCT (n : Nat) : Nat by n := match n { Z => Z, S p => (let r : Nat = match p { Z => 0, S _ => J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, JCT(clone(p))) }; r) }
+  reject def JCTBad (n : Nat) : Nat by n := match n { Z => Z, S p => (let r : Nat = match p { Z => 0, S _ => J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, JCTBad(S(clone(p)))) }; r) }
+  def JCU (n : Nat) : Nat by n := match n { Z => Z, S p => (let r : Nat = J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, match p { Z => 0, S _ => JCU(clone(p)) }); r) }
+  reject def JCUBad (n : Nat) : Nat by n := match n { Z => Z, S p => (let r : Nat = J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, match p { Z => 0, S _ => JCUBad(S(clone(p))) }); r) }
+  def JSU (n : Nat) (a : Nat) (h : Eq(Nat, a, 0)) : Nat by n := match n { Z => Z, S p => (let r : Nat = J(Nat, a, 0, (λ(z : Nat) : Type => Nat), h, match p { Z => 0, S _ => JSU(clone(p), a, h) }); r) }
+  reject def JSUBad (n : Nat) (a : Nat) (h : Eq(Nat, a, 0)) : Nat by n := match n { Z => Z, S p => (let r : Nat = J(Nat, a, 0, (λ(z : Nat) : Type => Nat), h, match p { Z => 0, S _ => JSUBad(S(clone(p)), a, h) }); r) }
+  -- (j) a block inside a closure, the call in its inner tail match
+  def BClT (n : Nat) : Nat by n := match n { Z => 0, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => (let k : Nat = match m2 { Z => 0, S q => match q { Z => 0, S _ => BClT(clone(m2)) } }; k)); c(())) }
+  reject def BClTBad (n : Nat) : Nat by n := match n { Z => 0, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => (let k : Nat = match m2 { Z => 0, S q => match q { Z => 0, S _ => BClTBad(S(clone(m2))) } }; k)); c(())) }
+  -- (k) the token stored in data: fix L1
+  reject def LAndT (n : Nat) : False by n := (let p = Intro(LAndT, I); let k : Nat = match n { Z => 0, S m => match m { Z => 0, S _ => (let e : False = match p { Intro(f, t) => f(clone(n)) }; 1) } }; match p { Intro(f, t) => f(clone(n)) })
+  -- (l) an empty type: a non-decreasing recursion into `False` through the inner tail match
+  reject def FBlkT (n : Nat) : False by n := (let j = 1; let e : False = match j { Z => FBlkT(clone(n)), S _ => match n { Z => FBlkT(clone(n)), S _ => FBlkT(clone(n)) } }; e)
+  reject def FBlkU (n : Nat) : False by n := (let e : False = match n { Z => match n { Z => FBlkU(clone(n)), S _ => FBlkU(clone(n)) }, S m => FBlkU(clone(m)) }; e)
+}
+
+#guard (run "TailRec" TailRec).rejectedWith [
+  ("LUnkTBad", "[Rec] at LUnkTBad(S(S(σ2))): the argument in the decreasing position is not a strict subterm of that"),
+  ("LKnTBad", "[Rec] at LKnTBad(S(S(σ3))): the argument in the decreasing position is not a strict subterm of that "),
+  ("LKnLBad", "[Rec] at LKnLBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that par"),
+  ("DInTBad", "[Rec] at DInTBad(S(S(σ2))): the argument in the decreasing position is not a strict subterm of that "),
+  ("DMvT", "[Rec] DMvT occurs in its own body other than as the head of a call (fix L1)"),
+  ("DRfT", "[Rec] DRfT occurs in its own body other than as the head of a call (fix L1)"),
+  ("CClTBad", "[Rec] at CClTBad(S(σ1)): the argument in the decreasing position is not a strict subterm of that par"),
+  ("CArmTBad", "[Rec] at CArmTBad(S(S(σ2))): the argument in the decreasing position is not a strict subterm of that"),
+  ("LNestTBad", "[Rec] at LNestTBad(S(S(σ2))): the argument in the decreasing position is not a strict subterm of tha"),
+  ("DNestTBad", "[Rec] at DNestTBad(S(S(S(σ3)))): the argument in the decreasing position is not a strict subterm of "),
+  ("JCTBad", "[Rec] at JCTBad(S(S(σ2))): the argument in the decreasing position is not a strict subterm of that p"),
+  ("JCUBad", "[Rec] at JCUBad(S(S(σ3))): the argument in the decreasing position is not a strict subterm of that p"),
+  ("JSUBad", "[Rec] at JSUBad(S(S(σ4)), σ1, ⋆): the argument in the decreasing position is not a strict subterm of"),
+  ("BClTBad", "[Rec] at BClTBad(S(S(S(σ3)))): the argument in the decreasing position is not a strict subterm of th"),
+  ("LAndT", "[Rec] LAndT occurs in its own body other than as the head of a call (fix L1)"),
+  ("FBlkT", "[Rec] at FBlkT(σ0): the argument in the decreasing position is not a strict subterm of that paramete"),
+  ("FBlkU", "[Rec] at FBlkU(0): the argument in the decreasing position is not a strict subterm of that parameter")]
+

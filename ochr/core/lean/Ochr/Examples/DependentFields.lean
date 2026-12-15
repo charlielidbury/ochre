@@ -800,6 +800,21 @@ ochr StuckBlocks uses DepFields {
   ("LieRet", "[Repack] a borrow of it ends, but it is open: field x of MkV holds a value of type ⌈Fin1(σ1)⌉, but its type from the earlier fields is One"),
   ("RepairLater", "[Repack] a borrow of it ends, but it is open: field x of MkV holds a value of type ⌈Fin1(σ1)⌉, but its type from the earlier fields is One")]
 
+/-! D188: a lie about a dependent field at the tail of a block's arm, in the live arm of a match on a known scrutinee
+(`LieL`) and in an arm of a split (`LieU`): caught at the block's return, the match running in place in its frame; in
+the DEAD arm (`LieD`): no run takes it, so it is not checked, as in a function body's tail (before D188 the inner match
+was a block of its own, its dead arm checked and refused). -/
+ochr TailLie uses DepFields {
+  reject def LieL (v : &V) (n0 : Nat) : Unit := (let k = 0; let u : Unit = match n0 { Z => match k { Z => match *v { MkV(n, x) => n := Zero, }, S _ => () }, S _ => () }; ())
+  def LieD (v : &V) (n0 : Nat) : Unit := (let k = 0; let u : Unit = match n0 { Z => match k { Z => (), S _ => match *v { MkV(n, x) => n := Zero, } }, S _ => () }; ())
+  reject def LieU (v : &V) (n0 : Nat) (m : Nat) : Unit := (let u : Unit = match n0 { Z => match m { Z => (), S _ => match *v { MkV(n, x) => n := Zero, } }, S _ => () }; ())
+}
+
+#guard (run "TailLie" TailLie).rejectedWith [
+  ("LieL", "[Repack] *v is lent to a stuck match, whose arm returns with it, but it is open: field x of MkV hold"),
+  ("LieU", "[Repack] *v is lent to a stuck match, whose arm returns with it, but it is open: field x of MkV hold")]
+
+
 /-! ## A lent part is unknown at a whole-again point (D73)
 
 [Repack] checked a value whose part was still lent against what the borrow held at that
