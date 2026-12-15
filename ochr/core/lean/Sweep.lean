@@ -1,7 +1,7 @@
 import Ochr.Examples.Registry
 import Ochr.Meaning.Invalidated
 import Ochr.Meaning.DecideScope
-import Ochr.Meaning.Steps.JoinSegs
+-- merge1 (R8, D183): `import Ochr.Meaning.Steps.JoinSegs` removed with the file (joinEnds' segments)
 import SweepProbes
 
 /-!
@@ -2421,6 +2421,12 @@ def withFlight (st : MState) : Option (Value × Option Value) → MState
       { fr with temps := fr.temps.push v, tempTys := fr.tempTys.push T } }
   | none => st
 
+/-- merge1 (R8, D182): the sweep's rows asked a sealed program's OWN TYPING (`sealedType?`, the type-checking re-run,
+deleted by D182); they now read the type D182 reads off its text (`sealedType`: the head's declared function type at its
+arguments), in the old shape (`some T`; the read's failure is the run's). MERGE(D182): these rows' seam moved; they are
+re-pointed, not rebuilt (VK01's sealed case, V09, V09b, HO02, the meanings' kinds). -/
+def sealedTypeQ (fuel : Nat) (t : Term) : M (Option Value) := some <$> sealedType fuel t
+
 def runT' {α : Type} (x : M α) (st : MState) : Option (α × MState) :=
   match runMachine x st 200000 with
   | (.ok a s, _, _) => some (a, s)
@@ -2814,7 +2820,7 @@ structure OpenE where
 deriving Inhabited
 
 def recEq (a b : RecCtx) : Bool :=
-  a.fn == b.fn && a.entries == b.entries && a.cands == b.cands && a.uid == b.uid && a.tests == b.tests
+  a.fn == b.fn && a.entries == b.entries && a.cands == b.cands && a.uid == b.uid  -- merge1 (R8, D182): `RecCtx.tests` deleted with the typing re-run
 
 def modeR (st : MState) : Bool := !st.headEval && !st.copying && !st.inPlace
 
@@ -3028,7 +3034,7 @@ def meansKind (st : MState) (v : Value) : String :=
   match v with
   | .tNat | .tUnit | .tEq .. | .tRef _ | .tPi .. | .sort _ | .tInd .. => "a type"
   | .proof => "⋆"
-  | .sealed t => match runT' (sealedType? 1000 t) st with
+  | .sealed t => match runT' (sealedTypeQ 1000 t) st with
     | some (some (.sort _), _) => "a sealed type"
     | some (some T, _) => match runT' (isPropV 1000 T) st with
       | some (true, _) => "a sealed proof"
@@ -3327,7 +3333,7 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         | some T, .bot => some T != o.hg.1
         | some T, .tNat | some T, .tUnit | some T, .tEq .. | some T, .tRef _ | some T, .tPi .. | some T, .sort _
         | some T, .tInd .. => !(T matches .sort _)
-        | some T, .sealed tt => (runT' (sealedType? 1000 tt) a).map (·.1) != some (some T)
+        | some T, .sealed tt => (runT' (sealedTypeQ 1000 tt) a).map (·.1) != some (some T)
         | _, _ => false
       tab := noteC tab s!"V09 .val's type at a checked run: of a kind the reference's cannot agree with | {k} | {typedS}{gS}"
         tyBad cls w (exs s!"{clip w0.pp 60} : {T?.map (clip ·.pp 60)} (hint {o.hg.1.map (clip ·.pp 60)})")
@@ -3335,7 +3341,7 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
       -- the hint, where the reference types the program by its own run (agreement: the run's type means the hint)
       if o.own == some false then
         if let (some T, .sealed tt) := (T?, w0) then
-          let fb := (runT' (sealedType? 1000 tt) a).map (·.1) != some (some T)
+          let fb := (runT' (sealedTypeQ 1000 tt) a).map (·.1) != some (some T)
           tab := noteC tab s!"V09b (report) unchecked .val of a sealed program typed by the hint (the checker's fallback) | {typedS}{gS}"
             fb cls w (exs s!"{clip w0.pp 60} : {clip T.pp 60}")
       -- V11 (report; `SortLevelG`'s shadow, docs/31 D398): the checker's sort of a type value agrees with its other
@@ -3356,7 +3362,7 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
       -- V10a: the same as landed by the eleventh change (type values and non-Π sealed programs hint-typed too).
       if o.own == some false then
         let sk := match w0 with
-          | .sealed tt => match runT' (sealedType? 1000 tt) a with
+          | .sealed tt => match runT' (sealedTypeQ 1000 tt) a with
             | some (some (.sort _), _) => "a sealed type"
             | some (some T, _) => match runT' (isPropV 1000 T) a with
               | some (true, _) => "a sealed proof"
@@ -3391,8 +3397,8 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
           | _ => false
         let vk : Option String := match w0 with
           | .ind ty _ _ ps _ => if T == .tInd ty ps then none else some "a constructor value not typed by its own parameters"
-          | .sealed tt => if (runT' (sealedType? 1000 tt) a).map (·.1) == some (some T) then none
-              else some s!"a sealed program typed otherwise than by its own typing ({match runT' (sealedType? 1000 tt) a with | some (some U, _) => clip U.pp 60 | some (none, _) => "none" | none => match runMachine (sealedType? 1000 tt) a 200000 with
+          | .sealed tt => if (runT' (sealedTypeQ 1000 tt) a).map (·.1) == some (some T) then none
+              else some s!"a sealed program typed otherwise than by its own typing ({match runT' (sealedTypeQ 1000 tt) a with | some (some U, _) => clip U.pp 60 | some (none, _) => "none" | none => match runMachine (sealedTypeQ 1000 tt) a 200000 with
                 | (.fail (.stuck _), _, _) => "stuck" | (.fail (.error m _), _, _) => s!"error: {clip m 120}"
                 | (.exhausted m, _, _) => s!"exhausted: {clip m 60}" | _ => "?"})"
           | .clo cs (.fix _ hs ds c _ _) rd => if T == .tPi cs (.pi hs ds c) rd then none else some "a closure not typed by its Π-type"
@@ -3429,7 +3435,7 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
           | none => true
         let bad2 := match w0 with
           | .proof => !propHint
-          | .sealed tt => !((runT' (sealedType? 1000 tt) a).map (·.1) matches some (some _))
+          | .sealed tt => !((runT' (sealedTypeQ 1000 tt) a).map (·.1) matches some (some _))
           | .clo _ (.fix ..) _ => false
           | .clo .. => true
           | _ => false
@@ -3976,7 +3982,7 @@ def matchSubE (st : MState) (typed : Bool) (t : Term) (mq : Place) (mty : String
       -- lead86: at several constructors, the declared type a borrow or not and the join's list empty or not
       if nC == "several" then
         if typed then discard (scrutType 1000 mq mty)
-        if !stC.curTail then discard (blockEntry 1000 t)
+        -- merge1 (R8, D183): the probe ran `blockEntry` here before the declared reading (deleted with the entry)
         let dd ← withLive true (declOf 1000 false [] [] t)
         let (drops, _) ← staticJoin 1000 t
         return s!"a constructor value | {if dd matches .ref _ then "declared ref" else "declared other"} | {if drops.isEmpty then "join empty" else "join drops"}"
@@ -4064,7 +4070,7 @@ def hoTest (tab0 : Std.HashMap String CStat) (cls w ex role : String) (st : MSta
     tab := noteC tab "HO01 the hint at an unchecked run (job 1): where the checker hands none and the reference H, the reference's test at H passes (⋆: H a proposition) and a type returned agrees with H where the reference types by the hint"
       (testBad || agreeBad) cls w (ex ++ s!" | {role} | {k} | H {clip H.pp 60} | returned {T?.map (clip ·.pp 60)} | test {!testBad} agree {!agreeBad}")
     if let .val (.sealed tt) := a then
-      let sT := (runT' (sealedType? 1000 tt) st).map (·.1)
+      let sT := (runT' (sealedTypeQ 1000 tt) st).map (·.1)
       tab := noteC tab "HO02 (report) a sealed program handed no hint where the reference hands H: its own type (sealedType?) is not H"
         (sT != some (some H)) s!"{role} | type returned {T?.isSome} | own type {match sT with | some (some _) => "some" | some none => "none" | none => "fails"}" w
         (ex ++ s!" | H {clip H.pp 60} | own {sT.map (·.map (clip ·.pp 60))}")
@@ -4448,29 +4454,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         -- MI02 (lead86, part 2, report: the cut of SEVERAL constructors on a constructor value): the declared type a
         -- borrow (`joinEnds` lends) or not; the join's drops (the entry-time `staticJoin` at the arm's entry) empty or
         -- not; where not, whether the value popped after the drops is the arm's value (the waiting value unchanged)
-        -- EN01 (lead86, part 2, gating): `MatchEntryG`'s checker side (it had no row): at a match on several constructors
-        -- on a constructor value, not in tail position, from the access's end (and `scrutType` where typed), `blockEntry`
-        -- keeps what a run keeps, grows the counters and keeps Inv; EN01b reports an entry that ends or lends a label
-        if nC == "several" && path == "a constructor value" && !p.st.tailNext then
-          let typedE := p.own == some true
-          let stC := coreEntryE p.st typedE p.t
-          let pre : M Unit := do
-            abstractMatchCheck mq mty; accessPath 1000 mq; accessNeutralHead 1000 mq
-            if typedE then discard (scrutType 1000 mq mty)
-          if let some (_, stS) := runT' pre stC then
-            if let some (_, stE) := runT' (blockEntry 1000 p.t) stS then
-              let vs := (if growsE stS stE then [] else ["counters shrink"]) ++ keptE stS stE ++
-                (if inv then invViolsE stE else [])
-              tab := noteC tab "EN01 MatchEntryG (checker side): the entry from the access's end keeps Kept, grows the counters, keeps Inv"
-                (!vs.isEmpty) (clsOf pg "own") w (exs s!"{vs}")
-              let oldOk := (List.range stS.absTy.size).all fun σ => stE.absTy[σ]? == stS.absTy[σ]?
-              tab := noteC tab "EN02 EntryKeepsG: the entry keeps the tail flags and the old types' entries"
-                (!(stE.tailDecl == stS.tailDecl && stE.tailNext == stS.tailNext && oldOk)) (clsOf pg "own") w
-                (exs s!"tailDecl {stE.tailDecl == stS.tailDecl} tailNext {stE.tailNext == stS.tailNext} old {oldOk}")
-              let l0 := liveLabels stS.env
-              let l1 := liveLabels stE.env
-              tab := noteC tab "EN01b (report) the entry ends or lends a label" (l0.any (!l1.contains ·) || l1.any (!l0.contains ·))
-                s!"{ownStr p.own}" w (exs "")
+        -- merge1 (R8, D183): rows EN01, EN02, EN01b (`MatchEntryG`'s checker side, `EntryKeepsG`, at `blockEntry`) DELETED
         if nC == "several" && path == "a constructor value" then
           if let some (some (mv, _), _) := pex? then
             let isRefD := match declOfAt p.st p.t with | some (.ref _) => true | _ => false
@@ -4492,76 +4476,9 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             | _ =>
               tab := noteC tab "MI02 (report) several constructors on a constructor value: declared borrow | drops | popped value | match value is the arm's"
                 true s!"{ownStr p.own} | declared ref {isRefD} | no arm exit" w (exs "")
-        -- lead91 (RULING-91-1, gating): at a match on several constructors on a constructor value, not in tail position,
-        -- re-run from the match's entry: EN03 (`MatchEntryG`'s new conclusion: the entry's captures are the table's
-        -- `blockCaps` at the access's end, its readings and its entry set); where the declared type is a borrow, the
-        -- MARKING from the entry's end (the state between the entry and the marking, recorded here): JM01 (`MarkKeepsG`),
-        -- JM02 (`QuietMarkReservedG`), JM03 (`JoinMarkG`'s checker half: Kept, the label reserved, Inv); and the LENDING
-        -- from the recorded arm's exit after the join's drops: JL01 (`LendKeepsG`), JL02 (`QuietLendResultG`)
-        -- JM00 (lead92, RULING-92-1 (4), report): the runs of the map's class "several | a constructor value | declared
-        -- ref" by the path their join takes. In tail position of the body being run (`curTail`, here the entry's
-        -- `tailNext`) `joinEnds` runs the drops only (no entry, no marking, no lending: the derivation's `sevVal_coreK`
-        -- case, JoinDropG's rows); elsewhere the entry, the marking and the lending, where JM01-03 and JL01-02 test it.
-        if nC == "several" && path == "a constructor value" && (declOfAt p.st p.t matches some (.ref _)) then
-          let typedE := p.own == some true
-          let stC := coreEntryE p.st typedE p.t
-          let pre : M Unit := do
-            abstractMatchCheck mq mty; accessPath 1000 mq; accessNeutralHead 1000 mq
-            if typedE then discard (scrutType 1000 mq mty)
-          let stage : String := if p.st.tailNext then "in tail position: the drops only" else match runT' pre stC with
-            | none => "the access fails on re-run"
-            | some (_, stS) => match runT' (blockEntry 1000 p.t) stS with
-              | none => "the entry fails on re-run"
-              | some (caps, stE) => if !(declOfAt stE p.t matches some (.ref _)) then "not a borrow at the entry's end"
-                else match runT' (Ochr.Meaning.Steps.Form.Master.markReserved 1000 caps) stE with
-                  | none => "the marking fails on re-run" | some _ => "the lending path: JM01-03 test it"
-          tab := noteC tab "JM00 (report) a several-constructor match on a constructor value declared a borrow: its join's path" true
-            s!"{ownStr p.own} | {stage}" w (exs "")
-        if nC == "several" && path == "a constructor value" && !p.st.tailNext then
-          let typedE := p.own == some true
-          let stC := coreEntryE p.st typedE p.t
-          let pre : M Unit := do
-            abstractMatchCheck mq mty; accessPath 1000 mq; accessNeutralHead 1000 mq
-            if typedE then discard (scrutType 1000 mq mty)
-          if let some (_, stS) := runT' pre stC then
-            if let some (caps, stE) := runT' (blockEntry 1000 p.t) stS then
-              let tbl := ((Ochr.Meaning.checkerDecisions stS 1000).blockCaps (Ochr.Meaning.DecideScope.topReadings stS)
-                (entryOfS stS) p.t).2
-              tab := noteC tab "EN03 MatchEntryG (its captures): the entry's captures are the table's blockCaps at the access's end"
-                (caps.toList != tbl) (clsOf pg "own") w (exs s!"checker {caps.toList.length}, table {tbl.length}")
-              if declOfAt stE p.t matches some (.ref _) then
-                if let some (gR, stM) := runT' (Ochr.Meaning.Steps.Form.Master.markReserved 1000 caps) stE then
-                  let cl0 := stCleanViols stE
-                  tab := noteC tab "JM01 MarkKeepsG: the marking keeps the tail flags, the unknowns' types, the goal and cleanliness"
-                    (!(stM.tailDecl == stE.tailDecl && stM.tailNext == stE.tailNext && stM.absTy == stE.absTy &&
-                      stM.goal == stE.goal && (!cl0.isEmpty || (stCleanViols stM).isEmpty))) (clsOf pg "own") w (exs "")
-                  tab := korNote tab "JM02" "markReserved (whole profile)" (profS stE) stE stM (clsOf pg "own") w (exs "the marking")
-                  let occR (st : MState) (l : Nat) : Bool := (posVals st.env).any fun (_, v) =>
-                    v.anyAtom fun a => a == .loan l || (match a with | .borrow l' _ => l' == l | _ => false)
-                  let vsM := keptE stE stM ++ (if gR < stM.nextLoan && !occR stM gR then [] else ["not reserved"]) ++
-                    (if inv then invViolsE stM else [])
-                  tab := noteC tab "JM03 JoinMarkG (checker half): the marking keeps Kept and Inv and reserves its label"
-                    (!vsM.isEmpty) (clsOf pg "own") w (exs s!"{vsM}")
-                  match pex?, armKids.getLast? with
-                  | some (some _, _), some (c0, some (some (av, aT), ab)) =>
-                    let st2 : Option (Value × MState) := match runT' (staticJoin 1000 p.t) c0.st with
-                      | some ((drops, _), _) =>
-                        if drops.isEmpty then some (av, ab) else
-                        runT' (do
-                          let fl ← getFlags
-                          pushTemp av aT "joinDrop"
-                          for q in drops do dropAtJoin 1000 (← movedPlace 1000 q)
-                          let v ← popTemp
-                          setFlags fl
-                          pure v) ab
-                      | none => none
-                    if let some (v₂, s2) := st2 then
-                      if let some (_, s3) := runT' (Ochr.Meaning.Steps.Form.Master.lendResult 1000 gR caps v₂ aT) s2 then
-                        tab := noteC tab "JL01 LendKeepsG: the lending keeps the goal and the unknowns' types"
-                          (!(s3.goal == s2.goal && s3.absTy == s2.absTy)) (clsOf pg "own") w (exs "")
-                        tab := korNote tab "JL02" "lendResult (whole profile)" (profS s2) s2 s3 (clsOf pg "own") w
-                          (exs "the lending")
-                  | _, _ => pure ()
+        -- merge1 (R8, D183): rows EN03 (`MatchEntryG`'s captures), JM00 (the join's path), JM01 (`MarkKeepsG`), JM02
+        -- (`QuietMarkReservedG`), JM03 (`JoinMarkG`), JL01 (`LendKeepsG`), JL02 (`QuietLendResultG`) DELETED with
+        -- `blockEntry` and `joinEnds`' marking and lending (`markReserved`, `lendResult`)
         -- MI03 (lead91, job 2, report): the unknown and the neutral scrutinee cut in the UNIFORM form (by `scrutType`'s
         -- declaration, not the name), re-run at the core's entry: an unknown of a one-constructor declaration refined in
         -- place (its η record already made or fresh), the match re-entered (its access then: a constructor value?); at

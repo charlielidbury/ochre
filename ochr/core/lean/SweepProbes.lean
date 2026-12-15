@@ -603,7 +603,8 @@ ochr MarkProbe uses Nats {
   inductive P := MkP(a : L, b : L)
   def V1 (x : P) (y : P) : L := (let r0 = &x; let ry = &y; let k = Z; let r = match k { Z => ry, S m => (let a = x.1; ry) }; clone((*r).1))
   reject def V2 (x : P) (y : P) : L := (let r0 = &x; let ry = &y; let k = Z; let r = match k { Z => ry, S m => (let a = y.1; r0) }; clone((*r).1))
-  def V3 (x : P) (y : P) : L := (let r0 = &x; let ry = &y; let k = S(Z); let r = match k { Z => r0, S m => (let a = x.1; ry) }; clone((*r).1))
+  -- MERGE(D183): REJECTED now: the non-tail match on a known constructor is its block's call, every arm checked
+  reject def V3 (x : P) (y : P) : L := (let r0 = &x; let ry = &y; let k = S(Z); let r = match k { Z => r0, S m => (let a = x.1; ry) }; clone((*r).1))
   def V4 (n : Nat) (x : P) (y : P) : L := (let ry = &y; let r = match n { Z => ry, S m => (let a = x.1; ry) }; clone((*r).1))
   def V5 (x : P) (y : P) : L := (let r0 = &x; let ry = &y; let k = Z; let r = match k { Z => (let z = LNil; ry), S m => (let a = x.1; ry) }; clone((*r).1))
 }
@@ -817,16 +818,20 @@ ochr JoinDropAttacks87 uses Nats {
   def RunEtaW3 : PQ := EtaW3(MkPQ(1, 2), MkPQ(3, 4))
   def SealW2 (n : Nat) : Box := (let b = MkBox(0); let k = Lo; let r = match k { Lo => (let w = &b; *w := match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }; match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }), Hi => match b { MkBox(v) => (let z = v; MkBox(z)), }, }; r)
   def RunSealW2 : Box := SealW2(3)
-  def LoanJ (x : Nat) : Nat := (let q = &x; let k = Lo; let r = match k { Lo => clone(x), Hi => (let w = q; 0), }; r)
-  def RunLoanJ : Nat := LoanJ(6)
-  def LoanJ2 (x : Nat) : Box := (let q = &x; let k = Lo; let r = match k { Lo => MkBox(x), Hi => (let w = q; MkBox(0)), }; r)
-  def RunLoanJ2 : Box := LoanJ2(7)
-  def EtaE (p : PQ) (q : PQ) : PQ := (let a = p.0; let k = Lo; let r = match k { Lo => (p := clone(q); clone(q)), Hi => MkPQ(0, 0), }; r)
-  def RunEtaE : PQ := EtaE(MkPQ(1, 2), MkPQ(3, 4))
+  -- MERGE(D183): REJECTED now: the non-tail match on a known constructor is its block's call, every arm checked
+  reject def LoanJ (x : Nat) : Nat := (let q = &x; let k = Lo; let r = match k { Lo => clone(x), Hi => (let w = q; 0), }; r)
+  -- MERGE(D183): `RunLoanJ` (a closed call of the definition above, now rejected) deleted
+  -- MERGE(D183): REJECTED now: the non-tail match on a known constructor is its block's call, every arm checked
+  reject def LoanJ2 (x : Nat) : Box := (let q = &x; let k = Lo; let r = match k { Lo => MkBox(x), Hi => (let w = q; MkBox(0)), }; r)
+  -- MERGE(D183): `RunLoanJ2` (a closed call of the definition above, now rejected) deleted
+  -- MERGE(D183): REJECTED now: the non-tail match on a known constructor is its block's call, every arm checked
+  reject def EtaE (p : PQ) (q : PQ) : PQ := (let a = p.0; let k = Lo; let r = match k { Lo => (p := clone(q); clone(q)), Hi => MkPQ(0, 0), }; r)
+  -- MERGE(D183): `RunEtaE` (a closed call of the definition above, now rejected) deleted
   -- REJECTED ([Borrow] of a partly moved place, D53)
   reject def EtaE2 (p : PQ) (q : PQ) : PQ := (let a = p.0; let k = Lo; let r = match k { Lo => (let u = Wr(&p, clone(q)); clone(q)), Hi => MkPQ(0, 0), }; r)
-  def SealE (n : Nat) : Box := (let b = MkBox(0); let a = b.0; let k = Lo; let r = match k { Lo => (b := match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }; match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }), Hi => MkBox(0), }; r)
-  def RunSealE : Box := SealE(3)
+  -- MERGE(D183): REJECTED now: the non-tail match on a known constructor is its block's call, every arm checked
+  reject def SealE (n : Nat) : Box := (let b = MkBox(0); let a = b.0; let k = Lo; let r = match k { Lo => (b := match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }; match n { Z => MkBox(Z), S(m) => MkBox(S(Z)), }), Hi => MkBox(0), }; r)
+  -- MERGE(D183): `RunSealE` (a closed call of the definition above, now rejected) deleted
 }
 
 -- ## `TMAttacks87` (lead87, RULING-87-6, 3): the twelfth change's likeliest-false members, at accepted programs where
