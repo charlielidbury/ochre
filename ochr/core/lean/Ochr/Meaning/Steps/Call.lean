@@ -98,7 +98,8 @@ theorem callOf_inPlace_rel (fuel : Nat) (st st' : MState) (fv : Value) (cs : Lis
     (hfix : fv = .clo cs t rd ∨ ∃ n, fv = .gfn n ∧ Runs (Ochr.fixOf fv) st 0 (cs, t, rd) st)
     (fres : Res) (hf : run K ρ (fun l => φ (π l)) (.plain .err) (.val fv) s = some (fres, s))
     (as : List Res) (has : ArgsAgree K ρ φ π ws as)
-    (bh : Nat) (h : Runs (Ochr.runBody fuel fv cs t rd ws B) st bh v st')
+    -- merge1 (D183): `runBody` returns the body's type too
+    (bh : Nat) (T? : Option Value) (h : Runs (Ochr.runBody fuel fv cs t rd ws B) st bh (v, T?) st')
     (r₁ : Res) (s₁ : SState) (hin : runCallRef K ρ φ fres cs t rd as s = some (r₁, s₁)) :
     ∃ s', callOf K.dm.read fres as s = some (r₁, s') ∧
       ∀ (st'' : MState) (π' : Nat → Nat) (K' : RunCtx) (ρ' : Assignment), K'.dm = K.dm → K'.D = K.D →

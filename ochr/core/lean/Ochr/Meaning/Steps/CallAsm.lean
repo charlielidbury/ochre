@@ -96,7 +96,9 @@ theorem runBody_front (fuel : Nat) (st st' : MState) (fv : Value) (cs : List Val
     (hfix : fv = .clo cs t rd ∨ ∃ n, fv = .gfn n ∧ Runs (Ochr.fixOf fv) st 0 (cs, t, rd) st)
     (fres : Res) (hf : run K ρ (fun l => φ (π l)) (.plain .err) (.val fv) s = some (fres, s))
     (as : List Res) (has : ArgsAgree K ρ φ π ws as)
-    (bh : Nat) (h : Runs (Ochr.runBody (fuel + 1) fv cs t rd ws B) st bh v st') :
+    -- MERGE(D183): runBody takes blockRun, returns the body's type too
+    (bh : Nat) (blockRun : Option (Bool × Option Value)) (T? : Option Value)
+    (h : Runs (Ochr.runBody (fuel + 1) fv cs t rd ws B blockRun) st bh (v, T?) st') :
     ∃ (self : Hint) (hs' : List Hint) (ds : List Term) (c : Term) (dec : Option Nat) (body : Term)
       (hint : Option Value) (st₁ st₂ : MState) (b₁ b₂ d : Nat) (model : Bool) (v₀ : Value) (T₀ : Option Value),
       t = .fix self hs' ds c dec body ∧
@@ -167,9 +169,10 @@ theorem runBody_back (fuel : Nat) (st₂ st' : MState) (s₂ : SState) (π : Nat
 the call's: the hypothesis is at every fuel below, `StepsIHBelow`), the back (`runBody_back`), the run in place re-read under the final
 assignment (`runBodyRef_extend`). -/
 theorem runBody_step_asm (fuel : Nat) (ih : StepsIHBelow fuel) : runBody_step_stmt K ρ φ (fuel + 1) := by
-  intro st st' fv cs t rd ws B v hg hctx s π hs hfix fres hf as has hok hD bh h
+  intro st st' fv cs t rd ws B v hg hctx s π hs hfix fres hf as has hok hD bh blockRun T? h
   obtain ⟨self, hs', ds, c, dec, body, hint, st₁, st₂, b₁, b₂, d, model, v₀, T₀, rfl, hev, htail, htl, habs₁, hnl₁,
-    hg₁, hctx₁, hs₁, hhint⟩ := runBody_front K ρ φ fuel st st' fv cs t rd ws B v hg hctx s π hs hfix fres hf as has bh h
+    hg₁, hctx₁, hs₁, hhint⟩ := runBody_front K ρ φ fuel st st' fv cs t rd ws B v hg hctx s π hs hfix fres hf as has bh
+      blockRun T? h
   have hok' : false = false →
       (runT K ρ φ st₁.tailNext (hintM K ρ hint) body (bodyFrame K ρ φ fres dec cs rd ds c as s).1).isSome := by
     intro _; rw [htl, hhint]; exact body_isSome_of_runBodyRef K ρ φ fres cs self hs' ds c dec body rd as s hok
@@ -350,7 +353,8 @@ theorem callFn_front (fuel : Nat) (st st' : MState) (typed : Bool) (f : Term) (a
        (∃ (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)),
           (fv = .clo cs t rd ∨ ∃ n, fv = .gfn n ∧ Runs (Ochr.fixOf fv) st₁ 0 (cs, t, rd) st₁) ∧
           (runBodyRef K ρ φ fres cs t rd as (reserveRef isRef as s)).isSome ∧
-          Runs (Ochr.runBody fuel fv cs t rd ws B) st₁ b₁ w st₂)) ∧
+          -- MERGE(D183): runBody returns the body's type too (dropped by a call that is not a block's)
+          ∃ wT : Option Value, Runs (Ochr.runBody fuel fv cs t rd ws B) st₁ b₁ (w, wT) st₂)) ∧
       ∃ (b₂ : Nat) (g? : Option Nat) (later : Bool) (piTy : Value),
         g?.isSome = isRef ∧ Runs (callTailM fuel g? res B later piTy ws w) st₂ b₂ (v, T?) st' := by
   sorry
@@ -404,7 +408,9 @@ theorem callFn_step_asm (fuel : Nat) (ih : StepsIHBelow fuel) : callFn_step_stmt
       has₁ hkind hres hfills htys hD₂ b₁ hcl
     exact callFn_tail_closed K ρ φ fuel st st₁ st₂ st' fv ws s π π₁ isRef fres as w v T? res hπ₁ habs hnl hcall b₂ g? B
       later piTy hg? htail
-  · have hbody := (ih.at K ρ φ).runBody_step st₁ st₂ fv cs t rd ws B w hg₁ hctx₁ _ π₁ hs₁ hfix fres hf₁ as has₁ hok hD₂ b₁ hrb
+  · obtain ⟨wT, hrb⟩ := hrb
+    have hbody := (ih.at K ρ φ).runBody_step st₁ st₂ fv cs t rd ws B w hg₁ hctx₁ _ π₁ hs₁ hfix fres hf₁ as has₁ hok hD₂ b₁
+      none wT hrb
     exact callFn_tail_ran K ρ φ fuel st st₁ st₂ st' fv ws s π π₁ isRef fres as cs t rd w v T? res hπ₁ habs hnl hbody b₂
       g? B later piTy hg? htail
 
