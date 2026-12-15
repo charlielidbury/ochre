@@ -515,7 +515,8 @@ theorem stClean_stB (I : List IndDecl) (r : MState) : StClean (stB I r) := by
 /-! ## The constant's links at `one`, PROVED -/
 
 theorem meanV_one (K : RunCtx) (ρ : Assignment) (ψ : Future) (R : TyS) :
-    meanV K ρ ψ R (.succ .zero) = (Sem.el0 Nat 0).succ := rfl
+    meanV K ρ ψ R (.succ .zero) = (Sem.el0 Nat 0).succ := by
+  rw [meanV, meanV] <;> rfl  -- REFOUND (lead99): meanV by its equations
 
 theorem one_mem (R : DataRead) : (Sem.el0 Nat 0).succ ∈ₛ[R] TyM.nat :=
   ⟨1, by simp [Sem.succ, Sem.asNat, Sem.as, Code0.enc]⟩
@@ -649,9 +650,9 @@ theorem globGrow_one (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F 
     fun n g b hf hc => ?_, fun n gd _ _ _ _ _ _ hf _ ht => ?_, fun n gd _ _ _ _ _ _ hf _ ht => ?_,
     fun n gd _ _ _ _ _ _ hf _ ht => ?_, fun n g t hf ht => ?_, fun n g hf => ?_⟩
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
-    rw [hglob _ rfl]; rfl
+    rw [hglob _ rfl, meanV]; rfl  -- REFOUND (lead99): meanV at `Nat` by its equation
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
-    rw [hglob _ rfl]
+    rw [hglob _ rfl, meanV_one]  -- REFOUND (lead99): the meaning of `1` by meanV_one
     show Sem.el0 Nat 1 = (Sem.el0 Nat 0).succ
     exact succ_el0.symm
   · obtain ⟨rfl, rfl⟩ := hfind n g hf; cases ht
