@@ -48,14 +48,13 @@ CASES = {
     # lead86: one constructor, a direct scrutinee holding a constructor value after the access (MI00's path)
     'matchInd': [('stepMatchOne_val', 'MasterMatchOneStep.lean',
                   lambda c: 'unerased' in c and 'one ctor' in c and 'a constructor value' in c),
-                 ('stepMatchSev_val', 'MasterMatchSevStep.lean',
-                  lambda c: 'unerased' in c and 'several' in c and 'a constructor value' in c and 'declared other' in c),
+                 # merge1 (D183): stepMatchSev_val (several constructors, a constructor value, not a borrow) DELETED with
+                 # joinEnds; the non-tail several-constructor match is its block's call (BlockCallMeansMatchG, no step yet)
                  # lead91 (job 2): one constructor, an unknown: the η in place, then the match again
                  ('stepMatchOne_unk', 'MasterMatchUnkStep.lean',
                   lambda c: 'unerased' in c and 'one ctor' in c and 'an unknown' in c),
-                 # lead91: the lending path (the declared type a borrow)
-                 ('stepMatchSev_lend8', 'MasterMatchLendDone.lean',
-                  lambda c: 'unerased' in c and 'several' in c and 'a constructor value' in c and 'declared ref' in c)],
+                 # merge1 (D183): stepMatchSev_lend8 (the lending path) DELETED with joinEnds
+                 ],
     'tMatchNat': [('tStepMatchNat_of', 'MasterMatch.lean', ALL)],
     'tMatchInd': [('tStepMatchInd_of', 'MasterMatchInd.lean', ALL)],
     'tOther': [('tStepOther_free', 'Machine/TailOther.lean', ALL)],
