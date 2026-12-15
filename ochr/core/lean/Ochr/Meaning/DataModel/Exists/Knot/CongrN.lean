@@ -466,9 +466,8 @@ theorem runT_congrN : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Term
     | ref U =>
       have hU : ∀ bs rs acc, runT K ρ φ false (.plain .err) U (extendBy s bs rs acc) = runT (KN K dm' C' cur') ρ φ false (.plain .err) U (extendBy s bs rs acc) :=
         fun bs rs acc => runT_congrN false U _ _ (by nk)
-      simp only [hU]
-      rfl
-    | _ => simp only [hc]; rfl
+      simp only [Term.refBody, Term.isRefTy, hU] <;> rfl
+    | _ => simp only [Term.refBody, Term.isRefTy, hc] <;> rfl
   | tl, .ctor ty c hh ps args, hint, s, ha => by
     rw [runT, runT]
     refine SM.erasedIf_congr ?_
@@ -567,8 +566,8 @@ theorem runT_congrN : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Term
       | ref U =>
         have hU : ∀ bs rs acc, runT K ρ φ false (.plain .err) U (extendBy s bs rs acc) = runT (KN K dm' C' cur') ρ φ false (.plain .err) U (extendBy s bs rs acc) :=
           fun bs rs acc => runT_congrN false U _ _ (by nk)
-        simp only [codOf, hU]
-      | _ => simp only [codOf, hc]
+        simp only [codOf, Term.refBody, Term.isRefTy, hU] <;> rfl
+      | _ => simp only [codOf, Term.refBody, Term.isRefTy, hc] <;> rfl
     have hcod : ∀ bs rs, fixCod K ρ φ s bs rs c = fixCod (KN K dm' C' cur') ρ φ s bs rs c := fun bs rs => by unfold fixCod; rw [hout]
     rw [run_fix_def, run_fix_def, hds, hbs, hout, hcod]
     rw [fixG_congrN K dm' C' ρ φ hb]
@@ -586,7 +585,7 @@ theorem runAll_congrN : ∀ (ts : List Term) (t : Term), t ∈ ts → ∀ (tl : 
 theorem runBinds_congrN (s : SState) (dcs : List DeclInfo) : ∀ (ds : List Term) (pre : List PBind) (rs : List Bool),
     (∀ a ∈ ds, Term.nok N a = true) →
     runBinds K ρ φ s dcs pre rs ds = runBinds (KN K dm' C' cur') ρ φ s dcs pre rs ds
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [runBinds]
   | x :: ds, pre, rs, hds => by
     have hds' := fun pre' rs' => runBinds_congrN s dcs ds pre' rs' (fun a h => hds a (List.mem_cons_of_mem _ h))
     have ha := hds x (List.mem_cons_self ..)
@@ -604,7 +603,7 @@ theorem runBinds_congrN (s : SState) (dcs : List DeclInfo) : ∀ (ds : List Term
 theorem runArgs_congrN (stmt : Bool) (fT : TyM) :
     ∀ (args : List Term) (earlier : List Sem) (s : SState), (∀ a ∈ args, Term.nok N a = true) →
     runArgs K ρ φ stmt fT earlier args s = runArgs (KN K dm' C' cur') ρ φ stmt fT earlier args s
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [runArgs]
   | a :: as, earlier, s, ha => by
     simp only [runArgs]
     apply SM.bind_congr (SM.stmtIf_congr (runT_congrN false a _ s (ha a (List.mem_cons_self ..))))
@@ -616,11 +615,11 @@ theorem runFields_congrN (stmt : Bool) (M : IndDecl) (hr : (KN K dm' C' cur').dm
     ∀ (args : List Term) (i : Nat) (rh : Option Rec) (sol : List (Option Sem)) (earlier : List Sem) (s : SState),
     (∀ a ∈ args, Term.nok N a = true) →
     runFields K ρ φ stmt M c i rh sol earlier args s = runFields (KN K dm' C' cur') ρ φ stmt M c i rh sol earlier args s
-  | [], _, _, _, _, _, _ => rfl
+  | [], _, _, _, _, _, _ => by simp only [runFields]
   | a :: as, i, rh, sol, earlier, s, ha => by
     have hF : (KN K dm' C' cur').dm.fieldTy M = K.dm.fieldTy M := by
       funext ps c i e; unfold DataModel.fieldTy; rw [hr]; rfl
-    simp only [runFields]
+    rw [runFields.eq_def, runFields.eq_def]; simp only
     rw [hF]
     apply SM.bind_congr (SM.stmtIf_congr (runT_congrN false a _ s (ha a (List.mem_cons_self ..))))
     intro r s₁ _
@@ -632,7 +631,7 @@ theorem runFields_congrN (stmt : Bool) (M : IndDecl) (hr : (KN K dm' C' cur').dm
 theorem runParams_congrN (M : IndDecl) :
     ∀ (args : List Term) (i : Nat) (earlier : List Sem) (s : SState), (∀ a ∈ args, Term.nok N a = true) →
     runParams K ρ φ M i earlier args s = runParams (KN K dm' C' cur') ρ φ M i earlier args s
-  | [], _, _, _, _ => rfl
+  | [], _, _, _, _ => by simp only [runParams]
   | a :: as, i, earlier, s, ha => by
     simp only [runParams]
     apply SM.bind_congr (SM.onCopy_congr (runT_congrN false a _ s (ha a (List.mem_cons_self ..))))
@@ -645,7 +644,7 @@ theorem runParams_congrN (M : IndDecl) :
 theorem runArm_congrN : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat) (s : SState),
     (∀ p ∈ arms, Term.nok N p.2 = true) →
     runArm K ρ φ tl hint c arms s = runArm (KN K dm' C' cur') ρ φ tl hint c arms s
-  | _, [], _, _, _, _ => rfl
+  | _, [], _, _, _, _ => by simp only [runArm]
   | tl, (h, t) :: rest, hint, c, s, ha => by
     simp only [runArm]
     split
@@ -654,20 +653,25 @@ theorem runArm_congrN : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS
 
 theorem meanV_congrN : ∀ (v : Value) (hint : TyS), Value.nok N v = true →
     meanV K ρ φ hint v = meanV (KN K dm' C' cur') ρ φ hint v
-  | .abs σ, hint, hv => rfl
+  | .abs σ, hint, hv => by simp only [meanV]
   | .gfn n, hint, hv => by
+    rw [meanV, meanV]
     show (K.C.global n).1 = (C'.global n).1
     rw [hA.gl n (by simpa [Value.nok] using hv)]
   | .succ w, hint, hv => by
+    rw [meanV, meanV]
     show (meanV K ρ φ _ w).succ = (meanV (KN K dm' C' cur') ρ φ _ w).succ
     rw [meanV_congrN w _ (by nkv)]
   | .borrow _ w, hint, hv => by
+    rw [meanV, meanV]
     show meanV K ρ φ hint w = meanV (KN K dm' C' cur') ρ φ hint w
     exact meanV_congrN w hint (by nkv)
   | .gloan _ w, hint, hv => by
+    rw [meanV, meanV]
     show meanV K ρ φ hint w = meanV (KN K dm' C' cur') ρ φ hint w
     exact meanV_congrN w hint (by nkv)
   | .tRef A, hint, hv => by
+    rw [meanV, meanV]
     show meanV K ρ φ _ A = meanV (KN K dm' C' cur') ρ φ _ A
     exact meanV_congrN A _ (by nkv)
   | .tEq A a b, hint, hv => by
@@ -714,25 +718,25 @@ theorem meanV_congrN : ∀ (v : Value) (hint : TyS), Value.nok N v = true →
         simp only [hok, if_true, DataModel.tyM, hr']
         rfl
       · simp only [hok, if_false]
-  | .zero, _, _ => rfl
-  | .unit, _, _ => rfl
-  | .bot, _, _ => rfl
-  | .loan _, _, _ => rfl
-  | .proof, _, _ => rfl
-  | .tNat, _, _ => rfl
-  | .tUnit, _, _ => rfl
-  | .sort _, _, _ => rfl
+  | .zero, _, _ => by simp only [meanV]
+  | .unit, _, _ => by simp only [meanV]
+  | .bot, _, _ => by simp only [meanV]
+  | .loan _, _, _ => by simp only [meanV]
+  | .proof, _, _ => by simp only [meanV]
+  | .tNat, _, _ => by simp only [meanV]
+  | .tUnit, _, _ => by simp only [meanV]
+  | .sort _, _, _ => by simp only [meanV]
 
 theorem capsVals_congrN : ∀ (vs : List Value), Value.nokList N vs = true →
     capsVals K ρ φ vs = capsVals (KN K dm' C' cur') ρ φ vs
-  | [], _ => rfl
+  | [], _ => by simp only [capsVals]
   | v :: vs, hv => by
     simp only [capsVals]
     rw [meanV_congrN v _ (by nkv), capsVals_congrN vs (by nkv)]
 
 theorem capsTys_congrN : ∀ (rd : List (DeclInfo × Value)), Value.nokRd N rd = true →
     capsTys K ρ φ rd = capsTys (KN K dm' C' cur') ρ φ rd
-  | [], _ => rfl
+  | [], _ => by simp only [capsTys]
   | (d, T) :: rest, hv => by
     simp only [capsTys]
     rw [meanV_congrN T _ (by nkv), capsTys_congrN rest (by nkv)]
@@ -740,7 +744,7 @@ theorem capsTys_congrN : ∀ (rd : List (DeclInfo × Value)), Value.nokRd N rd =
 theorem meanFields_congrN (d : IndDecl) (r : Rec) (c : Nat) :
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem), Value.nokList N vs = true →
     meanFields K ρ φ d r c i earlier vs = meanFields (KN K dm' C' cur') ρ φ d r c i earlier vs
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [meanFields]
   | v :: vs, i, earlier, hv => by
     simp only [meanFields]
     rw [meanV_congrN v _ (by nkv), meanFields_congrN d r c vs _ _ (by nkv)]
@@ -749,7 +753,7 @@ theorem meanFields_congrN (d : IndDecl) (r : Rec) (c : Nat) :
 theorem meanParams_congrN (d : IndDecl) (hp : dm'.paramTy d = K.dm.paramTy d) :
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem), Value.nokList N vs = true →
     meanParams K ρ φ d i earlier vs = meanParams (KN K dm' C' cur') ρ φ d i earlier vs
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [meanParams]
   | v :: vs, i, earlier, hv => by
     have hp' : (KN K dm' C' cur').dm.paramTy d = K.dm.paramTy d := hp
     simp only [meanParams]

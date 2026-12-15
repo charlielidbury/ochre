@@ -23,10 +23,10 @@ means it, at every assignment and future. -/
 theorem const_one_ok (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (s : SState) (hG : GlobalsOk K stG)
     (hcur : (K.cur.map (·.1)) ≠ some "one") :
     ∃ r, run K ρ φ hint (.const "one") s = some (r, s) ∧ meanV K ρ φ r.2 (.succ .zero) = r.1 := by
-  refine ⟨K.C.global "one", rfl, ?_⟩
+  refine ⟨K.C.global "one", by rw [run, runT]; rfl, ?_⟩
   have hty := hG.ty "one" gOne rfl hcur ρ
   have hc := hG.const "one" gOne rfl rfl ρ φ
-  have hm : (K.C.global "one").2.m = TyM.nat := by rw [hty]; rfl
+  have hm : (K.C.global "one").2.m = TyM.nat := by rw [hty, show gOne.ty = Value.tNat from rfl, meanV] <;> rfl
   rw [hc, hm]
   rfl
 

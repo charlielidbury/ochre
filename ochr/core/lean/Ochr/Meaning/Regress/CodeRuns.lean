@@ -52,9 +52,9 @@ theorem run_call (f : Term) (args : List Term) (hd : Bool) (hint : TyS) (s : SSt
     run (Kp dm Γ G) ρ φ hint (.call f args hd) s =
       (SM.headOf f (fun p => SM.guarded (ContentOk (Kp dm Γ G) φ p) (readPlace (Kp dm Γ G) φ p true)) (run (Kp dm Γ G) ρ φ (.plain TyM.err) f) >>= fun fv =>
         runArgs (Kp dm Γ G) ρ φ false fv.2.m [] args >>= fun as =>
-          fun s => if BorrowArgsTyped dm.read fv as s then callOf dm.read fv as s else none) s := rfl
+          fun s => if BorrowArgsTyped dm.read fv as s then callOf dm.read fv as s else none) s := by rw [run, runT] <;> rfl
 
-theorem run_const (n : String) (hint : TyS) (s : SState) : run (Kp dm Γ G) ρ φ hint (.const n) s = some (G n, s) := rfl
+theorem run_const (n : String) (hint : TyS) (s : SState) : run (Kp dm Γ G) ρ φ hint (.const n) s = some (G n, s) := by rw [run, runT] <;> rfl
 
 open Classical in
 theorem run_letIn (x : Hint) (u w : Term) (hint : TyS) (s : SState) :
@@ -69,7 +69,7 @@ theorem run_letIn (x : Hint) (u w : Term) (hint : TyS) (s : SState) :
         if (match held with | some l => EndOk (Kp dm Γ G) φ s l | none => LetLendersOk (Kp dm Γ G) φ s) then
           let s := match held with | some l => s.endLabel l | none => letLenders s
           some ((r, R), s.dropLast)
-        else none) := rfl
+        else none) := by rw [run, runT] <;> rfl
 
 theorem held_noShape' (s : SState) (h : s.shape = fun _ => none) :
     (match s.env.getLast? with
@@ -98,8 +98,8 @@ theorem letLendersOk_one (K : RunCtx) (φ : Future) (b : SBinding) (k : Nat) :
 theorem meanV_num (K : RunCtx) (n : Nat) : ∀ hint : TyS,
     meanV K ρ φ hint (Nat.rec Value.zero (fun _ v => .succ v) n) = .el0 Nat n := by
   induction n with
-  | zero => intro _; rfl
-  | succ k ih => intro _; show (meanV _ ρ φ _ _).succ = _; rw [ih]; simp [Sem.succ, Sem.asNat, Sem.as]
+  | zero => intro _; show meanV _ ρ φ _ Value.zero = _; rw [meanV] <;> rfl
+  | succ k ih => intro _; show meanV _ ρ φ _ (.succ (Nat.rec Value.zero (fun _ v => .succ v) k)) = _; rw [meanV]; show (meanV _ ρ φ _ _).succ = _; rw [ih]; simp [Sem.succ, Sem.asNat, Sem.as]
 
 /-- A number written as a value runs to itself at `Nat`, the state untouched. -/
 theorem run_num (n : Nat) (hint : TyS) (s : SState) :
@@ -258,7 +258,7 @@ theorem runArgs_nat (fT : TyM) (earlier : List Sem) (s : SState) :
     runArgs (Kp dm Γ G) ρ φ false fT earlier [.nat] s =
       some ([(.ty TyM.nat, .plain (TyM.univ 1))], s) := by
   simp only [runArgs, Bool.false_and]
-  rfl
+  rw [runT] <;> rfl
 
 /-- `Fn` as the `.fix` clause builds it, at its type's code. -/
 noncomputable def gFn (R : DataRead) : String → Sem × TyS :=
@@ -391,7 +391,7 @@ theorem readPlace_frame_none (K : RunCtx) (bs : List SBinding) (i : Nat) (b : SB
   exact readPlace_frame_none_raw φ K bs i b hi hb hg
 
 theorem run_place (p : Place) (hint : TyS) (s : SState) :
-    run (Kp dm Γ G) ρ φ hint (.place p) s = SM.guarded (ContentOk (Kp dm Γ G) φ p) (readPlace (Kp dm Γ G) φ p true) s := rfl
+    run (Kp dm Γ G) ρ φ hint (.place p) s = SM.guarded (ContentOk (Kp dm Γ G) φ p) (readPlace (Kp dm Γ G) φ p true) s := by rw [run, runT] <;> rfl
 
 /-- A call through a variable of the frame bound at `Π(n : Nat). Nat`'s code, applied to `n`. -/
 theorem run_callVar (bs : List SBinding) (i : Nat) (hi : i < bs.length) (Gf : NN) (T : TyS) (hT : T.m = piTyL (lvl0 dm.read) tNN)
@@ -413,8 +413,8 @@ theorem run_callVar (bs : List SBinding) (i : Nat) (hi : i < bs.length) (Gf : NN
 theorem run_piNN (hs : List Hint) (hint : TyS) (s : SState) :
     run (Kp dm Γ G) ρ φ hint (.pi hs [.nat] .nat) s = some ((.ty (piTyL (lvl0 dm.read) tNN), .plain (TyM.univ 1)), s) := by
   rw [run, run_pi_def, if_pos]
-  · rfl
-  · exact ⟨rfl, fun _ _ => rfl⟩
+  · simp only [runDoms, bindsOf, codOf, runBinds, run, runT, Term.refBody, Term.isRefTy] <;> rfl
+  · simp only [runDoms, bindsOf, codOf, runBinds, run, runT, Term.refBody, Term.isRefTy]; exact ⟨rfl, fun _ _ => rfl⟩
 
 /-- The frame `Alias` starts in: `f : Π(n : Nat). Nat` bound to a function `Gf`. -/
 def fB (Gf : NN) : SBinding := { ty := .plain (.t0 NN (.pi NN tNN)), val := fun _ => .fn0 NN tNN Gf, decl := .other }
@@ -433,10 +433,10 @@ theorem alias (Gf : NN) (hint : TyS) : ∃ T s', run (Kp dm Γ G) ρ φ hint
           frame [fB Gf, { ty := .plain (TyM.univ 1), val := fun _ => .ty (piTyL (lvl0 dm.read) tNN), decl := .other }]) := by
     rw [run, Attack.run_ascribe (hfl := fun _ _ => rfl)]
     simp only [SM.strictS, bind, SM.onCopy]
-    rw [show runT (Kp dm Γ G) ρ φ false (.plain .err) (.place (.var 0)) = SM.guarded (ContentOk (Kp dm Γ G) φ (.var 0)) (readPlace (Kp dm Γ G) φ (.var 0) true) from rfl,
+    rw [show runT (Kp dm Γ G) ρ φ false (.plain .err) (.place (.var 0)) = SM.guarded (ContentOk (Kp dm Γ G) φ (.var 0)) (readPlace (Kp dm Γ G) φ (.var 0) true) from by rw [runT] <;> rfl,
       readPlace_frame φ _ _ 0 _ (by simp) rfl (by simp [Sem.whole]) (by exact Or.inl ⟨⟨NN, ⟨Code0.pi NN tNN, rfl⟩⟩, rfl⟩)]
     simp only [Option.map, Sem.asTy]
-    rw [show runT (Kp dm Γ G) ρ φ false (.plain (piTyL (lvl0 dm.read) tNN)) (.place (.var 1)) = SM.guarded (ContentOk (Kp dm Γ G) φ (.var 1)) (readPlace (Kp dm Γ G) φ (.var 1) true) from rfl,
+    rw [show runT (Kp dm Γ G) ρ φ false (.plain (piTyL (lvl0 dm.read) tNN)) (.place (.var 1)) = SM.guarded (ContentOk (Kp dm Γ G) φ (.var 1)) (readPlace (Kp dm Γ G) φ (.var 1) true) from by rw [runT] <;> rfl,
       readPlace_frame φ _ _ 1 _ (by simp) rfl (by simp [Sem.whole, fB]) (fn_good dm Gf)]
     -- the strict ascription: the read carries no label, and `Gf` is a member of its function type
     have hm : Sem.fn0 NN tNN Gf ∈ₛ[dm.read] piTyL (lvl0 dm.read) tNN := ⟨Gf, rfl⟩
@@ -492,7 +492,7 @@ theorem idLet (Gf : NN) (hint : TyS) : ∃ T s', run (Kp dm Γ (gId dm.read)) ρ
         (frame [fB Gf]) = some ((.ty (piTyL (lvl0 dm.read) tNN), .plain (TyM.univ 1)), frame [fB Gf]) from run_piNN dm Γ (gId dm.read) ρ φ _ _ _]
     simp only
     rw [show runT (Kp dm Γ (gId dm.read)) ρ φ false (TyS.plain TyM.err)
-        (Term.place (Place.var 0)) = SM.guarded (ContentOk (Kp dm Γ (gId dm.read)) φ (.var 0)) (readPlace (Kp dm Γ (gId dm.read)) φ (.var 0) true) from rfl,
+        (Term.place (Place.var 0)) = SM.guarded (ContentOk (Kp dm Γ (gId dm.read)) φ (.var 0)) (readPlace (Kp dm Γ (gId dm.read)) φ (.var 0) true) from by rw [runT] <;> rfl,
       readPlace_frame φ _ _ 0 _ (by simp) rfl (by simp [Sem.whole, fB]) (fn_good dm Gf)]
     simp only [pure]
     exact callOf_data1 dm tId _ _ _ _ _ (by simp [telRefsL, tId, hA, hx, fB]) happ
@@ -742,13 +742,13 @@ theorem paramsOk_psN (d : IndDecl) : paramsOk dmP d psN := by
   | succ i => simp [psN] at h
 
 theorem runParams_nat (D : IndDecl) (s : SState) :
-    runParams (Kp dmP [listD] G) ρ φ D 0 [] [.nat] s = some (psN, s) := rfl
+    runParams (Kp dmP [listD] G) ρ φ D 0 [] [.nat] s = some (psN, s) := by simp only [runParams, runT] <;> rfl
 
 /-- `Nil` runs to the empty list's meaning, at `List(Nat)`. -/
 theorem run_nil (hint : TyS) (s : SState) :
     run (Kp dmP [listD] G) ρ φ hint nilT s = some ((semL [], .plain (dmP.tyM listD psN)), s) :=
   run_ctor dmP [listD] G ρ φ listD rfl rfl 0 _ [.nat] [] (by simp) hint s psN (runParams_nat G ρ φ listD s)
-    [] _ rfl (paramsOk_psN listD) (semL_memTy [])
+    [] _ (by simp only [runFields] <;> rfl) (paramsOk_psN listD) (semL_memTy [])
 
 /-- `Cons(h, t)` runs to the list's meaning, where `t` runs to the tail's. -/
 theorem run_cons (h : Nat) (t : Term) (l : List Nat) (s : SState)
@@ -794,7 +794,7 @@ theorem paramsOk_psR (d : IndDecl) : paramsOk dmP d psR := by
   | zero => simp only [psR, List.getElem?_cons_zero, Option.some.injEq] at h; subst h; exact ⟨⟨_, _, rfl⟩, rfl⟩
   | succ i => simp [psR] at h
 
-theorem runParams_roseNat (s : SState) : runParams (Kp dmP ΓR G) ρ φ roseD 0 [] [.nat] s = some (psN, s) := rfl
+theorem runParams_roseNat (s : SState) : runParams (Kp dmP ΓR G) ρ φ roseD 0 [] [.nat] s = some (psN, s) := by simp only [runParams, runT] <;> rfl
 
 /-- `List(Rose(Nat))`'s parameter, the type `Rose(Nat)`, runs to `Rose(Nat)`'s code. -/
 theorem runParams_listRose (s : SState) :
@@ -818,7 +818,7 @@ theorem runParams_listRose (s : SState) :
 /-- `Nil` at `List(Rose(Nat))` runs to the empty forest. -/
 theorem run_lrNil (hint : TyS) (s : SState) :
     run (Kp dmP ΓR G) ρ φ hint rnilT s = some ((nilV, .plain (dmP.tyM listD psR)), s) :=
-  run_ctor dmP ΓR G ρ φ listD rfl rfl 0 _ _ [] (by simp) hint s psR (runParams_listRose G ρ φ s) [] _ rfl
+  run_ctor dmP ΓR G ρ φ listD rfl rfl 0 _ _ [] (by simp) hint s psR (runParams_listRose G ρ φ s) [] _ (by simp only [runFields] <;> rfl)
     (paramsOk_psR listD) ((DataModel.mem_tyR dmP listD rF rfl _).2 nil_mem)
 
 /-- `Node(a, ks)` runs to the tree, where `ks` runs to the forest. -/

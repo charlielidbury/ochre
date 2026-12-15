@@ -33,7 +33,7 @@ def closeCall_step_stmt_old (K : RunCtx) (ρ : Assignment) (φ : Future) (fuel :
 
 /-- A callee typed by `.zero` has the error code. -/
 theorem calleeRes_zero_code (K : RunCtx) (ρ : Assignment) (φ : Future) (fv : Value) :
-    (calleeRes K ρ φ fv .zero).2.m = TyM.err := rfl
+    (calleeRes K ρ φ fv .zero).2.m = TyM.err := by unfold calleeRes; rw [meanV] <;> rfl
 
 /-- At the error code (no telescope), `callOf` fails. -/
 theorem callOf_none_of_err (R : DataRead) (fv : Res) (args : List Res) (s : SState) (h : fv.2.m = TyM.err) :

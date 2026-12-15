@@ -192,12 +192,13 @@ theorem run_call_KF (f : Term) (args : List Term) (hd : Bool) (hint : TyS) (s : 
     run KF ρ φ hint (.call f args hd) s
       = (SM.headOf f (fun p => SM.guarded (ContentOk KF φ p) (readPlace KF φ p true)) (run KF ρ φ (.plain .err) f) >>= fun fv =>
           runArgs KF ρ φ false fv.2.m [] args >>= fun as =>
-            fun s => if BorrowArgsTyped KF.dm.read fv as s then callOf KF.dm.read fv as s else none) s := rfl
+            fun s => if BorrowArgsTyped KF.dm.read fv as s then callOf KF.dm.read fv as s else none) s := by rw [run, runT]; rfl
 
 theorem runArgs_borrow (n : Nat) :
     runArgs KF ρ φ false (.t0 FCar (.pi FCar telF)) [] [.borrow (.var 0)] (a1 KF n)
       = some ([(.el0 Nat 0, { TyS.plain TyM.nat with label := some n })], a2 KF n) := by
-  show (run KF ρ φ (.plain ((TyM.t0 FCar (.pi FCar telF)).domAfter KF.dm.read [])) (.borrow (.var 0)) >>= fun r =>
+  rw [runArgs]
+  show (run KF ρ φ (.plain .err) (.borrow (.var 0)) >>= fun r =>
       runArgs KF ρ φ false (.t0 FCar (.pi FCar telF)) ([] ++ [r.1]) [] >>= fun rest => pure (r :: rest)) (a1 KF n) = _
   rw [SM.bind_apply, run_borrow ρ φ KF noStmt_KF, strictBorrow_a1g]
   have hi : invalidate KF φ (.var 0) (a2 KF n) = a2 KF n := rfl
@@ -206,7 +207,7 @@ theorem runArgs_borrow (n : Nat) :
     simp [lentOk, hr]
   have hv := Ochr.Meaning.Attack.invalidateOk_noInv KF φ (fun _ _ => rfl) (.var 0) (a2 KF n)
   simp only [hi, if_pos (And.intro hv hl)]
-  rfl
+  rw [runArgs] <;> rfl
 
 /-- After the call (proposed `callOfL`): the borrow at the non-borrow parameter stays parked. -/
 noncomputable def a4 (n : Nat) : SState := (a2 KF n).mapVals fun _ v φ' => v (φ'.updList [])
@@ -215,6 +216,7 @@ theorem call_a1 (n : Nat) :
     run KF ρ φ (.plain .err) (.call (.const "f") [.borrow (.var 0)] false) (a1 KF n)
       = some ((.el0 Nat 0, .plain TyM.nat), a4 n) := by
   rw [run_call_KF, SM.bind_apply]
+  rw [run, runT]
   show (runArgs KF ρ φ false (.t0 FCar (.pi FCar telF)) [] [.borrow (.var 0)] >>= fun as =>
     fun s => if BorrowArgsTyped KF.dm.read _ as s then callOf KF.dm.read _ as s else none) (a1 KF n) = _
   rw [SM.bind_apply, runArgs_borrow]
@@ -314,7 +316,7 @@ theorem shape_E (n : Nat) : ((a4 n).endAt n (.temp 0 0)).shape = fun _ => none :
 the non-borrow parameter stays parked, and the read of `y` ends it (CE4, flipped). -/
 theorem tF_reads_zero (n : Nat) (hint : TyS) : ∃ T s', run KF ρ φ hint tF (emptyState n) = some ((.el0 Nat 0, T), s') := by
   rw [tF, run_letIn ρ φ KF noStmt_KF]
-  have h0 : run KF ρ φ (.plain .err) .zero (emptyState n) = some ((.el0 Nat 0, .plain TyM.nat), emptyState n) := rfl
+  have h0 : run KF ρ φ (.plain .err) .zero (emptyState n) = some ((.el0 Nat 0, .plain TyM.nat), emptyState n) := by rw [run, runT] <;> rfl
   rw [h0]
   simp only [Option.bind]
   rw [show pushBindShaped (emptyState n) _ = a1 KF n from rfl, run_seq ρ φ KF noStmt_KF, SM.bind_apply, call_a1]

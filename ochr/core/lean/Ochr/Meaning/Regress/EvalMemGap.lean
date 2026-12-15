@@ -134,8 +134,9 @@ theorem unit_ne_nat : (Unit : Type) ≠ Nat := by
 /-- **`0` is not a member of `Unit`**, at any reading and hint. -/
 theorem zero_not_unit (K : RunCtx) (ρ : Assignment) (φ : Future) (h : TyS) :
     ¬ (meanV K ρ φ h .zero ∈ₛ[K.dm.read] (meanV K ρ noFuture (.plain .err) .tUnit).asTy) := by
+  rw [show meanV K ρ noFuture (.plain .err) .tUnit = .ty TyM.unit by rw [meanV]]
   rintro ⟨a, ha⟩
-  have e : meanV K ρ φ h .zero = .el0 Nat 0 := rfl
+  have e : meanV K ρ φ h .zero = .el0 Nat 0 := by rw [meanV]
   rw [e] at ha
   exact unit_ne_nat (Sem.el0.inj ha).1
 

@@ -161,18 +161,22 @@ theorem refine_keeps_sealed (m : Nat) (h0 : ρ 0 = .el0 Nat (m + 1)) (h1 : ρ 1 
     meanV (Kp dm Γ (gPred2 dm.read)) ρ φ hint (.sealed (.call (.const "Pred2") [.val (.succ (.abs 1))] true)) = .el0 Nat m ∧
     meanV (Kp dm Γ (gPred2 dm.read)) ρ φ hint (.abs 1) = .el0 Nat m := by
   refine ⟨?_, ?_, ?_⟩
-  · show (match run (Kp dm Γ (gPred2 dm.read)) ρ φ hint _ (emptyState 0) with
+  · rw [meanV]
+    show (match run (Kp dm Γ (gPred2 dm.read)) ρ φ hint _ (emptyState 0) with
       | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err) = _
-    rw [run_pred2 dm Γ ρ φ (.abs 0) m (fun _ => h0)]
+    rw [run_pred2 dm Γ ρ φ (.abs 0) m (fun _ => by rw [meanV]; exact h0)]
     simp [Sem.whole]
-  · show (match run (Kp dm Γ (gPred2 dm.read)) ρ φ hint _ (emptyState 0) with
+  · rw [meanV]
+    show (match run (Kp dm Γ (gPred2 dm.read)) ρ φ hint _ (emptyState 0) with
       | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err) = _
     rw [run_pred2 dm Γ ρ φ (.succ (.abs 1)) m (fun _ => by
+      rw [meanV]
       show (meanV (Kp dm Γ (gPred2 dm.read)) ρ φ (.plain TyM.nat) (.abs 1)).succ = _
+      rw [meanV]
       show (ρ 1).succ = _
       rw [h1, succ_el0])]
     simp [Sem.whole]
-  · exact h1
+  · rw [meanV]; exact h1
 
 /-- **(2) A stored type that names the refined unknown means the same refined** (any run context):
 `Box(σ₀)` and `Box(S(σ₁))` are one type where `ρ σ₀ = S(ρ σ₁)`. So the checker's substitution into
@@ -184,6 +188,7 @@ theorem refine_keeps_type (K : RunCtx) (n : String) (m : Nat) (h0 : ρ 0 = .el0 
     meanV K ρ φ hint (.tInd n [.abs 0]) = meanV K ρ φ hint (.tInd n [.succ (.abs 1)]) := by
   have e : ∀ T : TyS, meanV K ρ φ T (.succ (.abs 1)) = meanV K ρ φ T (.abs 0) := by
     intro T
+    simp only [meanV]
     show (ρ 1).succ = ρ 0
     rw [h0, h1, succ_el0]
   have hp : ∀ d, meanParams K ρ φ d 0 [] [.abs 0] = meanParams K ρ φ d 0 [] [.succ (.abs 1)] := by
@@ -210,7 +215,8 @@ theorem pred2_instance (m : Nat) (h0 : ρ 0 = .el0 Nat (m + 1)) (h1 : ρ 1 = .el
   · show meanV (Kp dm Γ (gPred2 dm.read)) ρ φ hint (.sealed (.call (.const "Pred2") [.val (.succ (.abs 1))] true)) = _
     rw [e0, e1]
   · show run (Kp dm Γ (gPred2 dm.read)) ρ φ hint (.call (.const "Pred2") [.val (.succ (.abs 1))] true) s = _
-    rw [run_pred2 dm Γ ρ φ (.abs 0) m (fun _ => h0), run_pred2 dm Γ ρ φ (.succ (.abs 1)) m (fun _ => by
+    rw [run_pred2 dm Γ ρ φ (.abs 0) m (fun _ => by rw [meanV]; exact h0), run_pred2 dm Γ ρ φ (.succ (.abs 1)) m (fun _ => by
+      simp only [meanV]
       show (ρ 1).succ = _
       rw [h1, succ_el0])]
 
@@ -220,6 +226,7 @@ as it types `.val σ₀`, and the probes' decisions are constant. -/
 theorem pred2_absFill (m : Nat) (h0 : ρ 0 = .el0 Nat (m + 1)) (h1 : ρ 1 = .el0 Nat m) :
     AbsFillOK { Kp dm Γ (gPred2 dm.read) with Δ := fun _ => .plain TyM.nat } ρ φ 0 (.succ (.abs 1)) where
   mean hint := by
+    simp only [meanV]
     show (ρ 1).succ = ρ 0
     rw [h0, h1, succ_el0]
   shape hint s := by rw [run_val_def, run_val_def]; rfl

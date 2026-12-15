@@ -100,9 +100,9 @@ theorem runFields_rh_free (K : RunCtx) (ρ : Assignment) (φ : Future) (stmt : B
     ∀ (args : List Term) (i : Nat) (rh rh' : Option Rec) (sol : List (Option Sem)) (earlier : List Sem)
       (s : SState), (∀ a ∈ args, hintFreeB K.Γ a = true) →
     runFields K ρ φ stmt d c i rh sol earlier args s = runFields K ρ φ stmt d c i rh' sol earlier args s
-  | [], _, _, _, _, _, _, _ => rfl
+  | [], _, _, _, _, _, _, _ => by simp only [runFields]
   | a :: as, i, rh, rh', sol, earlier, s, ha => by
-    simp only [runFields]
+    rw [runFields.eq_def, runFields.eq_def]; simp only
     have e : ∀ H, runT K ρ φ false H a = runT K ρ φ false (.plain TyM.err) a :=
       fun H => runT_hintFree K ρ φ H _ a (ha a (List.mem_cons_self ..))
     apply SM.bind_congr (SM.stmtIf_congr ((congrFun (e _) _).trans (congrFun (e _) _).symm))
@@ -136,12 +136,11 @@ theorem runFields_cons_sol (K : RunCtx) (ρ : Assignment) (φ : Future) (L : Ind
     (rh : Option Rec) (x' : Hint) (s s₂ : SState) (fs : List Sem) (sol : List (Option Sem))
     (h : runFields K ρ φ false L 1 0 rh [none] [] [.zero, .ctor "List" 0 x' [.nat] []] s = some ((fs, sol), s₂)) :
     sol = [some (.ty TyM.nat)] := by
-  simp only [runFields, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind,
+  simp only [runFields.eq_def, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, Bind.bind,
     RunLemmas.runT_zero, hf0, hf1, hLp, TyS.plain_label, Option.isSome_none] at h
   have hu0 : unifyTyS K.dm 1 (.place (.var 0)) (TyS.plain TyM.nat) [none] = [some (.ty TyM.nat)] := by
     simp [unifyTyS, fillParam, TyS.plain, TyM.isErr, TyM.nat]
   simp only [hu0, unify_list_solved] at h
-  obtain ⟨h, -⟩ := SM.ite_fail_some h
   revert h
   generalize runT K ρ φ false _ _ s = r
   intro h

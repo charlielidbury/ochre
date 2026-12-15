@@ -104,13 +104,13 @@ theorem run_letIn (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (x :
   rw [runT]; exact stmtIf_noStmt K hfl _ _ s
 
 theorem meanV_abs (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (σ : Nat) :
-    meanV K ρ φ hint (.abs σ) = ρ σ := rfl
+    meanV K ρ φ hint (.abs σ) = ρ σ := by rw [meanV]
 
 theorem meanV_tNat (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) :
-    meanV K ρ φ hint .tNat = .ty TyM.nat := rfl
+    meanV K ρ φ hint .tNat = .ty TyM.nat := by rw [meanV]
 
 theorem meanV_loan (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (l : Nat) :
-    meanV K ρ φ hint (.loan l) = φ l := rfl
+    meanV K ρ φ hint (.loan l) = φ l := by rw [meanV]
 
 end Ochr.Meaning.Attack
 

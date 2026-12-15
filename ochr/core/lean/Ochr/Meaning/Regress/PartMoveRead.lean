@@ -104,7 +104,7 @@ theorem read_q (K : RunCtx) (φ : Future) :
 /-- **The checker's value there means the same at every future**: `q` holds the unknown `σ1`. -/
 theorem checker_q (K : RunCtx) (ρ : Assignment) (ψ : Future) (H : TyS) :
     valAt stPM.env (.bind 1 2) = .abs 1 ∧ meanV K ρ ψ H (.abs 1) = ρ 1 :=
-  ⟨rfl, rfl⟩
+  ⟨rfl, by rw [meanV]⟩
 
 /-- **The closed future is not typed**: it gives `0` `r`'s current content, a pair with its first
 field moved out. -/

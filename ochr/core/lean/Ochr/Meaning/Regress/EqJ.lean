@@ -118,7 +118,7 @@ theorem ref_eq (b : Term) (vb : Sem) (hb : run (Kp dm [] G) ρ φ (.plain TyM.er
     run (Kp dm [] G) ρ φ hint (.eq .nat (.succ .zero) b) (emptyState 0)
       = some ((.ty (TyM.prop (one = vb)), .plain (TyM.univ 0)), emptyState 0) := by
   have hn : runT (Kp dm [] G) ρ φ false (TyS.plain TyM.err) Term.nat (emptyState 0) =
-      some ((.ty TyM.nat, .plain (TyM.univ 1)), emptyState 0) := rfl
+      some ((.ty TyM.nat, .plain (TyM.univ 1)), emptyState 0) := by rw [runT] <;> rfl
   have hs : runT (Kp dm [] G) ρ φ false (.plain TyM.err) (Term.zero.succ) (emptyState 0) =
       some ((one, .plain TyM.nat), emptyState 0) := run_one dm G ρ φ _
   have hb' : runT (Kp dm [] G) ρ φ false (.plain TyM.err) b (emptyState 0) =
@@ -137,7 +137,7 @@ theorem ref_eqS_true (hint : TyS) : ∃ r, run (Kp dm [] G) ρ φ hint (.eq .nat
 
 theorem ref_eqSZ_false (hint : TyS) : ∃ r, run (Kp dm [] G) ρ φ hint (.eq .nat (.succ .zero) .zero) (emptyState 0)
     = some (r, emptyState 0) ∧ ¬ (r.1.asTy).true := by
-  refine ⟨_, ref_eq dm G ρ φ .zero (.el0 Nat 0) rfl ⟨0, rfl⟩ hint, ?_⟩
+  refine ⟨_, ref_eq dm G ρ φ .zero (.el0 Nat 0) (by rw [run, runT] <;> rfl) ⟨0, rfl⟩ hint, ?_⟩
   show ¬ one = .el0 Nat 0
   rw [one_eq]
   intro h
@@ -154,6 +154,6 @@ theorem ref_J_nonfn_motive_fails (hint : TyS) :
   show SM.erasedIf (false, false) _ _ = _
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false, bind, SM.onCopy]
   simp only [run_one_at dm G ρ φ]
-  rfl
+  simp only [runT] <;> rfl
 
 end Ochr.Meaning.Regress.EqJRef

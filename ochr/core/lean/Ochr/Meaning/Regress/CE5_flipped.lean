@@ -266,7 +266,7 @@ theorem guard_noShape (s : SState) (h : s.shape = fun _ => none) :
 theorem assign_b1 (hfl : NoStmt K) (hinv : NoInv K) (n : Nat) (hint : TyS) :
     run K ρ φ hint (.assign (.var 0) (.borrow (.var 1))) (b1 K n) = some ((.el0 Unit (), .plain TyM.unit), b5 K n) := by
   rw [run_assign K ρ φ hfl, content_b1_x]
-  show (run K ρ φ (.plain TyM.nat) (.borrow (.var 1)) (b1 K n) >>= _) = _
+  show (run K ρ φ (.plain .err) (.borrow (.var 1)) (b1 K n) >>= _) = _
   rw [run_borrow K ρ φ hfl]
   simp only [SM.strictS]
   rw [SM.guarded_of (contentOk_b1 K φ n), borrow_b1]
@@ -450,13 +450,13 @@ drop ends `x`'s borrow, so `y` gets `x`'s content back (CE5, flipped). -/
 theorem tA_reads_zero (hfl : NoStmt K) (hinv : NoInv K) (n : Nat) (hint : TyS) :
     ∃ T s', run K ρ φ hint tA (emptyState n) = some ((.el0 Nat 0, T), s') := by
   rw [tA, run_letIn K ρ φ hfl]
-  have h0 : run K ρ φ (.plain .err) .zero (emptyState n) = some ((.el0 Nat 0, .plain TyM.nat), emptyState n) := rfl
+  have h0 : run K ρ φ (.plain .err) .zero (emptyState n) = some ((.el0 Nat 0, .plain TyM.nat), emptyState n) := by rw [run, runT] <;> rfl
   rw [h0]
   simp only [Option.bind]
   rw [show pushBindShaped (emptyState n) _ = (emptyState n).pushBind (yB K n) from rfl, run_seq K ρ φ hfl, SM.bind_apply,
     run_letIn K ρ φ hfl]
   have h1 : run K ρ φ (.plain .err) .zero ((emptyState n).pushBind (yB K n))
-      = some ((.el0 Nat 0, .plain TyM.nat), (emptyState n).pushBind (yB K n)) := rfl
+      = some ((.el0 Nat 0, .plain TyM.nat), (emptyState n).pushBind (yB K n)) := by rw [run, runT] <;> rfl
   rw [h1]
   simp only [Option.bind]
   rw [show pushBindShaped ((emptyState n).pushBind (yB K n)) _ = b1 K n from rfl, assign_b1 K ρ φ hfl hinv]

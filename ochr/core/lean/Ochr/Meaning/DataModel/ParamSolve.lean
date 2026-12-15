@@ -253,6 +253,7 @@ theorem read_t (G : String → Sem × TyS) (T : TyM) (v : Sem) (hw : v.whole)
     (hg : ReadGood dmS.read T v) :
     runT (Kp dmS ΓS G) ρ φ false (.plain TyM.err) (.place (.var 0)) (frame [bindT T v])
       = some ((v, .plain T), frame [bindT T v]) := by
+  rw [runT]
   show SM.guarded (ContentOk (Kp dmS ΓS G) φ (.var 0)) (readPlace (Kp dmS ΓS G) φ (.var 0) true) (frame [bindT T v]) = _
   rw [readPlace_frame φ _ [bindT T v] 0 (bindT T v) (by simp) rfl hw hg]
   rfl
@@ -291,8 +292,8 @@ theorem sh_fails (G : String → Sem × TyS) (f tv : Sem) (hw : tv.whole) (hint 
   by_cases hg : ReadGood dmS.read (dmS.tyM hlD [f]) tv
   · rw [ctor1_fails ρ φ _ hwD "HW" 0 _ _ _ _ rfl rfl rfl rfl rfl rfl _ rfl tv _ _ (read_t ρ φ G _ tv hw hg) rfl]
     rfl
-  · have h0 : runT (Kp dmS ΓS G) ρ φ false (.plain TyM.err) (.place (.var 0)) (frame [bindT (dmS.tyM hlD [f]) tv]) = none :=
-      readPlace_frame_none φ _ [bindT (dmS.tyM hlD [f]) tv] 0 (bindT _ tv) (by simp) rfl hg
+  · have h0 : runT (Kp dmS ΓS G) ρ φ false (.plain TyM.err) (.place (.var 0)) (frame [bindT (dmS.tyM hlD [f]) tv]) = none := by
+      rw [runT]; exact readPlace_frame_none φ _ [bindT (dmS.tyM hlD [f]) tv] 0 (bindT _ tv) (by simp) rfl hg
     rw [ctor1_fails_none ρ φ _ hwD "HW" 0 _ _ _ _ rfl rfl rfl rfl rfl rfl _ rfl h0]
     rfl
 

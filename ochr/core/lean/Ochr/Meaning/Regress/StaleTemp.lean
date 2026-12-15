@@ -134,7 +134,7 @@ theorem let_borrow_run (hfl : NoStmt K) (hinv : NoInv K) (n : Nat) (hint : TyS) 
   have hl1 : lentOk K φ (.var 0) (a2 K n) := lentOk_root K φ (pos := .bind 0 0) rfl
   have hv1 := Ochr.Meaning.Attack.invalidateOk_noInv K φ hinv (.var 0) (a2 K n)
   simp only [invalidate_noInv K φ hinv, hl1, hv1, and_self, if_true, Option.bind_some]
-  have htt : run K ρ φ hint .tt (pushBindShaped (a2 K n) (rB K n)) = some ((.el0 Unit (), .plain TyM.unit), a3 K n) := rfl
+  have htt : run K ρ φ (.plain .err) .tt (pushBindShaped (a2 K n) (rB K n)) = some ((.el0 Unit (), .plain TyM.unit), a3 K n) := by rw [run, runT] <;> rfl
   erw [htt]
   simp only [Option.bind_some]
   erw [if_pos (guard_a3 K φ n)]

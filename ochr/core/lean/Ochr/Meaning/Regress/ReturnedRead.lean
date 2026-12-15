@@ -56,7 +56,7 @@ def markLoan2 : List Value → Bool
 
 /-- The checker's `a` means the future at `k`, raw. -/
 theorem mark_loan_raw (K : RunCtx) (ρ : Assignment) (ψ : Future) (hint : TyS) (k : Nat) :
-    meanV K ρ ψ hint (.gloan k (.loan k)) = ψ k := rfl
+    meanV K ρ ψ hint (.gloan k (.loan k)) = ψ k := by rw [meanV, meanV]
 
 /-- **`callOf`'s `a` reads the returned label decoded**: at a future whose value at the reborrow's
 label is `moved`, `y` (`a`) reads `moved`, as the checker's mark does (before `callOfL` fixed an

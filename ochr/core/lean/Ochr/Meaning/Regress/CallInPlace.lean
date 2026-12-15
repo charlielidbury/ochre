@@ -36,9 +36,9 @@ def psInc : List PiDom := [⟨true, fun _ => TyM.nat⟩]
 def outInc : PiCod := ⟨false, fun _ => TyM.unit⟩
 
 theorem psOf_inc (s : SState) (dcs : List DeclInfo) :
-    psOf (runBinds (Kc dm) ρ φ s dcs [] [] [.ref .nat]) [.ref .nat] = psInc := rfl
+    psOf (runBinds (Kc dm) ρ φ s dcs [] [] [.ref .nat]) [.ref .nat] = psInc := by simp only [runBinds, runT] <;> rfl
 
-theorem codOf_inc (s : SState) (bs : List PBind) (rs : List Bool) : codOf (Kc dm) ρ φ s bs rs .unit = outInc := rfl
+theorem codOf_inc (s : SState) (bs : List PBind) (rs : List Bool) : codOf (Kc dm) ρ φ s bs rs .unit = outInc := by simp only [codOf, run, runT, Term.refBody, Term.isRefTy] <;> rfl
 
 /-- `Inc`'s closure's frame data, as the `.fix` clause reads it in the empty frame. -/
 noncomputable def fbInc : List PBind × (List Sem → TyS) × DeclInfo :=
@@ -86,7 +86,7 @@ theorem frame_inc (c : Sem) :
     ([c].zip psInc).foldl (fixStep (fbInc dm ρ φ)) ((stateOf 0 []).under.pushBind (selfInc dm ρ φ), [], [])
       = (SB dm ρ φ c c, [c], [.bind 0 0]) := by
   simp [fixStep, psInc, stateOf, SState.under, SState.pushCell, List.range', SState.freshLoan, SState.pushTemp, SState.pushBind, SState.topIdx, pushBindShaped,
-    SState.takeLabel, SState.holderOf, SState.positions, SB, xB, dInc, fbInc, bindsOf, runBinds, mkBind, SState.setHeldMem,
+    SState.takeLabel, SState.holderOf, SState.positions, SB, xB, dInc, fbInc, bindsOf, runBinds, runT, mkBind, SState.setHeldMem,
     SState.setHeldTy, SState.setLent]
   repeat' first | rfl | apply And.intro
 
@@ -265,6 +265,7 @@ theorem run_incT : ∃ s', runT (Kc dm) ρ φ false (.plain .err) incT (stateOf 
   have hc : FoldOk (capStep (Kc dm)) (CapOk (Kc dm) φ) (capOrder incT) (stateOf 0 (capsState [] [])) := by
     rw [hco]; trivial
   -- lead94 (the `.fix` clause's `PiOk`, measured): `Nat → Unit` is well formed
+  rw [show runDoms (Kc dm) ρ φ (stateOf 0 (capsState [] [])) [Term.nat.ref] = psInc from psOf_inc dm ρ φ _ _, codOf_inc]
   have hpi : PiOk dm.read psInc [] outInc := ⟨rfl, fun _ _ => rfl⟩
   erw [if_pos ⟨hpi, hc⟩]
   rw [if_pos (by exact hmem)]
@@ -276,6 +277,7 @@ theorem meanV_incClo (hint : TyS) :
     meanV (Kc dm) ρ φ hint incClo = closureAt dm.read 1 φ psInc outInc (gInc dm ρ φ) := by
   obtain ⟨s', h⟩ := run_incT dm ρ φ
   -- the strict closure: no captures, so `CapsOk` holds
+  simp only [meanV, incClo, capsVals, capsTys]
   show (if CapsOk (Kc dm).dm.read [] [] then (match runT (Kc dm) ρ φ false (.plain .err) incT (stateOf 0 (capsState [] [])) with
     | some ((v, _), _) => v | none => .err) else .err) = _
   rw [if_pos (show CapsOk (Kc dm).dm.read [] [] from trivial), h]
@@ -283,6 +285,7 @@ theorem meanV_incClo (hint : TyS) :
 /-- `Inc`'s closure is typed at its code. -/
 theorem valT_incClo (hint : TyS) : valT (Kc dm) ρ φ hint incClo = .plain (piInc dm) := by
   obtain ⟨s', h⟩ := run_incT dm ρ φ
+  simp only [valT, incClo, capsVals, capsTys]
   show (match runT (Kc dm) ρ φ false (.plain TyM.err) incT (stateOf 0 (capsState [] [])) with
     | some ((_, R), _) => R | none => hint) = _
   rw [h]
@@ -429,7 +432,7 @@ theorem useInc_callOf (hint : TyS) :
     show runT (Kc dm) ρ φ false (.plain TyM.err) _ _ = _
     rw [runT]
     simp only [SM.erasedIf, flags_Kc, Bool.false_eq_true, if_false, SM.stmtIf]
-    show (do let r ← run (Kc dm) ρ φ (.plain .err) _; SM.guardMod (DiscardOk (Kc dm) φ r.2) (discardEnd r.2); runT (Kc dm) ρ φ false hint (.place (.var 0))) _ = _
+    show (do let r ← run (Kc dm) ρ φ (.plain .err) _; SM.guardMod (DiscardOk (Kc dm) φ r.2) (discardEnd r.2); runT (Kc dm) ρ φ false _ (.place (.var 0))) _ = _
     simp only [bind, Option.bind, hcall, hdo]
     rw [runT]
     simp only [SM.erasedIf, flags_Kc, copy_Kc, Bool.false_eq_true, if_false, SM.stmtIf, SM.guarded_of hcok]
@@ -470,7 +473,7 @@ theorem callFrame_inc (cd : DeclInfo) (bs : List PBind) (hb : bs = bindsOf (Kc d
   subst hb
   simp [callFrame, capsState, capsVals, capsTys, SState.pushFrame, SState.pushBind, SState.topIdx, pushBindShaped,
     SState.takeLabel, SState.holderOf, SState.positions, List.range', Attack.S₂, SState.setAt, SP, yFrame, selfP, xB,
-    bindsOf, runBinds, mkBind, selfSlot]
+    bindsOf, runBinds, runT, mkBind, selfSlot]
   refine ⟨rfl, ?_⟩
   funext p
   by_cases h1 : p = Pos.bind 1 1 <;> by_cases h2 : p = Pos.temp 0 0 <;> simp [h1, h2]
@@ -700,7 +703,7 @@ def id1Clo : Value := .clo [] id1T []
 /-- `Id1`'s codomain: a returned borrow of `Nat`. -/
 def outId1 : PiCod := ⟨true, fun _ => TyM.nat⟩
 
-theorem codOf_id1 (s : SState) (bs : List PBind) (rs : List Bool) : codOf (Kc dm) ρ φ s bs rs (.ref .nat) = outId1 := rfl
+theorem codOf_id1 (s : SState) (bs : List PBind) (rs : List Bool) : codOf (Kc dm) ρ φ s bs rs (.ref .nat) = outId1 := by simp only [codOf, run, runT, Term.refBody, Term.isRefTy] <;> rfl
 
 noncomputable def fbId1 : List PBind × (List Sem → TyS) × DeclInfo :=
   (bindsOf (Kc dm) ρ φ (stateOf 0 []) [.ref .nat],
@@ -818,7 +821,7 @@ theorem frame_id1 (c : Sem) :
     ([c].zip psInc).foldl (fixStep (fbId1 dm ρ φ)) ((stateOf 0 []).under.pushBind (selfId1 dm ρ φ), [], [])
       = (SBs (selfId1 dm ρ φ) (dInc dm) c c, [c], [.bind 0 0]) := by
   simp [fixStep, psInc, stateOf, SState.under, SState.pushCell, List.range', SState.freshLoan, SState.pushTemp, SState.pushBind, SState.topIdx, pushBindShaped,
-    SState.takeLabel, SState.holderOf, SState.positions, SBs, xB, dInc, fbId1, bindsOf, runBinds, mkBind, SState.setHeldMem,
+    SState.takeLabel, SState.holderOf, SState.positions, SBs, xB, dInc, fbId1, bindsOf, runBinds, runT, mkBind, SState.setHeldMem,
     SState.setHeldTy, SState.setLent]
   repeat' first | rfl | apply And.intro
 
@@ -921,6 +924,7 @@ theorem run_id1T : ∃ s', runT (Kc dm) ρ φ false (.plain .err) id1T (stateOf 
   have hc : FoldOk (capStep (Kc dm)) (CapOk (Kc dm) φ) (capOrder id1T) (stateOf 0 (capsState [] [])) := by
     rw [hco]; trivial
   -- lead94 (the `.fix` clause's `PiOk`, measured): `Nat → Nat` is well formed
+  rw [show runDoms (Kc dm) ρ φ (stateOf 0 (capsState [] [])) [Term.nat.ref] = psInc from psOf_inc dm ρ φ _ _, codOf_id1]
   have hpi : PiOk dm.read psInc [] outId1 := ⟨rfl, fun _ _ => rfl⟩
   erw [if_pos ⟨hpi, hc⟩]
   rw [if_pos (by exact hmem)]
@@ -931,12 +935,14 @@ theorem meanV_id1Clo (hint : TyS) :
     meanV (Kc dm) ρ φ hint id1Clo = closureAt dm.read 1 φ psInc outId1 (gId1 dm ρ φ) := by
   obtain ⟨s', h⟩ := run_id1T dm ρ φ
   -- the strict closure: no captures, so `CapsOk` holds
+  simp only [meanV, id1Clo, capsVals, capsTys]
   show (if CapsOk (Kc dm).dm.read [] [] then (match runT (Kc dm) ρ φ false (.plain .err) id1T (stateOf 0 (capsState [] [])) with
     | some ((v, _), _) => v | none => .err) else .err) = _
   rw [if_pos (show CapsOk (Kc dm).dm.read [] [] from trivial), h]
 
 theorem valT_id1Clo (hint : TyS) : valT (Kc dm) ρ φ hint id1Clo = .plain (piId1 dm) := by
   obtain ⟨s', h⟩ := run_id1T dm ρ φ
+  simp only [valT, id1Clo, capsVals, capsTys]
   show (match runT (Kc dm) ρ φ false (.plain TyM.err) id1T (stateOf 0 (capsState [] [])) with
     | some ((_, R), _) => R | none => hint) = _
   rw [h]
@@ -1244,7 +1250,7 @@ theorem useId1_callOf (hint : TyS) :
     show runT (Kc dm) ρ φ false (.plain TyM.err) _ _ = _
     rw [runT]
     simp only [SM.erasedIf, flags_Kc, Bool.false_eq_true, if_false, SM.stmtIf]
-    show (do let r ← run (Kc dm) ρ φ (.plain .err) _; SM.guardMod (DiscardOk (Kc dm) φ r.2) (discardEnd r.2); runT (Kc dm) ρ φ false hint (.place (.var 1))) _ = _
+    show (do let r ← run (Kc dm) ρ φ (.plain .err) _; SM.guardMod (DiscardOk (Kc dm) φ r.2) (discardEnd r.2); runT (Kc dm) ρ φ false _ (.place (.var 1))) _ = _
     simp only [bind, Option.bind, runAssign_SR (hrT := hTm)]
     erw [Attack.guardMod_discard_plain (Kc dm) φ TyM.unit]
     rw [runT]
@@ -1413,7 +1419,7 @@ theorem callFrame_id1 (cd : DeclInfo) (bs : List PBind) (hb : bs = bindsOf (Kc d
   subst hb
   simp [callFrame, capsState, capsVals, capsTys, SState.pushFrame, SState.pushBind, SState.topIdx, pushBindShaped,
     SState.takeLabel, SState.holderOf, SState.positions, List.range', Attack.S₂, SState.setAt, SPg, yFrame, selfId1P, xB,
-    bindsOf, runBinds, mkBind, selfSlot]
+    bindsOf, runBinds, runT, mkBind, selfSlot]
   refine ⟨rfl, ?_⟩
   funext p
   by_cases h1 : p = Pos.bind 1 1 <;> by_cases h2 : p = Pos.temp 0 0 <;> simp [h1, h2]

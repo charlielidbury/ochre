@@ -465,9 +465,8 @@ theorem runT_congrR : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Avoi
     | ref U =>
       have hU : ∀ bs rs acc, runT K ρ φ false (.plain .err) U (extendBy s bs rs acc) = runT (KR K d R) ρ φ false (.plain .err) U (extendBy s bs rs acc) :=
         fun bs rs acc => runT_congrR false U _ _ (by avd)
-      simp only [hU]
-      rfl
-    | _ => simp only [hc]; rfl
+      simp only [Term.refBody, Term.isRefTy, hU] <;> rfl
+    | _ => simp only [Term.refBody, Term.isRefTy, hc] <;> rfl
   | tl, .ctor ty c hh ps args, hint, s, ha => by
     rw [runT, runT]
     refine SM.erasedIf_congr ?_
@@ -569,8 +568,8 @@ theorem runT_congrR : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Avoi
       | ref U =>
         have hU : ∀ bs rs acc, runT K ρ φ false (.plain .err) U (extendBy s bs rs acc) = runT (KR K d R) ρ φ false (.plain .err) U (extendBy s bs rs acc) :=
           fun bs rs acc => runT_congrR false U _ _ (by avd)
-        simp only [codOf, hU]
-      | _ => simp only [codOf, hc]
+        simp only [codOf, Term.refBody, Term.isRefTy, hU] <;> rfl
+      | _ => simp only [codOf, Term.refBody, Term.isRefTy, hc] <;> rfl
     have hcod : ∀ bs rs, fixCod K ρ φ s bs rs c = fixCod (KR K d R) ρ φ s bs rs c := fun bs rs => by unfold fixCod; rw [hout]
     rw [run_fix_def, run_fix_def, hds, hbs, hout, hcod]
     rw [fixG_congrR K d R ρ φ hb]
@@ -588,7 +587,7 @@ theorem runAll_congrR : ∀ (ts : List Term) (t : Term), t ∈ ts → ∀ (tl : 
 theorem runBinds_congrR (s : SState) (dcs : List DeclInfo) : ∀ (ds : List Term) (pre : List PBind) (rs : List Bool),
     (∀ a ∈ ds, Avoids d.name a) →
     runBinds K ρ φ s dcs pre rs ds = runBinds (KR K d R) ρ φ s dcs pre rs ds
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [runBinds]
   | x :: ds, pre, rs, ha => by
     have hds := fun pre' rs' => runBinds_congrR s dcs ds pre' rs' (fun a h => ha a (List.mem_cons_of_mem _ h))
     have hx := ha x (List.mem_cons_self ..)
@@ -607,7 +606,7 @@ theorem runBinds_congrR (s : SState) (dcs : List DeclInfo) : ∀ (ds : List Term
 theorem runArgs_congrR (stmt : Bool) (fT : TyM) :
     ∀ (args : List Term) (earlier : List Sem) (s : SState), (∀ a ∈ args, Avoids d.name a) →
     runArgs K ρ φ stmt fT earlier args s = runArgs (KR K d R) ρ φ stmt fT earlier args s
-  | [], _, _, _ => rfl
+  | [], _, _, _ => by simp only [runArgs]
   | a :: as, earlier, s, ha => by
     simp only [runArgs]
     apply SM.bind_congr (SM.stmtIf_congr (runT_congrR false a _ s (ha a (List.mem_cons_self ..))))
@@ -619,9 +618,9 @@ theorem runFields_congrR (stmt : Bool) (M : IndDecl) (hMd : M ≠ d) (c : Nat) :
     ∀ (args : List Term) (i : Nat) (rh : Option Rec) (sol : List (Option Sem)) (earlier : List Sem) (s : SState),
     (∀ a ∈ args, Avoids d.name a) →
     runFields K ρ φ stmt M c i rh sol earlier args s = runFields (KR K d R) ρ φ stmt M c i rh sol earlier args s
-  | [], _, _, _, _, _, _ => rfl
+  | [], _, _, _, _, _, _ => by simp only [runFields]
   | a :: as, i, rh, sol, earlier, s, ha => by
-    simp only [runFields]
+    rw [runFields.eq_def, runFields.eq_def]; simp only
     rw [fieldTy_R R hMd]
     apply SM.bind_congr (SM.stmtIf_congr (runT_congrR false a _ s (ha a (List.mem_cons_self ..))))
     intro r s₁ _
@@ -633,7 +632,7 @@ theorem runFields_congrR (stmt : Bool) (M : IndDecl) (hMd : M ≠ d) (c : Nat) :
 theorem runParams_congrR (M : IndDecl) :
     ∀ (args : List Term) (i : Nat) (earlier : List Sem) (s : SState), (∀ a ∈ args, Avoids d.name a) →
     runParams K ρ φ M i earlier args s = runParams (KR K d R) ρ φ M i earlier args s
-  | [], _, _, _, _ => rfl
+  | [], _, _, _, _ => by simp only [runParams]
   | a :: as, i, earlier, s, ha => by
     simp only [runParams]
     apply SM.bind_congr (SM.onCopy_congr (runT_congrR false a _ s (ha a (List.mem_cons_self ..))))
@@ -646,7 +645,7 @@ theorem runParams_congrR (M : IndDecl) :
 theorem runArm_congrR : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat) (s : SState),
     (∀ p ∈ arms, Avoids d.name p.2) →
     runArm K ρ φ tl hint c arms s = runArm (KR K d R) ρ φ tl hint c arms s
-  | _, [], _, _, _, _ => rfl
+  | _, [], _, _, _, _ => by simp only [runArm]
   | tl, (h, t) :: rest, hint, c, s, ha => by
     simp only [runArm]
     split
