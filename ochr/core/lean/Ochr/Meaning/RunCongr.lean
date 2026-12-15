@@ -222,14 +222,14 @@ theorem assignAt_congr (hφ : ∀ l, L l → φ l = φ' l) {s₁ : SState} (hi�
     · exact hi₂
   · exact hi₂
 
-/-- [Entry] reads the future only through the places then moved. -/
-theorem matchEntry_congr (hφ : ∀ l, L l → φ l = φ' l) {s : SState} (hi : RInv L s) (ent : Bool) (mt : Term) :
-    matchEntry K φ ent mt s = matchEntry K φ' ent mt s := by
-  unfold matchEntry
-  rw [movedPlaces_congr hφ hi]
-  split
-  · simp only [entryAccess_congr K hφ hi]
-  · rfl
+/-- The block's captures and body read the future only through the places then moved. -/
+theorem blockCapsOf_congr (hφ : ∀ l, L l → φ l = φ' l) {s : SState} (hi : RInv L s) (mt : Term) :
+    blockCapsOf K φ s mt = blockCapsOf K φ' s mt := by
+  unfold blockCapsOf; rw [movedPlaces_congr hφ hi]
+
+theorem blockBodyOf_congr (hφ : ∀ l, L l → φ l = φ' l) {s : SState} (hi : RInv L s) (mt : Term) :
+    blockBodyOf K φ s mt = blockBodyOf K φ' s mt := by
+  unfold blockBodyOf blockCapsOf; rw [movedPlaces_congr hφ hi]
 
 theorem foldl_inv {α : Type} (P : SState → Prop) (F : SState → α → SState) (h : ∀ s a, P s → P (F s a)) :
     ∀ (qs : List α) (s : SState), P s → P (qs.foldl F s)
@@ -407,12 +407,6 @@ theorem entryAccessOk_congr (hφ : ∀ l, L l → φ l = φ' l) {s : SState} (hi
     split
     · exact accessOk_congr K hφ hs _ _
     · exact Iff.rfl
-
-theorem matchEntryOk_congr (hφ : ∀ l, L l → φ l = φ' l) {s : SState} (hi : RInv L s) (ent : Bool) (mt : Term) :
-    MatchEntryOk K φ ent mt s ↔ MatchEntryOk K φ' ent mt s := by
-  unfold MatchEntryOk
-  rw [movedPlaces_congr hφ hi]
-  exact imp_congr_right fun _ => entryAccessOk_congr K hφ hi _
 
 theorem capsOk_congr (hφ : ∀ l, L l → φ l = φ' l) (is : List Nat) {s : SState} (hi : RInv L s) :
     FoldOk (capStep K) (CapOk K φ) is s ↔ FoldOk (capStep K) (CapOk K φ') is s := by
@@ -1296,6 +1290,10 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
     rw [runT, runT]
     dsimp only
     refine SM.erasedIf_congr ?_
+    rcases hbh : blockHead? f with _ | ⟨⟨body, c, ds⟩, hw⟩ <;> try dsimp only
+    rotate_left
+    · -- BLOCK(D187): a sealed block's call, as the match's block (its arguments by `runArgs_congrE`)
+      sorry
     -- the head: a place in place, anything else by its run
     have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain .err) f) s
         = SM.headOf f (fun p => SM.guarded (ContentOk K φ' p) (readPlace K φ' p true)) (runT K ρ φ' false (.plain .err) f) s :=
@@ -1315,18 +1313,15 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
     dsimp only
     rw [SM.guarded_congr (tagOk_congr K hφ hi p) (tagOf_congr K hφ hi p natTag)]
     apply Option.bind_congr' rfl
-    rintro ⟨tg, s₀⟩ h1
-    have hi₀ := (tagOf_rinv K φ' L (SM.guarded_some h1).2 hi).1
+    rintro ⟨tg, s₁⟩ h1
+    have hi₁ := (tagOf_rinv K φ' L (SM.guarded_some h1).2 hi).1
     dsimp only
-    rw [optCheck_congr (matchEntryOk_congr K hφ hi₀ _ _)]
-    apply Option.bind_congr' rfl
-    intro _ _
-    rw [matchEntry_congr K hφ hi₀]
-    have hi₁' := (matchEntry_props K φ' L (!tl) (.matchNat p z u) hi₀).1
-    generalize matchEntry K φ' (!tl) (.matchNat p z u) s₀ = me at hi₁' ⊢
-    obtain ⟨s₁, lend⟩ := me
-    have hi₁ : RInv L s₁ := hi₁'
-    dsimp only
+    by_cases hb : tl = false
+    · -- BLOCK(D187): the block's call reads the future only where its parts do: [Entry] (`entryAccessOk_congr`,
+      -- `entryAccess_congr`, `blockCapsOf_congr`), the arguments (the IH at `blockArg`: the induction moves to the
+      -- measure), the frame's push and pop (new), the body (the IH at `blockBodyOf`, `blockBodyOf_congr`), [Lend]
+      sorry
+    simp only [if_neg hb]
     rw [movedPlaces_congr hφ hi₁]
     split
     · apply Option.bind_congr' (runT_congrE hK tl z (tailHint tl hint) s₁ L hφ (fun l h => ht l (by simp [Term.anyAtom, h])) hi₁)
@@ -1350,18 +1345,15 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
     dsimp only
     rw [SM.guarded_congr (tagOk_congr K hφ hi p) (tagOf_congr K hφ hi p indTag)]
     apply Option.bind_congr' rfl
-    rintro ⟨tg, s₀⟩ h1
-    have hi₀ := (tagOf_rinv K φ' L (SM.guarded_some h1).2 hi).1
+    rintro ⟨tg, s₁⟩ h1
+    have hi₁ := (tagOf_rinv K φ' L (SM.guarded_some h1).2 hi).1
     dsimp only
-    rw [optCheck_congr (matchEntryOk_congr K hφ hi₀ _ _)]
-    apply Option.bind_congr' rfl
-    intro _ _
-    rw [matchEntry_congr K hφ hi₀]
-    have hi₁' := (matchEntry_props K φ' L (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) hi₀).1
-    generalize matchEntry K φ' (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) s₀ = me at hi₁' ⊢
-    obtain ⟨s₁, lend⟩ := me
-    have hi₁ : RInv L s₁ := hi₁'
-    dsimp only
+    by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ n = false
+    · -- BLOCK(D187): the block's call reads the future only where its parts do: [Entry] (`entryAccessOk_congr`,
+      -- `entryAccess_congr`, `blockCapsOf_congr`), the arguments (the IH at `blockArg`: the induction moves to the
+      -- measure), the frame's push and pop (new), the body (the IH at `blockBodyOf`, `blockBodyOf_congr`), [Lend]
+      sorry
+    simp only [if_neg hb]
     rw [movedPlaces_congr hφ hi₁]
     split
     · rename_i c _
@@ -1492,17 +1484,8 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
       apply SM.bind_congr rfl
       intro _ s₆ e6; have e := SM.onCopy_state e6; subst e
       dsimp only
-      rw [propext (matchEntryOk_congr K hφ hi true t), matchEntry_congr K hφ hi]
-      have hi₁ := (matchEntry_props K φ' L true t hi).1
-      rw [movedPlaces_congr hφ hi₁]
-      rw [show runT K ρ φ false _ t _ = runT K ρ φ' false _ t _ from hall t (hm t (by simp)) _ _ hi₁]
-      split
-      · split
-        · rename_i r₁ R₁ s₆ h6
-          have hi₆ := (runAll_rinv K ρ φ' L hK args t (hm t (by simp)) _ _ _ _ hi₁ h6).1
-          rw [propext (joinDropOk_congr K hφ _ _ hi₆), joinDrop_congr K hφ _ _ hi₆]
-        · rfl
-      · rfl
+      -- BLOCK(D187): `J`'s block's call (D184), as the match's block
+      sorry
     by_cases hc : ∃ u, (n = "clone" ∨ n = "peek" ∨ n = "inplace") ∧ args = [u]
     · obtain ⟨u, hn, hargs⟩ := hc
       have hu : u ∈ args := by rw [hargs]; simp

@@ -488,49 +488,45 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
       obtain ⟨hR₀, e₀, -⟩ := tagOf_rinv K φ _ ht hR
       have hA₀ : Adm K Q β β' s₀ := hA.next e₀ (fix_of_comm ct0 hA.twin.fix h1)
       simp only [qmap, Option.map_some, Option.bind_eq_bind, Option.bind_some]
-      obtain ⟨hR₁, e₁', -⟩ := matchEntry_props K φ (fun _ => True) (!tl) (.matchNat p z u) hR₀
-      generalize hme : matchEntry K φ (!tl) (.matchNat p z u) s₀ = me at hR₁ e₁'
-      obtain ⟨S₁, L⟩ := me
-      obtain ⟨L', hme', hT₁, hL, -, hok⟩ := matchEntry_qset K φ hA₀.decl hD.inv hA₀.twin hA₀.good hA₀.good' (!tl) _
-        (blockCaps_avoid K φ hD hA₀ (hV.of_envLe e₀) _) hme
-      rw [hme', propext hok]
-      dsimp only at hR₁ e₁' ⊢
-      have hA₁ : Adm K Q β β' S₁ := hA₀.next e₁' hT₁.fix
-      have e₁ := e₀.trans e₁'
-      rw [movedPlaces_qset K φ hT₁.pre' hT₁.fix hA.good hA.good']
-      by_cases hm : MatchEntryOk K φ (!tl) (Term.matchNat p z u) s₀
-      rotate_left
-      · simp [optCheck, hm]
-      simp only [optCheck, if_pos hm, Option.bind_some]
+      by_cases hb : tl = false
+      · -- BLOCK(D187): the block's call commutes with `qset` (frame locality): [Entry] (`entryAccess_qset`), the arguments
+        -- (the IH at `blockArg`: not a subterm, the induction moves to the measure), the frame's push and pop (new), the
+        -- body (the IH at `blockBodyOf`), [Lend] (`lendSites` under `qset`)
+        sorry
+      simp only [if_neg hb]
+      have hR₁ := hR₀
+      have hA₁ := hA₀
+      have e₁ := e₀
+      rw [movedPlaces_qset K φ hA₀.twin.pre' hA₀.twin.fix hA.good hA.good']
       have arm : ∀ w : Term, VarsAvoid Q s w →
-          Comm Q β' (runT K ρ φ tl (tailHint tl hint) w) S₁ → Comm Q β (runT K ρ φ tl (tailHint tl hint) w) S₁ →
+          Comm Q β' (runT K ρ φ tl (tailHint tl hint) w) s₀ → Comm Q β (runT K ρ φ tl (tailHint tl hint) w) s₀ →
           (do
-            let a ← runT K ρ φ tl (tailHint tl hint) w (qset Q β' S₁)
-            optCheck (JoinDropOk K φ (movedPlaces φ S₁) (Term.matchNat p z u) a.snd)
-            some ((a.1.fst, a.1.snd), L' a.1.snd.label (joinDrop K φ (movedPlaces φ S₁) (Term.matchNat p z u) a.snd))) =
+            let a ← runT K ρ φ tl (tailHint tl hint) w (qset Q β' s₀)
+            optCheck (JoinDropOk K φ (movedPlaces φ s₀) (Term.matchNat p z u) a.snd)
+            some ((a.1.fst, a.1.snd), joinDrop K φ (movedPlaces φ s₀) (Term.matchNat p z u) a.snd)) =
           Option.map (fun x => (x.fst, qset Q β' x.snd)) (do
-            let a ← runT K ρ φ tl (tailHint tl hint) w S₁
-            optCheck (JoinDropOk K φ (movedPlaces φ S₁) (Term.matchNat p z u) a.snd)
-            some ((a.1.fst, a.1.snd), L a.1.snd.label (joinDrop K φ (movedPlaces φ S₁) (Term.matchNat p z u) a.snd))) := by
+            let a ← runT K ρ φ tl (tailHint tl hint) w s₀
+            optCheck (JoinDropOk K φ (movedPlaces φ s₀) (Term.matchNat p z u) a.snd)
+            some ((a.1.fst, a.1.snd), joinDrop K φ (movedPlaces φ s₀) (Term.matchNat p z u) a.snd)) := by
         intro w hVw cw cw0
         unfold Comm qmap at cw
         rw [cw]
-        cases h2 : runT K ρ φ tl (tailHint tl hint) w S₁ with
+        cases h2 : runT K ρ φ tl (tailHint tl hint) w s₀ with
         | none => rfl
         | some a =>
           obtain ⟨⟨r, R⟩, X⟩ := a
           obtain ⟨hA₂, -, e₂⟩ := Adm.after K ρ φ hK hA₁ hR₁ h2 cw0
           obtain ⟨ej, hTj, ok⟩ := joinDrop_qset K φ hA₁.decl ⟨hA₂.twin.pre, hA₂.twin.pre', hA₂.twin.fix, e₂⟩
-            (movedPlaces φ S₁) (Term.matchNat p z u) (joinMoves_avoid K φ hD hA₁ (hV.of_envLe e₁) _)
+            (movedPlaces φ s₀) (Term.matchNat p z u) (joinMoves_avoid K φ hD hA₁ (hV.of_envLe e₁) _)
           simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some]
-          rw [propext ok, ej, hL _ _ hTj.pre.shape]
-          by_cases hj : JoinDropOk K φ (movedPlaces φ S₁) (Term.matchNat p z u) X
+          rw [propext ok, ej]
+          by_cases hj : JoinDropOk K φ (movedPlaces φ s₀) (Term.matchNat p z u) X
           · simp [optCheck, hj]
           · simp [optCheck, hj]
-      have az := arm z hVz (runT_qset hK hD tl z _ S₁ Q β β' hA₁ (hVz.of_envLe e₁) hR₁)
-        (runT_qset hK hD tl z _ S₁ Q β β hA₁.self (hVz.of_envLe e₁) hR₁)
-      have au := arm u hVu (runT_qset hK hD tl u _ S₁ Q β β' hA₁ (hVu.of_envLe e₁) hR₁)
-        (runT_qset hK hD tl u _ S₁ Q β β hA₁.self (hVu.of_envLe e₁) hR₁)
+      have az := arm z hVz (runT_qset hK hD tl z _ s₀ Q β β' hA₁ (hVz.of_envLe e₁) hR₁)
+        (runT_qset hK hD tl z _ s₀ Q β β hA₁.self (hVz.of_envLe e₁) hR₁)
+      have au := arm u hVu (runT_qset hK hD tl u _ s₀ Q β β' hA₁ (hVu.of_envLe e₁) hR₁)
+        (runT_qset hK hD tl u _ s₀ Q β β hA₁.self (hVu.of_envLe e₁) hR₁)
       cases tg.asNat with
       | none => rfl
       | some k =>
@@ -556,46 +552,39 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
       obtain ⟨hR₀, e₀, -⟩ := tagOf_rinv K φ _ ht hR
       have hA₀ : Adm K Q β β' s₀ := hA.next e₀ (fix_of_comm ct0 hA.twin.fix h1)
       simp only [qmap, Option.map_some, Option.bind_eq_bind, Option.bind_some]
-      generalize (!tl && !tg.isProof && !oneCtor K.Γ n) = ent
-      obtain ⟨hR₁, e₁', -⟩ := matchEntry_props K φ (fun _ => True) ent (.matchInd p n arms) hR₀
-      generalize hme : matchEntry K φ ent (.matchInd p n arms) s₀ = me at hR₁ e₁'
-      obtain ⟨S₁, L⟩ := me
-      obtain ⟨L', hme', hT₁, hL, -, hok⟩ := matchEntry_qset K φ hA₀.decl hD.inv hA₀.twin hA₀.good hA₀.good' ent _
-        (blockCaps_avoid K φ hD hA₀ (hV.of_envLe e₀) _) hme
-      rw [hme', propext hok]
-      dsimp only at hR₁ e₁' ⊢
-      have hA₁ : Adm K Q β β' S₁ := hA₀.next e₁' hT₁.fix
-      have e₁ := e₀.trans e₁'
-      rw [movedPlaces_qset K φ hT₁.pre' hT₁.fix hA.good hA.good']
-      by_cases hm : MatchEntryOk K φ ent (Term.matchInd p n arms) s₀
-      rotate_left
-      · simp [optCheck, hm]
-      simp only [optCheck, if_pos hm, Option.bind_some]
+      by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ n = false
+      · -- BLOCK(D187): the block's call commutes with `qset`, as the number match's block (above)
+        sorry
+      simp only [if_neg hb]
+      have hR₁ := hR₀
+      have hA₁ := hA₀
+      have e₁ := e₀
+      rw [movedPlaces_qset K φ hA₀.twin.pre' hA₀.twin.fix hA.good hA.good']
       split
       · rename_i c hc
-        have ca := runArm_qset hK hD tl (tailHint tl hint) c arms S₁ Q β β' hA₁ (fun a ha => (hVa a ha).of_envLe e₁) hR₁
-        have ca0 := runArm_qset hK hD tl (tailHint tl hint) c arms S₁ Q β β hA₁.self (fun a ha => (hVa a ha).of_envLe e₁) hR₁
+        have ca := runArm_qset hK hD tl (tailHint tl hint) c arms s₀ Q β β' hA₁ (fun a ha => (hVa a ha).of_envLe e₁) hR₁
+        have ca0 := runArm_qset hK hD tl (tailHint tl hint) c arms s₀ Q β β hA₁.self (fun a ha => (hVa a ha).of_envLe e₁) hR₁
         unfold Comm qmap at ca
         rw [ca]
-        cases h2 : runArm K ρ φ tl (tailHint tl hint) c arms S₁ with
+        cases h2 : runArm K ρ φ tl (tailHint tl hint) c arms s₀ with
         | none => rfl
         | some a =>
           obtain ⟨⟨r, R⟩, X⟩ := a
           obtain ⟨hA₂, -, e₂⟩ := Adm.afterArm K ρ φ hK hA₁ hR₁ h2 ca0
           obtain ⟨ej, hTj, ok⟩ := joinDrop_qset K φ hA₁.decl ⟨hA₂.twin.pre, hA₂.twin.pre', hA₂.twin.fix, e₂⟩
-            (movedPlaces φ S₁) (Term.matchInd p n arms) (joinMoves_avoid K φ hD hA₁ (hV.of_envLe e₁) _)
+            (movedPlaces φ s₀) (Term.matchInd p n arms) (joinMoves_avoid K φ hD hA₁ (hV.of_envLe e₁) _)
           simp only [Option.map_some, Option.bind_some]
-          rw [propext ok, ej, hL _ _ hTj.pre.shape]
-          by_cases hj : tg.isProof = true ∨ oneCtor K.Γ n = true ∨ JoinDropOk K φ (movedPlaces φ S₁) (Term.matchInd p n arms) X
-          · simp only [if_pos hj, Option.bind_some, Option.map_some]
+          rw [propext ok, ej]
+          by_cases hj : tg.isProof = true ∨ oneCtor K.Γ n = true ∨ JoinDropOk K φ (movedPlaces φ s₀) (Term.matchInd p n arms) X
+          · simp only [optCheck, if_pos hj, Option.bind_some, Option.map_some]
             cases tg <;> dsimp only <;> (try split) <;> rfl
-          · simp only [if_neg hj, Option.bind_none, Option.map_none]
+          · simp only [optCheck, if_neg hj, Option.bind_none, Option.map_none]
       · cases tg
         case proof =>
           dsimp only
           -- docs/31 D229: on a proof of a non-subsingleton no arm runs
           split
-          · exact comm_anyArm fun c => runArm_qset hK hD tl (tailHint tl hint) c arms S₁ Q β β' hA₁
+          · exact comm_anyArm fun c => runArm_qset hK hD tl (tailHint tl hint) c arms s₀ Q β β' hA₁
               (fun a ha => (hVa a ha).of_envLe e₁) hR₁
           · rfl
         all_goals rfl
@@ -725,6 +714,10 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
   | tl, .call f args hd, hint, s, Q, β, β', hA, hV, hR => by
     unfold Comm; rw [runT]; dsimp only; rw [hA.scope]
     refine comm_erasedIf ?_
+    rcases hbh : blockHead? f with _ | ⟨⟨body, c, ds⟩, hw⟩ <;> try dsimp only
+    rotate_left
+    · -- BLOCK(D187): a sealed block's call commutes with `qset`, as the match's block (its arguments by `runArgs_qset`)
+      sorry
     have hVf : VarsAvoid Q s f := hV.sub fun x hx => by simp [Term.placeOccs, hx]
     have hVa : ∀ a ∈ args, VarsAvoid Q s a := fun a ha => hV.sub fun x hx => by
       simp only [Term.placeOccs, List.mem_append]; exact .inr (mem_placeOccsList ha hx)
@@ -799,34 +792,8 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
       refine comm_bind (comm_onCopy (callOf_qset hA.twin.pre' _ _ _)) fun rPa s₁ e1 => ?_
       have e := SM.onCopy_state e1; subst s₁
       unfold Comm; dsimp only
-      obtain ⟨hR₁, e₁', -⟩ := matchEntry_props K φ (fun _ => True) true t hR
-      generalize hme : matchEntry K φ true t s = me at hR₁ e₁'
-      obtain ⟨S₁, L⟩ := me
-      obtain ⟨L', hme', hT₁, -, -, hok⟩ := matchEntry_qset K φ hA.decl hD.inv hA.twin hA.good hA.good' true t
-        (blockCaps_avoid K φ hD hA hVt _) hme
-      rw [hme']
-      dsimp only at hR₁ e₁' ⊢
-      have hA₁ : Adm K Q β β' S₁ := hA.next e₁' hT₁.fix
-      rw [movedPlaces_qset K φ hT₁.pre' hT₁.fix hA.good hA.good']
-      by_cases hm : MatchEntryOk K φ true t s
-      · rw [if_pos (hok.2 hm), if_pos hm]
-        have ct := hall t (by simp) false (.plain rPa.1.asTy) S₁ β' hA₁ (hVt.of_envLe e₁') hR₁
-        unfold Comm qmap at ct
-        rw [ct]
-        cases h2 : runT K ρ φ false (.plain rPa.1.asTy) t S₁ with
-        | none => rfl
-        | some z =>
-          obtain ⟨⟨r, R⟩, X⟩ := z
-          obtain ⟨hA₂, -, e₂⟩ := Adm.after K ρ φ hK hA₁ hR₁ h2
-            (hall t (by simp) false _ S₁ β hA₁.self (hVt.of_envLe e₁') hR₁)
-          obtain ⟨ej, -, ok⟩ := joinDrop_qset K φ hA₁.decl ⟨hA₂.twin.pre, hA₂.twin.pre', hA₂.twin.fix, e₂⟩
-            (movedPlaces φ S₁) (.prim "J" [A, a, b, P, h', t]) (joinMoves_avoid K φ hD hA₁ (hV.of_envLe e₁') _)
-          simp only [Option.map_some]
-          rw [ej]
-          by_cases hj : JoinDropOk K φ (movedPlaces φ S₁) (.prim "J" [A, a, b, P, h', t]) X
-          · rw [if_pos (ok.2 hj), if_pos hj]; rfl
-          · rw [if_neg (fun h => hj (ok.1 h)), if_neg hj]; rfl
-      · rw [if_neg (fun h => hm (hok.1 h)), if_neg hm]; rfl
+      -- BLOCK(D187): `J`'s block's call (D184) commutes with `qset`, as the match's block
+      sorry
     by_cases hc : ∃ u, (n = "clone" ∨ n = "peek" ∨ n = "inplace") ∧ args = [u]
     · obtain ⟨u, hn, rfl⟩ := hc
       have hu : VarsAvoid Q s u := hVa u (by simp)

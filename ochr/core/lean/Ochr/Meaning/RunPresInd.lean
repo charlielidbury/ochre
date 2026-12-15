@@ -153,9 +153,8 @@ theorem run_prim_cases (K : RunCtx) (ρ : Assignment) (φ : Future) {tl : Bool} 
     (s' = s ∧ r.2.label = none) ∨
     (∃ t tl', t ∈ args ∧ runT K ρ φ tl' hint t s = some (r, s')) ∨
     (∃ p, readPlace K φ p true s = some (r, s')) ∨
-    -- `J`: its transported term's entry, its run (at the hint `P(a)`, main's D124), its join
-    (∃ t hJ s₂, t ∈ args ∧ run K ρ φ hJ t (matchEntry K φ true t s).1 = some (r, s₂) ∧
-      s' = joinDrop K φ (movedPlaces φ (matchEntry K φ true t s).1) (.prim n args) s₂) := by
+    -- `J`: its transported term's block's call (D184; the block's own facts are owed, `BLOCK-HANDOFF.md`)
+    (∃ A a b P h t, n = "J" ∧ args = [A, a, b, P, h, t]) := by
   have prem : ∀ (xs : List Term), (SM.onCopy (xs.foldr (fun t k => runT K ρ φ false (.plain TyM.err) t >>= fun _ => k)
       (pure (.proof, .plain (TyM.prop True))))) s = some (r, s') → s' = s ∧ r.2.label = none :=
     fun xs h => premises_some K ρ φ xs h
@@ -193,26 +192,8 @@ theorem run_prim_cases (K : RunCtx) (ρ : Assignment) (φ : Future) {tl : Bool} 
   · obtain ⟨A, a, b, P, h', t, rfl, rfl⟩ := hJ
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
-    rotate_left
+    · exact .inr (.inr (.inr ⟨A, a, b, P, h', t, rfl, rfl⟩))
     · exact .inl ⟨rfl, hl⟩
-    obtain ⟨_, s₁, e1, h⟩ := SM.bind_some h
-    obtain ⟨_, s₂, e2, h⟩ := SM.bind_some h
-    obtain ⟨_, s₃, e3, h⟩ := SM.bind_some h
-    obtain ⟨_, s₄, e4, h⟩ := SM.bind_some h
-    obtain ⟨_, s₅, e5, h⟩ := SM.bind_some h
-    obtain ⟨_, s₆, e6, h⟩ := SM.bind_some h
-    rw [SM.onCopy_state e1] at e2; rw [SM.onCopy_state e2] at e3; rw [SM.onCopy_state e3] at e4
-    rw [SM.onCopy_state e4] at e5; rw [SM.onCopy_state e5] at e6; rw [SM.onCopy_state e6] at h
-    dsimp only at h
-    split at h
-    · split at h
-      · rename_i r₁ R₁ s₂ h2
-        split at h
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-          exact .inr (.inr (.inr ⟨t, _, s₂, by simp, h2, rfl⟩))
-        · cases h
-      · cases h
-    · cases h
   by_cases hc : ∃ u, (n = "clone" ∨ n = "peek" ∨ n = "inplace") ∧ args = [u]
   · obtain ⟨u, hn, rfl⟩ := hc
     have key : ∀ b : Bool × Bool, SM.erasedIf b (SM.headOf u (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (run K ρ φ hint u)) s = some (r, s') →
@@ -227,8 +208,7 @@ theorem run_prim_cases (K : RunCtx) (ρ : Assignment) (φ : Future) {tl : Bool} 
     have key' : ∀ b : Bool × Bool, SM.erasedIf b (SM.headOf u (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (run K ρ φ hint u)) s = some (r, s') →
         (s' = s ∧ r.2.label = none) ∨ (∃ t tl', t ∈ [u] ∧ runT K ρ φ tl' hint t s = some (r, s')) ∨
         (∃ p, readPlace K φ p true s = some (r, s')) ∨
-        (∃ t hJ s₂, t ∈ [u] ∧ run K ρ φ hJ t (matchEntry K φ true t s).1 = some (r, s₂) ∧
-          s' = joinDrop K φ (movedPlaces φ (matchEntry K φ true t s).1) (.prim n [u]) s₂) :=
+        (∃ A a b P h t, n = "J" ∧ [u] = [A, a, b, P, h, t]) :=
       fun b h => (key b h).imp_right (Or.imp_right Or.inl)
     rcases hn with rfl | rfl | rfl <;> (rw [runT] at h; exact key' _ h)
   exfalso
@@ -686,28 +666,16 @@ theorem entryAccess_props (bc : List Place × List (Place × Nat)) {s : SState} 
   obtain ⟨hi₂, e₂, o₂⟩ := fold_props L (entryCap K φ) (fun s qk hi => entryCap_props K φ L s qk hi) bc.2 _ hi₁
   exact ⟨hi₂, e₁.trans e₂, o₁.trans e₁ o₂⟩
 
-/-- **[Entry] at a match** keeps the invariant, and its lending only adds sites. -/
-theorem matchEntry_props (ent : Bool) (mt : Term) {s : SState} (hi : RInv L s) :
-    RInv L (matchEntry K φ ent mt s).1 ∧ EnvLe s (matchEntry K φ ent mt s).1 ∧
-      OrdKeep L s (matchEntry K φ ent mt s).1 := by
-  unfold matchEntry
+/-- [Lend] of a block's call only adds sites. -/
+theorem lendSites_eq (sites : List Site) (lab : Option Nat) (s : SState) :
+    lendSites sites lab s = s ∨ ∃ k xs, lendSites sites lab s = s.setLent k xs := by
+  unfold lendSites
   split
-  · exact entryAccess_props K φ L _ hi
-  · exact ⟨hi, EnvLe.refl _, OrdKeep.refl _⟩
-
-theorem matchEntry_lend (ent : Bool) (mt : Term) (s : SState) (lab : Option Nat) (s₂ : SState) :
-    (matchEntry K φ ent mt s).2 lab s₂ = s₂ ∨ ∃ k xs, (matchEntry K φ ent mt s).2 lab s₂ = s₂.setLent k xs := by
-  unfold matchEntry
-  split
-  · dsimp only
-    split
-    · unfold entryLend
-      split
-      · split
-        · exact .inr ⟨_, _, rfl⟩
-        · exact .inl rfl
-      · exact .inl rfl
+  · split
     · exact .inl rfl
+    · split
+      · exact .inr ⟨_, _, rfl⟩
+      · exact .inl rfl
   · exact .inl rfl
 
 /-- A lending that only adds sites keeps what the run's invariant says of a state. -/
@@ -882,18 +850,14 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     rotate_left
     · exact rinv_pure L hi hl
     simp only [Bind.bind, Option.bind_eq_some_iff] at h
-    obtain ⟨⟨tg, s₀⟩, h1, h⟩ := h
+    obtain ⟨⟨tg, s₁⟩, h1, h⟩ := h
     have h1 := (SM.guarded_some h1).2
-    obtain ⟨_, -, h⟩ := h
-    obtain ⟨hi₀, e₀, o₀⟩ := tagOf_rinv K φ L h1 hi
-    obtain ⟨hi₁', e₁', o₁'⟩ := matchEntry_props K φ L (!tl) (.matchNat p z u) hi₀
-    have hlend := matchEntry_lend K φ (!tl) (.matchNat p z u) s₀
-    generalize matchEntry K φ (!tl) (.matchNat p z u) s₀ = me at h hi₁' e₁' o₁' hlend
-    obtain ⟨s₁, lend⟩ := me
-    dsimp only at h hi₁' e₁' o₁' hlend
-    have hi₁ := hi₁'
-    have e₁ := e₀.trans e₁'
-    have o₁ := o₀.trans e₀ o₁'
+    obtain ⟨hi₁, e₁, o₁⟩ := tagOf_rinv K φ L h1 hi
+    split at h
+    · -- BLOCK(D187): the invariant through the block's call (`SM.blockCall`): [Entry] (`entryAccess_props`), the
+      -- arguments (the IH at `blockArg`, not a subterm: the induction moves to the measure), the frame's push and pop
+      -- (`pushBlockFrame`, `popBlockFrame`: new), the body (the IH at `blockBodyOf`, not a subterm), [Lend] (`lendSites_eq`)
+      sorry
     split at h
     · try dsimp only at h
       cases h2 : runT K ρ φ tl (tailHint tl hint) z s₁ with
@@ -905,7 +869,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
         obtain ⟨_, -, h⟩ := h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
         obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runT_rinv hK tl z (tailHint tl hint) _ s₂ (r', R) hi₁ h2
-        exact lend_post L _ (hlend _ _) ⟨joinDrop_rinv K φ L _ _ hi₂, fun y hl => joinDrop_lou K φ L _ _ hi₂ (hy₂ y hl),
+        exact ⟨joinDrop_rinv K φ L _ _ hi₂, fun y hl => joinDrop_lou K φ L _ _ hi₂ (hy₂ y hl),
           e₁.trans (e₂.trans (joinDrop_envLe K φ _ _ _)),
           o₁.trans e₁ (o₂.trans e₂ (joinDrop_ordKeep K φ _ _ hi₂))⟩
     · try dsimp only at h
@@ -918,7 +882,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
         obtain ⟨_, -, h⟩ := h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
         obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runT_rinv hK tl u (tailHint tl hint) _ s₂ (r', R) hi₁ h2
-        exact lend_post L _ (hlend _ _) ⟨joinDrop_rinv K φ L _ _ hi₂, fun y hl => joinDrop_lou K φ L _ _ hi₂ (hy₂ y hl),
+        exact ⟨joinDrop_rinv K φ L _ _ hi₂, fun y hl => joinDrop_lou K φ L _ _ hi₂ (hy₂ y hl),
           e₁.trans (e₂.trans (joinDrop_envLe K φ _ _ _)),
           o₁.trans e₁ (o₂.trans e₂ (joinDrop_ordKeep K φ _ _ hi₂))⟩
     · cases h
@@ -928,18 +892,14 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     rotate_left
     · exact rinv_pure L hi hl
     simp only [Bind.bind, Option.bind_eq_some_iff] at h
-    obtain ⟨⟨tg, s₀⟩, h1, h⟩ := h
+    obtain ⟨⟨tg, s₁⟩, h1, h⟩ := h
     have h1 := (SM.guarded_some h1).2
-    obtain ⟨_, -, h⟩ := h
-    obtain ⟨hi₀, e₀, o₀⟩ := tagOf_rinv K φ L h1 hi
-    obtain ⟨hi₁', e₁', o₁'⟩ := matchEntry_props K φ L (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) hi₀
-    have hlend := matchEntry_lend K φ (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) s₀
-    generalize matchEntry K φ (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) s₀ = me at h hi₁' e₁' o₁' hlend
-    obtain ⟨s₁, lend⟩ := me
-    dsimp only at h hi₁' e₁' o₁' hlend
-    have hi₁ := hi₁'
-    have e₁ := e₀.trans e₁'
-    have o₁ := o₀.trans e₀ o₁'
+    obtain ⟨hi₁, e₁, o₁⟩ := tagOf_rinv K φ L h1 hi
+    split at h
+    · -- BLOCK(D187): the invariant through the block's call (`SM.blockCall`): [Entry] (`entryAccess_props`), the
+      -- arguments (the IH at `blockArg`, not a subterm: the induction moves to the measure), the frame's push and pop
+      -- (`pushBlockFrame`, `popBlockFrame`: new), the body (the IH at `blockBodyOf`, not a subterm), [Lend] (`lendSites_eq`)
+      sorry
     split at h
     · rename_i c _
       try dsimp only at h
@@ -952,10 +912,10 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
         obtain ⟨_, -, h⟩ := h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
         obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runArm_rinv hK tl arms (tailHint tl hint) _ _ s₂ (r', R) hi₁ h2
-        have hj : ∀ sj, sj = lend R.label (joinDrop K φ (movedPlaces φ s₁) (.matchInd p n arms) s₂) ∨ sj = s₂ →
+        have hj : ∀ sj, sj = joinDrop K φ (movedPlaces φ s₁) (.matchInd p n arms) s₂ ∨ sj = s₂ →
             RInv L sj ∧ (∀ y, R.label = some y → LoU1 sj y) ∧ EnvLe s sj ∧ OrdKeep L s sj := by
           rintro sj (rfl | rfl)
-          · exact lend_post L _ (hlend _ _) ⟨joinDrop_rinv K φ L _ _ hi₂, fun y hl => joinDrop_lou K φ L _ _ hi₂ (hy₂ y hl),
+          · exact ⟨joinDrop_rinv K φ L _ _ hi₂, fun y hl => joinDrop_lou K φ L _ _ hi₂ (hy₂ y hl),
               e₁.trans (e₂.trans (joinDrop_envLe K φ _ _ _)),
               o₁.trans e₁ (o₂.trans e₂ (joinDrop_ordKeep K φ _ _ hi₂))⟩
           · exact ⟨hi₂, hy₂, e₁.trans e₂, o₁.trans e₁ o₂⟩
@@ -981,6 +941,10 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
     · exact rinv_pure L hi hl
+    rcases hbh : blockHead? f with _ | ⟨⟨body, c, ds⟩, hw⟩ <;> rw [hbh] at h <;> dsimp only at h
+    rotate_left
+    · -- BLOCK(D187): a sealed block's call (`SM.blockCall` at its arguments, `runArgs_rinv`), as the match's block
+      sorry
     obtain ⟨fv, s₁, h1, h2⟩ := SM.bind_some h
     obtain ⟨as, s₂, h3, h4⟩ := SM.bind_some h2
     have hf : RInv L s₁ ∧ EnvLe s s₁ ∧ OrdKeep L s s₁ := by
@@ -1054,16 +1018,13 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
       · exact .inl rfl) _ hi
     exact ⟨hi', (fun l hl => by cases hl), e', o'⟩
   | tl, .prim n args, hint, s, s', r, hi, h => by
-    rcases run_prim_cases K ρ φ h with ⟨rfl, hl⟩ | ⟨t, tl', ht, h'⟩ | ⟨p, h'⟩ | ⟨t, hJ, s₂, ht, h', rfl⟩
+    rcases run_prim_cases K ρ φ h with ⟨rfl, hl⟩ | ⟨t, tl', ht, h'⟩ | ⟨p, h'⟩ | ⟨A, a, b, P, hJ, t, rfl, rfl⟩
     · exact rinv_pure L hi hl
     · exact runAll_rinvT hK args t ht tl' hint s s' r hi h'
     · exact ⟨(readPlace_rinv K φ L h' hi).1, (readPlace_rinv K φ L h' hi).2, readPlace_envLe K φ h',
         readPlace_ordKeep K φ h' hi⟩
-    · obtain ⟨hi₁, e₁, o₁⟩ := matchEntry_props K φ L true t hi
-      obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runAll_rinv hK args t ht hJ _ s₂ r hi₁ h'
-      exact ⟨joinDrop_rinv K φ L _ _ hi₂, fun y hl => joinDrop_lou K φ L _ _ hi₂ (hy₂ y hl),
-        e₁.trans (e₂.trans (joinDrop_envLe K φ _ _ _)),
-        o₁.trans e₁ (o₂.trans e₂ (joinDrop_ordKeep K φ _ _ hi₂))⟩
+    · -- BLOCK(D187): `J`'s block's call (D184), as the match's block (above)
+      sorry
   | tl, .assign p u, hint, s, s', r, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩

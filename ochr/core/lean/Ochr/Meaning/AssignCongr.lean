@@ -173,6 +173,10 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     rw [runT, runT]
     dsimp only
     refine SM.erasedIf_congr ?_
+    rcases hbh : blockHead? f with _ | ⟨⟨body, c, ds⟩, hw⟩ <;> try dsimp only
+    rotate_left
+    · -- BLOCK(D187): a sealed block's call, as the match's block (its arguments by `runArgs_congrA`)
+      sorry
     have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain .err) f) s
         = SM.headOf f (fun p => SM.guarded (ContentOk (KA K Δ') φ p) (readPlace (KA K Δ') φ p true))
           (runT (KA K Δ') ρ' φ false (.plain .err) f) s :=
@@ -186,14 +190,13 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     refine SM.erasedIf_congr ?_
     dsimp only
     apply Option.bind_congr' rfl
-    rintro ⟨tg, s₀⟩ _
+    rintro ⟨tg, s₁⟩ _
     dsimp only
-    apply Option.bind_congr' rfl
-    intro _ _
-    rw [show matchEntry (KA K Δ') φ (!tl) (.matchNat p z u) s₀ = matchEntry K φ (!tl) (.matchNat p z u) s₀ from rfl]
-    generalize matchEntry K φ (!tl) (.matchNat p z u) s₀ = me
-    obtain ⟨s₁, lend⟩ := me
-    dsimp only
+    by_cases hb : tl = false
+    · -- BLOCK(D187): the block's call, as RunCongr's (its parts by their congruences; the IH at `blockArg` and
+      -- `blockBodyOf`, not subterms: the induction moves to the measure)
+      sorry
+    simp only [if_neg hb]
     split
     · apply Option.bind_congr' (runT_congrA tl z (tailHint tl hint) s₁ fun σ h => ha σ (by simp [Term.anyAtom, h]))
       intro _ _; rfl
@@ -205,15 +208,13 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     refine SM.erasedIf_congr ?_
     dsimp only
     apply Option.bind_congr' rfl
-    rintro ⟨tg, s₀⟩ _
+    rintro ⟨tg, s₁⟩ _
     dsimp only
-    apply Option.bind_congr' rfl
-    intro _ _
-    rw [show matchEntry (KA K Δ') φ (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) s₀
-      = matchEntry K φ (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) s₀ from rfl]
-    generalize matchEntry K φ (!tl && !tg.isProof && !oneCtor K.Γ n) (.matchInd p n arms) s₀ = me
-    obtain ⟨s₁, lend⟩ := me
-    dsimp only
+    by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ n = false
+    · -- BLOCK(D187): the block's call, as RunCongr's (its parts by their congruences; the IH at `blockArg` and
+      -- `blockBodyOf`, not subterms: the induction moves to the measure)
+      sorry
+    simp only [if_neg hb]
     rw [show (KA K Δ').D.subsingleton n = K.D.subsingleton n from rfl]
     split
     · rename_i c _
@@ -305,9 +306,8 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
       apply SM.bind_congr rfl
       intro _ s₆ e6; have e := SM.onCopy_state e6; subst e
       dsimp only
-      rw [show ∀ (hh : TyS) s₀, runT K ρ φ false hh t s₀ = runT (KA K Δ') ρ' φ false hh t s₀ from
-        fun hh s₀ => hall t (hm t (by simp)) hh s₀]
-      rfl
+      -- BLOCK(D187): `J`'s block's call (D184), as the match's block
+      sorry
     by_cases hc : ∃ u, (n = "clone" ∨ n = "peek" ∨ n = "inplace") ∧ args = [u]
     · obtain ⟨u, hn, hargs⟩ := hc
       have hu : u ∈ args := by rw [hargs]; simp

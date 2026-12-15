@@ -191,7 +191,10 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
     | some x =>
       obtain ⟨tg, s₁⟩ := x
       simp only [Bind.bind, hc, Option.bind_some']
-      refine optCheck_bind_resVS fun _ => ?_
+      -- D183, D187: the block's call runs its body at no hint, so it is the same at every hint (PROVED: `rfl`)
+      by_cases hb : tl = false
+      · simp only [if_pos hb]
+      simp only [if_neg hb]
       split <;> rename_i heq <;> (try simp only [heq])
       all_goals first
         | rfl
@@ -208,7 +211,10 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
     | some x =>
       obtain ⟨tg, s₁⟩ := x
       simp only [Bind.bind, hc, Option.bind_some']
-      refine optCheck_bind_resVS fun _ => ?_
+      -- D183, D187: the block's call runs its body at no hint, so it is the same at every hint (PROVED: `rfl`)
+      by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ ty = false
+      · simp only [if_pos hb]
+      simp only [if_neg hb]
       split <;> rename_i heq <;> (try simp only [heq])
       all_goals first
         | rfl
