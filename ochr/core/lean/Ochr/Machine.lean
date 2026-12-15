@@ -5085,11 +5085,22 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
         let qo := sts.foldl stepPlace q
         if outer.any (placeEq · qo) then outer else outer ++ [qo]
       | none => outer) []
+  -- D80: the block's result is `()` exactly when the match's declared type reads as `Unit` (every arm's does), as the
+  -- direct path's match is then `()` by its arms; never by `B`, which is computed. D188 (amended): read BEFORE the arms,
+  -- for the class the erasure pre-pass gives the match (`proofBlock`), which decides how the arms are checked: a block
+  -- of the erased class has its arms checked as a lemma's body is (below), as a function's class is read off its
+  -- declared type before its body is checked (`checkFix`). It is the reading the static join reads (`jdMoves` skips
+  -- what the pre-pass erases), so D84's assertion and the join agree on which arms are statements
+  let res ← withLive true (declOf fuel' false [] [] mtSel)
+  let proofBlock := !arms.isEmpty && res.isProof
   let w ← enterWorld
   -- the type each path of each arm ends with
   let mut tys : Array Value := #[]
-  -- v1.7 (D35): the block is erased exactly when its match would be, when every path of every arm is a proof
-  -- (a block with no arms runs nothing and is not erased)
+  -- v1.7 (D35): the block's call is erased exactly when its match would be, when every path of every arm is a proof
+  -- (finding P2: not read off the computed type `B`; a block with no arms runs nothing and is not erased). This is the
+  -- paths' reading; the pre-pass's (`proofBlock`) agrees with it on every row of the suite but one class, a stuck `J`
+  -- whose motive's codomain computes to `Prop` without saying so (`HiddenSorts.GSJCall` and 17 like it: the paths see
+  -- proofs, the pre-pass does not), every definition of which D131 refuses (measured, checker39)
   let mut allProof := !arms.isEmpty
   for arm in arms do
     let some armT := arm.term body | err "internal: [Block] an arm with no term in the block's body (please report)"
@@ -5117,6 +5128,9 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
       modify fun s => { s with goal := goal?.map (·.1) }
       arm.setup body
       let ls := (← get).placeLog.size
+      -- D188 (amended), D142: an arm of a block of the erased class leaves no effect behind its pop, as a lemma's body
+      -- does: the pop sees Ω as it was when the arm started
+      let start ← if proofBlock then pure (some (← get).env) else pure none
       -- the frame's own return, at the end of a path of the arm with the result `av : T`
       let ret (av T : Value) : M Unit := do
         -- the arm's result is held as a temporary, so that a borrow it returns into a lent place is still in Ω when that
@@ -5157,23 +5171,29 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
                 repackCheck fuel' s!"{names[k]!} is lent to a stuck match, whose arm returns with it" v Tq
         repackCheck fuel' "a stuck match's arm returns it" av T
         discard popTemp
-        discard (popBody fuel' none av (some T) "closeBlock")
+        discard (popBody fuel' start av (some T) "closeBlock")
       -- the arm's effect on the parameters, read from its log of moves and assignments (D53: by place, at the
       -- granularity of the move; an inner block's moves are its arguments', so they compose; fuzz-port M1, N1)
       let mvOf : M (List Place) := do armMoves ((← get).placeLog.extract ls (← get).placeLog.size) fb nbF
       -- D188: the arm is checked as the tail of the block's body (`checkTail`, as a function's body is): a match at its
       -- tail is split or runs its live arm with its join, as the block's call runs it, and each path ends against the
       -- goal as it stands there (refined by the path's splits, rewritten by its `rewrite`s), then makes the frame's return
-      checkTail fuel' armT fun av T => do
+      -- D188 (amended): an arm of a block of the erased class is checked as a lemma's body is (`checkFix`'s
+      -- `withErasedIf`, and `start` above): its reads are an erased term's
+      withErasedIf proofBlock <| checkTail fuel' armT fun av T => do
         if let some (_, msg) := goal? then
           if let some G := (← get).goal then
             unless ← conv fuel' T G do err (msg T G)
         let mv ← mvOf
         ret av T
-        -- D84, per path: what it moved agrees with the static join (an assertion)
-        for q in outerOf mv do
-          unless logged.any (jdCovers · q) do
-            err s!"INTERNAL [D84] an arm of a stuck match moves {← ppPlace q}, which the static join misses (please report)"
+        -- D84, per path: what it moved agrees with the static join (an assertion), for a block whose call runs. A block
+        -- of the erased class is a statement: its call is never run (class 2) and it runs only on a statement's private
+        -- copy, so its static join, like every erased term's, records no move (D68, `jdMoves`); its arms' moves, made
+        -- here as a lemma's body makes them, have nothing to agree with
+        unless proofBlock do
+          for q in outerOf mv do
+            unless logged.any (jdCovers · q) do
+              err s!"INTERNAL [D84] an arm of a stuck match moves {← ppPlace q}, which the static join misses (please report)"
     for (T, pf) in ends do
       allProof := allProof && pf
       tys := tys.push T
@@ -5201,11 +5221,6 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
   let mt := mtSel
   let domTs := (doms.zip pflags).toList.map fun (T, p) =>
     if p then Term.ascribe (.val T) (.sort 0) else .val T
-  -- v1.7 (D35): the block is erased exactly when its match would be, i.e. at every
-  -- instance: when every arm is a proof (finding P2: not read off the computed type B).
-  -- D80: its result is `()` exactly when the match's declared type reads as `Unit` (every arm's
-  -- does), as the direct path's match is then `()` by its arms; never by `B`, which is computed
-  let res ← withLive true (declOf fuel' false [] [] mt)
   -- the codomain: the block's type `B`; D183: unchecked, a term no run evaluates (an internal error
   -- if one does), of the shape [Close]'s row is read from (`declKind`): the declared reading's
   let cod : Term := match B? with
