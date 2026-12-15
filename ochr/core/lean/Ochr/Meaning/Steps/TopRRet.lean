@@ -219,7 +219,9 @@ theorem retKindR : RetKindR := by
   have hcod : (codOf K ρ φ s (bindsOf K ρ φ s [.nat]) ([Term.nat].map Term.isRefTy) .nat).isRef = false := rfl
   rw [hcod]
   -- one parameter, not a borrow
-  obtain ⟨d, hd, hdr⟩ : ∃ d, runDoms K ρ φ s [.nat] = [d] ∧ d.isRef = false := ⟨_, rfl, rfl⟩
+  obtain ⟨d, hd, hdr⟩ : ∃ d, runDoms K ρ φ s [.nat] = [d] ∧ d.isRef = false := by
+    -- REFOUND (lead99): runDoms, bindsOf, runBinds by their equations first
+    simp only [runDoms, bindsOf, runBinds]; exact ⟨_, rfl, rfl⟩
   have hlen := ha.1
   rw [hd] at hlen
   obtain ⟨a, rfl⟩ : ∃ a, args = [a] := by

@@ -452,7 +452,7 @@ theorem fixLeafG_Z0 (hRet : LeafReturnG) (hConv : LeafConvG) (P : ProgState) (st
       OutGood' dm.read (psG (P.ctx dm D Γ st') ρ φ defZ0.doms) (outG (P.ctx dm D Γ st') ρ φ defZ0.doms defZ0.cod) a o := by
   have hcod : (outG (P.ctx dm D Γ st') ρ φ defZ0.doms defZ0.cod).cod a = TyM.unit := by
     unfold outG
-    simp only [defZ0, codOf]
+    simp only [defZ0, codOf, Term.refBody, Term.isRefTy]  -- REFOUND (lead99): kind 3
     rw [run, runT]; rfl
   refine fixLeafG_ofRef hRet hConv P defZ0 st' w hPop ρ ρa Δa φ π b a her ha rfl hfl hT hhint heq hfund ?_
   rw [hcod]; intro h; injection h with h1; exact PEmpty.elim (cast h1 ())
