@@ -330,7 +330,8 @@ theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
 
 /-- **The constructor-value path at SEVERAL constructors** (merge1; STATED, not proved): the arm of the tag inside
 `joinDrop` in tail position, else (D183) the match is its block's call, `scrutType`'s parameters where typed, every arm
-with its constructor's refinement. No consumer since D183 deleted the derived several-constructor steps. -/
+with its constructor's refinement. No consumer since D183 deleted the derived several-constructor steps. merge2 (D187):
+`blockCall` no longer takes the scrutinee place. -/
 theorem matchValInv_sev {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms : List (Hint × Term)}
     {E : Option Value} {tail : Bool} {st st' : MState} {b : Nat} {v : Value} {T? : Option Value} {d : IndDecl}
     {stS : MState} {b₁ : Nat} {a : Term} (hdir : p.Direct) (hfind : st.inds.find? (·.name == ty) = some d)
@@ -341,7 +342,7 @@ theorem matchValInv_sev {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
                 Ochr.eval n typed a (if typed then none else E))
           else (do
             let ps ← if typed then (·.2) <$> Ochr.scrutType n p ty else pure []
-            Ochr.blockCall n typed (.matchInd p ty arms) p
+            Ochr.blockCall n typed (.matchInd p ty arms)
               (arms.zipIdx.map fun ((_, a'), c') => (Ochr.ctorRefinement n d ps c', a')) E))
       stS b₁ (v, T?) st' := by
   -- MERGE(D183/D187): the block's design is still moving

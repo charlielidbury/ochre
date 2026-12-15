@@ -65,50 +65,10 @@ ochr ReRootExists uses Nats, Lists {
 namespace Ochr.Meaning.Regress.ReRootExists
 open Ochr Ochr.Meaning Ochr.Meaning.Steps
 
-/-- The value bound to the variable named `x` in the top frame. -/
-def valOf (st : MState) (x : String) : Option Value :=
-  (st.env.back?.bind fun fr => fr.binds.toList.find? (·.hint.name == x)).map (·.val)
-
-/-- `c` is lent whole, a mark over its loan, and `rr` holds the borrow. -/
-def lentWhole (st : MState) : Bool :=
-  match valOf st "c", valOf st "rr" with
-  | some (.gloan l (.loan m)), some (.borrow k _) => l == m && m == k
-  | _, _ => false
-
-/-- The checker's state at the end of `LentAt`'s first arm (the last recorded state with `c` lent). -/
-def armSt : MState :=
-  let r := Ochr.Test.runWith (some Prelude) "ReRootExists" ReRootExists { recordStates := true } (located := true)
-  match r.rows.find? (·.name == "LentAt") with
-  | some row => ((row.trace.toList.filterMap fun
-      | .state _ true _ st => some st | _ => none).filter lentWhole).getLast?.getD default
-  | none => default
-
-#guard lentWhole armSt
-
-/-- `c`'s variable index in the top frame. -/
-def cIdx : Nat :=
-  match armSt.env.back? with
-  | some fr => fr.binds.size - 1 - ((fr.binds.toList.findIdx? (·.hint.name == "c")).getD 0)
-  | none => 0
-
-def c0 : Place := .proj 0 (.var cIdx)
-def c00 : Place := .proj 0 c0
-
--- before: neither `c.0` nor `(c.0).0` exists (`c` holds the mark over its loan)
-#guard (ckContent armSt.env c0).isNone && (ckContent armSt.env c00).isNone
-
-/-- `movedPlace((c.0).0)` on the arm's state: the place returned and the state after. -/
-def after : Option (Place × MState) :=
-  match (runMachine (Ochr.movedPlace 1000 c00) armSt 100000).1 with
-  | .ok p st => some (p, st)
-  | _ => none
-
--- since main's D94 it returns `(c.0).0` itself, which now exists ...
-#guard match after with | some (p, _) => p.steps.1 == cIdx && p.steps.2.length == 2 | none => false
--- ... under `c.0`, which holds a constructor value of `In` (the shape of the finding)
-#guard match after with
-  | some (_, st) => (match ckContent st.env c0 with | some (.ind "In" 0 _ _ _) => true | _ => false) &&
-      (ckContent st.env c00).isSome
-  | none => false
+-- merge2 (D187), R1: the guards that stood here read the checker's state at the end of `LentAt`'s first arm RUN IN
+-- PLACE, in the outer frame (`c` lent whole to `rr`), and ran `movedPlace((c.0).0)` on it. D187 removed the in-place
+-- arm runs: each arm is checked as the block's body in the block's frame, where `c` and `rr` are the block's parameters
+-- (`rr`, taken by `&`, is named `&rr`), so that state no longer occurs and the guards were deleted with what existed
+-- only for them (`valOf`, `lentWhole`, `armSt`, `cIdx`, `c0`, `c00`, `after`). The program pins above stand.
 
 end Ochr.Meaning.Regress.ReRootExists

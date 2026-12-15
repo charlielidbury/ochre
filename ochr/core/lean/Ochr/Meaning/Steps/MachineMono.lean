@@ -153,11 +153,13 @@ every arm only extends the tables: `grows_closeBlock_of`. Kept (with its `sorry`
 user (`EqJAsm`) moves to `grows_closeBlock_of`. -/
 theorem grows_closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Value) :
     GrowsM (Ochr.closeBlock fuel mt arms B?) := by sorry
-/-- `closeBlock` whose arms only extend the tables only extends the tables. -/
+/-- `closeBlock` whose arms only extend the tables only extends the tables. merge2 (D187): an arm is `term`, `setup`
+(on the block's renamed body) and `check` (on the arm's term), so the hypothesis is at every body and term. -/
 theorem grows_closeBlock_of (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Value)
-    (h : ∀ a ∈ arms, GrowsM a.setup ∧ ∀ r, GrowsM (a.body r)) : GrowsM (Ochr.closeBlock fuel mt arms B?) :=
+    (h : ∀ a ∈ arms, (∀ b, GrowsM (a.setup b)) ∧ ∀ t r, GrowsM (a.check t r)) :
+    GrowsM (Ochr.closeBlock fuel mt arms B?) :=
   growsM_of_growsIn fun _ => (machineGrows fuel).closeBlock mt arms
-    (fun a ha => ⟨growsIn_of_growsM (h a ha).1, fun r => growsIn_of_growsM ((h a ha).2 r)⟩) B? none
+    (fun a ha => ⟨fun b => growsIn_of_growsM ((h a ha).1 b), fun t r => growsIn_of_growsM ((h a ha).2 t r)⟩) B? none
 theorem grows_joinDrop (fuel : Nat) (mt : Term) {run : M (Value × Option Value)} (h : GrowsM run) :
     GrowsM (Ochr.joinDrop fuel mt run) :=
   growsM_of_growsIn fun _ => (machineGrows fuel).joinDrop mt run (growsIn_of_growsM h)
