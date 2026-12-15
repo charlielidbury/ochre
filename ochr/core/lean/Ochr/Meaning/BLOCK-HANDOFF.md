@@ -1,5 +1,209 @@
 # The block in the reference (D183, D184, D187): handoff
 
+## The re-foundation's repairs (commits 0eae5bf2c, e89d6d6ad: no change of meaning; separable from the block)
+
+`runT`'s mutual block (`runT`, `runArm`, `runBinds`, `runParams`, `runFields`, `runArgs`, `meanV`, `meanFields`, `meanParams`, `capsVals`, `capsTys`) is well-founded, so it is irreducible.
+
+- **Unchanged:** the equation lemmas (35 for `runT`, one per clause, numbering as before; `meanV` 20; `runFields` 3), `rw [runT]`, `simp [runT, meanV]`, `simp only [runArgs]` at a cons, and `rw [f.eq_def]`.
+- **Breaks:** exactly three kinds.
+
+### Kind 1: definitional unfolding through the block
+
+This covers `rfl`, `show`, an IH used up to unfolding, and `cases v <;> rfl`. The repair is to unfold by the equations first: `rw [runT]` / `rw [meanV]` at one side; `rw [meanV, meanV]` when both sides have the function at different arguments (a different hint, φ, K, ρ); `simp only [meanV]` at a leaf, where both sides then close; a list function's base case `by simp only [f]` (add the term-level function, e.g. `Term.substLoanList`, when the argument is not literally `[]`).
+
+Before (`RunCongr.meanV_congrE`):
+```lean
+  | .borrow _ w, hint, hv => by
+    show meanV K ρ φ hint w = meanV K ρ φ' hint w
+    exact meanV_congrE hK w hint fun l h => …
+  | .zero, _, _ => rfl
+```
+After:
+```lean
+  | .borrow _ w, hint, hv => by
+    rw [meanV, meanV]
+    show meanV K ρ φ hint w = meanV K ρ φ' hint w
+    exact meanV_congrE hK w hint fun l h => …
+  | .zero, _, _ => by simp only [meanV]
+```
+Before/after (`RunPresInd.run_val_eq`): `cases v <;> exact ⟨_, rfl, rfl⟩` becomes `rw [runT]; cases v <;> exact ⟨_, rfl, rfl⟩`.
+
+Where the argument is not a constructor, rewrite the term-level function first. `RunSubst.meanV_substSame`'s `succ u` case: `rw [Value.substLoan, meanV, meanV]` before its `show`.
+
+### Kind 2: `runFields` unfolded at a variable `rh`
+
+`runFields`' equations are split on its inner `match rh`; they were split under structural recursion too, but smart unfolding got past that. The repair is `rw [runFields.eq_def]` (once per side), then `simp only`.
+
+Before (`RunCongr.runFields_congrE`, the cons case):
+```lean
+  | a :: as, i, rh, sol, earlier, s, L, hφ, ht, hi => by
+    simp only [runFields]
+```
+After:
+```lean
+  | a :: as, i, rh, sol, earlier, s, L, hφ, ht, hi => by
+    rw [runFields.eq_def, runFields.eq_def]; simp only
+```
+With other lemmas in the same `simp only`, keep them and drop `runFields` from the list (`RunSubst.runFields_substSame`).
+
+### Kind 3: the codomain's form
+
+`.pi`'s and `.fix`'s `out`, and `codOf`, are now `⟨c.isRefTy, … c.refBody …⟩`, no longer a `match c` with a run in each arm. Proofs that case on `c` add `Term.refBody, Term.isRefTy` to their simp set and close by `rfl` (`<;> rfl`, since simp may already close some cases). Where `c` is known not to be `&U`, use `Term.refBody_of_ne`/`Term.isRefTy_of_ne`.
+
+Before (`RunCongr`, the `.pi` case):
+```lean
+    cases c with
+    | ref U => … simp only [hU]
+    | _ => simp only [hc]
+```
+After:
+```lean
+    cases c with
+    | ref U => … simp only [Term.refBody, Term.isRefTy, hU] <;> rfl
+    | _ => simp only [Term.refBody, Term.isRefTy, hc] <;> rfl
+```
+Before (`RunSubst.codOf_data`): `unfold codOf; split; · exact absurd rfl (h _); · rfl`. After: `unfold codOf; rw [Term.isRefTy_of_ne h, Term.refBody_of_ne h]; rfl`.
+
+### Not a break: the structural inductions over the term mirroring `runT`
+
+`runT_rinv`, `runT_congrE`, `runT_substSame` and the rest rewrite by the same equations and recurse on subterms. They need nothing until the block's clause, whose IH is at a non-subterm.
+
+**The price of moving one to the measure**, measured on `runT_rinv` and its 5 mutual siblings (`RunPresInd`, commit 2c5b911d8):
+- one `termination_by` per theorem (`tl t … => 2 * wt t + (if tl then 0 else 1)` for the term; `2 * wtL ts + 1` for a list; `2 * wtA arms + flag + 1` for arms);
+- one shared `decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))`;
+- that is 12 lines added, no existing case touched, and the module builds green in seconds;
+- a block case then calls the IH at `blockArg qk` / `blockBodyOf K φ s mt` with `have := wt_blockArg_le qk` / `wt_blockBodyOf_le K φ s mt` in context.
+
+### Which `Steps` module first blocks each of the 109 Run-dependent model modules outside `Steps/`
+
+The frontier of each module: the `Steps`/`Regress` modules reached through non-`Steps` imports only.
+- 107 of the 109 are blocked by `Steps.Statements` (2,861 lines). The other two, `DataModel.CtorMem` and `DataModel.ParamSolve`, are blocked by `Regress.CodeRuns` alone.
+- The other frontier modules, by how many of the 109 they block:
+
+  | modules blocked | frontier module |
+  |---|---|
+  | 18 | `Steps.Form` |
+  | 17 | `Steps.Machine.CheckItem` |
+  | 16 each | `CheckIndSpec`, `NamesSpec` |
+  | 13 each | `FixKnot`, `Knot`, `CapsLocal`, `NoVal`, `RepLocal`, `Tail`, `Regress.DataCodes` |
+  | 11 each | `DropOne`, `StepInv` |
+  | 10 | `DropRuns` |
+  | 6 each | `Regress.CodeRuns`, `FrameFrag` |
+  | 4 each | `MasterCall`, `ProofMatchDerive`, `TopLeafConv` |
+  | 1 each | `CleanAttack`, `Invalidate` |
+
+```
+ApplyMem <- Steps.Statements
+Attack.CloseCall <- Steps.Statements
+Attack.CloseCallBack <- Steps.Statements
+Attack.CloseCallFwd <- Steps.Statements
+Attack.RunEqs <- Steps.Statements
+Closure <- Steps.Statements
+ClosureCE <- Steps.Statements
+ClosureRef <- Steps.Statements
+ClosureStage <- Steps.Statements
+Consistency <- Steps.FixKnot, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+Conv.AccConvAt <- Steps.DropOne, Steps.DropRuns, Steps.Form, Steps.Machine.StepInv, Steps.MasterCall, Steps.ProofMatchDerive, Steps.Statements, Steps.TopLeafConv
+Conv.ClassQ <- Steps.CleanAttack, Steps.DropOne, Steps.DropRuns, Steps.Form, Steps.Machine.StepInv, Steps.MasterCall, Steps.ProofMatchDerive, Steps.Statements, Steps.TopLeafConv
+Conv.CodeAt <- Steps.DropOne, Steps.DropRuns, Steps.Form, Steps.Machine.StepInv, Steps.MasterCall, Steps.ProofMatchDerive, Steps.Statements, Steps.TopLeafConv
+Conv.Compose <- Steps.DropOne, Steps.DropRuns, Steps.Form, Steps.Machine.StepInv, Steps.Statements
+Conv.ComposeFO <- Steps.DropOne, Steps.DropRuns, Steps.Form, Steps.Machine.StepInv, Steps.Statements
+Conv.ConvAt <- Steps.DropOne, Steps.DropRuns, Steps.Form, Steps.Machine.StepInv, Steps.MasterCall, Steps.ProofMatchDerive, Steps.Statements, Steps.TopLeafConv
+Conv.Ctor <- Steps.Form, Steps.Statements
+Conv.CtorEq <- Steps.DropOne, Steps.DropRuns, Steps.Form, Steps.Machine.StepInv, Steps.Statements
+Conv.FieldIdx <- Steps.Form, Steps.Statements
+Conv.FieldLen <- Steps.DropOne, Steps.DropRuns, Steps.Form, Steps.Machine.StepInv, Steps.Statements
+Conv.Hyps <- Steps.Form, Steps.Statements
+Conv.Lib <- Steps.Form, Steps.Statements
+Conv.Refine <- Steps.DropOne, Steps.Form, Steps.Machine.StepInv, Steps.Statements
+Conv.RefineEq <- Steps.DropOne, Steps.DropRuns, Steps.Form, Steps.Machine.StepInv, Steps.Statements
+Conv.Sound <- Steps.Form, Steps.Statements
+Conv.SoundEq <- Steps.DropOne, Steps.DropRuns, Steps.Form, Steps.Machine.StepInv, Steps.Statements
+Conv.Statement <- Steps.Form, Steps.Statements
+Conv.Unit <- Steps.Form, Steps.Statements
+DataModel.CtorMem <- Regress.CodeRuns
+DataModel.Degenerate <- Steps.FixKnot, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.Assembly <- Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Statements
+DataModel.Exists.CrossSortCE <- Steps.FixKnot, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.DecStableCE <- Steps.Statements
+DataModel.Exists.DeclStep <- Steps.Statements
+DataModel.Exists.Decomposition <- Steps.FixKnot, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.Defs <- Steps.Statements
+DataModel.Exists.FactsCE <- Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Statements
+DataModel.Exists.FieldLevel <- Steps.Statements
+DataModel.Exists.FrameLocal.DecAt <- Steps.FixKnot, Steps.Invalidate, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.FrameLocalCE <- Regress.DataCodes, Steps.FrameFrag, Steps.Statements
+DataModel.Exists.General <- Steps.FixKnot, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.GlobalCalls <- Steps.Machine.CheckItem, Steps.Statements
+DataModel.Exists.GlobalCallsHard <- Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Statements
+DataModel.Exists.HintShapes <- Steps.Statements
+DataModel.Exists.Knot.Agree <- Steps.Statements
+DataModel.Exists.Knot.Checks <- Steps.Statements
+DataModel.Exists.Knot.Congr <- Steps.Statements
+DataModel.Exists.Knot.CongrN <- Steps.Statements
+DataModel.Exists.Knot.Exists <- Steps.Statements
+DataModel.Exists.Knot.FromChecker <- Steps.Statements
+DataModel.Exists.Knot.FromChecks <- Steps.Statements
+DataModel.Exists.Knot.Grammar <- Steps.Statements
+DataModel.Exists.Knot.Guard <- Steps.Statements
+DataModel.Exists.Knot.Interp <- Steps.Statements
+DataModel.Exists.Knot.NestLoop <- Steps.Statements
+DataModel.Exists.Knot.Steady <- Steps.Statements
+DataModel.Exists.Knot.Swap <- Steps.Statements
+DataModel.Exists.Knot.TruthAgree <- Steps.Statements
+DataModel.Exists.Knot.TruthExists <- Steps.Statements
+DataModel.Exists.Knot.TruthInterp <- Steps.Statements
+DataModel.Exists.Knot.TruthMono <- Steps.Statements
+DataModel.Exists.KnotCE <- Regress.DataCodes, Steps.FixKnot, Steps.FrameFrag, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.LeafOk <- Steps.Statements
+DataModel.Exists.Names <- Steps.Statements
+DataModel.Exists.Params <- Steps.Statements
+DataModel.Exists.Piece3 <- Steps.Statements
+DataModel.Exists.PreludeModel <- Steps.FixKnot, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.PropMono <- Steps.Statements
+DataModel.Exists.Records <- Steps.Statements
+DataModel.Exists.RecordsCE <- Steps.FixKnot, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.RunLemmas <- Steps.Statements
+DataModel.Exists.ScopeCE <- Regress.CodeRuns, Regress.DataCodes, Steps.FixKnot, Steps.FrameFrag, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.Step2 <- Steps.FixKnot, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.TeleFrameGuard <- Steps.FixKnot, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.Exists.Truth <- Steps.Statements
+DataModel.Exists.TruthCE <- Regress.DataCodes, Steps.FixKnot, Steps.FrameFrag, Steps.Knot, Steps.Machine.CapsLocal, Steps.Machine.CheckIndSpec, Steps.Machine.CheckItem, Steps.Machine.NamesSpec, Steps.Machine.NoVal, Steps.Machine.RepLocal, Steps.Statements, Steps.Tail
+DataModel.ParamSolve <- Regress.CodeRuns
+DecisionsFF <- Steps.Statements
+FrameProp <- Steps.Statements
+KeyBridge <- Steps.Statements
+PosLib <- Steps.Statements
+RunLib <- Steps.Statements
+SitesFollow <- Steps.Statements
+Strict.Call <- Steps.Statements
+Strict.Clauses <- Steps.Statements
+Strict.Clauses2 <- Steps.Statements
+Strict.Comb <- Steps.Statements
+Strict.FieldWriteCE <- Steps.Statements
+Strict.FrameCE <- Regress.DataCodes, Steps.Statements
+Strict.FrameCellCE <- Regress.DataCodes, Steps.FrameFrag, Steps.Statements
+Strict.FrameLocCE <- Regress.DataCodes, Steps.FrameFrag, Steps.Statements
+Strict.Fund <- Steps.Statements
+Strict.Good <- Steps.Statements
+Strict.Match <- Steps.Statements
+Strict.MemReadsCE <- Steps.Statements
+Strict.OpenFutureCE <- Regress.DataCodes, Steps.Statements
+Strict.Ops <- Steps.Statements
+Strict.OpsCall <- Steps.Statements
+Strict.OpsPlace <- Steps.Statements
+Strict.ReadProto <- Regress.DataCodes, Steps.Statements
+Strict.Runs <- Regress.CodeRuns, Steps.Statements
+Strict.Simple <- Steps.Statements
+Strict.Struct <- Steps.Statements
+Strict.Typed <- Steps.Statements
+Strict.Witness <- Regress.DataCodes, Steps.Statements
+Strict.WitnessFix <- Regress.CodeRuns, Regress.DataCodes, Steps.Statements
+Strict.WitnessHint <- Regress.CodeRuns, Regress.DataCodes, Steps.Statements
+Strict.WitnessLet <- Regress.DataCodes, Steps.Statements
+Strict.WriteMoved <- Steps.Statements
+```
+
 Branch `spine-lead96` (lead96). This file alone tells a successor where the reference's block stands.
 
 ## What the reference does now (`Run.lean`)
