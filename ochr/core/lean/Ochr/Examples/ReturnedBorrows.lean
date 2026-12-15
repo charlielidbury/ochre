@@ -452,10 +452,10 @@ ochr StaticEndsRuns uses Nats, Fixtures, StaticEnds {
   ("G3", "no such place *r: its path does not exist in ⊥"),
   ("G3K", "no such place *r: its path does not exist in ⊥"),
   ("EK", "no such place *b: its path does not exist in ⊥"),
-  ("EJ", "no such place *r: its path does not exist in ⊥"),
+  ("EJ", "[Read] r was moved out or its borrow ended (reading ⊥)"),
   ("EJ2", "no such place *r: its path does not exist in ⊥"),
-  ("EJB", "no such place *r: its path does not exist in ⊥"),
-  ("EJJ", "no such place *r: its path does not exist in ⊥")]
+  ("EJB", "[Read] r was moved out or its borrow ended (reading ⊥)"),
+  ("EJJ", "[Read] r was moved out or its borrow ended (reading ⊥)")]
 
 /-! ## A stuck block's arms are checked after its entry (D91)
 

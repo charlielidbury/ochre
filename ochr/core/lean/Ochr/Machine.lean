@@ -909,14 +909,27 @@ where
     | t :: ts => termVals t ++ termsIn ts
   termination_by structural ts => ts
 
-/-- One arm of a stuck block (`closeBlock`): `setup` puts the state in the arm's world and
-returns what it did (a [Split] arm refines the scrutinee and returns the refinement; the
-transported term of a closed-off `J` has nothing to set up), and `body`, given that, checks the
-arm and returns its result and type. The block runs both itself, so that no block can be formed
-without its arms having been checked to their return (the producer obligation, D76). -/
+/-- One arm of a block (`closeBlock`). D187: an arm is checked as the block's body, in the block's frame, so it is
+given by the block's renamed body: `term` picks the arm's term out of it (a match's arm by position; a `J`'s
+transported term), `setup`, run in the frame, puts the state in the arm's world and returns what it did (a known
+scrutinee's PARAMETER is written the arm's constructor over fresh unknowns; an unknown is refined everywhere; a `J`
+sets up nothing), and `check`, given the term and that, checks it and returns its result and type. The block runs
+all three itself, so that no block can be formed without its arms having been checked to their return (the producer
+obligation, D76). -/
 structure BlockArm where
-  setup : M Value
-  body : Value → M (Value × Value)
+  term : Term → Option Term
+  setup : Term → M Value
+  check : Term → Value → M (Value × Value)
+
+/-- D187: the `i`-th arm of a match, and its scrutinee (a block's renamed body). -/
+def Term.armAt : Term → Nat → Option Term
+  | .matchNat _ z s, i => [z, s][i]?
+  | .matchInd _ _ as, i => (as.map (·.2))[i]?
+  | _, _ => none
+
+def Term.scrutOf : Term → Option Place
+  | .matchNat p _ _ | .matchInd p _ _ => some p
+  | _ => none
 
 /-- D89: the variables a field type determines when matched against a value's type: the
 type itself, and the arguments of an inductive type former, not what a type function or a
@@ -3257,12 +3270,14 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
       pushTemp Pv PT "J"; pushTemp bv (some A') "J"
       callFn fuel' true PT 1 #[some A'] false
     -- the block's one arm, on both typed paths: `t` checked against `P(a)`
-    let jArm : BlockArm := ⟨pure .unit, fun _ => do
-      let (tv, Tu) ← eval fuel' true u (some Pa)
+    -- D187: checked as the block's body, in its frame: the transported term renamed (the stuck `J`'s last argument;
+    -- a computing `J`'s whole body)
+    let jCheck : Term → Value → M (Value × Value) := fun t _ => do
+      let (tv, Tu) ← eval fuel' true t (some Pa)
       let fl ← getFlags
       expectTy fuel' "the transported term" Tu Pa
       setFlags fl
-      pure (tv, Pa)⟩
+      pure (tv, Pa)
     if !(← jErased fuel' P) && !(← conv fuel' av bv) then
       -- [T-J-stuck]: the machine would be stuck, so typing checks `t` against `P(a)` on a
       -- private copy and closes the `J` off as a stuck block of type `P(b)`, as [Split] closes
@@ -3275,13 +3290,15 @@ def evalCore (fuel : Nat) (typed : Bool) (t : Term) (hint : Option Value := none
       -- place open on the direct path while the generic path split the block's sealed
       -- program as whole, `JBlocks.BoomJ`)
       let tJ := Term.prim "J" [.val A', .val av, .val bv, .val Pv, .ascribe (.val .proof) (.val hT), u]
+      let jArm : BlockArm := ⟨fun b => match b with | .prim "J" [_, _, _, _, _, u'] => some u' | _ => none,
+        fun _ => pure .unit, jCheck⟩
       return ← closeBlock fuel' tJ [jArm] (some Pb)
     -- D184: computing, `J` is the call of the block of its transported term: the stuck block's
     -- captures, entry and join (its other arguments are embedded values, which capture nothing), its
     -- one arm `t` checked against `P(a)` (D124: the hint the stuck path hands it), then the call,
     -- which runs. Its body is `t`, not the `J`, which has computed: the stuck block's body must
     -- test the conversion again when its sealed program is re-run; this one's never needs to
-    closeBlock fuel' u [jArm] (some Pb)
+    closeBlock fuel' u [⟨some, fun _ => pure .unit, jCheck⟩] (some Pb)
   -- D169: a proof former's arm runs erased whatever the caller's flag (as `cong`'s)
   | .prim "symm" [h] => withErased do
     demand want
@@ -4182,7 +4199,7 @@ def evalMatch (fuel : Nat) (typed : Bool) (p : Place) (z s : Term) (expected : O
     -- D183: not in tail position, the match is its block's call, on a known constructor as on an
     -- unknown one (every arm checked in a typed run)
     if !tail then
-      return ← blockCall fuel' typed (.matchNat p z s) p
+      return ← blockCall fuel' typed (.matchNat p z s)
         [(pure .zero, z), (do pure (.succ (.abs (← freshAbsR fuel' .tNat))), s)] expected
     -- D84 [Join]: in tail position the arm runs, and what another arm moves is dropped at its end
     let w ← wanted
@@ -4303,21 +4320,24 @@ block's type is the arms' common type, or the annotation `let x : T = match …`
 def splitThenClose (fuel : Nat) (p : Place) (z s : Term) (σ : Option Nat) (expected : Option Value) :
     M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  splitArmsThenClose fuel' (Term.matchNat p z s) σ p
+  splitArmsThenClose fuel' (Term.matchNat p z s) σ
     [(pure .zero, z), (do pure (.succ (.abs (← freshAbsR fuel' .tNat))), s)] expected
 termination_by structural fuel
 
 /-- The general form: one arm per constructor, each checked under the refinement its
 builder produces (fresh abstract values for the fields), then close off (`closeBlock`, which
-runs the arms). The scrutinee `p` holds the unknown `σ`, or (D183, `σ` none) a known
-constructor: each arm is then checked as on an unknown scrutinee, its world's copy of `p` holding
-the arm's constructor over fresh unknowns (the known value is forgotten there and nowhere else),
-and the block's call, which follows, runs. -/
-def splitArmsThenClose (fuel : Nat) (mt : Term) (σ? : Option Nat) (p : Place) (arms : List (M Value × Term))
+checks the arms, D187 as its body in its frame). The scrutinee `p` holds the unknown `σ`, refined everywhere in each
+arm's world, or (D183, `σ` none) a known constructor: each arm is then checked as on an unknown scrutinee, its world's
+copy of the scrutinee's PARAMETER holding the arm's constructor over fresh unknowns (the known value is forgotten there
+and nowhere else), and the block's call, which follows, runs. -/
+def splitArmsThenClose (fuel : Nat) (mt : Term) (σ? : Option Nat) (arms : List (M Value × Term))
     (expected : Option Value) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  let blockArms := arms.map fun (mk, arm) => BlockArm.mk
-    (match σ? with
+  -- D187: each arm's world is made in the block's frame (`closeBlock`): on an unknown, its refinement everywhere; on a
+  -- known constructor (`σ` none), the arm's constructor over fresh unknowns written at the scrutinee's PARAMETER (the
+  -- known value is forgotten there and nowhere else); the arm checked on its term in the block's renamed body
+  let blockArms := arms.zipIdx.map fun ((mk, _), i) => BlockArm.mk (fun b => b.armAt i)
+    (fun b => match σ? with
       | some σ => do
         -- D91: the block's entry, before the arms, may have η-refined the scrutinee itself (its type
         -- has one constructor and an arm moves a field of it, `movedPlace`); its one arm is then
@@ -4329,10 +4349,11 @@ def splitArmsThenClose (fuel : Nat) (mt : Term) (σ? : Option Nat) (p : Place) (
         pure r
       | none => do
         let r ← mk
-        setPlace p r
+        let some q := b.scrutOf | err "internal: [Block] a block's body that is not a match (please report)"
+        setPlace q r
         pure r)
-    (fun r => do
-      let (av, T) ← eval fuel' true arm
+    (fun t r => do
+      let (av, T) ← eval fuel' true t
       let fl ← getFlags
       let some T := T | err "internal: untyped arm"
       if let some E := expected then
@@ -4350,14 +4371,16 @@ termination_by structural fuel
 block it closes off as on an unknown scrutinee (`closeBlock`), on every path, so which borrows
 end, which places move and what its result borrows cannot depend on whether the scrutinee is
 known. In a typed run every arm is checked first, as on an unknown scrutinee
-(`splitArmsThenClose` with no `σ`); then the call runs, taking the arm of the constructor. In a
+(`splitArmsThenClose` with no `σ`; D187: as the block's body, in its frame); then the call runs, taking the arm of
+the constructor (the live arm's second run: checked at fresh unknowns, it is run at the known value; checking it at the
+known value instead would make the verdict depend on whether the scrutinee is known). In a
 run that is not type-checking no arm is checked and the block has no computed type: its call's
 type is its body's and its row its match's declared reading's, and a stuck body is stuck where
 the match stands (`closeBlock`'s `unchecked`). -/
-def blockCall (fuel : Nat) (typed : Bool) (mt : Term) (p : Place) (arms : List (M Value × Term))
+def blockCall (fuel : Nat) (typed : Bool) (mt : Term) (arms : List (M Value × Term))
     (expected : Option Value) : M (Value × Option Value) := do
   let fuel' + 1 := fuel | exhausted "out of fuel"
-  if typed then splitArmsThenClose fuel' mt none p arms expected
+  if typed then splitArmsThenClose fuel' mt none arms expected
   else closeBlock fuel' mt [] none (unchecked := some (← wanted, expected))
 termination_by structural fuel
 
@@ -4536,7 +4559,7 @@ def evalMatchInd (fuel : Nat) (typed : Bool) (p : Place) (ty : String) (arms : L
       -- unknown one (every arm checked in a typed run)
       else
         let ps ← if typed then (·.2) <$> scrutType fuel' p ty else pure []
-        blockCall fuel' typed (.matchInd p ty arms) p
+        blockCall fuel' typed (.matchInd p ty arms)
           (carms.zipIdx.map fun ((_, a'), c') => (ctorRefinement fuel' d ps c', a')) expected
     | none => err s!"[Match] no arm for constructor {c}"
   | .bot => err s!"[Match] on {← ppPlace p}, which was moved out"
@@ -4552,7 +4575,7 @@ def evalMatchInd (fuel : Nat) (typed : Bool) (p : Place) (ty : String) (arms : L
         fire .SplitOne fun _ => s!"σ{σ} := {r} (one constructor, in place)"
         let expected ← expected.mapM (substV fuel' (.abs σ) r)
         return ← evalMatchInd fuel' typed p ty arms expected tail
-      splitArmsThenClose fuel' (.matchInd p ty arms) (some σ) p
+      splitArmsThenClose fuel' (.matchInd p ty arms) (some σ)
         (carms.zipIdx.map fun ((_, a), c) => (ctorRefinement fuel' d ps c, a)) expected
   | .sealed _ | .loan _ =>
     if !typed then stuckOn v
@@ -4568,7 +4591,7 @@ def evalMatchInd (fuel : Nat) (typed : Bool) (p : Place) (ty : String) (arms : L
       let expected ← expected.mapM (substV fuel' v (.abs σ))
       -- D93: generalised, it is refined in place (above)
       if d.ctors.length == 1 then return ← evalMatchInd fuel' typed p ty arms expected tail
-      splitArmsThenClose fuel' (.matchInd p ty arms) (some σ) p
+      splitArmsThenClose fuel' (.matchInd p ty arms) (some σ)
         (carms.zipIdx.map fun ((_, a), c) => (ctorRefinement fuel' d ps c, a)) expected
   | _ => err s!"[Match] on {v}, which is not a value of {ty}"
 termination_by structural fuel
@@ -4819,6 +4842,13 @@ maximal places used. The clauses, in the order computed:
 - (e) A capture some arm moves out whole is moved, whatever its uses.
 - (f) A proof is never taken by `&` (D66): its value is ⋆, so a write through a matched proof's
   pattern variable is local to the block's copy.
+- (g') D187: the block's own match's scrutinee is never split (below): it is moved in whole, as on an unknown
+  scrutinee, so the block's body is its whole match and every arm is checked as part of it.
+- (h) D187, at the parameters (`closeBlock`): a capture by `&` of a borrow-typed place (an arm's `&q` of a borrow
+  variable) is refused with D48's message where the parameter's type `&T` would be built, in every run.
+- (i) D187, at the parameters (`closeBlock`), [Rec]: a parameter that takes a function's binding of itself keeps the
+  binding's [Rec] mark (`markCapRec`), so a call through it is the recursive call it is in the outer frame and is
+  tested; the name occurs only as a call's head (fix L1), so the block reads it in place, never by move or by `&`.
 - (g) Granularity: a capture part of which an arm moves out is split into its fields, each
   captured by its own mode (`q.1` moved while `q.0` is lent), and the block's matches on the
   split place take the arm of its constructor; a place used whole other than as a scrutinee is
@@ -4849,6 +4879,8 @@ def blockCaptures (fuel : Nat) (mt : Term) (armMovedAll : List Place) :
       pure (if acc.contains q' then acc else acc ++ [q'])) []
   let f ← topIdx
   let nb := (← get).env[f]!.binds.size
+  -- K1(g'): the block's own match's scrutinee (D187)
+  let ownScrut : Option Place := mt.scrutOf
   -- K1(b), modes by use: the free places used, re-rooted at the frame index, with their capture mode
   -- (0 = copy, 1 = &, 2 = move)
   let mut uses : Array (Place × Nat) := #[]
@@ -4906,6 +4938,9 @@ def blockCaptures (fuel : Nat) (mt : Term) (armMovedAll : List Place) :
     todo := todo.tail!
     let inner := moved.filter fun m => placePrefix q m && !(placeEq m q)
     if k == 2 || inner.isEmpty then out := out.push (q, k); continue
+    -- K1(g'), D187: the block's own scrutinee is never split: it is moved in whole, as on an unknown scrutinee (whose
+    -- content has no constructor to split by), so the block's body is its whole match and every arm is checked as it
+    if ownScrut.any (placeEq · q) then out := out.push (q, 2); continue
     if wholeUses.any (fun (p, pk) => placeEq p q && pk != .scrut) then out := out.push (q, 2); continue
     let children : Option (Option Nat × List Place) ← match (← content q).unlent with
       | .ind t c _ _ fs => do
@@ -4930,13 +4965,16 @@ termination_by structural fuel
 /-- [Block], the one place a stuck block is formed (D76). A stuck match ([Split]), a `J` whose
 endpoints are not convertible ([T-J-stuck]) and a zero-arm match outside a proof position are
 closed off here, as a call to an anonymous function of their free places. Its captures are
-computed first, from syntax and declared types, and its entry accesses them all (D91); then the
-block runs its arms itself (`BlockArm`): each from the unrefined state after the entry, the state
-a direct run's arm starts from, under its own setup, and each is checked to its return by
-`bodyReturns`, the check every function body's return goes through. So a block
-cannot be formed without its arms having been checked whole where its borrows end: the
-producer obligation for the sealed programs a block leaves, of which D72 (a match's arms) and
-D75 (a `J`'s transported term) were two instances found missing.
+computed first, from syntax and declared types, and its entry accesses them all (D91); then its
+parameters and its body are built, and (D187) the block checks each of its arms itself (`BlockArm`) AS ITS BODY, IN
+ITS FRAME: in the arm's world, from the state after the entry, the arguments taken as its call takes them, the frame
+pushed with the parameters, the arm's world made there (a known scrutinee's parameter written the arm's constructor
+over fresh unknowns; an unknown refined everywhere), the arm's renamed term checked, and the frame's own return
+([Return] at the frame's borrow parameters and moved-in borrows, then the pop), as every function body returns. So a
+block cannot be formed without its arms having been checked whole where its borrows end: the producer obligation for
+the sealed programs a block leaves, of which D72 (a match's arms) and D75 (a `J`'s transported term) were two
+instances found missing. And what is checked is what runs: nothing runs an arm in place (before D187 the arms were
+checked in the outer frame and run, renamed, in the block's, so the proof owed a renaming argument between the two).
 
 The places are captured (`blockCaptures`, K1) as Rust infers closure captures, on maximal place prefixes: a place
 some arm moves out of is moved in; otherwise a place written or borrowed (under `&_` or left of
@@ -4971,124 +5009,29 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
   -- and before the arms, in this world, as a moved place is (`movedPlace`); the block's call then
   -- takes it (the internal error `SB` reached before)
   for (q, _) in capsS do etaPlace fuel' q
-  -- each arm runs in its own world (`enterWorld`/`inWorld`, split-model's (X)): a fact an arm
-  -- learns is never visible in a sibling arm or after the block
-  let w ← enterWorld
-  let f0 := (← get).env.size - 1
-  let n0 := (← get).env[f0]!.binds.size
-  let mut tys : Array Value := #[]
-  let mut armMovedAll : List Place := []
-  -- v1.7 (D35): the block is erased exactly when its match would be, when every arm is a proof
-  -- (a block with no arms runs nothing and is not erased)
-  let mut allProof := !arms.isEmpty
-  -- each arm's end state, result and type: where the block returns (`bodyReturns`, below)
-  let mut ends : Array (MState × Value × Value) := #[]
-  for arm in arms do
-    let (av, T, pf, armMoved, armEnd) ← inWorld w do
-      let r ← arm.setup
-      let ls := (← get).placeLog.size
-      let (av, T) ← arm.body r
-      let pf := (← getFlags).2
-      -- the arm's effect on the places it captures, read from its log of moves and
-      -- assignments (D53: by place, at the granularity of the move, `q1.1`; an inner block's
-      -- moves are its arguments', so they compose; fuzz-port M1, N1)
-      let armMoved ← armMoves ((← get).placeLog.extract ls (← get).placeLog.size) f0 n0
-      -- the arm's result is held as a temporary there, so that a borrow it returns into a
-      -- lent place is still in Ω when that place is checked
-      pushTemp av (some T) "closeBlock"
-      pure (av, T, pf, armMoved, ← get)
-    allProof := allProof && pf
-    for q in armMoved do
-      unless armMovedAll.any (placeEq · q) do armMovedAll := armMovedAll ++ [q]
-    ends := ends.push (armEnd, av, T)
-    tys := tys.push T
-  -- D183: an unchecked block has no computed type
-  let B? ← if unchecked.isSome then pure none else match B? with
-    | some E => pure (some E)
-    | none =>
-      let some T0 := tys[0]? | err "internal: a match with no arms"
-      for T in tys do
-        unless ← conv fuel' T T0 do
-          err s!"the arms of a non-tail match have different types ({T0} and {T}); annotate it (let x : T = match …)"
-      pure (some T0)
-  -- D84: what the arms' runs moved agrees with the static join (an assertion)
-  let logged ← joinLogged st
-  for q in armMovedAll do
-    unless logged.any (jdCovers · q) do
-      err s!"INTERNAL [D84] an arm of a stuck match moves {← ppPlace q}, which the static join misses (please report)"
+  -- D187: the block's parameters, and the arguments its call takes, read from the captures ONCE, before any arm: each
+  -- arm is checked as the block's body, in the block's frame, so the frame is built first. Each parameter is declared
+  -- as the place it takes (D80: its type `T` is for typing the block's arguments): the block's run reads its
+  -- parameters as the direct path reads the places, copy or not, whatever a refinement makes of `T`
   let f ← topIdx
   let nb := (← get).env[f]!.binds.size
-  -- [Fix] captures no borrow (D63, rule-audit item 7): a closure or Π-type in an arm that
-  -- mentions a place the block takes by `&` would capture the block's borrow parameter when
-  -- the block re-runs, so the block is rejected where it is formed, alike on every path
-  -- (fuzz-port, seed 1, case 182: it failed only at re-normalisation)
-  for (o, p) in mt.fnOccs 0 do
-    let q := p.mapRoot fun _ => .var o
-    if caps.any (fun (c, k) => k == 1 && placePrefix c q) then
-      err s!"a closure or Π-type in an arm of a stuck match captures {← ppPlace q}, which the block takes by borrow (closures capture no borrows, RULES §1)"
-  -- D53 (fuzz-port M2b, N2): a borrow variable the block moves in whole is ended by the
-  -- block's frame, so an arm that moves out through it (and does not restore it) leaves it
-  -- partly moved when it ends
-  for (q, k) in caps do
-    if let .var o := q then
-      let b := (← get).env[f]!.binds[nb - 1 - o]!
-      if k == 2 && (b.val.isBorrow || (b.ty matches some (.tRef _))) &&
-          moved.any (fun m => m.root == o && m.steps.2.head? == some .deref) then
-        err s!"[D53] a borrow ends while its content is partly moved out ({b.hint.name}: moved into a stuck match whose arm moves out through it)"
-  -- [Return] at each arm's end (D76): the block is an anonymous function, so each arm ends
-  -- where the function returns, and `bodyReturns` checks there what every function body's
-  -- return is checked for. A place the block takes by borrow is its borrow parameter, whose
-  -- borrow ends at the return; a borrow variable it moves in whole is ended by its frame
-  -- there too. So each such place must be of its type again in the state the arm ends in, and
-  -- so must the arm's result. Without this an arm's lie about a dependent field is never
-  -- re-checked: the block closes off, the place receives a sealed program that the generic
-  -- path treats as whole, and the direct path, which runs the arm and checks nothing
-  -- ([Repack] is not checked on instances), is left with a value of the wrong type
-  -- (`StuckBlocks.LieSeq`, D72; `JBlocks.JLie`, D75).
-  for (e, av, T) in ends do
-    let cur ← get
-    onFail (do
-      set e
-      let fe ← topIdx
-      let nbe := (← get).env[fe]!.binds.size
-      unless nbe == nb do err "internal: an arm of a stuck match ended in a different frame shape"
-      let mut lent : List Place := []
-      for (q, mode) in capsS do
-        let isLent ← match mode, q with
-          | 1, _ => pure true
-          | 2, .var o =>
-            let b := (← get).env[fe]!.binds[nbe - 1 - o]!
-            pure (b.val.isBorrow || (b.ty matches some (.tRef _)))
-          | _, _ => pure false
-        if isLent then lent := lent ++ [q]
-      -- D87: a place the block takes by move is its by-value parameter, which dies where the
-      -- arm returns, so the arm's result (held as a temporary) may not borrow it: D65's
-      -- in-flight check at a function's return, and what [Join] checks when the match runs
-      -- directly (`dropAtJoin`), with the same message, so both paths reject alike
-      for (q, mode) in capsS do
-        if mode == 2 then
-          match ← content? q with
-          | none | some .bot | some .proof | some (.borrow _ _) => pure ()
-          | some v =>
-            unless ← copyRead fuel' q do
-              for l in liveLoansIn (← get).env v do
-                if let some (.temp _ _) := findBorrow (← get).env l then
-                  err s!"[Join] {← ppPlace q} is moved by another arm of the match, so it is dropped at the end of this one, while the arm's result borrows it"
-      bodyReturns fuel' "a stuck match's arm returns it" av T lent "lent to a stuck match, whose arm returns with it")
-      (set cur)
-    set cur
   let n := capsS.size
+  let capsL := capsS.toList
   let mut hints := #[]
   let mut doms := #[]
   let mut args := #[]
   let mut pflags := #[]
   let mut rd := #[]
+  -- the outer places as they print, for the messages a check of the frame's own places makes (D187)
+  let mut names : Array String := #[]
+  -- D187 [Rec]: the own-name slot, then each parameter: a parameter taking a function's binding of itself keeps its mark
+  let mut marks : Array (Option Nat) := #[none]
   for (q, mode) in capsS do
     let T ← placeType fuel' q
-    -- D80: each parameter is declared as the place it takes (its type `T` is for typing the
-    -- block's arguments): the block's run reads its parameters as the direct path reads the
-    -- places, copy or not, whatever a refinement makes of `T`
     let dq ← withLive true (placeDecl fuel' [] q)
+    -- D187 (K1(h)): a capture by `&` of a borrow-typed place (an arm's `&q` of a borrow variable) is D48's refusal,
+    -- made here, at the capture, before the parameter's type `&T` is built (`refTy` would otherwise fail internally)
+    if mode == 1 && (T matches .tRef _) then err s!"&{← ppPlace q}: a borrow of a borrow-typed place"
     -- D166: a capture by reference is a parameter of type `&T`, built once, by the tested
     -- constructor (`R` is `T` in the other modes, where it is not read)
     let R ← if mode == 1 then refTy T else pure T
@@ -5101,7 +5044,18 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
       | .var o => pure (mode != 1 && env[f]!.binds[nb - 1 - o]!.proof)
       | .field g _ => do pure (mode != 1 && (← fieldIsProof g))   -- v2.0: a proof field (declared)
       | _ => pure false)
-    hints := hints.push (Hint.mk ((← ppPlace q).replace "*" "" |>.replace "(" "" |>.replace ")" "" |>.replace "." "_"))
+    -- D187 (K1(i)): [Rec] reads a call's head binding's mark (`callRecUid`); a parameter taking a function's
+    -- binding of itself is that binding in the block's frame, so it keeps the mark (as a closure's capture of it would,
+    -- `markCapRec`)
+    marks := marks.push (match q with
+      | .var o => env[f]!.binds[nb - 1 - o]!.recUid
+      | _ => none)
+    let nm ← ppPlace q
+    names := names.push nm
+    -- a parameter is named after its place; D187: a borrow parameter's name is marked `&`, so that `*p`, the place it
+    -- takes, prints as that place (`Place.pp`), in the messages of the arms checked in the block's frame
+    let hn := nm.replace "*" "" |>.replace "(" "" |>.replace ")" "" |>.replace "." "_"
+    hints := hints.push (Hint.mk (if mode == 1 then "&" ++ hn else hn))
     match mode with
     | 2 =>
       doms := doms.push T; args := args.push (Term.place q)
@@ -5115,9 +5069,18 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
       -- D53: a place the block only reads is read in place, not consumed
       doms := doms.push T
       args := args.push (.prim "inplace" [Term.place q])
-  let capsL := capsS.toList
-  let mt := if split.isEmpty then mt else mt.selectArms (fun p => (split.find? (placeEq ·.1 p)).map (·.2)) 0
-  let body := mt.mapFreePlace (fun c p =>
+  -- D53 (fuzz-port M2b, N2): a borrow variable the block moves in whole is ended by the
+  -- block's frame, so an arm that moves out through it (and does not restore it) leaves it
+  -- partly moved when it ends
+  for (q, k) in caps do
+    if let .var o := q then
+      let b := (← get).env[f]!.binds[nb - 1 - o]!
+      if k == 2 && (b.val.isBorrow || (b.ty matches some (.tRef _))) &&
+          moved.any (fun m => m.root == o && m.steps.2.head? == some .deref) then
+        err s!"[D53] a borrow ends while its content is partly moved out ({b.hint.name}: moved into a stuck match whose arm moves out through it)"
+  -- the block's body: its match (or `J`), split captures' arms selected (K1(g)), its places renamed to the parameters
+  let mtSel := if split.isEmpty then mt else mt.selectArms (fun p => (split.find? (placeEq ·.1 p)).map (·.2)) 0
+  let body := mtSel.mapFreePlace (fun c p =>
     match capsL.zipIdx.find? fun ((q, _), _) => placePrefix q p with
     | some ((q, mode), k) =>
       let param := Place.var (c + n - 1 - k)
@@ -5128,6 +5091,125 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
         | .deref => .deref acc | .proj i => .proj i acc
         | .field g => .field g acc) base
     | none => p) 0
+  -- D187: each arm runs in its own world (`enterWorld`/`inWorld`, split-model's (X)), as the block's body in the
+  -- block's frame: the arguments taken as the call takes them (evaluated as `evalCall` evaluates them, held as the
+  -- call's temporaries, D115), the frame pushed as `runBodyCore` pushes it (the own-name slot, then each parameter at
+  -- its place's type and reading, D159's test, the [Rec] marks), the arm's world made there (`setup`), the arm checked
+  -- on its term in the renamed body, then the frame's own return: D87 and [Return] (D76) at the frame's places, and
+  -- the frame's pop, as every function body returns. A fact an arm learns is never visible in a sibling arm or after
+  -- the block. Nothing runs the arm in place.
+  let w ← enterWorld
+  let mut tys : Array Value := #[]
+  let mut armMovedAll : List Place := []
+  -- v1.7 (D35): the block is erased exactly when its match would be, when every arm is a proof
+  -- (a block with no arms runs nothing and is not erased)
+  let mut allProof := !arms.isEmpty
+  for arm in arms do
+    let some armT := arm.term body | err "internal: [Block] an arm with no term in the block's body (please report)"
+    let (T, pf, armMoved) ← inWorld w do
+      let fo ← topIdx
+      -- the head's slot (the block's function is formed once its type is known, after the arms)
+      pushTemp .unit (some .tUnit) "closeBlock"
+      for (a, Ta) in args.toList.zip doms.toList do
+        demand (a matches .borrow _)
+        let (wv, _) ← eval fuel' false a none
+        pushTemp wv (some Ta) "closeBlock"
+      pushFrame
+      let (_, ws) ← takeCallTemps fo args.size
+      pushSelf ⟨"_"⟩ none
+      for ((((h, wv), Ta), (d, _)), p) in (((hints.toList.zip ws.toList).zip doms.toList).zip rd.toList).zip pflags.toList do
+        let d' ← refineDecl d
+        readingAgrees fuel' false h (some Ta) d' (etaUnit d wv)
+        pushBind h (some Ta) (etaUnit d wv) p d'
+      markCapRec marks
+      let fb ← topIdx
+      let nbF := (← get).env[fb]!.binds.size
+      let r ← arm.setup body
+      let ls := (← get).placeLog.size
+      let (av, T) ← arm.check armT r
+      let pf := (← getFlags).2
+      -- the arm's effect on the parameters, read from its log of moves and assignments (D53: by place, at the
+      -- granularity of the move; an inner block's moves are its arguments', so they compose; fuzz-port M1, N1)
+      let mv ← armMoves ((← get).placeLog.extract ls (← get).placeLog.size) fb nbF
+      -- the arm's result is held as a temporary, so that a borrow it returns into a lent place is still in Ω when that
+      -- place is checked
+      pushTemp av (some T) "closeBlock"
+      -- D87: a place the block takes by move is its by-value parameter, which dies where the arm returns, so the
+      -- arm's result may not borrow it: D65's in-flight check at a function's return, and what [Join] checks when a
+      -- tail match runs (`dropAtJoin`), with the same message
+      for ((_, mode), k) in capsL.zipIdx do
+        if mode == 2 then
+          let pv := Place.var (n - 1 - k)
+          match ← content? pv with
+          | none | some .bot | some .proof | some (.borrow _ _) => pure ()
+          | some v =>
+            unless ← copyRead fuel' pv do
+              for l in liveLoansIn (← get).env v do
+                if let some (.temp _ _) := findBorrow (← get).env l then
+                  err s!"[Join] {names[k]!} is moved by another arm of the match, so it is dropped at the end of this one, while the arm's result borrows it"
+      -- [Return] at the arm's end (D76), the producer obligation's one check, as at every function body's return: each
+      -- borrow parameter's content (`*p`, the place the block takes by `&`, whose borrow ends at the pop) and each
+      -- borrow variable it moves in whole (ended by its frame) must be of its type again, and so must the result.
+      -- Without it an arm's lie about a dependent field is never re-checked (`StuckBlocks.LieSeq`, D72;
+      -- `JBlocks.JLie`, D75)
+      fire .Return fun _ => s!"a stuck match's arm returns it: {av} : {T}"
+      for ((_, mode), k) in capsL.zipIdx do
+        let pv := Place.var (n - 1 - k)
+        let isLent ← match mode with
+          | 1 => pure true
+          | 2 =>
+            let b := (← get).env[fb]!.binds[nbF - 1 - (n - 1 - k)]!
+            pure (b.val.isBorrow || (b.ty matches some (.tRef _)))
+          | _ => pure false
+        if isLent then
+          let pl := if mode == 1 then Place.deref pv else pv
+          let Tq ← placeType fuel' pl
+          if let some v ← content? pl then
+            unless v matches .bot do
+              repackCheck fuel' s!"{names[k]!} is lent to a stuck match, whose arm returns with it" v Tq
+      repackCheck fuel' "a stuck match's arm returns it" av T
+      discard popTemp
+      discard (popBody fuel' none av (some T) "closeBlock")
+      -- the arm's moves, as the outer places they reach (for D84's assertion)
+      let mut outer : List Place := []
+      for m in mv do
+        let j := m.root
+        if j < n then
+          if let some (q, mode) := capsS[n - 1 - j]? then
+            let sts := m.steps.2
+            let sts := if mode == 1 then (match sts with | .deref :: r => r | r => r) else sts
+            let qo := sts.foldl stepPlace q
+            unless outer.any (placeEq · qo) do outer := outer ++ [qo]
+      pure (T, pf, outer)
+    allProof := allProof && pf
+    for q in armMoved do
+      unless armMovedAll.any (placeEq · q) do armMovedAll := armMovedAll ++ [q]
+    tys := tys.push T
+  -- D183: an unchecked block has no computed type
+  let B? ← if unchecked.isSome then pure none else match B? with
+    | some E => pure (some E)
+    | none =>
+      let some T0 := tys[0]? | err "internal: a match with no arms"
+      for T in tys do
+        unless ← conv fuel' T T0 do
+          err s!"the arms of a non-tail match have different types ({T0} and {T}); annotate it (let x : T = match …)"
+      pure (some T0)
+  -- D84: what the arms' runs moved agrees with the static join (an assertion). D187: still needed with the arms in the
+  -- block's frame: K1's moved set must cover every arm's moves, since a parameter taken in place or by `&` that an arm
+  -- moved would duplicate or take an outer value the call did not move
+  let logged ← joinLogged st
+  for q in armMovedAll do
+    unless logged.any (jdCovers · q) do
+      err s!"INTERNAL [D84] an arm of a stuck match moves {← ppPlace q}, which the static join misses (please report)"
+  -- [Fix] captures no borrow (D63, rule-audit item 7): a closure or Π-type in an arm that
+  -- mentions a place the block takes by `&` would capture the block's borrow parameter when
+  -- the block re-runs, so the block is rejected where it is formed, alike on every path
+  -- (fuzz-port, seed 1, case 182: it failed only at re-normalisation)
+  for (o, p) in mt.fnOccs 0 do
+    let q := p.mapRoot fun _ => .var o
+    if caps.any (fun (c, k) => k == 1 && placePrefix c q) then
+      err s!"a closure or Π-type in an arm of a stuck match captures {← ppPlace q}, which the block takes by borrow (closures capture no borrows, RULES §1)"
+  let mt := mtSel
   let domTs := (doms.zip pflags).toList.map fun (T, p) =>
     if p then Term.ascribe (.val T) (.sort 0) else .val T
   -- v1.7 (D35): the block is erased exactly when its match would be, i.e. at every

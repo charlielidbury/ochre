@@ -2358,9 +2358,6 @@ assertion (as (E)); `r` declared `&Nat` is taken by move (K1 (b)) and is `⊥` a
 
 namespace Ochr.Units
 
-/-- D166's assertion, met by an unchecked block that would take a borrow variable by `&`. -/
-def d183RefTy : String :=
-  "INTERNAL [Ref-type] &Nat, the type a borrow type is being built over, is a borrow type (D166: a borrow type is built by one tested constructor; no borrow of a borrow; please report)"
 
 /-- (A): `z ↦ loan_1` (variable 3), `q ↦ borrow_1 0` declared `T` (variable 2), `y ↦ 0` (1), `n ↦ 0` (0). -/
 def u180A (T : Option Value) : MState :=
@@ -2379,17 +2376,18 @@ def u180Ty : List (Bool × Option Value) :=
 /-- `q` declared `&Nat`, typed and untyped: where `*q` is a place a typed run can read. -/
 def u180TyRef : List (Bool × Option Value) := [(true, some (.tRef .tNat)), (false, some (.tRef .tNat))]
 
--- (A) the taken arm `&y`, the dead arm `&q`: refused where the block cannot take `q` by `&`
+-- (A) the taken arm `&y`, the dead arm `&q`: refused where the block cannot take `q` by `&` (D187: at the capture, in every
+-- run, with D48's message; before D187 a run that is not type-checking met D166's internal test)
 #guard [(true, some Value.tNat), (false, some .tNat)].all fun (ty, T) =>
   errAt (Ochr.evalMatch 100 ty (.var 0) (.borrow (.var 1)) (.borrow (.var 2)) none false) (u180A T) ==
     some "[Borrow] a borrow of a borrow (&&T is outside the core)"
 #guard u180TyRef.all fun (ty, T) =>
   errAt (Ochr.evalMatch 100 ty (.var 0) (.borrow (.var 1)) (.borrow (.var 2)) none false) (u180A T) ==
-    some (if ty then "&q: a borrow of a borrow-typed place" else d183RefTy)
+    some "&q: a borrow of a borrow-typed place"
 -- ... the taken arm `&*q`: as above (the dead arm decides)
 #guard u180TyRef.all fun (ty, T) =>
   errAt (Ochr.evalMatch 100 ty (.var 0) (.borrow (.deref (.var 2))) (.borrow (.var 2)) none false) (u180A T) ==
-    some (if ty then "&q: a borrow of a borrow-typed place" else d183RefTy)
+    some "&q: a borrow of a borrow-typed place"
 -- ... control: the dead arm `&*q`: the result is lent `y` (by its loan) and `*q` (marked), as by D180
 #guard u180TyRef.all fun (ty, T) =>
   match u180Run ty (.borrow (.var 1)) (.borrow (.deref (.var 2))) (u180A T) with

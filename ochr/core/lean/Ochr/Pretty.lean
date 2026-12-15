@@ -19,9 +19,13 @@ private def natLitT? : Term → Option Nat
 
 def Place.pp (ns : List String) : Place → String
   | .var i => nameAt ns i
+  -- D187: a block's borrow parameter is named `&q` after the place `q` it takes; through it, it prints as `q`
+  | .deref (.var i) => let n := nameAt ns i; if n.startsWith "&" then (n.drop 1).toString else s!"*{n}"
   | .deref p => s!"*{p.pp ns}"
+  | .proj i (.deref (.var j)) => let n := nameAt ns j; if n.startsWith "&" then s!"{n.drop 1}.{i}" else s!"(*{n}).{i}"
   | .proj i (.deref p) => s!"(*{p.pp ns}).{i}"
   | .proj i p => s!"{p.pp ns}.{i}"
+  | .field g (.deref (.var j)) => let n := nameAt ns j; if n.startsWith "&" then s!"{n.drop 1}.{g.name}" else s!"(*{n}).{g.name}"
   | .field g (.deref p) => s!"(*{p.pp ns}).{g.name}"
   | .field g p => s!"{p.pp ns}.{g.name}"
 

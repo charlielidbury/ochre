@@ -1743,3 +1743,80 @@ def stuckBlocks (_ : Unit) : List (String × String) :=
 #guard (stuckBlocks ()).contains ("LBlk", "[Stuck block] fix _ (LBlk : (Π(n : Nat). Eq(Nat, n, n) : Prop)) (n : Nat) : Unit := match n { Z => (), S _ => let h = LBlk(n.0); () }(#1, #0)")
 
 end Ochr.Examples.LemmaSlot
+
+/-! ## D187: [Rec] through a block's frame, every route (lane lead95)
+
+Since D187 a block's arms are checked as the block's body, in the block's frame, so a recursive call made in an arm is
+made through the block's PARAMETER that takes the function's binding of itself. The parameter keeps the binding's
+[Rec] mark (K1(i)); without it, seven non-decreasing recursions through a block were accepted in the trial. Each route
+by which the function's binding of itself, or something that can call it, can enter a block's frame, with a
+non-decreasing recursion through it (refused by [Rec]) and its decreasing twin (accepted): in place, on an unknown and
+a known scrutinee, a lemma's token and a data function's binding; by move and by `&` (closed by the syntax: the name
+occurs only as a call's head, fix L1); inside a captured closure and a closure formed in an arm (D139: by its global);
+a nested block; `J`'s block, computing and stuck; a block inside a closure; the token stored in data (closed by L1);
+an empty type through a block. Top-level definitions are not mutually recursive (`[Rec]`), so no second function can
+call it. -/
+ochr BlockRec uses Nats {
+  -- (a) the lemma's own binding (its token `⋆`) captured IN PLACE by a block on an UNKNOWN scrutinee (a proof-class capture)
+  def LUnk (n : Nat) : Eq(Nat, n, n) by n := (let u : Unit = match n { Z => (), S m => (let h = LUnk(m); ()) }; refl)
+  reject def LUnkBad (n : Nat) : Eq(Nat, n, n) by n := (let u : Unit = match n { Z => (), S m => (let h = LUnkBad(clone(n)); ()) }; refl)
+  -- (b) the same on a KNOWN scrutinee (the block's call runs; its arms are checked in its frame first)
+  def LKn (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let k = 1; let u : Unit = match k { Z => (), S _ => (let h = LKn(clone(m)); ()) }; refl) }
+  reject def LKnBad (n : Nat) : Eq(Nat, n, n) by n := match n { Z => refl, S m => (let k = 1; let u : Unit = match k { Z => (), S _ => (let h = LKnBad(clone(n)); ()) }; refl) }
+  -- (c) a data function's own binding, in place
+  def DIn (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => DIn(clone(m)) }; k)
+  reject def DInBad (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => DInBad(clone(n)) }; k)
+  -- (d) BY MOVE: an arm binds the function's own binding (moving it) and calls through the copy: closed by the
+  -- syntax (fix L1: the function's name occurs only as a call's head), decreasing or not
+  reject def DMv (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => (let g = DMv; g(clone(m))) }; k)
+  reject def DMvBad (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => (let g = DMvBad; g(clone(n))) }; k)
+  -- (e) BY `&`: an arm borrows the function's own binding and calls through the borrow: closed by fix L1 too
+  reject def DRf (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => (let r = &DRf; (*r)(clone(m))) }; k)
+  reject def DRfBad (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => (let r = &DRfBad; (*r)(clone(n))) }; k)
+  -- (f) inside a CAPTURED closure, formed before the block (D139: the closure names the function by its global)
+  def CCl (n : Nat) : Nat by n := match n { Z => 0, S m => (let m2 = clone(m); let m3 = clone(m); let c = (λ(u : Unit) : Nat => CCl(clone(m2))); let k : Nat = match m3 { Z => 0, S _ => c(()) }; k) }
+  reject def CClBad (n : Nat) : Nat by n := match n { Z => 0, S m => (let m2 = clone(m); let m3 = clone(m); let c = (λ(u : Unit) : Nat => CClBad(S(clone(m2)))); let k : Nat = match m3 { Z => 0, S _ => c(()) }; k) }
+  -- (g) inside a closure FORMED IN AN ARM (in the block's frame)
+  def CArm (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => CArm(clone(m2))); c(())) }; k)
+  reject def CArmBad (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => CArmBad(S(clone(m2)))); c(())) }; k)
+  -- (h) through a NESTED block (an inner non-tail match in an arm, its frame above the outer block's)
+  def LNest (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let b = 1; let h : Eq(Nat, m, m) = match b { Z => LNest(clone(m)), S _ => LNest(clone(m)) }; 1) }; refl)
+  reject def LNestBad (n : Nat) : Eq(Nat, n, n) by n := (let k : Nat = match n { Z => 0, S m => (let b = 1; let h : Eq(Nat, m, m) = match b { Z => LNestBad(clone(m)), S _ => LNestBad(clone(n)) }; 1) }; refl)
+  def DNest (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => (let j : Nat = match m { Z => 0, S _ => DNest(clone(m)) }; j) }; k)
+  reject def DNestBad (n : Nat) : Nat by n := (let k : Nat = match n { Z => 0, S m => (let j : Nat = match m { Z => 0, S _ => DNestBad(clone(n)) }; j) }; k)
+  -- (i) through `J`'s block: a computing `J` (endpoints convertible) and a stuck one
+  def JC (n : Nat) : Nat by n := match n { Z => Z, S p => (let r : Nat = J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, JC(clone(p))); r) }
+  reject def JCBad (n : Nat) : Nat by n := match n { Z => Z, S p => (let r : Nat = J(Nat, 0, 0, (λ(z : Nat) : Type => Nat), refl, JCBad(S(clone(p)))); r) }
+  def JS (n : Nat) (a : Nat) (h : Eq(Nat, a, 0)) : Nat by n := match n { Z => Z, S p => (let r : Nat = J(Nat, a, 0, (λ(z : Nat) : Type => Nat), h, JS(clone(p), a, h)); r) }
+  reject def JSBad (n : Nat) (a : Nat) (h : Eq(Nat, a, 0)) : Nat by n := match n { Z => Z, S p => (let r : Nat = J(Nat, a, 0, (λ(z : Nat) : Type => Nat), h, JSBad(S(clone(p)), a, h)); r) }
+  -- (j) a block INSIDE A CLOSURE inside the function (the closure names it by its global)
+  def BCl (n : Nat) : Nat by n := match n { Z => 0, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => (let k : Nat = match m2 { Z => 0, S _ => BCl(clone(m2)) }; k)); c(())) }
+  reject def BClBad (n : Nat) : Nat by n := match n { Z => 0, S m => (let m2 = clone(m); let c = (λ(u : Unit) : Nat => (let k : Nat = match m2 { Z => 0, S _ => BClBad(S(clone(m2))) }; k)); c(())) }
+  -- (k) a lemma's token stored in a constructor value and called through its field (no binding to mark: the call of
+  -- `⋆` is a proof's, P5) and a data function stored in data (not writable: `Functions.FnBox`)
+  reject def LAnd (n : Nat) : False by n := (let p = Intro(LAnd, I); let k : Nat = match n { Z => 0, S m => 1 }; match p { Intro(f, t) => f(clone(n)) })
+  reject def LAndB (n : Nat) : False by n := (let p = Intro(LAndB, I); let k : Nat = match n { Z => 0, S m => (let e : False = match p { Intro(f, t) => f(clone(n)) }; 1) }; match p { Intro(f, t) => f(clone(n)) })
+  -- (l) an empty type through a block: a non-decreasing recursion into `False`
+  reject def FBlk (n : Nat) : False by n := (let k : Nat = match n { Z => 0, S m => (let e : False = FBlk(clone(n)); 0) }; FBlk(clone(n)))
+  reject def FBlkK (n : Nat) : False by n := (let j = 1; let e : False = match j { Z => FBlkK(clone(n)), S _ => FBlkK(clone(n)) }; e)
+}
+
+#guard (run "BlockRec" BlockRec).rejectedWith [
+  ("LUnkBad", "[Rec] at LUnkBad(S(σ1))"),
+  ("LKnBad", "[Rec] at LKnBad(S(σ1))"),
+  ("DInBad", "[Rec] at DInBad(S(σ1))"),
+  ("DMv", "[Rec] DMv occurs in its own body other than as the head of a call (fix L1)"),
+  ("DMvBad", "[Rec] DMvBad occurs in its own body other than as the head of a call (fix L1)"),
+  ("DRf", "[Rec] DRf occurs in its own body other than as the head of a call (fix L1)"),
+  ("DRfBad", "[Rec] DRfBad occurs in its own body other than as the head of a call (fix L1)"),
+  ("CClBad", "[Rec] at CClBad(S(σ1))"),
+  ("CArmBad", "[Rec] at CArmBad(S(σ1))"),
+  ("LNestBad", "[Rec] at LNestBad(S(σ1))"),
+  ("DNestBad", "[Rec] at DNestBad(S(S(σ2)))"),
+  ("JCBad", "[Rec] at JCBad(S(σ1))"),
+  ("JSBad", "[Rec] at JSBad(S(σ2), σ1, ⋆)"),
+  ("BClBad", "[Rec] at BClBad(S(S(σ2)))"),
+  ("LAnd", "[Rec] LAnd occurs in its own body other than as the head of a call (fix L1)"),
+  ("LAndB", "[Rec] LAndB occurs in its own body other than as the head of a call (fix L1)"),
+  ("FBlk", "[Rec] at FBlk(S(σ1))"),
+  ("FBlkK", "[Rec] at FBlkK(σ0)")]

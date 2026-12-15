@@ -229,7 +229,7 @@ ochr FordAttack uses Lists {
   ("IdLie", "[Repack] a borrow of it ends, but it is open: field h of MkVS: it holds ⊥"),
   ("SeqLie", "[Repack] a borrow of it ends, but it is open: field h of MkVS: it holds ⊥"),
   ("JLieF", "[Repack] *r is lent to a stuck match, whose arm returns with it, but it is open: field h of MkVS: it holds ⊥"),
-  ("JLieV", "[Repack] *v is lent to a stuck match, whose arm returns with it, but it is open: field xs of VCons")]
+  ("JLieV", "[Repack] v is lent to a stuck match, whose arm returns with it, but it is open: field xs of VCons")]
 
 /-! ## A type parameter is written as a sort (D128)
 
