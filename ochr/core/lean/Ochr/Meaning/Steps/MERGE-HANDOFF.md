@@ -8,10 +8,10 @@ The proof line (`origin/spine` 53d75f3c4, built against main's checker of 9 Dece
 
 ## Where the build stands (keep this section current)
 
-- Checker (`lake build Ochr Ochr:shared`): green at cf776adeb's code.
-- `machineGrows` (`Steps/Machine/All`): regenerated; Zero and the light steps green; StepEval green; StepCall building (2026-12-15).
-- `machineKeeps`, `machineTemps`, `machineQuiet`: regenerated, queued in the phase-1 chain (`…/scratchpad/merge1/phase1.sh`, log `phase1.log`, one line per stage; heavy modules one at a time).
-- Lead lane: R1 deletions made (below), not yet built. Not yet attempted: the default target.
+- PHASE 1 DONE (commit "PHASE 1 done"): on cf776adeb's checker the four inductions `machineGrows`, `machineKeeps`, `machineTemps`, `machineQuiet` regenerated and built green, no `sorry` in their modules (times: Keeps/StepCall 9 min, Temps/StepEval 4 min, Temps/HC_callFn 37 min).
+- Then main 5f983e56a merged (D186: `Obs.detachEnv`, a pure function outside the block; `idType` runs the footprint and both observations on a private copy whose Ω is detached). No signature of the block changed (the generators reproduce every file byte for byte); `idType`'s step is in `StepTail` of each induction; a `privately` needs no hypothesis in the temporaries' and quiet tables (`tin_privately`, `qin_privately`) and is walked inside in the other two (the detachment is a `modify` of Ω, which touches no table).
+- The rebuild after D186 runs as `…/scratchpad/merge1/phase2a.sh` (log `phase2a.log`, one line per stage, per-stage logs `p2_*.log`): the checker, the four inductions (heavy modules one at a time), the heavy machine modules that import the lead lane, one at a time, then the whole default target.
+- Lead lane: R1 deletions made (below); its first build is the chain's last stage.
 
 ## The generators (R3) and what they learned
 
@@ -50,7 +50,7 @@ The proof line (`origin/spine` 53d75f3c4, built against main's checker of 9 Dece
 
 ## New named facts (R6), `Steps/MergeFacts.lean`
 
-- `BlockCallMeansMatchG` (D183): a non-tail match on several constructors (or on a number) simulates the reference's match, as a `CoreSimK` at its class; the induction hypothesis a premise.
+- `BlockCallMeansMatchG` (D183): a non-tail match on several constructors (or on a number) simulates the reference's match, as a `CoreSimK` at its class; the induction hypothesis a premise. To be replaced by a change of the reference (lead95's study), not proved as stated.
 - `SealedTypeReadG` (D182): the type `sealedType` reads means the reference's `valT` of the sealed value.
 - `UncheckedCloseArgsG` (D182's debt): a call closed off in a run that is not type-checking has its arguments members along the callee's type (`ArgsMember`), in `closeCall_step_stmt`'s form.
 
@@ -60,4 +60,4 @@ The proof line (`origin/spine` 53d75f3c4, built against main's checker of 9 Dece
 
 ## Notes for the model (R7: not changed)
 
-- The reference semantics (`Run.lean`: `matchEntry`, `entryLend`, `entrySnapshot`; `BlockCaps.lean`) still models a non-tail match on a known constructor by the old rule 2 (the arm in place, its entry, the lending at a reserved label), which the checker no longer has (D183). `BlockCallMeansMatchG` relates the checker's block call to that reference match; whether the reference should instead make the block's call too is a design question (NEEDS DESIGN), not taken here.
+- The reference semantics (`Run.lean`: `matchEntry`, `entryLend`, `entrySnapshot`; `BlockCaps.lean`) still models a non-tail match on a known constructor by the old rule 2 (the arm in place, its entry, the lending at a reserved label), which the checker no longer has (D183). RULED IN PRINCIPLE by the orchestrator (2026-12-15): the reference should make the block's call too, so that `BlockCallMeansMatchG` becomes an instance of the call step; lead95 studies it on paper. Until then the fact stays as stated.

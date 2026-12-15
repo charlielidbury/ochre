@@ -34,7 +34,10 @@ call simulates the reference's match: what `stepMatchSev_val`, `stepMatchSev_len
 arm in place (their 5,800-odd covered runs) and what the split closed off (row 201, parked) left open. Its truth rests on
 the [Call] case of every call (rule 1) and on `closeBlock` building corresponding blocks from corresponding states (D183's
 obligation 1); the induction hypothesis is a premise (the block's body runs the match at the instance). The class: the
-match not by type, its declared reading not a proof's (an erased match is `⋆`, another step's). -/
+match not by type, its declared reading not a proof's (an erased match is `⋆`, another step's).
+TO BE REPLACED by a change of the reference (lead95's study; the orchestrator's ruling in principle, 2026-12-15: the
+reference makes the block's call too, so that this becomes an instance of the call step), NOT PROVED AS STATED: the
+reference (`Run.lean`'s `matchEntry`, `entryLend`) still models a known non-tail match by the old rule 2. -/
 def BlockCallMeansMatchG : Prop :=
   ∀ (K : RunCtx) (φ : Future) (n : Nat), IH K φ n → Strict.FundCtx K →
     ∀ (Δ : Nat → TyS) (ρ : Assignment),
