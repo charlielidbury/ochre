@@ -22,6 +22,47 @@ def Place.steps : Place → Nat × List Step
   | .proj j p => let (i, s) := p.steps; (i, s ++ [.proj j])
   | .field g p => let (i, s) := p.steps; (i, s ++ [.field g])
 
+/-- Two steps name the same part: `.i` of a value of a type with one constructor is that
+constructor's field `i` (D81: the surface writes both, `p.i` and a pattern variable; a Nat's
+`.0`, its predecessor, is never a constructor field). -/
+def stepEq : Step → Step → Bool
+  | .proj i, .field g | .field g, .proj i => g.ctor == 0 && g.idx == i
+  | a, b => a == b
+
+/-- Place `q` is a prefix of place `p` (both rooted in the same frame). -/
+def placePrefix (q p : Place) : Bool :=
+  let (i, qs) := q.steps
+  let (j, ps) := p.steps
+  i == j && qs.length ≤ ps.length && ((ps.take qs.length).zip qs).all fun (a, b) => stepEq a b
+
+/-- The same place (up to `stepEq`). -/
+def placeEq (q p : Place) : Bool :=
+  q.steps.2.length == p.steps.2.length && placePrefix q p
+
+/-- The block's renaming of its places to its parameters (`closeBlock`, K1; the function `Term.mapFreePlace` applies): at
+depth `c`, a place under the `k`-th of the captures `q` becomes parameter `k` (`var (c + n - 1 - k)`, `n` the number of
+captures), under `*` for a capture by `&` (mode 1), followed by the rest of the place's path; any other place is
+unchanged. -/
+def blockRen (caps : List (Place × Nat)) (c : Nat) (p : Place) : Place :=
+  match caps.zipIdx.find? fun ((q, _), _) => placePrefix q p with
+  | some ((q, mode), k) =>
+    let param := Place.var (c + caps.length - 1 - k)
+    let base := if mode == 1 then Place.deref param else param
+    (p.steps.2.drop q.steps.2.length).foldl (fun acc st => match st with
+      | .deref => .deref acc | .proj i => .proj i acc | .field g => .field g acc) base
+  | none => p
+
+/-- The block's match with the matches on its split captures reduced to their constructors' arms (K1(g),
+`Term.selectArms`); the match itself when nothing is split. -/
+def blockSel (split : List (Place × Option Nat)) (mt : Term) : Term :=
+  if split.isEmpty then mt else mt.selectArms (fun p => (split.find? (placeEq ·.1 p)).map (·.2)) 0
+
+/-- **The block's body** (`closeBlock`, D183, D187): the match (or `J`'s transported term), its split captures' arms
+selected (`blockSel`), its places renamed to the parameters (`blockRen`). Pure, and here rather than in the machine, so
+that whatever runs a block's body (the checker in every run, a reference semantics) runs this one text. -/
+def blockBody (split : List (Place × Option Nat)) (caps : List (Place × Nat)) (mt : Term) : Term :=
+  (blockSel split mt).mapFreePlace (blockRen caps) 0
+
 /-- A step's code, for ordering places: `*` first, then `.i` by `i`, then a constructor's field by
 constructor and index. -/
 def Step.code : Step → List Nat
