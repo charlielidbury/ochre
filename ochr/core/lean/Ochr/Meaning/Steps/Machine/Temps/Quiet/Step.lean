@@ -162,7 +162,7 @@ theorem qstep_sealedType (ih : MachineQuiet nf) :
     ∀ (t : Term), ∀ (s₀ : MState) (F₀ P₀ : List Nat), QIn s₀ F₀ P₀ F₀ P₀ (Ochr.sealedType (nf + 1) t) := by
   intros
   refine QIn.of_ple fun hFP => ?_
-  rw [sealedType_succ]; qin_go ih
+  exact qin_privately; qin_go ih
 
 set_option maxHeartbeats 1000000 in
 theorem qstep_fieldTele (ih : MachineQuiet nf) :

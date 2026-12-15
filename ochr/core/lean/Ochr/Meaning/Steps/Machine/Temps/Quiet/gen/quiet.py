@@ -8,8 +8,9 @@ HAND = {'endBorrow'}
 RESTORE = {'nfSealed', 'conv'}        # a run that ends by restoring the state read at its start: the `QFrom` walk
 ZOPEN = {'evalType': 'exact qin_inStatement',
          # merge1: D182's read; its unfolding at fuel 0 times out (as in Machine/Zero.lean)
-         'sealedType': 'show QIn _ _ _ _ _ (privately (unlocated (exhausted "out of fuel")))'}
-QOPEN = {'evalType': 'exact qin_inStatement'}   # `inStatement do …` at every fuel: a private copy
+         'sealedType': 'exact qin_privately'}   # merge1: D182's read is `privately` at every fuel
+QOPEN = {'evalType': 'exact qin_inStatement',   # `inStatement do …` at every fuel: a private copy
+         'sealedType': 'exact qin_privately'}     # merge1: D182's read, `privately <| unlocated do …` at every fuel
 closure = open('Temps/Quiet/gen/closure.txt').read().split()
 ih = open('Temps/IH.lean').read()
 st = ih[ih.index('structure MachineTemps'):ih.index('end Ochr.Meaning.Steps.Machine')]
