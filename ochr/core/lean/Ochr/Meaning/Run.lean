@@ -1122,16 +1122,45 @@ def DropTopOk (s : SState) : Prop :=
   | some l => EndOk K φ s l
   | none => LetLendersOk K φ s
 
-/-- The pop of the block's frame (`Machine.popBody`): its `n` bindings dropped, most recent first, then the frame, the
-result held below it (the result's borrow, if it has one, parked in a temporary of the frame below, its holder). -/
-noncomputable def popBlockFrame (n : Nat) (r : Sem) (lab : Option Nat) (s : SState) : Option SState :=
-  match n with
-  | 0 =>
-    let s := match lab with | some k => s.takeLabel k | none => s
-    let f := s.topIdx
-    let s : SState := { s with env := s.env.dropLast, shape := fun p => if p.frameOf = f then none else s.shape p }
-    some (match lab with | some k => s.pushTempShaped (fun _ => r) k | none => s)
-  | n + 1 => if DropTopOk K φ s then popBlockFrame n r lab (dropTop s) else none
+/-- The label a block's result keeps across the pop: its own, when the block's declared result is a borrow (`isRef`) and
+the label is still live (as a function body's, `runT`'s `.fix`: `keep`). -/
+def blockKeep (isRef : Bool) (lab : Option Nat) (s : SState) : Option Nat :=
+  match lab with
+  | some k => if isRef ∧ k ∈ s.liveLabels then some k else none
+  | none => none
+
+/-- The frame's removal at the pop: the frame goes, its positions leave the shape, and the result's kept borrow (`keep`)
+is parked in a temporary of the frame below, its holder (`Machine.popBody`'s `pushTempAt (topIdx - 1)`). -/
+noncomputable def dropBlockFrame (r : Sem) (keep : Option Nat) (s : SState) : SState :=
+  let s := match keep with | some k => s.takeLabel k | none => s
+  let f := s.topIdx
+  let s : SState := { s with env := s.env.dropLast, shape := fun p => if p.frameOf = f then none else s.shape p }
+  match keep with | some k => s.pushTempShaped (fun _ => r) k | none => s
+
+/-- The frame's `n` bindings dropped, most recent first (`Machine.popFrame`), each as a `let`'s drop (`dropTop`). -/
+noncomputable def dropBinds : Nat → SState → Option SState
+  | 0, s => some s
+  | n + 1, s => if DropTopOk K φ s then dropBinds n (dropTop s) else none
+
+/-- **The pop of the block's frame** (`Machine.popBody`). First the `n` bindings are dropped, most recent first
+(`Machine.popFrame`; the parameters' borrows end, and what was lent at a parameter that held none). Then every borrow still
+live that was made since the frame was pushed (`start`) or is held in the frame ends, but the result's kept one, as a
+function body's frame pops (`runT`'s `.fix`: `keep`). Then the frame goes (`dropBlockFrame`), the kept borrow parked
+below. Returns the state and the result's kept label. STRICT END (ruling (A)): the ends.
+
+lead96, attacking the run's invariant at the block (`RunPresInd`, `RInv`): as first written the pop dropped the bindings and
+removed the frame only. A borrow the body leaves parked in the frame (a labelled argument at a non-borrow parameter keeps its
+holder, `callOfL`; a parameter's borrow moved into a temporary and not returned) then lost its holder with the frame while
+the places lent to it still read it, so `Inv1` (every position factors through `L` and the LIVE labels) failed after the
+pop: the model lemma "a run keeps `RInv`" was FALSE at the block. And a result label ended by a drop (the result borrowing
+a by-move parameter, the checker's D87 refusal) was re-parked, resurrecting an ended label. -/
+noncomputable def popBlockFrame (isRef : Bool) (start n : Nat) (r : Sem) (lab : Option Nat) (s : SState) :
+    Option (SState × Option Nat) :=
+  (dropBinds K φ n s).bind fun s =>
+    let keep := blockKeep isRef lab s
+    let ends := s.liveLabels.filter fun l =>
+      (l ≥ start ∨ (s.holderOf l).map Pos.frameOf = some s.topIdx) ∧ some l ≠ keep
+    if EndsOk K φ ends s then some (dropBlockFrame r keep (ends.foldl SState.endLabel s), keep) else none
 
 /-- [Lend] of a block's call whose declared result is a borrow (`callFn`, static ends rule 1): the result's label is lent,
 as fills, every site its borrow arguments' labels had when the call was made (`sites`); only a live label is lent
@@ -1145,15 +1174,18 @@ noncomputable def lendSites (sites : List Site) (lab : Option Nat) (s : SState) 
 /-- **A block's call** (`Machine.callFn` of the block's function, D183, D187), given its arguments' run `argsRun` and its
 body's run `bodyRun` (`runT` in tail position at the body): the arguments; the sites [Lend] reads (every site of every
 borrow argument's label, as fills, when the declared result `isRef`); the frame (`pushBlockFrame`); the body; the pop
-(`popBlockFrame`: the own-name slot and the parameters); [Lend]. -/
+(`popBlockFrame`: the borrows made in the frame, the own-name slot and the parameters; the result keeps its label only
+when the block returns a borrow and the label is live); [Lend]. -/
 noncomputable def SM.blockCall (isRef : Bool) (ds : List DeclInfo) (argsRun : SM (List Res)) (bodyRun : SM Res) :
     SM Res := fun s => do
   let (args, s) ← argsRun s
   let sites : List Site := if isRef then
       ((args.filterMap (·.2.label)).flatMap s.lent).map fun x => { x with fill := true } else []
-  let ((r, R), s) ← bodyRun (pushBlockFrame ds args s)
-  let s ← popBlockFrame K φ (ds.length + 1) r R.label s
-  pure ((r, R), lendSites sites R.label s)
+  let s := pushBlockFrame ds args s
+  let start := s.nextLoan
+  let ((r, R), s) ← bodyRun s
+  let (s, keep) ← popBlockFrame K φ isRef start (ds.length + 1) r R.label s
+  pure ((r, { R with label := keep }), lendSites sites keep s)
 
 /-- A sealed block's head (`closeBlock`'s `anon`, D183): a closure of no captures and no `by` with readings recorded for
 its parameters (`runBodyCore`'s own test: more readings than captures). Its body, codomain and parameters' readings,
