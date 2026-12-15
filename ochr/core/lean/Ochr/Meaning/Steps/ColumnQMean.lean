@@ -133,7 +133,7 @@ variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
 theorem runT_valNat (tl : Bool) (h : TyS) (s : SState) :
     runT K ρ φ tl h (.val .tNat) s = some ((.ty TyM.nat, { tyUniv (.ty TyM.nat) with label := none }), s) := by
-  rw [runT_val_def]
+  rw [runT_val_def, valT, meanV]  -- REFOUND (lead99): valT and meanV by their equations
   exact if_pos (.inl ⟨⟨Nat, Code0.nat, rfl⟩, rfl⟩)
 
 theorem bindsOf_valNat (s : SState) (hd : K.D.paramDecls (scopeOf s) [.val .tNat] = [.other]) :
@@ -143,7 +143,7 @@ theorem bindsOf_valNat (s : SState) (hd : K.D.paramDecls (scopeOf s) [.val .tNat
   rfl
 
 theorem codOf_valNat (s : SState) (bs : List PBind) (rs : List Bool) : codOf K ρ φ s bs rs (.val .tNat) = outI := by
-  unfold codOf; simp only [run, runT_valNat]; rfl
+  unfold codOf; simp only [Term.refBody, Term.isRefTy, run, runT_valNat]; all_goals rfl  -- REFOUND (lead99)
 
 theorem runDoms_valNat (s : SState) (hd : K.D.paramDecls (scopeOf s) [.val .tNat] = [.other]) :
     runDoms K ρ φ s [.val .tNat] = psI := by
@@ -267,8 +267,9 @@ the ruling this was `err` (`CapsOk [] [_]` was `False`): every closed-off block 
 theorem meanV_anonQ (hd : ParDecQ K.D) (hint : TyS) :
     meanV K ρ φ hint anonQ = closureAt K.dm.read 1 φ psI outI (gA K ρ φ) := by
   show meanV K ρ φ hint (.clo [] anonFix [(.other, .tNat)]) = _
-  rw [meanV, if_pos (by exact trivial)]
-  have hs0 : stateOf 0 (capsState (capsVals K ρ φ []) (capsTys K ρ φ [(.other, .tNat)])) = emptyState 0 := rfl
+  rw [meanV, if_pos (by simp only [capsVals, capsTys]; exact trivial)]  -- REFOUND (lead99): the captures by their equations
+  have hs0 : stateOf 0 (capsState (capsVals K ρ φ []) (capsTys K ρ φ [(.other, .tNat)])) = emptyState 0 := by
+    simp only [capsVals, capsTys]; rfl
   rw [hs0, runT_anonFix hd]
 
 /-- **The sealed block's run**: the call of the closure `anonQ` means, at `ρ σ0`. -/
@@ -280,7 +281,8 @@ theorem runT_sealQ (hd : ParDecQ K.D) (h : TyS) {m : Nat} (h0 : ρ 0 = .el0 Nat 
     unfold runT
     show strictVal K.dm.read (.clo [] anonFix [(.other, .tNat)]) (meanV K ρ φ (.plain TyM.err) anonQ, _) (emptyState 0) = _
     rw [meanV_anonQ hd]
-    have hs0 : stateOf 0 (capsState (capsVals K ρ φ []) (capsTys K ρ φ [(.other, .tNat)])) = emptyState 0 := rfl
+    have hs0 : stateOf 0 (capsState (capsVals K ρ φ []) (capsTys K ρ φ [(.other, .tNat)])) = emptyState 0 := by
+      simp only [capsVals, capsTys]; rfl  -- REFOUND (lead99)
     simp only [strictVal, gA_ne_err hd, if_false, hs0, runT_anonFix hd]
     rfl
   have h2 : ∀ T, runArgs K ρ φ false T [] [Term.val (.abs 0)] (emptyState 0) =
@@ -288,7 +290,7 @@ theorem runT_sealQ (hd : ParDecQ K.D) (h : TyS) {m : Nat} (h0 : ρ 0 = .el0 Nat 
     intro T
     rw [runArgs]
     simp only [Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false, Bind.bind]
-    rw [runT]; rfl
+    rw [runT, meanV]; simp only [runArgs]; rfl  -- REFOUND (lead99): meanV and the rest's runArgs by their equations
   unfold sealQ
   rw [runT]
   simp only [show K.D.flags (scopeOf (emptyState 0)) (.call (.val anonQ) [.val (.abs 0)] true) = (false, false)
@@ -304,6 +306,7 @@ theorem runT_sealQ (hd : ParDecQ K.D) (h : TyS) {m : Nat} (h0 : ρ 0 = .el0 Nat 
 hint: the reference's direct run of the match (`runMatchQ`) gives the same, at every assignment. -/
 theorem mean_vQ (hd : ParDecQ K.D) (hint : TyS) {m : Nat} (h0 : ρ 0 = .el0 Nat m) :
     meanV K ρ φ hint vQ = .el0 Nat (m - 1) := by
+  rw [show vQ = .sealed sealQ from rfl, meanV]  -- REFOUND (lead99): meanV at the sealed program by its equation
   show (match runT K ρ φ false hint sealQ (emptyState 0) with
     | some ((v, _), _) => (open Classical in if v.whole then v else .err)
     | none => .err) = _

@@ -369,7 +369,7 @@ theorem runFields_vagree (stmt : Bool) (d : IndDecl) (c : Nat) (rh : Option Rec)
         (runFields K ρ φ stmt d c i rh sol earlier args s')
   | [], _, i, sol, earlier, s, s', hI => by simp only [runFields]; exact vagree_pure hI rfl
   | a :: as, ih, i, sol, earlier, s, s', hI => by
-    simp only [runFields]
+    rw [runFields.eq_def]; simp only  -- REFOUND (lead99): kind 2 (one rewrite: both sides share the instance)
     rw [scopeOf_corr hI.acc.rel]
     refine vagree_bind (vagree_stmtIfL _ hI (vagreeL_of_agreeI ((ih a (List.mem_cons_self ..)) false _ s s' hI)))
       fun x x' t t' e ht => ?_

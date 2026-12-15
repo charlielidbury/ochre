@@ -73,13 +73,14 @@ theorem mean_sealJ2 (hd : DecTab D FrameJ2.Guards.stJ2) (ρ : Assignment) (φ : 
   have hfl := (callDecJ2 (D := D) hd).2.2.2
   have h1 : runT { KJ dm D (GlobalsLocal.fJ dm D) with Δ := Δ } ρ φ false (TyS.plain TyM.err) (Term.val (.gfn "I"))
       (emptyState 0) = some ((GlobalsLocal.fJ dm D, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) := by
-    rw [runT]; rfl
+    rw [runT, meanV]; rfl  -- REFOUND (lead99): meanV at the global by its equation
   have h2 : ∀ T, runArgs { KJ dm D (GlobalsLocal.fJ dm D) with Δ := Δ } ρ φ false T [] [Term.val (.succ .zero)]
       (emptyState 0) = some ([((Sem.el0 Nat 0).succ, .plain TyM.nat)], emptyState 0) := by
     intro T
     rw [runArgs]
     simp only [Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false, Bind.bind]
-    rw [runT]; rfl
+    rw [runT, meanV, meanV]; simp only [runArgs]; rfl  -- REFOUND (lead99): meanV at `S(Z)` and the rest's runArgs by their equations
+  rw [show sealJ2 = .sealed Aux.sealTJ2 from rfl, meanV]  -- REFOUND (lead99): meanV at the sealed program by its equation
   show (match runT _ ρ φ false hint Aux.sealTJ2 (emptyState 0) with
     | some ((v, _), _) => (open Classical in if v.whole then v else .err)
     | none => .err) = _
@@ -124,6 +125,10 @@ theorem mean_callJ2 (hC : CallJ2Inv) (hB : CallBody.BodyLazyInv) (hd : DecTab D 
     have hb' : stc.env[1]?.bind (fun fr : Frame => fr.binds[1]?) = some (nLazy (.succ .zero)) := by rw [hfr]; exact hb
     obtain ⟨rfl, -⟩ := hB m none stc stc' bh' v T₀ 1 1 _ D hmc htdc hpos hb' (.succ .zero) rfl
       (copyDec_calleeJ2 hd hkc) hrun
+    -- REFOUND (lead99): meanV at `S(n)` by its equations
+    rw [meanV]
+    show (meanV _ ρ φ _ (.succ .zero)).succ = Sem.el0 Nat 2
+    rw [meanV, meanV]
     show ((Sem.el0 Nat 0).succ).succ = Sem.el0 Nat 2
     rw [Sem.succ_el0, Sem.succ_el0]
   · exact mean_sealJ2 hd ρ φ Δ h'

@@ -43,6 +43,7 @@ theorem valsP_gfn (hc : FundCtx K) (n : String) : ValsP K ρ φ (.gfn n) := by
   intro tl hint s s' r hs h
   rw [runT_val_def] at h
   obtain ⟨rfl, rfl⟩ := strictVal_some h
+  rw [meanV]  -- REFOUND (lead99): meanV at the value's clause by its equation
   exact ⟨(hc.globals n).1, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
 
 /-- **`ValsP` at `0`** (PROVED, by the clause): `0` is a member of `Nat`. -/
@@ -50,6 +51,7 @@ theorem valsP_zero : ValsP K ρ φ .zero := by
   intro tl hint s s' r hs h
   rw [runT_val_def] at h
   obtain ⟨rfl, rfl⟩ := strictVal_some h
+  rw [meanV]  -- REFOUND (lead99): meanV at the value's clause by its equation
   exact ⟨.inl ⟨0, rfl⟩, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
 
 /-- **`ValsP` at `()`** (PROVED, by the clause). -/
@@ -57,6 +59,7 @@ theorem valsP_unit : ValsP K ρ φ .unit := by
   intro tl hint s s' r hs h
   rw [runT_val_def] at h
   obtain ⟨rfl, rfl⟩ := strictVal_some h
+  rw [meanV]  -- REFOUND (lead99): meanV at the value's clause by its equation
   exact ⟨.inl ⟨(), rfl⟩, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
 
 /-- **`ValsP` at `⊥`** (PROVED, by the clause): `moved` is good at every type. -/
@@ -64,6 +67,7 @@ theorem valsP_bot : ValsP K ρ φ .bot := by
   intro tl hint s s' r hs h
   rw [runT_val_def] at h
   obtain ⟨rfl, rfl⟩ := strictVal_some h
+  rw [meanV]  -- REFOUND (lead99): meanV at the value's clause by its equation
   exact ⟨.inr (.inl rfl), (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
 
 /-- **`ValsP` at an unknown** (PROVED from its membership in its type in the context, which `EmbTyped`'s `TypedAt`
@@ -72,6 +76,7 @@ theorem valsP_abs {σ : Nat} (hm : ρ σ ∈ₛ[K.dm.read] (K.Δ σ).m) : ValsP 
   intro tl hint s s' r hs h
   rw [runT_val_def] at h
   obtain ⟨rfl, rfl⟩ := strictVal_some h
+  rw [meanV]  -- REFOUND (lead99): meanV at the value's clause by its equation
   exact ⟨.inl hm, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
 
 end

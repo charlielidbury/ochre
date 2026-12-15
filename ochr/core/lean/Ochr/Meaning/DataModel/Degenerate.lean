@@ -38,7 +38,8 @@ theorem degenerate_not_faithful (K : RunCtx) (hdm : K.dm = degenerate) (hΓ : nb
     ¬ FieldsFaithful K ρ := by
   intro h
   have hT := h nbD hΓ [] 0 0 [] .nat rfl (fun j hj => absurd hj (by simp))
-    (fun i hi => absurd hi (by simp)) rfl rfl _ _ rfl
+    (fun i hi => absurd hi (by simp)) rfl rfl _ _
+    (DataModel.Exists.RunLemmas.runT_nat _ _ _ _ _ _)  -- REFOUND (lead99): the run of `Nat` by its lemma
   rw [hdm] at hT
   exact nat_ne_err hT
 
@@ -47,7 +48,8 @@ theorem degenerate_not_faithfulAt (K : RunCtx) (hdm : K.dm = degenerate) (ρ : A
     ¬ FieldsFaithfulAt K ρ nbD := by
   intro h
   have hT := h [] 0 0 [] .nat rfl (fun j hj => absurd hj (by simp))
-    (fun i hi => absurd hi (by simp)) rfl rfl _ _ rfl
+    (fun i hi => absurd hi (by simp)) rfl rfl _ _
+    (DataModel.Exists.RunLemmas.runT_nat _ _ _ _ _ _)  -- REFOUND (lead99): the run of `Nat` by its lemma
   rw [hdm] at hT
   exact nat_ne_err hT
 

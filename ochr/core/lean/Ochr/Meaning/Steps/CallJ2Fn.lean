@@ -208,9 +208,10 @@ theorem fJ_eq_J2 (hd : DecTab D FrameJ2.Guards.stJ2) :
     [⟨"n"⟩] [.nat] .nat none bodyI (emptyState 0) hfl (by rw [show capOrder (.fix ⟨"I"⟩ [⟨"n"⟩] [.nat] .nat none bodyI) = [] from rfl]; trivial)
     (by rw [hty, hclo]; exact gJ2_mem hd _ _ _)
   show meanV (KJ dm D .err) (fun _ => .err) noFuture (.plain .err) (.clo [] fixI []) = _
-  rw [meanV, if_pos (by exact trivial)]
+  -- REFOUND (lead99): capsVals/capsTys at [] unfolded by their equations
+  rw [meanV, if_pos (by simp only [capsVals, capsTys]; exact trivial)]
   have hs0 : stateOf 0 (capsState (capsVals (KJ dm D .err) (fun _ => .err) noFuture [])
-      (capsTys (KJ dm D .err) (fun _ => .err) noFuture [])) = emptyState 0 := rfl
+      (capsTys (KJ dm D .err) (fun _ => .err) noFuture [])) = emptyState 0 := by simp only [capsVals, capsTys]; rfl
   rw [hs0, show fixI = .fix ⟨"I"⟩ [⟨"n"⟩] [.nat] .nat none bodyI from rfl, hrun, hclo]
 
 /-- **`J2`'s closure of `I` is a member of `Π(n : Nat). Nat`, at `J2`'s table** (`GlobalsOk.mem`'s content for `I` in

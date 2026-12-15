@@ -435,7 +435,7 @@ theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (
   have heT : Ext K ρ π st st' ρ₄ Δ₄ π₄ :=
     ((((Ext.of_quiet hq₀).trans he₁).trans heK₁).trans he₂).trans he₄
   have hKw : Kept st₁ (st₁.withTempT v₀ T₀) := ⟨⟨rfl, rfl, rfl, rfl⟩, size_withTempT _ _ _, topReadings_withTempT _ _ _, rfl⟩
-  refine ⟨⟨ρ₄, Δ₄, π₄, (.el0 Unit (), .plain TyM.unit), invalidate K φ p s₂, heT, hrun, rfl,
+  refine ⟨⟨ρ₄, Δ₄, π₄, (.el0 Unit (), .plain TyM.unit), invalidate K φ p s₂, heT, hrun, by rw [meanV],  -- REFOUND (lead99): meanV at () by its equation
     fun T hT _ => by cases hT; rfl, rfl,
     ⟨hp₄.ctx.of_eq rfl rfl, Machine.invSteps.pushInert K.D K.Γ st' .unit _ (.inr rfl) hp₄.inv,
       asg_withTempT_inert hp₄.asg Value.inert_unit _⟩,

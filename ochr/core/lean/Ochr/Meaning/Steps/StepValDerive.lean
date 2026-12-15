@@ -88,10 +88,10 @@ theorem kept_of_valInv {st st' : MState} (hk : Kern st st') (hme : ModeEq st st'
 theorem meanV_num {K : RunCtx} {ρ : Assignment} {w : Value} (hw : w.Num) :
     ∀ (φ φ' : Future) (h h' : TyS), meanV K ρ φ h w = meanV K ρ φ' h' w := by
   induction hw with
-  | zero => intro _ _ _ _; rfl
+  | zero => intro _ _ _ _; simp only [meanV]  -- REFOUND (lead99): meanV by its equations
   | succ _ ih =>
     intro φ φ' h h'
-    show (meanV K ρ φ (.plain TyM.nat) _).succ = (meanV K ρ φ' (.plain TyM.nat) _).succ
+    rw [meanV, meanV]; show (meanV K ρ φ (.plain TyM.nat) _).succ = (meanV K ρ φ' (.plain TyM.nat) _).succ
     rw [ih φ φ' _ _]
 
 /-- **The step at an embedded NUMBER** (PROVED from the inversion alone, `ValInvG`): `EvalAt` with the extension the
@@ -123,11 +123,11 @@ theorem evalAt_val_unit (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Fut
   have hT' := valInv_type_of (fun k b st'' r hr => valType?_unit hr) (by simp) (fun l => by simp) hT
   have hx : runT K ρ φ st.tailNext (hintM K ρ hint) (.val .unit) s =
       some ((.el0 Unit (), .plain TyM.unit), s) := by
-    rw [runT_val_def]; rfl
+    rw [runT_val_def, meanV]; rfl  -- REFOUND (lead99): meanV by its equation
   refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   have hinv : Inv K.D K.Γ (st.withTempT .unit T?).norm := invSteps.pushInert K.D K.Γ st .unit _ (.inr rfl) hp.inv
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
-    rfl, ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, hinv, asg_withTempT_inert hp.asg Value.inert_unit _⟩,
+    by rw [meanV], ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, hinv, asg_withTempT_inert hp.asg Value.inert_unit _⟩,
     rel_withTempT_inert hr Value.inert_unit _, rfl, TempsMean.refl _ _ _ _ _⟩
   intro T hT _
   rcases hT' with h0 | h1
@@ -209,13 +209,13 @@ theorem evalAt_val_abs (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
       · obtain ⟨U, hU, -⟩ := valType?_abs hr'; cases hU
   have hx : runT K ρ φ st.tailNext (hintM K ρ hint) (.val (.abs σ)) s =
       some ((ρ σ, { K.Δ σ with label := none }), s) := by
-    rw [runT_val_def]; rfl
+    rw [runT_val_def, meanV]; rfl  -- REFOUND (lead99): meanV by its equation
   have he : EmbOk K.Γ (.abs σ) := hec.vals
   have hab' : ∀ τ, (Value.abs σ).hasAbs τ = true → τ < st.absTy.size := fun τ h' => by
     rw [abs_hasAbs_eq h']; exact hσ.1
   refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
-    rfl, ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, inv_pushEmb T? hp.inv he hab', asg_withTempT_reach hp.asg T? het⟩,
+    by rw [meanV], ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, inv_pushEmb T? hp.inv he hab', asg_withTempT_reach hp.asg T? het⟩,
     rel_withTempT_emb hr he T?, rfl, TempsMean.refl _ _ _ _ _⟩
   intro T e _
   have hσT := hT' T e
@@ -235,7 +235,7 @@ theorem evalAtO_val_label {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat}
 /-- The reference's run of an embedded numeral reads no hint, its type included. PROVED. -/
 theorem runT_val_hintEq_num {K : RunCtx} {ρ : Assignment} {φ : Future} {w : Value} (hw : w.Num) (tl : Bool) (H : TyS) :
     runT K ρ φ tl H (.val w) = runT K ρ φ tl (hintM K ρ none) (.val w) := by
-  funext s; rw [runT_val_def, runT_val_def]; cases hw <;> rfl
+  funext s; rw [runT_val_def, runT_val_def, meanV_num hw φ φ H (hintM K ρ none)]; cases hw <;> rfl  -- REFOUND (lead99)
 
 /-! ## `StepVal` assembled -/
 
@@ -275,8 +275,8 @@ theorem stepVal_of (hVI : ValInvG) (hK : ValKindsG) (K : RunCtx) (φ : Future) :
     by_cases hu : u.Num
     · exact ⟨evalAt_val_num hVI (.succ hu), .of_hintEq (evalAt_val_num hVI (.succ hu)) (runT_val_hintEq_num (.succ hu))⟩
     · exact hR _ _ _ _ _ (.inl ⟨u, rfl, hu⟩)
-  | unit => exact ⟨evalAt_val_unit hVI, .of_hintEq (evalAt_val_unit hVI) (fun _ _ => by funext s; rw [runT_val_def, runT_val_def]; rfl)⟩
-  | abs σ => exact ⟨evalAt_val_abs hVI, .of_hintEq (evalAt_val_abs hVI) (fun _ _ => by funext s; rw [runT_val_def, runT_val_def]; rfl)⟩
+  | unit => exact ⟨evalAt_val_unit hVI, .of_hintEq (evalAt_val_unit hVI) (fun _ _ => by funext s; rw [runT_val_def, runT_val_def, meanV, meanV]; rfl)⟩
+  | abs σ => exact ⟨evalAt_val_abs hVI, .of_hintEq (evalAt_val_abs hVI) (fun _ _ => by funext s; rw [runT_val_def, runT_val_def, meanV, meanV]; rfl)⟩
   | ind ty c h ps fs => exact hI _ _ _ _ _ ⟨ty, c, h, ps, fs, rfl⟩
   | sealed t => exact hS _ _ _ _ _ ⟨t, rfl⟩
   | proof => exact hP _ _ _ _ _ rfl

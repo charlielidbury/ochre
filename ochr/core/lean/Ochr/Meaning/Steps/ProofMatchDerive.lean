@@ -395,7 +395,7 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   obtain ⟨rfl, hpE, hrE⟩ := hU rfl
   have hExt0 : Ext { K₀ with Δ := Δ } ρ π st st' ρ Δ π := ⟨habs, hlab, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
   exact ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s, hExt0,
-    runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, rfl, (fun T h _ => by cases h), rfl, hpE, hrE,
+    runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, by rw [meanV], (fun T h _ => by cases h), rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt0 hgoal,
     -- the twelfth change: the run's clause at its extension (`ProofMatchRunG`, per-fact)
     hTM ρ Δ _ hExt0 hpE⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
@@ -406,7 +406,7 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
     proofMatchCore hFT hPfx hPush hConv hRes hVC hAB ih hue.none_of_typed hp hrt hr hv hab hec.vals het hnh hgc hA
   have hExt : Ext { K₀ with Δ := Δ } ρ π st st' ρa Δa π := ⟨habs, hlab, hagree_a, fun _ _ => rfl⟩
   refine ⟨⟨ρa, Δa, π, (.proof, .plain (TyM.prop True)), s, hExt,
-    runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, rfl, ?_, rfl, hpE, hrE,
+    runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, by rw [meanV], ?_, rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt hgoal,
     -- the twelfth change: the run's clause at its extension (`ProofMatchRunG`, per-fact)
     hTM ρa Δa _ hExt hpE⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
@@ -510,7 +510,7 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
     have h := hsome rfl
     rw [runT] at h ⊢
     exact erasedIf_eq_of_isSome hfl h
-  exact ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s, hExt0, hx, rfl, (fun _ _ hg => absurd hg hue.not_owed_tok), rfl, hpE, hrE,
+  exact ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s, hExt0, hx, by rw [meanV], (fun _ _ hg => absurd hg hue.not_owed_tok), rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt0 hgoal,
     -- the twelfth change: the run's clause at its extension (`ProofMatchRunG`, per-fact)
     hTM ρ Δ _ hExt0 hpE⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
@@ -535,7 +535,7 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
   have hTA' : TA.asTy = TyM.prop True := hTA.trans hE0
   have hExt : Ext { K₀ with Δ := Δ } ρ π st st' ρa Δa π := ⟨habs, hlab, hagree_a, fun _ _ => rfl⟩
   refine ⟨⟨ρa, Δa, π, (.proof, .plain (TyM.prop True)), s, hExt,
-    runT_ascribe_proofMatch _ _ p ty arms A hfl hfl2 hTok htag hns hAr hTA', rfl, ?_, rfl, hpE, hrE,
+    runT_ascribe_proofMatch _ _ p ty arms A hfl hfl2 hTok htag hns hAr hTA', by rw [meanV], ?_, rfl, hpE, hrE,
     laterOk_of_not_call (fun _ _ _ e => by cases e), goal_kept hp hExt hgoal,
     -- the twelfth change: the run's clause at its extension (`ProofMatchRunG`, per-fact)
     hTM ρa Δa _ hExt hpE⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
