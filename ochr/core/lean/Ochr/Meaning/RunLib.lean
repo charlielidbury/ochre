@@ -14,40 +14,6 @@ namespace Ochr.Meaning.Steps
 
 open Ochr
 
-theorem runs_iff_L {α : Type} (x : M α) (st : MState) (fuel : Nat) (a : α) (st' : MState) :
-    Runs x st fuel a st' ↔ ∃ L left log, runMachineL x st fuel L = (.ok a st', left, log) := Iff.rfl
-
-/-- The bind law of the stack. -/
-theorem runMachineL_bind {α β : Type} (x : M α) (k : α → M β) (st : MState) (fuel : Nat) (L : Array LogEntry) :
-    runMachineL (x >>= k) st fuel L =
-      match runMachineL x st fuel L with
-      | (.ok a st', left, log) => runMachineL (k a) st' left log
-      | (.fail f, left, log) => (.fail f, left, log)
-      | (.exhausted m, left, log) => (.exhausted m, left, log) := by
-  simp only [runMachineL]
-  rw [StateT.run_bind, ExceptT.run_bind, ExceptT.run_bind, StateT.run_bind, StateT.run_bind]
-  generalize hx : StateT.run ((StateT.run x st).run.run.run { left := fuel }) L = p
-  obtain ⟨⟨r, fl⟩, log⟩ := p
-  rcases r with e | f | ⟨a, st'⟩
-  all_goals first | rfl | (simp [runMachineL])
-
-/-! ## The primitives -/
-
-section
-variable {α : Type} (st : MState) (fuel : Nat) (L : Array LogEntry)
-
-theorem runMachineL_pure (a : α) : runMachineL (pure a : M α) st fuel L = (.ok a st, fuel, L) := rfl
-theorem runMachineL_get : runMachineL (get : M MState) st fuel L = (.ok st st, fuel, L) := rfl
-theorem runMachineL_set (st' : MState) : runMachineL (set st' : M Unit) st fuel L = (.ok () st', fuel, L) := rfl
-theorem runMachineL_modify (g : MState → MState) :
-    runMachineL (modify g : M Unit) st fuel L = (.ok () (g st), fuel, L) := rfl
-theorem runMachineL_err (msg : String) :
-    runMachineL (err msg : M α) st fuel L = (.fail (.error msg), fuel, L) := rfl
-theorem runMachineL_exhausted (msg : String) :
-    runMachineL (exhausted msg : M α) st fuel L = (.exhausted msg, fuel, L) := rfl
-
-end
-
 /-! ## Loops over a list (the checker's `for p in allPos … do`) -/
 
 theorem runMachineL_forIn_nil {β : Type} (body : Pos → β → M (ForInStep β)) (b : β)

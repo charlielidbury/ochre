@@ -1,5 +1,5 @@
-import Ochr.Meaning.Steps.Statements
-import Ochr.Meaning.RunLib
+import Ochr.Meaning.Steps.MachineRuns
+import Ochr.Meaning.Steps.AnyAtom
 
 /-!
 # The tables a decision reads only grow: the definitions (the machine lane)

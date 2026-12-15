@@ -1,5 +1,5 @@
 import Ochr.Meaning.Steps.Machine.Defs
-import Ochr.Meaning.Steps.Slice.DecideKeep
+import Ochr.Meaning.Steps.Slice.Keep
 
 /-!
 # `GrowsIn G x`: the tables only grow, from a state whose globals and declarations are `G`

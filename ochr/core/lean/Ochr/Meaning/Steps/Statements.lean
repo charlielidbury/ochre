@@ -9,6 +9,7 @@ import Ochr.Machine
 import Ochr.Check
 import Ochr.Meaning.DataModel.Faithful
 import Ochr.Meaning.Invalidated
+import Ochr.Meaning.Steps.MachineRuns
 
 /-!
 # The step statements (milestone 3), centralised
@@ -389,31 +390,6 @@ so the clause asks what the run reads, as `TypedAssignment.mem` and `Membership.
 def DeltaOk (K : RunCtx) (ρ : Assignment) (st : MState) : Prop :=
   ∀ σ, st.Refd σ → σ < st.absTy.size → K.Δ σ = deltaOf K ρ st σ
 
-/-- `runMachine` from a given log. -/
-def runMachineL {α : Type} (x : M α) (st : MState) (fuel : Nat) (L : Array LogEntry) :
-    Outcome α × Nat × Array LogEntry :=
-  let ((r, fl), log) := (((((x.run st).run).run).run ⟨fuel⟩).run L)
-  let o := match r with
-    | .error e => Outcome.exhausted e.msg
-    | .ok (.error f) => .fail f
-    | .ok (.ok (a, st')) => .ok a st'
-  (o, fl.left, log)
-
-theorem runMachine_eq_L {α : Type} (x : M α) (st : MState) (fuel : Nat) :
-    runMachine x st fuel = runMachineL x st fuel #[] := rfl
-
-/-- `f` run from `st`, with the budget `fuel`, succeeds with `a` and `st'`, from SOME starting log.
-The log is a trace the checker only appends to; a run nested in a `do` block starts from the log
-the steps before it left, and a statement about it must apply there (the drop at the join's loop,
-docs/31 D29, task C). As first written (from the empty log only) a statement about a step could
-not be used at its nested occurrences. The top-level run (`runMachine`, the empty log) is a case. -/
-def Runs {α : Type} (f : M α) (st : MState) (fuel : Nat) (a : α) (st' : MState) : Prop :=
-  ∃ L left log, runMachineL f st fuel L = (.ok a st', left, log)
-
-theorem Runs.of_runMachine {α : Type} {f : M α} {st : MState} {fuel : Nat} {a : α} {st' : MState} {left : Nat}
-    {log : Array LogEntry} (h : runMachine f st fuel = (.ok a st', left, log)) : Runs f st fuel a st' :=
-  ⟨#[], left, log, h⟩
-
 /-- The checker's position of de Bruijn variable `i` (`Machine.varPos`, as a function). -/
 def ckVarPos (env : Env) (i : Nat) : Option Pos :=
   if i < env[env.size - 1]!.binds.size then some (.bind (env.size - 1) (env[env.size - 1]!.binds.size - 1 - i))
@@ -534,19 +510,6 @@ aligned with `Decide.jdMoves`, provides. -/
 def GrainOk (D : Decisions) (Γ : List IndDecl) (sc : List DeclInfo) (q : Place) : Prop :=
   ∀ (p : Place) (x : Step) (rest : List Step), p.steps.1 = q.steps.1 → q.steps.2 = p.steps.2 ++ x :: rest →
     StepOk Γ (D.placeDecl sc p) x
-
-/-- (Rd), a clause of `ShapeFacts` (the lead's decision, docs/31 D78): an unknown whose frozen reading is `Sort l` (D96) has the type `Sort l`.
-`freshAbsR` freezes `valTypeDecl` of the type it pushes, which is `.sort l` exactly at `Sort l`;
-nothing else writes a reading, and a type `Sort l` holds no unknown, so no substitution changes it.
-Swept on the suite's recorded states (docs/31 D77): 40,214 unknowns read as a sort over 76,568
-states, every one of type `Sort l`.
-**The readings are as many as the types** (docs/31 D306, the orchestrator's ruling): `freshAbs` names the new unknown's
-reading at `absDecl.size` and its type at `absTy.size`, so from a state with one reading fewer than types it writes the
-reading `Sort l` beside an old type (`TabInvAttack.misaligned`); the checker keeps the two lengths equal (`freshAbs` pushes
-both, every restore keeps the copy's readings and a types table of the copy's length, `seedHoles` sets both). -/
-def ReadingsSorted (st : MState) : Prop :=
-  st.absDecl.size = st.absTy.size ∧
-  ∀ (σ l : Nat), st.absDecl[σ]? = some (DeclInfo.sort l) → st.absTy[σ]? = some (Value.sort l)
 
 /-- (L′)'s premise at one value and label: a LOAN of `l` anywhere in `v`, sealed programs and code included (lead77,
 RULING-77-L, docs/31 D393: the uniform form; a MARK is asked nothing beyond (WF6)'s bound, inside a sealed program as
