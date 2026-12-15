@@ -32,10 +32,43 @@ theorem step_valType (ih : MachineGrows tb nf) :
   intro v
   unfold Ochr.valType; grows_go ih
 
-theorem step_sealedTypeQ (ih : MachineGrows tb nf) :
-    ∀ (t : Term), GrowsIn tb (Ochr.sealedType? ((nf + 1)) t) := by
+/-- `sealedType` at `n + 1` (D182; as `evalType_succ`: `unfold` times out, at `n + 1` the unfolding is `rfl`). -/
+theorem sealedType_succ (n : Nat) (t : Term) : Ochr.sealedType (n + 1) t = privately (unlocated (do
+      let bad {α} (what : String) : M α :=
+        err s!"INTERNAL [Sealed-type] the sealed program ⌈{t.pp []}⌉ is not of a shape [Close] makes: {what} (D182; please report)"
+      let (us, rest) := t.closeCells
+      let m := us.length
+      let call (c : Term) : M (Value × Array Value × List Term) := do
+        let .call (.val fv) as true := c | bad "its call is not a marked call of a value"
+        let some P ← funType? n fv none | bad s!"its head {fv} has no function type"
+        let next := (← get).nextLoan
+        let ws ← as.toArray.mapM fun
+          | .val w => pure w
+          | .borrow (.var v) => if v < m then pure (Value.borrow next us[m - 1 - v]!) else bad s!"variable {v} is not a cell"
+          | a => bad s!"the argument {a.pp []} is neither a value nor a borrow of a cell"
+        pure (P, ws, as)
+      let fill (c : Term) (v : Nat) : M Value := do
+        let (P, ws, as) ← call c
+        let some i := as.findIdx? (fun | .borrow (.var x) => x == v | _ => false) | bad s!"no argument borrows the cell it reads"
+        match (← paramTypes n P ws.toList [i])[i]? with
+        | some (some (.tRef D)) => pure D
+        | _ => bad s!"the parameter {i + 1} its cell is lent to is not declared a borrow"
+      match rest with
+      | c@(.call ..) => do let (P, ws, _) ← call c; declCallType n P ws
+      | .letIn _ c (.prim "peek" [.place (.deref (.var 0))]) => do
+        let (P, ws, _) ← call c
+        match ← declCallType n P ws with
+        | .tRef T => pure T
+        | B => bad s!"its call's type {B} is not a borrow type"
+      | .seq c (.prim "peek" [.place (.var v)]) => fill c v
+      | .letIn _ c (.seq (.assign (.deref (.var 0)) _) (.prim "peek" [.place (.var v)])) =>
+        if v == 0 then bad "it reads its result, not a cell" else fill c (v - 1)
+      | _ => bad "its tail is neither a marked call nor a read of a cell after one")) := rfl
+
+theorem step_sealedType (ih : MachineGrows tb nf) :
+    ∀ (t : Term), GrowsIn tb (Ochr.sealedType ((nf + 1)) t) := by
   intro t
-  unfold Ochr.sealedType?; grows_go ih
+  rw [sealedType_succ]; grows_go ih
 
 theorem step_fieldDeclType (ih : MachineGrows tb nf) :
     ∀ (p : Place), GrowsIn tb (Ochr.fieldDeclType ((nf + 1)) p) := by
@@ -86,13 +119,11 @@ theorem step_piSort (ih : MachineGrows tb nf) :
 `inStatement`; at `n + 1` the unfolding is `rfl`). -/
 theorem evalType_succ (n : Nat) (t : Term) : Ochr.evalType (n + 1) t = inStatement (do
       let (v, T) ← eval n true t
-      match T with
-      | some (.sort _) => pure v
-      | some T => err s!"{t.pp []} is not a type (it has type {T})"
-      | none =>
-        if v matches .borrow .. then
-          err s!"INTERNAL [Type] {t.pp []} is the borrow {v}, taken as a type (D178: a type is not a borrow value; no borrows inside data or types; please report)"
-        pure v) := rfl
+      if let some T := T then
+        unless T matches .sort _ do err s!"{t.pp []} is not a type (it has type {T})"
+      if v matches .borrow .. then
+        err s!"INTERNAL [Type] {t.pp []} is the borrow {v}, taken as a type (D178: a type is not a borrow value; no borrows inside data or types; please report)"
+      pure v) := rfl
 
 theorem step_evalType (ih : MachineGrows tb nf) :
     ∀ (t : Term), GrowsIn tb (Ochr.evalType ((nf + 1)) t) := by

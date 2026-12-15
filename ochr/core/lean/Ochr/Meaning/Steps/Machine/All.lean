@@ -94,7 +94,7 @@ theorem machineGrows_zero : MachineGrows tb 0 where
   convVal := zero_convVal
   valType? := zero_valTypeQ
   valType := zero_valType
-  sealedType? := zero_sealedTypeQ
+  sealedType := zero_sealedType
   fieldTele := zero_fieldTele
   fieldTypes := zero_fieldTypes
   fieldTypesOf := zero_fieldTypesOf
@@ -145,12 +145,12 @@ theorem machineGrows_zero : MachineGrows tb 0 where
   evalMatch := zero_evalMatch
   natScrutinee := zero_natScrutinee
   generalizeNeutral := zero_generalizeNeutral
-  sealedResultType? := zero_sealedResultTypeQ
   renormAll := zero_renormAll
   renormV := zero_renormV
   renormT := zero_renormT
   splitThenClose := zero_splitThenClose
   splitArmsThenClose := zero_splitArmsThenClose
+  blockCall := zero_blockCall
   ctorRefinement := zero_ctorRefinement
   scrutType := zero_scrutType
   evalMatchByType := zero_evalMatchByType
@@ -161,8 +161,6 @@ theorem machineGrows_zero : MachineGrows tb 0 where
   staticJoin := zero_staticJoin
   joinDrop := zero_joinDrop
   joinCont := zero_joinCont
-  joinEnds := zero_joinEnds
-  blockEntry := zero_blockEntry
   entryAccess := zero_entryAccess
   dropAtJoin := zero_dropAtJoin
   blockCaptures := zero_blockCaptures
@@ -217,7 +215,7 @@ theorem machineGrows_succ (nf : Nat) (ih : MachineGrows tb nf) : MachineGrows tb
   convVal := step_convVal ih
   valType? := step_valTypeQ ih
   valType := step_valType ih
-  sealedType? := step_sealedTypeQ ih
+  sealedType := step_sealedType ih
   fieldTele := step_fieldTele ih
   fieldTypes := step_fieldTypes ih
   fieldTypesOf := step_fieldTypesOf ih
@@ -268,12 +266,12 @@ theorem machineGrows_succ (nf : Nat) (ih : MachineGrows tb nf) : MachineGrows tb
   evalMatch := step_evalMatch ih
   natScrutinee := step_natScrutinee ih
   generalizeNeutral := step_generalizeNeutral ih
-  sealedResultType? := step_sealedResultTypeQ ih
   renormAll := step_renormAll ih
   renormV := step_renormV ih
   renormT := step_renormT ih
   splitThenClose := step_splitThenClose ih
   splitArmsThenClose := step_splitArmsThenClose ih
+  blockCall := step_blockCall ih
   ctorRefinement := step_ctorRefinement ih
   scrutType := step_scrutType ih
   evalMatchByType := step_evalMatchByType ih
@@ -284,8 +282,6 @@ theorem machineGrows_succ (nf : Nat) (ih : MachineGrows tb nf) : MachineGrows tb
   staticJoin := step_staticJoin ih
   joinDrop := step_joinDrop ih
   joinCont := step_joinCont ih
-  joinEnds := step_joinEnds ih
-  blockEntry := step_blockEntry ih
   entryAccess := step_entryAccess ih
   dropAtJoin := step_dropAtJoin ih
   blockCaptures := step_blockCaptures ih

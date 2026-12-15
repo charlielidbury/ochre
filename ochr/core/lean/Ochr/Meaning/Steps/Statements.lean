@@ -2495,7 +2495,9 @@ def runBody_step_stmt (K : RunCtx) (ρ : Assignment) (φ : Future) (fuel : Nat) 
     (as : List Res) (has : ArgsAgree K ρ φ π ws as)
     (hok : (runBodyRef K ρ φ fres cs t rd as s).isSome)
     (hD : DecTab K.D st')
-    (bh : Nat) (h : Runs (Ochr.runBody fuel fv cs t rd ws B) st bh v st'),
+    -- MERGE(D183): runBody takes blockRun, returns the body's type too
+    (bh : Nat) (blockRun : Option (Bool × Option Value)) (T? : Option Value)
+    (h : Runs (Ochr.runBody fuel fv cs t rd ws B blockRun) st bh (v, T?) st'),
     SimConcl K ρ φ π (st.withTemps (fv :: ws.toList)) st' s (fun ρ' => runBodyRef K ρ' φ fres cs t rd as) v
 
 /-- **[Close]** (`closeCall`), every row, in the simulation form: EXACT against `callOf`. The

@@ -27,16 +27,6 @@ theorem step_joinCont (ih : MachineGrows tb nf) :
   intro mt k hk
   unfold Ochr.joinCont; grows_go ih
 
-theorem step_joinEnds (ih : MachineGrows tb nf) :
-    ∀ (mt : Term) (tail : Bool) (run : M (Value × Option Value)) (hrun : GrowsIn tb run), GrowsIn tb (Ochr.joinEnds ((nf + 1)) mt tail run) := by
-  intro mt tail run hrun
-  unfold Ochr.joinEnds; grows_go ih
-
-theorem step_blockEntry (ih : MachineGrows tb nf) :
-    ∀ (mt : Term), GrowsIn tb (Ochr.blockEntry ((nf + 1)) mt) := by
-  intro mt
-  unfold Ochr.blockEntry; grows_go ih
-
 theorem step_entryAccess (ih : MachineGrows tb nf) :
     ∀ (capsS : Array (Place × Nat)), GrowsIn tb (Ochr.entryAccess ((nf + 1)) capsS) := by
   intro capsS
@@ -53,8 +43,8 @@ theorem step_blockCaptures (ih : MachineGrows tb nf) :
   unfold Ochr.blockCaptures; grows_go ih
 
 theorem step_closeBlock (ih : MachineGrows tb nf) :
-    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, GrowsIn tb a.setup ∧ ∀ r, GrowsIn tb (a.body r)) (B? : Option Value), GrowsIn tb (Ochr.closeBlock ((nf + 1)) mt arms B?) := by
-  intro mt arms harms B?
+    ∀ (mt : Term) (arms : List BlockArm) (harms : ∀ a ∈ arms, GrowsIn tb a.setup ∧ ∀ r, GrowsIn tb (a.body r)) (B? : Option Value) (unchecked : Option (Bool × Option Value)), GrowsIn tb (Ochr.closeBlock ((nf + 1)) mt arms B? unchecked) := by
+  intro mt arms harms B? unchecked
   unfold Ochr.closeBlock; grows_go ih
 
 end Ochr.Meaning.Steps.Machine
