@@ -152,9 +152,9 @@ def UnkEtaRun (n : Nat) (typed : Bool) (p : Place) (ty : String) (arms : List (H
         Runs (Ochr.evalMatchInd n typed p ty arms E' tail) stF bR out st') ∨
      dS.ctors.length ≠ 1)
 
-/-- **The constructor-value path of `evalMatchInd`, at any number of constructors** (PROVED by unfolding; lead86): the
-access, then a constructor value runs, after `scrutType` where typed, its arm by the tag, directly at one constructor
-and inside `joinEnds` at several (`MatchOneInvD` and the several-constructor inversion are its cases); or, typed, the
+/-- **The constructor-value path of `evalMatchInd`** (PROVED by unfolding; lead86; restated by merge1 at D183): the
+access, then a constructor value: after `scrutType` where typed, the arm of the tag, run directly at one constructor
+(`MatchOneInvD` is this case); at several the match is no longer exposed here (`matchValInv_sev`, below); or, typed, the
 content after the access is an unknown or a neutral. -/
 theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms : List (Hint × Term)}
     {E : Option Value} {tail : Bool} {st st' : MState} {b : Nat} {v : Value} {T? : Option Value} (hdir : p.Direct)
@@ -168,22 +168,182 @@ theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
         (typed = true → ∃ dps, Runs (Ochr.scrutType n p ty) stA bS dps stS) ∧ (typed = false → stS = stA) ∧
         (∃ bC, Runs (Ochr.ctorArms d p arms) stS bC arms stS) ∧ arms.length = d.ctors.length ∧
         arms[c]? = some (h', a) ∧
-        Runs (if d.ctors.length == 1 then
-            (do Ochr.demand stS.wantHere; modify fun s => { s with tailNext := tail }
-                Ochr.eval n typed a (if typed then none else E))
-          else if tail then Ochr.joinDrop n (.matchInd p ty arms)
-            (do Ochr.demand stS.wantHere; modify fun s => { s with tailNext := tail }
-                Ochr.eval n typed a (if typed then none else E))
-          -- merge1 (D183): not in tail position, the several-constructor match is its block's call
-          else (do
-            let ps ← if typed then (·.2) <$> Ochr.scrutType n p ty else pure []
-            Ochr.blockCall n typed (.matchInd p ty arms) p
-              (arms.zipIdx.map fun ((_, a'), c') => (Ochr.ctorRefinement n d ps c', a')) E))
-          stS b₁ (v, T?) st') ∨
+        -- merge1 (D183): at ONE constructor the arm runs directly (unchanged); at several the match is `joinDrop`'s in
+        -- tail position, else its block's call (`matchValInv_sev`, separate)
+        (d.ctors.length = 1 →
+          Runs (do Ochr.demand stS.wantHere; modify fun s => { s with tailNext := tail }
+                   Ochr.eval n typed a (if typed then none else E))
+            stS b₁ (v, T?) st')) ∨
        (typed = true ∧ ∃ u : Value,
         ((∃ σ, u = .abs σ) ∨ (∃ t', u = .sealed t') ∨ (∃ l, u = .loan l)) ∧ ckContent stA.env p = some u ∧
         -- lead91 (job 2): at an unknown, the run after the access (`UnkEtaRun`)
         ∀ σ, u = .abs σ → UnkEtaRun n typed p ty arms E tail σ stA (v, T?) st')) := by
+  unfold Ochr.evalMatchInd at h
+  obtain ⟨o, s₁, b₁, hp, h₁⟩ := Runs.bind_inv h
+  clear h
+  obtain ⟨rfl, hs₁⟩ := runs_projIn_direct hdir hp
+  subst hs₁
+  obtain ⟨L, left, log, h₂⟩ := h₁
+  simp only at h₂
+  rw [runMachineL_bind] at h₂
+  rcases e₂ : runMachineL (Ochr.abstractMatchCheck p ty) s₁ b₁ L with ⟨o₂, b₂, L₂⟩
+  rw [e₂] at h₂
+  rcases o₂ with ⟨u₂, s₂⟩ | _ | _
+  rotate_left
+  · cases h₂
+  · cases h₂
+  obtain ⟨hs₂, hb₂, hL₂⟩ := rml_abstractMatchCheck e₂
+  subst hs₂ hb₂ hL₂
+  dsimp only at h₂
+  rw [runMachineL_bind] at h₂
+  rcases e₃ : runMachineL (Ochr.byTypeMatch ty arms) s₂ b₂ L₂ with ⟨o₃, b₃, L₃⟩
+  rw [e₃] at h₂
+  rcases o₃ with ⟨bt, s₃⟩ | _ | _
+  rotate_left
+  · cases h₂
+  · cases h₂
+  obtain ⟨hs₃, hb₃, hL₃⟩ := rml_byTypeMatch e₃
+  subst hs₃ hb₃ hL₃
+  have hbt' : bt = false := hbt b₃ s₃ bt ⟨L₃, b₃, L₃, e₃⟩
+  subst hbt'
+  obtain ⟨d, hfind, hsort⟩ := rml_byTypeMatch_false e₃
+  dsimp only at h₂
+  simp only [Bool.false_eq_true, if_false] at h₂
+  rw [runMachineL_bind] at h₂
+  rcases e₄ : runMachineL (Ochr.accessPath n p) s₃ b₃ L₃ with ⟨o₄, b₄, L₄⟩
+  rw [e₄] at h₂
+  rcases o₄ with ⟨u₄, s₄⟩ | _ | _
+  rotate_left
+  · cases h₂
+  · cases h₂
+  dsimp only at h₂
+  rw [runMachineL_bind] at h₂
+  rcases e₅ : runMachineL (Ochr.accessNeutralHead n p) s₄ b₄ L₄ with ⟨o₅, b₅, L₅⟩
+  rw [e₅] at h₂
+  rcases o₅ with ⟨u₅, stA⟩ | _ | _
+  rotate_left
+  · cases h₂
+  · cases h₂
+  dsimp only at h₂
+  have hacc : Runs (do Ochr.abstractMatchCheck p ty; Ochr.accessPath n p; Ochr.accessNeutralHead n p) s₃ b₃ () stA :=
+    ⟨L₃, b₅, L₅, by simp only [runMachineL_bind, e₂, e₄, e₅]⟩
+  have hgA : TablesGrow s₃ stA :=
+    (Steps.grows_accessPath n p s₃ b₃ u₄ s₄ ⟨L₃, b₄, L₄, e₄⟩).trans
+      (growsM_of_growsIn (fun _ => (machineGrows n).accessNeutralHead p) s₄ b₄ u₅ stA ⟨L₄, b₅, L₅, e₅⟩)
+  have h₃ : Runs _ stA b₅ (v, T?) st' := ⟨L₅, left, log, h₂⟩
+  clear h₂
+  obtain ⟨u, s₆, b₆, hmc, h₄⟩ := Runs.bind_inv h₃
+  clear h₃
+  obtain ⟨hs₆, hu⟩ := runs_matchContent_inv hmc
+  subst s₆
+  refine ⟨d, stA, b₃, hfind, hsort, hacc, ?_⟩
+  have hdA : stA.inds.find? (·.name == ty) = some d := by rw [hgA.inds]; exact hfind
+  split at h₄
+  · -- a constructor value: its one arm
+    rename_i t c hh ps fs
+    rcases ite_inv h₄ with ⟨-, h₅⟩ | ⟨htt, h₅⟩
+    · obtain ⟨_, _, _, -, h₆⟩ := Runs.bind_inv h₅
+      exact (runs_err_bind_false h₆).elim
+    have hty : t = ty := by simpa using htt
+    subst t
+    -- the arm, from the state after `scrutType` (typed) or the access's end (untyped)
+    rcases ite_inv h₅ with ⟨htyp, h₆⟩ | ⟨htyp, h₆⟩
+    · obtain ⟨_, stS, b₇, hsc₀, h₇⟩ := Runs.bind_inv h₆
+      obtain ⟨dps, hsc₁⟩ := runs_discard_inv hsc₀
+      have hgS : TablesGrow stA stS :=
+        growsM_of_growsIn (fun _ => (machineGrows n).scrutType p ty) stA _ dps stS hsc₁
+      have hdS : stS.inds.find? (·.name == ty) = some d := by rw [hgS.inds]; exact hdA
+      have hsc : typed = true → ∃ dps, Runs (Ochr.scrutType n p ty) stA b₆ dps stS := fun _ => ⟨dps, hsc₁⟩
+      have hun : typed = false → stS = stA := fun e => by simp [e] at htyp
+      generalize b₆ = bS at hsc
+      obtain ⟨d', s₈, b₈, hlk, h₈⟩ := Runs.bind_inv h₇
+      obtain ⟨hs₈, hd'⟩ := Steps.runs_lookupInd_inv hlk
+      subst s₈
+      have hdd : d' = d := Option.some.inj (hd'.symm.trans hdS)
+      subst d'
+      obtain ⟨carms, s₉, b₉, hca, h₉⟩ := Runs.bind_inv h₈
+      have hca' := hca
+      obtain ⟨hcarms, hs₉, hlA⟩ := runs_ctorArms_inv hca
+      subst s₉
+      split at h₉
+      · rename_i h' a hget
+        obtain ⟨w, s₁₀, b₁₀, hw, h₁₀⟩ := Runs.bind_inv h₉
+        obtain ⟨hw', hs₁₀⟩ := runs_wanted_inv hw
+        subst s₁₀ hw'
+        subst hcarms
+        exact .inl ⟨c, hh, ps, fs, stS, h', a, bS, b₁₀, hu, hsc, hun, ⟨b₈, hca'⟩, hlA, hget, fun hl => by
+          simp only [hl, BEq.rfl, if_true] at h₁₀; exact h₁₀⟩
+      · exact (runs_err_false h₉).elim
+    · have hdS := hdA
+      have hsc : typed = true → ∃ dps, Runs (Ochr.scrutType n p ty) stA 0 dps stA := fun e => absurd e htyp
+      have hun : typed = false → stA = stA := fun _ => rfl
+      generalize (0 : Nat) = bS at hsc
+      have h₇ := h₆
+      obtain ⟨d', s₈, b₈, hlk, h₈⟩ := Runs.bind_inv h₇
+      obtain ⟨hs₈, hd'⟩ := Steps.runs_lookupInd_inv hlk
+      subst s₈
+      have hdd : d' = d := Option.some.inj (hd'.symm.trans hdS)
+      subst d'
+      obtain ⟨carms, s₉, b₉, hca, h₉⟩ := Runs.bind_inv h₈
+      have hca' := hca
+      obtain ⟨hcarms, hs₉, hlA⟩ := runs_ctorArms_inv hca
+      subst s₉
+      split at h₉
+      · rename_i h' a hget
+        obtain ⟨w, s₁₀, b₁₀, hw, h₁₀⟩ := Runs.bind_inv h₉
+        obtain ⟨hw', hs₁₀⟩ := runs_wanted_inv hw
+        subst s₁₀ hw'
+        subst hcarms
+        exact .inl ⟨c, hh, ps, fs, stA, h', a, bS, b₁₀, hu, hsc, hun, ⟨b₈, hca'⟩, hlA, hget, fun hl => by
+          simp only [hl, BEq.rfl, if_true] at h₁₀; exact h₁₀⟩
+      · exact (runs_err_false h₉).elim
+  · obtain ⟨_, _, _, -, h₅⟩ := Runs.bind_inv h₄
+    exact (runs_err_false h₅).elim
+  · rename_i σ
+    rcases ite_inv h₄ with ⟨-, h₅⟩ | ⟨htt, h₅⟩
+    · unfold Ochr.stuckOn at h₅; exact (throw_false h₅).elim
+    · refine .inr ⟨by simpa using htt, _, .inl ⟨σ, rfl⟩, hu, fun σ' e => ?_⟩
+      cases e
+      obtain ⟨⟨dS, ps⟩, stS, bS, hsc, h₆⟩ := Runs.bind_inv h₅
+      obtain ⟨carms, s₇, b₇, hca, h₇⟩ := Runs.bind_inv h₆
+      obtain ⟨rfl, rfl, hlA⟩ := runs_ctorArms_inv hca
+      refine ⟨dS, ps, s₇, b₆, hsc, hlA, ?_⟩
+      by_cases hl : dS.ctors.length = 1
+      · refine .inl ⟨hl, ?_⟩
+        rcases ite_inv h₇ with ⟨-, h₈⟩ | ⟨hne, -⟩
+        · obtain ⟨r, stE, bE', heta, h₉⟩ := Runs.bind_inv h₈
+          obtain ⟨u', stE', bF, hfire, h₁₀⟩ := Runs.bind_inv h₉
+          obtain rfl := Steps.runs_fire_inv hfire
+          obtain ⟨E', stF, bM, hmap, h₁₁⟩ := Runs.bind_inv h₁₀
+          exact ⟨r, _, stF, b₇, bF, bM, E', heta, hmap, h₁₁⟩
+        · exact absurd (by simpa using hl) hne
+      · exact .inr hl
+  · rename_i t'
+    rcases ite_inv h₄ with ⟨-, h₅⟩ | ⟨htt, -⟩
+    · unfold Ochr.stuckOn at h₅; exact (throw_false h₅).elim
+    · exact .inr ⟨by simpa using htt, _, .inr (.inl ⟨t', rfl⟩), hu, fun σ e => by cases e⟩
+  · rename_i l
+    rcases ite_inv h₄ with ⟨-, h₅⟩ | ⟨htt, -⟩
+    · unfold Ochr.stuckOn at h₅; exact (throw_false h₅).elim
+    · exact .inr ⟨by simpa using htt, _, .inr (.inr ⟨l, rfl⟩), hu, fun σ e => by cases e⟩
+  · exact (runs_err_false h₄).elim
+
+/-- **The constructor-value path at SEVERAL constructors** (merge1; STATED, not proved): the arm of the tag inside
+`joinDrop` in tail position, else (D183) the match is its block's call, `scrutType`'s parameters where typed, every arm
+with its constructor's refinement. No consumer since D183 deleted the derived several-constructor steps. -/
+theorem matchValInv_sev {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms : List (Hint × Term)}
+    {E : Option Value} {tail : Bool} {st st' : MState} {b : Nat} {v : Value} {T? : Option Value} {d : IndDecl}
+    {stS : MState} {b₁ : Nat} {a : Term} (hdir : p.Direct) (hfind : st.inds.find? (·.name == ty) = some d)
+    (hsev : d.ctors.length ≠ 1)
+    (h : Runs (Ochr.evalMatchInd (n + 1) typed p ty arms E tail) st b (v, T?) st') :
+    Runs (if tail then Ochr.joinDrop n (.matchInd p ty arms)
+            (do Ochr.demand stS.wantHere; modify fun s => { s with tailNext := tail }
+                Ochr.eval n typed a (if typed then none else E))
+          else (do
+            let ps ← if typed then (·.2) <$> Ochr.scrutType n p ty else pure []
+            Ochr.blockCall n typed (.matchInd p ty arms) p
+              (arms.zipIdx.map fun ((_, a'), c') => (Ochr.ctorRefinement n d ps c', a')) E))
+      stS b₁ (v, T?) st' := by
   -- MERGE(D183/D187): the block's design is still moving
   sorry
 
@@ -194,7 +354,7 @@ theorem matchOneInvD : Master.MatchOneInvD := by
   have hlen := hone d hfind
   refine ⟨d, stA, bA, hfind, hsort, hlen, hacc, ?_⟩
   rcases hcases with ⟨c, hh, ps, fs, stS, h', a, bS, b₁, hu, hsc, hun, hca, -, hget, hr⟩ | h2
-  · simp only [hlen, BEq.rfl, if_true] at hr
+  · replace hr := hr hlen
     unfold Ochr.demand at hr
     rw [runs_modify_bind, runs_modify_bind] at hr
     exact .inl ⟨c, hh, ps, fs, stS, arms, h', a, bS, b₁, hu, hsc, hun, hca, hget, hr⟩
