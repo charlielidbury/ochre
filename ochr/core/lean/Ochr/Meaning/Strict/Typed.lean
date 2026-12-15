@@ -292,7 +292,7 @@ theorem meanV_tEq' (h : TyS) (A a b : Value) : meanV K ρ φ h (.tEq A a b) =
     if EqOk K.dm.read (meanV K ρ φ (.plain .err) A) (meanV K ρ φ (.plain (capTy K ρ φ A)) a)
         (meanV K ρ φ (.plain (capTy K ρ φ A)) b) then
       .ty (TyM.prop (meanV K ρ φ (.plain (capTy K ρ φ A)) a = meanV K ρ φ (.plain (capTy K ρ φ A)) b))
-    else .ty TyM.err := rfl
+    else .ty TyM.err := by rw [meanV] <;> rfl
 
 theorem meanV_clo' (h : TyS) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) :
     meanV K ρ φ h (.clo cs t rd) =
@@ -300,7 +300,7 @@ theorem meanV_clo' (h : TyS) (cs : List Value) (t : Term) (rd : List (DeclInfo �
         (match runT K ρ φ false (.plain TyM.err) t (stateOf 0 (capsState (capsVals K ρ φ cs) (capsTys K ρ φ rd))) with
         | some ((v, _), _) => v
         | none => .err)
-      else .err := rfl
+      else .err := by rw [meanV] <;> rfl
 
 theorem meanV_tPi' (h : TyS) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) :
     meanV K ρ φ h (.tPi cs t rd) =
@@ -308,7 +308,7 @@ theorem meanV_tPi' (h : TyS) (cs : List Value) (t : Term) (rd : List (DeclInfo �
         (match runT K ρ φ false (.plain TyM.err) t (stateOf 0 (capsState (capsVals K ρ φ cs) (capsTys K ρ φ rd))) with
         | some ((v, _), _) => .ty v.asTy
         | none => .ty TyM.err)
-      else .ty TyM.err := rfl
+      else .ty TyM.err := by rw [meanV] <;> rfl
 
 /-- `D(ā)`'s meaning: the error type, or its arguments are typed. -/
 theorem meanV_tInd_cases (h : TyS) (n : String) (args : List Value) :
@@ -363,10 +363,10 @@ theorem hwt_of_fit : ∀ (v : Value) (h : TyS) (T : TyM), NoProp K v →
   | .tNat, _, _, _, hf => .atom rfl hf
   | .tUnit, _, _, _, hf => .atom rfl hf
   | .sort _, _, _, _, hf => .atom rfl hf
-  | .succ a, _, _, hc, hf => .succ hf (hwt_of_fit a _ _ hc (.inr (.inl (succ_fit hf))))
-  | .tRef A, _, _, hc, hf => .tRef (hwt_of_fit A _ _ hc hf)
-  | .borrow _ w, _, _, hc, hf => .borrow (hwt_of_fit w _ _ hc hf)
-  | .gloan _ w, _, _, hc, hf => .gloan (hwt_of_fit w _ _ hc hf)
+  | .succ a, _, _, hc, hf => .succ hf (hwt_of_fit a _ _ hc (.inr (.inl (succ_fit (by rw [meanV] at hf; exact hf)))))
+  | .tRef A, _, _, hc, hf => .tRef (hwt_of_fit A _ _ hc (by rw [meanV] at hf; exact hf))
+  | .borrow _ w, _, _, hc, hf => .borrow (hwt_of_fit w _ _ hc (by rw [meanV] at hf; exact hf))
+  | .gloan _ w, _, _, hc, hf => .gloan (hwt_of_fit w _ _ hc (by rw [meanV] at hf; exact hf))
   | .sealed _, _, _, _, hf => .sealed hf
   | .tEq A a b, h, T, hc, hf => by
     obtain ⟨cA, ca, cb⟩ := hc
@@ -414,6 +414,7 @@ theorem hwtParams_of (d : IndDecl) : ∀ (args : List Value) (i : Nat) (e : List
   | [], _, _, _, _ => .nil
   | v :: vs, i, e, hc, hp => by
     obtain ⟨cv, cvs⟩ := hc
+    rw [meanParams] at hp
     obtain ⟨h1, h2⟩ := POk.cons (m := meanV K ρ φ (.plain (K.dm.paramTy d i e)) v) hp
     exact .cons (hwt_of_fit v _ _ cv (.inr (.inl h1))) (hwtParams_of d vs (i + 1) _ cvs h2)
 
@@ -422,6 +423,7 @@ theorem hwtFields_of (d d' : IndDecl) (r : Rec) (c : Nat) : ∀ (fs : List Value
   | [], _, _, _, _ => .nil
   | v :: vs, i, e, hc, hp => by
     obtain ⟨cv, cvs⟩ := hc
+    rw [meanFields] at hp
     obtain ⟨h1, h2⟩ := FOk.cons (m := meanV K ρ φ (.plain (K.dm.fieldTyR d r c i e)) v) hp
     exact .cons (fun U hU => hwt_of_fit v _ _ cv (.inr (.inl (h1 U hU))))
       (hwtFields_of d d' r c vs (i + 1) _ cvs h2)
@@ -432,6 +434,7 @@ theorem hwtCaps_of : ∀ (cs : List Value) (rd : List (DeclInfo × Value)),
   | _ :: _, [], _, hk => by simp [capsVals, capsTys, CapsOk] at hk
   | v :: vs, (dI, T) :: rd, hc, hk => by
     obtain ⟨cv, cvs⟩ := hc
+    rw [capsVals, capsTys] at hk
     obtain ⟨h1, h2⟩ := hk
     exact .cons (hwt_of_fit v _ _ cv (.inr (.inl h1))) (hwtCaps_of vs rd cvs h2)
 end
@@ -471,12 +474,13 @@ theorem eq_types_not_hwt (K : RunCtx) (ρ : Assignment) (φ : Future) (h : TyS) 
     rename_i A a b
     simp only [Value.tEq.injEq] at hv
     obtain ⟨rfl, rfl, rfl⟩ := hv
-    have e : capTy K ρ φ .tNat = TyM.nat := rfl
+    have e : capTy K ρ φ .tNat = TyM.nat := by unfold capTy; rw [meanV] <;> rfl
     rw [e] at ha
     generalize hw : Value.tNat = w at ha
     cases ha with
     | atom _ hf =>
       subst hw
+      rw [meanV] at hf
       rcases hf with h1 | ⟨n, hn⟩ | ⟨h1, -⟩
       · cases h1
       · cases hn
@@ -493,7 +497,8 @@ theorem hwt_witness (C : CodeMeaning) (D : Decisions) (ρ : Assignment) (φ : Fu
       (.tEq .tNat .zero .zero) := by
   let K : RunCtx := { dm := DataModel.Program.dmP, Γ := [], C := C, D := D }
   have hok : EqOk K.dm.read (meanV K ρ φ (.plain .err) .tNat) (meanV K ρ φ (.plain (capTy K ρ φ .tNat)) .zero)
-      (meanV K ρ φ (.plain (capTy K ρ φ .tNat)) .zero) := ⟨rfl, .inr ⟨0, rfl⟩, .inr ⟨0, rfl⟩⟩
+      (meanV K ρ φ (.plain (capTy K ρ φ .tNat)) .zero) := by
+    simp only [capTy, meanV]; exact ⟨rfl, .inr ⟨0, rfl⟩, .inr ⟨0, rfl⟩⟩
   refine hwt_of_fit _ _ _ ⟨trivial, trivial, trivial⟩ ?_
   rw [meanV_tEq', if_pos hok]
   exact .inr (.inl (ty_univ0_mem _))
@@ -506,7 +511,7 @@ theorem hwt_witness_side (C : CodeMeaning) (D : Decisions) (ρ : Assignment) (φ
   | tEq _ _ ha _ =>
     simp only [Value.tEq.injEq] at hv
     obtain ⟨rfl, rfl, rfl⟩ := hv
-    exact ha
+    unfold capTy at ha; rw [meanV] at ha; exact ha
   | atom hx _ => subst hv; cases hx
   | _ => cases hv
 

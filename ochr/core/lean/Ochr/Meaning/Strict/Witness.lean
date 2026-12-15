@@ -807,7 +807,7 @@ theorem run_endBad (dm : DataModel) (ρ : Assignment) (tl : Bool) (hint : TyS) :
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   show (runT (Kw dm []) ρ φw false (.plain TyM.err) (.place qY) >>= fun r =>
     SM.guardMod (DiscardOk (Kw dm []) φw r.2) (discardEnd r.2) >>= fun _ =>
-      runT (Kw dm []) ρ φw tl hint (.place (.var 1))) (sF (.el0 Nat 1)) = none
+      runT (Kw dm []) ρ φw tl (tailHint tl hint) (.place (.var 1))) (sF (.el0 Nat 1)) = none
   simp only [Bind.bind, run_moveY]
   rw [SM.guardMod_of (show DiscardOk (Kw dm []) φw { (TyS.plain TyM.nat) with label := none } (sF Sem.moved.succ) from trivial)]
   dsimp only
@@ -957,7 +957,7 @@ theorem run_endOk (dm : DataModel) (ρ : Assignment) (tl : Bool) (hint : TyS) :
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   show (runT (Kw dm []) ρ φw false (.plain TyM.err) (.place qY) >>= fun r =>
     SM.guardMod (DiscardOk (Kw dm []) φw r.2) (discardEnd r.2) >>= fun _ =>
-      runT (Kw dm []) ρ φw tl hint (.seq (.assign qY (.const "c")) (.place (.var 1)))) (sF (.el0 Nat 1)) = _
+      runT (Kw dm []) ρ φw tl (tailHint tl hint) (.seq (.assign qY (.const "c")) (.place (.var 1)))) (sF (.el0 Nat 1)) = _
   simp only [Bind.bind, run_moveY]
   rw [SM.guardMod_of (show DiscardOk (Kw dm []) φw { (TyS.plain TyM.nat) with label := none } (sF Sem.moved.succ) from trivial)]
   dsimp only
@@ -967,12 +967,12 @@ theorem run_endOk (dm : DataModel) (ρ : Assignment) (tl : Bool) (hint : TyS) :
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
   show (runT (Kw dm []) ρ φw false (.plain TyM.err) (.assign qY (.const "c")) >>= fun r =>
     SM.guardMod (DiscardOk (Kw dm []) φw r.2) (discardEnd r.2) >>= fun _ =>
-      runT (Kw dm []) ρ φw tl hint (.place (.var 1))) (sF Sem.moved.succ) = _
+      runT (Kw dm []) ρ φw tl _ (.place (.var 1))) (sF Sem.moved.succ) = _
   simp only [Bind.bind, run_assignY]
   rw [SM.guardMod_of (show DiscardOk (Kw dm []) φw (TyS.plain TyM.unit) (sF (.el0 Nat 1)) from trivial)]
   dsimp only
   rw [show discardEnd (TyS.plain TyM.unit) (sF (.el0 Nat 1)) = sF (.el0 Nat 1) from rfl]
-  exact run_readX dm ρ tl hint
+  exact run_readX dm ρ tl _
 
 /-- **The fundamental lemma applied to a run that ends a borrow over refilled content.** -/
 theorem w_endOk (dm : DataModel) (ρ : Assignment) (tl : Bool) (hint : TyS) :

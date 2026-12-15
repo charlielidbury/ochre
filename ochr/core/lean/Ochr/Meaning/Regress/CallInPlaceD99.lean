@@ -138,7 +138,7 @@ theorem callFrame_id1r (cd : DeclInfo) (bs : List PBind) (hb : bs = bindsOf (Kc 
   subst hb
   simp [callFrame, capsState, capsVals, capsTys, SState.pushFrame, SState.pushBind, SState.topIdx, pushBindShaped,
     SState.takeLabel, SState.holderOf, SState.positions, List.range', S₂r, Attack.S₂, SState.freshLoan, SState.setLent,
-    SState.setAt, SPr, yFrame, selfId1P, xB, bindsOf, runBinds, mkBind, selfSlot]
+    SState.setAt, SPr, yFrame, selfId1P, xB, bindsOf, runBinds, runT, mkBind, selfSlot]
   refine ⟨rfl, ?_, ?_⟩
   · funext p
     by_cases h1 : p = Pos.bind 1 1 <;> by_cases h2 : p = Pos.temp 0 0 <;> simp [h1, h2]

@@ -13,26 +13,27 @@ open Ochr.Meaning
 section
 variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
-theorem fund_zero : Fund K ρ φ .zero := fun tl hint =>
-  show FundAt _ _ _ (pure (.el0 Nat 0, .plain TyM.nat)) from fund_pure (.inl ⟨0, rfl⟩) rfl
+theorem fund_zero : Fund K ρ φ .zero := fun tl hint => by
+  rw [runT]; exact show FundAt _ _ _ (pure (.el0 Nat 0, .plain TyM.nat)) from fund_pure (.inl ⟨0, rfl⟩) rfl
 
-theorem fund_tt : Fund K ρ φ .tt := fun tl hint =>
-  show FundAt _ _ _ (pure (.el0 Unit (), .plain TyM.unit)) from fund_pure (.inl ⟨(), rfl⟩) rfl
+theorem fund_tt : Fund K ρ φ .tt := fun tl hint => by
+  rw [runT]; exact show FundAt _ _ _ (pure (.el0 Unit (), .plain TyM.unit)) from fund_pure (.inl ⟨(), rfl⟩) rfl
 
-theorem fund_nat : Fund K ρ φ .nat := fun tl hint =>
-  show FundAt _ _ _ (pure (.ty TyM.nat, .plain (TyM.univ 1))) from fund_pure (.inl (ty_univ1_mem _ rfl)) rfl
+theorem fund_nat : Fund K ρ φ .nat := fun tl hint => by
+  rw [runT]; exact show FundAt _ _ _ (pure (.ty TyM.nat, .plain (TyM.univ 1))) from fund_pure (.inl (ty_univ1_mem _ rfl)) rfl
 
-theorem fund_unit : Fund K ρ φ .unit := fun tl hint =>
-  show FundAt _ _ _ (pure (.ty TyM.unit, .plain (TyM.univ 1))) from fund_pure (.inl (ty_univ1_mem _ rfl)) rfl
+theorem fund_unit : Fund K ρ φ .unit := fun tl hint => by
+  rw [runT]; exact show FundAt _ _ _ (pure (.ty TyM.unit, .plain (TyM.univ 1))) from fund_pure (.inl (ty_univ1_mem _ rfl)) rfl
 
-theorem fund_sort (l : Nat) : Fund K ρ φ (.sort l) := fun tl hint =>
-  show FundAt _ _ _ (pure (.ty (TyM.univ l), .plain (TyM.univ (sortSucc l)))) from fund_pure (goodRes_sort l) rfl
+theorem fund_sort (l : Nat) : Fund K ρ φ (.sort l) := fun tl hint => by
+  rw [runT]; exact show FundAt _ _ _ (pure (.ty (TyM.univ l), .plain (TyM.univ (sortSucc l)))) from fund_pure (goodRes_sort l) rfl
 
-theorem fund_const (hc : FundCtx K) (n : String) : Fund K ρ φ (.const n) := fun tl hint =>
-  show FundAt _ _ _ (pure (K.C.global n)) from fund_pure (hc.globals n).1 (hc.globals n).2
+theorem fund_const (hc : FundCtx K) (n : String) : Fund K ρ φ (.const n) := fun tl hint => by
+  rw [runT]; exact show FundAt _ _ _ (pure (K.C.global n)) from fund_pure (hc.globals n).1 (hc.globals n).2
 
 /-- `Eq(A, a, b)`: a proposition, on a copy. -/
 theorem fund_eq (A a b : Term) : Fund K ρ φ (.eq A a b) := fun tl hint => by
+  rw [runT]
   show FundAt _ _ _ (SM.onCopy _)
   refine fund_onCopy fun s s' r h => ?_
   obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some h
@@ -155,19 +156,19 @@ theorem fund_premises (xs : List Term) (x : SM Res)
     exact ih s₁ h2
 
 theorem fund_cong (f h : Term) : Fund K ρ φ (.cong f h) := fun tl hint =>
-  fund_premises [h] _ rfl
+  fund_premises [h] _ (by rw [runT]; rfl)
 
 theorem fund_symm (h : Term) : Fund K ρ φ (.prim "symm" [h]) := fun tl hint =>
-  fund_premises [h] _ rfl
+  fund_premises [h] _ (by rw [runT]; rfl)
 
 theorem fund_trans (h k : Term) : Fund K ρ φ (.prim "trans" [h, k]) := fun tl hint =>
-  fund_premises [h, k] _ rfl
+  fund_premises [h, k] _ (by rw [runT]; rfl)
 
 theorem fund_rewrite (h u : Term) : Fund K ρ φ (.prim "rewrite" [h, u]) := fun tl hint =>
-  fund_premises [h, u] _ rfl
+  fund_premises [h, u] _ (by rw [runT]; rfl)
 
 theorem fund_rewriteR (h u : Term) : Fund K ρ φ (.prim "rewriteR" [h, u]) := fun tl hint =>
-  fund_premises [h, u] _ rfl
+  fund_premises [h, u] _ (by rw [runT]; rfl)
 
 /-- A place read (copy or move): `readPlace_fund_all`. -/
 theorem fund_place (_hc : FundCtx K) (p : Place) : Fund K ρ φ (.place p) := fun tl hint => by
@@ -222,7 +223,7 @@ theorem runFieldsS_pres (stmt : Bool) (d : IndDecl) (c : Nat) :
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
     exact hs
   | a :: as, ha, i, rh, sol, earlier, s, s', fs, hs, h => by
-    simp only [runFields] at h
+    rw [runFields.eq_def] at h; simp only at h
     obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some h
     obtain ⟨h2, -⟩ := SM.ite_fail_some h2
     obtain ⟨y, s₂, h3, h4⟩ := SM.bind_some h2
