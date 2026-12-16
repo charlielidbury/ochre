@@ -123,15 +123,243 @@ theorem sgood_pushBlockFrame {s : SState} {args : List Res} (ha : ArgsGood K φ 
       ⟨hl₁.1.imp (SState.live_pushFrameB s l).mpr fun hu q => by rw [SState.valAt_pushFrameB]; exact hu q, hl₁.2⟩
     exact SState.lou1_pushBindShaped hs₁.acyc.2.2 hne₁ unitSlot _ rfl hl₂
 
-/-- **The pop of a block's frame keeps the invariant and the result's label** (BLOCK(D187), NEEDS A LEMMA for the first
-two conjuncts: the drops by `sgood_letDrop`, the ends by `sgood_foldOk`, the frame's removal as `sgood_transfer` with the
-frame removed between the take and the park, its hypothesis by holder counting as `popBlockFrame_props`'s; `heldTy`
-and `heldMem` are kept throughout, so the kept label still records the result's type). The third is `popBlockFrame_props`. -/
+/-! ## The frame's removal keeps the invariant (lead103)
+
+Why the removal cannot leave a position reading the removed frame: a position's meaning is a function of the future
+alone (no pointers), so a position below the top frame can depend on the frame only through the futures of labels whose
+holders sat in it. After the pop's ends, holder counting (`SState.ends_hno`: `liveLabels` lists a label once per holder,
+and the ends end each listed one) leaves every live label but the kept one a holder below the top frame, and the kept
+one is parked below. So the live labels are the same before and after (`dropBlockFrame_rinv`), their recorded types
+too, the typed futures are the same set, and every position below reads what it read (`valAt_removeTop`), the kept
+label's old holder `moved`. -/
+
+theorem tyAt_removeTop (s : SState) {f i : Nat} (h : f < s.topIdx) :
+    s.removeTop.tyAt (.bind f i) = s.tyAt (.bind f i) := by
+  unfold SState.topIdx at h
+  simp only [SState.removeTop, SState.tyAt, List.getElem?_dropLast, if_pos h]
+
+theorem readsBelow_removeTop {s : SState} (hs : s.ReadsBelow) : s.removeTop.ReadsBelow := by
+  intro q k ⟨ψ, x, hne⟩
+  show k < s.nextLoan
+  by_cases hq : q.frameOf < s.topIdx
+  · exact hs q k ⟨ψ, x, by simpa [SState.toMean, SState.valAt_removeTop s hq] using hne⟩
+  · have hn : q ∉ s.removeTop.positions := fun hm => hq ((SState.mem_positions_removeTop s q).mp hm).2
+    simp [SState.toMean, SState.valAt_of_not_mem _ _ hn] at hne
+
+theorem shape_removeTop_some {s : SState} (hsa : SState.ShapeAt s) {p : Pos} {x : Nat}
+    (h : s.removeTop.shape p = some x) : s.shape p = some x ∧ p.frameOf < s.topIdx := by
+  change (if p.frameOf = s.topIdx then none else s.shape p) = some x at h
+  split at h
+  · cases h
+  · rename_i hne
+    have := SState.frameOf_lt_of_mem (hsa p x h).1
+    unfold SState.topIdx at hne ⊢
+    exact ⟨h, by omega⟩
+
+/-- A state with no frame is good (the block's frame pushed on an empty state, then removed). -/
+theorem sgood_of_env_nil {s : SState} (hi : SState.RInv (fun _ => True) s) (he : s.env = []) :
+    SGood K.dm K.Γ φ s := by
+  have hnp : ∀ p, p ∉ s.positions := fun p hp => by rw [SState.positions_eq, he] at hp; simp at hp
+  have hns : ∀ p x, s.shape p ≠ some x := fun p x h => hnp p (hi.2.2 p x h).1
+  refine ⟨fun _ _ f i h => absurd h (hnp _), fun _ _ p l h => absurd h (hns p l), fun l hl => ?_,
+    fun f i l h => absurd h (hns _ l), hi, fun q k ⟨ψ, x, hne⟩ => ?_, fun p q l h => absurd h (hns p l)⟩
+  · obtain ⟨p, hp, -⟩ := (SState.live_iff s l).mp hl; exact absurd hp (hnp p)
+  · simp [SState.toMean, SState.valAt_of_not_mem _ _ (hnp q)] at hne
+
+/-- The frame removed, no label kept: every live label has a holder below. -/
+theorem sgood_removeTop {s : SState} (hs : SGood K.dm K.Γ φ s)
+    (hno : ∀ x, s.Live x → ∃ p ∈ s.positions, p.frameOf < s.topIdx ∧ s.shape p = some x) :
+    SGood K.dm K.Γ φ s.removeTop := by
+  obtain ⟨hi, hlive⟩ := SState.removeTop_rinv hs.acyc hno
+  have hsa := hs.acyc.2.2
+  have hTF : ∀ ψ, TypedF K.dm K.Γ φ s.removeTop ψ ↔ TypedF K.dm K.Γ φ s ψ := typedF_congr hlive rfl
+  refine ⟨fun ψ hψ f i hpi => ?_, fun ψ hψ p l hl => ?_, fun l hl => ?_, fun f i l hl => ?_, hi,
+    readsBelow_removeTop hs.fresh, hs.uniq.of_shape fun p l h => (shape_removeTop_some hsa h).1⟩
+  · obtain ⟨hp, hf⟩ := (SState.mem_positions_removeTop s _).mp hpi
+    rw [SState.valAt_removeTop s hf, tyAt_removeTop s (show f < s.topIdx from hf)]
+    exact hs.bind ψ ((hTF ψ).mp hψ) f i hp
+  · obtain ⟨hl', hf⟩ := shape_removeTop_some hsa hl
+    rw [SState.valAt_removeTop s hf]
+    exact hs.holder ψ ((hTF ψ).mp hψ) p l hl'
+  · exact hs.held l ((hlive l).mp hl)
+  · obtain ⟨hl', hf⟩ := shape_removeTop_some hsa hl
+    rw [tyAt_removeTop s (show f < s.topIdx from hf)]
+    exact hs.holderTy f i l hl'
+
+/-- The frame removed, the kept label's holder taken first and parked below after, holding the result (a member of the
+label's recorded type): `sgood_transfer` with the frame removed between the take and the park. -/
+theorem sgood_removePark {s : SState} (hs : SGood K.dm K.Γ φ s) (r : Sem) {k : Nat} (htop : 0 < s.topIdx)
+    (hk : s.Live k) (hr : PMem K.dm K.Γ r (s.heldTy k))
+    (hno : ∀ x, s.Live x → some k ≠ some x → ∃ p ∈ s.positions, p.frameOf < s.topIdx ∧ s.shape p = some x) :
+    SGood K.dm K.Γ φ ((s.takeLabel k).removeTop.pushTempShaped (fun _ => r) k) := by
+  obtain ⟨hi, hlive⟩ := dropBlockFrame_rinv hs.acyc r (some k) htop (fun _ e => Option.some.inj e ▸ hk) hno
+  have e : dropBlockFrame r (some k) s = (s.takeLabel k).removeTop.pushTempShaped (fun _ => r) k := rfl
+  rw [e] at hi hlive
+  have hsa := hs.acyc.2.2
+  obtain ⟨h, hh⟩ := SState.holderOf_of_live hk
+  obtain ⟨hval₁, hsh₁, hty₁, hHT₁, hHM₁⟩ := takeLabel_view hh
+  have ht1 : (s.takeLabel k).topIdx = s.topIdx := topIdx_envLe (envLe_takeLabel s k)
+  have hsa₁ : SState.ShapeAt (s.takeLabel k) := SState.takeLabel_shapeAt hsa k
+  have hsaU : SState.ShapeAt (s.takeLabel k).removeTop := SState.removeTop_shapeAt hsa₁
+  have hneU : (s.takeLabel k).removeTop.env ≠ [] := by
+    intro he
+    have h1 : ((s.takeLabel k).removeTop.env).length = (s.takeLabel k).env.length - 1 := List.length_dropLast
+    rw [he, (envLe_takeLabel s k).1] at h1
+    unfold SState.topIdx at htop
+    simp only [List.length_nil] at h1
+    omega
+  have hHT : ((s.takeLabel k).removeTop.pushTempShaped (fun _ => r) k).heldTy = s.heldTy := by
+    rw [heldTy_pushTempShaped]; exact hHT₁
+  have hHM : ((s.takeLabel k).removeTop.pushTempShaped (fun _ => r) k).heldMem = s.heldMem := by
+    rw [heldMem_pushTempShaped]; exact hHM₁
+  have hTF : ∀ ψ, TypedF K.dm K.Γ φ ((s.takeLabel k).removeTop.pushTempShaped (fun _ => r) k) ψ ↔
+      TypedF K.dm K.Γ φ s ψ := typedF_congr hlive hHT
+  refine ⟨fun ψ hψ f i hpi => ?_, fun ψ hψ p l' hl' => ?_, fun l' hl' => ?_, fun f i l' hl' => ?_, hi, ?_, ?_⟩
+  · rw [bind_mem_pushTempShaped] at hpi
+    obtain ⟨hp, hf⟩ := (SState.mem_positions_removeTop _ _).mp hpi
+    rw [SState.takeLabel_positions] at hp
+    rw [valAt_pushTempShaped_bind, tyAt_pushTempShaped, SState.valAt_removeTop _ hf,
+      tyAt_removeTop _ (show f < (s.takeLabel k).topIdx from hf), hval₁, hty₁]
+    split
+    · exact .inl (.moved _)
+    · exact hs.bind ψ ((hTF ψ).mp hψ) f i hp
+  · rw [hHT]
+    rcases pushTempShaped_holder hsaU hneU _ k hl' with ⟨-, hsh, hpv⟩ | ⟨rfl, -, hpv⟩
+    · obtain ⟨hsh', hf⟩ := shape_removeTop_some hsa₁ hsh
+      rw [hsh₁] at hsh'
+      split at hsh'
+      · cases hsh'
+      · rename_i hph
+        rw [hpv, SState.valAt_removeTop _ hf, hval₁, if_neg hph]
+        exact hs.holder ψ ((hTF ψ).mp hψ) p l' hsh'
+    · rw [hpv]; exact hr
+  · rw [hHT, hHM]; exact hs.held l' ((hlive l').mp hl')
+  · rw [hHT, tyAt_pushTempShaped]
+    rcases pushTempShaped_holder hsaU hneU _ k hl' with ⟨-, hsh, -⟩ | ⟨-, hnb, -⟩
+    · obtain ⟨hsh', hf⟩ := shape_removeTop_some hsa₁ hsh
+      rw [tyAt_removeTop _ (show f < (s.takeLabel k).topIdx from hf), hty₁]
+      rw [hsh₁] at hsh'
+      split at hsh'
+      · cases hsh'
+      · exact hs.holderTy f i l' hsh'
+    · exact absurd rfl (hnb f i)
+  · exact SState.readsBelow_pushTempShaped (readsBelow_removeTop (SState.readsBelow_takeLabel hs.fresh k)) _ _
+      (fun _ ⟨_, _, h⟩ => absurd rfl h)
+  · exact ((hs.uniq.takeLabel k).of_shape fun p l h => (shape_removeTop_some hsa₁ h).1).pushTempShaped _
+      fun q hq => SState.takeLabel_free hs.uniq hsa k q (shape_removeTop_some hsa₁ hq).1
+
+/-- A [Drop] at the pop keeps every label's record. -/
+theorem held_dropTop (s : SState) : (dropTop s).heldTy = s.heldTy ∧ (dropTop s).heldMem = s.heldMem := by
+  unfold dropTop
+  cases topHeld s with
+  | some l => exact ⟨heldTy_endLabel s l, heldMem_endLabel s l⟩
+  | none =>
+    show (letLenders s).heldTy = s.heldTy ∧ (letLenders s).heldMem = s.heldMem
+    unfold letLenders
+    split
+    · exact ⟨heldTy_access _ _ _, heldMem_access _ _ _⟩
+    · exact ⟨rfl, rfl⟩
+
+/-- The pop's drops keep the invariant (`sgood_letDrop` at each, its ends checked) and every label's record. -/
+theorem dropBinds_sgood : ∀ (n : Nat) {s s' : SState}, SGood K.dm K.Γ φ s → dropBinds K φ n s = some s' →
+    SGood K.dm K.Γ φ s' ∧ s'.heldTy = s.heldTy ∧ s'.heldMem = s.heldMem
+  | 0, s, s', hs, h => by
+    simp only [dropBinds, Option.some.injEq] at h
+    subst h; exact ⟨hs, rfl, rfl⟩
+  | n + 1, s, s', hs, h => by
+    simp only [dropBinds] at h
+    split at h
+    · rename_i hok
+      obtain ⟨hs₂, h1, h2⟩ := dropBinds_sgood n (sgood_letDrop hs hok) h
+      exact ⟨hs₂, h1.trans (held_dropTop s).1, h2.trans (held_dropTop s).2⟩
+    · cases h
+
+/-- The frame's removal keeps the invariant, given what the pop's ends leave (`SState.ends_hno`) and the kept label's
+park holding a member of its recorded type. -/
+theorem sgood_dropBlockFrame {s : SState} (hs : SGood K.dm K.Γ φ s) (r : Sem) (keep : Option Nat)
+    (hk : ∀ k, keep = some k → s.Live k ∧ PMem K.dm K.Γ r (s.heldTy k))
+    (hno : ∀ x, s.Live x → keep ≠ some x → ∃ p ∈ s.positions, p.frameOf < s.topIdx ∧ s.shape p = some x) :
+    SGood K.dm K.Γ φ (dropBlockFrame r keep s) := by
+  by_cases h0 : 0 < s.topIdx
+  · rw [SState.dropBlockFrame_eq]
+    cases keep with
+    | none => exact sgood_removeTop hs fun x hx => hno x hx (by simp)
+    | some k => exact sgood_removePark hs r h0 (hk k rfl).1 (hk k rfl).2 hno
+  · obtain ⟨hi, he⟩ := SState.dropBlockFrame_rinv0 hs.acyc r keep (by omega)
+    exact sgood_of_env_nil hi he
+
+/-- `fund_popBlockFrame`'s first two conjuncts: the drops (`dropBinds_sgood`), the ends (`foldl_endLabel_sgood`), the
+frame's removal (`sgood_dropBlockFrame`, its side condition by holder counting, `SState.ends_hno`, as in
+`popBlockFrame_props`); the records kept throughout, so the kept label (the result's own, `blockKeep`) still records the
+result's type. -/
+theorem popBlockFrame_sgood {isRef : Bool} {start n : Nat} {r : Sem} {R : TyS} {s s' : SState} {keep : Option Nat}
+    (hs : SGood K.dm K.Γ φ s) (hg : GoodRes K.dm.read (r, R)) (hl : LabOk K.dm s (r, R))
+    (h : popBlockFrame K φ isRef start n r R.label s = some (s', keep)) :
+    SGood K.dm K.Γ φ s' ∧ LabOk K.dm s' (r, { R with label := keep }) := by
+  unfold popBlockFrame at h
+  obtain ⟨s₆, h6, h⟩ := Option.bind_eq_some_iff.mp h
+  dsimp only at h
+  split at h
+  rotate_left
+  · cases h
+  rename_i hends
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+  obtain ⟨hs₆, hT₆, hM₆⟩ := dropBinds_sgood n hs h6
+  have hkeep : ∀ k, blockKeep isRef R.label s₆ = some k → R.label = some k ∧ s₆.Live k := by
+    intro k hk
+    unfold blockKeep at hk
+    cases e : R.label with
+    | none => simp only [e] at hk; cases hk
+    | some k' =>
+      simp only [e] at hk
+      split at hk
+      · rename_i hc; cases hk; exact ⟨rfl, hc.2⟩
+      · cases hk
+  obtain ⟨hk₇, hno₇⟩ := SState.ends_hno s₆ (fun l => decide ((l ≥ start ∨ (s₆.holderOf l).map Pos.frameOf = some s₆.topIdx) ∧
+      some l ≠ blockKeep isRef R.label s₆)) (blockKeep isRef R.label s₆)
+      (fun k hk => ⟨(hkeep k hk).2, by simp [hk]⟩)
+      (fun x h hPx hkx hh => by
+        simp only [hh, Option.map_some, Option.some.injEq, decide_eq_false_iff_not, not_and] at hPx
+        exact fun hf => hPx (.inr hf) (fun e => hkx e.symm))
+  have hkR : ∀ k, blockKeep isRef R.label s₆ = some k → R.label = some k := fun k hk => (hkeep k hk).1
+  generalize List.filter (fun l => decide ((l ≥ start ∨ (s₆.holderOf l).map Pos.frameOf = some s₆.topIdx) ∧
+      some l ≠ blockKeep isRef R.label s₆)) s₆.liveLabels = ends at hk₇ hno₇ hends ⊢
+  generalize blockKeep isRef R.label s₆ = keep at hk₇ hno₇ hkR ⊢
+  have hs₇ : SGood K.dm K.Γ φ (ends.foldl SState.endLabel s₆) := foldl_endLabel_sgood ends hs₆ hends
+  have hT₇ := heldTy_foldl_endLabel ends s₆
+  have hM₇ := heldMem_foldl_endLabel ends s₆
+  have ht₇ : (ends.foldl SState.endLabel s₆).topIdx = s₆.topIdx := topIdx_envLe (envLe_foldl_endLabel ends s₆)
+  have hheld : (dropBlockFrame r keep (ends.foldl SState.endLabel s₆)).heldTy = s.heldTy ∧
+      (dropBlockFrame r keep (ends.foldl SState.endLabel s₆)).heldMem = s.heldMem := by
+    rw [SState.dropBlockFrame_eq]
+    cases keep with
+    | none => exact ⟨hT₇.trans hT₆, hM₇.trans hM₆⟩
+    | some k =>
+      refine ⟨?_, ?_⟩
+      · rw [heldTy_pushTempShaped]; exact (heldTy_takeLabel _ k).trans (hT₇.trans hT₆)
+      · rw [heldMem_pushTempShaped]; exact (heldMem_takeLabel _ k).trans (hM₇.trans hM₆)
+  refine ⟨sgood_dropBlockFrame hs₇ r keep (fun k hk => ⟨hk₇ k hk, ?_⟩) (fun x hx hkx => ?_), fun k hk => ?_⟩
+  · obtain ⟨h1, h2⟩ := hl k (hkR k hk)
+    rw [hT₇, hT₆, h1]
+    rw [h1] at h2
+    rcases hg with hv | hv | ⟨he, -⟩
+    · exact .mem hv
+    · simp only at hv; rw [hv]; exact .moved _
+    · rw [he] at h2; exact absurd h2 (DataModel.err_mem_false _ _)
+  · obtain ⟨p, hp, hf, hsh⟩ := hno₇ x hx hkx
+    exact ⟨p, hp, by rw [ht₇]; exact hf, hsh⟩
+  · rw [hheld.1, hheld.2]
+    exact hl k (hkR k hk)
+
+/-- **The pop of a block's frame keeps the invariant and the result's label** (BLOCK(D187)): the first two conjuncts are
+`popBlockFrame_sgood` (lead103: the drops by `sgood_letDrop`, the ends by `foldl_endLabel_sgood`, the frame's removal as
+`sgood_transfer` with the frame removed between the take and the park, its hypothesis by holder counting as
+`popBlockFrame_props`'s; `heldTy` and `heldMem` are kept throughout). The third is `popBlockFrame_props`. -/
 theorem fund_popBlockFrame {isRef : Bool} {start n : Nat} {r : Sem} {R : TyS} {s s' : SState} {keep : Option Nat}
     (hs : SGood K.dm K.Γ φ s) (hg : GoodRes K.dm.read (r, R)) (hl : LabOk K.dm s (r, R)) (hlou : LoU s R.label)
     (h : popBlockFrame K φ isRef start n r R.label s = some (s', keep)) :
     (SGood K.dm K.Γ φ s' ∧ LabOk K.dm s' (r, { R with label := keep })) ∧ LoU s' keep :=
-  ⟨sorry, (popBlockFrame_props K φ (fun _ => True) hs.acyc h).2.1⟩
+  ⟨popBlockFrame_sgood hs hg hl h, (popBlockFrame_props K φ (fun _ => True) hs.acyc h).2.1⟩
 
 /-- **A block's call keeps the fundamental lemma**, given its arguments' and its body's. -/
 theorem fund_blockCall {isRef : Bool} {ds : List DeclInfo} {argsRun : SM (List Res)} {bodyRun : SM Res}
