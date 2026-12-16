@@ -205,6 +205,7 @@ import Ochr.Meaning.Steps.MasterPlace
 import Ochr.Meaning.Steps.MasterAssign
 import Ochr.Meaning.Steps.MasterKind
 import Ochr.Meaning.Steps.MasterCall
+import Ochr.Meaning.Steps.MasterBlock
 import Ochr.Meaning.Steps.CallGAttack
 import Ochr.Meaning.Steps.LaterGuards
 import Ochr.Meaning.Steps.SplitP
