@@ -172,8 +172,9 @@ theorem fund_join (_hc : FundCtx K) {s₂ : SState} {r : Res} (lend : Option Nat
   · rw [e]; exact ⟨hg, hjh, lou_setLent.mpr hjl, sgood_setLent hj k xs⟩
 
 /-- A match on a number: the tag read (an access), the block entry (accesses), the arm, the join. -/
-theorem fund_matchNat (hc : FundCtx K) {p : Place} {z u : Term} (hz : Fund K ρ φ z) (hu : Fund K ρ φ u) :
-    Fund K ρ φ (.matchNat p z u) := fun tl hint => by
+theorem fund_matchNat (hc : FundCtx K) {p : Place} {z u : Term} (hz : Fund K ρ φ z) (hu : Fund K ρ φ u) (tl : Bool)
+    (hb : tl = false → ∀ s hint, FundAt K.dm K.Γ φ (runT K ρ φ true hint (blockBodyOf K φ s (.matchNat p z u)))) :
+    ∀ hint, FundAt K.dm K.Γ φ (runT K ρ φ tl hint (.matchNat p z u)) := fun hint => by
   intro s s' r hs h
   rw [runT] at h
   refine fund_erasedS ?_ s s' r hs h
@@ -235,7 +236,9 @@ theorem fund_runArmS : ∀ (arms : List (Hint × Term)), (∀ a ∈ arms, Fund K
 /-- A match on a constructor value: the tag read, the block entry, the arm, the join (none on a proof
 or a one-constructor type). -/
 theorem fund_matchInd (hc : FundCtx K) {p : Place} {n : String} {arms : List (Hint × Term)}
-    (ha : ∀ a ∈ arms, Fund K ρ φ a.2) : Fund K ρ φ (.matchInd p n arms) := fun tl hint => by
+    (ha : ∀ a ∈ arms, Fund K ρ φ a.2) (tl : Bool)
+    (hb : tl = false → ∀ s hint, FundAt K.dm K.Γ φ (runT K ρ φ true hint (blockBodyOf K φ s (.matchInd p n arms)))) :
+    ∀ hint, FundAt K.dm K.Γ φ (runT K ρ φ tl hint (.matchInd p n arms)) := fun hint => by
   intro s s' r hs h
   rw [runT] at h
   refine fund_erasedS ?_ s s' r hs h
@@ -302,7 +305,8 @@ variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
 /-- `J(A, a, b, P, h, t)`: the endpoints, motive and proof on copies, the motive at the first endpoint on a copy
 (the transported term's hint, main's D124), then the block's call (D184). -/
-theorem fund_J (hc : FundCtx K) {A a b P h t : Term} (ht : Fund K ρ φ t) :
+theorem fund_J (hc : FundCtx K) {A a b P h t : Term} (ht : Fund K ρ φ t)
+    (hb : ∀ s hint, FundAt K.dm K.Γ φ (runT K ρ φ true hint (blockBodyOf K φ s t))) :
     Fund K ρ φ (.prim "J" [A, a, b, P, h, t]) := fun tl hint => by
   intro s s' r hs hr
   rw [runT] at hr

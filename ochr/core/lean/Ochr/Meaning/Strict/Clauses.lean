@@ -354,7 +354,9 @@ theorem headOf_some' {f : Term} {rd : Place → SM Res} {rn : SM Res} {s s' : SS
 result is a member of the type it is given (`callOf_res_mem`, from `ApplyMem.app_mem'`), the state is
 `callOfS_sgood`'s, a returned borrow's label is parked (`callOfS_lou`). -/
 theorem fund_call (_hc : FundCtx K) {f : Term} {args : List Term} {hd : Bool} (hf : Fund K ρ φ f)
-    (hargs : ∀ a ∈ args, Fund K ρ φ a) : Fund K ρ φ (.call f args hd) := fun tl hint => by
+    (hargs : ∀ a ∈ args, Fund K ρ φ a)
+    (hsb : ∀ x, blockHead? f = some x → Fund K ρ φ x.1.1 ∧ Fund K ρ φ x.1.2.1) :
+    Fund K ρ φ (.call f args hd) := fun tl hint => by
   intro s s' r hs h
   rw [runT] at h
   refine fund_erasedS ?_ s s' r hs h

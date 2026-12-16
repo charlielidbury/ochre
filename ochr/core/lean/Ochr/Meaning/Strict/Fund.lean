@@ -1,4 +1,5 @@
 import Ochr.Meaning.Strict.Clauses2
+import Ochr.Meaning.Strict.BlockVals
 
 /-!
 # THE FUNDAMENTAL LEMMA (on the strict run `runT`)
@@ -39,7 +40,9 @@ theorem runS_prim_other (n : String) (args : List Term) (tl : Bool) (hint : TyS)
   · exact fun f u e1 e2 => h9 f u ⟨e1, e2⟩
 /-- The `.prim` clauses: the four equality rules, `J`, the in-place reads, `split f in u` (its term's run, docs/31
 D175), and failure otherwise. -/
-theorem fund_prim (hc : FundCtx K) (n : String) (args : List Term) (ha : ∀ t ∈ args, Fund K ρ φ t) :
+theorem fund_prim (hc : FundCtx K) (n : String) (args : List Term) (ha : ∀ t ∈ args, Fund K ρ φ t)
+    (hJ : ∀ A a b P h t, n = "J" → args = [A, a, b, P, h, t] →
+      ∀ s hint, FundAt K.dm K.Γ φ (runT K ρ φ true hint (blockBodyOf K φ s t))) :
     Fund K ρ φ (.prim n args) := by
   by_cases e1 : ∃ h, n = "symm" ∧ args = [h]
   · obtain ⟨h, rfl, rfl⟩ := e1; exact fund_symm h
@@ -50,7 +53,7 @@ theorem fund_prim (hc : FundCtx K) (n : String) (args : List Term) (ha : ∀ t �
   by_cases e4 : ∃ h u, n = "rewriteR" ∧ args = [h, u]
   · obtain ⟨h, u, rfl, rfl⟩ := e4; exact fund_rewriteR h u
   by_cases e5 : ∃ A a b P h t, n = "J" ∧ args = [A, a, b, P, h, t]
-  · obtain ⟨A, a, b, P, h, t, rfl, rfl⟩ := e5; exact fund_J hc (ha t (by simp))
+  · obtain ⟨A, a, b, P, h, t, rfl, rfl⟩ := e5; exact fund_J hc (ha t (by simp)) (hJ A a b P h t rfl rfl)
   by_cases e6 : ∃ u, n = "clone" ∧ args = [u]
   · obtain ⟨u, rfl, rfl⟩ := e6
     intro tl hint s s' r hs h; rw [runT] at h; exact fund_inPlace hc (ha u (by simp)) tl hint s s' r hs h
@@ -96,51 +99,80 @@ theorem valsP_of_tested {v : Value} (hv : (v.hintTested || v.isTyVal) = true) : 
   exact ⟨hg, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩
 
 mutual
-/-- **THE FUNDAMENTAL LEMMA.** From a good state, every successful strict run of a term (at any hint,
-in or out of tail position) returns a good result, its label recording its type and live or unread,
-and leaves a good state; given the context (`FundCtx`) and the lemma at the term's embedded values. -/
-theorem fund_all (hc : FundCtx K) : ∀ (t : Term), t.valsOk (ValsP K ρ φ) → Fund K ρ φ t
-  | .place p, _ => fund_place hc p
-  | .borrow p, _ => fund_borrow hc p
-  | .assign _ u, h => fund_assign hc (fund_all hc u h)
-  | .letIn _ u w, h => fund_letIn hc (fund_all hc u h.1) (fund_all hc w h.2)
-  | .seq u w, h => fund_seq (fund_all hc u h.1) (fund_all hc w h.2)
-  | .matchNat _ z u, h => fund_matchNat hc (fund_all hc z h.1) (fund_all hc u h.2)
-  | .const n, _ => fund_const hc n
-  | .val _, h => h.1
-  | .sort l, _ => fund_sort l
-  | .pi hs ds c, _ => fund_pi hs ds c
-  | .fix .., _ => fund_fix hc
-  | .call f args _, h => fund_call hc (fund_all hc f h.1) (fund_list hc args h.2)
-  | .nat, _ => fund_nat
-  | .zero, _ => fund_zero
-  | .succ u, h => fund_succ (fund_all hc u h)
-  | .unit, _ => fund_unit
-  | .tt, _ => fund_tt
-  | .eq A a b, _ => fund_eq A a b
-  | .cong f h, _ => fund_cong f h
-  | .ref A, h => fund_ref (fund_all hc A h)
-  | .id A t u, _ => fund_id A t u
-  | .ascribe u _, h => fund_ascribe (fund_all hc u h.1)
-  | .prim n args, h => fund_prim hc n args (fund_list hc args h)
-  | .tind n args, _ => fund_tind hc n args
-  | .ctor _ _ _ _ args, h => fund_ctor (fund_list hc args h.2)
-  | .matchInd _ _ arms, h => fund_matchInd hc (fund_arms hc arms h)
-termination_by structural t => t
+/-- **THE FUNDAMENTAL LEMMA, at one tail flag.** From a good state, every successful strict run of a term (at any hint)
+returns a good result, its label recording its type and live or unread, and leaves a good state; given the context
+(`FundCtx`) and the lemma at the term's embedded values. By `runT`'s own measure (lead102): a block's body is not a
+subterm of its match (`blockBodyOf`, `wt_blockBodyOf_le`), and a sealed block's body is inside its head's VALUE, but
+each weighs no more than its match (run in tail position, so the flag pays) or less than its head. -/
+theorem fund_allT (hc : FundCtx K) : ∀ (tl : Bool) (t : Term), t.valsOk (ValsP K ρ φ) →
+    ∀ hint, FundAt K.dm K.Γ φ (runT K ρ φ tl hint t)
+  | tl, .place p, _ => fund_place hc p tl
+  | tl, .borrow p, _ => fund_borrow hc p tl
+  | tl, .assign _ u, h => fund_assign hc (fun tl' => fund_allT hc tl' u h) tl
+  | tl, .letIn _ u w, h => fund_letIn hc (fun tl' => fund_allT hc tl' u h.1) (fun tl' => fund_allT hc tl' w h.2) tl
+  | tl, .seq u w, h => fund_seq (fun tl' => fund_allT hc tl' u h.1) (fun tl' => fund_allT hc tl' w h.2) tl
+  | true, .matchNat p z u, h =>
+    fund_matchNat hc (fun tl' => fund_allT hc tl' z h.1) (fun tl' => fund_allT hc tl' u h.2) true (fun htl => by cases htl)
+  | false, .matchNat p z u, h =>
+    fund_matchNat hc (fun tl' => fund_allT hc tl' z h.1) (fun tl' => fund_allT hc tl' u h.2) false (fun _ s =>
+      have _hw : wt (blockBodyOf K φ s (.matchNat p z u)) ≤ wt z + wt u + 4 := wt_blockBodyOf_le K φ s (.matchNat p z u)
+      fund_allT hc true _ (valsOk_blockBodyOf s _ h))
+  | tl, .const n, _ => fund_const hc n tl
+  | tl, .val _, h => h.1 tl
+  | tl, .sort l, _ => fund_sort l tl
+  | tl, .pi hs ds c, _ => fund_pi hs ds c tl
+  | tl, .fix .., _ => fund_fix hc tl
+  | tl, .call f args _, h =>
+    fund_call hc (fun tl' => fund_allT hc tl' f h.1) (fund_list hc args h.2) (fun x hx => by
+      have _hx := x.2
+      exact ⟨fun tl' => fund_allT hc tl' x.1.1 (Term.valsOk_blockHead hx h.1).1,
+        fun tl' => fund_allT hc tl' x.1.2.1 (Term.valsOk_blockHead hx h.1).2⟩) tl
+  | tl, .nat, _ => fund_nat tl
+  | tl, .zero, _ => fund_zero tl
+  | tl, .succ u, h => fund_succ (fun tl' => fund_allT hc tl' u h) tl
+  | tl, .unit, _ => fund_unit tl
+  | tl, .tt, _ => fund_tt tl
+  | tl, .eq A a b, _ => fund_eq A a b tl
+  | tl, .cong f h, _ => fund_cong f h tl
+  | tl, .ref A, h => fund_ref (fun tl' => fund_allT hc tl' A h) tl
+  | tl, .id A t u, _ => fund_id A t u tl
+  | tl, .ascribe u _, h => fund_ascribe (fun tl' => fund_allT hc tl' u h.1) tl
+  | tl, .prim n args, h =>
+    fund_prim hc n args (fund_list hc args h) (fun A a b P h' t _ ha s =>
+      have _hw : wt (blockBodyOf K φ s t) ≤ wt t := wt_blockBodyOf_le K φ s t
+      have _hm : wt t < wtL args := by rw [ha]; simp only [wtL]; omega
+      fund_allT hc true _ (valsOk_blockBodyOf s t (Term.valsOkList_mem h t (by rw [ha]; simp)))) tl
+  | tl, .tind n args, _ => fund_tind hc n args tl
+  | tl, .ctor _ _ _ _ args, h => fund_ctor (fund_list hc args h.2) tl
+  | true, .matchInd p n arms, h => fund_matchInd hc (fund_arms hc arms h) true (fun htl => by cases htl)
+  | false, .matchInd p n arms, h =>
+    fund_matchInd hc (fund_arms hc arms h) false (fun _ s =>
+      have _hw : wt (blockBodyOf K φ s (.matchInd p n arms)) ≤ wtA arms + 4 := wt_blockBodyOf_le K φ s (.matchInd p n arms)
+      fund_allT hc true _ (valsOk_blockBodyOf s _ h))
+termination_by tl t => 2 * wt t + (if tl then 0 else 1)
+decreasing_by all_goals (simp_wf; simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, eq_self_iff_true, ↓reduceIte] at *; (repeat' split) <;> omega)
 
 theorem fund_list (hc : FundCtx K) : ∀ (ts : List Term), Term.valsOkList (ValsP K ρ φ) ts → ∀ t ∈ ts, Fund K ρ φ t
   | [], _ => fun _ h' => absurd h' List.not_mem_nil
   | t :: ts, h => fun t' h' =>
-    (List.mem_cons.mp h').elim (fun e => e ▸ fund_all hc t h.1) (fun h' => fund_list hc ts h.2 t' h')
-termination_by structural ts => ts
+    (List.mem_cons.mp h').elim (fun e => e ▸ (show Fund K ρ φ t from fun tl' => fund_allT hc tl' t h.1))
+      (fun h' => fund_list hc ts h.2 t' h')
+termination_by ts => 2 * wtL ts + 1
+decreasing_by all_goals (simp_wf; simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, eq_self_iff_true, ↓reduceIte] at *; (repeat' split) <;> omega)
 
 theorem fund_arms (hc : FundCtx K) : ∀ (arms : List (Hint × Term)), Term.valsOkArms (ValsP K ρ φ) arms →
     ∀ a ∈ arms, Fund K ρ φ a.2
   | [], _ => fun _ h' => absurd h' List.not_mem_nil
   | (x, t) :: ts, h => fun a h' =>
-    (List.mem_cons.mp h').elim (fun e => e ▸ fund_all hc t h.1) (fun h' => fund_arms hc ts h.2 a h')
-termination_by structural arms => arms
+    (List.mem_cons.mp h').elim (fun e => e ▸ (show Fund K ρ φ t from fun tl' => fund_allT hc tl' t h.1))
+      (fun h' => fund_arms hc ts h.2 a h')
+termination_by arms => 2 * wtA arms + 1
+decreasing_by all_goals (simp_wf; simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, eq_self_iff_true, ↓reduceIte] at *; (repeat' split) <;> omega)
 end
+
+/-- **THE FUNDAMENTAL LEMMA.** `fund_allT` at every tail flag. -/
+theorem fund_all (hc : FundCtx K) : ∀ (t : Term), t.valsOk (ValsP K ρ φ) → Fund K ρ φ t :=
+  fun t h tl => fund_allT hc tl t h
 
 end
 
