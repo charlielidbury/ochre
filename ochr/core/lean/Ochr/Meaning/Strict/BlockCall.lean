@@ -584,13 +584,45 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
   | tl, .fix self hs ds c dec body, hint, s, s', r, h => by
     sorry -- BLOCK(D187) heldKeep: the closure's formation (setHeldTy/setHeldMem at the fresh label)
   | tl, .prim n args, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: the primitives (J's SM.blockCall, clone/peek/inplace's readPlace, split, onCopy)
+    rcases run_prim_cases K ρ φ h with ⟨rfl, -⟩ | ⟨t, tl', ht, h'⟩ | ⟨p, h'⟩ | ⟨A, a, b, P, hJ, t, rfl, rfl⟩
+    · exact .refl _
+    · exact runAll_heldKeepG args t ht tl' hint s s' r h'
+    · exact readPlace_heldKeep h'
+    · -- `J`'s block's call (D184): its premises on copies, then the block's call as the match's
+      rw [runT] at h
+      rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+      rotate_left
+      · exact .refl _
+      obtain ⟨_, s₁, h1, hA⟩ := SM.bind_some h; rw [SM.onCopy_state h1] at hA
+      obtain ⟨_, s₂, h2, hB⟩ := SM.bind_some hA; rw [SM.onCopy_state h2] at hB
+      obtain ⟨_, s₃, h3, hC⟩ := SM.bind_some hB; rw [SM.onCopy_state h3] at hC
+      obtain ⟨_, s₄, h4, hD⟩ := SM.bind_some hC; rw [SM.onCopy_state h4] at hD
+      obtain ⟨_, s₅, h5, hE⟩ := SM.bind_some hD; rw [SM.onCopy_state h5] at hE
+      obtain ⟨rPa, s₆, h6, hF⟩ := SM.bind_some hE; rw [SM.onCopy_state h6] at hF
+      revert hF; generalize rPa = rPa; intro h
+      simp only [Bind.bind, Option.bind_eq_some_iff] at h
+      obtain ⟨_u, _hu, h⟩ := h
+      have _hw := wt_blockBodyOf_le K φ s t
+      exact (heldKeep_entryAccess _ _).trans (heldKeep_blockCall
+        (fun s₀ args s₁ h3 => heldKeep_blockArgs (fun qk _ _ _ h => runT_heldKeep_blockArg qk h) _ s₀ s₁ args h3)
+        (fun s₄ r₄ s₅ h5 => runT_heldKeepG true _ _ s₄ s₅ r₄ h5) h)
   | tl, .assign p u, hint, s, s', r, h => by
     sorry -- BLOCK(D187) heldKeep: assignAt and invalidate (the IH at u)
 termination_by tl t _ _ _ _ _ => 2 * wt t + (if tl then 0 else 1)
 decreasing_by all_goals first
   | (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
   | (subst_vars; simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte] at *; omega)
+
+theorem runAll_heldKeepG : ∀ (ts : List Term) (t : Term), t ∈ ts →
+    ∀ (tl' : Bool) (hint : TyS) (s s' : SState) (r : Res), runT K ρ φ tl' hint t s = some (r, s') → HeldKeep s s'
+  | [], t, ht, _, _, _, _, _, _ => absurd ht List.not_mem_nil
+  | a :: as, t, ht, tl', hint, s, s', r, h => by
+    rw [List.mem_cons] at ht
+    rcases ht with e | ht'
+    · rw [e] at h; exact runT_heldKeepG tl' a hint s s' r h
+    · exact runAll_heldKeepG as t ht' tl' hint s s' r h
+termination_by ts _ _ _ _ _ _ _ _ => 2 * wtL ts + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
 
 theorem runArgs_heldKeepG (stmt : Bool) (fT : TyM) : ∀ (args : List Term) (earlier : List Sem) (s s' : SState)
     (rs : List Res), runArgs K ρ φ stmt fT earlier args s = some (rs, s') → HeldKeep s s'
