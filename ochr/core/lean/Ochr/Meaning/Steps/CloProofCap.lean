@@ -41,7 +41,7 @@ good reference state (D370, through `not_valsP_proof`); under the model's eleven
 type value are tested at the hint, so it HOLDS (a RECORD since main's D161, about a term the checker no longer builds). -/
 theorem valsOk_capBody {K : RunCtx} {ρ : Assignment} {φ : Future} (T : Value) (hT : (T.hintTested || T.isTyVal) = true) :
     (capBodyC5 T).valsOk (Strict.ValsP K ρ φ) :=
-  ⟨trivial, ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨⟨Strict.valsP_of_hintTested rfl, Strict.valsP_of_tested hT⟩, trivial⟩⟩⟩⟩
+  ⟨trivial, ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨⟨Strict.valsP_of_hintTested rfl, Strict.valsP_of_tested hT⟩, trivial⟩⟩⟩, trivial⟩
 
 /-- The same at ANY term reading a captured proof through `capture`'s old inlining, `(⋆ : T)`. -/
 theorem valsOk_ascribeProof {K : RunCtx} {ρ : Assignment} {φ : Future} (T : Term)
@@ -58,7 +58,7 @@ def capBodyC5D161 : Term :=
 value, so the general statement's entry condition on embedded values holds there, at every predicate (in particular
 at `Strict.ValsP K ρ φ`, at every reference state). -/
 theorem valsOk_capBodyC5D161 (P : Value → Prop) : capBodyC5D161.valsOk P := by
-  simp [capBodyC5D161, Term.valsOk, Term.valsOkList]
+  simp [capBodyC5D161, Term.valsOk, Term.valsOkList, Term.valsOkHead]
 
 end Ochr.Meaning.Steps.Form.Erased
 

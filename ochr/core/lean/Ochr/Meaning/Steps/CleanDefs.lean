@@ -485,12 +485,23 @@ theorem valsOk_mono {P Q : Value → Prop} (h : ∀ v, P v → Q v) : ∀ (t : T
   | .matchNat _ z s, hv => ⟨valsOk_mono h z hv.1, valsOk_mono h s hv.2⟩
   | .pi _ ds c, hv => ⟨valsOkList_mono h ds hv.1, valsOk_mono h c hv.2⟩
   | .fix _ _ ds c _ b, hv => ⟨valsOkList_mono h ds hv.1, valsOk_mono h c hv.2.1, valsOk_mono h b hv.2.2⟩
-  | .call f as _, hv => ⟨valsOk_mono h f hv.1, valsOkList_mono h as hv.2⟩
+  | .call f as _, hv => ⟨valsOk_mono h f hv.1, valsOkList_mono h as hv.2.1, valsOkHead_mono h f hv.2.2⟩
   | .eq a b c, hv | .id a b c, hv => ⟨valsOk_mono h a hv.1, valsOk_mono h b hv.2.1, valsOk_mono h c hv.2.2⟩
   | .prim _ as, hv | .tind _ as, hv => valsOkList_mono h as hv
   | .ctor _ _ _ ps as, hv => ⟨valsOkList_mono h ps hv.1, valsOkList_mono h as hv.2⟩
   | .matchInd _ _ arms, hv => valsOkArms_mono h arms hv
   | .place _, _ | .borrow _, _ | .const _, _ | .sort _, _ | .nat, _ | .zero, _ | .unit, _ | .tt, _ => trivial
+
+theorem valsOkHead_mono {P Q : Value → Prop} (h : ∀ v, P v → Q v) : ∀ (f : Term), f.valsOkHead P → f.valsOkHead Q
+  | f, hv => by
+    rw [Term.valsOkHead.eq_def] at hv ⊢
+    split
+    · rename_i c body rd
+      dsimp only at hv
+      by_cases hrd : rd.isEmpty
+      · simp [hrd]
+      · simp only [hrd, Bool.false_eq_true, ↓reduceIte] at hv ⊢; exact ⟨valsOk_mono h body hv.1, valsOk_mono h c hv.2⟩
+    · trivial
 
 theorem valsOkList_mono {P Q : Value → Prop} (h : ∀ v, P v → Q v) : ∀ (ts : List Term),
     Term.valsOkList P ts → Term.valsOkList Q ts
@@ -575,7 +586,7 @@ theorem anyAtom_of_valsOk {P : Value → Bool} : ∀ (t : Term), t.valsOk (fun v
     exact ⟨⟨anyAtomList_of_valsOk ds h.1, anyAtom_of_valsOk c h.2.1⟩, anyAtom_of_valsOk b h.2.2⟩
   | .call f as _, h => by
     simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
-    exact ⟨anyAtom_of_valsOk f h.1, anyAtomList_of_valsOk as h.2⟩
+    exact ⟨anyAtom_of_valsOk f h.1, anyAtomList_of_valsOk as h.2.1⟩
   | .eq a b c, h | .id a b c, h => by
     simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
     exact ⟨⟨anyAtom_of_valsOk a h.1, anyAtom_of_valsOk b h.2.1⟩, anyAtom_of_valsOk c h.2.2⟩

@@ -242,6 +242,12 @@ theorem refOk_iff {v : Value} : RefOk v ↔
 def TermRefOk (t : Term) : Prop :=
   t.anyAtom refAtom = false ∧ t.anyAtom sensLoanAtom = false ∧ t.anyAtom rdAtom = false ∧ t.anyAtom closAtom = false
 
+/-- A sealed block head's atom walk covers its body and codomain (lead102: `valsOkHead`'s descent). -/
+theorem anyAtom_sealedParts {P : Value → Bool} {self : Hint} {hs : List Hint} {ds : List Term} {c body : Term}
+    {rd : List (DeclInfo × Value)} (h : (Term.val (.clo [] (.fix self hs ds c none body) rd)).anyAtom P = false) :
+    body.anyAtom P = false ∧ c.anyAtom P = false := by
+  simp only [Term.anyAtom, Value.anyAtom, Bool.or_eq_false_iff] at h; exact ⟨h.2.1.2.2, h.2.1.2.1.2⟩
+
 mutual
 theorem valsOk_refOk_iff : ∀ (t : Term), t.valsOk RefOk ↔ TermRefOk t
   | .val v => by simp only [Term.valsOk, TermRefOk, Term.anyAtom, refOk_iff]
@@ -259,7 +265,7 @@ theorem valsOk_refOk_iff : ∀ (t : Term), t.valsOk RefOk ↔ TermRefOk t
     simp only [Term.valsOk, TermRefOk, Term.anyAtom, Bool.or_eq_false_iff] at *
     constructor <;> intro h <;> simp_all
   | .call f as _ => by
-    have := valsOk_refOk_iff f; have := valsOkList_refOk_iff as
+    have := valsOk_refOk_iff f; have := valsOkList_refOk_iff as; have := valsOkHead_of_refOk f
     simp only [Term.valsOk, TermRefOk, Term.anyAtom, Bool.or_eq_false_iff] at *
     constructor <;> intro h <;> simp_all
   | .eq a b c | .id a b c => by
@@ -278,6 +284,24 @@ theorem valsOk_refOk_iff : ∀ (t : Term), t.valsOk RefOk ↔ TermRefOk t
     simp only [Term.valsOk, TermRefOk, Term.anyAtom] at *; exact this
   | .place _ | .borrow _ | .const _ | .sort _ | .nat | .zero | .unit | .tt => by
     simp [Term.valsOk, TermRefOk, Term.anyAtom]
+
+/-- At a call's head (lead102): a clean head's sealed block body and codomain are clean (the atom walk descends into
+the closure). -/
+theorem valsOkHead_of_refOk : ∀ (f : Term), TermRefOk f → f.valsOkHead RefOk
+  | f, h => by
+    rw [Term.valsOkHead.eq_def]
+    revert h
+    split
+    · rename_i c body rd
+      intro h
+      by_cases hrd : rd.isEmpty
+      · simp [hrd]
+      · simp only [hrd, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨(valsOk_refOk_iff body).2 ⟨(anyAtom_sealedParts h.1).1, (anyAtom_sealedParts h.2.1).1,
+            (anyAtom_sealedParts h.2.2.1).1, (anyAtom_sealedParts h.2.2.2).1⟩,
+          (valsOk_refOk_iff c).2 ⟨(anyAtom_sealedParts h.1).2, (anyAtom_sealedParts h.2.1).2,
+            (anyAtom_sealedParts h.2.2.1).2, (anyAtom_sealedParts h.2.2.2).2⟩⟩
+    · intros; trivial
 
 theorem valsOkList_refOk_iff : ∀ (ts : List Term), Term.valsOkList RefOk ts ↔
     (Term.anyAtomList refAtom ts = false ∧ Term.anyAtomList sensLoanAtom ts = false ∧
@@ -317,7 +341,7 @@ theorem valsOk_of_anyAtom {P : Value → Bool} {Q : Value → Prop} (hQ : ∀ v,
     exact ⟨valsOkList_of_anyAtom hQ ds h.1.1, valsOk_of_anyAtom hQ c h.1.2, valsOk_of_anyAtom hQ b h.2⟩
   | .call f as _, h => by
     simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
-    exact ⟨valsOk_of_anyAtom hQ f h.1, valsOkList_of_anyAtom hQ as h.2⟩
+    exact ⟨valsOk_of_anyAtom hQ f h.1, valsOkList_of_anyAtom hQ as h.2, valsOkHead_of_anyAtom hQ f h.1⟩
   | .eq a b c, h | .id a b c, h => by
     simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
     exact ⟨valsOk_of_anyAtom hQ a h.1.1, valsOk_of_anyAtom hQ b h.1.2, valsOk_of_anyAtom hQ c h.2⟩
@@ -330,7 +354,21 @@ theorem valsOk_of_anyAtom {P : Value → Bool} {Q : Value → Prop} (hQ : ∀ v,
     simp only [Term.valsOk, Term.anyAtom] at h ⊢; exact valsOkArms_of_anyAtom hQ as h
   | .place _, _ | .borrow _, _ | .const _, _ | .sort _, _ | .nat, _ | .zero, _ | .unit, _ | .tt, _ => by
     simp [Term.valsOk]
-termination_by structural t => t
+
+/-- At a call's head (lead102): the atom walk descends into a sealed block's body and codomain. -/
+theorem valsOkHead_of_anyAtom {P : Value → Bool} {Q : Value → Prop} (hQ : ∀ v, v.anyAtom P = false → Q v) :
+    ∀ (f : Term), f.anyAtom P = false → f.valsOkHead Q
+  | f, h => by
+    rw [Term.valsOkHead.eq_def]
+    revert h
+    split
+    · rename_i c body rd
+      intro h
+      by_cases hrd : rd.isEmpty
+      · simp [hrd]
+      · simp only [hrd, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨valsOk_of_anyAtom hQ body (anyAtom_sealedParts h).1, valsOk_of_anyAtom hQ c (anyAtom_sealedParts h).2⟩
+    · intros; trivial
 
 theorem valsOkList_of_anyAtom {P : Value → Bool} {Q : Value → Prop} (hQ : ∀ v, v.anyAtom P = false → Q v) :
     ∀ (ts : List Term), Term.anyAtomList P ts = false → Term.valsOkList Q ts
@@ -338,7 +376,6 @@ theorem valsOkList_of_anyAtom {P : Value → Bool} {Q : Value → Prop} (hQ : �
   | t :: ts, h => by
     simp only [Term.valsOkList, Term.anyAtomList, Bool.or_eq_false_iff] at h ⊢
     exact ⟨valsOk_of_anyAtom hQ t h.1, valsOkList_of_anyAtom hQ ts h.2⟩
-termination_by structural ts => ts
 
 theorem valsOkArms_of_anyAtom {P : Value → Bool} {Q : Value → Prop} (hQ : ∀ v, v.anyAtom P = false → Q v) :
     ∀ (as : List (Hint × Term)), Term.anyAtomArms P as = false → Term.valsOkArms Q as
@@ -346,7 +383,6 @@ theorem valsOkArms_of_anyAtom {P : Value → Bool} {Q : Value → Prop} (hQ : �
   | (_, t) :: ts, h => by
     simp only [Term.valsOkArms, Term.anyAtomArms, Bool.or_eq_false_iff] at h ⊢
     exact ⟨valsOk_of_anyAtom hQ t h.1, valsOkArms_of_anyAtom hQ ts h.2⟩
-termination_by structural as => as
 end
 
 /-- **The ATOM half of a clean term** (mc13, design (α)): unknowns below `n` and `RefOk` embedded values, what a

@@ -78,7 +78,7 @@ theorem termFrame_all (hc : FundCtx K) (hs₀ : FrameStart s₀ ks) :
   | .id .., hf, _ => by simp [Term.frameFree] at hf
   | .call f args _, hf, hv => by
     simp only [Term.frameFree, Bool.and_eq_true] at hf
-    exact runFrameI_call hs₀ (termFrame_all hc hs₀ f hf.1 hv.1) (termFrame_list hc hs₀ args hf.2 hv.2)
+    exact runFrameI_call hs₀ (termFrame_all hc hs₀ f hf.1 hv.1) (termFrame_list hc hs₀ args hf.2 hv.2.1)
   | .nat, _, _ => runFrameI_nat
   | .zero, _, _ => runFrameI_zero
   | .succ u, hf, hv => by

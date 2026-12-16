@@ -93,11 +93,11 @@ theorem constG_tt (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F ite
     refine ⟨One.pre_stB libInds {} ρ hΓP hcov hf (fun d hd => noRef_indsOf {} F items d (hΓP.subset hd)) hPm, One.rel_stB _ ρ φ libInds {},
       One.sgood_stB (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) ρ φ libInds {}, ?_, ?_, ?_, ?_, ?_, ?_, rfl,
       One.decTab_chain F s₂⟩
-    · simp [ttDef, Term.valsOk, Term.valsOkList]
+    · simp [ttDef, Term.valsOk, Term.valsOkList, Term.valsOkHead]
     · intro σ h; simp [ttDef, Term.anyAtom, Term.anyAtomList] at h
     · exact .of_noAbs fun σ => by simp [ttDef, Term.anyAtom, Term.anyAtomList]
     · intro T hT σ hσ; cases hT; cases hσ
-    · exact ⟨One.stClean_stB _ _, by simp [ttDef, Term.valsOk, Term.valsOkList],
+    · exact ⟨One.stClean_stB _ _, by simp [ttDef, Term.valsOk, Term.valsOkList, Term.valsOkHead],
         .of_optTyClean fun T hT => by cases hT; exact tyClean_of_closed (T := .tInd "True" []) (by decide) (by decide)⟩
     · exact fun T hT => by cases hT; exact tyClean_of_closed (T := .tInd "True" []) (by decide) (by decide)
   · intro ρ' Δ' π' r' _ hmv _ _

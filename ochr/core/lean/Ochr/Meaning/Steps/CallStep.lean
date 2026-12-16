@@ -179,6 +179,10 @@ def AcceptedGlobalG (K : RunCtx) (st : MState) : Prop :=
       (K.C.global g).2.m = piTG { K with Δ := Δ } ρ φ hs ds c ∧
       (K.C.global g).1 ∈ₛ[K.dm.read] (K.C.global g).2.m ∧ body.valsOk (Strict.ValsP { K with Δ := Δ } ρ φ)
 
+/-- A head that is no value is no sealed block's head (lead102: `valsOkHead` asks nothing there). -/
+theorem valsOkHead_of_valFree (P : Value → Prop) {f : Term} (h : f.valFree = true) : f.valsOkHead P :=
+  Term.valsOkHead_of_none (by cases f <;> simp_all [blockHead?, Term.valFree])
+
 mutual
 /-- **A value-free term meets `valsOk` at every predicate** (`Term.valFree` mirrors `Term.valsOk`). -/
 theorem valsOk_of_valFree (P : Value → Prop) : ∀ (t : Term), t.valFree = true → t.valsOk P
@@ -199,7 +203,7 @@ theorem valsOk_of_valFree (P : Value → Prop) : ∀ (t : Term), t.valFree = tru
     exact ⟨valsOkList_of_valFree P ds h.1.1, valsOk_of_valFree P c h.1.2, valsOk_of_valFree P b h.2⟩
   | .call f as _, h => by
     simp only [Term.valFree, Bool.and_eq_true] at h; simp only [Term.valsOk]
-    exact ⟨valsOk_of_valFree P f h.1, valsOkList_of_valFree P as h.2⟩
+    exact ⟨valsOk_of_valFree P f h.1, valsOkList_of_valFree P as h.2, valsOkHead_of_valFree P h.1⟩
   | .eq a b c, h | .id a b c, h => by
     simp only [Term.valFree, Bool.and_eq_true] at h; simp only [Term.valsOk]
     exact ⟨valsOk_of_valFree P a h.1.1, valsOk_of_valFree P b h.1.2, valsOk_of_valFree P c h.2⟩

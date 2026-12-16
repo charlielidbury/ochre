@@ -111,7 +111,7 @@ theorem fund_all (hc : FundCtx K) : ∀ (t : Term), t.valsOk (ValsP K ρ φ) →
   | .sort l, _ => fund_sort l
   | .pi hs ds c, _ => fund_pi hs ds c
   | .fix .., _ => fund_fix hc
-  | .call f args _, h => fund_call hc (fund_all hc f h.1) (fund_list hc args h.2)
+  | .call f args _, h => fund_call hc (fund_all hc f h.1) (fund_list hc args h.2.1)
   | .nat, _ => fund_nat
   | .zero, _ => fund_zero
   | .succ u, h => fund_succ (fund_all hc u h)

@@ -202,7 +202,8 @@ theorem valsOk_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = tr
   | .call f as _, hA, h => by
     simp only [Term.valsOk] at h ⊢
     exact ⟨valsOk_imp hPQ f (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h.1,
-      valsOkList_imp hPQ as (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h.2⟩
+      valsOkList_imp hPQ as (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h.2.1,
+      valsOkHead_imp hPQ f (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h.2.2⟩
   | .prim _ as, hA, h => by
     simp only [Term.valsOk] at h ⊢
     exact valsOkList_imp hPQ as (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h
@@ -216,7 +217,22 @@ theorem valsOk_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = tr
   | .matchInd _ _ arms, hA, h => by
     simp only [Term.valsOk] at h ⊢
     exact valsOkArms_imp hPQ arms (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h
-termination_by structural t => t
+
+/-- At a call's head (lead102): a sealed block's body and codomain, by the atoms the head holds. -/
+theorem valsOkHead_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = true → A σ) → Q v) :
+    ∀ (f : Term), (∀ σ, f.anyAtom (· == .abs σ) = true → A σ) → f.valsOkHead P → f.valsOkHead Q
+  | f, hA, h => by
+    rw [Term.valsOkHead.eq_def] at h ⊢
+    revert hA h
+    split
+    · rename_i c body rd
+      intro hA h
+      by_cases hrd : rd.isEmpty
+      · simp [hrd]
+      · simp only [hrd, Bool.false_eq_true, ↓reduceIte] at h ⊢
+        exact ⟨valsOk_imp hPQ body (fun σ hσ => hA σ (by simp [Term.anyAtom, Value.anyAtom, hσ])) h.1,
+          valsOk_imp hPQ c (fun σ hσ => hA σ (by simp [Term.anyAtom, Value.anyAtom, hσ])) h.2⟩
+    · intros; trivial
 
 theorem valsOkList_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = true → A σ) → Q v) :
     ∀ (ts : List Term), (∀ σ, Term.anyAtomList (· == .abs σ) ts = true → A σ) →
@@ -226,7 +242,6 @@ theorem valsOkList_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) 
     simp only [Term.valsOkList] at h ⊢
     exact ⟨valsOk_imp hPQ t (fun σ hσ => hA σ (by simp [Term.anyAtomList, hσ])) h.1,
       valsOkList_imp hPQ ts (fun σ hσ => hA σ (by simp [Term.anyAtomList, hσ])) h.2⟩
-termination_by structural ts => ts
 
 theorem valsOkArms_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = true → A σ) → Q v) :
     ∀ (ts : List (Hint × Term)), (∀ σ, Term.anyAtomArms (· == .abs σ) ts = true → A σ) →
@@ -236,7 +251,6 @@ theorem valsOkArms_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) 
     simp only [Term.valsOkArms] at h ⊢
     exact ⟨valsOk_imp hPQ t (fun σ hσ => hA σ (by simp [Term.anyAtomArms, hσ])) h.1,
       valsOkArms_imp hPQ ts (fun σ hσ => hA σ (by simp [Term.anyAtomArms, hσ])) h.2⟩
-termination_by structural ts => ts
 end
 
 end

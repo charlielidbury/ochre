@@ -25,7 +25,12 @@ structure FundCtx (K : RunCtx) : Prop where
   sorts : ∀ d ∈ K.Γ, d.sort ≠ 2
 
 mutual
-/-- Every value embedded in the term (not inside another value) satisfies `P`. -/
+/-- Every value embedded in the term (not inside another value) satisfies `P`; and at a call whose head is a SEALED BLOCK
+(`valsOkHead`), the body and codomain the reference runs there. The principle (lead102, the team lead's ruling on
+lead101's false case): what the reference only MEANS is a value, and the predicate stops at it; what the reference RUNS at
+a position is term, wherever the checker stores it. A sealed block's head is stored as a closure value, but `runT`'s `.call`
+clause runs its body (and its codomain, for the hint) by `SM.blockCall`, never through the closure's meaning; so the
+predicate descends there, and only there (a value of that shape anywhere else is meant, not run). -/
 def _root_.Ochr.Term.valsOk (P : Value → Prop) : Term → Prop
   | .val v => P v
   | .assign _ t | .succ t | .ref t => t.valsOk P
@@ -33,11 +38,19 @@ def _root_.Ochr.Term.valsOk (P : Value → Prop) : Term → Prop
   | .matchNat _ z s => z.valsOk P ∧ s.valsOk P
   | .pi _ ds c => Term.valsOkList P ds ∧ c.valsOk P
   | .fix _ _ ds c _ b => Term.valsOkList P ds ∧ c.valsOk P ∧ b.valsOk P
-  | .call f as _ => f.valsOk P ∧ Term.valsOkList P as
+  | .call f as _ => f.valsOk P ∧ Term.valsOkList P as ∧ f.valsOkHead P
   | .eq a b c | .id a b c => a.valsOk P ∧ b.valsOk P ∧ c.valsOk P
   | .prim _ as | .tind _ as => Term.valsOkList P as
   | .ctor _ _ _ ps as => Term.valsOkList P ps ∧ Term.valsOkList P as
   | .matchInd _ _ arms => Term.valsOkArms P arms
+  | _ => True
+termination_by structural t => t
+
+/-- At a call's head: a sealed block's head (`blockHead?`'s shape: a closure of no captures and no `by` with readings
+recorded) asks `valsOk` of its body and codomain, the terms `SM.blockCall` runs; any other head asks nothing more
+(`valsOkHead_of_blockHead`, `valsOkHead_of_none`: the two recognitions agree). -/
+def _root_.Ochr.Term.valsOkHead (P : Value → Prop) : Term → Prop
+  | .val (.clo [] (.fix _ _ _ c none body) rd) => if rd.isEmpty then True else body.valsOk P ∧ c.valsOk P
   | _ => True
 termination_by structural t => t
 
@@ -51,6 +64,43 @@ def _root_.Ochr.Term.valsOkArms (P : Value → Prop) : List (Hint × Term) → P
   | (_, t) :: ts => t.valsOk P ∧ Term.valsOkArms P ts
 termination_by structural ts => ts
 end
+
+/-- **`valsOkHead` reads `blockHead?`'s recognition** (so the two cannot drift): at a sealed block's head it gives
+`valsOk` of the body and codomain `blockHead?` returns. -/
+theorem _root_.Ochr.Term.valsOkHead_of_blockHead {P : Value → Prop} {f : Term} {x}
+    (hb : blockHead? f = some x) (h : f.valsOkHead P) : x.1.1.valsOk P ∧ x.1.2.1.valsOk P := by
+  unfold blockHead? at hb
+  split at hb
+  · split at hb
+    · cases hb
+    · rename_i hrd; cases hb; simp only [Term.valsOkHead, hrd] at h; exact h
+  · cases hb
+
+/-- At a head `blockHead?` does not recognise, `valsOkHead` asks nothing. -/
+theorem _root_.Ochr.Term.valsOkHead_of_none {P : Value → Prop} {f : Term} (hb : blockHead? f = none) :
+    f.valsOkHead P := by
+  unfold blockHead? at hb
+  split at hb
+  · split at hb
+    · rename_i hrd; simp only [Term.valsOkHead, hrd, if_true]
+    · cases hb
+  · rename_i hn; unfold Term.valsOkHead; split
+    · exact (hn _ _ _ _ _ _ rfl).elim
+    · trivial
+
+/-- And conversely: a sealed block's head whose body and codomain satisfy `valsOk`. -/
+theorem _root_.Ochr.Term.valsOkHead_of_parts {P : Value → Prop} {f : Term}
+    (h : ∀ x, blockHead? f = some x → x.1.1.valsOk P ∧ x.1.2.1.valsOk P) : f.valsOkHead P := by
+  cases hb : blockHead? f with
+  | none => exact Term.valsOkHead_of_none hb
+  | some x =>
+    have h' := h x hb
+    unfold blockHead? at hb
+    split at hb
+    · split at hb
+      · cases hb
+      · rename_i hrd; cases hb; simp only [Term.valsOkHead, hrd]; exact h'
+    · cases hb
 
 theorem _root_.Ochr.Term.valsOkList_mem {P : Value → Prop} : ∀ {ts : List Term}, Term.valsOkList P ts → ∀ t ∈ ts, t.valsOk P
   | [], _, _, h => absurd h List.not_mem_nil

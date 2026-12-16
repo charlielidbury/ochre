@@ -182,7 +182,7 @@ theorem convT_alike_Q (hQ : CodeClass Q) (hr : ReflQ K ρ φ Q) (hu : UnitOk K �
   | _, _, .matchNat e d1 d2, p, q =>
     .matchNat e (convT_alike_Q hQ hr hu hs hpc hpi hfn d1 p.1 q.1) (convT_alike_Q hQ hr hu hs hpc hpi hfn d2 p.2 q.2)
   | _, _, .call d1 d2, p, q =>
-    .call (convT_alike_Q hQ hr hu hs hpc hpi hfn d1 p.1 q.1) (convTL_alike_Q hQ hr hu hs hpc hpi hfn d2 p.2 q.2)
+    .call (convT_alike_Q hQ hr hu hs hpc hpi hfn d1 p.1 q.1) (convTL_alike_Q hQ hr hu hs hpc hpi hfn d2 p.2.1 q.2.1)
   | _, _, .succ d, p, q => .succ (convT_alike_Q hQ hr hu hs hpc hpi hfn d p q)
   | _, _, .ref d, p, q => .ref (convT_alike_Q hQ hr hu hs hpc hpi hfn d p q)
   | _, _, .eq d1 d2 d3, p, q =>
