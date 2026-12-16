@@ -4076,6 +4076,94 @@ def hoTest (tab0 : Std.HashMap String CStat) (cls w ex role : String) (st : MSta
         (ex ++ s!" | H {clip H.pp 60} | own {sT.map (·.map (clip ·.pp 60))}")
   tab
 
+/-! ### lead106: the block's call (rows BK00 to BK03; `Steps/MasterBlock.lean`, `BLOCK-HANDOFF.md`'s "lead105: the
+three facts' checker halves as sweep tests")
+
+At a recorded match whose block is closed off, the block's call is seen through its sub-runs: `evalCall`'s head (the
+closure `closeBlock` builds, `.val (.clo [] (.fix ⟨"_"⟩ hs ds cod none body) rd)`, at the match's depth and privacy),
+then its arguments (as many as the domains `ds`), then the block's body one call below. The call point is replayed as
+`CH01` replays it (the last argument pushed, at its returned type or else the block's domain, `given`). -/
+
+/-- `Meaning.blockSplitOf` (`Run.lean`, not imported here), copied: the split a block's captures determine (every strict
+prefix of a capture, split by its declaration's only constructor, `some 0`). -/
+def blockSplitOfE (caps : List (Place × Nat)) : List (Place × Option Nat) :=
+  caps.flatMap fun qk =>
+    let (r, ss) := qk.1.steps
+    (List.range ss.length).map fun k => ((ss.take k).foldl (fun acc st => match st with
+      | .deref => .deref acc | .proj i => .proj i acc | .field g => .field g acc) (Place.var r), some 0)
+
+/-- lead106: `closeBlock`'s captures re-run at a match's core entry after the scrutinee's access (`accessPath`,
+`accessNeutralHead`: in a run that is not type-checking, the state `closeBlock` starts from): the state after the access
+and `blockCaptures`' result (from `staticJoin`'s moved places, as `closeBlock` runs it). -/
+def blockCapsReplayE (stC : MState) (q : Place) (mt : Term) :
+    Option (MState × Array (Place × Nat) × List (Place × Option Nat)) :=
+  match runT' (do accessPath 1000 q; accessNeutralHead 1000 q) stC with
+  | none => none
+  | some (_, stS) => match runT' (do let (_, mv) ← staticJoin 1000 mt; blockCaptures 1000 mt mv) stS with
+    | some ((caps, spl, _), _) => some (stS, caps, spl)
+    | none => none
+
+/-- lead106: the class of `stepBlockMatchInd`/`stepBlockMatchNat` (`BlockClass`) at a recorded run, read at its core
+entry `stC`: unchecked, a direct scrutinee, in a frame, not at tail, the declared reading not a proof, the known path
+(several constructors, `byTypeMatch` false and `matchContent` a constructor value; or a numeral). -/
+def blockClassE (p : OpenE) (stC : MState) : Bool :=
+  let known : Bool := match p.t with
+    | .matchInd q ty arms => placeDirectE q &&
+      (p.st.inds.find? (·.name == ty)).any (·.ctors.length ≥ 2) &&
+      (runT' (byTypeMatch ty arms) stC).map (·.1) == some false &&
+      (match runT' (matchContent q) stC with | some (.ind .., _) => true | _ => false)
+    | .matchNat q _ _ => placeDirectE q &&
+      (match runT' (matchContent q) stC with | some (.zero, _) | some (.succ _, _) => true | _ => false)
+    | _ => false
+  p.own == some false && 0 < stC.env.size && !stC.curTail && stC.curDecl.map (·.isProof) != some true && known
+
+/-- lead106: the rows of the block's call at one recorded match `p` (its sub-runs `kids`, in order; `cls` its class,
+`exs` its example). BK03 at every match whose block is closed off; BK00 (report), BK01, BK02 at the class. -/
+def blockRows (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (p : OpenE)
+    (pex? : Option (Option (Value × Option Value) × MState))
+    (kids : Array (OpenE × Option (Option (Value × Option Value) × MState)))
+    (cls : String) (exs : String → String) : Std.HashMap String CStat := Id.run do
+  let mut tab := tab0
+  let some mq := (match p.t with | .matchInd q _ _ => some q | .matchNat q _ _ => some q | _ => none) | return tab
+  if !placeDirectE mq then return tab
+  let same (c : OpenE) : Bool := c.st.depth == p.st.depth && c.st.privateDepth == p.st.privateDepth
+  -- the block's head: `closeBlock`'s closure, evaluated by `evalCall` at the match's depth and privacy
+  let some hi := kids.findIdx? (fun (c, _) => same c && (c.t matches .val (.clo [] (.fix ⟨"_"⟩ _ _ _ none _) _)))
+    | return tab
+  let (h, _) := kids[hi]!
+  let .val anon := h.t | return tab
+  let .clo [] (.fix _ _ ds _ _ body) rd := anon | return tab
+  let stC := coreEntryE p.st (p.own == some true) p.t
+  let rep := blockCapsReplayE stC mq p.t
+  -- BK03 (`BlockSplitSelectsG`, CHECKER only): a universal fact about `blockCaptures`' runs, tested at the re-run of
+  -- every closed-off block's captures (every mode; in a typed run the re-run's state is not `closeBlock`'s, still a run)
+  match rep with
+  | some (_, caps, spl) =>
+    let a := Ochr.blockSel spl p.t
+    let b := Ochr.blockSel (blockSplitOfE (Ochr.blockCapOrder caps).toList) p.t
+    tab := noteC tab "BK03 BlockSplitSelectsG (checker only): blockSel at blockCaptures' split = blockSel at blockSplitOf of its ordered captures (every closed-off block's captures, re-run after the access)"
+      (a != b) cls w (exs s!"split {spl.length}, captures {caps.size}")
+  | none =>
+    tab := noteC tab "BK03r (report) a closed-off block whose captures do not re-run (the access or blockCaptures fails)"
+      true cls w (exs "")
+  if !blockClassE p stC then return tab
+  -- the class: the call's arguments (the sub-runs between the head and the body one call below), the body
+  let bi := ((kids.toList.drop (hi + 1)).findIdx? fun (c, _) =>
+    c.st.depth == p.st.depth + 1 && c.st.privateDepth == p.st.privateDepth).map (· + hi + 1)
+  let argRuns := ((kids.toList.take (bi.getD kids.size)).drop (hi + 1)).filter fun (c, _) => same c
+  let reason : String :=
+    if ds.isEmpty then "no captures (outside the class)"
+    else if rep.isNone then "the captures do not re-run"
+    else if argRuns.length != ds.length then s!"arguments found {argRuns.length} ≠ domains {ds.length}"
+    else if bi.isNone then "no body run one call below"
+    else "found"
+  tab := noteC tab "BK00 (report) the class of stepBlockMatchInd/Nat (BlockClass, unchecked): selected runs, by whether the block's call is found"
+    true s!"{cls} | {reason}" w (exs reason)
+  if reason != "found" then return tab
+  -- BK01, BK02: below (lead106, next)
+  let _ := (pex?, inv, body, rd, argRuns)
+  return tab
+
 /-- The seams of every run of one verdict's trace, and the named facts tested at them (lead79). -/
 def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List String) (w : String)
     (closed : Array (OpenE × Option (Option (Value × Option Value) × MState)))
@@ -4094,6 +4182,9 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     let pvS := if p.st.privateDepth > 0 then "private" else "public"
     let clsOf (g : Bool) (r : String) := s!"{former p.t} | {ownStr p.own} | {r} | {pvS}{if g then " | GATED" else ""}"
     let exs (d : String) := s!"{w}: {former p.t} [{ownStr p.own}, {pvS}, depth {p.st.depth}] called from {p.caller}: {clip d 300}; term {clip (p.t.pp []) 160}"
+    -- lead106: the block's call (BK00 to BK03)
+    if (p.t matches .matchInd ..) || (p.t matches .matchNat ..) then
+      tab := blockRows tab inv w p pex? (ks.filterMap (byId.get? ·)) (clsOf pg "the block's call") exs
     -- the map (lead81, task 2): every COVERED (gated) run, by former and the case its step's derivation splits on
     if pg then
       tab := noteC tab "Z00 (report) MAP: covered runs by former and case" true (mapCls p.st p.t p.own) w ""
