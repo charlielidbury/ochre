@@ -502,7 +502,48 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
       exact (runT_heldKeepG tl u _ _ s₂ _ h2).trans (heldKeep_joinDrop _ _ _)
     · cases h
   | tl, .matchInd p n arms, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: the match on several constructors (runArm, joinDrop, SM.blockCall)
+    rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    simp only [Bind.bind, Option.bind_eq_some_iff] at h
+    obtain ⟨⟨tg, s₁⟩, h1, h⟩ := h
+    obtain ⟨pos, steps, -, rfl⟩ := tagOf_some K φ (SM.guarded_some h1).2
+    refine (heldKeep_access s pos (tagHit steps)).trans ?_
+    split at h
+    · -- the block's call (D183, D187), as on a number
+      rename_i htl; obtain ⟨htl, -, -⟩ := htl
+      split at h
+      · simp only [Bind.bind, Option.bind_eq_some_iff] at h
+        obtain ⟨_u, _hu, h⟩ := h
+        have _hw := wt_blockBodyOf_le K φ (s.access pos (tagHit steps)) (.matchInd p n arms)
+        exact (heldKeep_entryAccess _ _).trans (heldKeep_blockCall
+          (fun s₀ args s₁ h3 => heldKeep_blockArgs (fun qk _ _ _ h => runT_heldKeep_blockArg qk h) _ s₀ s₁ args h3)
+          (fun s₄ r₄ s₅ h5 => runT_heldKeepG true _ hint s₄ s₅ r₄ h5) h)
+      · cases h
+    split at h
+    · -- the arm (`runArm`), then the join's drop unless on a proof or a one-constructor type
+      rename_i c _
+      try dsimp only at h
+      cases h2 : runArm K ρ φ tl (tailHint tl hint) c arms (s.access pos (tagHit steps)) with
+      | none => rw [h2] at h; cases h
+      | some a =>
+        rw [h2] at h
+        obtain ⟨⟨r', R⟩, s₂⟩ := a
+        simp only [Option.bind_some, Option.bind_eq_some_iff] at h
+        obtain ⟨_, -, h⟩ := h
+        obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+        refine (runArm_heldKeepG tl arms (tailHint tl hint) c _ s₂ (r', R) h2).trans ?_
+        cases tg <;> first | exact .refl _ | (dsimp only; split; exact .refl _; exact heldKeep_joinDrop _ _ _)
+    · -- an erased match on a proof with other than one arm, or of a non-subsingleton (D229): the state as it was
+      split at h
+      · split at h
+        · obtain ⟨c, R, s₂, -, -, hr, hs'⟩ := SM.anyArm_some h
+          subst hr hs'
+          exact .refl _
+        · obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+          exact .refl _
+      · cases h
   | tl, .call f args hd, hint, s, s', r, h => by
     sorry -- BLOCK(D187) heldKeep: the call (runArgs, callFn/callOfL, CallRef's copy at the fresh g, SM.blockCall)
   | tl, .pi hs ds c, hint, s, s', r, h => by
