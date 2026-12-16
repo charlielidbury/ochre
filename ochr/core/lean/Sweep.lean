@@ -4258,8 +4258,19 @@ def blockRows (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (p : O
         let A := srt (liveLabels (withFlight st₁ (some (v₁, T₁))).env)
         tab := noteC tab "BK02c BlockCallFnG (c) (checker half): the pop's loans: live at the exit = live at popBody outside the block frame, below the frame's start, but the body's result's, plus the result's label exactly when declared a borrow"
           (A != E) cls w (exs s!"exit {A}, expected {E}; start {start}, body's result {k}, declared a borrow {isRef}")
-      -- (d) [LEND]: not tested; the runs where it would be, by the declared reading
-      tab := noteC tab "BK02r (report) BlockCallFnG (d) [LEND]: NOT TESTED; the class's runs whose call is found, by declared reading"
+      -- (d) [LEND], its inclusion: at a match declared a borrow, every site of every borrow argument's label at the call
+      -- point (before the frame) is a site of the result's label at the exit (by position and path)
+      if isRef then
+        let tmp := (stc.env.back?.map (·.temps.toList)).getD []
+        let argLs := (tmp.drop (tmp.length - n)).filterMap fun | .borrow l _ => some l | _ => none
+        let stF := withFlight st₁ (some (v₁, T₁))
+        let gS := match v₁ with | .borrow g _ => envSitesOf stF.env g | _ => []
+        let miss := argLs.flatMap fun l => (envSitesOf stc.env l).filter fun s =>
+          !gS.any fun s' => s'.pos == s.pos && pathKey s'.path == pathKey s.path
+        tab := noteC tab "BK02d BlockCallFnG (d) [LEND] (checker half), its inclusion: at a match declared a borrow, every site of every borrow argument's label at the call point is a site of the result's label at the exit (position and path)"
+          (!miss.isEmpty) cls w (exs s!"borrow arguments {argLs}, {miss.length} sites missing, the result's sites {gS.length}")
+      -- (d)'s rest: not tested; the runs where it would be, by the declared reading
+      tab := noteC tab "BK02r (report) BlockCallFnG (d) [LEND]: the fill flag and 'nothing else new' NOT TESTED; the class's runs whose call is found, by declared reading"
         true s!"{cls} | declared a borrow {isRef}" w (exs "")
     | _, _ =>
       tab := noteC tab "BK02 BlockCallFnG (checker half): over the block's call (a) no temporary in the block frame at popBody, (b) Kept, (c') the result a borrow exactly when declared one, (e) waiting temporaries kept or ended, (f) the exit clean and Inv with the result in flight"
