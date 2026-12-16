@@ -44,13 +44,84 @@ theorem runT_heldKeep {tl : Bool} {hint : TyS} {t : Term} {s s' : SState} {r : R
     ∀ l, l < s.nextLoan → s'.heldTy l = s.heldTy l ∧ s'.heldMem l = s.heldMem l := by
   sorry
 
+/-- `pushBindShaped` keeps every label's record. -/
+theorem held_pushBindShaped (s : SState) (b : SBinding) :
+    (pushBindShaped s b).heldTy = s.heldTy ∧ (pushBindShaped s b).heldMem = s.heldMem := by
+  unfold pushBindShaped
+  split
+  · simp only []
+    split
+    · simp [SState.pushBind, heldTy_takeLabel, heldMem_takeLabel]
+    · simp [SState.pushBind, heldTy_takeLabel, heldMem_takeLabel]
+  · simp [SState.pushBind]
+
+/-- A new empty frame keeps the invariant: no position, value, type, holder or label changes. -/
+theorem sgood_pushFrame {s : SState} (hs : SGood K.dm K.Γ φ s) : SGood K.dm K.Γ φ s.pushFrame := by
+  have hlive : ∀ y, y ∈ s.pushFrame.liveLabels ↔ y ∈ s.liveLabels := fun y => SState.live_pushFrameB s y
+  have hTF : ∀ ψ, TypedF K.dm K.Γ φ s.pushFrame ψ ↔ TypedF K.dm K.Γ φ s ψ := typedF_congr hlive rfl
+  have hty : s.pushFrame.tyAt = s.tyAt := by
+    funext p
+    have e : s.pushFrame.env = s.env ++ [({} : SFrame)] := rfl
+    cases p with
+    | bind f i =>
+      simp only [SState.tyAt, e]
+      by_cases h : f < s.env.length
+      · rw [List.getElem?_append_left h]
+      · rw [List.getElem?_append_right (Nat.le_of_not_lt h), List.getElem?_eq_none (Nat.le_of_not_lt h)]
+        cases f - s.env.length <;> simp
+    | temp f i => rfl
+  refine ⟨fun ψ hψ f i hp => ?_, fun ψ hψ p l hl => ?_, fun l hl => hs.held l ((hlive l).mp hl),
+    fun f i l hl => ?_, SState.rinv_pushFrameB hs.acyc, fun p l h => hs.fresh p l ?_, fun p q l => hs.uniq p q l⟩
+  · rw [hTF] at hψ; rw [SState.valAt_pushFrameB, hty]
+    exact hs.bind ψ hψ f i ((SState.mem_positions_pushFrameB s _).mp hp)
+  · rw [hTF] at hψ; rw [SState.valAt_pushFrameB]; exact hs.holder ψ hψ p l hl
+  · rw [hty]; exact hs.holderTy f i l hl
+  · obtain ⟨ψ, v, hne⟩ := h
+    exact ⟨ψ, v, by simpa [SState.toMean, SState.valAt_pushFrameB] using hne⟩
+
+/-- Pushing bindings, each of a value good at its type whose label records that type and is live or unread, keeps the
+invariant. -/
+theorem foldl_sgood_push : ∀ (bl : List SBinding) {s : SState}, SGood K.dm K.Γ φ s → s.env ≠ [] →
+    (∀ b ∈ bl, ∃ v, b.val = (fun _ => v) ∧ GoodRes K.dm.read (v, b.ty) ∧ LabOk K.dm s (v, b.ty) ∧
+      ∀ l, b.ty.label = some l → (s.Live l ∨ ∀ q, Indep l (s.valAt q)) ∧ l < s.nextLoan) →
+    SGood K.dm K.Γ φ (bl.foldl pushBindShaped s)
+  | [], _, hs, _, _ => hs
+  | b :: bl, s, hs, hne, hb => by
+    obtain ⟨v, hv, hg, hl, hlou⟩ := hb b (List.mem_cons_self ..)
+    have hs' := sgood_pushBindShaped hs b hv hg hl hlou hne
+    have hne' : (pushBindShaped s b).env ≠ [] := SState.env_ne_of_envPush (envPush_pushBindShaped s b) hne
+    have hk := held_pushBindShaped s b
+    refine foldl_sgood_push bl hs' hne' (fun b' hb' => ?_)
+    obtain ⟨v', hv', hg', hl', hlou'⟩ := hb b' (List.mem_cons_of_mem _ hb')
+    refine ⟨v', hv', hg', fun l h => ?_, fun l h => SState.lou1_pushBindShaped hs.acyc.2.2 hne b v hv (hlou' l h)⟩
+    rw [hk.1, hk.2]; exact hl' l h
+
 /-- **The push of a block's frame keeps the invariant** (BLOCK(D187), NEEDS A LEMMA): `pushBlockFrame` is `pushFrame`,
 the own-name slot (`unitSlot`, `()` at `Unit`), then `pushBindShaped` of each parameter (`sgood_pushBindShaped` at each:
 its argument's `GoodRes`, and its `LabOk`/`LoU` carried across the earlier pushes, which keep `heldTy`, `heldMem` and
 every label's liveness, `live_pushBindShaped`). -/
 theorem sgood_pushBlockFrame {s : SState} {args : List Res} (ha : ArgsGood K φ s args) (ds : List DeclInfo) :
     SGood K.dm K.Γ φ (pushBlockFrame ds args s) := by
-  sorry
+  obtain ⟨hs, ha⟩ := ha
+  rw [SState.pushBlockFrame_fold]
+  have hs₁ := sgood_pushFrame hs
+  have hne₁ : s.pushFrame.env ≠ [] := by simp [SState.pushFrame]
+  have hs₀ : SGood K.dm K.Γ φ (pushBindShaped s.pushFrame unitSlot) :=
+    sgood_pushBindShaped hs₁ unitSlot rfl (.inl ⟨(), rfl⟩) (fun l h => by cases h) (fun l h => by cases h) hne₁
+  have hne₀ : (pushBindShaped s.pushFrame unitSlot).env ≠ [] :=
+    SState.env_ne_of_envPush (envPush_pushBindShaped _ _) hne₁
+  have hpb : s.pushFrame.pushBind unitSlot = pushBindShaped s.pushFrame unitSlot := rfl
+  rw [hpb]
+  have hk₀ := held_pushBindShaped s.pushFrame unitSlot
+  refine foldl_sgood_push _ hs₀ hne₀ (fun b hb => ?_)
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hb
+  obtain ⟨hg, hl, hlou⟩ := ha x.2 (List.of_mem_zip hx).2
+  refine ⟨_, rfl, hg, fun l h => ?_, fun l h => ?_⟩
+  · rw [hk₀.1, hk₀.2]; exact hl l h
+  · have hl₁ := hlou l h
+    have hl₂ : (s.pushFrame.Live l ∨ ∀ q, Indep l (s.pushFrame.valAt q)) ∧ l < s.pushFrame.nextLoan :=
+      ⟨hl₁.1.imp (SState.live_pushFrameB s l).mpr fun hu q => by rw [SState.valAt_pushFrameB]; exact hu q, hl₁.2⟩
+    exact SState.lou1_pushBindShaped hs₁.acyc.2.2 hne₁ unitSlot _ rfl hl₂
 
 /-- **The pop of a block's frame keeps the invariant and the result's label** (BLOCK(D187), NEEDS A LEMMA for the first
 two conjuncts: the drops by `sgood_letDrop`, the ends by `sgood_foldOk`, the frame's removal as `sgood_transfer` with the
