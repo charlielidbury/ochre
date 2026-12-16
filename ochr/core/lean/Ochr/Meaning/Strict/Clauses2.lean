@@ -14,25 +14,8 @@ open Ochr.Meaning
 section
 variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
-/-- Two states with the same label records. -/
-def HeldSame (s s' : SState) : Prop := s'.heldTy = s.heldTy ∧ s'.heldMem = s.heldMem
-
 theorem LabOk.of_held {s s' : SState} {r : Res} (h : LabOk K.dm s r) (he : HeldSame s s') : LabOk K.dm s' r := by
   intro l hl; rw [he.1, he.2]; exact h l hl
-
-theorem heldSame_access (s : SState) (p : Pos) (hit : List Step → Bool) : HeldSame s (s.access p hit) :=
-  ⟨heldTy_access s p hit, heldMem_access s p hit⟩
-
-theorem heldSame_endLabel (s : SState) (l : Nat) : HeldSame s (s.endLabel l) :=
-  ⟨heldTy_endLabel s l, heldMem_endLabel s l⟩
-
-theorem heldSame_setAt (s : SState) (p : Pos) (g : SVal) : HeldSame s (s.setAt p g) :=
-  ⟨heldTy_setAt s p g, heldMem_setAt s p g⟩
-
-theorem HeldSame.trans {a b c : SState} (h₁ : HeldSame a b) (h₂ : HeldSame b c) : HeldSame a c :=
-  ⟨h₂.1.trans h₁.1, h₂.2.trans h₁.2⟩
-
-theorem heldSame_refl (s : SState) : HeldSame s s := ⟨rfl, rfl⟩
 
 theorem heldSame_letDrop (s : SState) (held : Option Nat) :
     HeldSame s ((match held with | some l => s.endLabel l | none => letLenders s).dropLast) := by
@@ -46,36 +29,6 @@ theorem heldSame_letDrop (s : SState) (held : Option Nat) :
       · exact heldSame_access _ _ _
       · exact heldSame_refl _
   exact ⟨h.1, h.2⟩
-
-theorem heldSame_accessLentPrefix (pos : Pos) (steps : List Step) (s : SState) :
-    HeldSame s (accessLentPrefix pos steps s) := by
-  rcases accessLentPrefix_cases pos steps s with e | ⟨p', hit, e⟩
-  · rw [e]; exact heldSame_refl _
-  · rw [e]; exact heldSame_access _ _ _
-
-theorem heldSame_dropAt (q : Place) (pos : Pos) (steps : List Step) (s : SState) :
-    HeldSame s (dropAt K φ q pos steps s) := by
-  unfold dropAt
-  split
-  · exact heldSame_endLabel _ _
-  · dsimp only
-    split
-    · exact heldSame_refl _
-    · split
-      · exact (heldSame_access _ _ _).trans (heldSame_setAt _ _ _)
-      · exact heldSame_refl _
-
-theorem heldSame_joinDrop (entry : List Place) (t : Term) (s : SState) : HeldSame s (joinDrop K φ entry t s) := by
-  unfold joinDrop
-  generalize K.D.joinMoves (scopeOf s) entry t = qs
-  induction qs generalizing s with
-  | nil => exact heldSame_refl _
-  | cons q qs ih =>
-    rw [List.foldl_cons]
-    refine HeldSame.trans ?_ (ih _)
-    split
-    · exact (heldSame_accessLentPrefix _ _ _).trans (heldSame_dropAt q _ _ _)
-    · exact heldSame_refl _
 
 end
 

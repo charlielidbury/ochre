@@ -182,6 +182,194 @@ theorem heldKeep_letDrop (s : SState) (held : Option Nat) :
 theorem heldKeep_pushBindShaped (s : SState) (b : SBinding) : HeldKeep s (pushBindShaped s b) :=
   HeldKeep.of_eq (SState.nextLoan_pushBindShaped' s b) (held_pushBindShaped s b).1 (held_pushBindShaped s b).2
 
+/-! The records a join's drop keeps (moved here from `Clauses2.lean` for `runT_heldKeepG`'s matches). -/
+
+/-- Two states with the same label records. -/
+def HeldSame (s s' : SState) : Prop := s'.heldTy = s.heldTy ∧ s'.heldMem = s.heldMem
+
+theorem heldSame_access (s : SState) (p : Pos) (hit : List Step → Bool) : HeldSame s (s.access p hit) :=
+  ⟨heldTy_access s p hit, heldMem_access s p hit⟩
+
+theorem heldSame_endLabel (s : SState) (l : Nat) : HeldSame s (s.endLabel l) :=
+  ⟨heldTy_endLabel s l, heldMem_endLabel s l⟩
+
+theorem heldSame_setAt (s : SState) (p : Pos) (g : SVal) : HeldSame s (s.setAt p g) :=
+  ⟨heldTy_setAt s p g, heldMem_setAt s p g⟩
+
+theorem HeldSame.trans {a b c : SState} (h₁ : HeldSame a b) (h₂ : HeldSame b c) : HeldSame a c :=
+  ⟨h₂.1.trans h₁.1, h₂.2.trans h₁.2⟩
+
+theorem heldSame_refl (s : SState) : HeldSame s s := ⟨rfl, rfl⟩
+
+theorem heldSame_accessLentPrefix (pos : Pos) (steps : List Step) (s : SState) :
+    HeldSame s (accessLentPrefix pos steps s) := by
+  rcases accessLentPrefix_cases pos steps s with e | ⟨p', hit, e⟩
+  · rw [e]; exact heldSame_refl _
+  · rw [e]; exact heldSame_access _ _ _
+
+theorem heldSame_dropAt (q : Place) (pos : Pos) (steps : List Step) (s : SState) :
+    HeldSame s (dropAt K φ q pos steps s) := by
+  unfold dropAt
+  split
+  · exact heldSame_endLabel _ _
+  · dsimp only
+    split
+    · exact heldSame_refl _
+    · split
+      · exact (heldSame_access _ _ _).trans (heldSame_setAt _ _ _)
+      · exact heldSame_refl _
+
+theorem heldSame_joinDrop (entry : List Place) (t : Term) (s : SState) : HeldSame s (joinDrop K φ entry t s) := by
+  unfold joinDrop
+  generalize K.D.joinMoves (scopeOf s) entry t = qs
+  induction qs generalizing s with
+  | nil => exact heldSame_refl _
+  | cons q qs ih =>
+    rw [List.foldl_cons]
+    refine HeldSame.trans ?_ (ih _)
+    split
+    · exact (heldSame_accessLentPrefix _ _ _).trans (heldSame_dropAt q _ _ _)
+    · exact heldSame_refl _
+
+/-! ## The block's call keeps the records (lead104)
+Each piece writes `heldTy`/`heldMem` nowhere (the frame's push, the drops, the ends, the frame's removal and park, [Lend])
+and keeps the counter; with the arguments' and the body's runs keeping them, so does `SM.blockCall`. -/
+
+theorem heldKeep_access (s : SState) (p : Pos) (hit : List Step → Bool) : HeldKeep s (s.access p hit) :=
+  HeldKeep.of_eq (SState.shapeSub_access _ _ _).2 (heldTy_access _ _ _) (heldMem_access _ _ _)
+
+theorem heldKeep_endLabel (s : SState) (l : Nat) : HeldKeep s (s.endLabel l) :=
+  HeldKeep.of_eq (SState.shapeSub_endLabel _ _).2 (heldTy_endLabel _ _) (heldMem_endLabel _ _)
+
+theorem heldKeep_invalidate (p : Place) (s : SState) : HeldKeep s (invalidate K φ p s) :=
+  HeldKeep.of_eq (nextLoan_invalidate p s) (invalidate_held p s).1 (invalidate_held p s).2
+
+theorem heldKeep_accessLentPrefix (pos : Pos) (steps : List Step) (s : SState) :
+    HeldKeep s (accessLentPrefix pos steps s) := by
+  rcases accessLentPrefix_cases pos steps s with e | ⟨p', hit, e⟩
+  · rw [e]; exact .refl _
+  · rw [e]; exact heldKeep_access _ _ _
+
+theorem heldKeep_joinDrop (entry : List Place) (t : Term) (s : SState) : HeldKeep s (joinDrop K φ entry t s) :=
+  HeldKeep.of_eq (shapeSub_joinDrop K φ entry t s).2 (heldSame_joinDrop entry t s).1 (heldSame_joinDrop entry t s).2
+
+theorem heldKeep_entryCap (s : SState) (qk : Place × Nat) : HeldKeep s (entryCap K φ s qk) := by
+  unfold entryCap
+  dsimp only
+  split
+  all_goals (try split)
+  all_goals first
+    | exact (heldKeep_access _ _ _).trans (heldKeep_invalidate _ _)
+    | exact heldKeep_invalidate _ _
+    | exact heldKeep_access _ _ _
+    | exact .refl _
+
+theorem heldKeep_entryAccess (bc : List Place × List (Place × Nat)) (s : SState) :
+    HeldKeep s (entryAccess K φ bc s) := by
+  unfold entryAccess
+  have h1 : ∀ (qs : List Place) (t : SState), HeldKeep t (qs.foldl entryReroot t) := by
+    intro qs
+    induction qs with
+    | nil => intro t; exact .refl _
+    | cons q qs ih =>
+      intro t
+      refine HeldKeep.trans ?_ (ih _)
+      unfold entryReroot
+      split
+      · exact heldKeep_accessLentPrefix _ _ _
+      · exact .refl _
+  have h2 : ∀ (qs : List (Place × Nat)) (t : SState), HeldKeep t (qs.foldl (entryCap K φ) t) := by
+    intro qs
+    induction qs with
+    | nil => intro t; exact .refl _
+    | cons qk qs ih => intro t; exact (heldKeep_entryCap t qk).trans (ih _)
+  exact (h1 _ _).trans (h2 _ _)
+
+theorem heldKeep_dropTop (s : SState) : HeldKeep s (dropTop s) := by
+  unfold dropTop
+  cases topHeld s with
+  | some l => exact heldKeep_letDrop s (some l)
+  | none => exact heldKeep_letDrop s none
+
+theorem heldKeep_dropBinds : ∀ (n : Nat) {s s' : SState}, dropBinds K φ n s = some s' → HeldKeep s s'
+  | 0, s, s', h => by
+    simp only [dropBinds, Option.some.injEq] at h
+    subst h; exact .refl _
+  | n + 1, s, s', h => by
+    simp only [dropBinds] at h
+    split at h
+    · exact (heldKeep_dropTop s).trans (heldKeep_dropBinds n h)
+    · cases h
+
+theorem heldKeep_foldl_endLabel : ∀ (ls : List Nat) (s : SState), HeldKeep s (ls.foldl SState.endLabel s)
+  | [], s => .refl _
+  | l :: ls, s => (heldKeep_endLabel s l).trans (heldKeep_foldl_endLabel ls _)
+
+theorem heldKeep_dropBlockFrame (r : Sem) (keep : Option Nat) (s : SState) :
+    HeldKeep s (dropBlockFrame r keep s) := by
+  refine HeldKeep.of_eq (SState.nextLoan_dropBlockFrame r keep s) ?_ ?_ <;> rw [SState.dropBlockFrame_eq] <;>
+    cases keep
+  · rfl
+  · rw [heldTy_pushTempShaped]; exact heldTy_takeLabel _ _
+  · rfl
+  · rw [heldMem_pushTempShaped]; exact heldMem_takeLabel _ _
+
+theorem heldKeep_popBlockFrame {isRef : Bool} {start n : Nat} {r : Sem} {lab : Option Nat} {s s' : SState}
+    {keep : Option Nat} (h : popBlockFrame K φ isRef start n r lab s = some (s', keep)) : HeldKeep s s' := by
+  unfold popBlockFrame at h
+  obtain ⟨s₆, h6, h⟩ := Option.bind_eq_some_iff.mp h
+  dsimp only at h
+  split at h
+  rotate_left
+  · cases h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+  exact (heldKeep_dropBinds n h6).trans ((heldKeep_foldl_endLabel _ _).trans (heldKeep_dropBlockFrame _ _ _))
+
+theorem heldKeep_foldl_pushBindShaped : ∀ (bs : List SBinding) (t : SState), HeldKeep t (bs.foldl pushBindShaped t)
+  | [], t => .refl _
+  | b :: bs, t => (heldKeep_pushBindShaped t b).trans (heldKeep_foldl_pushBindShaped bs _)
+
+theorem heldKeep_pushBlockFrame (ds : List DeclInfo) (args : List Res) (s : SState) :
+    HeldKeep s (pushBlockFrame ds args s) := by
+  rw [SState.pushBlockFrame_fold]
+  refine HeldKeep.trans ?_ (heldKeep_foldl_pushBindShaped _ _)
+  exact HeldKeep.of_eq rfl rfl rfl
+
+theorem heldKeep_lendSites (sites : List Site) (lab : Option Nat) (s : SState) : HeldKeep s (lendSites sites lab s) := by
+  rcases lendSites_eq sites lab s with e | ⟨k, xs, e⟩ <;> rw [e]
+  · exact .refl _
+  · exact HeldKeep.of_eq rfl rfl rfl
+
+theorem heldKeep_blockArgs {run1 : Place × Nat → SM Res}
+    (h1 : ∀ qk s r s', run1 qk s = some (r, s') → HeldKeep s s') :
+    ∀ (caps : List (Place × Nat)) (s s₁ : SState) (args : List Res),
+      SM.blockArgs run1 caps s = some (args, s₁) → HeldKeep s s₁
+  | [], s, s₁, args, h => by
+    simp only [SM.blockArgs] at h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h)
+    exact .refl _
+  | qk :: qs, s, s₁, args, h => by
+    simp only [SM.blockArgs] at h
+    obtain ⟨x, s₂, h2, h⟩ := SM.bind_some h
+    obtain ⟨rs, s₃, h3, h⟩ := SM.bind_some h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h)
+    exact (h1 qk _ _ _ h2).trans (heldKeep_blockArgs h1 qs _ _ _ h3)
+
+/-- **A block's call keeps every existing label's record and the counter**, given its arguments' and its body's runs do:
+the frame's push binds, the pop drops, ends and removes (its park takes and re-places the kept label's holder), [Lend]
+writes `lent` only. -/
+theorem heldKeep_blockCall {isRef : Bool} {ds : List DeclInfo} {argsRun : SM (List Res)} {bodyRun : SM Res}
+    (hA : ∀ s args s₁, argsRun s = some (args, s₁) → HeldKeep s s₁)
+    (hB : ∀ s r s₁, bodyRun s = some (r, s₁) → HeldKeep s s₁)
+    {s s' : SState} {r : Res} (h : SM.blockCall K φ isRef ds argsRun bodyRun s = some (r, s')) : HeldKeep s s' := by
+  unfold SM.blockCall at h
+  simp only [Bind.bind, Option.bind_eq_some_iff] at h
+  obtain ⟨⟨args, s₃⟩, h3, ⟨⟨rv, R⟩, s₅⟩, h5, ⟨s₈, keep⟩, h8, h⟩ := h
+  simp only [Pure.pure, Option.some.injEq] at h
+  obtain ⟨-, rfl⟩ := Prod.mk.inj h
+  exact (hA _ _ _ h3).trans ((heldKeep_pushBlockFrame _ _ _).trans ((hB _ _ _ h5).trans
+    ((heldKeep_popBlockFrame h8).trans (heldKeep_lendSites _ _ _))))
+
 mutual
 /-- **A run keeps every existing label's record and does not lower the counter** (lead103): the whole-run induction on
 `runT`'s measure, skeleton and decreasing proof as `runT_rinvG`. Each open clause is tagged `BLOCK(D187) heldKeep`
@@ -284,7 +472,35 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
     exact (runT_heldKeepG false u _ s s₁ (v, T) h1).trans ((heldKeep_pushBindShaped _ _).trans
       ((runT_heldKeepG tl w _ _ s₃ (r', R) h2).trans (heldKeep_letDrop _ _)))
   | tl, .matchNat p z u, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: the match on a number (joinDrop, entryAccess, SM.blockCall)
+    rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    simp only [Bind.bind, Option.bind_eq_some_iff] at h
+    obtain ⟨⟨tg, s₁⟩, h1, h⟩ := h
+    obtain ⟨pos, steps, -, rfl⟩ := tagOf_some K φ (SM.guarded_some h1).2
+    refine (heldKeep_access s pos (tagHit steps)).trans ?_
+    split at h
+    · -- the block's call (D183, D187): [Entry], the arguments, the frame, the body by the induction, the pop, [Lend]
+      split at h
+      · simp only [Bind.bind, Option.bind_eq_some_iff] at h
+        obtain ⟨_u, _hu, h⟩ := h
+        have _hw := wt_blockBodyOf_le K φ (s.access pos (tagHit steps)) (.matchNat p z u)
+        exact (heldKeep_entryAccess _ _).trans (heldKeep_blockCall
+          (fun s₀ args s₁ h3 => heldKeep_blockArgs (fun qk _ _ _ h => runT_heldKeep_blockArg qk h) _ s₀ s₁ args h3)
+          (fun s₄ r₄ s₅ h5 => runT_heldKeepG true _ hint s₄ s₅ r₄ h5) h)
+      · cases h
+    -- in tail position: the arm, then the join's drop
+    split at h
+    · simp only [Bind.bind, Option.bind_eq_some_iff] at h
+      obtain ⟨⟨rr, s₂⟩, h2, _, -, h⟩ := h
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+      exact (runT_heldKeepG tl z _ _ s₂ _ h2).trans (heldKeep_joinDrop _ _ _)
+    · simp only [Bind.bind, Option.bind_eq_some_iff] at h
+      obtain ⟨⟨rr, s₂⟩, h2, _, -, h⟩ := h
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+      exact (runT_heldKeepG tl u _ _ s₂ _ h2).trans (heldKeep_joinDrop _ _ _)
+    · cases h
   | tl, .matchInd p n arms, hint, s, s', r, h => by
     sorry -- BLOCK(D187) heldKeep: the match on several constructors (runArm, joinDrop, SM.blockCall)
   | tl, .call f args hd, hint, s, s', r, h => by
