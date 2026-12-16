@@ -71,6 +71,27 @@ end
 section
 variable (K : RunCtx) (Δ' : Nat → TyS) (ρ ρ' : Assignment) (φ : Future)
 
+/-- The block's pop reads no `Δ`: at `KA` it is the pop at `K` (lead101). -/
+theorem dropBinds_KA : ∀ (n : Nat) (s : SState), dropBinds (KA K Δ') φ n s = dropBinds K φ n s
+  | 0, _ => rfl
+  | n + 1, s => by
+    simp only [dropBinds]
+    rw [dropBinds_KA n]
+    rfl
+
+theorem blockCall_KA (isRef : Bool) (ds : List DeclInfo) (argsRun : SM (List Res)) (bodyRun : SM Res) :
+    SM.blockCall (KA K Δ') φ isRef ds argsRun bodyRun = SM.blockCall K φ isRef ds argsRun bodyRun := by
+  funext s
+  unfold SM.blockCall popBlockFrame
+  simp only [dropBinds_KA]
+  rfl
+
+theorem entryAccessOk_KA (bc : List Place × List (Place × Nat)) (s : SState) :
+    EntryAccessOk (KA K Δ') φ bc s = EntryAccessOk K φ bc s := rfl
+
+theorem entryAccess_KA (bc : List Place × List (Place × Nat)) (s : SState) :
+    entryAccess (KA K Δ') φ bc s = entryAccess K φ bc s := rfl
+
 mutual
 /-- **The run at two assignments and two Δs** that agree at the unknowns the term holds. -/
 theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
@@ -175,8 +196,18 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     refine SM.erasedIf_congr ?_
     rcases hbh : blockHead? f with _ | ⟨⟨body, c, ds⟩, hw⟩ <;> try dsimp only
     rotate_left
-    · -- BLOCK(D187): a sealed block's call, as the match's block (its arguments by `runArgs_congrA`)
-      sorry
+    · -- a sealed block's call (lead101): its arguments (`runArgs_congrA`), its codomain and body (the IH)
+      have hfa : ∀ σ, f.anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ := fun σ h => ha σ (by simp [Term.anyAtom, h])
+      have _hc : wt c < wt f := hw.2
+      have _hb : wt body < wt f := hw.1
+      have hA : runArgs K ρ φ (K.D.flags (scopeOf s) (.call f args hd)).1 TyM.err [] args =
+          runArgs (KA K Δ') ρ' φ (K.D.flags (scopeOf s) (.call f args hd)).1 TyM.err [] args :=
+        funext fun s => runArgs_congrA _ _ args [] s (fun σ h => ha σ (by simp [Term.anyAtom, h]))
+      have hc : ∀ s, runT K ρ φ false (.plain .err) c s = runT (KA K Δ') ρ' φ false (.plain .err) c s :=
+        fun s => runT_congrA false c _ s (fun σ h => hfa σ ((blockHead?_anyAtom hbh _).2 h))
+      have hb : ∀ hint s, runT K ρ φ true hint body s = runT (KA K Δ') ρ' φ true hint body s :=
+        fun hint s => runT_congrA true body hint s (fun σ h => hfa σ ((blockHead?_anyAtom hbh _).1 h))
+      simp only [hA, hc, hb, blockCall_KA]
     have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain .err) f) s
         = SM.headOf f (fun p => SM.guarded (ContentOk (KA K Δ') φ p) (readPlace (KA K Δ') φ p true))
           (runT (KA K Δ') ρ' φ false (.plain .err) f) s :=
@@ -193,9 +224,20 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     rintro ⟨tg, s₁⟩ _
     dsimp only
     by_cases hb : tl = false
-    · -- BLOCK(D187): the block's call, as RunCongr's (its parts by their congruences; the IH at `blockArg` and
-      -- `blockBodyOf`, not subterms: the induction moves to the measure)
-      sorry
+    · -- the block's call (lead101): the same parts at both contexts (`KA` changes `Δ` only), the arguments' and the
+      -- body's runs by the IH (the measure)
+      simp only [if_pos hb]
+      split
+      · have hR : ∀ qk, runT K ρ φ false (.plain .err) (blockArg qk) = runT (KA K Δ') ρ' φ false (.plain .err) (blockArg qk) :=
+          fun qk => by
+            have _ha := wt_blockArg_le qk
+            exact funext fun s => runT_congrA false (blockArg qk) _ s (fun σ h => by rw [anyAtom_blockArg] at h; cases h)
+        have _hw : wt (blockBodyOf K φ s₁ (.matchNat p z u)) ≤ wt z + wt u + 4 := wt_blockBodyOf_le K φ s₁ _
+        have hB : runT K ρ φ true hint (blockBodyOf K φ s₁ (.matchNat p z u)) = runT (KA K Δ') ρ' φ true hint (blockBodyOf K φ s₁ (.matchNat p z u)) :=
+          funext fun s => runT_congrA true _ hint s (fun σ h => ha σ (anyAtom_blockBodyOf K h))
+        simp only [hR, hB, blockCall_KA, entryAccessOk_KA, entryAccess_KA]
+        rfl
+      · rfl
     simp only [if_neg hb]
     split
     · apply Option.bind_congr' (runT_congrA tl z (tailHint tl hint) s₁ fun σ h => ha σ (by simp [Term.anyAtom, h]))
@@ -211,9 +253,21 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     rintro ⟨tg, s₁⟩ _
     dsimp only
     by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ n = false
-    · -- BLOCK(D187): the block's call, as RunCongr's (its parts by their congruences; the IH at `blockArg` and
-      -- `blockBodyOf`, not subterms: the induction moves to the measure)
-      sorry
+    · -- the block's call (lead101): the same parts at both contexts (`KA` changes `Δ` only), the arguments' and the
+      -- body's runs by the IH (the measure)
+      have _htl := hb.1
+      simp only [show (KA K Δ').Γ = K.Γ from rfl, if_pos hb]
+      split
+      · have hR : ∀ qk, runT K ρ φ false (.plain .err) (blockArg qk) = runT (KA K Δ') ρ' φ false (.plain .err) (blockArg qk) :=
+          fun qk => by
+            have _ha := wt_blockArg_le qk
+            exact funext fun s => runT_congrA false (blockArg qk) _ s (fun σ h => by rw [anyAtom_blockArg] at h; cases h)
+        have _hw : wt (blockBodyOf K φ s₁ (.matchInd p n arms)) ≤ wtA arms + 4 := wt_blockBodyOf_le K φ s₁ _
+        have hB : runT K ρ φ true hint (blockBodyOf K φ s₁ (.matchInd p n arms)) = runT (KA K Δ') ρ' φ true hint (blockBodyOf K φ s₁ (.matchInd p n arms)) :=
+          funext fun s => runT_congrA true _ hint s (fun σ h => ha σ (anyAtom_blockBodyOf K h))
+        simp only [hR, hB, blockCall_KA, entryAccessOk_KA, entryAccess_KA]
+        rfl
+      · rfl
     simp only [if_neg hb]
     rw [show (KA K Δ').D.subsingleton n = K.D.subsingleton n from rfl]
     split
@@ -306,8 +360,17 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
       apply SM.bind_congr rfl
       intro _ s₆ e6; have e := SM.onCopy_state e6; subst e
       dsimp only
-      -- BLOCK(D187): `J`'s block's call (D184), as the match's block
-      sorry
+      -- `J`'s block's call (D184; lead101), as the match's block
+      have hR : ∀ qk, runT K ρ φ false (.plain .err) (blockArg qk) = runT (KA K Δ') ρ' φ false (.plain .err) (blockArg qk) :=
+        fun qk => by
+          have _ha := wt_blockArg_le qk
+          exact funext fun s => runT_congrA false (blockArg qk) _ s (fun σ h => by rw [anyAtom_blockArg] at h; cases h)
+      have _hw := wt_blockBodyOf_le K φ s₆ t
+      have hB : ∀ hint, runT K ρ φ true hint (blockBodyOf K φ s₆ t) = runT (KA K Δ') ρ' φ true hint (blockBodyOf K φ s₆ t) :=
+        fun hint => funext fun s => runT_congrA true _ hint s (fun σ h => ha σ (by
+          simp only [Term.anyAtom]; exact anyAtomList_of_mem (hm t (by simp)) (anyAtom_blockBodyOf K h)))
+      simp only [hR, hB, blockCall_KA, entryAccessOk_KA, entryAccess_KA]
+      rfl
     by_cases hc : ∃ u, (n = "clone" ∨ n = "peek" ∨ n = "inplace") ∧ args = [u]
     · obtain ⟨u, hn, hargs⟩ := hc
       have hu : u ∈ args := by rw [hargs]; simp
@@ -351,6 +414,8 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     rw [run_fix_def, run_fix_def, hds, hbs, hout, hcod]
     rw [fixG_congrA K Δ' ρ ρ' φ hb]
     rfl
+termination_by tl t _ _ _ => 2 * wt t + (if tl then 0 else 1)
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem meanV_congrA : ∀ (v : Value) (hint : TyS),
     (∀ σ, v.anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ) → meanV K ρ φ hint v = meanV (KA K Δ') ρ' φ hint v
@@ -416,6 +481,8 @@ theorem meanV_congrA : ∀ (v : Value) (hint : TyS),
   | .tNat, _, _ => by simp only [meanV]
   | .tUnit, _, _ => by simp only [meanV]
   | .sort _, _, _ => by simp only [meanV]
+termination_by v _ _ => 2 * wtV v + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem runAll_congrA : ∀ (ts : List Term) (t : Term), t ∈ ts → ∀ (tl : Bool) (hint : TyS) (s : SState),
     (∀ σ, t.anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ) →
@@ -426,6 +493,8 @@ theorem runAll_congrA : ∀ (ts : List Term) (t : Term), t ∈ ts → ∀ (tl : 
     rcases h with e | h
     · rw [e] at ha ⊢; exact runT_congrA tl a hint s ha
     · exact runAll_congrA as t h tl hint s ha
+termination_by ts _ _ _ _ _ _ => 2 * wtL ts + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem runBinds_congrA (s : SState) (dcs : List DeclInfo) : ∀ (ds : List Term) (pre : List PBind) (rs : List Bool),
     (∀ σ, Term.anyAtomList (· == .abs σ) ds = true → AgreeA K Δ' ρ ρ' σ) →
@@ -443,6 +512,8 @@ theorem runBinds_congrA (s : SState) (dcs : List DeclInfo) : ∀ (ds : List Term
         funext fun acc => runT_congrA false A _ _ (fun σ h => ha σ (by simp [Term.anyAtomList, Term.anyAtom, h]))
       simp only [runBinds, hA, hds]
     | _ => simp only [runBinds, hd, hds]
+termination_by ds _ _ _ => 2 * wtL ds + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem runArgs_congrA (stmt : Bool) (fT : TyM) :
     ∀ (args : List Term) (earlier : List Sem) (s : SState),
@@ -455,6 +526,8 @@ theorem runArgs_congrA (stmt : Bool) (fT : TyM) :
     intro r s₁ _
     apply SM.bind_congr (runArgs_congrA stmt fT as _ s₁ (fun σ h => ha σ (by simp [Term.anyAtomList, h])))
     intro _ _ _; rfl
+termination_by args _ _ _ => 2 * wtL args + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem runFields_congrA (stmt : Bool) (d : IndDecl) (c : Nat) :
     ∀ (args : List Term) (i : Nat) (rh : Option Rec) (sol : List (Option Sem)) (earlier : List Sem) (s : SState),
@@ -468,6 +541,8 @@ theorem runFields_congrA (stmt : Bool) (d : IndDecl) (c : Nat) :
     refine SM.ite_fail_congr (fun _ => ?_)
     apply SM.bind_congr (runFields_congrA stmt d c as _ _ _ _ s₁ (fun σ h => ha σ (by simp [Term.anyAtomList, h])))
     intro _ _ _; rfl
+termination_by args _ _ _ _ _ _ => 2 * wtL args + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem runParams_congrA (d : IndDecl) :
     ∀ (args : List Term) (i : Nat) (earlier : List Sem) (s : SState),
@@ -482,6 +557,8 @@ theorem runParams_congrA (d : IndDecl) :
     subst e
     apply SM.bind_congr (runParams_congrA d as _ _ _ (fun σ h => ha σ (by simp [Term.anyAtomList, h])))
     intro _ _ _; rfl
+termination_by args _ _ _ _ => 2 * wtL args + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem runArm_congrA : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat) (s : SState),
     (∀ σ, Term.anyAtomArms (· == .abs σ) arms = true → AgreeA K Δ' ρ ρ' σ) →
@@ -492,6 +569,8 @@ theorem runArm_congrA : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS
     split
     · exact runT_congrA tl t hint s (fun σ h => ha σ (by simp [Term.anyAtomArms, h]))
     · exact runArm_congrA tl rest hint (c - 1) s (fun σ h => ha σ (by simp [Term.anyAtomArms, h]))
+termination_by tl arms _ _ _ _ => 2 * wtA arms + (if tl then 0 else 1) + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem capsVals_congrA : ∀ (vs : List Value),
     (∀ σ, Value.anyAtomList (· == .abs σ) vs = true → AgreeA K Δ' ρ ρ' σ) →
@@ -501,6 +580,8 @@ theorem capsVals_congrA : ∀ (vs : List Value),
     simp only [capsVals]
     rw [meanV_congrA v _ (fun σ h => hv σ (by simp [Value.anyAtomList, h])),
       capsVals_congrA vs (fun σ h => hv σ (by simp [Value.anyAtomList, h]))]
+termination_by vs _ => 2 * wtVL vs + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem capsTys_congrA : ∀ (rd : List (DeclInfo × Value)),
     (∀ σ, Value.anyAtomRd (· == .abs σ) rd = true → AgreeA K Δ' ρ ρ' σ) →
@@ -510,6 +591,8 @@ theorem capsTys_congrA : ∀ (rd : List (DeclInfo × Value)),
     simp only [capsTys]
     rw [meanV_congrA T _ (fun σ h => hv σ (by simp [Value.anyAtomRd, h])),
       capsTys_congrA rest (fun σ h => hv σ (by simp [Value.anyAtomRd, h]))]
+termination_by rd _ => 2 * wtRd rd + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem meanFields_congrA (d : IndDecl) (r : Rec) (c : Nat) :
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem),
@@ -520,6 +603,8 @@ theorem meanFields_congrA (d : IndDecl) (r : Rec) (c : Nat) :
     simp only [meanFields]
     rw [meanV_congrA v _ (fun σ h => hv σ (by simp [Value.anyAtomList, h])),
       meanFields_congrA d r c vs _ _ (fun σ h => hv σ (by simp [Value.anyAtomList, h]))]
+termination_by vs _ _ _ => 2 * wtVL vs + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem meanParams_congrA (d : IndDecl) :
     ∀ (vs : List Value) (i : Nat) (earlier : List Sem),
@@ -530,6 +615,8 @@ theorem meanParams_congrA (d : IndDecl) :
     simp only [meanParams]
     rw [meanV_congrA v _ (fun σ h => hv σ (by simp [Value.anyAtomList, h])),
       meanParams_congrA d vs _ _ (fun σ h => hv σ (by simp [Value.anyAtomList, h]))]
+termination_by vs _ _ _ => 2 * wtVL vs + 1
+decreasing_by all_goals (try subst_vars); all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 end
 
