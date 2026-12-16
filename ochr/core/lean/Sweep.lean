@@ -3993,6 +3993,25 @@ def matchSubE (st : MState) (typed : Bool) (t : Term) (mq : Place) (mty : String
   let path := match runT' probe stC with | some (x, _) => x | none => "the probe fails"
   s!"{nC} | {path}"
 
+/-- lead106: the class of `stepBlockMatchInd`/`stepBlockMatchNat` (`BlockClass`, `Steps/MasterBlock.lean`) at a recorded
+run (entry `st`, term `t`, flag `own`), read at its core entry (`coreEntryE`): unchecked, a direct scrutinee, in a frame,
+not at tail, the declared reading not a proof, the known path (several constructors, `byTypeMatch` false and
+`matchContent` a constructor value; or a numeral). The map's class (`mapCls`, " | block class") and BK00-BK02 select it. -/
+def blockClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := Id.run do
+  if own != some false then return false
+  let (q, several?) : Option Place × Bool := match t with
+    | .matchInd q ty _ => (some q, (st.inds.find? (fun (d : IndDecl) => d.name == ty)).any fun d => d.ctors.length ≥ 2)
+    | .matchNat q _ _ => (some q, true)
+    | _ => (none, false)
+  let some q := q | return false
+  if !placeDirectE q || !several? then return false
+  let stC := coreEntryE st false t
+  if !(0 < stC.env.size && !stC.curTail && stC.curDecl.map (fun (d : DeclInfo) => d.isProof) != some true) then return false
+  return match t with
+    | .matchInd _ ty arms => (runT' (byTypeMatch ty arms) stC).map (·.1) == some false &&
+      (match runT' (matchContent q) stC with | some (.ind .., _) => true | _ => false)
+    | _ => match runT' (matchContent q) stC with | some (.zero, _) | some (.succ _, _) => true | _ => false
+
 /-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
 start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
 place's shape, the call's head, the `let`'s right-hand side. -/
@@ -4010,7 +4029,9 @@ def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
     -- lead86: the match not at tail by its derivation's case (`stepMatchOne_val`: one constructor, a constructor value)
     | .matchInd mq mty marms => if own.isNone then "" else matchSubE st (own == some true) t mq mty marms
     | _ => ""
-  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}"
+  -- lead106: the class of `stepBlockMatchInd`/`stepBlockMatchNat` (`blockClassAt`), which the map credits
+  let blk := if blockClassAt st t own then " | block class" else ""
+  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}{blk}"
 
 /-! ### lead85, job 1 (a): the hint at an unchecked run (rows HO00 to HO02)
 
@@ -4103,19 +4124,8 @@ def blockCapsReplayE (stC : MState) (q : Place) (mt : Term) :
     | some ((caps, spl, _), _) => some (stS, caps, spl)
     | none => none
 
-/-- lead106: the class of `stepBlockMatchInd`/`stepBlockMatchNat` (`BlockClass`) at a recorded run, read at its core
-entry `stC`: unchecked, a direct scrutinee, in a frame, not at tail, the declared reading not a proof, the known path
-(several constructors, `byTypeMatch` false and `matchContent` a constructor value; or a numeral). -/
-def blockClassE (p : OpenE) (stC : MState) : Bool :=
-  let known : Bool := match p.t with
-    | .matchInd q ty arms => placeDirectE q &&
-      (p.st.inds.find? (·.name == ty)).any (·.ctors.length ≥ 2) &&
-      (runT' (byTypeMatch ty arms) stC).map (·.1) == some false &&
-      (match runT' (matchContent q) stC with | some (.ind .., _) => true | _ => false)
-    | .matchNat q _ _ => placeDirectE q &&
-      (match runT' (matchContent q) stC with | some (.zero, _) | some (.succ _, _) => true | _ => false)
-    | _ => false
-  p.own == some false && 0 < stC.env.size && !stC.curTail && stC.curDecl.map (·.isProof) != some true && known
+/-- lead106: the class at a recorded run `p` (`blockClassAt`). -/
+def blockClassE (p : OpenE) : Bool := blockClassAt p.st p.t p.own
 
 /-- lead106: BK01 (`BlockCallPtG`'s checker half) at the call point `stc` of a block match `p` of the class (core entry
 `stC`, the state after the access `stS`, the head's run `h` holding `anon` = `.clo [] (.fix _ _ ds _ _ body) rd`, the
@@ -4191,7 +4201,7 @@ def blockRows (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (p : O
   | none =>
     tab := noteC tab "BK03r (report) a closed-off block whose captures do not re-run (the access or blockCaptures fails)"
       true cls w (exs "")
-  if !blockClassE p stC then return tab
+  if !blockClassE p then return tab
   -- the class: the call's arguments (the sub-runs between the head and the body one call below), the body
   let bi := ((kids.toList.drop (hi + 1)).findIdx? fun (c, _) =>
     c.st.depth == p.st.depth + 1 && c.st.privateDepth == p.st.privateDepth).map (· + hi + 1)

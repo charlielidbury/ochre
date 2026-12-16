@@ -54,7 +54,10 @@ CASES = {
                  ('stepMatchOne_unk', 'MasterMatchUnkStep.lean',
                   lambda c: 'unerased' in c and 'one ctor' in c and 'an unknown' in c),
                  # merge1 (D183): stepMatchSev_lend8 (the lending path) DELETED with joinEnds
+                 # lead106: the non-tail block match of the class (BlockClass; Sweep's mapCls tags it " | block class")
+                 ('stepBlockMatchInd', 'MasterBlock.lean', lambda c: 'block class' in c),
                  ],
+    'matchNat': [('stepBlockMatchNat', 'MasterBlock.lean', lambda c: 'block class' in c)],
     'tMatchNat': [('tStepMatchNat_of', 'MasterMatch.lean', ALL)],
     'tMatchInd': [('tStepMatchInd_of', 'MasterMatchInd.lean', ALL)],
     'tOther': [('tStepOther_free', 'Machine/TailOther.lean', ALL)],
