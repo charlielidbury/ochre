@@ -4117,6 +4117,51 @@ def blockClassE (p : OpenE) (stC : MState) : Bool :=
     | _ => false
   p.own == some false && 0 < stC.env.size && !stC.curTail && stC.curDecl.map (·.isProof) != some true && known
 
+/-- lead106: BK01 (`BlockCallPtG`'s checker half) at the call point `stc` of a block match `p` of the class (core entry
+`stC`, the state after the access `stS`, the head's run `h` holding `anon` = `.clo [] (.fix _ _ ds _ _ body) rd`, the
+ordered captures `capsL` and the split `spl` from the re-run, the body's run `bo`): (a) as `CH01`; (b) the top frame's
+temporaries end with `anon` then the `n` arguments, each a borrow exactly at a capture by `&`; (c) `anon`'s body is
+`blockBody spl capsL mt`; (d) its readings are each ordered capture's declared reading (`placeDecl` at the head's entry),
+under `.ref` for mode `1`; (e) the ordered captures are the table's `blockCaps` at the state after the access (its
+readings and entry set); (f) `Kept` and the goal from the core entry to `stc`; (g) the call's flags as the body's run
+shows them: unchecked, handed the hint the match was handed. -/
+def blockPtViols (inv : Bool) (p : OpenE) (stC stS stc : MState) (anon : Value) (body : Term)
+    (rd : List (DeclInfo × Value)) (capsL : List (Place × Nat)) (spl : List (Place × Option Nat)) (n : Nat)
+    (h bo : OpenE) : List String := Id.run do
+  let mut out : List String := []
+  -- (a)
+  if stc.tailNext then out := out ++ ["(a) tailNext"]
+  out := out ++ (stCleanViols stc).map ("(a) clean: " ++ ·) ++ (if inv then (invViolsE stc).map ("(a) Inv: " ++ ·) else [])
+  -- (b)
+  let temps := (stc.env.back?.map (·.temps)).getD #[]
+  let sz := temps.size
+  if capsL.length != n then out := out ++ [s!"(b) captures {capsL.length} ≠ domains {n}"]
+  if sz < n + 1 then out := out ++ [s!"(b) {sz} temporaries < {n + 1}"]
+  else
+    if temps[sz - n - 1]! != anon then out := out ++ ["(b) the closure is not below the arguments"]
+    for ((_, m), i) in capsL.zipIdx do
+      if ((temps[sz - n + i]?).any (· matches .borrow ..)) != (m == 1) then
+        out := out ++ [s!"(b) argument {i}: a borrow ≠ mode {m} is `&`"]
+  -- (c)
+  if body != Ochr.blockBody spl capsL p.t then out := out ++ ["(c) the closure's body is not blockBody"]
+  -- (d)
+  match runT' (capsL.mapM fun (q, m) => do
+      let d ← withLive true (placeDecl 1000 [] q)
+      pure (if m == 1 then DeclInfo.ref d else d)) h.st with
+  | some (dd, _) => if rd.map (·.1) != dd then out := out ++ ["(d) the readings are not the captures' declared readings"]
+  | none => out := out ++ ["(d) placeDecl fails on re-run"]
+  -- (e)
+  let tbl := ((Ochr.Meaning.checkerDecisions stS 1000).blockCaps (Ochr.Meaning.DecideScope.topReadings stS)
+    (entryOfS stS) p.t).2
+  if capsL != tbl then out := out ++ [s!"(e) the table's blockCaps ({tbl.length}) ≠ the ordered captures ({capsL.length})"]
+  -- (f)
+  out := out ++ (keptE stC stc).map ("(f) Kept: " ++ ·)
+  if stC.goal != stc.goal then out := out ++ ["(f) the goal"]
+  -- (g)
+  if bo.own != some false then out := out ++ [s!"(g) the body's run is {ownStr bo.own}"]
+  if bo.hg.1 != p.hg.1 then out := out ++ ["(g) the body's hint is not the match's"]
+  return out
+
 /-- lead106: the rows of the block's call at one recorded match `p` (its sub-runs `kids`, in order; `cls` its class,
 `exs` its example). BK03 at every match whose block is closed off; BK00 (report), BK01, BK02 at the class. -/
 def blockRows (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (p : OpenE)
@@ -4160,8 +4205,24 @@ def blockRows (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (p : O
   tab := noteC tab "BK00 (report) the class of stepBlockMatchInd/Nat (BlockClass, unchecked): selected runs, by whether the block's call is found"
     true s!"{cls} | {reason}" w (exs reason)
   if reason != "found" then return tab
-  -- BK01, BK02: below (lead106, next)
-  let _ := (pex?, inv, body, rd, argRuns)
+  let some (stS, caps, spl) := rep | return tab
+  let capsL := (Ochr.blockCapOrder caps).toList
+  let n := ds.length
+  -- the call point (`CH01`'s replay): the last argument pushed, at its returned type or else the block's domain
+  let some (_, some (some (vA, TA), bA)) := argRuns.getLast? | return tab
+  let domT : Option Value := match ds.getLast? with
+    | some (.val T) | some (.ascribe (.val T) _) => some T | _ => none
+  let some (bo, bex?) := bi.bind (kids[·]?) | return tab
+  match runT' (pushTemp vA (TA <|> domT) "evalCall") bA with
+  | none =>
+    tab := noteC tab "BK01 BlockCallPtG (checker half): at the block's call point (a)-(g) (tail flag, clean, Inv; anon then the arguments, borrows at `&`; body blockBody; readings; the table's captures; Kept and goal; the body unchecked at the match's hint)"
+      true cls w (exs "the call point's push fails on re-run")
+  | some (_, stc) =>
+    let vs := blockPtViols inv p stC stS stc anon body rd capsL spl n h bo
+    tab := noteC tab "BK01 BlockCallPtG (checker half): at the block's call point (a)-(g) (tail flag, clean, Inv; anon then the arguments, borrows at `&`; body blockBody; readings; the table's captures; Kept and goal; the body unchecked at the match's hint)"
+      (!vs.isEmpty) cls w (exs s!"{vs.take 3}")
+    -- BK02: below (lead106, next)
+    let _ := (pex?, bex?)
   return tab
 
 /-- The seams of every run of one verdict's trace, and the named facts tested at them (lead79). -/
