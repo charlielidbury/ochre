@@ -4221,8 +4221,33 @@ def blockRows (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (p : O
     let vs := blockPtViols inv p stC stS stc anon body rd capsL spl n h bo
     tab := noteC tab "BK01 BlockCallPtG (checker half): at the block's call point (a)-(g) (tail flag, clean, Inv; anon then the arguments, borrows at `&`; body blockBody; readings; the table's captures; Kept and goal; the body unchecked at the match's hint)"
       (!vs.isEmpty) cls w (exs s!"{vs.take 3}")
-    -- BK02: below (lead106, next)
-    let _ := (pex?, bex?)
+    -- BK02 (`BlockCallFnG`'s checker half) over the block's call, from `stc` to the match's exit `st₁` (the call's
+    -- exit seen after `closeBlock`, `evalMatch*` and `evalAt`'s return), reading the body's exit (the state at `popBody`)
+    let isRef := stC.curDecl matches some (.ref _)
+    match bex?, pex? with
+    | some (_, bB), some (some (v₁, T₁), st₁) =>
+      let mut vs : List String := []
+      -- (a) the block frame's temporaries empty at `popBody`
+      if topTempsN bB != 0 then vs := vs ++ [s!"(a) the block frame holds {topTempsN bB} temporaries at popBody"]
+      -- (b) `Kept stc st₁`
+      vs := vs ++ (keptE stc st₁).map ("(b) Kept: " ++ ·)
+      -- (c, its cheap part) the result is a borrow exactly when the match's declared reading is
+      if (v₁ matches .borrow ..) != isRef then vs := vs ++ [s!"(c') the result is a borrow {v₁ matches .borrow ..}, declared a borrow {isRef}"]
+      -- (e) the waiting temporaries below the exit's profile kept or ended (`korScan`, as KO14 for the call's front)
+      let P := profS stc
+      let (kb, _, _) := korScan (P.modify (P.length - 1) (· - (n + 1))) stc st₁
+      vs := vs ++ (kb.take 2).map ("(e) " ++ ·)
+      -- (f) `st₁` clean, `Inv`, with the result in flight (as Y05 reads an exit: `withFlight`)
+      let stF := withFlight st₁ (some (v₁, T₁))
+      vs := vs ++ (stCleanViols stF).map ("(f) clean: " ++ ·) ++ (if inv then (invViolsE stF).map ("(f) Inv: " ++ ·) else [])
+      tab := noteC tab "BK02 BlockCallFnG (checker half): over the block's call (a) no temporary in the block frame at popBody, (b) Kept, (c') the result a borrow exactly when declared one, (e) waiting temporaries kept or ended, (f) the exit clean and Inv with the result in flight"
+        (!vs.isEmpty) cls w (exs s!"{vs.take 3}")
+      -- (c) the pop's loans and (d) [LEND]: not tested; the runs where they would be, by the declared reading
+      tab := noteC tab "BK02r (report) BlockCallFnG (c) the pop's loans and (d) [LEND]: NOT TESTED; the class's runs whose call is found, by declared reading"
+        true s!"{cls} | declared a borrow {isRef}" w (exs "")
+    | _, _ =>
+      tab := noteC tab "BK02 BlockCallFnG (checker half): over the block's call (a) no temporary in the block frame at popBody, (b) Kept, (c') the result a borrow exactly when declared one, (e) waiting temporaries kept or ended, (f) the exit clean and Inv with the result in flight"
+        true cls w (exs "the body or the match has no successful exit")
   return tab
 
 /-- The seams of every run of one verdict's trace, and the named facts tested at them (lead79). -/
