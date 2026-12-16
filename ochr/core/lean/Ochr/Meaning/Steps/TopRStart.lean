@@ -744,7 +744,7 @@ theorem fixStart_R {dm : DataModel} {Γ : List IndDecl} {items : List Item} (hr 
   · show Strict.SGood dm Γ φ (startAt (KS dm Γ P st') ρ φ [⟨"n"⟩] [.nat] .nat (some 0) bodyR b [.el0 Nat m])
     rw [startAt_B P st' hd ρ φ b ColumnP.ΔP P.inds u m]
     exact sgood_B P st' hd ρ φ b ColumnP.ΔP P.inds u hgb (ρAt ρ m) hρ φ
-  · simp [defR, bodyR, Term.valsOk, Term.valsOkList, Term.valsOkHead]
+  · simp [defR, bodyR, Term.valsOk, Term.valsOkList]
   · intro σ h; simp [defR, bodyR, Term.anyAtom, Term.anyAtomList] at h
   · exact .of_noAbs fun σ => by simp [defR, bodyR, Term.anyAtom, Term.anyAtomList]
   · exact (One.decTab_chain F st').back hw1

@@ -90,7 +90,7 @@ theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) 
     (h : Runs (Ochr.eval n typed (.val w) hint given) st bh (v, T?) st') :
     OutL K ρ φ π st st' s (runT K ρ φ st.tailNext H (.val w)) v T? (.val w) ∧ Kept st st' ∧ v.KindOf T? := by
   obtain ⟨rfl, hk, hme, hsz, -⟩ := hVI n typed w hint given st st' bh v T? hm h
-  have he : EmbOk K.Γ v := hec.vals
+  have he : EmbOk K.Γ v := hec.vals.1
   obtain ⟨⟨r, s'⟩, hx⟩ := Option.isSome_iff_exists.mp hok
   have hx' := hx
   rw [runT_val_def] at hx'

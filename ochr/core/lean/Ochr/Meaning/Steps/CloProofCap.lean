@@ -36,17 +36,22 @@ hypothesis's type). A record: the checker no longer builds it. -/
 def capBodyC5 (T : Value) : Term :=
   .call (.const "PE2") [.place (.var 0), .prim "clone" [.place (.var 2)], .ascribe (.val .proof) (.val T)] false
 
+/-- A value the reference tests at the hint is no sealed block's head (lead102: `valsOk` descends only there). -/
+theorem valsOkSealed_of_tested {P : Value → Prop} {T : Value} (hT : (T.hintTested || T.isTyVal) = true) :
+    T.valsOkSealed P := by
+  cases T <;> simp_all [Value.hintTested, Value.isTyVal, Value.valsOkSealed]
+
 /-- **The entry condition on embedded values at the stored body** (PROVED): under the OLD `.val` clause it FAILED at every
 good reference state (D370, through `not_valsP_proof`); under the model's eleventh change (docs/31 D396) `⋆` and a
 type value are tested at the hint, so it HOLDS (a RECORD since main's D161, about a term the checker no longer builds). -/
 theorem valsOk_capBody {K : RunCtx} {ρ : Assignment} {φ : Future} (T : Value) (hT : (T.hintTested || T.isTyVal) = true) :
     (capBodyC5 T).valsOk (Strict.ValsP K ρ φ) :=
-  ⟨trivial, ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨⟨Strict.valsP_of_hintTested rfl, Strict.valsP_of_tested hT⟩, trivial⟩⟩⟩, trivial⟩
+  ⟨trivial, ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨⟨⟨Strict.valsP_of_hintTested rfl, trivial⟩, ⟨Strict.valsP_of_tested hT, valsOkSealed_of_tested hT⟩⟩, trivial⟩⟩⟩⟩
 
 /-- The same at ANY term reading a captured proof through `capture`'s old inlining, `(⋆ : T)`. -/
 theorem valsOk_ascribeProof {K : RunCtx} {ρ : Assignment} {φ : Future} (T : Term)
     (hT : T.valsOk (Strict.ValsP K ρ φ)) : (Term.ascribe (.val .proof) T).valsOk (Strict.ValsP K ρ φ) :=
-  ⟨Strict.valsP_of_hintTested rfl, hT⟩
+  ⟨⟨Strict.valsP_of_hintTested rfl, trivial⟩, hT⟩
 
 /-- The body `capture` stores for `C5`'s λ since main's D161: `PE2(x, clone(κ1), κ2)`, each captured value read
 through its slot (the indices as the printer reads a closure's code, `Pretty.lean`: `x` at 0, the own-name slot at 1,
@@ -58,7 +63,7 @@ def capBodyC5D161 : Term :=
 value, so the general statement's entry condition on embedded values holds there, at every predicate (in particular
 at `Strict.ValsP K ρ φ`, at every reference state). -/
 theorem valsOk_capBodyC5D161 (P : Value → Prop) : capBodyC5D161.valsOk P := by
-  simp [capBodyC5D161, Term.valsOk, Term.valsOkList, Term.valsOkHead]
+  simp [capBodyC5D161, Term.valsOk, Term.valsOkList]
 
 end Ochr.Meaning.Steps.Form.Erased
 

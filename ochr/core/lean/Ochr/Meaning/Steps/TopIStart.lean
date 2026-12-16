@@ -249,7 +249,7 @@ theorem fixNStart_I {dm : DataModel} {Γ : List IndDecl} {P : ProgState} (hPg : 
       rw [hSM] at h; simp [SState.Live, ColumnI.Aux.liveLabels_SM] at h
   · rw [hst, hSM]
     exact sgood_stIΓ dm _ φ Γ φ (ρAt ρ m) hρ
-  · simp [defId, bodyId, Term.valsOk, Term.valsOkHead]
+  · simp [defId, bodyId, Term.valsOk]
   · intro σ h; simp [defId, bodyId, Term.anyAtom] at h
   · exact .of_noAbs fun σ => by simp [defId, bodyId, Term.anyAtom]
   · rw [hw0]

@@ -25,20 +25,22 @@ structure FundCtx (K : RunCtx) : Prop where
   sorts : ∀ d ∈ K.Γ, d.sort ≠ 2
 
 mutual
-/-- Every value embedded in the term (not inside another value) satisfies `P`; and at a call whose head is a SEALED BLOCK
-(`valsOkHead`), the body and codomain the reference runs there. The principle (lead102, the team lead's ruling on
-lead101's false case): what the reference only MEANS is a value, and the predicate stops at it; what the reference RUNS at
-a position is term, wherever the checker stores it. A sealed block's head is stored as a closure value, but `runT`'s `.call`
-clause runs its body (and its codomain, for the hint) by `SM.blockCall`, never through the closure's meaning; so the
-predicate descends there, and only there (a value of that shape anywhere else is meant, not run). -/
+/-- Every value embedded in the term (not inside another value) satisfies `P`; and inside a SEALED BLOCK'S HEAD
+(`Value.valsOkSealed`), the body and codomain the reference runs. The principle (lead102, the team lead's ruling on
+lead101's false case): what the reference only MEANS is a value, and the predicate stops at it; what the reference RUNS
+is term, wherever the checker stores it. A sealed block's head is stored as a closure value, but `runT`'s `.call` clause
+runs its body (and its codomain, for the hint) by `SM.blockCall`, never through the closure's meaning; so the predicate
+descends there. It descends at the VALUE, not only at a call's head: a block's body is its match with arms selected
+(`Term.selectArms`), which can move a value into a call's head, so a predicate keyed to the head would not survive the
+block's own construction. -/
 def _root_.Ochr.Term.valsOk (P : Value → Prop) : Term → Prop
-  | .val v => P v
+  | .val v => P v ∧ Value.valsOkSealed P v
   | .assign _ t | .succ t | .ref t => t.valsOk P
   | .letIn _ t u | .seq t u | .cong t u | .ascribe t u => t.valsOk P ∧ u.valsOk P
   | .matchNat _ z s => z.valsOk P ∧ s.valsOk P
   | .pi _ ds c => Term.valsOkList P ds ∧ c.valsOk P
   | .fix _ _ ds c _ b => Term.valsOkList P ds ∧ c.valsOk P ∧ b.valsOk P
-  | .call f as _ => f.valsOk P ∧ Term.valsOkList P as ∧ f.valsOkHead P
+  | .call f as _ => f.valsOk P ∧ Term.valsOkList P as
   | .eq a b c | .id a b c => a.valsOk P ∧ b.valsOk P ∧ c.valsOk P
   | .prim _ as | .tind _ as => Term.valsOkList P as
   | .ctor _ _ _ ps as => Term.valsOkList P ps ∧ Term.valsOkList P as
@@ -46,13 +48,13 @@ def _root_.Ochr.Term.valsOk (P : Value → Prop) : Term → Prop
   | _ => True
 termination_by structural t => t
 
-/-- At a call's head: a sealed block's head (`blockHead?`'s shape: a closure of no captures and no `by` with readings
-recorded) asks `valsOk` of its body and codomain, the terms `SM.blockCall` runs; any other head asks nothing more
-(`valsOkHead_of_blockHead`, `valsOkHead_of_none`: the two recognitions agree). -/
-def _root_.Ochr.Term.valsOkHead (P : Value → Prop) : Term → Prop
-  | .val (.clo [] (.fix _ _ _ c none body) rd) => if rd.isEmpty then True else body.valsOk P ∧ c.valsOk P
+/-- Inside a sealed block's head (`blockHead?`'s shape: a closure of no captures and no `by` with readings recorded):
+`valsOk` of its body and codomain, the terms `SM.blockCall` runs; any other value asks nothing more
+(`Term.valsOk_blockHead`, `Value.valsOkSealed_of_none`: the two recognitions agree). -/
+def _root_.Ochr.Value.valsOkSealed (P : Value → Prop) : Value → Prop
+  | .clo [] (.fix _ _ _ c none body) rd => if rd.isEmpty then True else body.valsOk P ∧ c.valsOk P
   | _ => True
-termination_by structural t => t
+termination_by structural v => v
 
 def _root_.Ochr.Term.valsOkList (P : Value → Prop) : List Term → Prop
   | [] => True
@@ -65,42 +67,29 @@ def _root_.Ochr.Term.valsOkArms (P : Value → Prop) : List (Hint × Term) → P
 termination_by structural ts => ts
 end
 
-/-- **`valsOkHead` reads `blockHead?`'s recognition** (so the two cannot drift): at a sealed block's head it gives
-`valsOk` of the body and codomain `blockHead?` returns. -/
-theorem _root_.Ochr.Term.valsOkHead_of_blockHead {P : Value → Prop} {f : Term} {x}
-    (hb : blockHead? f = some x) (h : f.valsOkHead P) : x.1.1.valsOk P ∧ x.1.2.1.valsOk P := by
+/-- **`valsOk` reads `blockHead?`'s recognition** (so the two cannot drift): at a sealed block's head it gives `valsOk`
+of the body and codomain `blockHead?` returns. -/
+theorem _root_.Ochr.Term.valsOk_blockHead {P : Value → Prop} {f : Term} {x}
+    (hb : blockHead? f = some x) (h : f.valsOk P) : x.1.1.valsOk P ∧ x.1.2.1.valsOk P := by
   unfold blockHead? at hb
   split at hb
   · split at hb
     · cases hb
-    · rename_i hrd; cases hb; simp only [Term.valsOkHead, hrd] at h; exact h
+    · rename_i hrd; cases hb; simp only [Term.valsOk, Value.valsOkSealed, hrd] at h; exact h.2
   · cases hb
 
-/-- At a head `blockHead?` does not recognise, `valsOkHead` asks nothing. -/
-theorem _root_.Ochr.Term.valsOkHead_of_none {P : Value → Prop} {f : Term} (hb : blockHead? f = none) :
-    f.valsOkHead P := by
-  unfold blockHead? at hb
-  split at hb
-  · split at hb
-    · rename_i hrd; simp only [Term.valsOkHead, hrd, if_true]
-    · cases hb
-  · rename_i hn; unfold Term.valsOkHead; split
-    · exact (hn _ _ _ _ _ _ rfl).elim
-    · trivial
-
-/-- And conversely: a sealed block's head whose body and codomain satisfy `valsOk`. -/
-theorem _root_.Ochr.Term.valsOkHead_of_parts {P : Value → Prop} {f : Term}
-    (h : ∀ x, blockHead? f = some x → x.1.1.valsOk P ∧ x.1.2.1.valsOk P) : f.valsOkHead P := by
-  cases hb : blockHead? f with
-  | none => exact Term.valsOkHead_of_none hb
-  | some x =>
-    have h' := h x hb
-    unfold blockHead? at hb
-    split at hb
-    · split at hb
-      · cases hb
-      · rename_i hrd; cases hb; simp only [Term.valsOkHead, hrd]; exact h'
-    · cases hb
+/-- At a value `blockHead?` does not recognise, `valsOkSealed` asks nothing. -/
+theorem _root_.Ochr.Value.valsOkSealed_of_none {P : Value → Prop} {v : Value} (hb : blockHead? (.val v) = none) :
+    v.valsOkSealed P := by
+  revert hb
+  rw [Value.valsOkSealed.eq_def]
+  split
+  · rename_i c body rd
+    intro hb
+    by_cases hrd : rd.isEmpty
+    · simp [hrd]
+    · simp [blockHead?, hrd] at hb
+  · intro; trivial
 
 theorem _root_.Ochr.Term.valsOkList_mem {P : Value → Prop} : ∀ {ts : List Term}, Term.valsOkList P ts → ∀ t ∈ ts, t.valsOk P
   | [], _, _, h => absurd h List.not_mem_nil

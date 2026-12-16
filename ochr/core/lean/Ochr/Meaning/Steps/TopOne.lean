@@ -541,11 +541,11 @@ theorem constG_one (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F it
     refine ⟨pre_stB P.inds r ρ hΓP hcov hf (fun d hd => noRef_indsOf {} F items d (hΓP.subset hd)) hPm, rel_stB _ ρ φ P.inds r,
       sgood_stB (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) ρ φ P.inds r, ?_, ?_, ?_, ?_, ?_, ?_, rfl,
       decTab_chain F s₂⟩
-    · simp [ProgSanity.oneDef, Term.valsOk, Term.valsOkHead]
+    · simp [ProgSanity.oneDef, Term.valsOk]
     · intro σ h; simp [ProgSanity.oneDef, Term.anyAtom] at h
     · exact .of_noAbs fun σ => by simp [ProgSanity.oneDef, Term.anyAtom]
     · intro T hT σ hσ; cases hT; cases hσ
-    · exact ⟨stClean_stB _ _, by simp [ProgSanity.oneDef, Term.valsOk, Term.valsOkHead],
+    · exact ⟨stClean_stB _ _, by simp [ProgSanity.oneDef, Term.valsOk],
         .of_optTyClean fun T hT => by cases hT; exact tyClean_of_closed (T := .tNat) (by decide) (by decide)⟩
     · exact fun T hT => by cases hT; exact tyClean_of_closed (T := .tNat) (by decide) (by decide)
   · intro ρ' Δ' π' r' _ hmv _ _

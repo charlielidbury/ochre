@@ -479,29 +479,31 @@ end
 mutual
 /-- `valsOk` is monotone in its predicate. -/
 theorem valsOk_mono {P Q : Value → Prop} (h : ∀ v, P v → Q v) : ∀ (t : Term), t.valsOk P → t.valsOk Q
-  | .val v, hv => h v hv
+  | .val v, hv => ⟨h v hv.1, valsOkSealed_mono h v hv.2⟩
   | .assign _ t, hv | .succ t, hv | .ref t, hv => valsOk_mono h t hv
   | .letIn _ t u, hv | .seq t u, hv | .cong t u, hv | .ascribe t u, hv => ⟨valsOk_mono h t hv.1, valsOk_mono h u hv.2⟩
   | .matchNat _ z s, hv => ⟨valsOk_mono h z hv.1, valsOk_mono h s hv.2⟩
   | .pi _ ds c, hv => ⟨valsOkList_mono h ds hv.1, valsOk_mono h c hv.2⟩
   | .fix _ _ ds c _ b, hv => ⟨valsOkList_mono h ds hv.1, valsOk_mono h c hv.2.1, valsOk_mono h b hv.2.2⟩
-  | .call f as _, hv => ⟨valsOk_mono h f hv.1, valsOkList_mono h as hv.2.1, valsOkHead_mono h f hv.2.2⟩
+  | .call f as _, hv => ⟨valsOk_mono h f hv.1, valsOkList_mono h as hv.2⟩
   | .eq a b c, hv | .id a b c, hv => ⟨valsOk_mono h a hv.1, valsOk_mono h b hv.2.1, valsOk_mono h c hv.2.2⟩
   | .prim _ as, hv | .tind _ as, hv => valsOkList_mono h as hv
   | .ctor _ _ _ ps as, hv => ⟨valsOkList_mono h ps hv.1, valsOkList_mono h as hv.2⟩
   | .matchInd _ _ arms, hv => valsOkArms_mono h arms hv
   | .place _, _ | .borrow _, _ | .const _, _ | .sort _, _ | .nat, _ | .zero, _ | .unit, _ | .tt, _ => trivial
 
-theorem valsOkHead_mono {P Q : Value → Prop} (h : ∀ v, P v → Q v) : ∀ (f : Term), f.valsOkHead P → f.valsOkHead Q
-  | f, hv => by
-    rw [Term.valsOkHead.eq_def] at hv ⊢
+/-- Inside a sealed block's head (lead102: `valsOk` descends there). -/
+theorem valsOkSealed_mono {P Q : Value → Prop} (h : ∀ v, P v → Q v) : ∀ (v : Value), v.valsOkSealed P → v.valsOkSealed Q
+  | v, hv => by
+    rw [Value.valsOkSealed.eq_def] at hv ⊢
+    revert hv
     split
     · rename_i c body rd
-      dsimp only at hv
+      intro hv
       by_cases hrd : rd.isEmpty
       · simp [hrd]
       · simp only [hrd, Bool.false_eq_true, ↓reduceIte] at hv ⊢; exact ⟨valsOk_mono h body hv.1, valsOk_mono h c hv.2⟩
-    · trivial
+    · intro; trivial
 
 theorem valsOkList_mono {P Q : Value → Prop} (h : ∀ v, P v → Q v) : ∀ (ts : List Term),
     Term.valsOkList P ts → Term.valsOkList Q ts
@@ -572,7 +574,7 @@ theorem anyAtom_bbr_iff {v : Value} : v.anyAtom Value.borrowBelowRoot = false �
 mutual
 /-- A per-value atom walk that finds nothing at each embedded value finds nothing in the term (mc13). -/
 theorem anyAtom_of_valsOk {P : Value → Bool} : ∀ (t : Term), t.valsOk (fun v => v.anyAtom P = false) → t.anyAtom P = false
-  | .val v, h => by simpa only [Term.valsOk, Term.anyAtom] using h
+  | .val v, h => by simpa only [Term.anyAtom] using h.1
   | .assign _ u, h | .succ u, h | .ref u, h => by
     simp only [Term.valsOk, Term.anyAtom] at h ⊢; exact anyAtom_of_valsOk u h
   | .letIn _ u w, h | .seq u w, h | .cong u w, h | .ascribe u w, h | .matchNat _ u w, h => by
@@ -586,7 +588,7 @@ theorem anyAtom_of_valsOk {P : Value → Bool} : ∀ (t : Term), t.valsOk (fun v
     exact ⟨⟨anyAtomList_of_valsOk ds h.1, anyAtom_of_valsOk c h.2.1⟩, anyAtom_of_valsOk b h.2.2⟩
   | .call f as _, h => by
     simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
-    exact ⟨anyAtom_of_valsOk f h.1, anyAtomList_of_valsOk as h.2.1⟩
+    exact ⟨anyAtom_of_valsOk f h.1, anyAtomList_of_valsOk as h.2⟩
   | .eq a b c, h | .id a b c, h => by
     simp only [Term.valsOk, Term.anyAtom, Bool.or_eq_false_iff] at h ⊢
     exact ⟨⟨anyAtom_of_valsOk a h.1, anyAtom_of_valsOk b h.2.1⟩, anyAtom_of_valsOk c h.2.2⟩

@@ -68,7 +68,7 @@ u` (what `bindDataFields` makes at a proof field) has `valsOk ValsP` wherever `T
 theorem valsOk_proofLocal {K : RunCtx} {ρ : Assignment} {φ : Future} (x : Hint) {T u : Term}
     (hT : T.valsOk (Strict.ValsP K ρ φ)) (hu : u.valsOk (Strict.ValsP K ρ φ)) :
     (Term.letIn x (.ascribe (.val .proof) T) u).valsOk (Strict.ValsP K ρ φ) :=
-  ⟨⟨Strict.valsP_of_hintTested rfl, hT⟩, hu⟩
+  ⟨⟨⟨Strict.valsP_of_hintTested rfl, trivial⟩, hT⟩, hu⟩
 
 end Ochr.Meaning.Steps.Form.Erased
 

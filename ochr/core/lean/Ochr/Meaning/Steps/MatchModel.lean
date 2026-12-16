@@ -150,7 +150,8 @@ theorem valsOk_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = tr
   | .tt, _, _ => by simp [Term.valsOk]
   | .val v, hA, h => by
     simp only [Term.valsOk] at h ⊢
-    exact hPQ v h fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])
+    exact ⟨hPQ v h.1 fun σ hσ => hA σ (by simp [Term.anyAtom, hσ]),
+      valsOkSealed_imp hPQ v (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h.2⟩
   | .assign _ t, hA, h => by
     simp only [Term.valsOk] at h ⊢
     exact valsOk_imp hPQ t (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h
@@ -202,8 +203,7 @@ theorem valsOk_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = tr
   | .call f as _, hA, h => by
     simp only [Term.valsOk] at h ⊢
     exact ⟨valsOk_imp hPQ f (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h.1,
-      valsOkList_imp hPQ as (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h.2.1,
-      valsOkHead_imp hPQ f (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h.2.2⟩
+      valsOkList_imp hPQ as (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h.2⟩
   | .prim _ as, hA, h => by
     simp only [Term.valsOk] at h ⊢
     exact valsOkList_imp hPQ as (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h
@@ -218,11 +218,11 @@ theorem valsOk_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = tr
     simp only [Term.valsOk] at h ⊢
     exact valsOkArms_imp hPQ arms (fun σ hσ => hA σ (by simp [Term.anyAtom, hσ])) h
 
-/-- At a call's head (lead102): a sealed block's body and codomain, by the atoms the head holds. -/
-theorem valsOkHead_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = true → A σ) → Q v) :
-    ∀ (f : Term), (∀ σ, f.anyAtom (· == .abs σ) = true → A σ) → f.valsOkHead P → f.valsOkHead Q
-  | f, hA, h => by
-    rw [Term.valsOkHead.eq_def] at h ⊢
+/-- Inside a sealed block's head (lead102: `valsOk` descends there), by the atoms the value holds. -/
+theorem valsOkSealed_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = true → A σ) → Q v) :
+    ∀ (v : Value), (∀ σ, v.anyAtom (· == .abs σ) = true → A σ) → v.valsOkSealed P → v.valsOkSealed Q
+  | v, hA, h => by
+    rw [Value.valsOkSealed.eq_def] at h ⊢
     revert hA h
     split
     · rename_i c body rd
@@ -230,8 +230,8 @@ theorem valsOkHead_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) 
       by_cases hrd : rd.isEmpty
       · simp [hrd]
       · simp only [hrd, Bool.false_eq_true, ↓reduceIte] at h ⊢
-        exact ⟨valsOk_imp hPQ body (fun σ hσ => hA σ (by simp [Term.anyAtom, Value.anyAtom, hσ])) h.1,
-          valsOk_imp hPQ c (fun σ hσ => hA σ (by simp [Term.anyAtom, Value.anyAtom, hσ])) h.2⟩
+        exact ⟨valsOk_imp hPQ body (fun σ hσ => hA σ (by simp [Value.anyAtom, Term.anyAtom, hσ])) h.1,
+          valsOk_imp hPQ c (fun σ hσ => hA σ (by simp [Value.anyAtom, Term.anyAtom, hσ])) h.2⟩
     · intros; trivial
 
 theorem valsOkList_imp (hPQ : ∀ v, P v → (∀ σ, v.anyAtom (· == .abs σ) = true → A σ) → Q v) :

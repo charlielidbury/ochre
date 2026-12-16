@@ -94,7 +94,8 @@ theorem valsOk_countJoin_rerun {K : RunCtx} {ρ : Assignment} {φ : Future} (hc 
     (ty : String) (c : Nat) (hd : Hint) (ps fs : List Value) (cnt : Term) :
     (Term.call (.val (.gfn "WAdd")) [.val (.ind ty c hd ps fs), .val (.sealed cnt)] true).valsOk
       (Strict.ValsP K ρ φ) :=
-  ⟨Strict.valsP_gfn hc "WAdd", ⟨Strict.valsP_ind ty c hd ps fs, Strict.valsP_of_hintTested rfl, trivial⟩, trivial⟩
+  ⟨⟨Strict.valsP_gfn hc "WAdd", trivial⟩, ⟨Strict.valsP_ind ty c hd ps fs, trivial⟩,
+    ⟨Strict.valsP_of_hintTested rfl, trivial⟩, trivial⟩
 
 end Ochr.Meaning.Steps.Form.Master
 
@@ -108,7 +109,7 @@ context; FALSE under the old `.val` clause, at `(0 : Nat)`'s type): the closed-o
 theorem valsOk_addMZero_rerun {K : RunCtx} {ρ : Assignment} {φ : Future} (hc : Strict.FundCtx K) (x : Hint) (p : Place) :
     (Term.letIn x (.ascribe (.val .zero) (.val .tNat))
       (.seq (.call (.val (.gfn "AddM")) [.borrow p, .val .zero] true) (.place p))).valsOk (Strict.ValsP K ρ φ) :=
-  ⟨⟨Strict.valsP_zero, Strict.valsP_of_tyVal rfl⟩,
-    ⟨⟨Strict.valsP_gfn hc "AddM", ⟨trivial, Strict.valsP_zero, trivial⟩, trivial⟩, trivial⟩⟩
+  ⟨⟨⟨Strict.valsP_zero, trivial⟩, ⟨Strict.valsP_of_tyVal rfl, trivial⟩⟩,
+    ⟨⟨⟨Strict.valsP_gfn hc "AddM", trivial⟩, trivial, ⟨Strict.valsP_zero, trivial⟩, trivial⟩, trivial⟩⟩
 
 end Ochr.Meaning.Steps.Form.Master

@@ -139,7 +139,7 @@ condition `EvalClean.vals` fails. -/
 theorem evalAt_val_label {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {w : Value}
     (hw : (∃ l u, w = .borrow l u) ∨ (∃ l, w = .loan l) ∨ (∃ l u, w = .gloan l u)) : EvalAt K ρ φ n (.val w) := by
   intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh h
-  have he : EmbOk K.Γ w := hec.vals
+  have he : EmbOk K.Γ w := hec.vals.1
   exfalso
   rcases hw with ⟨l, u, rfl⟩ | ⟨l, rfl⟩ | ⟨l, u, rfl⟩ <;>
     simp [EmbOk, Value.anyAtom, embBad, labelAtom] at he
@@ -210,7 +210,7 @@ theorem evalAt_val_abs (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
   have hx : runT K ρ φ st.tailNext (hintM K ρ hint) (.val (.abs σ)) s =
       some ((ρ σ, { K.Δ σ with label := none }), s) := by
     rw [runT_val_def, meanV]; rfl  -- REFOUND (lead99): meanV by its equation
-  have he : EmbOk K.Γ (.abs σ) := hec.vals
+  have he : EmbOk K.Γ (.abs σ) := hec.vals.1
   have hab' : ∀ τ, (Value.abs σ).hasAbs τ = true → τ < st.absTy.size := fun τ h' => by
     rw [abs_hasAbs_eq h']; exact hσ.1
   refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
@@ -227,7 +227,7 @@ theorem evalAt_val_abs (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
 theorem evalAtO_val_label {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {w : Value}
     (hw : (∃ l u, w = .borrow l u) ∨ (∃ l, w = .loan l) ∨ (∃ l u, w = .gloan l u)) : EvalAtO K ρ φ n (.val w) := by
   intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
-  have he : EmbOk K.Γ w := hec.vals
+  have he : EmbOk K.Γ w := hec.vals.1
   exfalso
   rcases hw with ⟨l, u, rfl⟩ | ⟨l, rfl⟩ | ⟨l, u, rfl⟩ <;>
     simp [EmbOk, Value.anyAtom, embBad, labelAtom] at he

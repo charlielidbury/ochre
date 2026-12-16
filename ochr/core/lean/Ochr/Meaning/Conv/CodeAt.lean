@@ -169,7 +169,7 @@ theorem convT_alike_Q (hQ : CodeClass Q) (hr : ReflQ K ρ φ Q) (hu : UnitOk K �
     (hpc : PiCongQ K ρ φ Q) (hpi : PremPiQ K ρ φ Q G) (hfn : PremFnQ K ρ φ Q G) :
     ∀ {t u : Term}, ConvT Syn.machine G gs t u → t.valsOk Q → u.valsOk Q → AlikeT K ρ φ t u
   | _, _, .refl h, _, _ => .refl h
-  | _, _, .val d, pv, pw => .val (convV_alike_Q hQ hr hu hs hpc hpi hfn d pv pw)
+  | _, _, .val d, pv, pw => .val (convV_alike_Q hQ hr hu hs hpc hpi hfn d pv.1 pw.1)
   | _, _, .letIn d1 d2, p, q =>
     .letIn (convT_alike_Q hQ hr hu hs hpc hpi hfn d1 p.1 q.1) (convT_alike_Q hQ hr hu hs hpc hpi hfn d2 p.2 q.2)
   | _, _, .seq d1 d2, p, q =>
@@ -182,7 +182,7 @@ theorem convT_alike_Q (hQ : CodeClass Q) (hr : ReflQ K ρ φ Q) (hu : UnitOk K �
   | _, _, .matchNat e d1 d2, p, q =>
     .matchNat e (convT_alike_Q hQ hr hu hs hpc hpi hfn d1 p.1 q.1) (convT_alike_Q hQ hr hu hs hpc hpi hfn d2 p.2 q.2)
   | _, _, .call d1 d2, p, q =>
-    .call (convT_alike_Q hQ hr hu hs hpc hpi hfn d1 p.1 q.1) (convTL_alike_Q hQ hr hu hs hpc hpi hfn d2 p.2.1 q.2.1)
+    .call (convT_alike_Q hQ hr hu hs hpc hpi hfn d1 p.1 q.1) (convTL_alike_Q hQ hr hu hs hpc hpi hfn d2 p.2 q.2)
   | _, _, .succ d, p, q => .succ (convT_alike_Q hQ hr hu hs hpc hpi hfn d p q)
   | _, _, .ref d, p, q => .ref (convT_alike_Q hQ hr hu hs hpc hpi hfn d p q)
   | _, _, .eq d1 d2 d3, p, q =>
