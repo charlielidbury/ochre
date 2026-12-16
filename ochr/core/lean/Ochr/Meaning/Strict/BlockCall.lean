@@ -370,6 +370,85 @@ theorem heldKeep_blockCall {isRef : Bool} {ds : List DeclInfo} {argsRun : SM (Li
   exact (hA _ _ _ h3).trans ((heldKeep_pushBlockFrame _ _ _).trans ((hB _ _ _ h5).trans
     ((heldKeep_popBlockFrame h8).trans (heldKeep_lendSites _ _ _))))
 
+/-! ## The closure's formation, the call and the assignment keep the records (lead104) -/
+
+/-- A capture's access and move write no record. -/
+theorem heldKeep_capStep (s : SState) (i : Nat) : HeldKeep s (capStep K s i) := by
+  unfold capStep
+  split
+  · dsimp only
+    split
+    · exact heldKeep_access _ _ _
+    · exact (heldKeep_access _ _ _).trans
+        (HeldKeep.of_eq (nextLoan_setAt _ _ _) (heldTy_setAt _ _ _) (heldMem_setAt _ _ _))
+  · exact .refl _
+
+theorem heldKeep_foldl_capStep : ∀ (is : List Nat) (s : SState), HeldKeep s (is.foldl (capStep K) s)
+  | [], s => .refl _
+  | i :: is, s => (heldKeep_capStep s i).trans (heldKeep_foldl_capStep is _)
+
+theorem heldKeep_foldl_takeLabel : ∀ (ls : List Nat) (s : SState), HeldKeep s (ls.foldl SState.takeLabel s)
+  | [], s => .refl _
+  | l :: ls, s => (HeldKeep.of_eq (SState.shapeSub_takeLabel s l).2 (heldTy_takeLabel _ _) (heldMem_takeLabel _ _)).trans
+      (heldKeep_foldl_takeLabel ls _)
+
+/-- A write of a label's record at the label `freshLoan` gives (the counter's value) keeps every record below it. -/
+theorem heldKeep_freshWrite (s₁ : SState) (g : Pos → SVal → SVal) (w : SVal) (xs : List Site) (T : TyM) (v : Sem) :
+    HeldKeep s₁ (((((s₁.freshLoan.2.mapVals g).pushTempShaped w s₁.freshLoan.1).setLent s₁.freshLoan.1 xs).setHeldTy
+      s₁.freshLoan.1 T).setHeldMem s₁.freshLoan.1 v) := by
+  refine ⟨?_, fun l hl => ?_⟩
+  · simp [SState.freshLoan, SState.setHeldMem, SState.setHeldTy, SState.setLent, SState.mapVals,
+      SState.nextLoan_pushTempShaped]
+  · have hne := Nat.ne_of_lt hl
+    simp [SState.freshLoan, SState.setHeldMem, SState.setHeldTy, SState.setLent, SState.mapVals, hne,
+      heldTy_pushTempShaped, heldMem_pushTempShaped]
+
+/-- A call's application (`callOfL`) writes a record only at the label `freshLoan` gives, the counter's value after the
+borrow arguments' holders are taken: below the counter nothing is written. -/
+theorem heldKeep_callOfL.{u} (Lv : Lvl.{u}) {C : Type u} (t : Tel Lv.Code PUnit C) (fv : Sem) (args : List Res)
+    {s s' : SState} {r : Res} (h : callOfL Lv t fv args s = some (r, s')) : HeldKeep s s' := by
+  unfold callOfL at h
+  dsimp only at h
+  split at h
+  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+    exact (heldKeep_foldl_takeLabel _ s).trans (HeldKeep.of_eq rfl rfl rfl)
+  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+    exact (heldKeep_foldl_takeLabel _ s).trans (heldKeep_freshWrite _ _ _ _ _ _)
+  · cases h
+
+/-- The assignment's write: an access, the old borrow's end at a root, the content, the new holder; no record. -/
+theorem heldKeep_assignAt {p : Place} {v : Sem} {lab : Option Nat} {s s' : SState} {r : Res}
+    (h : assignAt K φ p v lab s = some (r, s')) : HeldKeep s s' := by
+  unfold assignAt at h
+  cases hr : resolve s p with
+  | none => rw [hr] at h; cases h
+  | some ps =>
+  obtain ⟨pos, steps⟩ := ps
+  rw [hr] at h
+  dsimp only at h
+  have k₂ : ∀ s₂ : SState, s₂ = s ∨ s₂ = s.access pos (dataHit steps) → HeldKeep s s₂ := by
+    rintro s₂ (rfl | rfl)
+    · exact .refl _
+    · exact heldKeep_access _ _ _
+  generalize hs₂ : (if (steps.isEmpty && (s.shape pos).isSome) = true then s
+    else s.access pos (dataHit steps)) = s₂ at h
+  have k₂ := k₂ s₂ (by rw [← hs₂]; split <;> simp)
+  split at h
+  · cases h
+  rename_i s₄ h3
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+  have k₄ : HeldKeep _ s₄ :=
+    HeldKeep.of_eq (setContent_shapeSub K φ _ _ _ _ h3).2 (setContent_held h3).1 (setContent_held h3).2
+  refine (k₂.trans (HeldKeep.trans ?_ k₄)).trans ?_
+  · split
+    · split
+      · exact heldKeep_endLabel _ _
+      · exact .refl _
+    · exact .refl _
+  · split
+    · exact HeldKeep.of_eq (SState.shapeSub_takeLabel _ _).2 (heldTy_takeLabel _ _) (heldMem_takeLabel _ _)
+    · exact .refl _
+
 mutual
 /-- **A run keeps every existing label's record and does not lower the counter** (lead103): the whole-run induction on
 `runT`'s measure, skeleton and decreasing proof as `runT_rinvG`. Each open clause is tagged `BLOCK(D187) heldKeep`
@@ -545,7 +624,33 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
           exact .refl _
       · cases h
   | tl, .call f args hd, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: the call (runArgs, callFn/callOfL, CallRef's copy at the fresh g, SM.blockCall)
+    rw [runT] at h
+    dsimp only at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    rcases hbh : blockHead? f with _ | ⟨⟨body, c, ds⟩, hw⟩ <;> rw [hbh] at h <;> dsimp only at h
+    rotate_left
+    · -- a sealed block's call (D183, D187): its arguments (`runArgs_heldKeepG`), its body at its codomain (the IH)
+      exact heldKeep_blockCall (fun s₀ as s₁ h1 => runArgs_heldKeepG _ _ args [] s₀ s₁ as h1)
+        (fun s₄ r₄ s₅ h5 => by
+          have _hw' := hw.1
+          exact runT_heldKeepG true body _ s₄ s₅ r₄ h5) h
+    -- the head read in place or run, the arguments, the application (`callOfL`; a proof head: the state as it was)
+    obtain ⟨fv, s₁, h1, h2⟩ := SM.bind_some h
+    obtain ⟨as, s₂, h3, h4⟩ := SM.bind_some h2
+    have k₁ : HeldKeep s s₁ := by
+      rcases SM.headOf_some h1 with ⟨p, h1⟩ | h1
+      · exact readPlace_heldKeep (SM.guarded_some h1).2
+      · exact runT_heldKeepG false f _ s s₁ fv h1
+    have k₂ := runArgs_heldKeepG _ _ args [] s₁ s₂ as h3
+    obtain ⟨-, h4⟩ := open Classical in ite_none_some h4
+    unfold callOf at h4
+    refine k₁.trans (k₂.trans ?_)
+    split at h4 <;> first
+      | exact heldKeep_callOfL _ _ _ _ h4
+      | (cases h4; exact .refl _)
+      | cases h4
   | tl, .pi hs ds c, hint, s, s', r, h => by
     rw [runT] at h
     obtain ⟨-, h⟩ := open Classical in ite_none_some h
@@ -582,7 +687,16 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
       obtain ⟨rfl, -, -, -⟩ := ctorOut_inv (SM.strictS_some h4).1
       exact k₂
   | tl, .fix self hs ds c dec body, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: the closure's formation (setHeldTy/setHeldMem at the fresh label)
+    -- the closure's formation: the captures' accesses and moves (`capStep`); the body runs inside the closure's
+    -- meaning, on its own states, never on this one
+    rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    dsimp only at h
+    obtain ⟨-, h⟩ := open Classical in ite_none_some h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj (SM.strictS_some h).1)
+    exact heldKeep_foldl_capStep _ _
   | tl, .prim n args, hint, s, s', r, h => by
     rcases run_prim_cases K ρ φ h with ⟨rfl, -⟩ | ⟨t, tl', ht, h'⟩ | ⟨p, h'⟩ | ⟨A, a, b, P, hJ, t, rfl, rfl⟩
     · exact .refl _
@@ -607,7 +721,27 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
         (fun s₀ args s₁ h3 => heldKeep_blockArgs (fun qk _ _ _ h => runT_heldKeep_blockArg qk h) _ s₀ s₁ args h3)
         (fun s₄ r₄ s₅ h5 => runT_heldKeepG true _ _ s₄ s₅ r₄ h5) h)
   | tl, .assign p u, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: assignAt and invalidate (the IH at u)
+    -- the right-hand side (the IH), the write (`heldKeep_assignAt`), the invalidation
+    rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    simp only [Bind.bind, Option.bind_eq_some_iff] at h
+    obtain ⟨⟨⟨v, R⟩, s₁⟩, h2, h⟩ := h
+    dsimp only at h
+    obtain ⟨-, h⟩ := open Classical in ite_none_some h
+    have k₁ := runT_heldKeepG false u _ s s₁ (v, R) h2
+    cases ha : SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s₁ with
+    | none => rw [ha] at h; cases h
+    | some y =>
+      obtain ⟨r₀, s₃⟩ := y
+      rw [ha] at h
+      dsimp only at h
+      obtain ⟨-, h⟩ := open Classical in ite_none_some h
+      obtain ⟨-, h⟩ := open Classical in ite_none_some h
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl⟩ := h
+      exact k₁.trans ((heldKeep_assignAt (SM.guarded_some ha).2).trans (heldKeep_invalidate _ _))
 termination_by tl t _ _ _ _ _ => 2 * wt t + (if tl then 0 else 1)
 decreasing_by all_goals first
   | (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
