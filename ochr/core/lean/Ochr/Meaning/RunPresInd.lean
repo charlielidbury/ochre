@@ -1,4 +1,4 @@
-import Ochr.Meaning.RunOrd
+import Ochr.Meaning.BlockPop
 
 /-!
 # Part (P) of the locality induction: the run keeps the invariant
@@ -687,12 +687,182 @@ theorem lend_post {s₀ s₂ : SState} {lab : Option Nat} (x : SState)
   · exact h
   · exact h
 
+/-! ## The block's call keeps the run's invariant (lead101)
+
+`SM.blockCall` pushes a frame on the current state, runs the body there and pops it (`popBlockFrame`). The pop's
+drops are a `let`'s (`letDrop_rinv`), its ends leave every live label but the kept one held below the frame
+(`SState.ends_hno`), so the frame's removal keeps the invariant (`dropBlockFrame_rinv`). What the caller's frames
+held is kept: `OrdBelow`, `OrdKeep` without the top frame's cells, which the pop removes. -/
+
+/-- `OrdKeep` for the meanings below the top frame. -/
+def OrdBelow (s s' : SState) : Prop :=
+  s.nextLoan ≤ s'.nextLoan ∧ ∀ (b : Nat) (c : Pos), b ≤ s.nextLoan → c ∈ s.positions → c.frameOf < s.topIdx →
+    Ordered L s b (s.valAt c) → Ordered L s' b (s'.valAt c)
+
+theorem OrdKeep.below {s s' : SState} (h : OrdKeep L s s') : OrdBelow L s s' :=
+  ⟨h.1, fun b c hb hc hf ho => h.2 b c hb (.inr hf) hc ho⟩
+
+theorem OrdBelow.trans {a b c : SState} (h₁ : OrdBelow L a b)
+    (hm : ∀ q ∈ a.positions, q.frameOf < a.topIdx → q ∈ b.positions) (ht : a.topIdx ≤ b.topIdx)
+    (h₂ : OrdBelow L b c) : OrdBelow L a c :=
+  ⟨Nat.le_trans h₁.1 h₂.1, fun x q hx hq hf ho =>
+    h₂.2 x q (Nat.le_trans hx h₁.1) (hm q hq hf) (Nat.lt_of_lt_of_le hf ht) (h₁.2 x q hx hq hf ho)⟩
+
+theorem topHeld_eq (s : SState) : topHeld s = match s.dropped with | some r => s.shape r | none => none := by
+  unfold topHeld dropped; cases s.env.getLast? <;> rfl
+
+/-- One [Drop] of the pop (`dropTop`) is a `let`'s drop. -/
+theorem dropTop_props {s : SState} (hi : RInv L s) :
+    RInv L (dropTop s) ∧ OrdKeep L s (dropTop s) ∧ (dropTop s).env.length = s.env.length ∧
+      EnvBelow s.topIdx s (dropTop s) := by
+  have h := letDrop_rinv L hi (lab := none) (fun _ h => by cases h) (topHeld s) (topHeld_eq s)
+  have e : EnvLe s (match topHeld s with | some l => s.endLabel l | none => letLenders s) := by
+    cases topHeld s with
+    | some l => exact envLe_endLabel s l
+    | none => exact envLe_letLenders s
+  have ht := topIdx_envLe e
+  obtain ⟨b, hl⟩ := envBelow_dropLast (match topHeld s with | some l => s.endLabel l | none => letLenders s)
+  exact ⟨h.1, h.2.2, hl.trans e.1, (e.below _).trans (ht ▸ b)⟩
+
+/-- The frame's bindings dropped. -/
+theorem dropBinds_props : ∀ (n : Nat) {s s' : SState}, RInv L s → dropBinds K φ n s = some s' →
+    RInv L s' ∧ OrdBelow L s s' ∧ s'.env.length = s.env.length ∧ EnvBelow s.topIdx s s'
+  | 0, s, s', hi, h => by
+    simp only [dropBinds, Option.some.injEq] at h
+    subst h
+    exact ⟨hi, (OrdKeep.refl _).below L, rfl, EnvBelow.refl _ _⟩
+  | n + 1, s, s', hi, h => by
+    simp only [dropBinds] at h
+    split at h
+    · obtain ⟨hi₁, o₁, l₁, b₁⟩ := dropTop_props L hi
+      have ht : (dropTop s).topIdx = s.topIdx := by unfold SState.topIdx; rw [l₁]
+      obtain ⟨hi₂, o₂, l₂, b₂⟩ := dropBinds_props n hi₁ h
+      exact ⟨hi₂, (o₁.below L).trans L (fun q hq hf => b₁.mem hq hf) (Nat.le_of_eq ht.symm) o₂, l₂.trans l₁,
+        b₁.trans (ht ▸ b₂)⟩
+    · cases h
+
+/-- **The pop keeps the invariant**: the kept label is live or unread, and the caller's frames keep their bindings
+and the order of their meanings. -/
+theorem popBlockFrame_props {isRef : Bool} {start n : Nat} {r : Sem} {lab : Option Nat} {s s' : SState}
+    {keep : Option Nat} (hi : RInv L s) (h : popBlockFrame K φ isRef start n r lab s = some (s', keep)) :
+    RInv L s' ∧ LoU s' keep ∧ s'.env.length = s.env.length - 1 ∧ EnvBelow s.topIdx s s' ∧ OrdBelow L s s' := by
+  unfold popBlockFrame at h
+  obtain ⟨s₆, h6, h⟩ := Option.bind_eq_some_iff.mp h
+  dsimp only at h
+  split at h
+  rotate_left
+  · cases h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+  obtain ⟨hi₆, ob₆, l₆, eb₆⟩ := dropBinds_props K φ L n hi h6
+  have ht₆ : s₆.topIdx = s.topIdx := by unfold SState.topIdx; rw [l₆]
+  obtain ⟨hk₇, hno₇⟩ := SState.ends_hno s₆ (fun l => decide ((l ≥ start ∨ (s₆.holderOf l).map Pos.frameOf = some s₆.topIdx) ∧
+      some l ≠ blockKeep isRef lab s₆)) (blockKeep isRef lab s₆) (fun k hk => by
+        refine ⟨?_, by simp [hk]⟩
+        unfold blockKeep at hk
+        split at hk
+        · split at hk
+          · rename_i h'; cases hk; exact h'.2
+          · cases hk
+        · cases hk)
+      (fun x h hPx hkx hh => by
+        simp only [hh, Option.map_some, Option.some.injEq, decide_eq_false_iff_not, not_and] at hPx
+        exact fun hf => hPx (.inr hf) (fun e => hkx e.symm))
+  generalize List.filter (fun l => decide ((l ≥ start ∨ (s₆.holderOf l).map Pos.frameOf = some s₆.topIdx) ∧
+      some l ≠ blockKeep isRef lab s₆)) s₆.liveLabels = ends at hk₇ hno₇ ⊢
+  generalize blockKeep isRef lab s₆ = keep at hk₇ hno₇ ⊢
+  obtain ⟨hi₇, e₇, o₇⟩ := fold_props L SState.endLabel (fun s l hi => ⟨endLabel_rinv hi l, envLe_endLabel s l,
+    ordKeep_endLabel hi.2.1 l⟩) ends s₆ hi₆
+  have ht₇ : (ends.foldl SState.endLabel s₆).topIdx = s₆.topIdx := topIdx_envLe e₇
+  have ob₇ : OrdBelow L s (ends.foldl SState.endLabel s₆) :=
+    ob₆.trans L (fun q hq hf => eb₆.mem hq hf) (Nat.le_of_eq ht₆.symm) (o₇.below L)
+  have eb₇ : EnvBelow s.topIdx s (ends.foldl SState.endLabel s₆) := eb₆.trans (e₇.below _)
+  have hl₇ : (ends.foldl SState.endLabel s₆).env.length = s.env.length := e₇.1.trans l₆
+  have hn₇ : ∀ k, keep = some k → k < (ends.foldl SState.endLabel s₆).nextLoan := fun k hk =>
+    (lou_live hi₇.2.2 (hk₇ k hk)).2
+  by_cases h0 : 0 < (ends.foldl SState.endLabel s₆).topIdx
+  · obtain ⟨hi₈, hlive⟩ := dropBlockFrame_rinv hi₇ r keep h0 hk₇ (fun x hx hkx => by
+      obtain ⟨p, hp, hf, hs⟩ := hno₇ x hx hkx
+      exact ⟨p, hp, by rw [ht₇]; exact hf, hs⟩)
+    obtain ⟨hl₈, eb₈⟩ := SState.dropBlockFrame_env r keep (ends.foldl SState.endLabel s₆)
+    rw [ht₇, ht₆] at eb₈
+    refine ⟨hi₈, fun k hk => ⟨.inl ((hlive k).mpr (hk₇ k hk)), by rw [SState.nextLoan_dropBlockFrame]; exact hn₇ k hk⟩,
+      by rw [hl₈, hl₇], eb₇.trans eb₈, ?_⟩
+    exact ob₇.trans L (fun q hq hf => eb₇.mem hq hf) (Nat.le_of_eq (ht₇.trans ht₆).symm)
+      ⟨by rw [SState.nextLoan_dropBlockFrame]; exact Nat.le_refl _, fun b c _ hc hf ho => SState.ordered_dropBlockFrame r keep hlive hc hf ho⟩
+  · have h0' : (ends.foldl SState.endLabel s₆).topIdx = 0 := by omega
+    obtain ⟨hi₈, he₈⟩ := SState.dropBlockFrame_rinv0 hi₇ r keep h0'
+    have hs0 : s.topIdx = 0 := by rw [← ht₆, ← ht₇]; exact h0'
+    refine ⟨hi₈, fun k hk => ⟨.inr fun q => ?_, by rw [SState.nextLoan_dropBlockFrame]; exact hn₇ k hk⟩, ?_,
+      fun f _ hf _ => absurd hf (by omega), ⟨?_, fun _ _ _ _ hf => absurd hf (by omega)⟩⟩
+    · rw [valAt_of_not_mem _ _ (by rw [positions_eq, he₈]; simp)]; intro _ _; rfl
+    · rw [he₈]; unfold SState.topIdx at hs0; simp; omega
+    · rw [SState.nextLoan_dropBlockFrame]; exact ob₇.1
+
+/-- **A block's call keeps the run's invariant** (`SM.blockCall`): given that its arguments' run does, leaving every
+argument's label live or unread, and that its body's run does from any state. -/
+theorem blockCall_props {isRef : Bool} {ds : List DeclInfo} {argsRun : SM (List Res)} {bodyRun : SM Res}
+    {s s' : SState} {r : Res} (hi : RInv L s)
+    (hA : ∀ args s₁, argsRun s = some (args, s₁) → RInv L s₁ ∧ EnvLe s s₁ ∧ OrdKeep L s s₁ ∧
+      ∀ a ∈ args, ∀ y, a.2.label = some y → (s₁.Live y ∨ ∀ q, Indep y (s₁.valAt q)) ∧ y < s₁.nextLoan)
+    (hB : ∀ s₁ r s₂, RInv L s₁ → bodyRun s₁ = some (r, s₂) → RInv L s₂ ∧ EnvLe s₁ s₂ ∧ OrdKeep L s₁ s₂)
+    (h : SM.blockCall K φ isRef ds argsRun bodyRun s = some (r, s')) :
+    RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s' := by
+  unfold SM.blockCall at h
+  simp only [Bind.bind, Option.bind_eq_some_iff] at h
+  obtain ⟨⟨args, s₃⟩, h3, ⟨⟨rv, R⟩, s₅⟩, h5, ⟨s₈, keep⟩, h8, h⟩ := h
+  simp only [Pure.pure, Option.some.injEq] at h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+  obtain ⟨hi₃, e₃, o₃, ha₃⟩ := hA args s₃ h3
+  obtain ⟨hi₄, o₄, l₄, eb₄, p₄, -⟩ := SState.pushBlockFrame_props hi₃ ds args ha₃
+  obtain ⟨hi₅, e₅, o₅⟩ := hB _ _ _ hi₄ h5
+  obtain ⟨hi₈, hy₈, l₈, eb₈, ob₈⟩ := popBlockFrame_props K φ L hi₅ h8
+  have ht₄ : (pushBlockFrame ds args s₃).topIdx = s₃.env.length := by unfold SState.topIdx; rw [l₄]; rfl
+  have ht₅ : s₅.topIdx = s₃.env.length := (topIdx_envLe e₅).trans ht₄
+  have o₃₅ := o₄.trans' p₄ (by rw [ht₄]; unfold SState.topIdx; omega) o₅
+  have e₃₈ : EnvLe s₃ s₈ := SState.envLe_of_below (eb₄.trans ((e₅.below _).trans (ht₅ ▸ eb₈)))
+    (by rw [l₈, e₅.1, l₄]; rfl)
+  have o₃₈ : OrdKeep L s₃ s₈ := ⟨Nat.le_trans o₃₅.1 ob₈.1, fun b c hb hcell hc ho =>
+    ob₈.2 b c (Nat.le_trans hb o₃₅.1) (e₅.mem (p₄ c hc)) (by rw [ht₅]; exact SState.frameOf_lt_of_mem hc)
+      (o₃₅.2 b c hb hcell hc ho)⟩
+  have hpost : RInv L s₈ ∧ LoU s₈ keep ∧ EnvLe s s₈ ∧ OrdKeep L s s₈ :=
+    ⟨hi₈, hy₈, e₃.trans e₃₈, o₃.trans e₃ o₃₈⟩
+  rcases lendSites_eq (if isRef then ((args.filterMap (·.2.label)).flatMap s₃.lent).map fun x => { x with fill := true } else [])
+    keep s₈ with e | ⟨k, xs, e⟩ <;> rw [e] <;> exact hpost
+
+/-- **A block's arguments** (`SM.blockArgs`) keep the invariant and leave each argument's label live or unread: an
+argument's label is so when it is made (`LoU`), and a later argument's run keeps it so, since that run keeps the
+invariant at `L` without the label (`rinv_erase`, `lou1_of_rinv_erase`). -/
+theorem blockArgs_props {run1 : Place × Nat → SM Res}
+    (h1 : ∀ qk (L' : Nat → Prop) s s' r, RInv L' s → run1 qk s = some (r, s') →
+      RInv L' s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L' s s') :
+    ∀ (caps : List (Place × Nat)) {L : Nat → Prop} {s s₁ : SState} {args : List Res}, RInv L s →
+      SM.blockArgs run1 caps s = some (args, s₁) →
+      RInv L s₁ ∧ EnvLe s s₁ ∧ OrdKeep L s s₁ ∧
+        ∀ a ∈ args, ∀ y, a.2.label = some y → (s₁.Live y ∨ ∀ q, Indep y (s₁.valAt q)) ∧ y < s₁.nextLoan
+  | [], L, s, s₁, args, hi, h => by
+    simp only [SM.blockArgs] at h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
+    exact ⟨hi, EnvLe.refl _, OrdKeep.refl _, fun a ha => by cases ha⟩
+  | qk :: qs, L, s, s₁, args, hi, h => by
+    simp only [SM.blockArgs] at h
+    obtain ⟨x, s₂, h2, h⟩ := SM.bind_some h
+    obtain ⟨rs, s₃, h3, h⟩ := SM.bind_some h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
+    obtain ⟨hi₂, hy₂, e₂, o₂⟩ := h1 qk L s s₂ x hi h2
+    obtain ⟨hi₃, e₃, o₃, ha₃⟩ := blockArgs_props h1 qs hi₂ h3
+    refine ⟨hi₃, e₂.trans e₃, o₂.trans e₂ o₃, fun a ha y hy => ?_⟩
+    rcases List.mem_cons.mp ha with rfl | ha
+    · have hl := hy₂ y hy
+      obtain ⟨hi', -, o', -⟩ := blockArgs_props h1 qs (SState.rinv_erase hi₂ hl.1) h3
+      exact SState.lou1_of_rinv_erase hi' (Nat.lt_of_lt_of_le hl.2 o'.1)
+    · exact ha₃ a ha y hy
+
 mutual
 /-- **Part (P)**: the run keeps `RInv L`, its result's label is live or unread, and it keeps the
 frames' bindings, only adding temporaries (`EnvLe`). -/
-theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState) (r : Res), RInv L s →
+theorem runT_rinvG (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState) (r : Res), ∀ {L : Nat → Prop}, RInv L s →
     runT K ρ φ tl hint t s = some (r, s') → RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s'
-  | tl, .place p, hint, s, s', r, hi, h => by
+  | tl, .place p, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -700,7 +870,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     have h := (SM.guarded_some h).2
     exact ⟨(readPlace_rinv K φ L h hi).1, (readPlace_rinv K φ L h hi).2, readPlace_envLe K φ h,
       readPlace_ordKeep K φ h hi⟩
-  | tl, .borrow p, hint, s, s', r, hi, h => by
+  | tl, .borrow p, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -720,53 +890,53 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
       refine ⟨hi₂, fun l hl => ?_, (borrowPlace_envLe K φ hb').trans e₂,
         (borrowPlace_ordKeep K φ hb' hi).trans (borrowPlace_envLe K φ hb') o₂⟩
       exact lou_invalidate K φ L p hi₁ (hy₁ l hl)
-  | tl, .val v, hint, s, s', r, hi, h => by
+  | tl, .val v, hint, s, s', r, L, hi, h => by
     obtain ⟨T, e, hT⟩ := run_val_eq K ρ φ hint v s
     rw [e] at h
     obtain ⟨rfl, rfl⟩ := strictVal_some h
     exact rinv_pure L hi hT
-  | tl, .const n, hint, s, s', r, hi, h => by
+  | tl, .const n, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
     exact rinv_pure L hi (hK n)
-  | tl, .sort l, hint, s, s', r, hi, h => by
+  | tl, .sort l, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
     exact rinv_pure L hi rfl
-  | tl, .nat, hint, s, s', r, hi, h => by
+  | tl, .nat, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
     exact rinv_pure L hi rfl
-  | tl, .unit, hint, s, s', r, hi, h => by
+  | tl, .unit, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
     exact rinv_pure L hi rfl
-  | tl, .zero, hint, s, s', r, hi, h => by
+  | tl, .zero, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
     exact rinv_pure L hi rfl
-  | tl, .tt, hint, s, s', r, hi, h => by
+  | tl, .tt, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
     exact rinv_pure L hi rfl
-  | tl, .cong f g, hint, s, s', r, hi, h => by
+  | tl, .cong f g, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     obtain ⟨rfl, hl⟩ := premises_some K ρ φ [g] h
     exact rinv_pure L hi hl
-  | tl, .seq u w, hint, s, s', r, hi, h => by
+  | tl, .seq u w, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
     · exact rinv_pure L hi hl
     obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some h
-    obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinv hK false u _ s s₁ x hi h1
+    obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinvG hK false u _ s s₁ x hi h1
     obtain ⟨u', s₂, h2a, h2⟩ := SM.bind_some h2
     have es : s₂ = discardEnd x.2 s₁ := (SM.guardMod_some h2a).2
     subst es
     obtain ⟨hi₁', e₁', o₁'⟩ := discardEnd_props L hi₁ x.2
-    obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runT_rinv hK tl w (tailHint tl hint) _ s' r hi₁' h2
+    obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runT_rinvG hK tl w (tailHint tl hint) _ s' r hi₁' h2
     exact ⟨hi₂, hy₂, e₁.trans (e₁'.trans e₂), o₁.trans e₁ (o₁'.trans e₁' o₂)⟩
-  | tl, .succ u, hint, s, s', r, hi, h => by
+  | tl, .succ u, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -778,18 +948,18 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     | none =>
       rw [hl] at h2
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h2)
-      obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinv hK false u _ s _ (v, R) hi h1
+      obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinvG hK false u _ s _ (v, R) hi h1
       exact rinv_ret L hi₁ e₁ o₁ rfl
-  | tl, .ref A, hint, s, s', r, hi, h => by
+  | tl, .ref A, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
     · exact rinv_pure L hi hl
     obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some (SM.strictS_some h).1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h2)
-    obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinv hK false A _ s _ x hi h1
+    obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinvG hK false A _ s _ x hi h1
     exact rinv_ret L hi₁ e₁ o₁ rfl
-  | tl, .eq A a b, hint, s, s', r, hi, h => by
+  | tl, .eq A a b, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     have e := SM.onCopy_state h
     subst e
@@ -800,7 +970,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     obtain ⟨-, h4⟩ := open Classical in ite_none_some h4
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h4)
     exact rinv_pure L hi rfl
-  | tl, .id A t u, hint, s, s', r, hi, h => by
+  | tl, .id A t u, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     simp only [Bind.bind, Option.bind_eq_some_iff] at h
     obtain ⟨_, _, _, _, _, _, h⟩ := h
@@ -808,7 +978,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     simp only [Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact rinv_pure L hi rfl
-  | tl, .ascribe u A, hint, s, s', r, hi, h => by
+  | tl, .ascribe u A, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -819,8 +989,8 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     obtain ⟨y, s₂, h3, h4⟩ := SM.bind_some h2
     obtain ⟨-, h4⟩ := open Classical in ite_none_some h4
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h4)
-    exact runT_rinv hK false u _ _ _ y hi h3
-  | tl, .letIn x u w, hint, s, s', r, hi, h => by
+    exact runT_rinvG hK false u _ _ _ y hi h3
+  | tl, .letIn x u w, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -829,14 +999,14 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     obtain ⟨⟨⟨v, T⟩, s₁⟩, h1, ⟨⟨r', R⟩, s₃⟩, h2, h3⟩ := h
     obtain ⟨-, h3⟩ := open Classical in ite_none_some h3
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h3)
-    obtain ⟨hi₁, hy₁, e₁, o₁⟩ := runT_rinv hK false u _ s s₁ (v, T) hi h1
+    obtain ⟨hi₁, hy₁, e₁, o₁⟩ := runT_rinvG hK false u _ s s₁ (v, T) hi h1
     have hi₂ := pushBindShaped_rinv hi₁ { ty := T, val := fun _ => v, decl := K.D.declOf (scopeOf s) u } v rfl
       fun l hl => by
         rcases hy₁ l hl with ⟨h' | h', hn⟩
         · exact ⟨.inl h', hn⟩
         · exact ⟨.inr (.inr h'), hn⟩
     have o₂ := ordKeep_pushBindShaped hi₁ { ty := T, val := fun _ => v, decl := K.D.declOf (scopeOf s) u } hy₁
-    obtain ⟨hi₃, hy₃, e₃, o₃⟩ := runT_rinv hK tl w (tailHint tl hint) _ s₃ (r', R) hi₂ h2
+    obtain ⟨hi₃, hy₃, e₃, o₃⟩ := runT_rinvG hK tl w (tailHint tl hint) _ s₃ (r', R) hi₂ h2
     dsimp only
     refine ⟨(letDrop_rinv L hi₃ hy₃ _ ?_).1, (letDrop_rinv L hi₃ hy₃ _ ?_).2.1,
       e₁.trans (envLe_letDrop ((envPush_pushBindShaped _ _).trans_le e₃) _),
@@ -844,7 +1014,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
         (Nat.le_of_eq (by unfold SState.topIdx; rw [(envPush_pushBindShaped _ _).1]))
         (o₃.trans' (fun _ hq => e₃.mem hq) (Nat.le_of_eq (topIdx_envLe e₃).symm) (letDrop_rinv L hi₃ hy₃ _ ?_).2.2))⟩
     all_goals (unfold dropped; cases s₃.env.getLast? <;> rfl)
-  | tl, .matchNat p z u, hint, s, s', r, hi, h => by
+  | tl, .matchNat p z u, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -854,10 +1024,24 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     have h1 := (SM.guarded_some h1).2
     obtain ⟨hi₁, e₁, o₁⟩ := tagOf_rinv K φ L h1 hi
     split at h
-    · -- BLOCK(D187): the invariant through the block's call (`SM.blockCall`): [Entry] (`entryAccess_props`), the
-      -- arguments (the IH at `blockArg`, not a subterm: the induction moves to the measure), the frame's push and pop
-      -- (`pushBlockFrame`, `popBlockFrame`: new), the body (the IH at `blockBodyOf`, not a subterm), [Lend] (`lendSites_eq`)
-      sorry
+    · -- the block's call (D183, D187; lead101): [Entry] (`entryAccess_props`), the arguments (`blockArgs_props`, the
+      -- IH at `blockArg` and at `L` without an earlier argument's label), the frame, the body (the IH at `blockBodyOf`),
+      -- the pop and [Lend] (`blockCall_props`)
+      rename_i htl
+      split at h
+      · simp only [Bind.bind, Option.bind_eq_some_iff] at h
+        obtain ⟨_u, _hu, h⟩ := h
+        have _hw := wt_blockBodyOf_le K φ s₁ (.matchNat p z u)
+        obtain ⟨hi₂, e₂, o₂⟩ := entryAccess_props K φ L (blockCapsOf K φ s₁ (.matchNat p z u)) hi₁
+        obtain ⟨hi', hy', e', o'⟩ := blockCall_props K φ L hi₂
+          (fun args s₃ h3 => blockArgs_props (fun qk L' s s' r hi h => by
+              have _ha := wt_blockArg_le qk
+              exact runT_rinvG hK false (blockArg qk) _ s s' r hi h) _ hi₂ h3)
+          (fun s₄ r s₅ hi₄ h5 => by
+              obtain ⟨a, -, b, c⟩ := runT_rinvG hK true (blockBodyOf K φ s₁ (.matchNat p z u)) hint s₄ s₅ r hi₄ h5
+              exact ⟨a, b, c⟩) h
+        exact ⟨hi', hy', e₁.trans (e₂.trans e'), o₁.trans e₁ (o₂.trans e₂ o')⟩
+      · cases h
     split at h
     · try dsimp only at h
       cases h2 : runT K ρ φ tl (tailHint tl hint) z s₁ with
@@ -868,7 +1052,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
         simp only [Option.bind_some, Option.bind_eq_some_iff] at h
         obtain ⟨_, -, h⟩ := h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-        obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runT_rinv hK tl z (tailHint tl hint) _ s₂ (r', R) hi₁ h2
+        obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runT_rinvG hK tl z (tailHint tl hint) _ s₂ (r', R) hi₁ h2
         exact ⟨joinDrop_rinv K φ L _ _ hi₂, fun y hl => joinDrop_lou K φ L _ _ hi₂ (hy₂ y hl),
           e₁.trans (e₂.trans (joinDrop_envLe K φ _ _ _)),
           o₁.trans e₁ (o₂.trans e₂ (joinDrop_ordKeep K φ _ _ hi₂))⟩
@@ -881,12 +1065,12 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
         simp only [Option.bind_some, Option.bind_eq_some_iff] at h
         obtain ⟨_, -, h⟩ := h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-        obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runT_rinv hK tl u (tailHint tl hint) _ s₂ (r', R) hi₁ h2
+        obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runT_rinvG hK tl u (tailHint tl hint) _ s₂ (r', R) hi₁ h2
         exact ⟨joinDrop_rinv K φ L _ _ hi₂, fun y hl => joinDrop_lou K φ L _ _ hi₂ (hy₂ y hl),
           e₁.trans (e₂.trans (joinDrop_envLe K φ _ _ _)),
           o₁.trans e₁ (o₂.trans e₂ (joinDrop_ordKeep K φ _ _ hi₂))⟩
     · cases h
-  | tl, .matchInd p n arms, hint, s, s', r, hi, h => by
+  | tl, .matchInd p n arms, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -896,10 +1080,24 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     have h1 := (SM.guarded_some h1).2
     obtain ⟨hi₁, e₁, o₁⟩ := tagOf_rinv K φ L h1 hi
     split at h
-    · -- BLOCK(D187): the invariant through the block's call (`SM.blockCall`): [Entry] (`entryAccess_props`), the
-      -- arguments (the IH at `blockArg`, not a subterm: the induction moves to the measure), the frame's push and pop
-      -- (`pushBlockFrame`, `popBlockFrame`: new), the body (the IH at `blockBodyOf`, not a subterm), [Lend] (`lendSites_eq`)
-      sorry
+    · -- the block's call (D183, D187; lead101): [Entry] (`entryAccess_props`), the arguments (`blockArgs_props`, the
+      -- IH at `blockArg` and at `L` without an earlier argument's label), the frame, the body (the IH at `blockBodyOf`),
+      -- the pop and [Lend] (`blockCall_props`)
+      rename_i htl; obtain ⟨htl, -, -⟩ := htl
+      split at h
+      · simp only [Bind.bind, Option.bind_eq_some_iff] at h
+        obtain ⟨_u, _hu, h⟩ := h
+        have _hw := wt_blockBodyOf_le K φ s₁ (.matchInd p n arms)
+        obtain ⟨hi₂, e₂, o₂⟩ := entryAccess_props K φ L (blockCapsOf K φ s₁ (.matchInd p n arms)) hi₁
+        obtain ⟨hi', hy', e', o'⟩ := blockCall_props K φ L hi₂
+          (fun args s₃ h3 => blockArgs_props (fun qk L' s s' r hi h => by
+              have _ha := wt_blockArg_le qk
+              exact runT_rinvG hK false (blockArg qk) _ s s' r hi h) _ hi₂ h3)
+          (fun s₄ r s₅ hi₄ h5 => by
+              obtain ⟨a, -, b, c⟩ := runT_rinvG hK true (blockBodyOf K φ s₁ (.matchInd p n arms)) hint s₄ s₅ r hi₄ h5
+              exact ⟨a, b, c⟩) h
+        exact ⟨hi', hy', e₁.trans (e₂.trans e'), o₁.trans e₁ (o₂.trans e₂ o')⟩
+      · cases h
     split at h
     · rename_i c _
       try dsimp only at h
@@ -911,7 +1109,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
         simp only [Option.bind_some, Option.bind_eq_some_iff] at h
         obtain ⟨_, -, h⟩ := h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-        obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runArm_rinv hK tl arms (tailHint tl hint) _ _ s₂ (r', R) hi₁ h2
+        obtain ⟨hi₂, hy₂, e₂, o₂⟩ := runArm_rinvG hK tl arms (tailHint tl hint) _ _ s₂ (r', R) hi₁ h2
         have hj : ∀ sj, sj = joinDrop K φ (movedPlaces φ s₁) (.matchInd p n arms) s₂ ∨ sj = s₂ →
             RInv L sj ∧ (∀ y, R.label = some y → LoU1 sj y) ∧ EnvLe s sj ∧ OrdKeep L s sj := by
           rintro sj (rfl | rfl)
@@ -935,7 +1133,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
           intro y hl
           cases hl
       · cases h
-  | tl, .call f args hd, hint, s, s', r, hi, h => by
+  | tl, .call f args hd, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     dsimp only at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
@@ -943,18 +1141,25 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     · exact rinv_pure L hi hl
     rcases hbh : blockHead? f with _ | ⟨⟨body, c, ds⟩, hw⟩ <;> rw [hbh] at h <;> dsimp only at h
     rotate_left
-    · -- BLOCK(D187): a sealed block's call (`SM.blockCall` at its arguments, `runArgs_rinv`), as the match's block
-      sorry
+    · -- a sealed block's call (D183, D187; lead101): `SM.blockCall` at its arguments (`runArgs_rinvG`, which leaves
+      -- each argument's label live or unread), its body at its codomain (the IH)
+      obtain ⟨hi', hy', e', o'⟩ := blockCall_props K φ L hi
+        (fun as s₁ h1 => runArgs_rinvG hK _ _ args [] s s₁ as hi h1)
+        (fun s₄ r s₅ hi₄ h5 => by
+            have _hw' := hw.1
+            obtain ⟨a, -, b, c⟩ := runT_rinvG hK true body _ s₄ s₅ r hi₄ h5
+            exact ⟨a, b, c⟩) h
+      exact ⟨hi', hy', e', o'⟩
     obtain ⟨fv, s₁, h1, h2⟩ := SM.bind_some h
     obtain ⟨as, s₂, h3, h4⟩ := SM.bind_some h2
     have hf : RInv L s₁ ∧ EnvLe s s₁ ∧ OrdKeep L s s₁ := by
       rcases SM.headOf_some h1 with ⟨p, h1⟩ | h1
       · have h1 := (SM.guarded_some h1).2
         exact ⟨(readPlace_rinv K φ L h1 hi).1, readPlace_envLe K φ h1, readPlace_ordKeep K φ h1 hi⟩
-      · obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinv hK false f _ s s₁ fv hi h1
+      · obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinvG hK false f _ s s₁ fv hi h1
         exact ⟨hi₁, e₁, o₁⟩
     obtain ⟨hi₁, e₁, o₁⟩ := hf
-    obtain ⟨hi₂, e₂, o₂⟩ := runArgs_rinv hK _ _ args [] s₁ s₂ as hi₁ h3
+    obtain ⟨hi₂, e₂, o₂, -⟩ := runArgs_rinvG hK _ _ args [] s₁ s₂ as hi₁ h3
     obtain ⟨-, h4⟩ := open Classical in ite_none_some h4
     unfold callOf at h4
     split at h4 <;> first
@@ -964,12 +1169,12 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
       | (cases h4; exact (fun h => ⟨h.1, h.2.1, e₁.trans e₂, o₁.trans e₁ o₂⟩)
           (rinv_pure (r := ((Sem.proof, TyS.plain (TyM.prop True)) : Res)) L hi₂ rfl))
       | cases h4
-  | tl, .pi hs ds c, hint, s, s', r, hi, h => by
+  | tl, .pi hs ds c, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     obtain ⟨-, h⟩ := open Classical in ite_none_some h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
     exact rinv_pure L hi rfl
-  | tl, .tind n args, hint, s, s', r, hi, h => by
+  | tl, .tind n args, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     cases hd : K.Γ.find? (·.name == n) with
     | none => rw [hd] at h; cases h
@@ -981,7 +1186,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
       obtain ⟨-, h2⟩ := open Classical in ite_none_some h2
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h2)
       exact rinv_pure L hi rfl
-  | tl, .ctor ty c hh ps args, hint, s, s', r, hi, h => by
+  | tl, .ctor ty c hh ps args, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -995,11 +1200,11 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
       subst e
       dsimp only at h2
       obtain ⟨⟨fs, sol⟩, s₂, h3, h4⟩ := SM.bind_some h2
-      obtain ⟨hi₂, e₂, o₂⟩ := runFields_rinv hK _ d c args 0 _ _ [] _ _ _ hi h3
+      obtain ⟨hi₂, e₂, o₂⟩ := runFields_rinvG hK _ d c args 0 _ _ [] _ _ _ hi h3
       obtain ⟨-, h4⟩ := open Classical in ite_none_some h4
       obtain ⟨rfl, _, -, rfl⟩ := ctorOut_inv (SM.strictS_some h4).1
       exact rinv_ret L hi₂ e₂ o₂ rfl
-  | tl, .fix self hs ds c dec body, hint, s, s', r, hi, h => by
+  | tl, .fix self hs ds c dec body, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -1017,15 +1222,37 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
         · exact .inr ⟨pos, .inr rfl⟩
       · exact .inl rfl) _ hi
     exact ⟨hi', (fun l hl => by cases hl), e', o'⟩
-  | tl, .prim n args, hint, s, s', r, hi, h => by
+  | tl, .prim n args, hint, s, s', r, L, hi, h => by
     rcases run_prim_cases K ρ φ h with ⟨rfl, hl⟩ | ⟨t, tl', ht, h'⟩ | ⟨p, h'⟩ | ⟨A, a, b, P, hJ, t, rfl, rfl⟩
     · exact rinv_pure L hi hl
-    · exact runAll_rinvT hK args t ht tl' hint s s' r hi h'
+    · exact runAll_rinvTG hK args t ht tl' hint s s' r hi h'
     · exact ⟨(readPlace_rinv K φ L h' hi).1, (readPlace_rinv K φ L h' hi).2, readPlace_envLe K φ h',
         readPlace_ordKeep K φ h' hi⟩
-    · -- BLOCK(D187): `J`'s block's call (D184), as the match's block (above)
-      sorry
-  | tl, .assign p u, hint, s, s', r, hi, h => by
+    · -- `J`'s block's call (D184; lead101): its premises on copies, then the block's call as the match's
+      rw [runT] at h
+      rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
+      rotate_left
+      · exact rinv_pure L hi hl
+      obtain ⟨_, s₁, h1, hA⟩ := SM.bind_some h; rw [SM.onCopy_state h1] at hA
+      obtain ⟨_, s₂, h2, hB⟩ := SM.bind_some hA; rw [SM.onCopy_state h2] at hB
+      obtain ⟨_, s₃, h3, hC⟩ := SM.bind_some hB; rw [SM.onCopy_state h3] at hC
+      obtain ⟨_, s₄, h4, hD⟩ := SM.bind_some hC; rw [SM.onCopy_state h4] at hD
+      obtain ⟨_, s₅, h5, hE⟩ := SM.bind_some hD; rw [SM.onCopy_state h5] at hE
+      obtain ⟨rPa, s₆, h6, hF⟩ := SM.bind_some hE; rw [SM.onCopy_state h6] at hF
+      revert hF; generalize rPa = rPa; intro h
+      simp only [Bind.bind, Option.bind_eq_some_iff] at h
+      obtain ⟨_u, _hu, h⟩ := h
+      have _hw := wt_blockBodyOf_le K φ s t
+      obtain ⟨hi₂, e₂, o₂⟩ := entryAccess_props K φ L (blockCapsOf K φ s t) hi
+      obtain ⟨hi', hy', e', o'⟩ := blockCall_props K φ L hi₂
+        (fun args s₃ h3 => blockArgs_props (fun qk L' s s' r hi h => by
+            have _ha := wt_blockArg_le qk
+            exact runT_rinvG hK false (blockArg qk) _ s s' r hi h) _ hi₂ h3)
+        (fun s₄ r s₅ hi₄ h5 => by
+            obtain ⟨a, -, b, c⟩ := runT_rinvG hK true (blockBodyOf K φ s t) _ s₄ s₅ r hi₄ h5
+            exact ⟨a, b, c⟩) h
+      exact ⟨hi', hy', e₂.trans e', o₂.trans e₂ o'⟩
+  | tl, .assign p u, hint, s, s', r, L, hi, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, hl⟩
     rotate_left
@@ -1034,7 +1261,7 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
     obtain ⟨⟨⟨v, R⟩, s₁⟩, h2, h⟩ := h
     dsimp only at h
     obtain ⟨-, h⟩ := open Classical in ite_none_some h   -- a labelled result only at a root (lead72)
-    obtain ⟨hi₁, hy₁, e₁, o₁⟩ := runT_rinv hK false u _ s s₁ (v, R) hi h2
+    obtain ⟨hi₁, hy₁, e₁, o₁⟩ := runT_rinvG hK false u _ s s₁ (v, R) hi h2
     cases ha : SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s₁ with
     | none => rw [ha] at h; cases h
     | some y =>
@@ -1049,70 +1276,78 @@ theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) 
       obtain ⟨hi₄, e₄, o₄⟩ := invalidate_props K φ L p hi₃
       exact ⟨hi₄, (fun l hl => by rw [hl₃] at hl; cases hl), e₁.trans (e₃.trans e₄),
         o₁.trans e₁ (o₃.trans e₃ o₄)⟩
-termination_by tl t _ _ _ _ _ _ => 2 * wt t + (if tl then 0 else 1)
+termination_by tl t _ _ _ _ _ _ _ => 2 * wt t + (if tl then 0 else 1)
+decreasing_by all_goals first
+  | (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+  | (subst_vars; simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte] at *; omega)
+
+
+theorem runAll_rinvTG (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List Term) (t : Term), t ∈ ts →
+    ∀ (tl' : Bool) (hint : TyS) (s s' : SState) (r : Res), ∀ {L : Nat → Prop}, RInv L s → runT K ρ φ tl' hint t s = some (r, s') →
+      RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s'
+  | [], t, ht, _, _, _, _, _, _, _, _ => absurd ht List.not_mem_nil
+  | a :: as, t, ht, tl', hint, s, s', r, L, hi, h => by
+    rw [List.mem_cons] at ht
+    rcases ht with e | ht'
+    · rw [e] at h; exact runT_rinvG hK tl' a hint s s' r hi h
+    · exact runAll_rinvTG hK as t ht' tl' hint s s' r hi h
+termination_by ts _ _ _ _ _ _ _ _ _ _ => 2 * wtL ts + 1
 decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
 
 
-theorem runAll_rinvT (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List Term) (t : Term), t ∈ ts →
-    ∀ (tl' : Bool) (hint : TyS) (s s' : SState) (r : Res), RInv L s → runT K ρ φ tl' hint t s = some (r, s') →
+theorem runAll_rinvG (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List Term) (t : Term), t ∈ ts →
+    ∀ (hint : TyS) (s s' : SState) (r : Res), ∀ {L : Nat → Prop}, RInv L s → run K ρ φ hint t s = some (r, s') →
       RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s'
   | [], t, ht, _, _, _, _, _, _, _ => absurd ht List.not_mem_nil
-  | a :: as, t, ht, tl', hint, s, s', r, hi, h => by
+  | a :: as, t, ht, hint, s, s', r, L, hi, h => by
     rw [List.mem_cons] at ht
     rcases ht with e | ht'
-    · rw [e] at h; exact runT_rinv hK tl' a hint s s' r hi h
-    · exact runAll_rinvT hK as t ht' tl' hint s s' r hi h
+    · rw [e] at h; exact runT_rinvG hK false a hint s s' r hi h
+    · exact runAll_rinvG hK as t ht' hint s s' r hi h
 termination_by ts _ _ _ _ _ _ _ _ _ => 2 * wtL ts + 1
 decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
 
 
-theorem runAll_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List Term) (t : Term), t ∈ ts →
-    ∀ (hint : TyS) (s s' : SState) (r : Res), RInv L s → run K ρ φ hint t s = some (r, s') →
-      RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s'
-  | [], t, ht, _, _, _, _, _, _ => absurd ht List.not_mem_nil
-  | a :: as, t, ht, hint, s, s', r, hi, h => by
-    rw [List.mem_cons] at ht
-    rcases ht with e | ht'
-    · rw [e] at h; exact runT_rinv hK false a hint s s' r hi h
-    · exact runAll_rinv hK as t ht' hint s s' r hi h
-termination_by ts _ _ _ _ _ _ _ _ => 2 * wtL ts + 1
-decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
-
-
-theorem runArgs_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool) (fT : TyM) :
-    ∀ (args : List Term) (earlier : List Sem) (s s' : SState) (rs : List Res), RInv L s →
-      runArgs K ρ φ stmt fT earlier args s = some (rs, s') → RInv L s' ∧ EnvLe s s' ∧ OrdKeep L s s'
-  | [], earlier, s, s', rs, hi, h => by
+theorem runArgs_rinvG (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool) (fT : TyM) :
+    ∀ (args : List Term) (earlier : List Sem) (s s' : SState) (rs : List Res), ∀ {L : Nat → Prop}, RInv L s →
+      runArgs K ρ φ stmt fT earlier args s = some (rs, s') → RInv L s' ∧ EnvLe s s' ∧ OrdKeep L s s' ∧
+        ∀ a ∈ rs, ∀ y, a.2.label = some y → (s'.Live y ∨ ∀ q, Indep y (s'.valAt q)) ∧ y < s'.nextLoan
+  | [], earlier, s, s', rs, L, hi, h => by
     simp only [runArgs] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
-    exact ⟨hi, EnvLe.refl _, OrdKeep.refl _⟩
-  | a :: as, earlier, s, s', rs, hi, h => by
+    exact ⟨hi, EnvLe.refl _, OrdKeep.refl _, fun a ha => by cases ha⟩
+  | a :: as, earlier, s, s', rs, L, hi, h => by
     simp only [runArgs] at h
     obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some h
     obtain ⟨y, s₂, h3, h4⟩ := SM.bind_some h2
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h4)
-    -- a statement argument runs on its own copy: the state is as it was
-    have hx : RInv L s₁ ∧ EnvLe s s₁ ∧ OrdKeep L s s₁ := by
-      rcases SM.stmtIf_some h1 with ⟨-, h1⟩ | ⟨-, rfl, -, -⟩
-      · obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinv hK false a _ s s₁ x hi h1
-        exact ⟨hi₁, e₁, o₁⟩
-      · exact ⟨hi, EnvLe.refl _, OrdKeep.refl _⟩
-    obtain ⟨hi₁, e₁, o₁⟩ := hx
-    obtain ⟨hi₂, e₂, o₂⟩ := runArgs_rinv hK stmt fT as _ s₁ _ y hi₁ h3
-    exact ⟨hi₂, e₁.trans e₂, o₁.trans e₁ o₂⟩
-termination_by args _ _ _ _ _ _ => 2 * wtL args + 1
+    -- a statement argument runs on its own copy: the state is as it was, the result label-free
+    have hx : RInv L s₁ ∧ EnvLe s s₁ ∧ OrdKeep L s s₁ ∧ LoU s₁ x.2.label := by
+      rcases SM.stmtIf_some h1 with ⟨-, h1⟩ | ⟨-, rfl, hn, -⟩
+      · obtain ⟨hi₁, hy₁, e₁, o₁⟩ := runT_rinvG hK false a _ s s₁ x hi h1
+        exact ⟨hi₁, e₁, o₁, hy₁⟩
+      · exact ⟨hi, EnvLe.refl _, OrdKeep.refl _, fun l hl => by rw [hn] at hl; cases hl⟩
+    obtain ⟨hi₁, e₁, o₁, hy₁⟩ := hx
+    obtain ⟨hi₂, e₂, o₂, ha₂⟩ := runArgs_rinvG hK stmt fT as _ s₁ _ y hi₁ h3
+    refine ⟨hi₂, e₁.trans e₂, o₁.trans e₁ o₂, fun b hb l hl => ?_⟩
+    rcases List.mem_cons.mp hb with rfl | hb
+    · have hl₁ := hy₁ l hl
+      obtain ⟨hi', -, o', -⟩ := runArgs_rinvG hK stmt fT as _ s₁ _ y (SState.rinv_erase hi₁ hl₁.1) h3
+      exact SState.lou1_of_rinv_erase hi' (Nat.lt_of_lt_of_le hl₁.2 o'.1)
+    · exact ha₂ b hb l hl
+termination_by args _ _ _ _ _ _ _ => 2 * wtL args + 1
 decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
 
 
-theorem runFields_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool) (d : IndDecl) (c : Nat) :
+theorem runFields_rinvG (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool) (d : IndDecl) (c : Nat) :
     ∀ (args : List Term) (i : Nat) (rh : Option Rec) (sol : List (Option Sem)) (earlier : List Sem) (s s' : SState)
-      (fs : List Sem × List (Option Sem)), RInv L s →
+      (fs : List Sem × List (Option Sem)), ∀ {L : Nat → Prop}, RInv L s →
       runFields K ρ φ stmt d c i rh sol earlier args s = some (fs, s') → RInv L s' ∧ EnvLe s s' ∧ OrdKeep L s s'
-  | [], i, rh, sol, earlier, s, s', fs, hi, h => by
+  | [], i, rh, sol, earlier, s, s', fs, L, hi, h => by
     simp only [runFields] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
     exact ⟨hi, EnvLe.refl _, OrdKeep.refl _⟩
-  | a :: as, i, rh, sol, earlier, s, s', fs, hi, h => by
+  | a :: as, i, rh, sol, earlier, s, s', fs, L, hi, h => by
     rw [runFields.eq_def] at h; simp only at h
     obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some h
     obtain ⟨h2, -⟩ := SM.ite_fail_some h2
@@ -1120,30 +1355,63 @@ theorem runFields_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h4)
     have hx : RInv L s₁ ∧ EnvLe s s₁ ∧ OrdKeep L s s₁ := by
       rcases SM.stmtIf_some h1 with ⟨-, h1⟩ | ⟨-, rfl, -, -⟩
-      · obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinv hK false a _ s s₁ x hi h1
+      · obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinvG hK false a _ s s₁ x hi h1
         exact ⟨hi₁, e₁, o₁⟩
       · exact ⟨hi, EnvLe.refl _, OrdKeep.refl _⟩
     obtain ⟨hi₁, e₁, o₁⟩ := hx
-    obtain ⟨hi₂, e₂, o₂⟩ := runFields_rinv hK stmt d c as _ _ _ _ s₁ _ y hi₁ h3
+    obtain ⟨hi₂, e₂, o₂⟩ := runFields_rinvG hK stmt d c as _ _ _ _ s₁ _ y hi₁ h3
     exact ⟨hi₂, e₁.trans e₂, o₁.trans e₁ o₂⟩
-termination_by args _ _ _ _ _ _ _ _ _ => 2 * wtL args + 1
+termination_by args _ _ _ _ _ _ _ _ _ _ => 2 * wtL args + 1
 decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
 
 
-theorem runArm_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat)
-    (s s' : SState) (r : Res), RInv L s → runArm K ρ φ tl hint c arms s = some (r, s') →
+theorem runArm_rinvG (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat)
+    (s s' : SState) (r : Res), ∀ {L : Nat → Prop}, RInv L s → runArm K ρ φ tl hint c arms s = some (r, s') →
       RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s'
-  | _, [], hint, c, s, s', r, hi, h => by
+  | _, [], hint, c, s, s', r, L, hi, h => by
     simp only [runArm, SM.fail] at h; cases h
-  | tl, (_, t) :: rest, hint, c, s, s', r, hi, h => by
+  | tl, (_, t) :: rest, hint, c, s, s', r, L, hi, h => by
     simp only [runArm] at h
     split at h
-    · exact runT_rinv hK tl t hint s s' r hi h
-    · exact runArm_rinv hK tl rest hint (c - 1) s s' r hi h
-termination_by tl arms _ _ _ _ _ _ _ => 2 * wtA arms + (if tl then 0 else 1) + 1
+    · exact runT_rinvG hK tl t hint s s' r hi h
+    · exact runArm_rinvG hK tl rest hint (c - 1) s s' r hi h
+termination_by tl arms _ _ _ _ _ _ _ _ => 2 * wtA arms + (if tl then 0 else 1) + 1
 decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
 
 end
+
+/-! The mutual block above is stated for every `L` (lead101: the block's call reads it at `L` without an argument's
+label, `rinv_erase`); the theorems below are its statements at the section's `L`, the names the model uses. -/
+
+theorem runT_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState) (r : Res), RInv L s →
+    runT K ρ φ tl hint t s = some (r, s') → RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s' :=
+  fun tl t hint s s' r => runT_rinvG K ρ φ hK tl t hint s s' r
+
+theorem runAll_rinvT (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List Term) (t : Term), t ∈ ts →
+    ∀ (tl' : Bool) (hint : TyS) (s s' : SState) (r : Res), RInv L s → runT K ρ φ tl' hint t s = some (r, s') →
+      RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s' :=
+  fun ts t ht tl' hint s s' r => runAll_rinvTG K ρ φ hK ts t ht tl' hint s s' r
+
+theorem runAll_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (ts : List Term) (t : Term), t ∈ ts →
+    ∀ (hint : TyS) (s s' : SState) (r : Res), RInv L s → run K ρ φ hint t s = some (r, s') →
+      RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s' :=
+  fun ts t ht hint s s' r => runAll_rinvG K ρ φ hK ts t ht hint s s' r
+
+theorem runArgs_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool) (fT : TyM) :
+    ∀ (args : List Term) (earlier : List Sem) (s s' : SState) (rs : List Res), RInv L s →
+      runArgs K ρ φ stmt fT earlier args s = some (rs, s') → RInv L s' ∧ EnvLe s s' ∧ OrdKeep L s s' :=
+  fun args earlier s s' rs hi h => (fun x => ⟨x.1, x.2.1, x.2.2.1⟩) (runArgs_rinvG K ρ φ hK stmt fT args earlier s s' rs hi h)
+
+theorem runFields_rinv (hK : ∀ n, (K.C.global n).2.label = none) (stmt : Bool) (d : IndDecl) (c : Nat) :
+    ∀ (args : List Term) (i : Nat) (rh : Option Rec) (sol : List (Option Sem)) (earlier : List Sem) (s s' : SState)
+      (fs : List Sem × List (Option Sem)), RInv L s →
+      runFields K ρ φ stmt d c i rh sol earlier args s = some (fs, s') → RInv L s' ∧ EnvLe s s' ∧ OrdKeep L s s' :=
+  fun args i rh sol earlier s s' fs => runFields_rinvG K ρ φ hK stmt d c args i rh sol earlier s s' fs
+
+theorem runArm_rinv (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat)
+    (s s' : SState) (r : Res), RInv L s → runArm K ρ φ tl hint c arms s = some (r, s') →
+      RInv L s' ∧ LoU s' r.2.label ∧ EnvLe s s' ∧ OrdKeep L s s' :=
+  fun tl arms hint c s s' r => runArm_rinvG K ρ φ hK tl arms hint c s s' r
 
 /-- `runT_rinv` at a position that is not a tail. -/
 theorem run_rinv (hK : ∀ n, (K.C.global n).2.label = none) (t : Term) (hint : TyS) (s s' : SState) (r : Res)
