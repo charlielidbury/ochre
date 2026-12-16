@@ -184,7 +184,20 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
     obtain ⟨rfl, -⟩ := premises_some K ρ φ [g] h
     exact .refl _
   | tl, .seq u w, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: discardEnd (the IH at u and w; guardMod)
+    rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some h
+    obtain ⟨u', s₂, h2a, h2⟩ := SM.bind_some h2
+    have es : s₂ = discardEnd x.2 s₁ := (SM.guardMod_some h2a).2
+    subst es
+    have kd : HeldKeep s₁ (discardEnd x.2 s₁) := by
+      unfold discardEnd
+      split
+      · exact HeldKeep.of_eq (SState.shapeSub_endLabel _ _).2 (heldTy_endLabel _ _) (heldMem_endLabel _ _)
+      · exact .refl _
+    exact (runT_heldKeepG false u _ s s₁ x h1).trans (kd.trans (runT_heldKeepG tl w _ _ s' r h2))
   | tl, .succ u, hint, s, s', r, h => by
     rw [runT] at h
     rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
@@ -207,11 +220,30 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
     obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h2)
     exact runT_heldKeepG false A _ s _ x h1
   | tl, .eq A a b, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: SM.onCopy (the state restored, SM.onCopy_state)
+    rw [runT] at h
+    have e := SM.onCopy_state h
+    subst e
+    exact .refl _
   | tl, .id A t u, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: the Id type's operands (the IH; as runT_rinvG's .id)
+    rw [runT] at h
+    simp only [Bind.bind, Option.bind_eq_some_iff] at h
+    obtain ⟨_, _, _, _, _, _, h⟩ := h
+    obtain ⟨-, h⟩ := open Classical in ite_none_some h
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl⟩ := h
+    exact .refl _
   | tl, .ascribe u A, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: the ascription (the IH at u and A; strictS)
+    rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some (SM.strictS_some h).1
+    have e := SM.onCopy_state h1
+    subst e
+    obtain ⟨y, s₂, h3, h4⟩ := SM.bind_some h2
+    obtain ⟨-, h4⟩ := open Classical in ite_none_some h4
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h4)
+    exact runT_heldKeepG false u _ _ _ y h3
   | tl, .letIn x u w, hint, s, s', r, h => by
     sorry -- BLOCK(D187) heldKeep: pushBindShaped (held_pushBindShaped), the let's drop (held_dropTop's pieces)
   | tl, .matchNat p z u, hint, s, s', r, h => by
@@ -223,7 +255,17 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
   | tl, .pi hs ds c, hint, s, s', r, h => by
     sorry -- BLOCK(D187) heldKeep: the Π's formation
   | tl, .tind n args, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: the inductive type's arguments (runArgs)
+    rw [runT] at h
+    cases hd : K.Γ.find? (·.name == n) with
+    | none => rw [hd] at h; cases h
+    | some d =>
+      rw [hd] at h
+      obtain ⟨ps, s₁, h1, h2⟩ := SM.bind_some h
+      have e := runParams_state K ρ φ d args 0 [] s s₁ ps h1
+      subst e
+      obtain ⟨-, h2⟩ := open Classical in ite_none_some h2
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h2)
+      exact .refl _
   | tl, .ctor ty c hh ps args, hint, s, s', r, h => by
     sorry -- BLOCK(D187) heldKeep: the constructor's fields (runFields)
   | tl, .fix self hs ds c dec body, hint, s, s', r, h => by
