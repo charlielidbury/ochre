@@ -154,6 +154,34 @@ theorem runT_heldKeep_blockArg (qk : Place × Nat) {tl : Bool} {hint : TyS} {s s
       · exact runT_place_heldKeep h
     · exact .refl _
 
+/-- `pushBindShaped` keeps every label's record. -/
+theorem held_pushBindShaped (s : SState) (b : SBinding) :
+    (pushBindShaped s b).heldTy = s.heldTy ∧ (pushBindShaped s b).heldMem = s.heldMem := by
+  unfold pushBindShaped
+  split
+  · simp only []
+    split
+    · simp [SState.pushBind, heldTy_takeLabel, heldMem_takeLabel]
+    · simp [SState.pushBind, heldTy_takeLabel, heldMem_takeLabel]
+  · simp [SState.pushBind]
+
+/-- A `let`'s drop keeps every label's record and the counter. -/
+theorem heldKeep_letDrop (s : SState) (held : Option Nat) :
+    HeldKeep s ((match held with | some l => s.endLabel l | none => letLenders s).dropLast) := by
+  have h1 : HeldKeep s (match held with | some l => s.endLabel l | none => letLenders s) := by
+    cases held with
+    | some l => exact HeldKeep.of_eq (SState.shapeSub_endLabel _ _).2 (heldTy_endLabel _ _) (heldMem_endLabel _ _)
+    | none =>
+      show HeldKeep s (letLenders s)
+      unfold letLenders
+      split
+      · exact HeldKeep.of_eq (SState.shapeSub_access _ _ _).2 (heldTy_access _ _ _) (heldMem_access _ _ _)
+      · exact .refl _
+  exact h1.trans (HeldKeep.of_eq (SState.shapeSub_dropLast _).2 rfl rfl)
+
+theorem heldKeep_pushBindShaped (s : SState) (b : SBinding) : HeldKeep s (pushBindShaped s b) :=
+  HeldKeep.of_eq (SState.nextLoan_pushBindShaped' s b) (held_pushBindShaped s b).1 (held_pushBindShaped s b).2
+
 mutual
 /-- **A run keeps every existing label's record and does not lower the counter** (lead103): the whole-run induction on
 `runT`'s measure, skeleton and decreasing proof as `runT_rinvG`. Each open clause is tagged `BLOCK(D187) heldKeep`
@@ -245,7 +273,16 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h4)
     exact runT_heldKeepG false u _ _ _ y h3
   | tl, .letIn x u w, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: pushBindShaped (held_pushBindShaped), the let's drop (held_dropTop's pieces)
+    rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    simp only [Bind.bind, Option.bind_eq_some_iff] at h
+    obtain ⟨⟨⟨v, T⟩, s₁⟩, h1, ⟨⟨r', R⟩, s₃⟩, h2, h3⟩ := h
+    obtain ⟨-, h3⟩ := open Classical in ite_none_some h3
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h3)
+    exact (runT_heldKeepG false u _ s s₁ (v, T) h1).trans ((heldKeep_pushBindShaped _ _).trans
+      ((runT_heldKeepG tl w _ _ s₃ (r', R) h2).trans (heldKeep_letDrop _ _)))
   | tl, .matchNat p z u, hint, s, s', r, h => by
     sorry -- BLOCK(D187) heldKeep: the match on a number (joinDrop, entryAccess, SM.blockCall)
   | tl, .matchInd p n arms, hint, s, s', r, h => by
@@ -253,7 +290,10 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
   | tl, .call f args hd, hint, s, s', r, h => by
     sorry -- BLOCK(D187) heldKeep: the call (runArgs, callFn/callOfL, CallRef's copy at the fresh g, SM.blockCall)
   | tl, .pi hs ds c, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: the Π's formation
+    rw [runT] at h
+    obtain ⟨-, h⟩ := open Classical in ite_none_some h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+    exact .refl _
   | tl, .tind n args, hint, s, s', r, h => by
     rw [runT] at h
     cases hd : K.Γ.find? (·.name == n) with
@@ -267,7 +307,23 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h2)
       exact .refl _
   | tl, .ctor ty c hh ps args, hint, s, s', r, h => by
-    sorry -- BLOCK(D187) heldKeep: the constructor's fields (runFields)
+    rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    cases hd : K.Γ.find? (·.name == ty) with
+    | none => rw [hd] at h; cases h
+    | some d =>
+      rw [hd] at h
+      obtain ⟨psM, s₁, h1, h2⟩ := SM.bind_some h
+      have e := runParams_state K ρ φ d ps 0 [] s s₁ psM h1
+      subst e
+      dsimp only at h2
+      obtain ⟨⟨fs, sol⟩, s₂, h3, h4⟩ := SM.bind_some h2
+      have k₂ := runFields_heldKeepG _ d c args 0 _ _ [] _ _ _ h3
+      obtain ⟨-, h4⟩ := open Classical in ite_none_some h4
+      obtain ⟨rfl, -, -, -⟩ := ctorOut_inv (SM.strictS_some h4).1
+      exact k₂
   | tl, .fix self hs ds c dec body, hint, s, s', r, h => by
     sorry -- BLOCK(D187) heldKeep: the closure's formation (setHeldTy/setHeldMem at the fresh label)
   | tl, .prim n args, hint, s, s', r, h => by
@@ -339,17 +395,6 @@ theorem runT_heldKeep {tl : Bool} {hint : TyS} {t : Term} {s s' : SState} {r : R
     (h : runT K ρ φ tl hint t s = some (r, s')) :
     ∀ l, l < s.nextLoan → s'.heldTy l = s.heldTy l ∧ s'.heldMem l = s.heldMem l :=
   (runT_heldKeepG tl t hint s s' r h).2
-
-/-- `pushBindShaped` keeps every label's record. -/
-theorem held_pushBindShaped (s : SState) (b : SBinding) :
-    (pushBindShaped s b).heldTy = s.heldTy ∧ (pushBindShaped s b).heldMem = s.heldMem := by
-  unfold pushBindShaped
-  split
-  · simp only []
-    split
-    · simp [SState.pushBind, heldTy_takeLabel, heldMem_takeLabel]
-    · simp [SState.pushBind, heldTy_takeLabel, heldMem_takeLabel]
-  · simp [SState.pushBind]
 
 /-- A new empty frame keeps the invariant: no position, value, type, holder or label changes. -/
 theorem sgood_pushFrame {s : SState} (hs : SGood K.dm K.Γ φ s) : SGood K.dm K.Γ φ s.pushFrame := by
