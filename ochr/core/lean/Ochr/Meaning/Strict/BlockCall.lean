@@ -35,27 +35,6 @@ unread there. -/
 def ArgsGood (s : SState) (args : List Res) : Prop :=
   SGood K.dm K.Γ φ s ∧ ∀ a ∈ args, GoodRes K.dm.read a ∧ LabOk K.dm s a ∧ LoU s a.2.label
 
-/-- **A run keeps every existing label's recorded type and record** (BLOCK(D187), NEEDS A LEMMA: a whole-run induction
-on `runT`'s measure, as `RunPresInd`'s; by reading, only a fresh label's `heldTy`/`heldMem` is ever written:
-`SState.freshLoan`, `CallRef`'s copy at the fresh label). It carries an earlier argument's `LabOk` across a later
-argument's run.
-
-lead103: its ONE remaining use is `fund_runArgs_aux` (a sealed call's arguments, arbitrary terms; so `fund_call`). The
-block's arguments (a place, a borrow, an in-place read: the matches' and `J`'s calls) are `runT_heldKeep_blockArg`,
-proved below, which `fund_blockArgs_aux` uses. What remains: the mutual induction (`runT`, `runArgs`, `runFields`,
-`runArm`, skeleton and decreasing proof as `runT_rinvG`), stated as `HeldKeep s s'` (it carries the counter), with one
-lemma per operation that the operation keeps or writes only at a fresh label: done for `readPlace`, `borrowPlace`,
-`invalidate` (`readPlace_heldKeep`, `borrowPlace_heldKeep`, `nextLoan_invalidate` with `invalidate_held`); to do:
-`assignAt`, `pushBindShaped` (`held_pushBindShaped`, `SState.nextLoan_pushBindShaped'`), the `let`'s drop
-(`held_dropTop`), `discardEnd`, the matches' `joinDrop`/`entryAccess`, `SM.blockCall` (the push, the body by the
-induction, `popBlockFrame`'s steps as in `popBlockFrame_sgood`, `lendSites`), the call (`callFn`/`callOfL`, `CallRef`'s
-copy at the fresh `g`), the closure's formation (`Run.lean`'s `setHeldTy` at the fresh label), `.pi`/`.tind`/`.ctor`'s
-fields, `J`, and `SM.onCopy`/`SM.stmtIf` (state restored). -/
-theorem runT_heldKeep {tl : Bool} {hint : TyS} {t : Term} {s s' : SState} {r : Res}
-    (h : runT K ρ φ tl hint t s = some (r, s')) :
-    ∀ l, l < s.nextLoan → s'.heldTy l = s.heldTy l ∧ s'.heldMem l = s.heldMem l := by
-  sorry
-
 /-! ## `runT_heldKeep` at a block's argument (lead103)
 
 A block's argument (`blockArg`: a place, a borrow, an in-place read) runs `readPlace` or `borrowPlace` then
@@ -174,6 +153,150 @@ theorem runT_heldKeep_blockArg (qk : Place × Nat) {tl : Bool} {hint : TyS} {s s
       · exact readPlace_heldKeep (SM.guarded_some h).2
       · exact runT_place_heldKeep h
     · exact .refl _
+
+mutual
+/-- **A run keeps every existing label's record and does not lower the counter** (lead103): the whole-run induction on
+`runT`'s measure, skeleton and decreasing proof as `runT_rinvG`. Each open clause is tagged `BLOCK(D187) heldKeep`
+with the operation it needs a lemma about ("writes `heldTy`/`heldMem` only at a fresh label, or not at all"). -/
+theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState) (r : Res),
+    runT K ρ φ tl hint t s = some (r, s') → HeldKeep s s'
+  | tl, .place p, hint, s, s', r, h => runT_place_heldKeep h
+  | tl, .borrow p, hint, s, s', r, h => runT_borrow_heldKeep h
+  | tl, .val v, hint, s, s', r, h => by
+    obtain ⟨T, e, -⟩ := run_val_eq K ρ φ hint v s
+    rw [e] at h
+    obtain ⟨-, rfl⟩ := strictVal_some h
+    exact .refl _
+  | tl, .const n, hint, s, s', r, h => by
+    rw [runT] at h; obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h); exact .refl _
+  | tl, .sort l, hint, s, s', r, h => by
+    rw [runT] at h; obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h); exact .refl _
+  | tl, .nat, hint, s, s', r, h => by
+    rw [runT] at h; obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h); exact .refl _
+  | tl, .unit, hint, s, s', r, h => by
+    rw [runT] at h; obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h); exact .refl _
+  | tl, .zero, hint, s, s', r, h => by
+    rw [runT] at h; obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h); exact .refl _
+  | tl, .tt, hint, s, s', r, h => by
+    rw [runT] at h; obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h); exact .refl _
+  | tl, .cong f g, hint, s, s', r, h => by
+    rw [runT] at h
+    obtain ⟨rfl, -⟩ := premises_some K ρ φ [g] h
+    exact .refl _
+  | tl, .seq u w, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: discardEnd (the IH at u and w; guardMod)
+  | tl, .succ u, hint, s, s', r, h => by
+    rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    obtain ⟨⟨v, R⟩, s₁, h1, h2⟩ := SM.bind_some (SM.strictS_some h).1
+    dsimp only at h2
+    cases hl : R.label with
+    | some _ => rw [hl] at h2; cases h2
+    | none =>
+      rw [hl] at h2
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h2)
+      exact runT_heldKeepG false u _ s _ (v, R) h1
+  | tl, .ref A, hint, s, s', r, h => by
+    rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    rotate_left
+    · exact .refl _
+    obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some (SM.strictS_some h).1
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h2)
+    exact runT_heldKeepG false A _ s _ x h1
+  | tl, .eq A a b, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: SM.onCopy (the state restored, SM.onCopy_state)
+  | tl, .id A t u, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: the Id type's operands (the IH; as runT_rinvG's .id)
+  | tl, .ascribe u A, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: the ascription (the IH at u and A; strictS)
+  | tl, .letIn x u w, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: pushBindShaped (held_pushBindShaped), the let's drop (held_dropTop's pieces)
+  | tl, .matchNat p z u, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: the match on a number (joinDrop, entryAccess, SM.blockCall)
+  | tl, .matchInd p n arms, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: the match on several constructors (runArm, joinDrop, SM.blockCall)
+  | tl, .call f args hd, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: the call (runArgs, callFn/callOfL, CallRef's copy at the fresh g, SM.blockCall)
+  | tl, .pi hs ds c, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: the Π's formation
+  | tl, .tind n args, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: the inductive type's arguments (runArgs)
+  | tl, .ctor ty c hh ps args, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: the constructor's fields (runFields)
+  | tl, .fix self hs ds c dec body, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: the closure's formation (setHeldTy/setHeldMem at the fresh label)
+  | tl, .prim n args, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: the primitives (J's SM.blockCall, clone/peek/inplace's readPlace, split, onCopy)
+  | tl, .assign p u, hint, s, s', r, h => by
+    sorry -- BLOCK(D187) heldKeep: assignAt and invalidate (the IH at u)
+termination_by tl t _ _ _ _ _ => 2 * wt t + (if tl then 0 else 1)
+decreasing_by all_goals first
+  | (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+  | (subst_vars; simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte] at *; omega)
+
+theorem runArgs_heldKeepG (stmt : Bool) (fT : TyM) : ∀ (args : List Term) (earlier : List Sem) (s s' : SState)
+    (rs : List Res), runArgs K ρ φ stmt fT earlier args s = some (rs, s') → HeldKeep s s'
+  | [], earlier, s, s', rs, h => by
+    simp only [runArgs] at h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h)
+    exact .refl _
+  | a :: as, earlier, s, s', rs, h => by
+    simp only [runArgs] at h
+    obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some h
+    obtain ⟨y, s₂, h3, h4⟩ := SM.bind_some h2
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h4)
+    have k₁ : HeldKeep s s₁ := by
+      rcases SM.stmtIf_some h1 with ⟨-, h1⟩ | ⟨-, rfl, -, -⟩
+      · exact runT_heldKeepG false a _ s s₁ x h1
+      · exact .refl _
+    exact k₁.trans (runArgs_heldKeepG stmt fT as _ s₁ _ y h3)
+termination_by args _ _ _ _ _ => 2 * wtL args + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+
+theorem runFields_heldKeepG (stmt : Bool) (d : IndDecl) (c : Nat) : ∀ (args : List Term) (i : Nat) (rh : Option Rec)
+    (sol : List (Option Sem)) (earlier : List Sem) (s s' : SState) (fs : List Sem × List (Option Sem)),
+    runFields K ρ φ stmt d c i rh sol earlier args s = some (fs, s') → HeldKeep s s'
+  | [], i, rh, sol, earlier, s, s', fs, h => by
+    simp only [runFields] at h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h)
+    exact .refl _
+  | a :: as, i, rh, sol, earlier, s, s', fs, h => by
+    rw [runFields.eq_def] at h; simp only at h
+    obtain ⟨x, s₁, h1, h2⟩ := SM.bind_some h
+    obtain ⟨h2, -⟩ := SM.ite_fail_some h2
+    obtain ⟨y, s₂, h3, h4⟩ := SM.bind_some h2
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h4)
+    have k₁ : HeldKeep s s₁ := by
+      rcases SM.stmtIf_some h1 with ⟨-, h1⟩ | ⟨-, rfl, -, -⟩
+      · exact runT_heldKeepG false a _ s s₁ x h1
+      · exact .refl _
+    exact k₁.trans (runFields_heldKeepG stmt d c as _ _ _ _ s₁ _ y h3)
+termination_by args _ _ _ _ _ _ _ _ => 2 * wtL args + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+
+theorem runArm_heldKeepG : ∀ (tl : Bool) (arms : List (Hint × Term)) (hint : TyS) (c : Nat) (s s' : SState) (r : Res),
+    runArm K ρ φ tl hint c arms s = some (r, s') → HeldKeep s s'
+  | _, [], hint, c, s, s', r, h => by
+    simp only [runArm, SM.fail] at h; cases h
+  | tl, (_, t) :: rest, hint, c, s, s', r, h => by
+    simp only [runArm] at h
+    split at h
+    · exact runT_heldKeepG tl t hint s s' r h
+    · exact runArm_heldKeepG tl rest hint (c - 1) s s' r h
+termination_by tl arms _ _ _ _ _ _ => 2 * wtA arms + (if tl then 0 else 1) + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd]; first | omega | (split <;> omega))
+end
+
+/-- **A run keeps every existing label's recorded type and record** (BLOCK(D187)): `runT_heldKeepG`'s second part. It
+carries an earlier argument's `LabOk` across a later argument's run (`fund_runArgs_aux`; the block's arguments use
+`runT_heldKeep_blockArg`, proved without the induction). -/
+theorem runT_heldKeep {tl : Bool} {hint : TyS} {t : Term} {s s' : SState} {r : Res}
+    (h : runT K ρ φ tl hint t s = some (r, s')) :
+    ∀ l, l < s.nextLoan → s'.heldTy l = s.heldTy l ∧ s'.heldMem l = s.heldMem l :=
+  (runT_heldKeepG tl t hint s s' r h).2
 
 /-- `pushBindShaped` keeps every label's record. -/
 theorem held_pushBindShaped (s : SState) (b : SBinding) :
