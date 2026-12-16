@@ -4130,7 +4130,8 @@ def blockClassE (p : OpenE) : Bool := blockClassAt p.st p.t p.own
 /-- lead106: BK01 (`BlockCallPtG`'s checker half) at the call point `stc` of a block match `p` of the class (core entry
 `stC`, the state after the access `stS`, the head's run `h` holding `anon` = `.clo [] (.fix _ _ ds _ _ body) rd`, the
 ordered captures `capsL` and the split `spl` from the re-run, the body's run `bo`): (a) as `CH01`; (b) the top frame's
-temporaries end with `anon` then the `n` arguments, each a borrow exactly at a capture by `&`; (c) `anon`'s body is
+temporaries end with `anon` then the `n` arguments: a borrow at a capture by `&`, none in place, at a
+capture by move only where the place held one (restated, lead106); (c) `anon`'s body is
 `blockBody spl capsL mt`; (d) its readings are each ordered capture's declared reading (`placeDecl` at the head's entry),
 under `.ref` for mode `1`; (e) the ordered captures are the table's `blockCaps` at the state after the access (its
 readings and entry set); (f) `Kept` and the goal from the core entry to `stc`; (g) the call's flags as the body's run
@@ -4149,9 +4150,16 @@ def blockPtViols (inv : Bool) (p : OpenE) (stC stS stc : MState) (anon : Value) 
   if sz < n + 1 then out := out ++ [s!"(b) {sz} temporaries < {n + 1}"]
   else
     if temps[sz - n - 1]! != anon then out := out ++ ["(b) the closure is not below the arguments"]
-    for ((_, m), i) in capsL.zipIdx do
-      if ((temps[sz - n + i]?).any (· matches .borrow ..)) != (m == 1) then
-        out := out ++ [s!"(b) argument {i}: a borrow ≠ mode {m} is `&`"]
+    -- lead106 (the whole sweep's 9 gated hits, RESTATED): an argument is NOT a borrow exactly at a capture by `&`: a
+    -- capture by move (mode 2) of a place holding a borrow (a borrow variable moved in whole, K1(b)) hands the block that
+    -- borrow, and `BlockCallPt` (`label`, `mean`) asks nothing of the kind. Tested: mode 1 gives a borrow; mode 0 none;
+    -- mode 2 a borrow only if the place held one at the head's entry (`content`). The converse at mode 2 is not tested.
+    for ((q, m), i) in capsL.zipIdx do
+      let isB := (temps[sz - n + i]?).any (· matches .borrow ..)
+      if m == 1 && !isB then out := out ++ [s!"(b) argument {i}: a capture by `&` gives no borrow"]
+      else if m == 0 && isB then out := out ++ [s!"(b) argument {i}: a capture in place gives a borrow"]
+      else if m == 2 && isB && !((runT' (content q) h.st).any (·.1 matches .borrow ..)) then
+        out := out ++ [s!"(b) argument {i}: a capture by move gives a borrow, the place held none at the head's entry"]
   -- (c)
   if body != Ochr.blockBody spl capsL p.t then out := out ++ ["(c) the closure's body is not blockBody"]
   -- (d)
@@ -4225,12 +4233,19 @@ def blockRows (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (p : O
   let some (bo, bex?) := bi.bind (kids[·]?) | return tab
   match runT' (pushTemp vA (TA <|> domT) "evalCall") bA with
   | none =>
-    tab := noteC tab "BK01 BlockCallPtG (checker half): at the block's call point (a)-(g) (tail flag, clean, Inv; anon then the arguments, borrows at `&`; body blockBody; readings; the table's captures; Kept and goal; the body unchecked at the match's hint)"
+    tab := noteC tab "BK01 BlockCallPtG (checker half): at the block's call point (a)-(g) (tail flag, clean, Inv; anon then the arguments, a borrow at `&`, none in place, by move only where the place held one; body blockBody; readings; the table's captures; Kept and goal; the body unchecked at the match's hint)"
       true cls w (exs "the call point's push fails on re-run")
   | some (_, stc) =>
     let vs := blockPtViols inv p stC stS stc anon body rd capsL spl n h bo
-    tab := noteC tab "BK01 BlockCallPtG (checker half): at the block's call point (a)-(g) (tail flag, clean, Inv; anon then the arguments, borrows at `&`; body blockBody; readings; the table's captures; Kept and goal; the body unchecked at the match's hint)"
+    tab := noteC tab "BK01 BlockCallPtG (checker half): at the block's call point (a)-(g) (tail flag, clean, Inv; anon then the arguments, a borrow at `&`, none in place, by move only where the place held one; body blockBody; readings; the table's captures; Kept and goal; the body unchecked at the match's hint)"
       (!vs.isEmpty) cls w (exs s!"{vs.take 3}")
+    -- BK01m (report): the call points where a capture by move hands the block a borrow (the case BK01's (b) was restated
+    -- for: as first written, "a borrow exactly at `&`", it was violated there, 9 gated runs of the whole suite)
+    let tmpc := (stc.env.back?.map (·.temps.toList)).getD []
+    let argVs := tmpc.drop (tmpc.length - n)
+    let movedB := (capsL.zip argVs).filter fun ((_, m), v) => m == 2 && (v matches .borrow ..)
+    tab := noteC tab "BK01m (report) a block's call point where a capture by move hands the block a borrow"
+      (!movedB.isEmpty) cls w (exs s!"{movedB.length} such arguments")
     -- BK02 (`BlockCallFnG`'s checker half) over the block's call, from `stc` to the match's exit `st₁` (the call's
     -- exit seen after `closeBlock`, `evalMatch*` and `evalAt`'s return), reading the body's exit (the state at `popBody`)
     let isRef := stC.curDecl matches some (.ref _)
