@@ -38,11 +38,142 @@ def ArgsGood (s : SState) (args : List Res) : Prop :=
 /-- **A run keeps every existing label's recorded type and record** (BLOCK(D187), NEEDS A LEMMA: a whole-run induction
 on `runT`'s measure, as `RunPresInd`'s; by reading, only a fresh label's `heldTy`/`heldMem` is ever written:
 `SState.freshLoan`, `CallRef`'s copy at the fresh label). It carries an earlier argument's `LabOk` across a later
-argument's run. -/
+argument's run.
+
+lead103: its ONE remaining use is `fund_runArgs_aux` (a sealed call's arguments, arbitrary terms; so `fund_call`). The
+block's arguments (a place, a borrow, an in-place read: the matches' and `J`'s calls) are `runT_heldKeep_blockArg`,
+proved below, which `fund_blockArgs_aux` uses. What remains: the mutual induction (`runT`, `runArgs`, `runFields`,
+`runArm`, skeleton and decreasing proof as `runT_rinvG`), stated as `HeldKeep s s'` (it carries the counter), with one
+lemma per operation that the operation keeps or writes only at a fresh label: done for `readPlace`, `borrowPlace`,
+`invalidate` (`readPlace_heldKeep`, `borrowPlace_heldKeep`, `nextLoan_invalidate` with `invalidate_held`); to do:
+`assignAt`, `pushBindShaped` (`held_pushBindShaped`, `SState.nextLoan_pushBindShaped'`), the `let`'s drop
+(`held_dropTop`), `discardEnd`, the matches' `joinDrop`/`entryAccess`, `SM.blockCall` (the push, the body by the
+induction, `popBlockFrame`'s steps as in `popBlockFrame_sgood`, `lendSites`), the call (`callFn`/`callOfL`, `CallRef`'s
+copy at the fresh `g`), the closure's formation (`Run.lean`'s `setHeldTy` at the fresh label), `.pi`/`.tind`/`.ctor`'s
+fields, `J`, and `SM.onCopy`/`SM.stmtIf` (state restored). -/
 theorem runT_heldKeep {tl : Bool} {hint : TyS} {t : Term} {s s' : SState} {r : Res}
     (h : runT K ρ φ tl hint t s = some (r, s')) :
     ∀ l, l < s.nextLoan → s'.heldTy l = s.heldTy l ∧ s'.heldMem l = s.heldMem l := by
   sorry
+
+/-! ## `runT_heldKeep` at a block's argument (lead103)
+
+A block's argument (`blockArg`: a place, a borrow, an in-place read) runs `readPlace` or `borrowPlace` then
+`invalidate`: the first two write a record only at the fresh label `freshLoan` makes, the others none. -/
+
+/-- A step keeps every existing label's record and does not lower the counter. -/
+def HeldKeep (s s' : SState) : Prop :=
+  s.nextLoan ≤ s'.nextLoan ∧ ∀ l, l < s.nextLoan → s'.heldTy l = s.heldTy l ∧ s'.heldMem l = s.heldMem l
+
+theorem HeldKeep.refl (s : SState) : HeldKeep s s := ⟨Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩⟩
+
+theorem HeldKeep.trans {a b c : SState} (h₁ : HeldKeep a b) (h₂ : HeldKeep b c) : HeldKeep a c :=
+  ⟨Nat.le_trans h₁.1 h₂.1, fun l hl =>
+    ⟨(h₂.2 l (Nat.lt_of_lt_of_le hl h₁.1)).1.trans (h₁.2 l hl).1,
+      (h₂.2 l (Nat.lt_of_lt_of_le hl h₁.1)).2.trans (h₁.2 l hl).2⟩⟩
+
+theorem HeldKeep.of_eq {s s' : SState} (hn : s'.nextLoan = s.nextLoan) (ht : s'.heldTy = s.heldTy)
+    (hm : s'.heldMem = s.heldMem) : HeldKeep s s' :=
+  ⟨Nat.le_of_eq hn.symm, fun l _ => ⟨congrFun ht l, congrFun hm l⟩⟩
+
+theorem nextLoan_invalidate (p : Place) (s : SState) : (invalidate K φ p s).nextLoan = s.nextLoan := by
+  unfold invalidate
+  generalize K.D.invalidated (scopeOf s) p = qs
+  induction qs generalizing s with
+  | nil => rfl
+  | cons q qs ih =>
+    rw [List.foldl_cons, ih]
+    unfold invalidateOne
+    split
+    · dsimp only
+      split
+      · rename_i h
+        exact (setContent_shapeSub K φ _ _ _ _ h).2.trans (SState.shapeSub_access _ _ _).2
+      · exact (SState.shapeSub_access _ _ _).2
+    · rfl
+
+theorem readPlace_heldKeep {p : Place} {copy : Bool} {s s' : SState} {r : Res}
+    (h : readPlace K φ p copy s = some (r, s')) : HeldKeep s s' := by
+  unfold readPlace at h
+  obtain ⟨⟨⟨v, T, pos, steps⟩, s₁⟩, h1, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨-, -, e1, -, -⟩ := contentOf_view h1
+  have k₁ : HeldKeep s s₁ := HeldKeep.of_eq (contentOf_shapeSub K φ p s h1).2
+    (by rw [e1]; exact heldTy_access _ _ _) (by rw [e1]; exact heldMem_access _ _ _)
+  dsimp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h); exact k₁
+  · obtain ⟨⟨⟨⟩, s₂⟩, h2, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨ht₂, hm₂⟩ := setContent_held h2
+    have k₂ : HeldKeep s₁ s₂ := HeldKeep.of_eq (setContent_shapeSub K φ _ _ _ _ h2).2 ht₂ hm₂
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+    refine k₁.trans (k₂.trans ?_)
+    split
+    · rename_i l _
+      exact HeldKeep.of_eq ((SState.nextLoan_pushTempShaped _ _ _).trans (SState.shapeSub_takeLabel s₂ l).2)
+        ((heldTy_pushTempShaped _ _ _).trans (heldTy_takeLabel _ _))
+        ((heldMem_pushTempShaped _ _ _).trans (heldMem_takeLabel _ _))
+    · exact .refl _
+
+theorem borrowPlace_heldKeep {p : Place} {s s' : SState} {r : Res}
+    (h : borrowPlace K φ p s = some (r, s')) : HeldKeep s s' := by
+  unfold borrowPlace at h
+  obtain ⟨⟨⟨v, T, pos, steps⟩, s₁⟩, h1, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨-, -, e1, -, -⟩ := contentOf_view h1
+  have k₁ : HeldKeep s s₁ := HeldKeep.of_eq (contentOf_shapeSub K φ p s h1).2
+    (by rw [e1]; exact heldTy_access _ _ _) (by rw [e1]; exact heldMem_access _ _ _)
+  dsimp only at h
+  split at h
+  · cases h
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+  refine k₁.trans ⟨?_, fun l hl => ?_⟩
+  · simp [SState.freshLoan, SState.setHeldMem, SState.setHeldTy, SState.nextLoan_pushTempShaped, nextLoan_setAt]
+  · have hne : l ≠ s₁.nextLoan := Nat.ne_of_lt hl
+    simp [SState.freshLoan, SState.setHeldMem, SState.setHeldTy, SState.setLent, hne, heldTy_pushTempShaped,
+      heldMem_pushTempShaped, heldTy_setAt, heldMem_setAt]
+
+theorem runT_place_heldKeep {tl : Bool} {hint : TyS} {p : Place} {s s' : SState} {r : Res}
+    (h : runT K ρ φ tl hint (.place p) s = some (r, s')) : HeldKeep s s' := by
+  rw [runT] at h
+  rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+  · exact readPlace_heldKeep (SM.guarded_some h).2
+  · exact .refl _
+
+theorem runT_borrow_heldKeep {tl : Bool} {hint : TyS} {p : Place} {s s' : SState} {r : Res}
+    (h : runT K ρ φ tl hint (.borrow p) s = some (r, s')) : HeldKeep s s' := by
+  rw [runT] at h
+  rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+  rotate_left
+  · exact .refl _
+  cases hb : SM.strictS K.dm.read (SM.guarded (ContentOk K φ p) (borrowPlace K φ p)) s with
+  | none => rw [hb] at h; cases h
+  | some y =>
+    obtain ⟨r₀, s₁⟩ := y
+    rw [hb] at h
+    dsimp only at h
+    obtain ⟨-, h⟩ := open Classical in ite_none_some h
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    have hb' := (SM.guarded_some (SM.strictS_some hb).1).2
+    exact (borrowPlace_heldKeep hb').trans
+      (HeldKeep.of_eq (nextLoan_invalidate p s₁) (invalidate_held p s₁).1 (invalidate_held p s₁).2)
+
+/-- **`runT_heldKeep` at a block's argument**: what the matches' and `J`'s block calls need (`fund_blockArgs_aux`). -/
+theorem runT_heldKeep_blockArg (qk : Place × Nat) {tl : Bool} {hint : TyS} {s s' : SState} {r : Res}
+    (h : runT K ρ φ tl hint (blockArg qk) s = some (r, s')) : HeldKeep s s' := by
+  unfold blockArg at h
+  split at h
+  · exact runT_place_heldKeep h
+  · exact runT_borrow_heldKeep h
+  · rw [runT] at h
+    rcases SM.erasedIf_some h with h | ⟨rfl, -⟩
+    · rcases headOf_some' h with ⟨p, -, h⟩ | h
+      · exact readPlace_heldKeep (SM.guarded_some h).2
+      · exact runT_place_heldKeep h
+    · exact .refl _
 
 /-- `pushBindShaped` keeps every label's record. -/
 theorem held_pushBindShaped (s : SState) (b : SBinding) :
@@ -412,7 +543,7 @@ theorem fund_blockArgs_aux (hc : FundCtx K) : ∀ (caps : List (Place × Nat)) (
     obtain ⟨hg, hl, hlou, hs₂⟩ := fund_blockArg hc qk false _ s s₂ x hs h2
     have hn₂ : s.nextLoan ≤ s₂.nextLoan :=
       (runT_rinvG K ρ φ (fun n => (hc.globals n).2) false _ _ s s₂ x (L := fun _ => True) hs.acyc h2).2.2.2.1
-    have hk₂ := runT_heldKeep h2
+    have hk₂ := (runT_heldKeep_blockArg qk h2).2
     obtain ⟨hs₃, hrest, hn₃, hk₃⟩ := fund_blockArgs_aux hc qs s₂ _ rs hs₂ h3
     refine ⟨hs₃, fun a ha => ?_, Nat.le_trans hn₂ hn₃, fun l hl' => ?_⟩
     · rcases List.mem_cons.mp ha with rfl | ha
