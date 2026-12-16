@@ -4242,8 +4242,24 @@ def blockRows (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (p : O
       vs := vs ++ (stCleanViols stF).map ("(f) clean: " ++ ·) ++ (if inv then (invViolsE stF).map ("(f) Inv: " ++ ·) else [])
       tab := noteC tab "BK02 BlockCallFnG (checker half): over the block's call (a) no temporary in the block frame at popBody, (b) Kept, (c') the result a borrow exactly when declared one, (e) waiting temporaries kept or ended, (f) the exit clean and Inv with the result in flight"
         (!vs.isEmpty) cls w (exs s!"{vs.take 3}")
-      -- (c) the pop's loans and (d) [LEND]: not tested; the runs where they would be, by the declared reading
-      tab := noteC tab "BK02r (report) BlockCallFnG (c) the pop's loans and (d) [LEND]: NOT TESTED; the class's runs whose call is found, by declared reading"
+      -- (c) THE POP, on the checker's own loans: the labels live at the exit (the result in flight) are those live at
+      -- `popBody` (the body's result pushed on the frame below, the block frame dropped: so without the borrows the
+      -- block frame holds) below the frame's start (the body's entry's `nextLoan`, after `pushSelf`/`pushBind`) other
+      -- than the body's result's own label, plus the result's label exactly when the declared reading is a borrow
+      -- (`callFn` renames the body's borrow into the label `g` it reserved at the call point, D99)
+      if let some (some (vB, TB), _) := bex? then
+        let start := bo.st.nextLoan
+        let k : Option Nat := match vB with | .borrow l _ => some l | _ => none
+        let eP := bB.env.pop
+        let envP := eP.modify (eP.size - 1) fun fr => { fr with temps := fr.temps.push vB, tempTys := fr.tempTys.push TB }
+        let resL : List Nat := match v₁ with | .borrow l _ => [l] | _ => []
+        let srt (xs : List Nat) : List Nat := (xs.eraseDups.toArray.qsort (· < ·)).toList
+        let E := srt (((liveLabels envP).filter fun l => l < start && some l != k) ++ (if isRef then resL else []))
+        let A := srt (liveLabels (withFlight st₁ (some (v₁, T₁))).env)
+        tab := noteC tab "BK02c BlockCallFnG (c) (checker half): the pop's loans: live at the exit = live at popBody outside the block frame, below the frame's start, but the body's result's, plus the result's label exactly when declared a borrow"
+          (A != E) cls w (exs s!"exit {A}, expected {E}; start {start}, body's result {k}, declared a borrow {isRef}")
+      -- (d) [LEND]: not tested; the runs where it would be, by the declared reading
+      tab := noteC tab "BK02r (report) BlockCallFnG (d) [LEND]: NOT TESTED; the class's runs whose call is found, by declared reading"
         true s!"{cls} | declared a borrow {isRef}" w (exs "")
     | _, _ =>
       tab := noteC tab "BK02 BlockCallFnG (checker half): over the block's call (a) no temporary in the block frame at popBody, (b) Kept, (c') the result a borrow exactly when declared one, (e) waiting temporaries kept or ended, (f) the exit clean and Inv with the result in flight"
