@@ -1,4 +1,4 @@
-import Ochr.Meaning.Strict.Match
+import Ochr.Meaning.Strict.BlockCall
 
 /-!
 # The fundamental lemma's cases: sequences, `let`, matches, `J`, closures, reads in place
@@ -173,7 +173,7 @@ theorem fund_join (_hc : FundCtx K) {s₂ : SState} {r : Res} (lend : Option Nat
 
 /-- A match on a number: the tag read (an access), the block entry (accesses), the arm, the join. -/
 theorem fund_matchNat (hc : FundCtx K) {p : Place} {z u : Term} (hz : Fund K ρ φ z) (hu : Fund K ρ φ u) (tl : Bool)
-    (hb : tl = false → ∀ s hint, FundAt K.dm K.Γ φ (runT K ρ φ true hint (blockBodyOf K φ s (.matchNat p z u)))) :
+    (hbody : tl = false → ∀ s hint, FundAt K.dm K.Γ φ (runT K ρ φ true hint (blockBodyOf K φ s (.matchNat p z u)))) :
     ∀ hint, FundAt K.dm K.Γ φ (runT K ρ φ tl hint (.matchNat p z u)) := fun hint => by
   intro s s' r hs h
   rw [runT] at h
@@ -184,10 +184,15 @@ theorem fund_matchNat (hc : FundCtx K) {p : Place} {z u : Term} (hz : Fund K ρ 
   obtain ⟨htok, h1⟩ := SM.guarded_some h1
   have hs₁' := sgood_tagOf hs₀ htok h1
   by_cases hb : tl = false
-  · -- BLOCK(D187): the block's call (`SM.blockCall`): [Entry] (`sgood_entryAccess`), the arguments (`Fund` at
-    -- `blockArg`, not a subterm: the measure), the frame's push and pop keep `SGood`, the body (`Fund` at `blockBodyOf`,
-    -- not a subterm), [Lend] (`sgood_setLent`)
-    sorry
+  · -- the block's call (`SM.blockCall`): [Entry] (`sgood_entryAccess`), the arguments (`fund_blockArgs`), the frame and
+    -- [Lend] (`fund_blockCall`), the body (`hbody`, the induction at the measure)
+    rw [if_pos hb] at h₀
+    split at h₀
+    · simp only [Bind.bind, Option.bind_eq_some_iff] at h₀
+      obtain ⟨_, hok, h₀⟩ := h₀
+      exact fund_blockCall (fun s₀ args s₁ hs h => fund_blockArgs hc _ s₀ s₁ args hs h) (hbody hb s₁ hint) _ _ _
+        (sgood_entryAccess hs₁' _ (optCheck_some hok)) h₀
+    · cases h₀
   rw [if_neg hb] at h₀
   dsimp only at h₀
   split at h₀
@@ -237,7 +242,7 @@ theorem fund_runArmS : ∀ (arms : List (Hint × Term)), (∀ a ∈ arms, Fund K
 or a one-constructor type). -/
 theorem fund_matchInd (hc : FundCtx K) {p : Place} {n : String} {arms : List (Hint × Term)}
     (ha : ∀ a ∈ arms, Fund K ρ φ a.2) (tl : Bool)
-    (hb : tl = false → ∀ s hint, FundAt K.dm K.Γ φ (runT K ρ φ true hint (blockBodyOf K φ s (.matchInd p n arms)))) :
+    (hbody : tl = false → ∀ s hint, FundAt K.dm K.Γ φ (runT K ρ φ true hint (blockBodyOf K φ s (.matchInd p n arms)))) :
     ∀ hint, FundAt K.dm K.Γ φ (runT K ρ φ tl hint (.matchInd p n arms)) := fun hint => by
   intro s s' r hs h
   rw [runT] at h
@@ -248,8 +253,14 @@ theorem fund_matchInd (hc : FundCtx K) {p : Place} {n : String} {arms : List (Hi
   obtain ⟨htok, h1⟩ := SM.guarded_some h1
   have hs₁' := sgood_tagOf hs₀ htok h1
   by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ n = false
-  · -- BLOCK(D187): the block's call, as `fund_matchNat`'s
-    sorry
+  · -- the block's call, as `fund_matchNat`'s
+    rw [if_pos hb] at h₀
+    split at h₀
+    · simp only [Bind.bind, Option.bind_eq_some_iff] at h₀
+      obtain ⟨_, hok, h₀⟩ := h₀
+      exact fund_blockCall (fun s₀ args s₁ hs h => fund_blockArgs hc _ s₀ s₁ args hs h) (hbody hb.1 s₁ hint) _ _ _
+        (sgood_entryAccess hs₁' _ (optCheck_some hok)) h₀
+    · cases h₀
   rw [if_neg hb] at h₀
   dsimp only at h₀
   split at h₀
@@ -325,8 +336,11 @@ theorem fund_J (hc : FundCtx K) {A a b P h t : Term} (ht : Fund K ρ φ t)
   obtain ⟨_, t₆, g₆, k₅⟩ := SM.bind_some k₅
   rw [SM.onCopy_state g₆] at k₅
   dsimp only at k₅
-  -- BLOCK(D187): `J`'s block's call (D184), as a match's block (`fund_matchNat`)
-  sorry
+  -- `J`'s block's call (D184), as a match's block (`fund_matchNat`)
+  simp only [Bind.bind, Option.bind_eq_some_iff] at k₅
+  obtain ⟨_, hok, k₅⟩ := k₅
+  exact fund_blockCall (fun s₀ args s₁ hs h => fund_blockArgs hc _ s₀ s₁ args hs h) (hb _ _) _ _ _
+    (sgood_entryAccess hs₀ _ (optCheck_some hok)) k₅
 
 /-- `clone`, `peek`, `inplace` of a term: a place read in place, or the term's run. -/
 theorem fund_inPlace (_hc : FundCtx K) {u : Term} (hu : Fund K ρ φ u) {fl : Bool × Bool} (tl : Bool) (hint : TyS) :

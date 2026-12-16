@@ -350,37 +350,6 @@ theorem headOf_some' {f : Term} {rd : Place → SM Res} {rn : SM Res} {s s' : SS
     (h : SM.headOf f rd rn s = some (r, s')) : (∃ p, f = .place p ∧ rd p s = some (r, s')) ∨ rn s = some (r, s') := by
   cases f <;> first | exact .inr h | exact .inl ⟨_, rfl, h⟩
 
-/-- **A call**: the head (a place read in place, or a run), the arguments, then the application: its
-result is a member of the type it is given (`callOf_res_mem`, from `ApplyMem.app_mem'`), the state is
-`callOfS_sgood`'s, a returned borrow's label is parked (`callOfS_lou`). -/
-theorem fund_call (_hc : FundCtx K) {f : Term} {args : List Term} {hd : Bool} (hf : Fund K ρ φ f)
-    (hargs : ∀ a ∈ args, Fund K ρ φ a)
-    (hsb : ∀ x, blockHead? f = some x → Fund K ρ φ x.1.1 ∧ Fund K ρ φ x.1.2.1) :
-    Fund K ρ φ (.call f args hd) := fun tl hint => by
-  intro s s' r hs h
-  rw [runT] at h
-  refine fund_erasedS ?_ s s' r hs h
-  intro s₀ s₃ r₀ hs₀ h₀
-  cases hbh : blockHead? f with
-  | some x =>
-    -- BLOCK(D187): a sealed block's call (`SM.blockCall` at its arguments, its body at its codomain): the arguments by
-    -- `runArgsS_pres`, the frame's push and pop keep `SGood`, the body's run by `Fund` at the body (not a subterm of the
-    -- call: the measure), the result a member of the codomain's meaning
-    sorry
-  | none =>
-  simp only [hbh] at h₀
-  obtain ⟨fv, s₁, h1, h2⟩ := SM.bind_some h₀
-  have hfv : GoodRes K.dm.read fv ∧ SGood K.dm K.Γ φ s₁ := by
-    rcases headOf_some' h1 with ⟨p, -, h1⟩ | h1
-    · obtain ⟨hg, -, -, hs'⟩ := readPlace_fund_all p true s₀ s₁ fv hs₀ h1; exact ⟨hg, hs'⟩
-    · obtain ⟨hg, -, -, hs'⟩ := hf false _ s₀ s₁ fv hs₀ h1; exact ⟨hg, hs'⟩
-  obtain ⟨as, s₂, h3, h4⟩ := SM.bind_some h2
-  have hs₂ := runArgsS_pres _ _ args hargs [] s₁ s₂ as hfv.2 h3
-  obtain ⟨ht, h5⟩ := open Classical in ite_none_some h4
-  obtain ⟨s₄, h6⟩ := callOfS_res h5
-  obtain ⟨hlab, hs₃⟩ := callOfS_sgood hs₂ hfv.1 ht h5
-  exact ⟨.inl (callOf_res_mem hfv.1 h6), hlab, callOfS_lou hs₂.acyc.2.2 h5, hs₃⟩
-
 end
 
 end Ochr.Meaning.Strict
