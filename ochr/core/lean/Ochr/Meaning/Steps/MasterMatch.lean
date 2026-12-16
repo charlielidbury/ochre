@@ -813,7 +813,7 @@ scrutinee closes off as a stuck block in a typed run (out of scope: decision (b)
 
 -- merge1 (R1, D183): `MatchEntryG` (row 179: [Entry] at a match on a known constructor, the checker's `blockEntry`
 -- against the reference's `matchEntry`) DELETED with `blockEntry`: a non-tail match is now its block's call on every
--- path, whose entry is the call's argument evaluation (`BlockCallMeansMatchG`, stated by merge1).
+-- path, whose entry is the call's argument evaluation (`BlockCallPtG`, `Steps/MasterBlock.lean`, lead105).
 
 /-- The join's drops with the arm's value waiting: `Machine.joinDrop`'s lines after a non-empty list (the value held as a
 temporary across the drops, the value POPPED returned). -/

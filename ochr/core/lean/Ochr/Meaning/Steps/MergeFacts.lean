@@ -10,7 +10,7 @@ in the form its consumer needs, with a row in `OPEN.md`, status "stated (merge1)
 * D183: a match not in tail position is its block's CALL on every path (a known constructor as an unknown one; every arm
   checked in a type-checking run). The derived steps of the old path (`stepMatchSev_val`, `stepMatchSev_lend`,
   `stepMatchSev_lend8`: the arm in place inside `joinEnds`, with `blockEntry`'s entry and the lending marks) are deleted
-  with it; the non-tail several-constructor match now rests on `BlockCallMeansMatchG`.
+  with it; the non-tail several-constructor match now rests on the block's step (`Steps/MasterBlock.lean`, lead105).
 * D182: a sealed program's type is READ OFF ITS TEXT (`sealedType`: its head's declared function type at its arguments),
   never by a type-checking re-run; `SealedTypeReadG` is what the typing re-run's facts become (the sealed kinds of
   `ValAgreeG` and `ValRefG`, row 204's `SealedRerunSimG`, the exclusion's rows TR00/TR05).
@@ -24,32 +24,10 @@ namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 
-/-- (R6 a, merge1; D183) **The call of a match's block means the match** (MIXED; stated, not proved). A match on several
-constructors (or on a number) not in tail position (`CoreSimK`'s `st.tailNext = false`) is, in the checker, its block's
-call on every path (`blockCall` on a known constructor; `splitArmsThenClose`/`splitThenClose`, then `closeBlock`, on an
-unknown): in a type-checking run every arm is checked in its own world, the block is built (`closeBlock`: K1's captures,
-[Entry] as the call's argument evaluation, each arm's [Return]) and called; the call runs the arm of the constructor (the
-match in tail position of the block's function, with its join) or closes off. This fact says the checker's run of that
-call simulates the reference's match: what `stepMatchSev_val`, `stepMatchSev_lend` and `stepMatchSev_lend8` derived for the
-arm in place (their 5,800-odd covered runs) and what the split closed off (row 201, parked) left open. Its truth rests on
-the [Call] case of every call (rule 1) and on `closeBlock` building corresponding blocks from corresponding states (D183's
-obligation 1); the induction hypothesis is a premise (the block's body runs the match at the instance). The class: the
-match not by type, its declared reading not a proof's (an erased match is `⋆`, another step's).
-TO BE REPLACED by a change of the reference (lead95's study; the orchestrator's ruling in principle, 2026-12-15: the
-reference makes the block's call too, so that this becomes an instance of the call step), NOT PROVED AS STATED: the
-reference (`Run.lean`'s `matchEntry`, `entryLend`) still models a known non-tail match by the old rule 2. -/
-def BlockCallMeansMatchG : Prop :=
-  ∀ (K : RunCtx) (φ : Future) (n : Nat), IH K φ n → Strict.FundCtx K →
-    ∀ (Δ : Nat → TyS) (ρ : Assignment),
-      (∀ (p : Place) (ty : String) (arms : List (Hint × Term)), p.Direct → oneCtor K.Γ ty = false →
-        CoreSimK { K with Δ := Δ } ρ φ n (.matchInd p ty arms)
-          (fun st => 0 < st.env.size ∧
-            (∀ st₀, Kern st st₀ → ∀ b st₁ r, Runs (Ochr.byTypeMatch ty arms) st₀ b r st₁ → r = false) ∧
-            (K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms)).isProof = false)) ∧
-      (∀ (p : Place) (z u : Term), p.Direct →
-        CoreSimK { K with Δ := Δ } ρ φ n (.matchNat p z u)
-          (fun st => 0 < st.env.size ∧
-            (K.D.declOf (DecideScope.topReadings st) (.matchNat p z u)).isProof = false))
+-- (R6 a, merge1; D183) `BlockCallMeansMatchG` DELETED (lead105): its first class (a known constructor or numeral, an
+-- untyped run, a direct place, not in tail position) is the DERIVED step `stepBlockMatch` (`Steps/MasterBlock.lean`, from
+-- `BlockCallPtG` and `BlockCallFnG`); the rest is restated there as `BlockMatchTypedG` (the type-checking run),
+-- `BlockMatchUnknownG` (an unknown scrutinee) and `MatchTailSevG` (a match in tail position, which is no block).
 
 /-- (R6 b, merge1; D182) **The type `sealedType` reads off a sealed program's text means the reference's type of that
 sealed value** (MIXED; stated, not proved). `sealedType` reads, from the text [Close] wrote, the head's function type at
