@@ -127,6 +127,40 @@ structure BlockCallPt (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat →
   label : ∀ (i : Nat) (w : Value) (r : Res), ws[i]? = some w → as[i]? = some r → r.2.label = (Value.heldLabel w).map π
   ty : ∀ (i : Nat) (r : Res) (T : Value), as[i]? = some r → tys[i]? = some (some T) → StrAgree K ρ T r.2
 
+/-! ## The block's function: its body from the captures (part of `BlockCallPt.head`) -/
+
+/-- (lead105; the handoff's seventh) **The checker's split selects the arms the reference's does** (CHECKER; unproved).
+`closeBlock`'s body is `Ochr.blockBody split capsL mt` with `split` from `blockCaptures` and `capsL` its captures in
+`blockCapOrder`; the reference's is `blockBodyOf`, at the split `blockSplitOf` derives from the captures. The two
+bodies are one text exactly when, besides the captures, the two splits select the same arms (`blockSel`, which reads a
+split only at the scrutinees of the block's matches).
+
+ATTACK (lead105). It is false if `blockCaptures` splits a capture that `blockSplitOf` does not, or the reverse. At
+`KnownBlocks.TrK` (`let t = TB(5); let r = match t { TA => &a, TB(m) => &a, TC => &a }`) the arm `TB(m)` binds a field of
+`t`, a value of the THREE-constructor `Tri`; were that field recorded as moved (`jdMoves`) the checker would split `t` by
+its constructor and select `TB`'s arm, while `blockSplitOf` splits only by a one-constructor declaration (`some 0`) and
+keeps the match whole: the bodies would differ and the reference would run the whole match on the block's parameter. It
+does not: the field is read, not moved (`Nat` is a copy and `m` is unused), the block captures `t` whole (K1(g'): the
+block's own scrutinee is never split), and a split is recorded only for a place part of which an arm moves out, which
+`blockCaptures` restricts to one-constructor types, the same grain as `blockSplitOf` (`BlockCaps.lean`). -/
+def BlockSplitSelectsG : Prop :=
+  ∀ (fuel : Nat) (mt : Term) (moved : List Place) (st st' : MState) (b : Nat) (caps : Array (Place × Nat))
+    (spl : List (Place × Option Nat)) (mv : List Place),
+    Runs (Ochr.blockCaptures fuel mt moved) st b (caps, spl, mv) st' →
+    Ochr.blockSel spl mt = Ochr.blockSel (blockSplitOf (Ochr.blockCapOrder caps).toList) mt
+
+/-- **The checker's block body is the reference's** (PROVED from `BlockSplitSelectsG` at the run): where the checker's
+ordered captures are the reference's table's at the state `s₁` (`BlockCallPtG`'s first obligation, the captures' order:
+FALSE at a positional projection, `P81`, true for a direct place on the whole suite, lead98), `closeBlock`'s body is
+`blockBodyOf`, the text `BlockCallPt.head` names. -/
+theorem blockBody_eq_blockBodyOf (hS : BlockSplitSelectsG) {K : RunCtx} {φ : Future} {s₁ : SState} {fuel : Nat}
+    {mt : Term} {moved : List Place} {st st' : MState} {b : Nat} {caps : Array (Place × Nat)}
+    {spl : List (Place × Option Nat)} {mv : List Place}
+    (hr : Runs (Ochr.blockCaptures fuel mt moved) st b (caps, spl, mv) st')
+    (hcaps : (Ochr.blockCapOrder caps).toList = (blockCapsOf K φ s₁ mt).2) :
+    Ochr.blockBody spl (Ochr.blockCapOrder caps).toList mt = blockBodyOf K φ s₁ mt := by
+  simp only [Ochr.blockBody, blockBodyOf, hS fuel mt moved st st' b caps spl mv hr, hcaps]
+
 /-! ## The two phases (the step's named facts) -/
 
 /-- **Up to the block's call point** (MIXED; lead105; unproved). From an `evalCore` state of the step's class (`BlockClass`)
