@@ -153,6 +153,180 @@ theorem ite_map_resVS {c : Prop} [Decidable c] {x y : Res × SState} (h : resVS 
   · simp only [Option.map_some, h]
   · rfl
 
+/-! ## A block's body has the hint-free tails of its match (lead101)
+
+The block's body is its match with arms selected and places renamed (`Ochr.blockBody`); neither changes a tail's
+form, so a match whose tails read no hint has a body whose tails read none. -/
+
+mutual
+theorem tailHintFree_mapFreePlace (Γ : List IndDecl) (f : Nat → Place → Place) :
+    ∀ (c : Nat) (t : Term), (t.mapFreePlace f c).tailHintFree Γ = t.tailHintFree Γ
+  | c, .letIn _ _ u => by
+    simp only [Term.mapFreePlace, Term.tailHintFree]; exact tailHintFree_mapFreePlace Γ f (c + 1) u
+  | c, .seq _ u => by simp only [Term.mapFreePlace, Term.tailHintFree]; exact tailHintFree_mapFreePlace Γ f c u
+  | c, .matchNat _ z u => by
+    simp only [Term.mapFreePlace, Term.tailHintFree, tailHintFree_mapFreePlace Γ f c z, tailHintFree_mapFreePlace Γ f c u]
+  | c, .matchInd _ _ as => by
+    simp only [Term.mapFreePlace, Term.tailHintFree]; exact armsHintFree_mapFreePlaceArms Γ f c as
+  | c, .ctor _ _ _ ps _ => by cases ps <;> simp [Term.mapFreePlace, Term.tailHintFree, Term.mapFreePlaceList]
+  | c, .prim n as => by
+    match as with
+    | [] => rfl
+    | [a] => cases a <;> simp [Term.mapFreePlace, Term.tailHintFree, Term.mapFreePlaceList]
+    | _ :: _ :: _ => simp [Term.mapFreePlace, Term.tailHintFree, Term.mapFreePlaceList]
+  | _, .place _ => rfl
+  | _, .borrow _ => rfl
+  | _, .assign _ _ => rfl
+  | _, .const _ => rfl
+  | _, .val _ => rfl
+  | _, .sort _ => rfl
+  | _, .pi _ _ _ => rfl
+  | _, .fix _ _ _ _ _ _ => rfl
+  | _, .call _ _ _ => rfl
+  | _, .nat => rfl
+  | _, .zero => rfl
+  | _, .succ _ => rfl
+  | _, .unit => rfl
+  | _, .tt => rfl
+  | _, .eq _ _ _ => rfl
+  | _, .cong _ _ => rfl
+  | _, .ref _ => rfl
+  | _, .id _ _ _ => rfl
+  | _, .ascribe _ _ => rfl
+  | _, .tind _ _ => rfl
+termination_by structural _ t => t
+
+theorem armsHintFree_mapFreePlaceArms (Γ : List IndDecl) (f : Nat → Place → Place) :
+    ∀ (c : Nat) (as : List (Hint × Term)), Term.armsHintFree Γ (Term.mapFreePlaceArms f c as) = Term.armsHintFree Γ as
+  | _, [] => rfl
+  | c, (_, a) :: as => by
+    simp only [Term.mapFreePlaceArms, Term.armsHintFree, tailHintFree_mapFreePlace Γ f c a,
+      armsHintFree_mapFreePlaceArms Γ f c as]
+termination_by structural _ as => as
+end
+
+mutual
+theorem tailHintFree_selectArms (Γ : List IndDecl) (sel : Place → Option (Option Nat)) :
+    ∀ (c : Nat) (t : Term), t.tailHintFree Γ = true → (t.selectArms sel c).tailHintFree Γ = true
+  | c, .matchInd p ty as, h => by
+    simp only [Term.tailHintFree] at h
+    simp only [Term.selectArms]
+    split
+    · split
+      · rename_i a ha; exact tailHintFree_selectArmsNth Γ sel c _ as a ha h
+      · simp only [Term.tailHintFree]; exact armsHintFree_selectArmsArms Γ sel c as h
+    · simp only [Term.tailHintFree]; exact armsHintFree_selectArmsArms Γ sel c as h
+  | c, .matchNat p z u, h => by
+    simp only [Term.tailHintFree, Bool.and_eq_true] at h
+    simp only [Term.selectArms]
+    split
+    · exact tailHintFree_selectArms Γ sel c u h.2
+    · simp only [Term.tailHintFree, Bool.and_eq_true]
+      exact ⟨tailHintFree_selectArms Γ sel c z h.1, tailHintFree_selectArms Γ sel c u h.2⟩
+  | c, .letIn _ _ u, h => by
+    simp only [Term.selectArms, Term.tailHintFree] at h ⊢; exact tailHintFree_selectArms Γ sel (c + 1) u h
+  | c, .seq _ u, h => by
+    simp only [Term.selectArms, Term.tailHintFree] at h ⊢; exact tailHintFree_selectArms Γ sel c u h
+  | c, .ctor _ _ _ ps _, h => by cases ps <;> simp_all [Term.selectArms, Term.tailHintFree, Term.selectArmsList]
+  | c, .prim n as, h => by
+    match as with
+    | [] => exact h
+    | [a] => cases a <;> simp_all [Term.selectArms, Term.tailHintFree, Term.selectArmsList]
+    | _ :: _ :: _ => simp_all [Term.selectArms, Term.tailHintFree, Term.selectArmsList]
+  | _, .place _, _ => rfl
+  | _, .borrow _, _ => rfl
+  | _, .assign _ _, _ => rfl
+  | _, .const _, _ => rfl
+  | _, .sort _, _ => rfl
+  | _, .pi _ _ _, _ => rfl
+  | _, .fix _ _ _ _ _ _, _ => rfl
+  | _, .call _ _ _, _ => rfl
+  | _, .nat, _ => rfl
+  | _, .zero, _ => rfl
+  | _, .succ _, _ => rfl
+  | _, .unit, _ => rfl
+  | _, .tt, _ => rfl
+  | _, .eq _ _ _, _ => rfl
+  | _, .cong _ _, _ => rfl
+  | _, .ref _, _ => rfl
+  | _, .id _ _ _, _ => rfl
+  | _, .ascribe _ _, _ => rfl
+  | _, .tind _ _, _ => rfl
+  | _, .val _, h => h
+termination_by structural _ t => t
+
+theorem tailHintFree_selectArmsNth (Γ : List IndDecl) (sel : Place → Option (Option Nat)) :
+    ∀ (c k : Nat) (as : List (Hint × Term)) (a : Term), Term.selectArmsNth sel c k as = some a →
+      Term.armsHintFree Γ as = true → a.tailHintFree Γ = true
+  | c, 0, (_, b) :: _, a, ha, h => by
+    simp only [Term.selectArmsNth, Option.some.injEq] at ha
+    subst ha
+    simp only [Term.armsHintFree, Bool.and_eq_true] at h
+    exact tailHintFree_selectArms Γ sel c b h.1
+  | c, k + 1, _ :: as, a, ha, h => by
+    simp only [Term.selectArmsNth] at ha
+    simp only [Term.armsHintFree, Bool.and_eq_true] at h
+    exact tailHintFree_selectArmsNth Γ sel c k as a ha h.2
+  | _, 0, [], _, ha, _ => by simp [Term.selectArmsNth] at ha
+  | _, _ + 1, [], _, ha, _ => by simp [Term.selectArmsNth] at ha
+termination_by structural _ _ as => as
+
+theorem armsHintFree_selectArmsArms (Γ : List IndDecl) (sel : Place → Option (Option Nat)) :
+    ∀ (c : Nat) (as : List (Hint × Term)), Term.armsHintFree Γ as = true →
+      Term.armsHintFree Γ (Term.selectArmsArms sel c as) = true
+  | _, [], h => h
+  | c, (_, a) :: as, h => by
+    simp only [Term.selectArmsArms, Term.armsHintFree, Bool.and_eq_true] at h ⊢
+    exact ⟨tailHintFree_selectArms Γ sel c a h.1, armsHintFree_selectArmsArms Γ sel c as h.2⟩
+termination_by structural _ as => as
+end
+
+theorem tailHintFree_blockBody (Γ : List IndDecl) (split : List (Place × Option Nat)) (caps : List (Place × Nat))
+    (mt : Term) (h : mt.tailHintFree Γ = true) : (Ochr.blockBody split caps mt).tailHintFree Γ = true := by
+  unfold Ochr.blockBody Ochr.blockSel
+  rw [tailHintFree_mapFreePlace]
+  split
+  · exact h
+  · exact tailHintFree_selectArms Γ _ 0 mt h
+
+/-- **A block's call at two body runs that agree up to `resVS`** agrees up to `resVS`: the pop reads the body's
+value, label and state only. -/
+theorem blockCall_resVS {isRef : Bool} {ds : List DeclInfo} {argsRun : SM (List Res)} {bodyRun bodyRun' : SM Res}
+    {s : SState} (hB : ∀ s, (bodyRun s).map resVS = (bodyRun' s).map resVS) :
+    (SM.blockCall K φ isRef ds argsRun bodyRun s).map resVS = (SM.blockCall K φ isRef ds argsRun bodyRun' s).map resVS := by
+  unfold SM.blockCall
+  simp only [Bind.bind]
+  cases argsRun s with
+  | none => rfl
+  | some x =>
+    obtain ⟨args, s₃⟩ := x
+    simp only [Option.bind_some']
+    have h := hB (pushBlockFrame ds args s₃)
+    revert h
+    generalize pushBlockFrame ds args s₃ = s₄
+    intro h
+    cases e : bodyRun s₄ with
+    | none =>
+      rw [e] at h
+      cases e' : bodyRun' s₄ with
+      | none => rfl
+      | some y => rw [e'] at h; cases h
+    | some y =>
+      rw [e] at h
+      cases e' : bodyRun' s₄ with
+      | none => rw [e'] at h; cases h
+      | some y' =>
+        rw [e'] at h
+        obtain ⟨⟨rv, R⟩, s₅⟩ := y
+        obtain ⟨⟨rv', R'⟩, s₅'⟩ := y'
+        simp only [Option.map_some, Option.some.injEq, resVS, Prod.mk.injEq] at h
+        obtain ⟨rfl, hl, rfl⟩ := h
+        simp only [Option.bind_some']
+        rw [hl]
+        cases popBlockFrame K φ isRef _ _ rv R'.label s₅ with
+        | none => rfl
+        | some z => rfl
+
 mutual
 /-- **A run with a hint-free tail reads no hint**: same value, same state at every hint. -/
 theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = true → ∀ (h h' : TyS) (s : SState),
@@ -192,10 +366,17 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
       obtain ⟨tg, s₁⟩ := x
       simp only [Bind.bind, hc, Option.bind_some']
       by_cases hb : tl = false
-      · -- BLOCK(D187): D188's goal rule runs the block's body at the match's hint, so the block's call is the same up
-        -- to `resVS` at two hints if its body is (the statement at `blockBodyOf …`, not a subterm: the measure) and the
-        -- block's call keeps `resVS`-congruence (a lemma about `SM.blockCall`: the pop and [Lend] read the result's label)
-        sorry
+      · -- the block's call (lead101): D188's goal rule runs the body at the match's hint; the body has the match's
+        -- hint-free tails (`tailHintFree_blockBody`), so its runs at the two hints agree up to `resVS` (the IH at
+        -- `blockBodyOf`, the measure), and so does the block's call (`blockCall_resVS`)
+        simp only [if_pos hb]
+        split
+        · refine optCheck_bind_resVS fun _ => ?_
+          have _hw : 2 * wt (blockBodyOf K φ s₁ (.matchNat p z u)) + 0 < 2 * (wt z + wt u + 4) + (if tl = true then 0 else 1) := by
+            have := wt_blockBodyOf_le K φ s₁ (.matchNat p z u); simp only [wt] at this; simp only [hb, Bool.false_eq_true, ↓reduceIte]; omega
+          exact blockCall_resVS K φ fun s₄ => runT_hintIndep true (blockBodyOf K φ s₁ (.matchNat p z u))
+            (tailHintFree_blockBody K.Γ _ _ _ (by simp only [Term.tailHintFree, Bool.and_eq_true]; exact ht)) h h' s₄
+        · rfl
       simp only [if_neg hb]
       split <;> rename_i heq <;> (try simp only [heq])
       all_goals first
@@ -214,8 +395,16 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
       obtain ⟨tg, s₁⟩ := x
       simp only [Bind.bind, hc, Option.bind_some']
       by_cases hb : tl = false ∧ tg.isProof = false ∧ oneCtor K.Γ ty = false
-      · -- BLOCK(D187): the block's call at two hints, as `.matchNat` above
-        sorry
+      · -- the block's call at two hints (lead101), as `.matchNat` above
+        have _htl := hb.1
+        simp only [if_pos hb]
+        split
+        · refine optCheck_bind_resVS fun _ => ?_
+          have _hw : 2 * wt (blockBodyOf K φ s₁ (.matchInd p ty arms)) + 0 < 2 * (wtA arms + 4) + (if tl = true then 0 else 1) := by
+            have := wt_blockBodyOf_le K φ s₁ (.matchInd p ty arms); simp only [wt] at this; simp only [_htl, Bool.false_eq_true, ↓reduceIte]; omega
+          exact blockCall_resVS K φ fun s₄ => runT_hintIndep true (blockBodyOf K φ s₁ (.matchInd p ty arms))
+            (tailHintFree_blockBody K.Γ _ _ _ (by simp only [Term.tailHintFree]; exact ht)) h h' s₄
+        · rfl
       simp only [if_neg hb]
       split <;> rename_i heq <;> (try simp only [heq])
       all_goals first
@@ -295,6 +484,8 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
   | tl, .id A t u, _, h, h', s => by simp only [runT]
   | tl, .ascribe t A, _, h, h', s => by simp only [runT]
   | tl, .tind n args, _, h, h', s => by simp only [runT]
+termination_by tl t _ _ _ _ => 2 * wt t + (if tl then 0 else 1)
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 theorem runArm_hintIndep : ∀ (tl : Bool) (arms : List (Hint × Term)), Term.armsHintFree K.Γ arms = true →
     ∀ (c : Nat) (h h' : TyS) (s : SState),
@@ -306,6 +497,8 @@ theorem runArm_hintIndep : ∀ (tl : Bool) (arms : List (Hint × Term)), Term.ar
     split
     · exact runT_hintIndep tl t ha.1 h h' s
     · exact runArm_hintIndep tl rest ha.2 (c - 1) h h' s
+termination_by tl arms _ _ _ _ _ => 2 * wtA arms + (if tl then 0 else 1) + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 
 /-- **A top-hint-free value means the same at every hint.** -/
 theorem meanV_hintIndep : ∀ (v : Value), Value.topHintFree K.Γ v = true → ∀ (h h' : TyS),
@@ -357,6 +550,8 @@ theorem meanV_hintIndep : ∀ (v : Value), Value.topHintFree K.Γ v = true → �
   | .sort _, _, _, _ => by simp only [meanV]
   | .tInd _ _, _, _, _ => by simp only [meanV]
   | .succ _, _, _, _ => by simp only [meanV]
+termination_by v _ _ _ => 2 * wtV v + 1
+decreasing_by all_goals (simp only [wt, wtL, wtA, wtV, wtVL, wtRd, Bool.false_eq_true, ↓reduceIte]; first | omega | (split <;> omega))
 end
 
 /-- `runT_hintIndep` at a position that is not a tail. -/
