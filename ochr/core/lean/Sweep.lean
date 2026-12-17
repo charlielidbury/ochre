@@ -3547,6 +3547,59 @@ def keptE (a b : MState) : List String :=
 
 def growsE (a b : MState) : Bool := a.absTy.size ≤ b.absTy.size && a.nextLoan ≤ b.nextLoan
 
+/-- lead110: `CallFnG`'s two branches no row tested (OPEN row 149): a call that CLOSES OFF (CF01: at once, the head
+under check or neutral, `callFn`'s `closesOff`, the branch `CallUnderCheckG` states; or after a stuck body, [App-close],
+`CallEnterG`'s closed-off half) and a call of a PROOF-CLASS callee or a proof value (CF02: `callFn`'s `cls == 2` and
+`fv == .proof` paths, `return (.proof, B)`). From the RECONSTRUCTED call point `stc` (the last sub-run's value `v` pushed
+on `ps`, as CH01 and KO11) to the call's RECORDED exit `rb`, returning `(rv, rT?)`. The branch is read at `stc` in
+`callFn`'s own order: `fv == .proof` or `fnClass` of the callee's type `2` (CF02) before `closesOff` (CF01).
+GATING, each the conjuncts its statements make of the checker alone: `Kept stc st₁` (`CallFnG`, `CallUnderCheckG`,
+`CallEnterG`'s closed-off half) read at the RUN's exit (`keptE stc rb`: `callFn`'s exit `st₁` is `rb` up to `Kern` and
+`ModeEq`, `CallHeadArgsG`, both of which keep every field `keptE` reads); `v.KindOf T?` (`CallFnG`; F02's form); the
+waiting temporaries below the call's own (`subTop (n+1)`) kept or ended (`korScan`: `TempsSame` of `CallUnderCheckG`
+and `CallEnterG`'s closed-off half, in KO11/KO12's checker form; `CallFnG` concludes it as `TempsMeanBelow`, MIXED).
+REPORT (no stated conjunct; the checker's paths by reading): CF01v the value a closed-off call returns (`closeCall`'s
+sealed program, its generalisation `.abs` (C6), the borrow `g` of a borrow result, `()` at a `Unit` codomain; ALSO, by
+`canonNeutral` (Finding G1: "returns its refined value if it is one"), the generalisation's REFINED value in the current
+world, any value: seen at 42 covered runs of ArrayLemmas, `EqB` returning `false`) and a typed run returning a type; CF02v `⋆` and a typed run returning a type. CF00 (report) the branch at every call so read. -/
+def cfRows (tab : Std.HashMap String CStat) (g : String) (n : Nat) (ps : MState) (v : Value) (T : Option Value)
+    (own : Option Bool) (afterStuck : Bool) (rv : Value) (rT? : Option Value) (rb : MState) (flS cls w ex : String) :
+    Std.HashMap String CStat := Id.run do
+  let mut tab := tab
+  let some (_, stc) := runT' (pushTemp v T "evalCall") ps | return tab
+  let topN := ((stc.env[stc.env.size - 1]?).map (·.temps.size)).getD 0
+  if topN < n + 1 then return tab
+  let f0 := stc.env.size - 1
+  let fT := (stc.globals.find? (·.name == g)).map (·.ty)
+  let some ((fv, _), _) := runT' (callTemps f0 n) stc | return tab
+  let closes : Bool := match fv with | .abs _ | .sealed _ => true | _ => stc.recStack.any (·.fn == fv)
+  let clsQ : M Nat := do
+    if fv == .proof then return 2
+    let piTy ← funType 1000 fv fT
+    let clsTy := (← funType? 1000 fv none).getD piTy
+    fnClass 1000 clsTy
+  let cls? := (runT' clsQ stc).map (·.1)
+  let br := if cls? == some 2 then "CF02" else if closes then "CF01" else if afterStuck then "CF01s" else "none"
+  let typedS := ownStr own
+  tab := noteC tab s!"CF00 (report) the branch of callFn read at the call point | {br} | class {cls?} | closes at once {closes} | after a stuck body {afterStuck} | {typedS} | {flS}"
+    true cls w s!"{ex}: {clip fv.pp 60} returned {clip rv.pp 60}"
+  if br == "none" then return tab
+  let P := profS stc
+  let F := P.modify (P.length - 1) (· - (n + 1))
+  let kd := keptE stc rb
+  let kindBad := match rv, rT? with | .borrow .., some U => !(U matches .tRef _) | _, _ => false
+  let (kb, _, _) := korScan F stc rb
+  let id := if br == "CF02" then "CF02 CallFnG's proof-class branch" else "CF01 CallFnG's closed-off branch"
+  let how := if br == "CF01s" then "after a stuck body" else if br == "CF01" then "at once" else s!"class {cls?}"
+  tab := noteC tab s!"{id} (checker half): Kept from the call point to the exit, the kind, the waiting temporaries below the call's own kept or ended | {how} | {typedS} | {flS}"
+    (!kd.isEmpty || kindBad || !kb.isEmpty) cls w s!"{ex}: kept {kd}, kind {kindBad}, temps {kb.take 2}; {clip rv.pp 60} : {rT?.map (clip ·.pp 60)}"
+  let shapeBad := if br == "CF02" then !(rv matches .proof) else
+    !(match rv with | .sealed _ | .abs _ | .borrow .. | .unit => true | _ => false)
+  let tyBad := own == some true && rT?.isNone
+  tab := noteC tab s!"{if br == "CF02" then "CF02v (report) a proof-class call's value not ⋆" else "CF01v (report) a closed-off call's value not sealed, generalised, a borrow or () (a refined generalisation, canonNeutral, or other)"}, or a typed run returning no type | {how} | {typedS} | {flS}"
+    (shapeBad || tyBad) cls w s!"{ex}: {clip rv.pp 60} : {rT?.map (clip ·.pp 60)}"
+  return tab
+
 /-- `Inv`'s mirrors at a state (at the kernel): the clauses violated. -/
 def invViolsE (st : MState) : List String :=
   let an := normE st
@@ -5535,6 +5588,11 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                 (typedRun a).isNone (clsOf pg s!"depth {p.st.depth}") w (exs s!"arm {clip (a.pp []) 100}; ancestors {anc}")
     -- the seams
     let mut prev : Option (MState × Option (Value × Option Value) × String × Bool × Option OpenE) := some (p.st, none, "entry", !pEB, none)
+    -- lead110: the call point of a call (the last argument's exit, or the head's at no argument), kept for CF01 after a
+    -- stuck body: the body's failed run ends `prev`, so the call point is held here
+    let mut cfPt : Option (MState × Value × Option Value) := none
+    let mut cfBelowFail := false
+    let mut cfAnyBelow := false
     for k in ks do
       let some (c, cex?) := byId.get? k | continue
       if !priv && c.st.privateDepth > 0 then continue
@@ -5544,6 +5602,17 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       if inv then
         tab := noteC tab s!"Y01 Inv at a sub-run's entry | {former p.t} → {r}" cEB (clsOf cg r) w (exs s!"at {former c.t}")
       if c.st.privateDepth > p.st.privateDepth then continue
+      -- lead110: CF01 after a stuck body ([App-close]: `catchStuck` around `runBody` closes the call off): the LAST sub-run
+      -- one call below FAILED and the call SUCCEEDED (fired after the loop): `callFn` caught a stuck run and ran `closeCall`
+      -- from the call point, at the call's depth (no sub-run below follows). An earlier failed sub-run below followed by a
+      -- successful one is a body that went on (seen: ArrayLemmas.CountJoin's `EqB`, returning `false`): not selected
+      if let .call (.const g) as _ := p.t then
+        if let some (ps0, some (vA, TA), pr, _, _) := prev then
+          if (pr == "an argument" || (pr == "head" && as.isEmpty)) && r != "an argument" && r != "head" then
+            cfPt := some (ps0, vA, TA)
+        if c.st.depth > p.st.depth then
+          cfBelowFail := cex?.isNone
+          cfAnyBelow := true
       if let some (ps, pfl, prole, pinv, po?) := prev then
         let g := pg && cg
         let sk := s!"{former p.t}: {prole} → {r}"
@@ -5743,6 +5812,21 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       prev := match cex? with
         | some (fl, b) => some (b, fl, r, !cXB, some c)
         | none => none
+    -- lead110: CF01/CF02 at a call that SUCCEEDED with no sub-run one call below (`callFn` closed off at once or took
+    -- the proof path; `cfRows` reads which at the call point, "none" otherwise) or whose last sub-run below FAILED (closed
+    -- off after a stuck body). The call point: held from the seam after the last argument, or the last seam's own
+    if let .call (.const g) as _ := p.t then
+      let cfPt' : Option (MState × Value × Option Value) := match cfPt, prev with
+        | some x, _ => some x
+        | none, some (ps0, some (vA, TA), pr, _, _) =>
+          if pr == "an argument" || (pr == "head" && as.isEmpty) then some (ps0, vA, TA) else none
+        | _, _ => none
+      tab := noteC tab s!"CF00b (report) every recorded call of a global (selection of CF01/CF02): a run below {cfAnyBelow} | the last below failed {cfBelowFail} | call point held {cfPt'.isSome} | succeeded {pex?.isSome} | head under check at entry {p.st.recStack.any (·.fn == .gfn g)} | arguments {as.length} | {ownStr p.own} | pre-pass flags {flagsAt p.st p.t}"
+        true (clsOf pg "call") w (exs "")
+      if cfBelowFail || !cfAnyBelow then
+        if let (some (ps0, v0, T0), some (some (rv, rT?), rb)) := (cfPt', pex?) then
+          tab := cfRows tab g as.length ps0 v0 T0 p.own cfBelowFail rv rT? rb s!"pre-pass flags {flagsAt p.st p.t}"
+            (clsOf pg (if cfBelowFail then "a stuck body" else "no run below")) w (exs "the call point")
     -- the last seam: to the run's exit
     -- lead89 (RULING-89-1): `KeptOrEnded` at the last seam: the `let`'s drop (`dropTopBind`, and inside it
     -- `endLoansOfTopBind`, with the body's result pushed); the write (`assignPlace` at `subTop 1`, then `openWrite`, the
