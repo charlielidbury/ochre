@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.MasterUntyped
 import Ochr.Meaning.Steps.AccessAttack
 import Ochr.Meaning.Steps.PlaceGuards
+import Ochr.Meaning.DataModel.PlainMem
 
 /-!
 # The master induction's read of a place, decomposed (lead26, 2026-11-22; docs/31 D181)
@@ -187,6 +188,38 @@ def RepackSoundM : Prop :=
     K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
     Runs (Ochr.readPlace m p) st₁ b v st' →
     ∀ x s', contentOf K φ p s = some (x, s') → ReadGood K.dm.read x.2.1.m x.1
+
+/-- **[Repack]'s MIXED half after the split** (lead112; MIXED; unproved): at `RepackSoundM`'s premises, the content
+the reference's read finds is good to read (`ReadGood`: what [Repack]'s full test, `packedErr` at `lentUnknown`,
+establishes where the value holds a dependent constructor), OR it is an open member of its type that is whole, has no
+number in tuple form, and is PLAIN (`DataModel.Plain`: where a constructor value that is not already a member sits at
+a data code, the code is over the model's own carrier, its constructor has no dependent field, and its fields are
+plain at their shapes' types): what the test's SKIP (`hasDependent` false: no visible constructor of the value is
+dependent, `IndDecl.dependent` being "some field is `fieldDependent`") leaves. Its CHECKER half is `RepackC`'s
+conclusion, the premise `RepackHolds` (row 209, swept RS01). Its parts: open membership (`SGood`'s, through the path
+the place takes); wholeness (the checker's read succeeded on a value with no hole; `Sem.succAt` builds no tuple around
+a whole predecessor, and no declaration is named `Nat`, (N)); plainness (the meaning of the checker's value at its
+type: every type a checker type means is over the model's own carrier, no visible constructor is dependent, and an
+OPAQUE part, a loan, an abstract value, a closure, a sealed program, which `hasDependent` does not look into, means a
+member of the type its field's shape gives, `Plain.mem`). Implied by `RepackSoundM` (its left disjunct): the split
+moves the closedness argument of the skip case into the model, `plain_mem`. -/
+def RepackPlainG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
+    (n m b : Nat) (T v : Value),
+    ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
+    K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
+    Runs (Ochr.readPlace m p) st₁ b v st' →
+    ∀ x s', contentOf K φ p s = some (x, s') →
+      ReadGood K.dm.read x.2.1.m x.1 ∨
+        (K.dm.OMem K.Γ x.2.1.m x.1 ∧ x.1.whole ∧ x.1.NoTuple ∧ K.dm.Plain x.2.1.m x.1)
+
+/-- **`RepackSoundM` DERIVED** (lead112) from its mixed half `RepackPlainG` and the model lemma `plain_mem` (PROVED:
+a plain whole open member with no tuple-form number is a member). -/
+theorem repackSoundM_of_plain (h : RepackPlainG) : RepackSoundM := by
+  intro K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hfl hRH hrd x s' hx
+  rcases h K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hfl hRH hrd x s' hx with hg | ⟨hO, hw, hn, hpl⟩
+  · exact hg
+  · exact .inl (DataModel.plain_mem hO hw hn hpl)
 
 /-- `readPlace` of a structure update of the context at `Δ` is `readPlace` at the context (it reads the data model,
 the declarations and the decisions only). -/

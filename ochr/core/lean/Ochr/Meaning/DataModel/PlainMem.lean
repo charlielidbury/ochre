@@ -18,10 +18,11 @@ membership (`OMem`) admits three whole states no checker value means (the walk, 
    `OMem.dat` admits it there; the leaf's members are tagged elements, `encLeaf`). A carrier condition at the top only
    misses it.
 
-`Plain` excludes 2 and 3 node by node (each constructor value that is not already a member sits at the data code over
-the model's own carrier of its own declaration and record, with no dependent field, its fields plain at the types their
-shapes give them), and `Sem.NoTuple` excludes 1 everywhere. Then `plain_mem`: an open member that is whole, has no
-tuple-form number and is plain is a member. PROVED below, by the walk.
+`Plain` excludes 2 and 3 node by node (where a constructor value that is not already a member sits at a data code,
+the code is over the model's own carrier and its constructor has no dependent field, and its fields are plain at the
+types their shapes give them: conditions on types and constructors only, no record agreement, which open membership
+gives), and `Sem.NoTuple` excludes 1 everywhere. Then `plain_mem`: an open member that is whole, has no tuple-form
+number and is plain is a member. PROVED below, by the walk.
 -/
 
 namespace Ochr.Meaning
@@ -47,17 +48,21 @@ open Ochr.Meaning.DataLib
 variable (dm : DataModel)
 
 mutual
-/-- **Plain at a type** (lead112): a value the open-membership walk cannot leave a member at: a member; or no
-constructor value (open membership then admits members only, `moved` aside); or a constructor value at the data code
-over the model's OWN carrier of its own declaration and record, whose constructor has NO dependent field
-(`IndDecl.fieldDependent`, the checker's own test, which [Repack]'s skip `hasDependent` reads constructor-wide), each
-field plain at the type its shape gives it at the earlier fields (`shapeReadTy`; a junk leaf, which no read types,
-asks nothing). -/
+/-- **Plain at a type** (lead112): what open membership needs besides wholeness to give membership. A member; or
+no constructor value (open membership then admits only members and `moved`); or a constructor value such that, where
+the type is a data code at all, (a) the code is over the model's OWN carrier (`rawTy`: the type alone, no record
+agreement asked: `OMem.dat` gives that), (b) the code's declaration's constructor has NO dependent field
+(`IndDecl.fieldDependent`; the checker's `IndDecl.dependent`, which its [Repack] skip `hasDependent` reads, is "some
+field is dependent"), and (c) each field is plain at the type its shape gives it at the earlier fields
+(`shapeReadTy`; a junk leaf, which no read types, asks nothing). Three conditions on TYPES and CONSTRUCTORS, none on
+records. -/
 inductive Plain : TyM → Sem → Prop
   | mem {T : TyM} {s : Sem} : s ∈ₛ[dm.read] T → Plain T s
   | leaf {T : TyM} {s : Sem} : (∀ n r c fs, s ≠ .dat n r c fs) → Plain T s
-  | dat {T : TyM} {d : IndDecl} {n : String} {r : Rec} {c : Nat} {fs : List Sem} :
-      T = dm.rawTy d r → n = d.name → (∀ i, d.fieldDependent c i = false) → PlainFs d r c 0 [] fs →
+  | dat {T : TyM} {n : String} {r : Rec} {c : Nat} {fs : List Sem} :
+      (∀ d r', T.dataCode? = some (d, r') → T = dm.rawTy d r') →
+      (∀ d r', T.dataCode? = some (d, r') → ∀ i, d.fieldDependent c i = false) →
+      (∀ d r', T.dataCode? = some (d, r') → PlainFs d r c 0 [] fs) →
       Plain T (.dat n r c fs)
 
 /-- The fields of a plain constructor value, one by one after the earlier ones. -/
@@ -131,7 +136,7 @@ end
 mutual
 /-- **A plain whole open member with no tuple-form number is a member** (lead112; MODEL; PROVED): (i) of
 `RepackSoundM`'s split. The walk: `moved` is not whole; a member is one; a tuple-form number is excluded
-(`NoTuple`); a constructor value is at its declaration's own carrier (`Plain.dat`; a member is one, `Plain.mem`; a
+(`NoTuple`); a constructor value at a data code is at the code's own carrier (`Plain.dat`; a member is one, `Plain.mem`; a
 value that is no constructor value has no `dat` or `succ` derivation, `Plain.leaf`), and each field fits its shape
 (`ofields_fitsM`). -/
 theorem plain_mem : ∀ {T : TyM} {v : Sem}, dm.OMem Γ T v → v.whole → v.NoTuple → dm.Plain T v → v ∈ₛ[dm.read] T
@@ -142,13 +147,12 @@ theorem plain_mem : ∀ {T : TyM} {v : Sem}, dm.OMem Γ T v → v.whole → v.No
     cases hP with
     | mem h => exact h
     | leaf h => exact absurd rfl (h _ _ _ _)
-    | dat hT hname hnd hpf =>
-      rename_i d₀
+    | dat hT₀ hnd₀ hpf₀ =>
+      have hpf := hpf₀ d r hdc
+      have hnd := hnd₀ d r hdc
+      have hT := hT₀ d r hdc
+      clear hT₀ hnd₀ hpf₀
       subst hT
-      have hd : d₀ = d := by
-        simp only [rawTy, TyM.dataCode?, Code0.dataCode?, Option.some.injEq, Prod.mk.injEq] at hdc
-        exact hdc.1
-      subst d₀
       have hfit := ofields_fitsM hfs (by simp) (Sem.whole_dat.1 hw) (Sem.noTuple_dat.1 hn).2 hnd hpf
       rw [hlen] at hfit
       exact dm.mem_rawTy_iff.2 ((DataLib.mem_iff dm.sig d r _).2 ⟨⟨c, hc⟩, fs, rfl, hfit⟩)
