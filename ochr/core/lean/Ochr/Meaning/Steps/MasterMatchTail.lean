@@ -22,6 +22,67 @@ branch), the reference the same (`runT true` at `.matchInd`: the arm at the matc
   value or fails: the inversion gives it).
 -/
 
+namespace Ochr.Meaning.Steps.Machine
+
+open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
+
+/-- **`evalCore` at a match on a number** (PROVED by unfolding, as `runs_evalCore_matchInd`): `evalMatch` one fuel
+lower, handed the hint untyped, at the state's tail flag. -/
+theorem runs_evalCore_matchNat {m : Nat} {typed : Bool} {p : Place} {z u : Term} {hint given : Option Value}
+    {st st' : MState} {bh : Nat} {r : Value × Option Value}
+    (h : Runs (Ochr.evalCore (m + 1) typed (.matchNat p z u) hint given) st bh r st') :
+    ∃ b, Runs (Ochr.evalMatch m typed p z u (if typed then none else hint) st.curTail) st b r st' := by
+  unfold Ochr.evalCore at h
+  obtain ⟨b₁, h₁⟩ := Runs.tick_bind h
+  clear h
+  obtain ⟨want, s₁, b₂, hw, h₂⟩ := Runs.bind_inv (runs_get_bind.mp h₁)
+  clear h₁
+  obtain ⟨hw1, hw2⟩ := runs_wanted_inv hw
+  subst hw1 hw2
+  simp only [Term.placeOperand?] at h₂
+  exact ⟨b₂, h₂⟩
+
+/-- **The number match at a numeral IN TAIL POSITION, untyped** (lead107; PROVED by unfolding `evalMatch`): the access
+(no `natScrutinee`: untyped), a numeral `w`, the arm it selects run inside `joinDrop` (D84) from the access's end,
+handed the match's hint. -/
+theorem matchNatInv_tail {n : Nat} {p : Place} {z u : Term} {E : Option Value} {st st' : MState} {b : Nat}
+    {v : Value} {T? : Option Value} (hdir : p.Direct)
+    (h : Runs (Ochr.evalMatch (n + 1) false p z u E true) st b (v, T?) st') :
+    ∃ (stA : MState) (bA : Nat) (w : Value) (b₁ : Nat),
+      Runs (do Ochr.accessPath n p; Ochr.accessNeutralHead n p) st bA () stA ∧ ckContent stA.env p = some w ∧
+      (w = .zero ∨ ∃ x, w = .succ x) ∧
+      Runs (Ochr.joinDrop n (.matchNat p z u)
+             (do Ochr.demand stA.wantHere; modify fun s => { s with tailNext := true }
+                 Ochr.eval n false (if w matches .zero then z else u) E))
+        stA b₁ (v, T?) st' := by
+  unfold Ochr.evalMatch at h
+  obtain ⟨o, s₁, b₁, hp, h₁⟩ := Runs.bind_inv h
+  clear h
+  obtain ⟨rfl, hs₁⟩ := runs_projIn_direct hdir hp
+  subst hs₁
+  simp only [Bool.false_eq_true, if_false] at h₁
+  obtain ⟨⟨⟩, stA, bA, hacc, h₂⟩ := Runs.bind_assoc_inv h₁
+  clear h₁
+  obtain ⟨w, s₃, b₃, hmc, h₃⟩ := Runs.bind_inv h₂
+  clear h₂
+  obtain ⟨rfl, hw⟩ := runs_matchContent_inv hmc
+  simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte] at h₃
+  split at h₃
+  · obtain ⟨w', s₄, b₄, hw', h₄⟩ := Runs.bind_inv h₃
+    obtain ⟨hw1, hw2⟩ := runs_wanted_inv hw'
+    subst hw1 hw2
+    exact ⟨_, _, .zero, b₄, hacc, hw, .inl rfl, h₄⟩
+  · obtain ⟨w', s₄, b₄, hw', h₄⟩ := Runs.bind_inv h₃
+    obtain ⟨hw1, hw2⟩ := runs_wanted_inv hw'
+    subst hw1 hw2
+    exact ⟨_, _, _, b₄, hacc, hw, .inr ⟨_, rfl⟩, h₄⟩
+  all_goals first
+    | exact (runs_err_false h₃).elim
+    | (obtain ⟨_, _, _, -, h₄⟩ := Runs.bind_inv h₃; exact (runs_err_false h₄).elim)
+    | (unfold Ochr.stuckOn at h₃; obtain ⟨L, left, log, h₃⟩ := h₃; cases h₃)
+
+end Ochr.Meaning.Steps.Machine
+
 namespace Ochr.Meaning.Steps.Form.Master
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
@@ -210,5 +271,52 @@ theorem stepMatchTailSev_val (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : Type
     matchTailSev_coreK (K := { K with Δ := Δ }) hTag hJD hTK hVC hcl ⟨hc.globals, hc.sorts⟩ ih hdir hone
 
 end
+
+/-! ## The match on a number in tail position (lead107) -/
+
+/-- **The number's tag at an UNTYPED access** (MIXED, NEW, lead107; unproved; NO CONSUMER YET: the number's tail step it is for, `matchTailNat_coreK`, is not
+written: lead107's draft timed out at `whnf` and was removed; see `BLOCK-HANDOFF.md`): `MatchTagG` (row 29) at the access an
+untyped run makes, which skips `natScrutinee` (`evalMatch`: `if typed then natScrutinee`), and with the access's
+typedness clause (`TypedKeptG` keeps typedness at the typed access only). The checker's access of `p`
+(`accessPath`, `accessNeutralHead`) against the reference's `tagOf` at `natTag`: the relation after, under an extension,
+what a run keeps, typedness kept, and the tag against the content (`Z` reads `0`, `S(w)` reads `1`; an untyped run that
+finds an unknown or a neutral is stuck, so no clause for them). -/
+def MatchTagUG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st stA : MState) (s : SState) (p : Place) (m bA : Nat),
+    IH K φ m →
+    ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s → DecTab K.D stA →
+    Runs (do Ochr.accessPath m p; Ochr.accessNeutralHead m p) st bA () stA →
+    TagOk K φ p s ∧ ∃ (tg : Sem) (sA : SState) (ρA : Assignment) (ΔA : Nat → TyS) (πA : Nat → Nat),
+      tagOf K φ p natTag s = some (tg, sA) ∧ Ext K ρ π st stA ρA ΔA πA ∧ Kept st stA ∧
+      stA.tailNext = st.tailNext ∧ stA.tailDecl = st.tailDecl ∧
+      hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal ∧
+      Pre { K with Δ := ΔA } ρA stA ∧ Rel { K with Δ := ΔA } ρA φ πA stA sA ∧
+      TempsMean K ρ φ π st stA ρA ΔA πA ∧
+      (∀ t : Term, t.EmbTyped K ρ st → t.EmbTyped { K with Δ := ΔA } ρA stA) ∧
+      (ckContent stA.env p = some .zero → tg.asNat = some 0) ∧
+      (∀ w, ckContent stA.env p = some (.succ w) → tg.asNat = some 1)
+
+/-- The untyped access keeps cleanliness (from `MachineClean`; as `natAccess_clean`). -/
+theorem natAccessU_clean (hcl : MachineClean) {m : Nat} {p : Place} {s s' : MState} {b : Nat} (hs : StClean s)
+    (h : Runs (do Ochr.accessPath m p; Ochr.accessNeutralHead m p) s b () s') : OnAnchorC s s' :=
+  ((cleanIn_bind (hcl.accessPath m p s) fun _ s₂ _ _ => hcl.accessNeutralHead m p s₂).run hs h).1
+
+/-- **The reference's tail match on a number fails where its arm does** (PROVED by unfolding, as
+`runT_matchNat_tailData`). -/
+theorem runT_matchNatTail_none {K : RunCtx} {ρ : Assignment} {φ : Future} (hint : TyS) (p : Place) (z u : Term)
+    {s sA : SState} {tg : Sem} {c : Nat}
+    (hfl : K.D.flags (scopeOf s) (.matchNat p z u) = (false, false))
+    (hT : TagOk K φ p s) (htag : tagOf K φ p natTag s = some (tg, sA)) (hc : tg.asNat = some c)
+    (harm : runT K ρ φ true hint (if c = 0 then z else u) sA = none) :
+    runT K ρ φ true hint (.matchNat p z u) s = none := by
+  rw [runT]
+  simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false]
+  rw [SM.guarded_of hT, htag]
+  simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, ↓reduceIte, hc, tailHint_true]
+  rcases c with _ | c
+  · simp only [if_true] at harm
+    simp only [harm]
+  · simp only [Nat.add_one_ne_zero, if_false] at harm
+    simp only [harm]
 
 end Ochr.Meaning.Steps.Form.Master
