@@ -107,11 +107,15 @@ def SuccFlightG_old : Prop :=
     Pre K ρ (st'.withTempT (.succ v₀) (some .tNat)) ∧ Rel K ρ φ π (st'.withTempT (.succ v₀) (some .tNat)) s₁
 
 /-- **The value in flight becomes `S(v₀)`** (mixed; see the header; RESTATED by lead27, docs/31 D185: `v₀` is not a
-borrow, the hypothesis the first form lacked; WF1 at the premise already excludes a borrow below the root). -/
+borrow, the hypothesis the first form lacked; WF1 at the premise already excludes a borrow below the root). RESTATED by
+lead120 (17 December; `OPEN.md` row 73, lead119's attack): `v₀` holds no loan and no mark (`Machine.LF`), so no site:
+without it the conclusion's `Rel.sites` failed at an argument holding a site of a live borrow (a sealed program holding
+`loan_l`), since `S` moves the site inside the temporary (`.proj 0` prepended) while the reference's `lent` is unchanged.
+`succ_coreG` supplies it from `EvalRetLFG` at the argument's run. -/
 def SuccFlightG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (typed : Bool) (st₁ st' : MState)
     (v₀ : Value) (T₀ : Option Value) (s₁ : SState),
-    (∀ l w, v₀ ≠ .borrow l w) →
+    (∀ l w, v₀ ≠ .borrow l w) → Machine.LF v₀ →
     Pre K ρ (st₁.withTempT v₀ T₀) → Rel K ρ φ π (st₁.withTempT v₀ T₀) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
     Quiet st₁ st' →
     (typed = true → ∃ (st₂ : MState) (bh₂ : Nat),
@@ -324,7 +328,7 @@ variable {K : RunCtx} {φ : Future}
 theorem heldLabel_succ (v : Value) : Value.heldLabel (.succ v) = none := rfl
 
 /-- **`S(u)`, at `evalCore`, in general.** -/
-theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT : SuccArgNoBorrowT)
+theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT : SuccArgNoBorrowT) (hRet : EvalRetLFG)
     (hc : Strict.FundCtx K)
     {ρ : Assignment} {m : Nat} {u : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.succ u) (fun st => 0 < st.env.size) := by
@@ -475,7 +479,12 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     have htf : Value.topHintFree K.Γ v₀ = true :=
       topHintFree_of K.Γ v₀ (hi.2.2.2.2.2.2.1 v₀ hvm) (hi.2.2.2.2.2.2.2.2.2.2.2.1 v₀ hvm)
     rw [hSM { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) r.2 v₀ htf (by rw [hmean]; exact hmem), hmean]
-  obtain ⟨hpF, hrF⟩ := hSF { K with Δ := Δ₁ } ρ₁ φ π₁ m typed st₁ st' v₀ T₀ s₁ hnb hp₁ hr₁ hS₁ hq hty
+  -- lead120 (row 73): the argument's value holds no loan and no mark: an evaluation's returned value from a clean start
+  have hLF : Machine.LF v₀ := by
+    have hvU : u.valsOk (EmbOk K.Γ) := by simpa [Term.valsOk] using hec.vals
+    exact (eval_waitOk hRet (hec.clean.of_kern hk₀)
+      ⟨hab', valsOk_mono (fun _ hv => EmbOk.refOk hv) u hvU, embOk_bbr hvU⟩ hHC hu₀).1
+  obtain ⟨hpF, hrF⟩ := hSF { K with Δ := Δ₁ } ρ₁ φ π₁ m typed st₁ st' v₀ T₀ s₁ hnb hLF hp₁ hr₁ hS₁ hq hty
   have hkept : Kept st st' := by
     refine ⟨hm₀.trans (hK₁.mode.trans hme), ?_, ?_, ?_⟩
     · rw [← ColumnC.size_of_erase hq.env, hK₁.size, hsz₀]
@@ -500,7 +509,7 @@ hypothesis's open case): `SuccStrictG` (mixed, typed), `SuccMeanG` (model), `Suc
 (mixed, restated by lead27: the argument is not a borrow), `SuccArgNoBorrowT` (checker, typed; unread); and
 `Strict.FundCtx K`. The untyped half's "not a borrow" is the reference's own strict test since the lead's ruling (A)
 (`succRefNoLabel`, proved; docs/31 D185). -/
-theorem stepSucc (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT : SuccArgNoBorrowT)
+theorem stepSucc (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT : SuccArgNoBorrowT) (hRet : EvalRetLFG)
     (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (u : Term),
       EvalSimK { K with Δ := Δ } ρ φ n (.succ u)
@@ -514,7 +523,7 @@ theorem stepSucc (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT 
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.succ u)
       (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.succ u) ≠ .any ∧
         (K.D.declOf (DecideScope.topReadings st) (.succ u)).isProof = false) :=
-    fun st st' typed hint v T? s π hue hP => succ_coreG (K := { K with Δ := Δ }) hST hSM hSF hNT ⟨hc.globals, hc.sorts⟩ ih
+    fun st st' typed hint v T? s π hue hP => succ_coreG (K := { K with Δ := Δ }) hST hSM hSF hNT hRet ⟨hc.globals, hc.sorts⟩ ih
       st st' typed hint v T? s π hue hP.1
   exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
     (fun a b hk _ ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,

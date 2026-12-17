@@ -246,7 +246,10 @@ fields are the top temporaries (related to the reference's state after its field
 field's type against its declared type; the temporaries popped) gives the reference's result: the strict test of the
 constructor's value at its record passes (typed: from the checker's checks; untyped: the reference's own success),
 the checker's value means it, its type agrees, it holds no label, and the state with the value in flight in place of
-the fields meets the entry conditions. -/
+the fields meets the entry conditions. RESTATED by lead120 (17 December; `OPEN.md` row 155, lead119's attack): every field
+as the stack holds it holds no loan and no mark (`Machine.LF`): without it `Rel.sites` failed at a field holding a site
+of a live borrow (the tail moves it under a `.field` step while the reference's `lent` is unchanged); `ctor_coreG`
+supplies it from the loop's carried clause (`StackOk`'s `WaitOk`, from `EvalRetLFG` at each field's run). -/
 def CtorTailG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (m : Nat) (typed want : Bool) (ty : String) (c : Nat)
     (h : Hint) (d : IndDecl) (pts : List Term) (evs : Array Value) (sol : Array (Option Value)) (ws : List Value)
@@ -255,6 +258,7 @@ def CtorTailG : Prop :=
     K.Γ.find? (·.name == ty) = some d → d.sort ≠ 0 →
     SeamAt K ρ φ π stE sE → CtorAlign K ρ (fun l => φ (π l)) stE d sol ws rh msol mres → TopTempsAre stE ws →
     (∀ (j : Nat) (w T : Value), ws[j]? = some w → tys[j]? = some (some T) → w.KindOf (some T)) →
+    (∀ w ∈ ws, Machine.LF w) →
     Runs (ctorTail m typed want ty c h d pts evs sol tys ws.length) stE b (v, T?) st' →
     (typed = false → (SM.strictS K.dm.read (ctorOut K.dm d c (mres.map (·.1))
       (rh <|> (if msol.all (·.isSome) then some (K.dm.recOf d (solved msol)) else none))) sE).isSome) →
@@ -1209,9 +1213,16 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     rw [hrunF] at hf'
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := Prod.mk.inj (Option.some.inj hf')
     exact ⟨hpo, by rw [hst']; rfl⟩
+  -- lead120 (row 155): each field AS THE STACK HOLDS IT holds no loan and no mark: the loop's carried clause (`StackOk`'s
+  -- `WaitOk`, from `EvalRetLFG` at each field's run, kept across the later fields' runs)
+  have hLFs : ∀ w ∈ ts, Machine.LF w := by
+    intro w hw
+    obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hw
+    have hjl : j < ([] ++ rs).length := by rw [← hstkF.2.1]; exact (List.getElem?_eq_some_iff.1 hj).1
+    exact (hstkF.2.2 j w _ hj (List.getElem?_eq_getElem hjl)).2.2.1
   obtain ⟨res, sE', hst, hmean, hagr, hlabv, hpreE, hrelE, hkeptT, hgoalT, hTTl⟩ :=
     hT { K with Δ := ΔF } ρF φ πF m typed want ty c h d pts evs solF ts tys stE _ sF b₁ _ T? _ msolF ([] ++ rs)
-      hfind hsort hseamF halignT hstkF.1 hkindF htail' (fun ht => by simpa using (hinv ht).2)
+      hfind hsort hseamF halignT hstkF.1 hkindF hLFs htail' (fun ht => by simpa using (hinv ht).2)
   have hpok' : pts.isEmpty ∨ paramsOk K.dm d psM := by
     cases typed with
     | true => exact hpok rfl
