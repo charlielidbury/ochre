@@ -397,15 +397,17 @@ def BlockMatchUnknownG (K : RunCtx) (φ : Future) : Prop :=
         (K.D.declOf (DecideScope.topReadings st) mt).isProof = false)
       (fun typed => typed = false)
 
-/-- (lead105) **A match in tail position** (MIXED; unproved): NOT a block on either side (`runT`'s `tl = true` branch;
-the checker's `joinDrop` around the arm in place). What would prove it: the arm's `TailAt`-style run from the induction
-hypothesis and D84's drop at the join (`joinDrop` against `JoinDropOk`/`joinDrop`), the old `stepMatchSev_val` route
-on its tail class (`sevVal_coreK`'s `st.curTail = true`, deleted by merge1). -/
-def MatchTailSevG (K : RunCtx) (φ : Future) : Prop :=
-  ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (mt : Term) (p : Place) (tag : Sem → TyS → Sem),
-    BlockMatch K.Γ mt p tag → p.Direct →
-    CoreSimK { K with Δ := Δ } ρ φ n mt
-      (fun st => 0 < st.env.size ∧ st.curTail = true ∧ NotByType st mt ∧
-        (K.D.declOf (DecideScope.topReadings st) mt).isProof = false)
+/-- (lead105; lead107: RESTATED to what remains, and renamed from `MatchTailSevG`) **A match on a number in tail
+position** (MIXED; unproved): NOT a block on either side (`runT`'s `tl = true` branch; the checker's `joinDrop` around
+the arm in place). Its `.matchInd` half (a match on several constructors in tail position) is DERIVED by
+`stepMatchTailSev_val` (`Steps/MasterMatchTail.lean`) from `MatchIndTagG`, `JoinDropG`, and was deleted from here. What
+would prove this half: the same route at `.matchNat` (the checker's tail branch at a numeral, `Machine.lean`'s D84 `joinDrop`
+around the arm in place; `MatchTagG`'s tag; `JoinDropG`), never derived before (53d75f3c4 had the eval-side number match at a
+known constructor STATED only, `MatchKnownDerivation`). -/
+def MatchTailNatG (K : RunCtx) (φ : Future) : Prop :=
+  ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (z u : Term), p.Direct →
+    CoreSimK { K with Δ := Δ } ρ φ n (.matchNat p z u)
+      (fun st => 0 < st.env.size ∧ st.curTail = true ∧
+        (K.D.declOf (DecideScope.topReadings st) (.matchNat p z u)).isProof = false)
 
 end Ochr.Meaning.Steps.Form.Master
