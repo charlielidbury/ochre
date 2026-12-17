@@ -273,14 +273,30 @@ noncomputable def ownTy (Γ : List IndDecl) (n : String) (r : Rec) : Option TyM 
 
 /-- **The type field `i` of constructor `c` is read at**, in a value of declaration `d` at its own
 record `r`, given the program's declarations, the earlier fields and the field itself: the shape's;
-a constructor value in a data field at ITS OWN record (D112: a tree field keeps the type its own
-record gives), of its OWN declaration where that is not the shape's (`ownTy`: a strong update's
-tree, typed by its content as the checker's `depFieldType` types it). -/
+in a DEPENDENT field (its declared type mentions an earlier field, `IndDecl.fieldDependent`, the
+checker's own test) a constructor value in a data field at ITS OWN record (D112: a tree field keeps
+the type its own record gives), of its OWN declaration where that is not the shape's (`ownTy`: a
+strong update's tree, typed by its content as the checker's `depFieldType` types it). A field that
+is not dependent is read at its shape, whatever it holds (lead111, RULING-94-2 (1)): the checker's
+`depFieldType` gives such a field its declared type at the parameters, and only a dependent field
+is strongly updated (`Machine.strongUpdate`) or has its declared type moved by an index write; as
+first written (D112) every data field read a tree at its own record, and open membership then
+admitted, in a NON-dependent field, a tree at another record than the declared one
+(`MkBox(Cons(True, Nil))` at `Box(List(Nat))`), which no checked program writes and the checker's
+[Repack] does not test (`hasDependent`), and `RepackSoundM` was false. -/
 noncomputable def readTy (Γ : List IndDecl) (d : IndDecl) (r : Rec) (c i : Nat) (earlier : List Sem) (f : Sem) :
     Option TyM :=
-  match dm.sig.shape d r c i (earlier.map Sem.small), f with
-  | .sub d' _, .dat n r' _ _ => if n = d'.name then some (dm.rawTy d' r') else dm.ownTy Γ n r'
-  | sh, _ => dm.shapeReadTy sh
+  if d.fieldDependent c i then
+    match dm.sig.shape d r c i (earlier.map Sem.small), f with
+    | .sub d' _, .dat n r' _ _ => if n = d'.name then some (dm.rawTy d' r') else dm.ownTy Γ n r'
+    | sh, _ => dm.shapeReadTy sh
+  else dm.shapeReadTy (dm.sig.shape d r c i (earlier.map Sem.small))
+
+/-- A field that is not dependent is read at its shape (lead111). -/
+theorem readTy_of_not_dep {Γ : List IndDecl} {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {f : Sem}
+    (h : d.fieldDependent c i = false) :
+    dm.readTy Γ d r c i earlier f = dm.shapeReadTy (dm.sig.shape d r c i (earlier.map Sem.small)) := by
+  simp [readTy, h]
 
 /-- **A fitting value is a member of the type its shape is read at.** -/
 theorem fits_readTy {sh : Shape} {f : Sem} {U : TyM} (hf : FitsOneM dm.sig sh f) (hU : dm.shapeReadTy sh = some U) :
@@ -321,6 +337,8 @@ theorem readTy_fit {Γ : List IndDecl} {d : IndDecl} {r : Rec} {c i : Nat} {earl
     (hf : FitsOneM dm.sig (dm.sig.shape d r c i (earlier.map Sem.small)) f) :
     dm.readTy Γ d r c i earlier f = dm.shapeReadTy (dm.sig.shape d r c i (earlier.map Sem.small)) := by
   unfold readTy
+  split
+  case isFalse => rfl
   generalize dm.sig.shape d r c i (earlier.map Sem.small) = sh at hf ⊢
   cases sh with
   | sub d' r₀ =>
@@ -356,9 +374,9 @@ mutual
 holds. `moved`; a member; a partly moved number; or a constructor value of the type's declaration at
 the type's record each of whose fields is `moved` or an open member of the type the READ gives it
 (`readTy`), at some completion of the earlier fields' moved parts (the current earlier fields are
-one: `MovedOfList.refl`). A tree field is read at its own record (D112), so a value whose index was
-rewritten under a tree field is open, not a member; a whole value is a member exactly when closed
-(`closed_iff_mem`). -/
+one: `MovedOfList.refl`). A DEPENDENT tree field is read at its own record (D112), so a value whose
+index was rewritten under a tree field is open, not a member; any other field at its shape (lead111);
+a whole value is a member exactly when closed (`closed_iff_mem`). -/
 inductive OMem (Γ : List IndDecl) : TyM → Sem → Prop
   | moved (T : TyM) : OMem Γ T .moved
   | mem {T : TyM} {s : Sem} : s ∈ₛ[dm.read] T → OMem Γ T s

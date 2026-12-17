@@ -17,6 +17,14 @@ The smallest instance (`run_differs`): the lists `[]` and `[L]`; the state one b
 Under `[]` the read fails (`ownTy` finds no `L`); under `[L]` it reads `t` at `L`'s type. The state
 names `L`, which `[]` does not declare: it is outside the scope invariant (`Γ1`'s names only), which
 is therefore necessary.
+
+SINCE lead111 (RULING-94-2 (1): `readTy` reads a tree at its own record, and looks a declaration up by
+name, ONLY in a DEPENDENT field), THIS INSTANCE NO LONGER DIFFERS: `M`'s field is not dependent, so it
+is read at its shape, `N`'s type, under every list (`follow_any`), and the read of `x.0` fails under
+every list, `t` being no member of `N` (`run_none`, `run_same`). The statements `follow_nil`,
+`follow_L`, `run_L` and `run_differs` were false after the change and are restated so. The lookup by
+name, and with it the list-dependence, survives only at a dependent field: the counterexample is OWED
+again at a dependent field wherever the scope invariant's necessity is cited (`Program.lean`).
 -/
 
 namespace Ochr.Meaning.DataModel.Exists.ScopeCE
@@ -39,15 +47,16 @@ def tL : Sem := .dat "L" recL 0 []
 /-- `MkM(t)` with `t` a tree of `L` where the shape says `N`. -/
 def vM : Sem := .dat "M" recM 0 [tL]
 
-theorem follow_nil (dm : DataModel) :
-    Sem.follow dm [] (.plain (dm.rawTy declM recM)) vM [.proj 0] = none := by
+/-- **Under every list the read of `x.0` gives `t` at `N`'s type** (lead111: `M`'s field is not dependent, so it
+is read at its shape; no declaration is looked up). -/
+theorem follow_any (dm : DataModel) (Γ : List IndDecl) :
+    Sem.follow dm Γ (.plain (dm.rawTy declM recM)) vM [.proj 0] =
+      some (tL, .plain (dm.rawTy declN (DataLib.contRec recM (DataLib.contStep 0 0 [])))) := by
+  have hnd : declM.fieldDependent 0 0 = false := by decide
+  simp only [declM] at hnd
   simp [Sem.follow, Sem.step, Sem.stepField, vM, tL, DataModel.rawTy, Code0.dataCode?, declM, DataModel.readTy,
-    DataModel.sig, uSig, uShape, recM, kindKey, projIdx, DataModel.ownTy, declN, Sem.asNat_dat, TyS.plain, TyM.dataCode?]
-
-theorem follow_L (dm : DataModel) :
-    Sem.follow dm [declL] (.plain (dm.rawTy declM recM)) vM [.proj 0] = some (tL, .plain (dm.rawTy declL recL)) := by
-  simp [Sem.follow, Sem.step, Sem.stepField, vM, tL, DataModel.rawTy, Code0.dataCode?, declM, DataModel.readTy,
-    DataModel.sig, uSig, uShape, recM, kindKey, projIdx, DataModel.ownTy, declN, declL, Sem.asNat_dat, TyS.plain, TyM.dataCode?]
+    DataModel.sig, uSig, uShape, recM, kindKey, projIdx, DataModel.ownTy, declN, Sem.asNat_dat, TyS.plain, TyM.dataCode?,
+    hnd, DataModel.shapeReadTy, DataModel.OwnCarrier]
 
 /-! ## The run of `x.0` -/
 
@@ -87,39 +96,44 @@ theorem tL_mem (dm : DataModel) : tL ∈ₛ[dm.read] dm.rawTy declL recL := by
   have e2 : dm.tyR declL recL = dm.rawTy declL recL := by simp [DataModel.tyR, DataModel.rawTy, declL]
   rwa [e1, e2] at h
 
-/-- **Under the list `[]` the read of `x.0` fails**: `ownTy` finds no `L`. -/
-theorem run_nil (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h : TyS) (hΓ : K.Γ = [])
+/-- `t`, a tree of `L`, is no member of `N`'s type at any record. -/
+theorem tL_not_memN (dm : DataModel) (r : Rec) : ¬ tL ∈ₛ[dm.read] dm.rawTy declN r := by
+  intro hw
+  have hm : dm.Mem declN r tL := by
+    obtain ⟨a, ha⟩ := hw
+    exact (dm.mem_iff_meanC declN r tL).2 ⟨a, (dm.read_car a).symm.trans ha⟩
+  obtain ⟨_, _, he, -⟩ := (DataLib.mem_iff dm.sig declN r _).1 hm
+  simp [tL, declN] at he
+
+/-- **Under every list the read of `x.0` fails** (lead111; before, only under `[]`, where `ownTy` found no `L`):
+it reads `t` at `N`'s type, and `t` is no member of it. -/
+theorem run_none (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h : TyS)
     (hD : ∀ sc t, K.D.flags sc t = (false, false)) : runT K ρ φ tl h (.place px) (sx K.dm) = none := by
-  have hc : contentOf K φ px (sx K.dm) = none := by rw [contentOf_px, hΓ, follow_nil]; rfl
+  have hc : contentOf K φ px (sx K.dm) =
+      some ((tL, .plain (K.dm.rawTy declN (DataLib.contRec recM (DataLib.contStep 0 0 []))), .bind 0 0, [.proj 0]),
+        sx K.dm) := by
+    rw [contentOf_px, follow_any]; rfl
+  have hw : tL.whole := by simp [tL, Sem.whole]
+  have hg : ¬ ReadGood K.dm.read (K.dm.rawTy declN (DataLib.contRec recM (DataLib.contStep 0 0 []))) tL := by
+    rintro (hm | ⟨he, -⟩)
+    · exact tL_not_memN K.dm _ hm
+    · have := congrArg TyM.dataCode? he
+      simp [DataModel.rawTy, TyM.err, TyM.dataCode?, Code0.dataCode?] at this
   simp only [runT]
   rw [hD]
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false,
     SM.guarded_of (Strict.Witness.contentOk_noLive (sx_live K.dm) px)]
-  simp [readPlace, hc, bind, Option.bind]
-
-/-- **Under the list `[L]` it reads `t` at `L`'s type** (a copy). -/
-theorem run_L (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h : TyS) (hΓ : K.Γ = [declL])
-    (hD : ∀ sc t, K.D.flags sc t = (false, false)) (hcp : K.D.copy (K.D.placeDecl (scopeOf (sx K.dm)) px) = true) :
-    runT K ρ φ tl h (.place px) (sx K.dm) = some ((tL, .plain (K.dm.rawTy declL recL)), sx K.dm) := by
-  have hc : contentOf K φ px (sx K.dm) = some ((tL, .plain (K.dm.rawTy declL recL), .bind 0 0, [.proj 0]), sx K.dm) := by
-    rw [contentOf_px, hΓ, follow_L]; rfl
-  have hw : tL.whole := by simp [tL, Sem.whole]
-  have hg : ReadGood K.dm.read (K.dm.rawTy declL recL) tL := .inl (tL_mem K.dm)
-  simp only [runT]
-  rw [hD]
-  simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false,
-    SM.guarded_of (Strict.Witness.contentOk_noLive (sx_live K.dm) px), hcp]
   simp only [readPlace, hc, bind, Option.bind]
-  rw [if_neg (fun hn => hn hw), if_neg (fun hn => hn hg)]
-  rfl
+  rw [if_neg (fun hn => hn hw)]
+  exact if_pos hg
 
-/-- **The run of a term naming no declaration differs between `[]` and its extension `[L]`**, at a
-state holding a tree of `L` (outside the scope of `[]`). -/
-theorem run_differs (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h : TyS)
-    (hD : ∀ sc t, K.D.flags sc t = (false, false)) (hcp : K.D.copy (K.D.placeDecl (scopeOf (sx K.dm)) px) = true) :
+/-- **The run of `x.0` is the same under `[]` and `[L]`** (lead111; before, `run_differs`: it failed under `[]` and
+read `t` at `L`'s type under `[L]`): it fails under both. -/
+theorem run_same (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h : TyS)
+    (hD : ∀ sc t, K.D.flags sc t = (false, false)) :
     runT { K with Γ := [] } ρ φ tl h (.place px) (sx K.dm) = none ∧
-      runT { K with Γ := [declL] } ρ φ tl h (.place px) (sx K.dm) = some ((tL, .plain (K.dm.rawTy declL recL)), sx K.dm) :=
-  ⟨run_nil { K with Γ := [] } ρ φ tl h rfl hD, run_L { K with Γ := [declL] } ρ φ tl h rfl hD hcp⟩
+      runT { K with Γ := [declL] } ρ φ tl h (.place px) (sx K.dm) = none :=
+  ⟨run_none { K with Γ := [] } ρ φ tl h hD, run_none { K with Γ := [declL] } ρ φ tl h hD⟩
 
 /-! ## At ONE list, two models differing at `L`'s records: the same run (the lead's ruling, point 2)
 

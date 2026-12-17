@@ -866,7 +866,14 @@ theorem run_tree (hint : TyS) (s : SState) :
   refine ⟨run_node G ρ φ 1 _ _ s (fun hint => run_lrCons G ρ φ _ _ _ _ s
       (fun hint => run_node G ρ φ 2 _ _ s (fun hint => run_lrNil G ρ φ hint s) nil_mem hint)
       (fun hint => run_lrNil G ρ φ hint s) (node_mem 2 _ nil_mem) nil_mem hint)
-      (cons_mem _ _ (node_mem 2 _ nil_mem) nil_mem) hint, rfl, rfl⟩
+      (cons_mem _ _ (node_mem 2 _ nil_mem) nil_mem) hint, rfl, ?_⟩
+  -- lead111: `kids` is not a dependent field, so it is read at its shape (`DataModel.readTy_of_not_dep`)
+  have hnd : roseD.fieldDependent 0 1 = false := by decide
+  have hdc : (TyS.plain (dmP.tyM roseD psN)).m.dataCode? = some (roseD, _) := rfl
+  unfold Sem.stepField
+  simp only [hdc, DataModel.readTy, hnd, Bool.false_eq_true, if_false]
+  show some (consV (nodeV 2 nilV) nilV, TyS.plain (dmP.rawTy listD (forestR natE natRec))) = _
+  rw [forestR_eq]; rfl
 
 end Roses
 

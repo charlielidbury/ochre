@@ -212,6 +212,8 @@ theorem readTy_of_not_dat {d : IndDecl} {r : Rec} {c i : Nat} {e : List Sem} {f 
     (hf : ∀ nm r' c₁ gs, f ≠ .dat nm r' c₁ gs) :
     dm.readTy Γ d r c i e f = dm.shapeReadTy (dm.sig.shape d r c i (e.map Sem.small)) := by
   unfold DataModel.readTy
+  split
+  case isFalse => rfl
   generalize dm.sig.shape d r c i (e.map Sem.small) = sh
   cases sh with
   | sub d' r₀ =>
