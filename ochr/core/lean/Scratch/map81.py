@@ -91,7 +91,10 @@ CASES = {
 # `OpaqueCtx K` (lead113, the orchestrator's RULING 2 of 17 December; OPEN.md row 231): what [Repack]'s model half takes
 # of the context: a sealed program means `err` or a good result at its own type, a closure means a whole value, the
 # declarations have unique names. Of `Strict.FundCtx`'s kind: discharged at the top, changed by no step.
-CONTEXT_CONDITIONS = ['Strict.FundCtx', 'OpaqueCtx', 'ProgTable', 'RunCtx', 'Future', 'Bool', 'Hint']
+# CORRECTION (the orchestrator, 17 December): `OpaqueCtx` is NOT listed: as landed it is false at the real context
+# (its `sealed` and `clo` fields constrain `K.C` fields the reference's meaning never reads; OPEN.md row 231): it is
+# counted as the false hypothesis it is until it is restated.
+CONTEXT_CONDITIONS = ['Strict.FundCtx', 'ProgTable', 'RunCtx', 'Future', 'Bool', 'Hint']
 
 # (c) sources of derived facts that neither the status's theorem nor a structure gives: fact -> sources (row names, '#N'
 # for a row with no backticked name, or 'thm:X' for the hypotheses of theorem X). Each entry quotes its status.
