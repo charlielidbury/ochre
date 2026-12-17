@@ -56,6 +56,12 @@ CASES = {
                  # merge1 (D183): stepMatchSev_lend8 (the lending path) DELETED with joinEnds
                  # lead106: the non-tail block match of the class (BlockClass; Sweep's mapCls tags it " | block class")
                  ('stepBlockMatchInd', 'MasterBlock.lean', lambda c: 'block class' in c),
+                 # lead107: several constructors, a constructor value, untyped, NOT the block class: the match in tail
+                 # position (the class string does not record the tail flag; outside the block class an untyped
+                 # several-constructor constructor-value run with a frame is a tail run), restored from stepMatchSev_val
+                 ('stepMatchTailSev_val', 'MasterMatchTail.lean',
+                  lambda c: 'unchecked' in c and 'unerased' in c and 'several' in c and 'a constructor value' in c
+                  and 'block class' not in c),
                  ],
     'matchNat': [('stepBlockMatchNat', 'MasterBlock.lean', lambda c: 'block class' in c)],
     'tMatchNat': [('tStepMatchNat_of', 'MasterMatch.lean', ALL)],
