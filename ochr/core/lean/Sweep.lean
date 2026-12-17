@@ -3426,6 +3426,22 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
             (exs s!"{vk.getD ""}: {clip w0.pp 60} : {clip T.pp 60}")
         tab := noteC tab s!"VK01b (report) a bare constructor value at a .val (refused by EmbOk) | {typedS}{gS}" bare cls w
           (exs s!"{clip w0.pp 60} : {clip T.pp 60}")
+      -- lead110: VK05 (REPORT) `⋆` at an UNCHECKED run, the class VK01's guard skips. NOT a test of `ValAgreeG`: there
+      -- nothing is owed. `ValAgreeG` (and `EvalAtU`, `EvalAtO`, the untyped step's entry) assume `UcEntry K typed st`,
+      -- which gives every unchecked run a boundary (`K.uc = some _`; RULING-65-UCENTRY), so `AgreeOwed K ⋆` fails there:
+      -- PROVED, `UcEntry.not_owed_tok` (Steps/Form.lean). VK01's guard (`own = some true ∨ v ≠ ⋆`) IS `AgreeOwed` under
+      -- `UcEntry` (`own = some true` iff `K.uc = none`). `K.uc` is the unchecked suffix's boundary, a model index, not the
+      -- erasure depth: the record carries the erasure depth (`erasedDepth`, shown here), not `K.uc`, which `UcEntry` fixes.
+      -- VK05: the class, by whether the run returns a type, and its erasure depth at entry. VK05h: where it returns one,
+      -- the type is not the hint it was handed (`!=`, the sweep's `Value` equality, as VK01), or is a deferred hint: what
+      -- the checker does there by reading (Machine.lean's `.val`: a wanted `⋆` is typed by its forced hint).
+      if o.own == some false && (w0 matches .proof) then
+        tab := noteC tab s!"VK05 (report) ⋆ at an unchecked run (not owed by ValAgreeG: UcEntry.not_owed_tok) | returns {if T?.isSome then "a type" else "none"} | erased depth {decide (a.erasedDepth > 0)} | wantTy {a.wantTy}{gS}"
+          true cls w (exs s!"type {T?.map (clip ·.pp 60)} (hint {o.hg.1.map (clip ·.pp 60)})")
+        if let some T := T? then
+          let deferredH : Bool := match T with | .sealed (.prim "⋄hint" (.val _ :: _)) => true | _ => false
+          tab := noteC tab s!"VK05h (report) ⋆ at an unchecked run returning a type: not the hint it was handed, or a deferred hint | erased depth {decide (a.erasedDepth > 0)}{gS}"
+            (some T != o.hg.1 || deferredH) cls w (exs s!"{clip T.pp 60} (hint {o.hg.1.map (clip ·.pp 60)})")
       -- VK02 (GATING) `ValRefG`'s checker half: at a CHECKED run the reference's test at the value can pass at the hint:
       -- `⋆` at no hint or a proposition's; a sealed program or a closure the checker can type. VK02b (report): the kinds a
       -- checked run meets.
@@ -3620,7 +3636,7 @@ def placeDirectE : Place → Bool
 /-- lead108: the premises of `stepMatchTailSev_val` (`Steps/MasterMatchTail.lean`) at a recorded run, EXACTLY: unchecked
 (`typed = false`), `.matchInd p ty arms` with `p` direct and `oneCtor Γ ty = false` (no declaration, or not exactly one
 constructor), and at the core entry (`coreEntryE`) a frame, the tail flag set, `byTypeMatch` false (`NotByType`, read at
-the entry as `blockClassAt` reads it). NOT premises (so not tested): the content after the access (an untyped run past
+the entry as `blockClassAt` reads it), and (lead110) `CoreSimK`'s flags `(false, false)` (`flagsAt`). NOT premises (so not tested): the content after the access (an untyped run past
 it is at a constructor value or fails) and the declared reading (the step has no premise on it). Each failing premise is
 named in the list returned (empty = selected); TS00 and the map's " | tail class" read it. -/
 def tailSevMissAt (st : MState) (t : Term) (own : Option Bool) : List String := Id.run do
@@ -3634,13 +3650,17 @@ def tailSevMissAt (st : MState) (t : Term) (own : Option Bool) : List String := 
   if !(0 < stC.env.size) then out := out ++ ["no frame"]
   if !stC.curTail then out := out ++ ["the tail flag clear"]
   if (runT' (byTypeMatch ty arms) stC).map (·.1) != some false then out := out ++ ["by type (or byTypeMatch fails)"]
+  -- lead110: `CoreSimK`'s premise `K.D.flags (scopeOf s) t = (false, false)`, missing until now (one erased match on the
+  -- suite of 16 December was selected without it)
+  if flagsAt stC t != some (false, false) then out := out ++ ["the match's flags not (false, false)"]
   return out
 
 /-- lead108: the class of `stepMatchTailSev_val` (`tailSevMissAt` empty). -/
 def tailSevClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := (tailSevMissAt st t own).isEmpty
 
 /-- lead108: the premises of `stepMatchTailNat_val` (`Steps/MasterMatchTail.lean`) at a recorded run, EXACTLY: unchecked,
-`.matchNat p z u` with `p` direct, and at the core entry a frame and the tail flag set. Not premises: the content after
+`.matchNat p z u` with `p` direct, and at the core entry a frame, the tail flag set and (lead110) the flags
+`(false, false)`. Not premises: the content after
 the access (an untyped run past it is at a numeral or fails) and the declared reading. The failing premises, by name. -/
 def tailNatMissAt (st : MState) (t : Term) (own : Option Bool) : List String := Id.run do
   let .matchNat q _ _ := t | return ["not a match on a number"]
@@ -3650,6 +3670,8 @@ def tailNatMissAt (st : MState) (t : Term) (own : Option Bool) : List String := 
   if !placeDirectE q then out := out ++ ["the place not direct"]
   if !(0 < stC.env.size) then out := out ++ ["no frame"]
   if !stC.curTail then out := out ++ ["the tail flag clear"]
+  -- lead110: `CoreSimK`'s premise on the match's flags, as `tailSevMissAt`
+  if flagsAt stC t != some (false, false) then out := out ++ ["the match's flags not (false, false)"]
   return out
 
 /-- lead108: the class of `stepMatchTailNat_val` (`tailNatMissAt` empty). -/
