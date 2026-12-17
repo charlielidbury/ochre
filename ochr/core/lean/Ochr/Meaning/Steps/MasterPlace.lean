@@ -180,11 +180,16 @@ both): where the checker's test passes at a
 place it then reads, at a related reference state the content the reference's read finds after its access is a
 CLOSED member of the type it gives it (`ReadGood`): the soundness of "fits at the current earlier fields, lent parts
 unknown" in the model. Its truth is D64's and D112's design (a tree field is typed by what it holds while open; an
-open value read whole fails [Repack]). -/
+open value read whole fails [Repack]). TWO PREMISES ADDED (lead113, the orchestrator's ruling on lead112's attack):
+a typed run (`st₁.typing = true`) and the read's strict ends (`ContentOk`: each borrow the read's access ends has its
+holder's content a member of its recorded type, `EndOk`); without them FALSE at an untyped read ending a borrow whose
+content was left open (OPEN.md row 225). The one consumer (`place_coreT`, through `readPlace_sim`) reads it only in a
+typed run, where `AccessG` gives the strict ends. -/
 def RepackSoundM : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
     (n m b : Nat) (T v : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
+    st₁.typing = true → ContentOk K φ p s →
     K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
     Runs (Ochr.readPlace m p) st₁ b v st' →
     ∀ x s', contentOf K φ p s = some (x, s') → ReadGood K.dm.read x.2.1.m x.1
@@ -207,11 +212,13 @@ abstract value in a non-dependent field stands (`Pre.asg.asg.mem` and `SGood`'s 
 part under the place does not: the read's [Access] ends its borrow and the reference reads the holder's content, whose
 membership only [End]'s [Repack] (run when `typing` is on, which neither this fact nor `RepackSoundM` assumes) or the
 strict end (`EndOk`, via `ContentOk`, not a premise) gives: FALSE AS STATED, by that reading, at an untyped read ending
-a borrow whose content was left open; proposed repair: `st₁.typing = true` and `ContentOk K φ p s` as premises. -/
+a borrow whose content was left open; REPAIRED (lead113, the orchestrator's ruling): both facts take `st₁.typing = true`
+and `ContentOk K φ p s`. -/
 def RepackPlainG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
     (n m b : Nat) (T v : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
+    st₁.typing = true → ContentOk K φ p s →
     K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
     Runs (Ochr.readPlace m p) st₁ b v st' →
     ∀ x s', contentOf K φ p s = some (x, s') →
@@ -221,8 +228,8 @@ def RepackPlainG : Prop :=
 /-- **`RepackSoundM` DERIVED** (lead112) from its mixed half `RepackPlainG` and the model lemma `plain_mem` (PROVED:
 a plain whole open member with no tuple-form number is a member). -/
 theorem repackSoundM_of_plain (h : RepackPlainG) : RepackSoundM := by
-  intro K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hfl hRH hrd x s' hx
-  rcases h K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hfl hRH hrd x s' hx with hg | ⟨hO, hw, hn, hpl⟩
+  intro K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hfl hRH hrd x s' hx
+  rcases h K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hfl hRH hrd x s' hx with hg | ⟨hO, hw, hn, hpl⟩
   · exact hg
   · exact .inl (DataModel.plain_mem hO hw hn hpl)
 
@@ -258,7 +265,8 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
     (hS : Strict.SGood K.dm K.Γ φ s)
     (hok : st.typing = false →
       (SM.guarded (ContentOk K φ p) (readPlace K φ p (K.D.copy (K.D.placeDecl (scopeOf s) p))) s).isSome)
-    (hcl : st.typing = true → ∀ x s'', contentOf K φ p s = some (x, s'') → ReadGood K.dm.read x.2.1.m x.1)
+    (hcl : st.typing = true → ContentOk K φ p s → ∀ x s'', contentOf K φ p s = some (x, s'') →
+      ReadGood K.dm.read x.2.1.m x.1)
     (hD : DecTab K.D st') (h : Runs (Ochr.readPlace (n + 1) p) st bh v st') :
     ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
       Ext K ρ π st st' ρ' Δ' π' ∧
@@ -306,7 +314,7 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
       have := hok (by rw [← htyp]; exact e)
       rw [hguard] at this; exact this)
     hR₁ hR₂ (hBW (n + 1) p st st' bh v h) hROC'.1 (by rw [(hkR.withTempT v none).norm]; exact hROC'.2)
-    (fun e => hcl (by rw [← htyp]; exact e))
+    (fun e => hcl (by rw [← htyp]; exact e) (by unfold ContentOk; rw [hres]; exact hAok))
   refine ⟨ρ', Δ', π', r, s', ?_, by rw [hguard]; exact hrd, hmean, hlab,
     Pre.of_kern (hkR.withTempT v none) hpR, Rel.of_kern (hkR.withTempT v none) hrR, ?_, ?_, ?_, ?_⟩
   · exact hext.congr rfl rfl (hRa.symm.trans hkR.absTy) (hRl.symm.trans hkR.nextLoan)
@@ -484,12 +492,12 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
       (fun e => by
         have := hok (by rw [← hty, ← hty₁]; exact e)
         rw [hx] at this; exact this)
-      (fun e x s'' hx' => by
+      (fun e hco x s'' hx' => by
         have ht : typed = true := by rw [← hty, ← hty₁]; exact e
         subst ht
         obtain ⟨T, -, hold⟩ := hRC (n + 1) st.wantHere p st st₁ b₁ T? hm hT
         exact hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st' s p (n + 1) (n + 1) b₂ T v (hm.of_modeEq hK₁.mode)
-          (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS hfl hold hR x s'' hx')
+          (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS e hco hfl hold hR x s'' hx')
       hD hR
   refine ⟨⟨ρ', Δ', π', r, s', he₁.trans he', by rw [hx]; exact hrd, hmean, ?_, hlab,
     Pre.of_kern (kern_withTempT_none st' v T?) hp', Rel.of_kern (kern_withTempT_none st' v T?) hr',
