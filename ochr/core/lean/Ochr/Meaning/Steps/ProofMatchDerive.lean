@@ -447,12 +447,18 @@ after the restore. (Until lead65 also: a type returned TRUE there. That clause L
 a boundary, the agreement at `⋆` is not owed there, and nobody read it.)
 TYPED: the result's type is the annotation's value `E`, a clean type at the entry; the reference's run of the annotation
 on a copy means `E` (the annotation's agreement: the induction hypothesis at `A`); the arms as `ProofMatchArmsAt` says
-at `E`, with the END after the ascription's erased restore. -/
+at `E`, with the END after the ascription's erased restore.
+RESTATED (lead108), as `ProofMatchRunG` was: the scrutinee's type is a PROPOSITION (its declaration's sort `0`,
+`byTypeMatch`'s test). Without it the premises (`subsingleton` false, the ascription erased) admitted an annotated erased
+match on a DATA scrutinee, which the checker's `.ascribe` runs through `evalMatchInd`'s block path, not `evalMatchByType`,
+so the typed clause (`ProofMatchArmsAt`, a sort-0 declaration) is false there. `AscribeProofMatchStepG` takes the same
+premise and `ascribeProofMatchStepG_of` passes it. -/
 def AscribeProofMatchRunG (K₀ : RunCtx) (φ : Future) : Prop :=
   ∀ (Δ : Nat → TyS) (ρ : Assignment) (n : Nat) (p : Place) (ty : String) (arms : List (Hint × Term)) (A : Term)
     (st st' : MState) (typed : Bool) (hint given : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat) (bh : Nat),
-    K₀.D.subsingleton ty = false → (K₀.D.flags (scopeOf s) (.ascribe (.matchInd p ty arms) A)).2 = true →
+    K₀.D.subsingleton ty = false → (K₀.Γ.find? (·.name == ty)).any (·.sort == 0) = true →
+    (K₀.D.flags (scopeOf s) (.ascribe (.matchInd p ty arms) A)).2 = true →
     ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     Pre { K₀ with Δ := Δ } ρ st → RecTie { K₀ with Δ := Δ } ρ st → Rel { K₀ with Δ := Δ } ρ φ π st s →
     Strict.SGood K₀.dm K₀.Γ φ s → StClean st → DecTab K₀.D st' →
@@ -478,7 +484,7 @@ def AscribeProofMatchRunG (K₀ : RunCtx) (φ : Future) : Prop :=
 ascription as a proof and the scrutinee's tag is `•`. -/
 def AscribeProofMatchStepG (K₀ : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K₀ φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)) (A : Term),
-    K₀.D.subsingleton ty = false →
+    K₀.D.subsingleton ty = false → (K₀.Γ.find? (·.name == ty)).any (·.sort == 0) = true →
     EvalAtIf { K₀ with Δ := Δ } ρ φ n (.ascribe (.matchInd p ty arms) A)
       (fun s => (K₀.D.flags (scopeOf s) (.ascribe (.matchInd p ty arms) A)).2 = true ∧
         ∃ s₁, tagOf { K₀ with Δ := Δ } φ p indTag s = some (.proof, s₁))
@@ -492,11 +498,11 @@ facts: `AscribeProofMatchRunG` (MIXED, stated) and `proofMatchCore`'s 7. -/
 theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeProofMatchRunG K₀ φ) (hFT : ArmFieldTyG)
     (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA)
     (hAB : AgreeBelowG) : AscribeProofMatchStepG K₀ φ := by
-  intro n ih Δ ρ p ty arms A hns st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hsome hD
-    given hgc bh hrun
+  intro n ih Δ ρ p ty arms A hns hprop st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh
+    hsome hD given hgc bh hrun
   obtain ⟨hfl, -⟩ := hQ
   obtain ⟨hvp, hK, hgoal, habs, hlab, hfl2, hTok, sA, htag, hU, hT, hTM⟩ :=
-    hRun Δ ρ n p ty arms A st st' typed hint given v T? s π bh hns hfl hm htl hne hp hrt hr hS hec.clean hD hrun
+    hRun Δ ρ n p ty arms A st st' typed hint given v T? s π bh hns hprop hfl hm htl hne hp hrt hr hS hec.clean hD hrun
   subst hvp
   cases typed with
   | false =>

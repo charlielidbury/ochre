@@ -397,6 +397,37 @@ def BlockMatchUnknownG (K : RunCtx) (φ : Future) : Prop :=
         (K.D.declOf (DecideScope.topReadings st) mt).isProof = false)
       (fun typed => typed = false)
 
+/-- (lead108) **A type-checking run of a non-tail block match whose declared reading is a PROOF** (an erased block on DATA;
+MIXED; unproved; NO CONSUMER YET): the class no step or fact covered (sweep report K01x: `EtaClass.EtaA`, `EtaAU`). Not
+`CoreSimK`'s form (that form asks the match's flags `(false, false)`): the erased term's, `EvalAtIf`'s, at a typed run
+not in tail position, on data (`NotByType`), with the reference's erased flag. The checker returns the proof token, at
+the block's computed type when none is given, the state kept as an erased term's is (`evalAt`'s erased path); the
+reference's erased clause at the match (`SM.erasedIf`) runs the block's CALL at the known constructor on the state and,
+the result being `•`, returns `•` at `prop True` at the state it started from.
+ATTACK, and the gap to read first. The two do NOT run the same thing. The reference runs the call (`SM.blockCall` after
+[Entry]'s STRICT check of the captures, `EntryAccessOk` at `blockCapsOf`, the captured arguments, the selected arm as the
+block's body) and discards its state. The checker since D188's amendment (`Machine.lean`, `closeBlock`'s `proofBlock`)
+never runs the call (class 2): it checks every arm in its world as a lemma's body (`withErasedIf`: erased reads), and its
+static join records no move. So the fact holds only if the checker's acceptance (every arm checked with erased reads)
+implies the reference's strict entry checks pass at the known constructor. The suspect: a capture whose use in an arm
+is an erased read of a place the strict check refuses (lent, or moved out). If the reference's erased clause is meant to
+read an erased term without running it (as it does not run a match on a proof of a non-subsingleton, D229), the clause
+changes and this fact becomes the arms' checks (`BlockMatchTypedG`'s route with erased reads). -/
+def BlockMatchErasedG (K : RunCtx) (φ : Future) : Prop :=
+  ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (mt : Term) (p : Place) (tag : Sem → TyS → Sem),
+    BlockMatch K.Γ mt p tag → p.Direct →
+    ∀ (st st' : MState) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState) (π : Nat → Nat),
+      UcEntry { K with Δ := Δ } true st → ModeR st → st.tailNext = false → 0 < st.env.size → NotByType st mt →
+      (K.D.flags (scopeOf s) mt).2 = true →
+      (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) mt) ∧ ReadsAt st mt)) →
+      EntryC { K with Δ := Δ } ρ φ π st s mt (HintBelow hint st.absTy.size → EvalClean K.Γ st mt hint →
+      mt.hasHolePrim = false → DecTab K.D st' →
+      ∀ (given : Option Value), OptTyClean st.absTy.size given →
+      ∀ bh, Runs (Ochr.eval n true mt hint given) st bh (v, T?) st' →
+      v = .proof ∧
+        OutL { K with Δ := Δ } ρ φ π st st' s (runT { K with Δ := Δ } ρ φ false (hintM { K with Δ := Δ } ρ hint) mt) v T? mt ∧
+        Kept st st' ∧ v.KindOf T?)
+
 -- (lead105) `MatchTailSevG`, a match in tail position (no block on either side): DELETED in two halves: the match on
 -- several constructors DERIVED by `stepMatchTailSev_val` (lead107), the match on a number by `stepMatchTailNat_val`
 -- (lead108; it was `MatchTailNatG` between), both in `Steps/MasterMatchTail.lean` and stronger (no premise on the
