@@ -591,13 +591,16 @@ def PlaceInvD : Prop :=
 /-- **Where the place's type agreement is owed** (lead117; `OPEN.md` row 77): `AgreeOwed` (the guard of `OutG`: a checked
 run, or a value that is not the token) at the checker's value of the place after its type part: the value a read of it
 returns (the place step's consumer), or the content an access of it leaves there (the borrow step's consumer, which
-reads nothing). A position of the unchecked suffix holding `⋆` gives neither. -/
+reads nothing). A position of the unchecked suffix holding `⋆` gives neither. Since lead118 each disjunct is the
+consumer's own guard, `AgreeOwed` (which sees through a borrow and a global loan, `tokThru`): the read value's, and the
+borrow value's, which is its content's. It cannot be one `AgreeOwed K v` at one value: the type part runs before the read
+or the access, so no value is in hand at its statement; the two disjuncts name the value each consumer later holds. -/
 def PlaceOwed (K : RunCtx) (st₁ : MState) (p : Place) : Prop :=
   K.uc = none ∨
-  (∃ (n' b : Nat) (v : Value) (st₂ : MState), Runs (Ochr.readPlace n' p) st₁ b v st₂ ∧ tokVal v = false) ∨
+  (∃ (n' b : Nat) (v : Value) (st₂ : MState), Runs (Ochr.readPlace n' p) st₁ b v st₂ ∧ tokThru v = false) ∨
   (∃ (n' b : Nat) (stA : MState) (pos : Pos) (w : Value),
     Runs (do Ochr.accessPath n' p; Ochr.accessInside n' p) st₁ b () stA ∧ ckVarPos stA.env p.steps.1 = some pos ∧
-    (valAt stA.env pos).follow p.steps.2 = some w ∧ tokVal w = false)
+    (valAt stA.env pos).follow p.steps.2 = some w ∧ tokThru w = false)
 
 /-- **The place's type** (mixed; STATED): the checker's type part (a private computation: a field's type evaluates
 the declaration's field types, a dependent one through the borrows of earlier fields, D117; [Repack] may make

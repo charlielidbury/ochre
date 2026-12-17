@@ -22,7 +22,9 @@ inductive _root_.Ochr.Value.Num : Value → Prop
 /-- A number is not the token (lead64: the value side of the agreement's guard, `AgreeOwed`). -/
 theorem _root_.Ochr.Value.Num.tokVal_false {v : Value} (h : v.Num) : tokVal v = false := by cases h <;> rfl
 
-theorem _root_.Ochr.Value.Num.agree {K : RunCtx} {v : Value} (h : v.Num) : AgreeOwed K v := .inr h.tokVal_false
+theorem _root_.Ochr.Value.Num.tokThru_false {v : Value} (h : v.Num) : tokThru v = false := by cases h <;> rfl
+
+theorem _root_.Ochr.Value.Num.agree {K : RunCtx} {v : Value} (h : v.Num) : AgreeOwed K v := .inr h.tokThru_false
 
 theorem _root_.Ochr.Value.Num.anyAtom {v : Value} (h : v.Num) {P : Value → Bool} (h0 : P .zero = false)
     (hs : ∀ w, P (.succ w) = false) : v.anyAtom P = false := by

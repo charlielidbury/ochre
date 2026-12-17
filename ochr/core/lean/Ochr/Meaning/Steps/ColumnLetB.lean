@@ -429,7 +429,7 @@ theorem letB_core (hL : LetInv) (hDN : DropNoopInv) (hI : InvSteps) (hPL : Place
   obtain ⟨m, hmv⟩ := hwb.vmean
   have hru1 : ru.1 = .el0 Nat m := by rw [← hmu, ← meanV_eq_mean]; exact hmv _ _ _ _ _ _
   have hru2 : (Value.tyS ({ K with Δ := Δ₁ } : RunCtx).dm ({ K with Δ := Δ₁ } : RunCtx).M ({ K with Δ := Δ₁ } : RunCtx).Γ
-      ρ₁ (.tRef .tNat)).m = ru.2.m := hau _ rfl (.inr rfl)
+      ρ₁ (.tRef .tNat)).m = ru.2.m := hau _ rfl (.inr hwb.tokThru_false)
   have hrul : ru.2.label = some (π₁ lb) := by rw [hlu]; rfl
   obtain ⟨fr₁, hfr₁⟩ : ∃ fr₁, st₁.env[st₁.env.size - 1]? = some fr₁ :=
     ⟨_, Array.getElem?_eq_getElem (by omega)⟩

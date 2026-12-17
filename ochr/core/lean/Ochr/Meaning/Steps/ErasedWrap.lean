@@ -367,7 +367,7 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hPB : ProofBindG)
       hrun, by rw [meanV], ?_, rfl, Pre.withTempT_proof hIP (hp.of_kern hk) T?, rel_withTempT_inertO (hr.of_kern hk) inertO_proof T?,
       laterOk_of_not_call (fun _ _ _ e => by cases e), by rw [hgoal], (TempsMean.refl _ _ _ _ _).of_kern (Kern.rfl' _) hk⟩, hkept, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
     · intro T e hg
-      have ht1 := htrue (hg.resolve_right (by simp [tokVal]))
+      have ht1 := htrue (hg.resolve_right (by simp [tokThru]))
       rcases hT with hT | hT
       · rw [hT] at e; cases e
       · rw [e] at hT
@@ -383,7 +383,7 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hPB : ProofBindG)
       hTL⟩, hkept, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
     intro T' e hg
     cases e
-    have hu : K.uc = none := hg.resolve_right (by simp [tokVal])
+    have hu : K.uc = none := hg.resolve_right (by simp [tokThru])
     exact (hag hu).trans (htrue hu)
 
 end

@@ -183,10 +183,33 @@ def _root_.Ochr.Value.heldLabel : Value → Option Nat
   | .borrow l _ => some l
   | _ => none
 
+/-- **The token, seen through the transparent wrappers** (lead118, the team lead's ruling on `OPEN.md` rows 77, 163):
+`⋆`, or a borrow or a global loan whose content is, recursively. These are the two forms the reference's meaning passes
+through (`meanV`'s `.borrow _ w` and `.gloan _ w` clauses mean the content), so a wrapped token means what the token
+means and its two sides' types may differ exactly where the token's may. -/
+def tokThru : Value → Bool
+  | .proof => true
+  | .borrow _ w => tokThru w
+  | .gloan _ w => tokThru w
+  | _ => false
+
+/-- A value that is not the token through its wrappers is not the token. -/
+theorem tokVal_false_of_tokThru {v : Value} (h : tokThru v = false) : tokVal v = false := by
+  cases v <;> simp_all [tokThru, tokVal]
+
 /-- **The guard on the agreement of types** (lead63, RULING-63-VALUE; lead64, RULING-64-GUARD: one guard for `Out`,
 `OutG` and `OutL`): the checker's type agrees with the reference's where it is certified, at no boundary of the unchecked
-suffix or at a value that is not the token. A run that checks nothing certifies nothing (docs/31 D357). -/
-abbrev AgreeOwed (K : RunCtx) (v : Value) : Prop := K.uc = none ∨ tokVal v = false
+suffix or at a value that is not the token. A run that checks nothing certifies nothing (docs/31 D357). SEES THROUGH THE
+TRANSPARENT WRAPPERS (lead118, ruling on rows 77, 163): at a borrow or a global loan the agreement is owed exactly when
+it is owed at the content (`tokThru`), so a borrow of `⋆` under a boundary owes nothing (before: the borrow was never
+the token, so a borrow of a binding of the unchecked suffix holding `⋆` owed `&T` against the reference's `&P`, false). -/
+abbrev AgreeOwed (K : RunCtx) (v : Value) : Prop := K.uc = none ∨ tokThru v = false
+
+/-- At a borrow the agreement is owed exactly where it is owed at the content. -/
+theorem agreeOwed_borrow {K : RunCtx} {l : Nat} {w : Value} : AgreeOwed K (.borrow l w) ↔ AgreeOwed K w := Iff.rfl
+
+/-- At a global loan the agreement is owed exactly where it is owed at the content. -/
+theorem agreeOwed_gloan {K : RunCtx} {l : Nat} {w : Value} : AgreeOwed K (.gloan l w) ↔ AgreeOwed K w := Iff.rfl
 
 /-- **The entry condition on the boundary** (lead64, RULING-64-GUARD; lead65, RULING-65-UCENTRY): a CHECKED run has no
 boundary; an UNCHECKED run always has one, below the frame count (the body run in place sits at the boundary's frame, the
@@ -233,7 +256,7 @@ theorem UcEntry.not_owed_tok {K : RunCtx} {st : MState} (h : UcEntry K false st)
   obtain ⟨k, hk, -⟩ := h.some_of_untyped
   rintro (h' | h')
   · rw [hk] at h'; cases h'
-  · simp [tokVal] at h'
+  · simp [tokThru] at h'
 
 theorem UcEntry.of_none {K : RunCtx} {st : MState} (h : K.uc = none) : UcEntry K true st := by
   unfold UcEntry; rw [h]

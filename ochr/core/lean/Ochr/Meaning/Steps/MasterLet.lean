@@ -118,7 +118,15 @@ step gives) and the boundary is below the frame count (`UcBelow K st₁`; lead64
 the same until RULING-65-UCENTRY made the no-boundary case checked-only). Still read true: where the guard fails the
 context has a boundary `k` and `v₀` is the token `⋆`, so the new position (frame `st₁.env.size - 1 ≥ k`) is ERASED in
 the relation's skeleton (`tokAt`), and `⋆` means `•` at every hint (`Value.mean`), so nothing else the push concludes
-reads the type; where it holds, the hypotheses are the old ones. Before: `LetPushG_noBoundary`. -/
+reads the type; where it holds, the hypotheses are the old ones. Before: `LetPushG_noBoundary`. EXPOSED (lead118, 17
+December), FALSE AS STATED where the state is admitted: since `AgreeOwed` sees through a borrow and a global loan (the
+team lead's ruling on rows 77, 163), the guard also fails at `v₀ = borrow_l ⋆` under a boundary (a `let y = &x` of a
+binding `x` of the unchecked suffix holding `⋆` at a data reading, lead115's state for row 77), and there the new
+position is NOT erased: the skeleton's `tokAt` reads `tokVal`, which does not see through the borrow, so the relation
+asks the stored `&Nat` to agree with the reference's `&P`, which nothing gives. Before the ruling the same state made
+`BorrowLendG` false instead (it promised that agreement). Smallest repair: the skeleton's erasure sees through the same
+wrappers (`tokAt` reads `tokThru`), so a position holding a wrapped token is erased exactly where its agreement is not
+owed. -/
 def LetPushG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ stB : MState) (v₀ : Value)
     (T₀ : Option Value) (x : Hint) (p : Bool) (du : DeclInfo) (ru : Res) (s₁ : SState),

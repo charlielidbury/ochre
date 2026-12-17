@@ -48,11 +48,11 @@ namespace Ochr.Meaning.Steps.UcAccept
 open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.Steps.Form.Master
 
 /-- `AgreeOwed` as a boolean (the guard reads the boundary and the value only). -/
-def agreeOwedB (u : Option Nat) (v : Value) : Bool := u.isNone || !tokVal v
+def agreeOwedB (u : Option Nat) (v : Value) : Bool := u.isNone || !tokThru v
 
 theorem agreeOwed_iff (K : RunCtx) (v : Value) : AgreeOwed K v ↔ agreeOwedB K.uc v = true := by
   unfold AgreeOwed agreeOwedB
-  cases K.uc <;> cases tokVal v <;> simp
+  cases K.uc <;> cases tokThru v <;> simp
 
 -- every program is accepted
 #guard (Ochr.Test.runWith (some Prelude) "UcAcc" UcAcc {} (located := false)).allAsExpected
