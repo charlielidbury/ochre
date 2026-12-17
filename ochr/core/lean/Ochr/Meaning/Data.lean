@@ -255,6 +255,25 @@ def _root_.Ochr.Meaning.TyM.dataCode? : TyM → Option (IndDecl × Rec)
 /-- The data code of `d` at `r` over the model's carrier, whatever `d`'s sort (a `sub` shape's members). -/
 noncomputable def rawTy (d : IndDecl) (r : Rec) : TyM := .t0 (dm.car d r) (.data d r (dm.car d r))
 
+@[simp] theorem dataCode_rawTy (d : IndDecl) (r : Rec) : (dm.rawTy d r).dataCode? = some (d, r) := rfl
+
+/-- **A constructor value that is a member of a data code is at the model's own carrier** (lead113, for
+`OMem.dat`'s own-carrier premise): off the carrier a data code's members are tagged elements (`readFn`). -/
+theorem eq_rawTy_of_dat_mem {A : Type} {k : Code0 A} {d : IndDecl} {r : Rec} {n : String} {r' : Rec} {c : Nat}
+    {fs : List Sem} (hdc : k.dataCode? = some (d, r)) (hm : Sem.dat n r' c fs ∈ₛ[dm.read] TyM.t0 A k) :
+    TyM.t0 A k = dm.rawTy d r := by
+  cases k with
+  | data d₀ r₀ _ =>
+    simp only [Code0.dataCode?, Option.some.injEq, Prod.mk.injEq] at hdc
+    obtain ⟨rfl, rfl⟩ := hdc
+    obtain ⟨a, ha⟩ := hm
+    change dm.readFn d₀ r₀ A a = _ at ha
+    unfold readFn at ha
+    split at ha
+    · rename_i h; subst h; rfl
+    · cases ha
+  | _ => cases hdc
+
 /-- A leaf code that is a data code over the model's own carrier (the junk leaf `LeafOk` excludes). -/
 def OwnCarrier {B : Type} (c : Code0 B) : Prop := ∃ d r, c.dataCode? = some (d, r) ∧ B = dm.car d r
 
@@ -369,6 +388,53 @@ inductive MovedOfList (Γ : List IndDecl) : List Sem → List Sem → Prop
   | cons {f g : Sem} {fs gs : List Sem} : MovedOf Γ f g → MovedOfList Γ fs gs → MovedOfList Γ (f :: fs) (g :: gs)
 end
 
+/-- **`T` is the model's OWN data type of `d` at `r`** (lead113, the orchestrator's RULING 1 on lead113's State 1):
+its code is `d`'s at `r` AND its members are `d`'s members at `r` (the code is over the model's carrier: `rawTy d r`,
+or a lift of it). A data code over a FOREIGN carrier (a type variable may mean one: `univ 1`'s members are the codes
+over every carrier) has tagged elements as its members, never a constructor value; as first written, `OMem.dat` read
+only the code's declaration and record, so a constructor value was an open member of such a type: the root cause of
+three holes in [Repack]'s model half (lead111, lead112, lead113). -/
+def OwnData (T : TyM) (d : IndDecl) (r : Rec) : Prop :=
+  T.dataCode? = some (d, r) ∧ ∀ v, v ∈ₛ[dm.read] T ↔ dm.Mem d r v
+
+/-- A constructor value that is a member of a data code makes it the model's own data type. -/
+theorem ownData_of_dat_mem {T : TyM} {d : IndDecl} {r : Rec} {n : String} {r' : Rec} {c : Nat} {fs : List Sem}
+    (hdc : T.dataCode? = some (d, r)) (hm : Sem.dat n r' c fs ∈ₛ[dm.read] T) : dm.OwnData T d r := by
+  have key : ∀ {A : Type} (k : Code0 A), k.dataCode? = some (d, r) → Sem.dat n r' c fs ∈ₛ[dm.read] TyM.t0 A k →
+      ∀ v, v ∈ₛ[dm.read] TyM.t0 A k ↔ dm.Mem d r v := by
+    intro A k hk hmk v
+    rw [dm.eq_rawTy_of_dat_mem hk hmk]
+    show (∃ a, dm.read.read d r (dm.car d r) a = v) ↔ _
+    simp only [read_car]
+    exact (dm.mem_iff_meanC d r v).symm
+  refine ⟨hdc, ?_⟩
+  cases T with
+  | t0 A k => exact key k hdc hm
+  | t1 A k =>
+    cases k with
+    | lift B k₀ =>
+      have e : ∀ w, w ∈ₛ[dm.read] TyM.t1 _ (Code1.lift B k₀) ↔ w ∈ₛ[dm.read] TyM.t0 B k₀ := fun w =>
+        ⟨fun ⟨a, ha⟩ => ⟨a.down, ha⟩, fun ⟨b, hb⟩ => ⟨⟨b⟩, hb⟩⟩
+      intro v; rw [e]; exact key k₀ hdc ((e _).1 hm) v
+    | _ => cases hdc
+  | t2 A k =>
+    cases k with
+    | lift B k₁ =>
+      cases k₁ with
+      | lift B₀ k₀ =>
+        have e : ∀ w, w ∈ₛ[dm.read] TyM.t2 _ (Code2.lift _ (Code1.lift B₀ k₀)) ↔ w ∈ₛ[dm.read] TyM.t0 B₀ k₀ :=
+          fun w => ⟨fun ⟨a, ha⟩ => ⟨a.down.down, ha⟩, fun ⟨b, hb⟩ => ⟨⟨⟨b⟩⟩, hb⟩⟩
+        intro v; rw [e]; exact key k₀ hdc ((e _).1 hm) v
+      | _ => cases hdc
+    | _ => cases hdc
+
+/-- The model's own data type is its own data type. -/
+theorem ownData_rawTy (d : IndDecl) (r : Rec) : dm.OwnData (dm.rawTy d r) d r := by
+  refine ⟨rfl, fun v => ?_⟩
+  show (∃ a, dm.read.read d r (dm.car d r) a = v) ↔ _
+  simp only [read_car]
+  exact (dm.mem_iff_meanC d r v).symm
+
 mutual
 /-- **Open membership** (D64, D112; route (c); the dependent-values unit, 2026-11-21): what a position
 holds. `moved`; a member; a partly moved number; or a constructor value of the type's declaration at
@@ -383,7 +449,7 @@ inductive OMem (Γ : List IndDecl) : TyM → Sem → Prop
   | succ {T : TyM} {s : Sem} (n : Nat) : Sem.el0 Nat (n + 1) ∈ₛ[dm.read] T → OMem Γ TyM.nat s →
       OMem Γ T (.dat "Nat" natRec 1 [s])
   | dat {T : TyM} {d : IndDecl} {r : Rec} {c : Nat} {fs : List Sem} :
-      T.dataCode? = some (d, r) → c < d.ctors.length → fs.length = arity d c →
+      dm.OwnData T d r → c < d.ctors.length → fs.length = arity d c →
       OFields Γ d r c 0 [] fs → OMem Γ T (.dat d.name r c fs)
 
 /-- The fields of an open value, one by one, after the earlier ones. -/

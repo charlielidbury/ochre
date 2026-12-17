@@ -573,7 +573,9 @@ theorem stateOk_sE2 (dm : DataModel) : StateOk (KE dm) φw (sE2 dm) := by
     rw [hv, ht]
     left
     show dm.OMem [] (dm.tyR dE rE) (.dat dE.name rE 0 [ψ 0, .moved])
-    exact .dat rfl (by decide) rfl (.cons (.at [] TyM.nat .nil (readTy_n dm [] (ψ 0)) hψ0) (.cons .moved .nil))
+    have hT : dm.tyR dE rE = dm.rawTy dE rE := rfl
+    exact .dat (hT ▸ dm.ownData_rawTy dE rE) (by decide) rfl
+      (.cons (.at [] TyM.nat .nil (readTy_n dm [] (ψ 0)) hψ0) (.cons .moved .nil))
   · have hsh : (sE2 dm).shape = (sE1 dm).shape := by unfold sE2; rw [SState.shape_setAt]
     rw [hsh, shape_sE1] at hq
     dsimp only at hq

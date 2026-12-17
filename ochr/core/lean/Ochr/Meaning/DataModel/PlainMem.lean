@@ -50,17 +50,16 @@ variable (dm : DataModel)
 mutual
 /-- **Plain at a type** (lead112): what open membership needs besides wholeness to give membership. A member; or
 no constructor value (open membership then admits only members and `moved`); or a constructor value such that, where
-the type is a data code at all, (a) the code is over the model's OWN carrier (`rawTy`: the type alone, no record
-agreement asked: `OMem.dat` gives that), (b) the code's declaration's constructor has NO dependent field
+the type is a data code at all, (b) the code's declaration's constructor has NO dependent field
 (`IndDecl.fieldDependent`; the checker's `IndDecl.dependent`, which its [Repack] skip `hasDependent` reads, is "some
 field is dependent"), and (c) each field is plain at the type its shape gives it at the earlier fields
-(`shapeReadTy`; a junk leaf, which no read types, asks nothing). Three conditions on TYPES and CONSTRUCTORS, none on
-records. -/
+(`shapeReadTy`; a junk leaf, which no read types, asks nothing). Its first clause, (a) the code is over the model's
+OWN carrier, went (lead113) when `OMem.dat` came to ask it (`DataModel.OwnData`, RULING 1). Conditions on TYPES and
+CONSTRUCTORS, none on records. -/
 inductive Plain : TyM → Sem → Prop
   | mem {T : TyM} {s : Sem} : s ∈ₛ[dm.read] T → Plain T s
   | leaf {T : TyM} {s : Sem} : (∀ n r c fs, s ≠ .dat n r c fs) → Plain T s
   | dat {T : TyM} {n : String} {r : Rec} {c : Nat} {fs : List Sem} :
-      (∀ d r', T.dataCode? = some (d, r') → T = dm.rawTy d r') →
       (∀ d r', T.dataCode? = some (d, r') → ∀ i, d.fieldDependent c i = false) →
       (∀ d r', T.dataCode? = some (d, r') → PlainFs d r c 0 [] fs) →
       Plain T (.dat n r c fs)
@@ -147,15 +146,13 @@ theorem plain_mem : ∀ {T : TyM} {v : Sem}, dm.OMem Γ T v → v.whole → v.No
     cases hP with
     | mem h => exact h
     | leaf h => exact absurd rfl (h _ _ _ _)
-    | dat hT₀ hnd₀ hpf₀ =>
-      have hpf := hpf₀ d r hdc
-      have hnd := hnd₀ d r hdc
-      have hT := hT₀ d r hdc
-      clear hT₀ hnd₀ hpf₀
-      subst hT
+    | dat hnd₀ hpf₀ =>
+      have hpf := hpf₀ d r hdc.1
+      have hnd := hnd₀ d r hdc.1
+      clear hnd₀ hpf₀
       have hfit := ofields_fitsM hfs (by simp) (Sem.whole_dat.1 hw) (Sem.noTuple_dat.1 hn).2 hnd hpf
       rw [hlen] at hfit
-      exact dm.mem_rawTy_iff.2 ((DataLib.mem_iff dm.sig d r _).2 ⟨⟨c, hc⟩, fs, rfl, hfit⟩)
+      exact (hdc.2 _).2 ((DataLib.mem_iff dm.sig d r _).2 ⟨⟨c, hc⟩, fs, rfl, hfit⟩)
 
 /-- The fields of a plain whole open constructor value fit their shapes, field by field. -/
 theorem ofields_fitsM : ∀ {d : IndDecl} {r : Rec} {c i : Nat} {e fs : List Sem}, dm.OFields Γ d r c i e fs →

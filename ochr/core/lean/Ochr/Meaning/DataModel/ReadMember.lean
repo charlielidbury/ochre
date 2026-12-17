@@ -293,7 +293,7 @@ theorem omem_of_below : ∀ {s t : Sem}, MovedOf Γ s t → t.whole → ∀ {T :
     subst hc
     subst hg
     have hwg : ∀ g ∈ gs, g.whole := by simpa [Sem.whole] using hw
-    refine .dat hdc hc' ?_ (ofields_of_below d r _ fs gs 0 _ [] [] hl .nil hwg hfits)
+    refine .dat (dm.ownData_of_dat_mem hdc ht) hc' ?_ (ofields_of_below d r _ fs gs 0 _ [] [] hl .nil hwg hfits)
     rw [movedOfList_length hl]
     exact fitsM_length dm.sig d r _ _ _ _ _ hfits
   | _, _, .succ (s := s) (n := n) h, hw, T, ht => .succ n ht (omem_of_below h (by simp [Sem.whole]) ⟨n, rfl⟩)

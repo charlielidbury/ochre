@@ -675,7 +675,7 @@ theorem GoodVal.ty_of_err {v : Sem} {T : TyM} (h : GoodVal K.dm K.Γ v T) (hw : 
     | moved => exact absurd hw (by simp [Sem.whole])
     | mem h => exact absurd h (DataModel.err_mem_false _ _)
     | succ n h => exact absurd h (DataModel.err_mem_false _ _)
-    | dat hdc => cases hdc
+    | dat hdc => obtain ⟨h, -⟩ := hdc; cases h
   · exact h
 
 /-- **A read at a root or through `*`**: the value is the binding's own content, at its stored type. -/
