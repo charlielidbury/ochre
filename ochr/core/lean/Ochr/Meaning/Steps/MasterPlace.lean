@@ -333,14 +333,29 @@ def RepackPassed (T : Value) (st : MState) (w : Value) : Prop :=
     Runs (Ochr.lentUnknown k (repackStrip w T).1) st₂ b₂ w' st₃ ∧ Runs (Ochr.fire .Repack msg) st₃ b₃ () st₄ ∧
     Runs (Ochr.packedErr k w' (repackStrip w T).2) st₄ b₄ none st₅
 
-/-- **[Repack]'s run is a skip or a passed full test** (lead114; CHECKER; unproved): where "read whole" passes at `p`
-and the read of `p` runs, the checker has a content `w` at `p` (`content? p`) and [Repack] skipped there or passed
-its full test (the other exits of `repackAt`, no content or `⊥`, are reads that fail). -/
+/-- **[Repack]'s run, inverted** (lead114; CHECKER; PROVED: `repackSplitC`, Steps/RepackSplit.lean): where "read whole"
+passes at `p`, the checker's `content? p` gave `none` (the place lies behind a loan: `stepV` on a loan is `none`), `⊥`,
+or a content `w` where [Repack] skipped or passed its full test. As first stated (lead114) it took the read's run and
+claimed a content always: FALSE at a place behind a loan, which the read reaches after its [Access]. -/
 def RepackSplitC : Prop :=
-  ∀ (n m b : Nat) (p : Place) (T v : Value) (st₁ st' : MState),
-    RepackHolds n p T st₁ → Runs (Ochr.readPlace m p) st₁ b v st' →
-    ∃ w, (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' (some w) st'') ∧
-      (RepackSkipped T st₁ w ∨ RepackPassed T st₁ w)
+  ∀ (n : Nat) (p : Place) (T : Value) (st₁ : MState), RepackHolds n p T st₁ →
+    ∃ o, (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' o st'') ∧
+      (o = none ∨ o = some .bot ∨ ∃ w, o = some w ∧ (RepackSkipped T st₁ w ∨ RepackPassed T st₁ w))
+
+/-- **Where [Repack] tested nothing, the read is still good** (lead114; MIXED; unproved): at `RepackPlainG`'s premises,
+where the checker's `content? p` gave `none` or `⊥` (so [Repack] returned without a test), the content the reference's
+read finds is `ReadGood`. Argued: `none` is a place behind a loan at `st₁`; the read's [Access] ends that borrow, whose
+holder's content is a member of its recorded type (`EndOk`, through `ContentOk`), and the place is a part of it; at
+`⊥` the read fails. Not tested. -/
+def RepackUnreachedG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
+    (m b : Nat) (v : Value) (o : Option Value),
+    ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
+    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
+    K.D.flags (scopeOf s) (.place p) = (false, false) →
+    (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' o st'') → (o = none ∨ o = some .bot) →
+    Runs (Ochr.readPlace m p) st₁ b v st' →
+    ∀ x s', contentOf K φ p s = some (x, s') → ReadGood K.dm.read x.2.1.m x.1
 
 /-- **The full test is sound in the model** (lead114; MIXED; unproved): at `RepackPlainG`'s premises (the entry
 premise `SealedReadOk` included), where [Repack] passed its full test at the checker's content, the content the
@@ -374,8 +389,10 @@ declarations are a prefix of the context's, `Pre.ctx.inds`; a SEALED PROGRAM, `O
 argument; a CLOSURE, whole, a member at a type with no data code; an ABSTRACT value, `Pre.asg.asg.mem` plus the
 record argument; a constructor value of a constructor with no dependent field: `Plain.dat`, its fields at their
 shapes' types, not a number in tuple form (no member of a declaration at `natRec` has a field: `natRec`'s shapes are
-error leaves); the leaves: no constructor value, `Plain.leaf`). Attack point not yet read (lead114): a place whose
-type means `err` (`GoodVal`'s second branch admits any value with no data there). -/
+error leaves); the leaves: no constructor value, `Plain.leaf`). Its conclusion has `RepackPlainG`'s left disjunct
+too (lead114, second burst): as first stated (open member ∧ whole ∧ plain) FALSE at a type value whose type means
+`err` (`Type₁` as a value, its type `Type₂` meaning `err`): `GoodVal`'s second branch, a value with no data at `err`,
+is `ReadGood`'s `err` clause, and no open member. -/
 def RepackSkipG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
     (m b : Nat) (T v w : Value),
@@ -385,15 +402,18 @@ def RepackSkipG : Prop :=
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' (some w) st'') → RepackSkipped T st₁ w →
     Runs (Ochr.readPlace m p) st₁ b v st' →
     ∀ x s', contentOf K φ p s = some (x, s') →
-      K.dm.OMem K.Γ x.2.1.m x.1 ∧ x.1.whole ∧ K.dm.Plain x.2.1.m x.1
+      ReadGood K.dm.read x.2.1.m x.1 ∨ (K.dm.OMem K.Γ x.2.1.m x.1 ∧ x.1.whole ∧ K.dm.Plain x.2.1.m x.1)
 
-/-- **`RepackPlainG` DERIVED** (lead114) from the CHECKER fact that [Repack]'s run is a skip or a passed full test
-(`RepackSplitC`), the full test's soundness in the model (`RepackFullG`) and what the skip leaves (`RepackSkipG`):
-each about one branch of the checker's test. -/
-theorem repackPlainG_of (hC : RepackSplitC) (hF : RepackFullG) (hK : RepackSkipG) : RepackPlainG := by
+/-- **`RepackPlainG` DERIVED** (lead114) from the inversion of [Repack]'s run (`RepackSplitC`, PROVED in
+Steps/RepackSplit.lean, where `repackPlainG_of'` takes only the other three), and one fact per exit: no content or
+`⊥` (`RepackUnreachedG`), the full test passed (`RepackFullG`), the skip (`RepackSkipG`). -/
+theorem repackPlainG_of (hC : RepackSplitC) (hU : RepackUnreachedG) (hF : RepackFullG) (hK : RepackSkipG) :
+    RepackPlainG := by
   intro K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx hsr
-  obtain ⟨w, hw, hsk | hpa⟩ := hC n m b p T v st₁ st' hRH hrd
-  · exact .inr (hK K ρ φ π st₁ st' s p m b T v w hM hsz hP hR hS hty hok hoc hfl hw hsk hrd x s' hx)
+  obtain ⟨o, hw, hno | hbot | ⟨w, rfl, hsk | hpa⟩⟩ := hC n p T st₁ hRH
+  · exact .inl (hU K ρ φ π st₁ st' s p m b v o hM hsz hP hR hS hty hok hoc hfl hw (.inl hno) hrd x s' hx)
+  · exact .inl (hU K ρ φ π st₁ st' s p m b v o hM hsz hP hR hS hty hok hoc hfl hw (.inr hbot) hrd x s' hx)
+  · exact hK K ρ φ π st₁ st' s p m b T v w hM hsz hP hR hS hty hok hoc hfl hw hsk hrd x s' hx
   · exact .inl (hF K ρ φ π st₁ st' s p m b T v w hM hsz hP hR hS hty hok hoc hfl hw hpa hrd x s' hx hsr)
 
 /-- `readPlace` of a structure update of the context at `Δ` is `readPlace` at the context (it reads the data model,
