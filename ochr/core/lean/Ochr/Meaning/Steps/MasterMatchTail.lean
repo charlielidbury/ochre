@@ -81,6 +81,24 @@ theorem matchNatInv_tail {n : Nat} {p : Place} {z u : Term} {E : Option Value} {
     | (obtain ⟨_, _, _, -, h₄⟩ := Runs.bind_inv h₃; exact (runs_err_false h₄).elim)
     | (unfold Ochr.stuckOn at h₃; obtain ⟨L, left, log, h₃⟩ := h₃; cases h₃)
 
+/-- **The same inversion with the selected arm a VARIABLE** (lead108; PROVED from `matchNatInv_tail`): the arm `a` the
+numeral selects, with the content that selected it (`Z` and `z`, or `S` and `u`), so that no later step reduces the `if`
+on the numeral (lead107's composition timed out at `whnf` with that `if` generalised under the arm's run). -/
+theorem matchNatInv_tailArm {n : Nat} {p : Place} {z u : Term} {E : Option Value} {st st' : MState} {b : Nat}
+    {v : Value} {T? : Option Value} (hdir : p.Direct)
+    (h : Runs (Ochr.evalMatch (n + 1) false p z u E true) st b (v, T?) st') :
+    ∃ (stA : MState) (bA : Nat) (a : Term) (b₁ : Nat),
+      Runs (do Ochr.accessPath n p; Ochr.accessNeutralHead n p) st bA () stA ∧
+      ((ckContent stA.env p = some .zero ∧ a = z) ∨ ((∃ x, ckContent stA.env p = some (.succ x)) ∧ a = u)) ∧
+      Runs (Ochr.joinDrop n (.matchNat p z u)
+             (do Ochr.demand stA.wantHere; modify fun s => { s with tailNext := true }
+                 Ochr.eval n false a E))
+        stA b₁ (v, T?) st' := by
+  obtain ⟨stA, bA, w, b₁, hacc, hw, hw01, hrun⟩ := matchNatInv_tail hdir h
+  rcases hw01 with rfl | ⟨x, rfl⟩
+  · exact ⟨stA, bA, z, b₁, hacc, .inl ⟨hw, rfl⟩, hrun⟩
+  · exact ⟨stA, bA, u, b₁, hacc, .inr ⟨⟨x, hw⟩, rfl⟩, hrun⟩
+
 end Ochr.Meaning.Steps.Machine
 
 namespace Ochr.Meaning.Steps.Form.Master
@@ -318,5 +336,154 @@ theorem runT_matchNatTail_none {K : RunCtx} {ρ : Assignment} {φ : Future} (hin
     simp only [harm]
   · simp only [Nat.add_one_ne_zero, if_false] at harm
     simp only [harm]
+
+/-- **The reference's tail match on a number, at the selected arm a VARIABLE** (lead108; PROVED from
+`runT_matchNatTail_none`, `runT_matchNat_tailData`): with the tag reading `0` and the arm `z`, or `1` and `u`, the match
+fails where `a` does and otherwise returns `a`'s result with the join's drop. The two cases are discharged here, so the
+composition never meets the `if` on the numeral. -/
+theorem runT_matchNatTail_arm {K : RunCtx} {ρ : Assignment} {φ : Future} (hint : TyS) (p : Place) (z u : Term)
+    {s sA : SState} {tg : Sem} {c : Nat} {a : Term}
+    (hfl : K.D.flags (scopeOf s) (.matchNat p z u) = (false, false))
+    (hT : TagOk K φ p s) (htag : tagOf K φ p natTag s = some (tg, sA)) (hc : tg.asNat = some c)
+    (hca : (c = 0 ∧ a = z) ∨ (c = 1 ∧ a = u)) :
+    (runT K ρ φ true hint a sA = none → runT K ρ φ true hint (.matchNat p z u) s = none) ∧
+    (∀ r s₁, runT K ρ φ true hint a sA = some (r, s₁) →
+      JoinDropOk K φ (movedPlaces φ sA) (.matchNat p z u) s₁ →
+      runT K ρ φ true hint (.matchNat p z u) s = some (r, joinDrop K φ (movedPlaces φ sA) (.matchNat p z u) s₁)) := by
+  have hsel : (if c = 0 then z else u) = a := by
+    rcases hca with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact if_pos rfl
+    · exact if_neg Nat.one_ne_zero
+  refine ⟨fun h => runT_matchNatTail_none hint p z u hfl hT htag hc (by rw [hsel]; exact h),
+    fun r s₁ h hj => runT_matchNat_tailData hint p z u hfl hT htag hc (by rw [hsel]; exact h) hj⟩
+
+section
+variable {K : RunCtx} {φ : Future}
+
+/-- **The match on a number in tail position, `CoreSimK`** (DERIVED; lead108): ASSUMES `MatchTagUG`, `JoinDropG` (MIXED)
+with `ValsCongrA`, `MachineClean`, `Strict.FundCtx K`; the inversion (`Machine.matchNatInv_tailArm`, the arm a variable),
+`runs_joinDrop_inv` and the reference's clause at the arm (`runT_matchNatTail_arm`) PROVED. `matchTailSev_coreK`'s route
+at `.matchNat`: the arm is named by the inversion, so no step reduces the `if` on the numeral (lead107's timeout). -/
+theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCongrA)
+    (hcl : MachineClean) (hc : Strict.FundCtx K) {ρ : Assignment} {n : Nat} {p : Place} {z u : Term}
+    (ih : IH K φ n) (hdir : p.Direct) :
+    CoreSimK K ρ φ n (.matchNat p z u) (fun st => 0 < st.env.size ∧ st.curTail = true) := by
+  have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
+  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
+  obtain ⟨hne, htl⟩ := hP
+  -- in tail position the run is not type-checking (`CoreSimK`'s own premise)
+  obtain rfl : typed = false := by
+    cases typed with
+    | false => rfl
+    | true => rw [hctl rfl] at htl; cases htl
+  -- the fuel: `evalCore (m+1)`, `evalMatch (k+1)`, `joinDrop (j+1)`, the arm at `j+1`
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := by
+    cases n with
+    | zero => unfold Ochr.evalCore at h; simp only [Machine.runs_exhausted_iff] at h
+    | succ m => exact ⟨m, rfl⟩
+  obtain ⟨b₀, h₀⟩ := Machine.runs_evalCore_matchNat h
+  clear h
+  rw [htl] at h₀
+  simp only [Bool.false_eq_true, if_false] at h₀
+  obtain ⟨k, rfl⟩ : ∃ k, m = k + 1 := by
+    cases m with
+    | zero => unfold Ochr.evalMatch at h₀; simp only [Machine.runs_exhausted_iff] at h₀
+    | succ k => exact ⟨k, rfl⟩
+  obtain ⟨stA, bA, a, b₁, hacc, hsel, hrun⟩ := Machine.matchNatInv_tailArm hdir h₀
+  clear h₀
+  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := by
+    cases k with
+    | zero => unfold Ochr.joinDrop at hrun; simp only [Machine.runs_exhausted_iff] at hrun
+    | succ j => exact ⟨j, rfl⟩
+  obtain ⟨drops, net, bSJ, v₀, T₀, st₁, b₂, hsj, harm, b₃, hja⟩ := runs_joinDrop_inv hrun
+  clear hrun
+  have hD₁ : DecTab K.D st₁ := DecTab.back hD (Runs.grows (grows_joinAfter j drops v₀ T₀) hja)
+  unfold Ochr.demand at harm
+  rw [Machine.runs_modify_bind, Machine.runs_modify_bind] at harm
+  have hk₀ : Kern stA { stA with wantTy := stA.wantHere, tailNext := true } :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hme₀ : ModeEq stA { stA with wantTy := stA.wantHere, tailNext := true } := ⟨rfl, rfl, rfl, rfl⟩
+  have hD₀ : DecTab K.D { stA with wantTy := stA.wantHere, tailNext := true } :=
+    DecTab.back hD₁ (Runs.grows (grows_eval _ _ _ _) harm)
+  have hDA : DecTab K.D stA := DecTab.of_kern hk₀.symm hD₀
+  -- the tag (the untyped access's), and the numeral it reads selecting the arm
+  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hTA, hetT, hz, hs⟩ :=
+    hTagU K ρ φ π st stA s p (j + 1) bA (fun m' hm' => ih m' (by omega)) hm hne hp hr hS hDA hacc
+  obtain ⟨c, hcT, hca⟩ : ∃ c, tg.asNat = some c ∧ ((c = 0 ∧ a = z) ∨ (c = 1 ∧ a = u)) := by
+    rcases hsel with ⟨hw, ha⟩ | ⟨⟨x, hw⟩, ha⟩
+    · exact ⟨0, hz hw, .inl ⟨rfl, ha⟩⟩
+    · exact ⟨1, hs x hw, .inr ⟨rfl, ha⟩⟩
+  have hsub : a = z ∨ a = u := hca.imp (·.2) (·.2)
+  obtain ⟨hrefN, hrefS⟩ := runT_matchNatTail_arm (ρ := ρ) (hintM K ρ hint) p z u hfl hTok htag hcT hca
+  -- the arm's facts, from the match's (the arm is `z` or `u`)
+  have hatom : ∀ f, a.anyAtom f = true → (Term.matchNat p z u).anyAtom f = true := fun f hf => by
+    rcases hsub with rfl | rfl <;> simp [Term.anyAtom, hf]
+  have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
+  have hetA := hetT _ het
+  have hclA : StClean stA := (natAccessU_clean hcl hec.clean hacc).clean
+  have hK₀ : Kept st { stA with wantTy := stA.wantHere, tailNext := true } := hKA.trans (Kept.of_kern hk₀ hme₀)
+  have habS : st.absTy.size ≤ stA.absTy.size := heA.abs
+  have hagree : ∀ σ, a.anyAtom (· == .abs σ) = true → AgreeA K ΔA ρ ρA σ := fun σ hσ => by
+    obtain ⟨a', d'⟩ := heA.agree σ (hab σ (hatom _ hσ))
+    exact ⟨a'.symm, d'.symm⟩
+  have hvA : a.valsOk (Strict.ValsP K ρ φ) := by rcases hsub with rfl | rfl; exact hv.1; exact hv.2
+  have hecA : a.valsOk (EmbOk K.Γ) := by rcases hsub with rfl | rfl; exact hec.vals.1; exact hec.vals.2
+  have hnhA : a.hasHolePrim = false := by
+    simp only [Term.hasHolePrim, Bool.or_eq_false_iff] at hnh
+    rcases hsub with rfl | rfl; exact hnh.1; exact hnh.2
+  have habA : a.absBelow st.absTy.size := fun σ hσ => hab σ (hatom _ hσ)
+  have hetArm : a.EmbTyped { K with Δ := ΔA } ρA stA := hetA.sub (fun σ hσ => hatom _ hσ)
+  -- the arm's hint is the match's own (untyped, at tail: `evalMatch`'s `E`), the reference's at `tailHint true`
+  have hhA : hintM { K with Δ := ΔA } ρA hint = hintM K ρ hint := hintM_congrA hhb heA.agree
+  have hokA : false = false → (runT { K with Δ := ΔA } ρA φ true (hintM { K with Δ := ΔA } ρA hint) a sA).isSome :=
+    fun e => by
+      have h1 := hok e
+      rw [htl] at h1
+      rw [hhA, ← runT_congrA K ΔA ρ ρA φ _ a _ _ hagree]
+      rcases hra : runT K ρ φ true (hintM K ρ hint) a sA with _ | ⟨r, s₁⟩
+      · rw [hrefN hra] at h1; cases h1
+      · rfl
+  -- the arm, by the induction hypothesis
+  have hO := (ih (j + 1) (by omega) ΔA ρA).1 K.uc a { stA with wantTy := stA.wantHere, tailNext := true } st₁
+    false hint v₀ T₀ sA πA
+    (hue.mono (Nat.le_of_eq hK₀.size.symm)) (hm.of_modeEq hK₀.mode) (fun e => by cases e) (by rw [hK₀.size]; exact hne)
+    (.inl (show stA.tailDecl = none by rw [htdA, htd]))
+    (hpA.of_kern hk₀) (hrt.move hK₀.stack habS fun σ hσ => (heA.agree σ hσ).1) (hrA.of_kern hk₀) hSA
+    (hVC K ΔA ρ ρA φ a hagree hvA) (absBelow_mono habA habS)
+    (Term.EmbTyped.of_absTy (st := stA) (st₀ := { stA with wantTy := stA.wantHere, tailNext := true }) rfl hetArm)
+    (hhb.mono habS) ⟨hclA.of_kern hk₀, hecA, hec.hintC.mono habS⟩ hnhA hokA hD₁ none (optTyClean_none _) b₂ harm
+  obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₁, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hT₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
+  have hx' : runT K ρ φ true (hintM K ρ hint) a sA = some (r, s₁) := by
+    rw [← hhA, runT_congrA K ΔA ρ ρA φ _ a _ _ hagree]; exact hx₂
+  obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a hvA true _ _ s₁ r hSA hx'
+  -- the join (its drops, the POPPED value returned), by `JoinDropG` (the popped value's meaning from the clause)
+  obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
+    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂
+      hkind hgR
+      (hRet _ false a _ none _ b₂ (v₀, T₀) st₁ (hclA.of_kern hk₀)
+        ⟨absBelow_mono habA habS, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA, embOk_bbr hecA⟩
+        (hec.hintC.mono habS) (optTyClean_none _) harm) hja
+  subst hTT
+  refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ sA) (.matchNat p z u) s₁,
+      (heA.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃.trans (hg₂.trans hgA),
+    -- the twelfth change: the access's (per-fact), the arm's, the join's (`JoinDropG`)
+    hTA.trans' ((TempsMean.of_kern (Kern.rfl' _) hk₀ (TempsMean.refl _ _ _ _ _)).trans' (hT₂.trans' hT₃))⟩,
+    (hK₀.trans hK₂).trans hK₃, hk₃⟩
+  rw [htl, hrefS r s₁ hx' hjok]
+
+/-- **The step for a match on a number IN TAIL POSITION** (DERIVED; lead108): `CoreSimK` at `.matchNat p z u` (a direct
+scrutinee) in the class: a frame, the tail flag set. A run in tail position is never type-checking (`CoreSimK`'s premise
+`typed = true → curTail = false`), and an untyped run past the access is at a numeral or fails, so neither is a premise;
+nor is the declared reading. ASSUMES 2 named facts, `MatchTagUG` and `JoinDropG` (MIXED), with `ValsCongrA`,
+`MachineClean`, `Strict.FundCtx K` (as every derived step). Replaces `MatchTailNatG` (and is stronger: no premise on the
+declared reading). -/
+theorem stepMatchTailNat_val (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCongrA) (hcl : MachineClean)
+    (hc : Strict.FundCtx K) :
+    ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (z u : Term), p.Direct →
+      CoreSimK { K with Δ := Δ } ρ φ n (.matchNat p z u) (fun st => 0 < st.env.size ∧ st.curTail = true) :=
+  fun _ ih Δ _ _ _ _ hdir =>
+    matchTailNat_coreK (K := { K with Δ := Δ }) hTagU hJD hVC hcl ⟨hc.globals, hc.sorts⟩ ih hdir
+
+end
 
 end Ochr.Meaning.Steps.Form.Master
