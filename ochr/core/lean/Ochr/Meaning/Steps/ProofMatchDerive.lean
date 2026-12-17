@@ -187,12 +187,17 @@ CHECKER: `evalAt`'s erased path (`inStatement`, `env := before`, `restoreKeep`),
 direct scrutinee; `[Proj]` names a projected one first), the access. UNTYPED (`!typed && !large`): `⋆` with NO type, the
 match not run: `Pre` and `Rel` at the entry's assignment after the erased restore. TYPED: the given type is some `E`
 (else "annotate …"), the result `⋆` at `E`, the arms as `ProofMatchArmsAt` says, the END after the erased restore. MIXED:
-the reference's tag of the scrutinee is `•` after a strict access (`TagOk`). -/
+the reference's tag of the scrutinee is `•` after a strict access (`TagOk`).
+RESTATED (lead108; found FALSE on 15 December, sweep row K01 at `EtaClass.EtaA`, `EtaAU`): the scrutinee's type is a
+PROPOSITION, its declaration's sort `0` (`byTypeMatch`'s test, the checker's dispatch to `evalMatchByType`). Without it the
+premises (`subsingleton` false, the match erased) admitted an erased match on a DATA scrutinee whose arms are proofs,
+which the checker runs as a block and whose typed run returns the block's computed type, not the given one. -/
 def ProofMatchRunG (K₀ : RunCtx) (φ : Future) : Prop :=
   ∀ (Δ : Nat → TyS) (ρ : Assignment) (n : Nat) (p : Place) (ty : String) (arms : List (Hint × Term))
     (st st' : MState) (typed : Bool) (hint given : Option Value) (v : Value) (T? : Option Value) (s : SState)
     (π : Nat → Nat) (bh : Nat),
-    K₀.D.subsingleton ty = false → (K₀.D.flags (scopeOf s) (.matchInd p ty arms)).2 = true →
+    K₀.D.subsingleton ty = false → (K₀.Γ.find? (·.name == ty)).any (·.sort == 0) = true →
+    (K₀.D.flags (scopeOf s) (.matchInd p ty arms)).2 = true →
     ModeR st → (typed = true → st.tailNext = false) → 0 < st.env.size →
     Pre { K₀ with Δ := Δ } ρ st → RecTie { K₀ with Δ := Δ } ρ st → Rel { K₀ with Δ := Δ } ρ φ π st s →
     Strict.SGood K₀.dm K₀.Γ φ s → StClean st → OptTyClean st.absTy.size given → DecTab K₀.D st' →
@@ -376,11 +381,11 @@ ASSUMES 8 facts: `ProofMatchRunG` (MIXED, the run's bookkeeping, stated), `ArmFi
 theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG K₀ φ) (hFT : ArmFieldTyG)
     (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA)
     (hAB : AgreeBelowG) : ProofMatchStepG K₀ φ := by
-  intro n ih Δ ρ p ty arms hns st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh _ hD given hgc
-    bh hrun
+  intro n ih Δ ρ p ty arms hns hprop st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh _ hD
+    given hgc bh hrun
   obtain ⟨hfl2, -⟩ := hQ
   obtain ⟨hvp, hK, hgoal, habs, hlab, hTok, sA, htag, hU, hT, hTM⟩ :=
-    hRun Δ ρ n p ty arms st st' typed hint given v T? s π bh hns hfl2 hm htl hne hp hrt hr hS hec.clean hgc hD hrun
+    hRun Δ ρ n p ty arms st st' typed hint given v T? s π bh hns hprop hfl2 hm htl hne hp hrt hr hS hec.clean hgc hD hrun
   subst hvp
   cases typed with
   | false =>

@@ -5367,11 +5367,20 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     if p.own.isSome && modeR p.st && !(inv && pEB) then
       match p.t, pex? with
       | .matchInd _ ty _, some (some (v, T?), b) =>
+        -- lead108: `ProofMatchRunG` RESTATED with the scrutinee's type a proposition (its declaration's sort 0); the
+        -- erased matches on a DATA scrutinee it admitted before (EtaClass.EtaA, EtaAU) are K01x's (report), by class
+        let propTy := (runT' (do pure ((← lookupInd ty).sort == 0)) p.st).map (·.1) == some true
         if (flagsAt p.st p.t).map (·.2) == some true &&
-            (runT' (do Ochr.largeElim (← lookupInd ty)) p.st).map (·.1) == some false then
+            (runT' (do Ochr.largeElim (← lookupInd ty)) p.st).map (·.1) == some false && !propTy then
+          let cls := if blockClassAt p.st p.t p.own then "the block class"
+            else if tailSevClassAt p.st p.t p.own then "the tail class" else s!"no derived step's class ({ownStr p.own})"
+          tab := noteC tab "K01x (report) an erased match on a DATA scrutinee (not a proposition), outside ProofMatchRunG since lead108: by the class of the step that would cover it"
+            true (clsOf pg cls) w (exs s!"{cls}; {clip v.pp 60} : {T?.map (clip ·.pp 60)} (given {p.hg.2.map (clip ·.pp 60)})")
+        if (flagsAt p.st p.t).map (·.2) == some true &&
+            (runT' (do Ochr.largeElim (← lookupInd ty)) p.st).map (·.1) == some false && propTy then
           let bad := !(v matches .proof) || !(keptE p.st b).isEmpty || p.st.goal != b.goal || !growsE p.st b ||
             (p.own == some false && T?.isSome) || (p.own == some true && T? != p.hg.2)
-          tab := noteC tab "K01 ProofMatchRunG (checker side): an erased match on a proof returns ⋆, Kept, the goal, counters grown, its type the given one (typed) or none"
+          tab := noteC tab "K01 ProofMatchRunG (checker side): an erased match on a proof (its type a proposition, lead108) returns ⋆, Kept, the goal, counters grown, its type the given one (typed) or none"
             bad (clsOf pg "own") w (exs s!"{clip v.pp 60} : {T?.map (clip ·.pp 60)} (given {p.hg.2.map (clip ·.pp 60)}), kept {keptE p.st b}")
       | .call (.const g) _ _, some (some (v, _), b) =>
         if (flagsAt p.st p.t).map (·.2) == some true then

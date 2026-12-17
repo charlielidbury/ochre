@@ -84,10 +84,11 @@ given type, where since D157 the checker rejects, so it was vacuous). The wrappe
 reference reads as a proof (`tagOf` giving `•`): the reference's `•` at `prop True` at the same state simulates the
 checker's run, which is `⋆` with no type untyped (the match is not run), and `⋆` at the GIVEN type typed (every arm
 checked against it, one constructor as several), the given type meaning the TRUE proposition. Its derivation:
-`Steps/ProofMatchDerive.lean`. -/
+`Steps/ProofMatchDerive.lean`. lead108: the scrutinee's type is a PROPOSITION (its declaration's sort `0`, `byTypeMatch`'s
+test at a match with arms), the premise `ProofMatchRunG` was restated with: `subsingleton` alone admits a data type. -/
 def ProofMatchStepG (K₀ : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K₀ φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (ty : String) (arms : List (Hint × Term)),
-    K₀.D.subsingleton ty = false →
+    K₀.D.subsingleton ty = false → (K₀.Γ.find? (·.name == ty)).any (·.sort == 0) = true →
     EvalAtIf { K₀ with Δ := Δ } ρ φ n (.matchInd p ty arms)
       (fun s => (K₀.D.flags (scopeOf s) (.matchInd p ty arms)).2 = true ∧
         ∃ s₁, tagOf { K₀ with Δ := Δ } φ p indTag s = some (.proof, s₁))
