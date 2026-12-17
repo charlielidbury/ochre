@@ -28,7 +28,8 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form
 -- untyped run, a direct place, not in tail position) is the DERIVED step `stepBlockMatch` (`Steps/MasterBlock.lean`, from
 -- `BlockCallPtG` and `BlockCallFnG`); the rest is restated there as `BlockMatchTypedG` (the type-checking run),
 -- `BlockMatchUnknownG` (an unknown scrutinee) and `MatchTailSevG` (a match in tail position, which is no block;
--- lead107: its several-constructor half DERIVED, `stepMatchTailSev_val`, the rest renamed `MatchTailNatG`).
+-- lead107: its several-constructor half DERIVED, `stepMatchTailSev_val`; lead108: its number half, `MatchTailNatG`
+-- between, DERIVED, `stepMatchTailNat_val`: deleted).
 
 /-- (R6 b, merge1; D182) **The type `sealedType` reads off a sealed program's text means the reference's type of that
 sealed value** (MIXED; stated, not proved). `sealedType` reads, from the text [Close] wrote, the head's function type at

@@ -60,7 +60,10 @@ CASES = {
                  # which mapCls tags " | tail class"); lead107 credited it by exclusion (TS00 reports the difference)
                  ('stepMatchTailSev_val', 'MasterMatchTail.lean', lambda c: 'tail class' in c),
                  ],
-    'matchNat': [('stepBlockMatchNat', 'MasterBlock.lean', lambda c: 'block class' in c)],
+    'matchNat': [('stepBlockMatchNat', 'MasterBlock.lean', lambda c: 'block class' in c),
+                 # lead108: the match on a number in tail position (stepMatchTailNat_val's premises, EXACTLY: Sweep's
+                 # tailNatClassAt, which mapCls tags " | tail class")
+                 ('stepMatchTailNat_val', 'MasterMatchTail.lean', lambda c: 'tail class' in c)],
     'tMatchNat': [('tStepMatchNat_of', 'MasterMatch.lean', ALL)],
     'tMatchInd': [('tStepMatchInd_of', 'MasterMatchInd.lean', ALL)],
     'tOther': [('tStepOther_free', 'Machine/TailOther.lean', ALL)],

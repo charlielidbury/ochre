@@ -4034,6 +4034,22 @@ def tailSevMissAt (st : MState) (t : Term) (own : Option Bool) : List String := 
 /-- lead108: the class of `stepMatchTailSev_val` (`tailSevMissAt` empty). -/
 def tailSevClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := (tailSevMissAt st t own).isEmpty
 
+/-- lead108: the premises of `stepMatchTailNat_val` (`Steps/MasterMatchTail.lean`) at a recorded run, EXACTLY: unchecked,
+`.matchNat p z u` with `p` direct, and at the core entry a frame and the tail flag set. Not premises: the content after
+the access (an untyped run past it is at a numeral or fails) and the declared reading. The failing premises, by name. -/
+def tailNatMissAt (st : MState) (t : Term) (own : Option Bool) : List String := Id.run do
+  let .matchNat q _ _ := t | return ["not a match on a number"]
+  let stC := coreEntryE st false t
+  let mut out : List String := []
+  if own != some false then out := out ++ [s!"not unchecked ({ownStr own})"]
+  if !placeDirectE q then out := out ++ ["the place not direct"]
+  if !(0 < stC.env.size) then out := out ++ ["no frame"]
+  if !stC.curTail then out := out ++ ["the tail flag clear"]
+  return out
+
+/-- lead108: the class of `stepMatchTailNat_val` (`tailNatMissAt` empty). -/
+def tailNatClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := (tailNatMissAt st t own).isEmpty
+
 /-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
 start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
 place's shape, the call's head, the `let`'s right-hand side. -/
@@ -4053,8 +4069,9 @@ def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
     | _ => ""
   -- lead106: the class of `stepBlockMatchInd`/`stepBlockMatchNat` (`blockClassAt`), which the map credits
   let blk := if blockClassAt st t own then " | block class" else ""
-  -- lead108: the class of `stepMatchTailSev_val` (`tailSevClassAt`), which the map credits
-  let tl := if tailSevClassAt st t own then " | tail class" else ""
+  -- lead108: the class of `stepMatchTailSev_val` (`tailSevClassAt`) or `stepMatchTailNat_val` (`tailNatClassAt`), which
+  -- the map credits
+  let tl := if tailSevClassAt st t own || tailNatClassAt st t own then " | tail class" else ""
   s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}{blk}{tl}"
 
 /-! ### lead85, job 1 (a): the hint at an unchecked run (rows HO00 to HO02)
@@ -4360,6 +4377,15 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           else s!"the old exclusion only, the class fails at: {", ".intercalate miss}"
         tab := noteC tab "TS00 (report) the class of stepMatchTailSev_val (exact, tailSevMissAt) against the old exclusion: selected runs and the exclusion's others, by what distinguishes them"
           true (clsOf pg kind) w (exs kind)
+    -- lead108: the class of stepMatchTailNat_val (`tailNatMissAt`) at every unchecked match on a number: selected, the
+    -- block class, or neither (with the tail class's failing premises)
+    if (p.t matches .matchNat ..) && p.own == some false then
+      let miss := tailNatMissAt p.st p.t p.own
+      let kind :=
+        if miss.isEmpty then "selected" else if blockClassAt p.st p.t p.own then "the block class"
+        else s!"neither, the tail class fails at: {", ".intercalate miss}"
+      tab := noteC tab "TN00 (report) the class of stepMatchTailNat_val (exact, tailNatMissAt) at every unchecked match on a number: selected, the block class, or neither (by the failing premise)"
+        true (clsOf pg kind) w (exs kind)
     -- the map (lead81, task 2): every COVERED (gated) run, by former and the case its step's derivation splits on
     if pg then
       tab := noteC tab "Z00 (report) MAP: covered runs by former and case" true (mapCls p.st p.t p.own) w ""

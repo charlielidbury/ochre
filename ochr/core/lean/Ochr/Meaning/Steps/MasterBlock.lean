@@ -397,17 +397,9 @@ def BlockMatchUnknownG (K : RunCtx) (φ : Future) : Prop :=
         (K.D.declOf (DecideScope.topReadings st) mt).isProof = false)
       (fun typed => typed = false)
 
-/-- (lead105; lead107: RESTATED to what remains, and renamed from `MatchTailSevG`) **A match on a number in tail
-position** (MIXED; unproved): NOT a block on either side (`runT`'s `tl = true` branch; the checker's `joinDrop` around
-the arm in place). Its `.matchInd` half (a match on several constructors in tail position) is DERIVED by
-`stepMatchTailSev_val` (`Steps/MasterMatchTail.lean`) from `MatchIndTagG`, `JoinDropG`, and was deleted from here. What
-would prove this half: the same route at `.matchNat` (the checker's tail branch at a numeral, `Machine.lean`'s D84 `joinDrop`
-around the arm in place; `MatchTagG`'s tag; `JoinDropG`), never derived before (53d75f3c4 had the eval-side number match at a
-known constructor STATED only, `MatchKnownDerivation`). -/
-def MatchTailNatG (K : RunCtx) (φ : Future) : Prop :=
-  ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (z u : Term), p.Direct →
-    CoreSimK { K with Δ := Δ } ρ φ n (.matchNat p z u)
-      (fun st => 0 < st.env.size ∧ st.curTail = true ∧
-        (K.D.declOf (DecideScope.topReadings st) (.matchNat p z u)).isProof = false)
+-- (lead105) `MatchTailSevG`, a match in tail position (no block on either side): DELETED in two halves: the match on
+-- several constructors DERIVED by `stepMatchTailSev_val` (lead107), the match on a number by `stepMatchTailNat_val`
+-- (lead108; it was `MatchTailNatG` between), both in `Steps/MasterMatchTail.lean` and stronger (no premise on the
+-- declared reading).
 
 end Ochr.Meaning.Steps.Form.Master

@@ -292,8 +292,8 @@ end
 
 /-! ## The match on a number in tail position (lead107) -/
 
-/-- **The number's tag at an UNTYPED access** (MIXED, NEW, lead107; unproved; NO CONSUMER YET: the number's tail step it is for, `matchTailNat_coreK`, is not
-written: lead107's draft timed out at `whnf` and was removed; see `BLOCK-HANDOFF.md`): `MatchTagG` (row 29) at the access an
+/-- **The number's tag at an UNTYPED access** (MIXED, NEW, lead107; unproved; its consumer: `matchTailNat_coreK`, the number's tail step,
+lead108): `MatchTagG` (row 29) at the access an
 untyped run makes, which skips `natScrutinee` (`evalMatch`: `if typed then natScrutinee`), and with the access's
 typedness clause (`TypedKeptG` keeps typedness at the typed access only). The checker's access of `p`
 (`accessPath`, `accessNeutralHead`) against the reference's `tagOf` at `natTag`: the relation after, under an extension,
@@ -475,8 +475,8 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
 scrutinee) in the class: a frame, the tail flag set. A run in tail position is never type-checking (`CoreSimK`'s premise
 `typed = true → curTail = false`), and an untyped run past the access is at a numeral or fails, so neither is a premise;
 nor is the declared reading. ASSUMES 2 named facts, `MatchTagUG` and `JoinDropG` (MIXED), with `ValsCongrA`,
-`MachineClean`, `Strict.FundCtx K` (as every derived step). Replaces `MatchTailNatG` (and is stronger: no premise on the
-declared reading). -/
+`MachineClean`, `Strict.FundCtx K` (as every derived step). Replaces `MatchTailNatG` (deleted; this is stronger: no premise
+on the declared reading). -/
 theorem stepMatchTailNat_val (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCongrA) (hcl : MachineClean)
     (hc : Strict.FundCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (z u : Term), p.Direct →
