@@ -1867,6 +1867,25 @@ def movedPlace_step_stmt (K : RunCtx) (ρ : Assignment) (φ : Future) (fuel : Na
       CtxOk { K with Δ := Δ' } ρ' st' ∧ Rel { K with Δ := Δ' } ρ' φ π st' s' ∧
       Good K.dm ({ K with Δ := Δ' } : RunCtx).M K.Γ ρ' st' ∧ MPOut st' q q'
 
+/-- **The join's data drop writes over no wrapped token** (`DropNotWrappedTokG`, CHECKER; lead120, the team lead's
+ruling on the one erasure predicate, `OPEN.md`). At the DATA case of the checker's drop of a place at a join
+(`Ochr.dropAtJoin`: the content is there, not `⊥`, not a borrow; not a copy, `copyRead` answering `false`; then the
+access along and inside the place and the log), if the binding's value after the access is the token seen through its
+wrappers (`tokThru`), the place's content is the BARE token. Why it is needed: since the skeleton's erasure reads
+`tokThru` (`tokAt`), the drop's write of `⊥` at a binding holding a wrapped token would turn an erased position into a
+compared one (`botWrite_rel`'s `hold`). Its cases are exactly the two the change opened: a root holding a global loan
+over a token (`gloan l ⋆`, path empty), and a place under derefs whose content is a borrow or a global loan of a token.
+The bare token is not excluded: a place at the grain holding `⋆` is a copy (`ShapeFacts.proofCopy`), which the join
+never drops (`dropOne_exists`). -/
+def DropNotWrappedTokG : Prop :=
+  ∀ (fuel : Nat) (q : Place) (st st₁ st₂ st₃ : MState) (pos : Pos) (v : Value) (b₁ b₂ b₃ : Nat),
+    ckVarPos st.env q.steps.1 = some pos → (valAt st.env pos).follow q.steps.2 = some v →
+    (∀ l w, v ≠ .borrow l w) → v ≠ .bot → (v = .proof → ∃ b₀, Runs (Ochr.underProof q) st b₀ false st) →
+    Runs (Ochr.copyRead fuel q) st b₁ false st₁ →
+    Runs (do Ochr.accessPath fuel q; Ochr.accessInside fuel q) st₁ b₂ () st₂ →
+    Runs (Ochr.logEffect q "moves") st₂ b₃ () st₃ →
+    tokThru (valAt st₃.env pos) = true → (valAt st₃.env pos).follow q.steps.2 = some .proof
+
 /-- **[Join], the drop of one place** (`Machine.joinDrop`'s loop body: `movedPlace`, then
 `dropAtJoin`), in the simulation form: from related states, the checker's re-rooting and drop of a
 place of the join's list is the reference's drop of it (`joinDropOne`: the lent prefix accessed
@@ -1874,9 +1893,10 @@ whole, then `dropAt`). The place is at the join's grain (`GrainOk`) and is not o
 join moves only what is not a copy: D84, `jdMoves`). `movedPlace` may η-refine an unknown or
 generalise a sealed program, creating unknowns, so the assignment AND the run context's `Δ` are
 extended (docs/31 D20 item 7: a step that creates unknowns hands on an extended context; the
-reference's drop reads no `Δ`, so `joinDropOne` is the same under either). -/
+reference's drop reads no `Δ`, so `joinDropOne` is the same under either). Takes the checker fact
+`DropNotWrappedTokG` (lead120: the join's data drop writes over no wrapped token). -/
 def dropOne_step_stmt (K : RunCtx) (ρ : Assignment) (φ : Future) (fuel : Nat) : Prop :=
-  ∀ (st st' : MState) (q : Place) (s : SState) (π : Nat → Nat)
+  ∀ (_hdrop : DropNotWrappedTokG) (st st' : MState) (q : Place) (s : SState) (π : Nat → Nat)
     (hg : Good K.dm K.M K.Γ ρ st) (hctx : CtxOk K ρ st) (hs : Rel K ρ φ π st s)
     (hgrain : GrainOk K.D K.Γ (scopeOf s) q) (hcopy : K.D.copy (K.D.placeDecl (scopeOf s) q) = false)
     (hD : DecTab K.D st')
@@ -1893,9 +1913,10 @@ no copy), the states after the checker's drops and after the reference's `joinDr
 under an assignment and a `Δ` extended at the unknowns `movedPlace` creates (D20 item 7). The arm's
 result is in flight: the checker's state is given with it pushed as a temporary, as `joinDrop`
 holds it. (D28's alignment of two drop lists that differed by early-ended borrow variables is gone
-with them, D29; the grain and copy hypotheses and the extended context are D29's task C findings.) -/
+with them, D29; the grain and copy hypotheses and the extended context are D29's task C findings.) Takes the
+checker fact `DropNotWrappedTokG` (lead120), for each place's drop. -/
 def joinDrop_step_stmt (K : RunCtx) (ρ : Assignment) (φ : Future) (fuel : Nat) : Prop :=
-  ∀ (st st' : MState) (mt : Term) (entry : List Place)
+  ∀ (_hdrop : DropNotWrappedTokG) (st st' : MState) (mt : Term) (entry : List Place)
     (hg : Good K.dm K.M K.Γ ρ st) (hctx : CtxOk K ρ st)
     (s : SState) (π : Nat → Nat) (hs : Rel K ρ φ π st s)
     (hgrain : ∀ q ∈ K.D.joinMoves (scopeOf s) entry mt, GrainOk K.D K.Γ (scopeOf s) q)

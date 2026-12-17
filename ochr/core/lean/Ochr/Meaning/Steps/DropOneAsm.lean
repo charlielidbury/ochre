@@ -268,7 +268,7 @@ the named obligations and the induction hypothesis's [Access] and [End]: missing
 sides do nothing); a borrow at a root (both end it); a copy (excluded: the join moves no copy);
 data (both access, then write `⊥`/`moved`). In the extended form (main's item 3): the access and
 the end extend the context, and the context after the write is `ctx_botWrite`. -/
-theorem dropOne_exists (fuel : Nat) (ih : StepsIHBelow fuel)
+theorem dropOne_exists (fuel : Nat) (ih : StepsIHBelow fuel) (hdrop : DropNotWrappedTokG)
     (st st' : MState) (q : Place) (s : SState) (π : Nat → Nat)
     (hg : Good K.dm K.M K.Γ ρ st) (hctx : CtxOk K ρ st) (hs : Rel K ρ φ π st s)
     (hgrain : GrainOk K.D K.Γ (scopeOf s) q) (hcopy : K.D.copy (K.D.placeDecl (scopeOf s) q) = false)
@@ -438,24 +438,20 @@ theorem dropOne_exists (fuel : Nat) (ih : StepsIHBelow fuel)
     obtain ⟨f, i, hposfi, hpb, hsp, hroot, hplain, hnat⟩ :=
       botWrite_hyps { K with Δ := Δ₂ } ρ₂ φ st₃ _ π q pos v' hg₃ hsh₃ hs₃ hck'' hgrain₁ hns₁ hupd
     subst hposfi
-    -- the old content is not the token: under a step, the token has no structure; at the root, a
-    -- place at the grain holding `⋆` is a copy ((C⋆)), which the join does not drop
+    -- the old content is not the token through its wrappers (lead120: the erasure reads `tokThru`): by the checker
+    -- fact `DropNotWrappedTokG`, a binding holding a wrapped token at the data drop holds the BARE token at the place,
+    -- and a place at the grain holding `⋆` is a copy ((C⋆)), which the join does not drop
     have hold : tokThru (valAt st₃.env (.bind f i)) = false := by
-      cases hsteps : q.steps.2 with
-      | cons s₀ ss => rw [hsteps] at hupd; exact tokThru_of_updAt_cons hupd
-      | nil =>
-        cases hvt : valAt st₃.env (.bind f i) with
-        | proof =>
-          exfalso
-          have h := hsh₃.proofCopy q (by rw [← rel_scopeOf _ ρ₂ φ hs₃]; exact hgrain₁)
-            (by unfold ckContent; simp [hck'', hsteps, hvt, Value.follow])
-          rw [← rel_scopeOf _ ρ₂ φ hs₃, hcopy₁] at h
-          cases h
-        | borrow l w =>
-          -- (lead120) a borrow at the root gives its position a shape, which the drop's root excludes
-          exfalso; have h := hroot hsteps; rw [shape_eq_shapeOf, hvt] at h; cases h
-        | gloan l w => sorry -- lead120 MEASURE: a global loan over a wrapped token at the root
-        | _ => rfl
+      cases htt : tokThru (valAt st₃.env (.bind f i)) with
+      | false => rfl
+      | true =>
+        exfalso
+        have hfp := hdrop fuel q st st st₂ st₃ (.bind f i) v b₁ b₂ b₃ hck hv hb hbot hproof
+          (by rw [hst₁] at hcr; exact hcr) hacc hlog htt
+        have h := hsh₃.proofCopy q (by rw [← rel_scopeOf _ ρ₂ φ hs₃]; exact hgrain₁)
+          (by unfold ckContent; simp [hck'', hfp])
+        rw [← rel_scopeOf _ ρ₂ φ hs₃, hcopy₁] at h
+        cases h
     have hrel := botWrite_rel { K with Δ := Δ₂ } ρ₂ φ st₃ _ π f i q.steps.2 v' hs₃ hg₃.2.2.1 hpb hsp hupd hold hroot hclear₃ hplain hnat
     -- the reference's write can be made: its reading of the position after its access is the
     -- meaning of the checker's value there (the relation, at the typed future), and writing `⊥`

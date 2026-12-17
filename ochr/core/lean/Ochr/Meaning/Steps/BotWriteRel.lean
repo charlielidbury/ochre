@@ -251,11 +251,6 @@ theorem tokThru_updAt_bot : ∀ (steps : List Step) (v v' : Value),
       · cases hw
     · cases hw
 
-/-- A write along a non-empty path finds no structure in the token: its old content was not the token. -/
-theorem tokThru_of_updAt_cons {g : Value → Value} {s : Step} {ss : List Step} {v v' : Value}
-    (h : Value.updAt g (s :: ss) v = some v') : tokThru v = false := by
-  sorry -- lead120 MEASURE: FALSE with `tokThru` (v = borrow l ⋆, path [deref])
-
 /-- A value with `⊥` along a path is not the token (the token has no structure, and is not `⊥`). -/
 theorem tokThru_of_follow_bot : ∀ (steps : List Step) (v : Value), v.follow steps = some .bot → tokThru v = false
   | [], v, h => by simp only [Value.follow, Option.some.injEq] at h; subst h; rfl

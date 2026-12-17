@@ -1102,7 +1102,7 @@ from the reference state after the re-rooting, and where it re-rooted to a prefi
 `⋆` nothing on either side (`joinDropOne_noop`). -/
 theorem dropOne_step_asm (fuel : Nat) (ih : StepsIHBelow fuel) :
     dropOne_step_stmt K ρ φ (fuel + 1) := by
-  intro st st' q s π hg hctx hs hgrain hcopy hD bh h
+  intro hdrop st st' q s π hg hctx hs hgrain hcopy hD bh h
   obtain ⟨q', st₁, b₁, hmp, hdj⟩ := Runs.bind_inv h
   have hmp' := hmp
   rw [movedPlace_succ_eq] at hmp'
@@ -1119,7 +1119,7 @@ theorem dropOne_step_asm (fuel : Nat) (ih : StepsIHBelow fuel) :
     have hgr₁ : GrainOk K.D K.Γ (scopeOf s₁) q := by rw [scopeOf_alp hs₁or]; exact hgrain
     have hcp₁ : K.D.copy (K.D.placeDecl (scopeOf s₁) q) = false := by
       rw [scopeOf_alp hs₁or]; exact hcopy
-    obtain ⟨ρ₂, Δ₂, E₂⟩ := dropOne_exists { K with Δ := Δ₁ } ρ₁ φ fuel ih st₁ st' q s₁ π hg₁ hctx₁ hrel₁ hgr₁ hcp₁
+    obtain ⟨ρ₂, Δ₂, E₂⟩ := dropOne_exists { K with Δ := Δ₁ } ρ₁ φ fuel ih hdrop st₁ st' q s₁ π hg₁ hctx₁ hrel₁ hgr₁ hcp₁
       pos' w hck' hw' hD b₁ hdj
     have hrel₂ := E₂.rel
     rw [joinDropOne_alp { K with Δ := Δ₁ } φ hpos (alp_idem pos q.steps.2 s) hs₁or] at hrel₂

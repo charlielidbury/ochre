@@ -50,7 +50,7 @@ theorem grows_dropLoop (fuel : Nat) (qs : List Place) : GrowsM (dropLoop fuel qs
   grows_go
 
 theorem joinDrop_step (fuel : Nat) (ih : StepsIHBelow fuel) : joinDrop_step_stmt K ρ φ (fuel + 1) := by
-  intro st st' mt entry hg hctx s π hs hgrain hcopy hD bh h
+  intro hdrop st st' mt entry hg hctx s π hs hgrain hcopy hD bh h
   unfold joinDrop
   change Runs (dropLoop (fuel + 1) (K.D.joinMoves (scopeOf s) entry mt)) st bh () st' at h
   change ∃ (ρ' : Assignment) (Δ' : Nat → TyS), (∀ σ, σ < st.absTy.size → ρ' σ = ρ σ ∧ Δ' σ = K.Δ σ) ∧
@@ -68,7 +68,7 @@ theorem joinDrop_step (fuel : Nat) (ih : StepsIHBelow fuel) : joinDrop_step_stmt
     · cases K; exact hg
   | cons q qs ihq =>
     obtain ⟨st₁, b₁, h1, h2⟩ := runs_dropLoop_cons h
-    obtain ⟨ρ₁, Δ₁, hsz, hext₁, hctx₁, hs₁, hg₁⟩ := dropOne_step K ρ φ fuel ih st st₁ q s π hg hctx hs
+    obtain ⟨ρ₁, Δ₁, hsz, hext₁, hctx₁, hs₁, hg₁⟩ := dropOne_step K ρ φ fuel ih hdrop st st₁ q s π hg hctx hs
       (hsc ▸ hgrain q List.mem_cons_self) (hsc ▸ hcopy q List.mem_cons_self)
       (hD.of_rest (grows_dropLoop _ _) h2) bh h1
     have hsc₁ : scopeOf (joinDropOne K φ s q) = sc := (scopeOf_joinDropOne K φ s q).trans hsc
