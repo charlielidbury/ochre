@@ -18,7 +18,8 @@ the write, at every path: a root's stored type and `*`'s content type are as bef
 The pins, both directions:
 * the clause reads the type after the write (`assign_clause`, by unfolding: it breaks if the test goes back before
   `assignAt`);
-* `OtherTree`, at every data model whose shape for the field is `One`'s tree: the type before the write has no `TA`
+* `OtherTree`, at every data model whose shape for the field is `One`'s tree, the field DEPENDENT (`x : Fin1(n)`; lead111:
+  only a dependent field is read by its content): the type before the write has no `TA`
   (`otherTree_before`: the old test failed), the type after it does (`otherTree_after`: the new test passes);
 * a write that must still FAIL, `ParkNumber`'s shape (`x := 5` into the tree field `x : Fin1(n)`): a number is no
   constructor value, so the type after the write is the shape's own tree type at the current earlier fields, which has no
@@ -78,20 +79,22 @@ theorem semTA_mem (r : Rec) : semTA r ∈ₛ[dm.read] dm.rawTy dTwo r := by
 /-- **`OtherTree`, before the write** (the old test): where the field's shape is `One`'s tree, the read gives the old
 content `O` the type `One` at its own record, and `TA` is no member of it. -/
 theorem otherTree_before {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {r₁ rO rT : Rec}
+    (hdep : d.fieldDependent c i = true)
     (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub dOne r₁) :
     dm.readTy Γ d r c i earlier (semO rO) = some (dm.rawTy dOne rO) ∧ ¬ (semTA rT ∈ₛ[dm.read] dm.rawTy dOne rO) := by
-  refine ⟨by rw [semO, readTy_tree_dat dm Γ hsh]; rfl, fun h => ?_⟩
+  refine ⟨by rw [semO, readTy_tree_dat dm Γ hdep hsh]; rfl, fun h => ?_⟩
   obtain ⟨_, _, he⟩ := dat_of_mem dm h
   simp [semTA, dOne] at he
 
 /-- **`OtherTree`, after the write** (the new test): the read gives `TA` its own type (`Two`, found by name), of which it
 is a member. -/
 theorem otherTree_after {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {r₁ rT : Rec}
+    (hdep : d.fieldDependent c i = true)
     (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub dOne r₁)
     (hΓ : Γ.find? (·.name == "Two") = some dTwo) :
     dm.readTy Γ d r c i earlier (semTA rT) = some (dm.rawTy dTwo rT) ∧ semTA rT ∈ₛ[dm.read] dm.rawTy dTwo rT := by
   refine ⟨?_, semTA_mem dm rT⟩
-  rw [semTA, readTy_tree_dat dm Γ hsh, if_neg (by decide)]
+  rw [semTA, readTy_tree_dat dm Γ hdep hsh, if_neg (by decide)]
   unfold DataModel.ownTy; rw [hΓ]; rfl
 
 /-- **`ParkNumber`, after the write** (a write that must still fail): a number written into a tree-shaped field is read

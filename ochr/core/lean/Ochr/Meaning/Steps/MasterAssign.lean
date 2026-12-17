@@ -534,13 +534,15 @@ theorem stepField_set (T : TyS) {n : String} {r : Rec} {c i : Nat} {fs : List Se
     · rw [if_pos ⟨hn, trivial⟩, if_pos hn, List.getElem?_set_self (by simpa using hi), List.take_set_of_le (Nat.le_refl _)]
     · rw [if_neg (fun h => hn h.1), if_neg hn]
 
-/-- **(ii), a tree holding a constructor value**: the content's own type: its declaration at its own record where it is
-the shape's declaration, else its own declaration found by name (`ownTy`, a strong update's tree). -/
+/-- **(ii), a DEPENDENT tree field holding a constructor value**: the content's own type: its declaration at its own
+record where it is the shape's declaration, else its own declaration found by name (`ownTy`, a strong update's tree).
+A field that is not dependent is read at its shape whatever it holds (lead111, `DataModel.readTy_of_not_dep`). -/
 theorem readTy_tree_dat {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {d' : IndDecl} {r₀ : Rec}
+    (hdep : d.fieldDependent c i = true)
     (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub d' r₀) (n : String) (r' : Rec) (c' : Nat) (fs : List Sem) :
     dm.readTy Γ d r c i earlier (.dat n r' c' fs) =
       if n = d'.name then some (dm.rawTy d' r') else dm.ownTy Γ n r' := by
-  unfold DataModel.readTy; rw [hsh]
+  unfold DataModel.readTy; rw [if_pos hdep, hsh]
 
 /-- **(ii), every other field**: the shape's type at the current earlier fields, whatever the content (a leaf, a proof
 field, or a tree holding no constructor value: an unknown's or a sealed program's meaning that is none, `moved`). -/
@@ -548,6 +550,8 @@ theorem readTy_of_not_dat {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Se
     (h : ∀ d' r₀ n r' c' fs, dm.sig.shape d r c i (earlier.map Sem.small) = .sub d' r₀ → w ≠ .dat n r' c' fs) :
     dm.readTy Γ d r c i earlier w = dm.shapeReadTy (dm.sig.shape d r c i (earlier.map Sem.small)) := by
   unfold DataModel.readTy
+  split
+  case isFalse => rfl
   generalize hs : dm.sig.shape d r c i (earlier.map Sem.small) = sh at h
   cases sh with
   | sub d' r₀ =>
@@ -556,12 +560,13 @@ theorem readTy_of_not_dat {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Se
     | _ => rfl
   | _ => rfl
 
-/-- **The test is vacuous at a tree for a whole member of a data type** (what "storable" must mean in the model for the
-checker's unchecked strong update): at a field whose shape is a tree, a member of the data type of a declaration `D` at
+/-- **The test is vacuous at a dependent tree field for a whole member of a data type** (what "storable" must mean in the
+model for the checker's unchecked strong update, which only a DEPENDENT field takes, `Machine.strongUpdate`; lead111: at a
+field that is not dependent the test is the shape's type): at a dependent field whose shape is a tree, a member of the data type of a declaration `D` at
 some record is a member of the type the read gives it, where `D` is the shape's declaration if it has its name, and the
 program's declaration of that name otherwise. -/
 theorem mem_readTy_tree {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {d' : IndDecl} {r₀ : Rec}
-    {D : IndDecl} {R : Rec} {w : Sem}
+    {D : IndDecl} {R : Rec} {w : Sem} (hdep : d.fieldDependent c i = true)
     (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub d' r₀) (hw : w ∈ₛ[dm.read] dm.rawTy D R)
     (hD : D.name = d'.name → D = d') (hΓ : D.name ≠ d'.name → Γ.find? (·.name == D.name) = some D) :
     ∃ U, dm.readTy Γ d r c i earlier w = some U ∧ w ∈ₛ[dm.read] U := by
@@ -569,7 +574,7 @@ theorem mem_readTy_tree {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem}
     obtain ⟨a, ha⟩ := hw
     exact (dm.mem_iff_meanC D R w).2 ⟨a, (dm.read_car a).symm.trans ha⟩
   obtain ⟨c₁, fs, rfl, -⟩ := (DataLib.mem_iff dm.sig D R _).1 hm
-  rw [readTy_tree_dat dm Γ hsh]
+  rw [readTy_tree_dat dm Γ hdep hsh]
   by_cases hn : D.name = d'.name
   · rw [if_pos hn, ← hD hn]; exact ⟨_, rfl, hw⟩
   · rw [if_neg hn]; unfold DataModel.ownTy; rw [hΓ hn]; exact ⟨_, rfl, hw⟩
@@ -578,11 +583,11 @@ theorem mem_readTy_tree {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem}
 and the value's are what the context finds by their names (`Γ.find?` returns the FIRST declaration of a name, so two
 declarations found by one name are one), the test is vacuous at a tree for a whole member of a data type. -/
 theorem mem_readTy_tree' {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {d' : IndDecl} {r₀ : Rec}
-    {D : IndDecl} {R : Rec} {w : Sem}
+    {D : IndDecl} {R : Rec} {w : Sem} (hdep : d.fieldDependent c i = true)
     (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub d' r₀) (hw : w ∈ₛ[dm.read] dm.rawTy D R)
     (hD : Γ.find? (·.name == D.name) = some D) (hd' : Γ.find? (·.name == d'.name) = some d') :
     ∃ U, dm.readTy Γ d r c i earlier w = some U ∧ w ∈ₛ[dm.read] U :=
-  mem_readTy_tree dm Γ hsh hw (fun e => by rw [e] at hD; exact Option.some.inj (hD.symm.trans hd')) (fun _ => hD)
+  mem_readTy_tree dm Γ hdep hsh hw (fun e => by rw [e] at hD; exact Option.some.inj (hD.symm.trans hd')) (fun _ => hD)
 
 end
 
