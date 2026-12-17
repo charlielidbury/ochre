@@ -166,6 +166,29 @@ def ReadOutG : Prop :=
 def RepackHolds (n : Nat) (p : Place) (T : Value) (st : MState) : Prop :=
   ∃ (b : Nat) (st' : MState), Runs (Ochr.repackAt n p T "read whole") st b () st'
 
+/-- **A good meaning at its OWN type** (lead113, RULING 2 (i)): `err`, or whole and, where it is a constructor value, a
+member of its own declaration (found by name among the program's declarations, `DataModel.ownTy`) at its own record.
+The type a place reads it at then follows by the record argument (open membership at the model's own data type,
+`DataModel.OwnData`, RULING 1; unique names, `OpaqueCtx.names`). -/
+def GoodOwn (K : RunCtx) (v : Sem) : Prop :=
+  v = .err ∨ (v.whole ∧ ∀ n r c fs, v = .dat n r c fs → ∃ T, K.dm.ownTy K.Γ n r = some T ∧ v ∈ₛ[K.dm.read] T)
+
+/-- **What [Repack]'s model half takes of the context** (lead113, RULING 2; CONTEXT: discharged at the top together with
+`Strict.FundCtx`, of which it is the same kind, what a fact takes of the context and no step changes). The parts the
+checker's [Repack] does not look into (`hasDependent`, `packedErr`'s leaves) are good by the context: (i) a sealed
+program means `err` or a good result at its own type (the checker's [Return] treats every sealed program as whole;
+FALSE without it at a binding holding a sealed program whose meaning is an open value, lead113's State 2); (ii) a
+closure means a whole value (at a Π type open membership is then membership); (iii) the program's declarations have
+unique names (a constructor value names its declaration; `ownTy` finds it by name). -/
+structure OpaqueCtx (K : RunCtx) : Prop where
+  sealed : ∀ ρ φ T t, GoodOwn K (K.C.sealed ρ φ T t)
+  clo : ∀ ρ φ caps t rd, (K.C.clo ρ φ caps t rd).whole
+  names : (K.Γ.map (·.name)).Nodup
+
+/-- The condition does not read `Δ`. -/
+theorem OpaqueCtx.withΔ {K : RunCtx} (h : OpaqueCtx K) (Δ : Nat → TyS) : OpaqueCtx { K with Δ := Δ } :=
+  ⟨h.sealed, h.clo, h.names⟩
+
 /-- **[Repack]'s MODEL half** (lead94, RULING-94-1 (2); MODEL; unproved. FALSE AS FIRST STATED, by unfolding, at a
 NON-dependent record holding in a tree field a tree of the field's declaration at another record, `MkBox(Cons(True, Nil))`
 at `Box(List(Nat))`: `SGood`'s open membership admitted it, `readTy` reading a tree at its own record in every data field;
@@ -189,7 +212,7 @@ def RepackSoundM : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
     (n m b : Nat) (T v : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
-    st₁.typing = true → ContentOk K φ p s →
+    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
     K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
     Runs (Ochr.readPlace m p) st₁ b v st' →
     ∀ x s', contentOf K φ p s = some (x, s') → ReadGood K.dm.read x.2.1.m x.1
@@ -213,12 +236,15 @@ part under the place does not: the read's [Access] ends its borrow and the refer
 membership only [End]'s [Repack] (run when `typing` is on, which neither this fact nor `RepackSoundM` assumes) or the
 strict end (`EndOk`, via `ContentOk`, not a premise) gives: FALSE AS STATED, by that reading, at an untyped read ending
 a borrow whose content was left open; REPAIRED (lead113, the orchestrator's ruling): both facts take `st₁.typing = true`
-and `ContentOk K φ p s`. -/
+and `ContentOk K φ p s`. Then attacked again (lead113): FALSE at a type variable meaning a data code over a foreign
+carrier (repaired in the model: `OMem.dat` at the model's own data type, `DataModel.OwnData`, RULING 1) and at a
+sealed program meaning an open value (repaired by the context condition `OpaqueCtx`, a premise of both facts,
+RULING 2). -/
 def RepackPlainG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
     (n m b : Nat) (T v : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
-    st₁.typing = true → ContentOk K φ p s →
+    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
     K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
     Runs (Ochr.readPlace m p) st₁ b v st' →
     ∀ x s', contentOf K φ p s = some (x, s') →
@@ -228,8 +254,8 @@ def RepackPlainG : Prop :=
 /-- **`RepackSoundM` DERIVED** (lead112) from its mixed half `RepackPlainG` and the model lemma `plain_mem` (PROVED:
 a plain whole open member with no tuple-form number is a member). -/
 theorem repackSoundM_of_plain (h : RepackPlainG) : RepackSoundM := by
-  intro K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hfl hRH hrd x s' hx
-  rcases h K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hfl hRH hrd x s' hx with hg | ⟨hO, hw, hn, hpl⟩
+  intro K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx
+  rcases h K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx with hg | ⟨hO, hw, hn, hpl⟩
   · exact hg
   · exact .inl (DataModel.plain_mem hO hw hn hpl)
 
@@ -478,7 +504,7 @@ variable {K : RunCtx} {φ : Future}
 /-- **The read of a direct place, at `evalCore`, in general** (typed or untyped, at every tail flag), from the five
 facts `PlaceInvD` (checker), `PlaceTypeG` (mixed), `ReadInvD` (checker), `AccessG` (mixed), `ReadOutG` (mixed). -/
 theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG)
-    (hROC : ReadOutC) (hRO : ReadOutG) (hRC : RepackC) (hRS : RepackSoundM)
+    (hROC : ReadOutC) (hRO : ReadOutG) (hRC : RepackC) (hRS : RepackSoundM) (hoc : OpaqueCtx K)
     {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) (hih : IH K φ (m + 1)) :
     CoreSimKT K ρ φ (m + 1) (.place p) (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hne hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ _ hfl hok hD _ _ bh h
@@ -497,7 +523,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
         subst ht
         obtain ⟨T, -, hold⟩ := hRC (n + 1) st.wantHere p st st₁ b₁ T? hm hT
         exact hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st' s p (n + 1) (n + 1) b₂ T v (hm.of_modeEq hK₁.mode)
-          (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS e hco hfl hold hR x s'' hx')
+          (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS e hco (hoc.withΔ Δ₁) hfl hold hR x s'' hx')
       hD hR
   refine ⟨⟨ρ', Δ', π', r, s', he₁.trans he', by rw [hx]; exact hrd, hmean, ?_, hlab,
     Pre.of_kern (kern_withTempT_none st' v T?) hp', Rel.of_kern (kern_withTempT_none st' v T?) hr',
@@ -515,7 +541,8 @@ data** (docs/31 D181, D182), with what the run keeps. ASSUMES 7 facts: `EvalInvD
 `BorrowReadWhole` (checker; PROVED, `Machine.borrowReadWhole`), `PlaceTypeG`, `AccessG`, `ReadOutG` (each
 part checker, part model). It uses no induction hypothesis (a read has no sub-run). -/
 theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD)
-    (hBW : BorrowReadWhole) (hA : AccessG) (hROC : ReadOutC) (hRO : ReadOutG) (hRC : RepackC) (hRS : RepackSoundM) :
+    (hBW : BorrowReadWhole) (hA : AccessG) (hROC : ReadOutC) (hRO : ReadOutG) (hRC : RepackC) (hRS : RepackSoundM)
+    (hoc : OpaqueCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.place p)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.place p) ≠ .any ∧
@@ -529,7 +556,7 @@ theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) 
     (fun a b hk ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2)
-    (fun st st' typed hint v T? s π hue hP => place_coreT (K := { K with Δ := Δ }) hPI hPT hRI hBW hA hROC hRO hRC hRS hdir
+    (fun st st' typed hint v T? s π hue hP => place_coreT (K := { K with Δ := Δ }) hPI hPT hRI hBW hA hROC hRO hRC hRS (hoc.withΔ Δ) hdir
       (fun m' hm' => hih m' (by omega)) st st' typed hint v T? s π hue hP.1)
 
 end

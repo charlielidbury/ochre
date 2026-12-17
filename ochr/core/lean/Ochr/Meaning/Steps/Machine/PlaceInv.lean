@@ -72,14 +72,15 @@ theorem placeInvD : Master.PlaceInvD := by
   | succ n => exact ⟨n, s₃, _, _, rfl, hpt, hr⟩
 
 /-- **`stepPlace_direct` with its two inversions discharged** (`EvalInvDT`, `PlaceInvD`): ASSUMES 8 facts
-(`PlaceTypeG`, `ReadInvD`, `BorrowReadWhole`, `AccessG`, `ReadOutC` (checker, lead94), `ReadOutG` (model since lead94), `RepackC` (checker, lead94), `RepackSoundM` (model, lead94)). -/
+(`PlaceTypeG`, `ReadInvD`, `BorrowReadWhole`, `AccessG`, `ReadOutC` (checker, lead94), `ReadOutG` (model since lead94), `RepackC` (checker, lead94), `RepackSoundM` (model, lead94)) and the context condition `OpaqueCtx` (lead113, RULING 2:
+what the context gives of sealed programs, closures and declaration names; discharged at the top with `Strict.FundCtx`). -/
 theorem stepPlace_direct5 {K : RunCtx} {φ : Future} (hPT : Master.PlaceTypeG) (hRI : Master.ReadInvD)
     (hBW : Master.BorrowReadWhole) (hA : Master.AccessG) (hROC : Master.ReadOutC)
-    (hRO : Master.ReadOutG) (hRC : Master.RepackC) (hRS : Master.RepackSoundM) :
+    (hRO : Master.ReadOutG) (hRC : Master.RepackC) (hRS : Master.RepackSoundM) (hoc : Master.OpaqueCtx K) :
     ∀ n, Master.IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       Master.EvalSimK { K with Δ := Δ } ρ φ n (.place p)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.place p) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.place p)).isProof = false) :=
-  Master.stepPlace_direct evalInvDT placeInvD hPT hRI hBW hA hROC hRO hRC hRS
+  Master.stepPlace_direct evalInvDT placeInvD hPT hRI hBW hA hROC hRO hRC hRS hoc
 
 end Ochr.Meaning.Steps.Machine
