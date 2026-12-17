@@ -58,18 +58,134 @@ def ValAgreeG : Prop :=
     (∀ g, w = .gfn g → K.cur.map (·.1) ≠ some g) →
     (Value.tyS K.dm K.M K.Γ ρ T).m = (valT K ρ φ H w).m
 
-/-- (VR) **At a CHECKED run the reference's `.val` succeeds** (MODEL, with the checker's run as a premise; lead92,
-docs/31 D437): its tests at the value (`strictVal`) pass at the checker's hint. At an unchecked run it is `EvalAt`'s
-entry condition. The checker half (which kinds a checked run meets, and `⋆`'s hint a proposition) is row VK02. -/
+/-- **The kinds of embedded value at which the reference's `.val` test can FAIL** (lead109): `⋆` (good at the hint), a
+constructor value (a member of its type, its meaning not `err`), a closure and a sealed program (their meaning not
+`err`; a sealed program good at the type it gets), `&A` (its meaning `A`'s: good at its universe only where `A` means a
+type) and a Π-type value (its meaning its code's run: good at its universe where that run returns a canonical code or
+fails). At every other open kind the test passes at every hint from every state (`strictVal_isSome_of_not_refKind`). -/
+def ValRefKind (w : Value) : Prop :=
+  w = .proof ∨ (∃ ty c h ps fs, w = .ind ty c h ps fs) ∨ (∃ cs t rd, w = .clo cs t rd) ∨ (∃ t, w = .sealed t) ∨
+    (∃ A, w = .tRef A) ∨ (∃ cs t rd, w = .tPi cs t rd)
+
+/-- (VR) **At a CHECKED run the reference's `.val` succeeds, at the kinds where its test can fail** (MODEL, with the
+checker's run as a premise; lead92, docs/31 D437; RESTATED by lead109 to the kinds of `ValRefKind`: at the other open
+kinds it is PROVED, `strictVal_isSome_of_not_refKind`): its tests at the value (`strictVal`) pass at the checker's hint.
+At an unchecked run it is `EvalAt`'s entry condition. STILL FALSE AS STATED at each of its kinds (lead109, by kind; the
+entry condition `valsOk ValsP` does not give it: `ValsP` is the fundamental lemma at `.val v`, "IF the reference's run
+succeeds THEN its result is good", which a value whose run always fails meets vacuously): from the empty state, `⋆` at
+the hint `0 = 1`; `Box.mk(())` with its parameter written `Nat` (the checker types it `Box(Nat)` unread, `valType?`'s
+D49 (4)), or a parameterless declaration's constructor with an ill-typed field (`indValType?` reads no field); a
+closure whose capture is no member of its recorded type (meaning `err`; the checker types it by its Π unread); a sealed
+program whose run fails (the checker reads its type off its text, D182); `&0` (the checker's `sortOf` reads `&_` as
+`Sort 1` unread; the reference's meaning `0` is no type). What the entry would have to carry, by kind: the hint's
+proposition true at `⋆`; membership of its type at a constructor value; captures members and the code's run succeeding
+at a closure; the run succeeding with a whole value good at its type at a sealed program; `A` a type at `&A`; the code's
+run returning a canonical code at a Π-type value (not settled: no counterexample found, no theorem that the reference
+builds only canonical codes). The checker half (which kinds a checked run meets, and `⋆`'s hint a proposition) is row
+VK02. -/
 def ValRefG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (w : Value)
     (hint given : Option Value) (st st' : MState) (bh : Nat) (T? : Option Value) (s : SState),
-    ValOpenKind w → K.uc = none → ModeR st → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    ValRefKind w → K.uc = none → ModeR st → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     (Term.val w).valsOk (Strict.ValsP K ρ φ) → (Term.val w).EmbTyped K ρ st → HintBelow hint st.absTy.size →
     EvalClean K.Γ st (.val w) hint →
     Runs (Ochr.eval n true (.val w) hint given) st bh (w, T?) st' →
     (strictVal K.dm.read w (meanV K ρ φ (hintM K ρ hint) w,
       { valT K ρ φ (hintM K ρ hint) w with label := none }) s).isSome
+
+/-- **A canonical type is good at its own universe** (lead109): `tyUniv` gives the universe of its level, of which a
+canonical code of that level is a member (levels 0 to 2), or the error type (no level, or level 3), where a type is
+good as a value with no data. -/
+theorem valGood_ty_canon (R : DataRead) (x : Sem) (hx : ∃ T, x = .ty T ∧ T.Canon) :
+    ValGood R (x, { tyUniv x with label := none }) := by
+  obtain ⟨T, rfl, hc⟩ := hx
+  have herr : ∀ U : TyS, U.m = TyM.err → ValGood R (.ty T, { U with label := none }) :=
+    fun U hU => .inr (.inr ⟨hU, .inl ⟨T, rfl⟩⟩)
+  have hin : ∀ X : TyM, Sem.ty T ∈ₛ[R] X → ValGood R (.ty T, { TyS.plain X with label := none }) :=
+    fun X h => .inl h
+  simp only [tyUniv]
+  cases hl : T.level with
+  | none => exact herr _ rfl
+  | some l =>
+    match l, hl with
+    | 0, hl =>
+      refine hin _ ?_
+      cases T with
+      | t0 A c => cases c with
+        | prop P => exact Strict.ty_univ0_mem P
+        | data d r B => simp only [TyM.level, Code0.level] at hl; split at hl <;> simp at hl
+        | _ => simp [TyM.level, Code0.level] at hl
+      | t1 A c => cases c with
+        | lift => exact hc.elim
+        | _ => simp [TyM.level, Code1.level] at hl
+      | t2 A c => cases c with
+        | lift => exact hc.elim
+        | _ => simp [TyM.level, Code2.level] at hl
+    | 1, hl =>
+      refine hin _ ?_
+      cases T with
+      | t0 A c => exact Strict.ty_univ1_mem c hl
+      | t1 A c => cases c with
+        | lift => exact hc.elim
+        | _ => simp [TyM.level, Code1.level] at hl
+      | t2 A c => cases c with
+        | lift => exact hc.elim
+        | _ => simp [TyM.level, Code2.level] at hl
+    | 2, hl =>
+      refine hin _ ?_
+      cases T with
+      | t0 A c => cases c with
+        | data d r B => simp only [TyM.level, Code0.level] at hl; split at hl <;> simp at hl
+        | _ => simp [TyM.level, Code0.level] at hl
+      | t1 A c => cases c with
+        | lift => exact hc.elim
+        | _ => exact Strict.ty_univ2_mem _ hl
+      | t2 A c => cases c with
+        | lift => exact hc.elim
+        | _ => simp [TyM.level, Code2.level] at hl
+    | l + 3, _ => exact herr _ rfl
+
+
+/-- A data type's code is canonical. -/
+theorem tyR_canon (dm : DataModel) (d : IndDecl) (r : Rec) : (dm.tyR d r).Canon := by
+  unfold DataModel.tyR; split <;> trivial
+
+/-- **At the open kinds outside `ValRefKind` the reference's `.val` test passes at every hint from every state**
+(lead109; PROVED): a number, a global (the function under check included), `⊥` type themselves untested; `Nat`,
+`Unit`, `Eq(A, a, b)`, `Sort l` and `D(ps)` mean canonical codes (or `err`), good at their own universe. -/
+theorem strictVal_isSome_of_not_refKind (K : RunCtx) (ρ : Assignment) (φ : Future) (H : TyS) (w : Value) (s : SState)
+    (hw : ValOpenKind w) (hk : ¬ ValRefKind w) :
+    (strictVal K.dm.read w (meanV K ρ φ H w, { valT K ρ φ H w with label := none }) s).isSome := by
+  have hty : ∀ v : Value, v.isTyVal = true → (∃ T, meanV K ρ φ H v = .ty T ∧ T.Canon) →
+      (strictVal K.dm.read v (meanV K ρ φ H v, { valT K ρ φ H v with label := none }) s).isSome := by
+    intro v hv hc
+    have hg := valGood_ty_canon K.dm.read _ hc
+    rw [← valT_tyUniv v hv] at hg
+    cases v <;> simp only [Value.isTyVal, Bool.false_eq_true] at hv <;> simp [strictVal, hg]
+  rcases hw with ⟨ty, c, h, ps, fs, rfl⟩ | hv | ⟨t, rfl⟩ | rfl | ⟨cs, t, rd, rfl⟩ | ⟨g, rfl⟩ | ⟨u, rfl, -⟩ | rfl
+  · exact absurd (.inr (.inl ⟨_, _, _, _, _, rfl⟩)) hk
+  · refine hty w hv ?_
+    cases w <;> simp only [Value.isTyVal, Bool.false_eq_true] at hv
+    · refine ⟨_, by rw [meanV], ?_⟩; trivial
+    · refine ⟨_, by rw [meanV], ?_⟩; trivial
+    · rw [meanV]; split <;> exact ⟨_, rfl, by trivial⟩
+    · exact absurd (.inr (.inr (.inr (.inr (.inl ⟨_, rfl⟩))))) hk
+    · exact absurd (.inr (.inr (.inr (.inr (.inr ⟨_, _, _, rfl⟩))))) hk
+    · rename_i l
+      refine ⟨_, by rw [meanV], ?_⟩
+      rcases l with _ | _ | _ | l <;> trivial
+    · rw [meanV]
+      split
+      · split
+        · exact ⟨_, rfl, tyR_canon _ _ _⟩
+        · exact ⟨_, rfl, by trivial⟩
+      · exact ⟨_, rfl, by trivial⟩
+  · exact absurd (.inr (.inr (.inr (.inl ⟨_, rfl⟩)))) hk
+  · exact absurd (.inl rfl) hk
+  · exact absurd (.inr (.inr (.inl ⟨_, _, _, rfl⟩))) hk
+  · simp [strictVal, pure]
+  · simp [strictVal, pure]
+  · simp [strictVal, pure]
 
 /-- An embedded value holds no borrow label. -/
 theorem heldLabel_of_emb {Γ : List IndDecl} {v : Value} (he : EmbOk Γ v) : Value.heldLabel v = none := by
@@ -137,7 +253,9 @@ theorem valKindG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hCR : CurRe
       | true =>
         obtain ⟨rfl, -⟩ := hVI n true w hint given st st' bh v T? hm h
         rw [runT_val_def]
-        exact hR K ρ φ π n v hint given st st' bh T? s (hP v hw) (uc_none_of_typed hue) hm hp hr hS hv het hhb hec h
+        rcases Classical.em (ValRefKind v) with hk | hk
+        · exact hR K ρ φ π n v hint given st st' bh T? s hk (uc_none_of_typed hue) hm hp hr hS hv het hhb hec h
+        · exact strictVal_isSome_of_not_refKind K ρ φ _ v s (hP v hw) hk
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec (.inl rfl) hok' h
   · intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec (.inr ⟨rfl, rfl⟩) hok h
