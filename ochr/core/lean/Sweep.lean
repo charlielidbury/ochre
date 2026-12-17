@@ -4012,6 +4012,28 @@ def blockClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := Id.run d
       (match runT' (matchContent q) stC with | some (.ind .., _) => true | _ => false)
     | _ => match runT' (matchContent q) stC with | some (.zero, _) | some (.succ _, _) => true | _ => false
 
+/-- lead108: the premises of `stepMatchTailSev_val` (`Steps/MasterMatchTail.lean`) at a recorded run, EXACTLY: unchecked
+(`typed = false`), `.matchInd p ty arms` with `p` direct and `oneCtor Γ ty = false` (no declaration, or not exactly one
+constructor), and at the core entry (`coreEntryE`) a frame, the tail flag set, `byTypeMatch` false (`NotByType`, read at
+the entry as `blockClassAt` reads it). NOT premises (so not tested): the content after the access (an untyped run past
+it is at a constructor value or fails) and the declared reading (the step has no premise on it). Each failing premise is
+named in the list returned (empty = selected); TS00 and the map's " | tail class" read it. -/
+def tailSevMissAt (st : MState) (t : Term) (own : Option Bool) : List String := Id.run do
+  let .matchInd q ty arms := t | return ["not a match on constructors"]
+  let stC := coreEntryE st false t
+  let one := (st.inds.find? (fun (d : IndDecl) => d.name == ty)).any fun d => d.ctors.length == 1
+  let mut out : List String := []
+  if own != some false then out := out ++ [s!"not unchecked ({ownStr own})"]
+  if !placeDirectE q then out := out ++ ["the place not direct"]
+  if one then out := out ++ ["one constructor"]
+  if !(0 < stC.env.size) then out := out ++ ["no frame"]
+  if !stC.curTail then out := out ++ ["the tail flag clear"]
+  if (runT' (byTypeMatch ty arms) stC).map (·.1) != some false then out := out ++ ["by type (or byTypeMatch fails)"]
+  return out
+
+/-- lead108: the class of `stepMatchTailSev_val` (`tailSevMissAt` empty). -/
+def tailSevClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := (tailSevMissAt st t own).isEmpty
+
 /-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
 start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
 place's shape, the call's head, the `let`'s right-hand side. -/
@@ -4031,7 +4053,9 @@ def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
     | _ => ""
   -- lead106: the class of `stepBlockMatchInd`/`stepBlockMatchNat` (`blockClassAt`), which the map credits
   let blk := if blockClassAt st t own then " | block class" else ""
-  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}{blk}"
+  -- lead108: the class of `stepMatchTailSev_val` (`tailSevClassAt`), which the map credits
+  let tl := if tailSevClassAt st t own then " | tail class" else ""
+  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}{blk}{tl}"
 
 /-! ### lead85, job 1 (a): the hint at an unchecked run (rows HO00 to HO02)
 
@@ -4323,6 +4347,19 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     -- lead106: the block's call (BK00 to BK03)
     if (p.t matches .matchInd ..) || (p.t matches .matchNat ..) then
       tab := blockRows tab inv w p pex? (ks.filterMap (byId.get? ·)) (clsOf pg "the block's call") exs
+    -- lead108: the class of stepMatchTailSev_val (`tailSevMissAt`), against the exclusion the map credited it by before
+    -- (unchecked, unerased, several, a constructor value, not the block class): the runs either selects, by which
+    if p.t matches .matchInd .. then
+      let miss := tailSevMissAt p.st p.t p.own
+      let c0 := mapCls p.st p.t p.own
+      let has (s : String) : Bool := (c0.splitOn s).length > 1
+      let old := has "unchecked" && has "unerased" && has "several" && has "a constructor value" && !has "block class"
+      if miss.isEmpty || old then
+        let kind :=
+          if miss.isEmpty then (if old then "selected (and by the old exclusion)" else s!"selected, NOT by the old exclusion: {c0}")
+          else s!"the old exclusion only, the class fails at: {", ".intercalate miss}"
+        tab := noteC tab "TS00 (report) the class of stepMatchTailSev_val (exact, tailSevMissAt) against the old exclusion: selected runs and the exclusion's others, by what distinguishes them"
+          true (clsOf pg kind) w (exs kind)
     -- the map (lead81, task 2): every COVERED (gated) run, by former and the case its step's derivation splits on
     if pg then
       tab := noteC tab "Z00 (report) MAP: covered runs by former and case" true (mapCls p.st p.t p.own) w ""
