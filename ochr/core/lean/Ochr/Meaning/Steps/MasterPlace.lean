@@ -166,28 +166,23 @@ def ReadOutG : Prop :=
 def RepackHolds (n : Nat) (p : Place) (T : Value) (st : MState) : Prop :=
   ∃ (b : Nat) (st' : MState), Runs (Ochr.repackAt n p T "read whole") st b () st'
 
-/-- **A good meaning at its OWN type** (lead113, RULING 2 (i)): `err`, or whole and, where it is a constructor value, a
-member of its own declaration (found by name among the program's declarations, `DataModel.ownTy`) at its own record.
-The type a place reads it at then follows by the record argument (open membership at the model's own data type,
-`DataModel.OwnData`, RULING 1; unique names, `OpaqueCtx.names`). -/
-def GoodOwn (K : RunCtx) (v : Sem) : Prop :=
-  v = .err ∨ (v.whole ∧ ∀ n r c fs, v = .dat n r c fs → ∃ T, K.dm.ownTy K.Γ n r = some T ∧ v ∈ₛ[K.dm.read] T)
-
 /-- **What [Repack]'s model half takes of the context** (lead113, RULING 2; CONTEXT: discharged at the top together with
-`Strict.FundCtx`, of which it is the same kind, what a fact takes of the context and no step changes). The parts the
-checker's [Repack] does not look into (`hasDependent`, `packedErr`'s leaves) are good by the context: (i) a sealed
-program means `err` or a good result at its own type (the checker's [Return] treats every sealed program as whole;
-FALSE without it at a binding holding a sealed program whose meaning is an open value, lead113's State 2); (ii) a
-closure means a whole value (at a Π type open membership is then membership); (iii) the program's declarations have
-unique names (a constructor value names its declaration; `ownTy` finds it by name). -/
+`Strict.FundCtx`, of which it is the same kind, what a fact takes of the context and no step changes): the program's
+declarations have unique names (a constructor value names its declaration; `ownTy` finds it by name). CORRECTED (lead117,
+`OPEN.md` row 231): it had two more fields, `sealed` (every `K.C.sealed …` is `err` or good at its own type) and `clo`
+(every `K.C.clo …` is whole), which constrained fields of `K.C` the reference's meaning NEVER READS (`meanV` means a
+sealed program by running its text from the empty state and a closure by running its term in its captures' frame), and
+at the real context `K.C.clo` is the constant `err`, not whole: so the condition could not be discharged and every fact
+taking it was vacuous there. Both fields and their helper `GoodOwn` are DELETED. What the skip case needs of a sealed
+program or a closure in the read's value is to come from the soundness invariant on values (`Strict.VOk`: a sealed
+program's run succeeds whole in its text type; a closure's meaning is a member of its recorded Π), held of the state's
+values, not from the context. -/
 structure OpaqueCtx (K : RunCtx) : Prop where
-  sealed : ∀ ρ φ T t, GoodOwn K (K.C.sealed ρ φ T t)
-  clo : ∀ ρ φ caps t rd, (K.C.clo ρ φ caps t rd).whole
   names : (K.Γ.map (·.name)).Nodup
 
 /-- The condition does not read `Δ`. -/
 theorem OpaqueCtx.withΔ {K : RunCtx} (h : OpaqueCtx K) (Δ : Nat → TyS) : OpaqueCtx { K with Δ := Δ } :=
-  ⟨h.sealed, h.clo, h.names⟩
+  ⟨h.names⟩
 
 /-- **A sealed program means what the checker types it at** (lead114, the orchestrator's ruling on lead114's State
 1): at hint `hint`, the sealed program `t` means `err` or a member of the meaning of every type the checker's
@@ -232,7 +227,8 @@ holds where [Repack]'s walk reaches (a sealed program that reaches the place thr
 `err` or a member of the type the checker reads off its text, at the state [Repack] reads it (`st₁`). WITHOUT IT
 `RepackSoundM` IS FALSE (lead114's State 1): `MkSig(3, s)` at `Sig := MkSig(n : Nat, v : Fin(n))`, `s` a sealed
 call of a closure meaning a member of `Fin(5)`: `valType?` reads `Fin(3)` off the text, `conv` passes, `SGood` reads
-a tree in a dependent field at its own record, `OpaqueCtx.sealed` asks only `GoodOwn`. -/
+a tree in a dependent field at its own record, and the context's old `OpaqueCtx.sealed` (deleted, lead117) asked only
+that the meaning be good at its OWN type. -/
 def SealedReadG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
     (m b : Nat) (v : Value),
@@ -291,7 +287,8 @@ a borrow whose content was left open; REPAIRED (lead113, the orchestrator's ruli
 and `ContentOk K φ p s`. Then attacked again (lead113): FALSE at a type variable meaning a data code over a foreign
 carrier (repaired in the model: `OMem.dat` at the model's own data type, `DataModel.OwnData`, RULING 1) and at a
 sealed program meaning an open value (repaired by the context condition `OpaqueCtx`, a premise of both facts,
-RULING 2). -/
+RULING 2; that repair was itself vacuous, its fields reading dead fields of `K.C`, and is deleted (lead117): what a
+sealed program or closure in the read's value needs is to come from the soundness invariant on values, `Strict.VOk`). -/
 def RepackPlainG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
     (n m b : Nat) (T v : Value),
@@ -385,8 +382,10 @@ is an open member of its type (`SGood` after the access, `access_sgood` with `Co
 whole (the read succeeded on a value with no hole), and `Plain` (by induction on the checker's value, one kind at a
 time: an ENDED LOAN, `EndOk` and the record argument: the parent's open membership puts its content at the field's
 shape type `U`, `OwnData U` pins the record and `OpaqueCtx.names` the declaration, so `Plain.mem`; the checker's
-declarations are a prefix of the context's, `Pre.ctx.inds`; a SEALED PROGRAM, `OpaqueCtx.sealed` plus the record
-argument; a CLOSURE, whole, a member at a type with no data code; an ABSTRACT value, `Pre.asg.asg.mem` plus the
+declarations are a prefix of the context's, `Pre.ctx.inds`; a SEALED PROGRAM, its run succeeding whole in its text
+type (`Strict.VOk`'s sealed clause, lead117: once held of the state's values; the context's `OpaqueCtx.sealed`, which
+read a dead field, is deleted) plus the record argument; a CLOSURE, whole (`Strict.VOk`'s closure clause: its meaning a
+member of its recorded Π), a member at a type with no data code; an ABSTRACT value, `Pre.asg.asg.mem` plus the
 record argument; a constructor value of a constructor with no dependent field: `Plain.dat`, its fields at their
 shapes' types, not a number in tuple form (no member of a declaration at `natRec` has a field: `natRec`'s shapes are
 error leaves); the leaves: no constructor value, `Plain.leaf`). Its conclusion has `RepackPlainG`'s left disjunct
@@ -589,6 +588,17 @@ def PlaceInvD : Prop :=
     ∃ (n : Nat) (st₁ : MState) (b₁ b₂ : Nat), m = n + 1 ∧
       Runs (placeTyPart m typed st.wantHere p) st b₁ T? st₁ ∧ Runs (Ochr.readPlace m p) st₁ b₂ v st'
 
+/-- **Where the place's type agreement is owed** (lead117; `OPEN.md` row 77): `AgreeOwed` (the guard of `OutG`: a checked
+run, or a value that is not the token) at the checker's value of the place after its type part: the value a read of it
+returns (the place step's consumer), or the content an access of it leaves there (the borrow step's consumer, which
+reads nothing). A position of the unchecked suffix holding `⋆` gives neither. -/
+def PlaceOwed (K : RunCtx) (st₁ : MState) (p : Place) : Prop :=
+  K.uc = none ∨
+  (∃ (n' b : Nat) (v : Value) (st₂ : MState), Runs (Ochr.readPlace n' p) st₁ b v st₂ ∧ tokVal v = false) ∨
+  (∃ (n' b : Nat) (stA : MState) (pos : Pos) (w : Value),
+    Runs (do Ochr.accessPath n' p; Ochr.accessInside n' p) st₁ b () stA ∧ ckVarPos stA.env p.steps.1 = some pos ∧
+    (valAt stA.env pos).follow p.steps.2 = some w ∧ tokVal w = false)
+
 /-- **The place's type** (mixed; STATED): the checker's type part (a private computation: a field's type evaluates
 the declaration's field types, a dependent one through the borrows of earlier fields, D117; [Repack] may make
 unknowns) keeps the entry conditions under an extension, leaves the reference untouched, names only unknowns below the
@@ -599,7 +609,9 @@ as data (`hfl`): as first quantified (every place) it was FALSE at a named proof
 (`X (t : And(True, True)) : True := t.l`, made by hand; main's D153 keeps it): the checker's type part gives the field's
 type `True`, while the reference reads a field of `•` as `•` at the ERROR type (`ProofFieldRead.readPlace_proofField`),
 so `StrAgree True err` fails. Such a place is a proof, which the step for a direct read does not take (the erased
-wrapper does). -/
+wrapper does). RESTATED (lead117, row 77's repair): the type clause is GUARDED by `PlaceOwed` (below): as lead115 stated
+it, it was FALSE at an unchecked run reading a binding of the unchecked suffix that holds `⋆` at a data reading (the
+relation's skeleton erases that binding's type, so the reference may store `err` or a true proposition there). -/
 def PlaceTypeG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st₁ : MState) (s : SState) (p : Place)
     (n bh : Nat) (typed want : Bool) (T? : Option Value),
@@ -614,7 +626,7 @@ def PlaceTypeG : Prop :=
       Ext K ρ π st st₁ ρ₁ Δ₁ π₁ ∧ Kept st st₁ ∧ st₁.typing = st.typing ∧ st₁.goal = st.goal ∧
       Pre { K with Δ := Δ₁ } ρ₁ st₁ ∧ Rel { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s ∧ HintBelow T? st₁.absTy.size ∧
       (∀ T, T? = some T → ∀ (c : Bool) (r : Res) (s' : SState), readPlace K φ p c s = some (r, s') →
-        StrAgree { K with Δ := Δ₁ } ρ₁ T r.2) ∧
+        PlaceOwed K st₁ p → StrAgree { K with Δ := Δ₁ } ρ₁ T r.2) ∧
       -- R3 (lead80, docs/31 D412): every value the read of `p` then returns has the type part's kind (the invariant's
       -- clause (K) at the binding read, (WF1) below a borrow's root)
       (∀ (n' b : Nat) (v : Value) (st₂ : MState), Runs (Ochr.readPlace n' p) st₁ b v st₂ → v.KindOf T?) ∧
@@ -689,10 +701,11 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
     -- the twelfth change: the type part's clause, then the read's (the access's, the read leaving Ω's temporaries)
     hTP.trans' hTR⟩,
     hK₁.trans hK', hkind₁ _ _ _ _ hR⟩
-  intro T hT' _
+  intro T hT' hao
   have hrd' := (SM.guarded_some hrd).2
   exact strAgree_congrA (K := { K with Δ := Δ₁ }) (n := st₁.absTy.size)
-    (fun T' e => by cases e; exact hb₁ T hT') he'.agree (hag₁ T hT' _ r s' hrd')
+    (fun T' e => by cases e; exact hb₁ T hT') he'.agree
+    (hag₁ T hT' _ r s' hrd' (hao.elim Or.inl fun e => Or.inr (Or.inl ⟨_, _, v, st', hR, e⟩)))
 
 /-- **The step for a direct place read, typed or untyped, at every tail flag, where the table reads it as decided
 data** (docs/31 D181, D182), with what the run keeps. ASSUMES 7 facts: `EvalInvDT`, `PlaceInvD`, `ReadInvD`,

@@ -65,7 +65,12 @@ reference's strict `borrowPlace` (its content a member of its type: `strictS`) s
 it is an entry condition), its result is what `borrow_l w` means, carrying `l` renamed, and the states after are related
 with the borrow in flight: the lender holding `loan_l` against the reference's lender reading `l`'s final content, the
 label `l` lent at the place alone (one site), its records the content's type and the content. The reference's state after
-is structurally good (`SStruct`: the strict test is later, `LentOkG`). -/
+is structurally good (`SStruct`: the strict test is later, `LentOkG`). GAINED (lead117, `OPEN.md` row 77): the content
+lent is owed the type agreement (`AgreeOwed K w`: a checked run, or `w` not the token). This is the borrow step's share of
+lead115's state for `PlaceTypeG`: an untyped borrow, in an unchecked run, of a binding of the unchecked suffix holding `⋆`
+at a data reading; the borrow step's conclusion asks the type agreement there (its guard reads the borrow, never the
+token), and the reference may store a true proposition at that binding. FALSE AS STATED where that state is admitted
+(reachability not settled): the exposure is the borrow step's own, carried here. -/
 def BorrowLendG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stB : MState) (s : SState) (p : Place) (pos : Pos)
     (w E : Value),
@@ -81,7 +86,9 @@ def BorrowLendG : Prop :=
       (∀ l, l < stA.nextLoan → π' l = π l) ∧
       meanV K ρ (fun l => φ (π' l)) r.2 (.borrow stA.nextLoan w) = r.1 ∧ r.2.label = some (π' stA.nextLoan) ∧
       Pre K ρ (stB.withTempT (.borrow stA.nextLoan w) none) ∧
-      Rel K ρ φ π' (stB.withTempT (.borrow stA.nextLoan w) none) s₁ ∧ Strict.SStruct K.dm s₁
+      Rel K ρ φ π' (stB.withTempT (.borrow stA.nextLoan w) none) s₁ ∧ Strict.SStruct K.dm s₁ ∧
+      -- lead117 (row 77's repair moved to the borrow): the content lent is owed the type agreement
+      AgreeOwed K w
 
 /-- **D112's open, one step for its three callers** (mixed; STATED; rows I01 to I03 for its checker half
 `openWriteFoldG` (PROVED), BO01 to BO03 for the rest): from related states, `openWrite` of `p` against the reference's
@@ -223,7 +230,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
   have hguard : SM.guarded (ContentOk K φ p) (borrowPlace K φ p) s = borrowPlace K φ p s :=
     SM.guarded_of (by unfold ContentOk; rw [hres]; exact hAok)
   have hsA : 0 < stA.env.size := by rw [hK₂.size, hK₁.size]; exact hP.1
-  obtain ⟨πL, r, s₁, hbor, hπL, hmeanL, hlabL, hpL, hrL, hstruct⟩ :=
+  obtain ⟨πL, r, s₁, hbor, hπL, hmeanL, hlabL, hpL, hrL, hstruct, hagw⟩ :=
     hBL { K with Δ := Δ₂ } ρ₂ φ π₂ stA stB s p pos w E hsA hres hS hAok hp₂ hr₂ hposA hfol hnb hnbr hhole hE hkB
       (fun e => by
         obtain ⟨r, s₁, hs, -⟩ := hokU (by rw [← hty, ← hty₁, ← hty₂]; exact e)
@@ -270,6 +277,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
       cases hT'
       obtain ⟨s'', hrp⟩ := readPlace_of_strictBorrow hbor
       have h₁ := hag₁ T₀ rfl true _ _ hrp
+        (hagw.elim Or.inl fun e => Or.inr (Or.inr ⟨n, b₂, stA, pos, w, hacc, hposA, hfol, e⟩))
       have heA : Ext { K with Δ := Δ₁ } ρ₁ π₁ st₁ stO ρ₄ Δ₄ π₄ := (he₂.trans heL).trans he₄
       exact strAgree_tRef (strAgree_of_m (strAgree_congrA (K := { K with Δ := Δ₁ }) (n := st₁.absTy.size)
         (fun T e => by cases e; exact hb₁ T₀ rfl) heA.agree h₁) rfl)
