@@ -568,7 +568,8 @@ theorem rel_setBorrowNum {π : Nat → Nat} {st : MState} {s : SState} {f i : Na
   have hp' : Pos.bind f i ∈ allPos (Env.setAtE st.env (Pos.bind f i) (.borrow lb v')) := by rw [allPos_setAtE]; exact hp
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · exact skelAt_sandwich (skel_setAtE K ρ st f i (.borrow lb v'))
-      (tokSame_setAtE K.uc st.env f i _ (by rw [hw0]; rfl)) hs.skel (skel_setAt s _ _).symm
+      (tokSame_setAtE K.uc st.env f i _ (by rw [hw0]; simp only [tokThru, hw.tokThru_false, hv'.tokThru_false]))
+      hs.skel (skel_setAt s _ _).symm
   · intro l' hl ho
     rw [SState.nextLoan_setAt']
     refine hs.fresh l' hl ?_
@@ -712,7 +713,7 @@ theorem assignDeref_core (hA : AssignDerefInv) (hI : InvSteps) (hPL : PlaceLocal
     rcases hfr : st₂.env[f]? with _ | fr
     · rw [hfr] at hlk₂; cases hlk₂
     · rw [hfr] at hlk₂; exact bind_mem_allPos st₂.env f j fr b hfr hlk₂
-  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr₂ hlk₂ (tokAt_of_val hlk₂ (by rw [hbw]; rfl))
+  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr₂ hlk₂ (tokAt_of_val hlk₂ (by rw [hbw]; exact hwn.tokThru_false))
   have htyN : (s₁.tyAt (.bind f j)).m = TyM.nat := by
     rw [htyS]; simp only [Env.hintAt, hlk₂, htb']; rfl
   have hns : ∀ l, (valAt st₂.env (.bind f j)).sitesOf l (.bind f j) [] = [] := fun l => by

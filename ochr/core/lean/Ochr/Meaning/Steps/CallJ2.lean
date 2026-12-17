@@ -77,14 +77,14 @@ theorem skelAt_noTok' {u : Option Nat} {env : Env} (e : List SFrame) (h : ∀ f 
 theorem noTok_stX (u : Option Nat) (f q : Nat) : tokAt u stX.env f q = false := by
   unfold tokAt
   rcases f with _ | f
-  · rcases q with _ | q <;> simp [stX, xB, tokVal]
+  · rcases q with _ | q <;> simp [stX, xB, tokThru]
   · simp [stX]
 
 theorem noTok_stCJ2 (u : Option Nat) (f q : Nat) : tokAt u stCJ2.env f q = false := by
   unfold tokAt
   rcases f with _ | _ | f
-  · rcases q with _ | q <;> simp [stCJ2, xB, tokVal]
-  · rcases q with _ | _ | q <;> simp [stCJ2, selfU, nLazy, tokVal]
+  · rcases q with _ | q <;> simp [stCJ2, xB, tokThru]
+  · rcases q with _ | _ | q <;> simp [stCJ2, selfU, nLazy, tokThru]
   · simp [stCJ2]
 
 theorem shape_stX (p : Pos) : Env.shape stX.env p = none := by

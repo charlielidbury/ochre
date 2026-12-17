@@ -290,7 +290,7 @@ theorem rel_moveOut {π : Nat → Nat} {st : MState} {s : SState} {l : Nat} {w :
       rw [← hE₁]; exact skel_setAtE K ρ st f i .bot
     have h3 := skel_pushTempShaped t (fun _ => c) (π l)
     have htk : TokSame K.uc st.env (Env.pushTempE E₁ (.borrow l w)) := by
-      rw [← hE₁]; exact (tokSame_setAtE K.uc st.env f i .bot (by rw [hv]; rfl)).trans (tokSame_pushTempE K.uc _ _)
+      rw [← hE₁]; exact (tokSame_setAtE K.uc st.env f i .bot (by rw [hv]; simp only [tokThru, hw.tokThru_false])).trans (tokSame_pushTempE K.uc _ _)
     exact skelAt_sandwich (h1.trans h2) htk hr.skel (h3.trans hskT).symm
   · -- fresh
     intro L hL ho

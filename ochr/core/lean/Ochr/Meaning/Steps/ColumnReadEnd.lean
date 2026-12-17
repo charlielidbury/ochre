@@ -211,12 +211,12 @@ theorem rel_afterEnd {π : Nat → Nat} {st : MState} {s t : SState} {l : Nat} {
       · rw [if_neg (by simp), if_pos rfl] at hb; cases hb
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · have h1 := skel_setAtE K ρ ({ st with env := Env.setAtE st.env (.bind 0 1) .bot } : MState) 0 0 xv
-    have hxvt : tokVal xv = false := by
+    have hxvt : tokThru xv = false := by
       rcases hxv with h | h
       · rw [h]; have h' := hpre.num; generalize w = w' at h'; cases h' <;> rfl
       · rw [h]; rfl
     have htk : TokSame K.uc st.env (Env.setAtE (Env.setAtE st.env (.bind 0 1) .bot) (.bind 0 0) xv) :=
-      (tokSame_setAtE K.uc st.env 0 1 .bot (by rw [hpre.y]; rfl)).trans
+      (tokSame_setAtE K.uc st.env 0 1 .bot (by rw [hpre.y]; simp only [tokThru, hpre.num.tokThru_false])).trans
         (tokSame_setAtE K.uc _ 0 0 xv (by rw [valAt_setAtE_other _ _ _ _ (by simp), hpre.x, hxvt]; rfl))
     exact skelAt_sandwich (h1.trans (skel_setAtE K ρ st 0 1 .bot)) htk hr.skel ht_skel.symm
   · intro l' _ ho
@@ -305,7 +305,7 @@ theorem readEnd_core (hVE : VarEndInv) (hI : InvSteps) (hPL : PlaceLocal K.D) {n
   obtain ⟨byy, hlky, hvy⟩ := hpre.lookup 1 (by omega)
   obtain ⟨hxs, htyX⟩ := rel_bind_ty hr hlkx (tokAt_of_val hlkx (by rw [← hvx, hpre.x]; rfl))
     (by simp [Binding.piTyped, hpre.tyx bx hlkx])
-  obtain ⟨hys, htyY⟩ := rel_bind_ty hr hlky (tokAt_of_val hlky (by rw [← hvy, hpre.y]; rfl))
+  obtain ⟨hys, htyY⟩ := rel_bind_ty hr hlky (tokAt_of_val hlky (by rw [← hvy, hpre.y]; exact hpre.num.tokThru_false))
     (by simp [Binding.piTyped, hpre.tyy byy hlky])
   have htyXn : (s.tyAt (.bind 0 0)).m = TyM.nat := by rw [htyX]; exact hAR.tx
   have htyYn : (s.tyAt (.bind 0 1)).m = TyM.nat := by rw [htyY]; exact hAR.ty

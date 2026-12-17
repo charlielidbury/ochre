@@ -45,10 +45,10 @@ theorem typedFut_rel {K : RunCtx} {φ : Future} {s : SState} (hs : Strict.SGood 
 /-! ## A number written over a number at a binding -/
 
 /-- An inert value is not the token (RULING-63-VALUE). -/
-theorem _root_.Ochr.Value.Inert.tokVal_false {v : Value} (h : v.Inert) : tokVal v = false := by
-  cases v with
-  | proof => have := h.anyAtom tokVal rfl rfl rfl (fun _ => rfl); simp [Value.anyAtom, tokVal] at this
-  | _ => rfl
+theorem _root_.Ochr.Value.Inert.tokThru_false {v : Value} (h : v.Inert) : tokThru v = false := by
+  have := h.anyAtom tokThru rfl rfl rfl (fun _ => rfl)
+  unfold Value.anyAtom at this
+  exact (Bool.or_eq_false_iff.mp this).1
 
 theorem sitesOf_setAtE_inert {env : Env} {pos : Pos} {v' : Value} (hp : pos ∈ allPos env)
     (hw : (valAt env pos).Inert) (hv' : v'.Inert) (l : Nat) :
@@ -91,7 +91,7 @@ theorem rel_setNum {π : Nat → Nat} {st : MState} {s : SState} {f i : Nat} {v'
   have hp' : Pos.bind f i ∈ allPos (Env.setAtE st.env (Pos.bind f i) v') := by rw [allPos_setAtE]; exact hp
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · exact skelAt_sandwich (skel_setAtE K ρ st f i v')
-      (tokSame_setAtE _ _ f i v' (by rw [hw.tokVal_false]; generalize v' = w at hv'; cases hv' <;> rfl)) hs.skel
+      (tokSame_setAtE _ _ f i v' (by rw [hw.tokThru_false]; generalize v' = w at hv'; cases hv' <;> rfl)) hs.skel
       (skel_setAt s _ _).symm
   · intro l hl ho
     rw [SState.nextLoan_setAt']

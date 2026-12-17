@@ -895,17 +895,26 @@ of `evalCore_step_stmt` (`StrAgree`). -/
 def bindSkel (b : SBinding) : TyM × DeclInfo :=
   (b.ty.m, b.decl)
 
-/-- The proof token `⋆` (RULING-63-VALUE: the unchecked suffix is read by VALUE). -/
-def tokVal : Value → Bool
+/-- **The token, seen through the transparent wrappers** (lead118, the team lead's ruling on `OPEN.md` rows 77, 163;
+RULING-63-VALUE: the unchecked suffix is read by VALUE): `⋆`, or a borrow or a global loan whose content is,
+recursively. These are the two forms the reference's meaning passes through (`meanV`'s `.borrow _ w` and `.gloan _ w`
+clauses mean the content), so a wrapped token means what the token means and its two sides' types may differ exactly
+where the token's may. ONE PREDICATE FOR BOTH HALVES OF ERASURE (lead120, the team lead's ruling on `OPEN.md` row 7):
+the relation's skeleton (`tokAt`) and the agreement's guard (`Form.AgreeOwed`) both read it; before, the skeleton read
+`⋆` alone (`tokVal`, removed), so at `let y = &x` with `x` holding `⋆` the push was owed no agreement while the new
+position was not erased. -/
+def tokThru : Value → Bool
   | .proof => true
+  | .borrow _ w => tokThru w
+  | .gloan _ w => tokThru w
   | _ => false
 
 /-- **A position of the unchecked suffix holding the token** (lead63, RULING-63-VALUE, docs/31 D358): a binding of a
-frame at or above the boundary `u = some k` whose checker value is `⋆`. Read off the CHECKER's environment and used on
+frame at or above the boundary `u = some k` whose checker value is `⋆` through its wrappers (`tokThru`). Read off the CHECKER's environment and used on
 both sides of the relation's skeleton, so the two sides are erased at the same positions. -/
 def tokAt (u : Option Nat) (env : Env) (f q : Nat) : Bool :=
   u.any (· ≤ f) && match env[f]?.bind (·.binds[q]?) with
-    | some b => tokVal b.val
+    | some b => tokThru b.val
     | none => false
 
 /-- An entry erased (its type not compared) or kept. -/
@@ -958,8 +967,8 @@ theorem TokSame.trans {u : Option Nat} {e₁ e₂ e₃ : Env} (h : TokSame u e�
 
 /-- Every binding keeps its value's tokenness (e.g. the bindings are unchanged: a temporary pushed, the kernel kept). -/
 theorem TokSame.of_binds {u : Option Nat} {env env' : Env}
-    (h : ∀ f q : Nat, (env[f]?.bind (fun fr : Frame => fr.binds[q]?)).map (fun b : Binding => tokVal b.val) =
-      (env'[f]?.bind (fun fr : Frame => fr.binds[q]?)).map (fun b : Binding => tokVal b.val)) :
+    (h : ∀ f q : Nat, (env[f]?.bind (fun fr : Frame => fr.binds[q]?)).map (fun b : Binding => tokThru b.val) =
+      (env'[f]?.bind (fun fr : Frame => fr.binds[q]?)).map (fun b : Binding => tokThru b.val)) :
     TokSame u env env' := fun f q => by
   have := h f q
   unfold tokAt
@@ -969,7 +978,7 @@ theorem TokSame.of_binds {u : Option Nat} {env env' : Env}
 
 /-- A binding not holding the token is not erased. -/
 theorem tokAt_of_val {u : Option Nat} {env : Env} {f j : Nat} {b : Binding}
-    (hb : env[f]?.bind (fun fr : Frame => fr.binds[j]?) = some b) (hv : tokVal b.val = false) : tokAt u env f j = false := by
+    (hb : env[f]?.bind (fun fr : Frame => fr.binds[j]?) = some b) (hv : tokThru b.val = false) : tokAt u env f j = false := by
   unfold tokAt; split <;> simp_all
 
 theorem eraseTok_congr {u : Option Nat} {env env' : Env} (h : TokSame u env env') (L : List (List (TyM × DeclInfo))) :

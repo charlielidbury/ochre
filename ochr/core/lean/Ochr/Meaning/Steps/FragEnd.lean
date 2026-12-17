@@ -248,7 +248,7 @@ theorem tokSame_setAtE_temp (u : Option Nat) (env : Env) (f i : Nat) (v' : Value
     · rfl
 
 /-- A write at any position keeps the token positions where the old and new values agree on being the token. -/
-theorem tokSame_setAtE' (u : Option Nat) (env : Env) (p : Pos) (v' : Value) (h : tokVal (valAt env p) = tokVal v') :
+theorem tokSame_setAtE' (u : Option Nat) (env : Env) (p : Pos) (v' : Value) (h : tokThru (valAt env p) = tokThru v') :
     TokSame u env (Env.setAtE env p v') := by
   cases p with
   | bind f i => exact tokSame_setAtE u env f i v' h
@@ -515,10 +515,10 @@ theorem rel_end {π : Nat → Nat} {st : MState} {s : SState} (hr : Rel K ρ φ 
   · -- skel
     have h1 := skel_setAtE' (K := K) (ρ := ρ) ({ st with env := Env.setAtE st.env ph .bot } : MState) px c
     have h2 := skel_setAtE' (K := K) (ρ := ρ) st ph .bot
-    have hct : tokVal c = false := by have h' := he.c; generalize c = c' at h'; cases h' <;> rfl
+    have hct : tokThru c = false := by have h' := he.c; generalize c = c' at h'; cases h' <;> rfl
     have htk : TokSame K.uc st.env (endE st.env px ph c) := by
       have hpxph : px ≠ ph := fun e => by have h' := he.y; rw [← e, he.x] at h'; cases h'
-      refine (tokSame_setAtE' K.uc st.env ph .bot (by rw [he.y]; rfl)).trans
+      refine (tokSame_setAtE' K.uc st.env ph .bot (by rw [he.y]; simp only [tokThru, hct])).trans
         (tokSame_setAtE' K.uc _ px c ?_)
       rw [valAt_setAtE_other _ _ _ _ hpxph, he.x, hct]; rfl
     exact skelAt_sandwich (h1.trans h2) htk hr.skel (skel_endAt s _ r).symm

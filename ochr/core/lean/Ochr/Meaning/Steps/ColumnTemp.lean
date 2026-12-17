@@ -20,8 +20,6 @@ inductive _root_.Ochr.Value.Num : Value → Prop
   | succ {v : Value} : Value.Num v → Value.Num (.succ v)
 
 /-- A number is not the token (lead64: the value side of the agreement's guard, `AgreeOwed`). -/
-theorem _root_.Ochr.Value.Num.tokVal_false {v : Value} (h : v.Num) : tokVal v = false := by cases h <;> rfl
-
 theorem _root_.Ochr.Value.Num.tokThru_false {v : Value} (h : v.Num) : tokThru v = false := by cases h <;> rfl
 
 theorem _root_.Ochr.Value.Num.agree {K : RunCtx} {v : Value} (h : v.Num) : AgreeOwed K v := .inr h.tokThru_false
@@ -68,6 +66,12 @@ structure _root_.Ochr.Value.InertA (v : Value) : Prop where
   holdsBorrow : ∀ l, v.holdsBorrow l = false
   sitesOf : ∀ l pos path, v.sitesOf l pos path = []
   shape : shapeOf v = none
+
+/-- A value holding no borrow, unknowns allowed, is not the token through its wrappers (lead120). -/
+theorem _root_.Ochr.Value.InertA.tokThru_false {v : Value} (h : v.InertA) : tokThru v = false := by
+  have := h.anyAtom tokThru rfl rfl rfl (fun _ => rfl) (fun _ => rfl)
+  unfold Value.anyAtom at this
+  exact (Bool.or_eq_false_iff.mp this).1
 
 /-- **A value in which no label occurs, holding no borrow and no holder** (lead17, docs/31 D134): `InertA` with its
 `anyAtom` field cut to the one predicate parking a value reads (`MState.Occurs`), so that a sealed program, whose

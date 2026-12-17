@@ -284,7 +284,7 @@ theorem asgDF_core (hAD : AssignDerefInvF) (hR : FragRun K.D) (hdec : FragDec K.
     rcases hfr : st₂.env[f]? with _ | fr
     · rw [hfr] at hlk₂; cases hlk₂
     · rw [hfr] at hlk₂; exact bind_mem_allPos st₂.env f j fr b hfr hlk₂
-  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr₂ hlk₂ (tokAt_of_val hlk₂ (by rw [hbw]; rfl)) (by simp [Binding.piTyped, htb', FT.ty])
+  obtain ⟨hposS, htyS⟩ := rel_bind_ty hr₂ hlk₂ (tokAt_of_val hlk₂ (by rw [hbw]; exact hwn.tokThru_false)) (by simp [Binding.piTyped, htb', FT.ty])
   have htyN : (s₁.tyAt (.bind f j)).m = TyM.nat := by
     rw [htyS]; simp only [Env.hintAt, hlk₂, htb']; rfl
   have hns : ∀ l, (valAt st₂.env (.bind f j)).sitesOf l (.bind f j) [] = [] := fun l => by

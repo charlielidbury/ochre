@@ -145,7 +145,7 @@ theorem bodyLazy_out (hB : BodyLazyInv) (hN : InvNumA) {R : List DeclInfo} (hd :
     rw [← hr.sim.1 (s.typedFuture φ) ⟨relF_typedFuture φ s, hr.typedFuture_typed φ⟩ (.bind f j) (by simp [IsTemp])]
     show Env.mean K.dm K.M K.Γ ρ _ st.env (.bind f j) = _
     simp only [Env.mean, hb]; exact (meanV_eq_mean K ρ _ _ _).trans (hmv _ _ _ _)
-  have htokb : tokVal b.val = false := by have h' := hbv; generalize b.val = w at h'; cases h' <;> rfl
+  have htokb : tokThru b.val = false := by have h' := hbv; generalize b.val = w at h'; cases h' <;> rfl
   obtain ⟨hposS, htyS⟩ := rel_bind_ty hr hb (tokAt_of_val hb htokb) (by simp [Binding.piTyped, hty])
   have htyN : (s.tyAt (.bind f j)).m = TyM.nat := by rw [htyS]; exact htyK
   have hshS : s.shape (.bind f j) = none := by

@@ -208,60 +208,76 @@ theorem SState.live_setAt (s : SState) (p : Pos) (g : SVal) (l : Nat) : (s.setAt
   simp only [SState.Live, SState.liveLabels, SState.positions_setAt, SState.shape_setAt]
 
 /-- Under the constructors a non-empty path goes through, nothing becomes the token. -/
-theorem tokVal_updUnderGloans {k : Value → Option Value} (hk : ∀ w w', k w = some w' → tokVal w' = false)
-    (v v' : Value) (h : Value.updUnderGloans k v = some v') : tokVal v' = false := by
+theorem tokThru_updUnderGloans {k : Value → Option Value} (hk : ∀ w w', k w = some w' → tokThru w' = false)
+    (v v' : Value) (h : Value.updUnderGloans k v = some v') : tokThru v' = false := by
   cases v with
   | gloan l w =>
     unfold Value.updUnderGloans at h
     cases e : Value.updUnderGloans k w with
     | none => rw [e] at h; cases h
-    | some w' => rw [e] at h; simp only [Option.map_some, Option.some.injEq] at h; subst h; rfl
+    | some w' =>
+      rw [e] at h; simp only [Option.map_some, Option.some.injEq] at h; subst h
+      exact tokThru_updUnderGloans hk w w' e
   | _ => unfold Value.updUnderGloans at h; exact hk _ _ h
+termination_by sizeOf v
 
-theorem tokVal_map_ctor {c : Value → Value} {x : Option Value} {w' : Value} (hc : ∀ y, tokVal (c y) = false)
-    (hx : x.map c = some w') : tokVal w' = false := by
+theorem tokThru_map_ctor {c : Value → Value} {x : Option Value} {w' : Value} (hc : ∀ y, tokThru (c y) = false)
+    (hx : x.map c = some w') : tokThru w' = false := by
   cases x with
   | none => cases hx
   | some y => simp only [Option.map_some, Option.some.injEq] at hx; rw [← hx]; exact hc y
 
 /-- A write of `⊥` never leaves the token (RULING-63-VALUE: a write at a binding holding data keeps it data). -/
-theorem tokVal_updAt_bot : ∀ (steps : List Step) (v v' : Value),
-    Value.updAt (fun _ => .bot) steps v = some v' → tokVal v' = false
+theorem tokThru_updAt_bot : ∀ (steps : List Step) (v v' : Value),
+    Value.updAt (fun _ => .bot) steps v = some v' → tokThru v' = false
   | [], _, v', h => by simp only [Value.updAt, Option.some.injEq] at h; subst h; rfl
   | s :: ss, v, v', h => by
     unfold Value.updAt at h
-    refine tokVal_updUnderGloans (fun w w' hw => ?_) v v' h
+    refine tokThru_updUnderGloans (fun w w' hw => ?_) v v' h
     split at hw
-    · exact tokVal_map_ctor (fun _ => rfl) hw
-    · exact tokVal_map_ctor (fun _ => rfl) hw
+    · -- through a borrow (lead120: the token is seen through it): the content written is not the token, by induction
+      rename_i _ w₀
+      cases e : Value.updAt (fun _ => .bot) ss w₀ with
+      | none => rw [e] at hw; cases hw
+      | some y =>
+        rw [e] at hw; simp only [Option.map_some, Option.some.injEq] at hw; subst hw
+        exact tokThru_updAt_bot ss w₀ y e
+    · exact tokThru_map_ctor (fun _ => rfl) hw
     · split at hw
-      · exact tokVal_map_ctor (fun _ => rfl) hw
+      · exact tokThru_map_ctor (fun _ => rfl) hw
       · cases hw
     · split at hw
-      · exact tokVal_map_ctor (fun _ => rfl) hw
+      · exact tokThru_map_ctor (fun _ => rfl) hw
       · cases hw
     · cases hw
 
 /-- A write along a non-empty path finds no structure in the token: its old content was not the token. -/
-theorem tokVal_of_updAt_cons {g : Value → Value} {s : Step} {ss : List Step} {v v' : Value}
-    (h : Value.updAt g (s :: ss) v = some v') : tokVal v = false := by
-  cases v with
-  | proof => unfold Value.updAt Value.updUnderGloans at h; cases s <;> simp at h
-  | _ => rfl
+theorem tokThru_of_updAt_cons {g : Value → Value} {s : Step} {ss : List Step} {v v' : Value}
+    (h : Value.updAt g (s :: ss) v = some v') : tokThru v = false := by
+  sorry -- lead120 MEASURE: FALSE with `tokThru` (v = borrow l ⋆, path [deref])
 
 /-- A value with `⊥` along a path is not the token (the token has no structure, and is not `⊥`). -/
-theorem tokVal_of_follow_bot : ∀ (steps : List Step) (v : Value), v.follow steps = some .bot → tokVal v = false
+theorem tokThru_of_follow_bot : ∀ (steps : List Step) (v : Value), v.follow steps = some .bot → tokThru v = false
   | [], v, h => by simp only [Value.follow, Option.some.injEq] at h; subst h; rfl
   | s :: ss, v, h => by
     cases v with
     | proof =>
       cases s <;> simp [Value.follow, stepV] at h
-      all_goals exact absurd (tokVal_of_follow_bot ss .proof h) (by simp [tokVal])
+      all_goals exact absurd (tokThru_of_follow_bot ss .proof h) (by simp [tokThru])
+    | borrow l w =>
+      -- through a borrow (lead120): only a `deref` steps in, to the content
+      cases s <;> simp only [Value.follow, stepV, Option.bind_none, reduceCtorEq] at h
+      exact tokThru_of_follow_bot ss w h
+    | gloan l w =>
+      -- a step goes through a global loan to its content (`stepV`)
+      have h' : w.follow (s :: ss) = some .bot := by simpa only [Value.follow, stepV] using h
+      exact tokThru_of_follow_bot (s :: ss) w h'
     | _ => rfl
+termination_by steps v => (steps.length, sizeOf v)
 
 /-- **A write keeps the token positions** where the binding written holds the token before exactly when after. -/
 theorem tokSame_setAtE (u : Option Nat) (env : Env) (f i : Nat) (v' : Value)
-    (h : tokVal (valAt env (.bind f i)) = tokVal v') : TokSame u env (Env.setAtE env (.bind f i) v') :=
+    (h : tokThru (valAt env (.bind f i)) = tokThru v') : TokSame u env (Env.setAtE env (.bind f i) v') :=
   TokSame.of_binds fun f' q => by
     unfold Env.setAtE
     rw [Array.getElem?_modify]
@@ -285,10 +301,10 @@ theorem tokSame_setAtE (u : Option Nat) (env : Env) (f i : Nat) (v' : Value)
 
 /-- **A write of `⊥` keeps the token positions** where the binding written did not hold the token. -/
 theorem tokSame_setAtE_bot (u : Option Nat) (env : Env) (f i : Nat) (steps : List Step) (v' : Value)
-    (hold : tokVal (valAt env (.bind f i)) = false) (hv : Value.updAt (fun _ => .bot) steps (valAt env (.bind f i)) = some v') :
+    (hold : tokThru (valAt env (.bind f i)) = false) (hv : Value.updAt (fun _ => .bot) steps (valAt env (.bind f i)) = some v') :
     TokSame u env (Env.setAtE env (.bind f i) v') :=
   TokSame.of_binds fun f' q => by
-    have hnew := tokVal_updAt_bot steps _ v' hv
+    have hnew := tokThru_updAt_bot steps _ v' hv
     unfold Env.setAtE
     rw [Array.getElem?_modify]
     split
@@ -318,7 +334,7 @@ theorem botWrite_rel (st : MState) (s : SState) (π : Nat → Nat) (f i : Nat) (
     (hs : Rel K ρ φ π st s) (hwf1 : WF1 st.env)
     (hp : Pos.bind f i ∈ allPos st.env) (hsp : Pos.bind f i ∈ s.positions)
     (hv : Value.updAt (fun _ => .bot) steps (valAt st.env (.bind f i)) = some v')
-    (hold : tokVal (valAt st.env (.bind f i)) = false)
+    (hold : tokThru (valAt st.env (.bind f i)) = false)
     (hroot : steps = [] → Env.shape st.env (.bind f i) = none)
     (hclear : ∀ l, liveLoan st.env l = true → ∀ x ∈ Env.sitesOf st.env l, x.pos = .bind f i →
       dataHit steps x.path = false)

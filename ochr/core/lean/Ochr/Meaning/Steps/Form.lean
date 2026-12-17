@@ -183,20 +183,6 @@ def _root_.Ochr.Value.heldLabel : Value → Option Nat
   | .borrow l _ => some l
   | _ => none
 
-/-- **The token, seen through the transparent wrappers** (lead118, the team lead's ruling on `OPEN.md` rows 77, 163):
-`⋆`, or a borrow or a global loan whose content is, recursively. These are the two forms the reference's meaning passes
-through (`meanV`'s `.borrow _ w` and `.gloan _ w` clauses mean the content), so a wrapped token means what the token
-means and its two sides' types may differ exactly where the token's may. -/
-def tokThru : Value → Bool
-  | .proof => true
-  | .borrow _ w => tokThru w
-  | .gloan _ w => tokThru w
-  | _ => false
-
-/-- A value that is not the token through its wrappers is not the token. -/
-theorem tokVal_false_of_tokThru {v : Value} (h : tokThru v = false) : tokVal v = false := by
-  cases v <;> simp_all [tokThru, tokVal]
-
 /-- **The guard on the agreement of types** (lead63, RULING-63-VALUE; lead64, RULING-64-GUARD: one guard for `Out`,
 `OutG` and `OutL`): the checker's type agrees with the reference's where it is certified, at no boundary of the unchecked
 suffix or at a value that is not the token. A run that checks nothing certifies nothing (docs/31 D357). SEES THROUGH THE
