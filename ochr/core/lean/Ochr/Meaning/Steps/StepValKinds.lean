@@ -187,6 +187,66 @@ theorem strictVal_isSome_of_not_refKind (K : RunCtx) (ρ : Assignment) (φ : Fut
   · simp [strictVal, pure]
   · simp [strictVal, pure]
 
+/-! ## `ValAgreeG`'s MODEL half, by kind (lead109)
+
+Each lemma: where the checker returns the kind's FORM (`ValAgreeG`'s checker half, row VK01), that form means the
+reference's own type of the value (`valT`). A kind that leans on another fact takes it as a named premise. -/
+
+/-- (`⋆`, `⊥`) **The form is the hint, not deferred**: it means the reference's type, the hint's meaning. -/
+theorem valAgree_model_hint {K : RunCtx} {ρ : Assignment} {φ : Future} {w : Value} (hw : w = .proof ∨ w = .bot)
+    {typed : Bool} {hint : Option Value} {T : Value} {H : TyS} (hT : hint = some T) (hd : deferredHint? T = none)
+    (hH : H = hintM K ρ hint ∨ (typed = false ∧ hint = none)) :
+    (Value.tyS K.dm K.M K.Γ ρ T).m = (valT K ρ φ H w).m := by
+  subst hT
+  rcases hH with rfl | ⟨-, h⟩
+  · rcases hw with rfl | rfl <;> (show _ = (hintM K ρ (some T)).m; simp only [hintM, hd])
+  · cases h
+
+/-- (a number `S u`) **The form is `Nat`**. -/
+theorem valAgree_model_succ {K : RunCtx} {ρ : Assignment} {φ : Future} {H : TyS} (u : Value) :
+    (Value.tyS K.dm K.M K.Γ ρ .tNat).m = (valT K ρ φ H (.succ u)).m := rfl
+
+/-- (a type value) **The form is `Sort l` at the checker's sort `l`**: it means the reference's type, the universe of
+the value's meaning's level, by `SortLevelG` (the named premise the row gives). -/
+theorem valAgree_model_tyVal (hSL : SortLevelG) {K : RunCtx} {ρ : Assignment} {φ : Future} {H : TyS} {w : Value}
+    {st st' : MState} {fuel bh l : Nat} (hp : Pre K ρ st) (hw : w.isTyVal = true) (het : (Term.val w).EmbTyped K ρ st)
+    (hs : Runs (Ochr.sortOf fuel w) st bh l st') :
+    (Value.tyS K.dm K.M K.Γ ρ (.sort l)).m = (valT K ρ φ H w).m := by
+  rw [valT_tyUniv w hw, hSL K ρ φ st st' fuel bh l w H hp hw het hs]
+  rfl
+
+/-- (a constructor value, `EmbOk`: its declaration known, not bare) **The form is the type value of its own
+parameters, `D(ps)`**: both mean `D` at the parameters' meanings where they are well formed (`paramsOk`), `err`
+otherwise; the parameters hold no loan, so the future does not matter. -/
+theorem valAgree_model_ind {K : RunCtx} {ρ : Assignment} {φ : Future} {H : TyS} {ty : String} {c : Nat} {h : Hint}
+    {ps fs : List Value} (hK : ∀ n, (K.C.global n).2.label = none) (he : EmbOk K.Γ (.ind ty c h ps fs)) :
+    (Value.tyS K.dm K.M K.Γ ρ (.tInd ty ps)).m = (valT K ρ φ H (.ind ty c h ps fs)).m := by
+  have htop : embBad K.Γ (.ind ty c h ps fs) = false := by
+    have h' := he; unfold EmbOk Value.anyAtom at h'; simp only [Bool.or_eq_false_iff] at h'; exact h'.1
+  simp only [embBad, Bool.or_eq_false_iff] at htop
+  have hbare := htop.1.1.1.1.2
+  have hdata := htop.2
+  have hl : ∀ l, (Value.tInd ty ps).hasLoanM l = true → (fun _ => Sem.err) l = φ l := fun l hl' => by
+    have hi : (Value.ind ty c h ps fs).hasLoanM l = true := by
+      unfold Value.hasLoanM Value.anyAtom at hl' ⊢
+      simp only [Bool.or_eq_true] at hl' ⊢
+      rcases hl' with h1 | h1
+      · cases h1
+      · exact .inr (.inl h1)
+    exact absurd (Value.hasLoan_of_hasLoanM hi) (by rw [EmbOk.hasLoan he l]; simp)
+  show (Value.mean K.dm (codeMeaning K) K.Γ ρ (fun _ => .err) (.plain TyM.err) (.tInd ty ps)).asTy =
+    (valT K ρ φ H (.ind ty c h ps fs)).m
+  rw [meanV_eq_mean, meanV_congr K ρ _ φ _ _ hK hl, meanV]
+  cases hd : K.Γ.find? (·.name == ty) with
+  | none => simp [dataCtorBad, hd] at hdata
+  | some d =>
+    have hnb : (ps.isEmpty && !d.params.isEmpty) = false := by
+      cases ps with
+      | nil => simpa [Value.bareCtor, hd] using hbare
+      | cons _ _ => rfl
+    simp only [valT, hd, hnb]
+    split <;> rfl
+
 /-- An embedded value holds no borrow label. -/
 theorem heldLabel_of_emb {Γ : List IndDecl} {v : Value} (he : EmbOk Γ v) : Value.heldLabel v = none := by
   cases v with
