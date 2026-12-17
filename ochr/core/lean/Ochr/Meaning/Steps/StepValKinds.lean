@@ -446,7 +446,8 @@ def StepValU (K : RunCtx) (φ : Future) : Prop :=
 
 /-- **The step at an embedded value in a run that is NOT type-checking** (lead109), DERIVED from three facts, WITHOUT
 `ValRefG`: `ValInvG` (CHECKER, swept), `ValAgreeG` (MIXED; owed here only where the untyped run RETURNS a type, which
-it does where its context wants one, D179: at a value that is not `⋆`, or at `⋆` with no boundary), `CurRefUntypedG`
+it does where its context wants one, D179: at a value that is not `⋆`; never at `⋆`, where `UcEntry` gives the run a
+boundary and nothing is owed, `UcEntry.not_owed_tok`), `CurRefUntypedG`
 (CHECKER, swept). The type-checking run's step stays `stepVal_of3`. -/
 theorem stepVal_untyped (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) (K : RunCtx) (φ : Future) :
     StepValU K φ := by
