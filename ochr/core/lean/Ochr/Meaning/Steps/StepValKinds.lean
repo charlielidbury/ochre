@@ -247,6 +247,71 @@ theorem valAgree_model_ind {K : RunCtx} {ρ : Assignment} {φ : Future} {H : TyS
     simp only [valT, hd, hnb]
     split <;> rfl
 
+/-- (a global other than the function under check) **The form is its declared type** (`lookupGlobal`'s, read off
+the state's globals): it means `K.C`'s type of the global, by `GlobalsOk.ty` (from `Pre`). At the function under
+check the agreement is not owed (`ValAgreeG`'s premise, RULING-93-4). -/
+theorem valAgree_model_gfn {K : RunCtx} {ρ : Assignment} {φ : Future} {H : TyS} {st : MState} {g : String} {gd : GDef}
+    (hG : GlobalsOk K st) (hf : st.globals.find? (·.name == g) = some gd) (hc : K.cur.map (·.1) ≠ some g) :
+    (Value.tyS K.dm K.M K.Γ ρ gd.ty).m = (valT K ρ φ H (.gfn g)).m := by
+  show (Value.mean K.dm (codeMeaning K) K.Γ ρ (fun _ => .err) (.plain TyM.err) gd.ty).asTy = (K.C.global g).2.m
+  rw [meanV_eq_mean, hG.ty g gd hf hc ρ]
+  rfl
+
+/-- (a closure whose code is a `fix`) **The form is its Π-type**: where the reference's `.val` succeeds (the captures
+members of their recorded types, the code's run succeeding) and the code is NOT ERASED at the captures' frame (the
+named premise `hfl`), the code's run returns the Π-type's code, which the Π-type value means (the `.fix` clause tests
+`PiOk` as `.pi` does, lead94). At an erased code the reference types the closure `True`, its Π a proposition: equal
+only where that proposition holds. The captures and the code hold no loan (`EmbOk`): the future does not matter. -/
+theorem valAgree_model_clo {K : RunCtx} {ρ : Assignment} {φ : Future} {H : TyS} {cs : List Value} {self : Hint}
+    {hs : List Hint} {ds : List Term} {c : Term} {dec : Option Nat} {body : Term} {rd : List (DeclInfo × Value)}
+    {s : SState} (hK : ∀ n, (K.C.global n).2.label = none) (he : EmbOk K.Γ (.clo cs (.fix self hs ds c dec body) rd))
+    (hfl : (K.D.flags (scopeOf (stateOf 0 (capsState (capsVals K ρ φ cs) (capsTys K ρ φ rd))))
+      (.fix self hs ds c dec body)).2 = false)
+    (hsv : (strictVal K.dm.read (.clo cs (.fix self hs ds c dec body) rd)
+      (meanV K ρ φ H (.clo cs (.fix self hs ds c dec body) rd),
+       { valT K ρ φ H (.clo cs (.fix self hs ds c dec body) rd) with label := none }) s).isSome) :
+    (Value.tyS K.dm K.M K.Γ ρ (.tPi cs (.pi hs ds c) rd)).m =
+      (valT K ρ φ H (.clo cs (.fix self hs ds c dec body) rd)).m := by
+  have hl : ∀ l, (Value.tPi cs (.pi hs ds c) rd).hasLoanM l = true → (fun _ => Sem.err) l = φ l := fun l hl' => by
+    have hi : (Value.clo cs (.fix self hs ds c dec body) rd).hasLoanM l = true := by
+      unfold Value.hasLoanM at hl' ⊢
+      simp only [Value.anyAtom, Term.anyAtom] at hl' ⊢
+      cases hA : Value.anyAtomList (· == Value.loan l) cs <;> cases hB : Term.anyAtomList (· == Value.loan l) ds <;>
+        cases hC : c.anyAtom (· == Value.loan l) <;> cases hD : Value.anyAtomRd (· == Value.loan l) rd <;>
+        simp_all [BEq.beq, Value.beq]
+    exact absurd (Value.hasLoan_of_hasLoanM hi) (by rw [EmbOk.hasLoan he l]; simp)
+  show (Value.mean K.dm (codeMeaning K) K.Γ ρ (fun _ => .err) (.plain TyM.err) (.tPi cs (.pi hs ds c) rd)).asTy = _
+  rw [meanV_eq_mean, meanV_congr K ρ _ φ _ _ hK hl]
+  simp only [strictVal] at hsv
+  rw [meanV] at hsv
+  rw [meanV]
+  rcases Classical.em (CapsOk K.dm.read (capsVals K ρ φ cs) (capsTys K ρ φ rd)) with hc | hc
+  rotate_left
+  · simp [hc] at hsv
+  rw [if_pos hc] at hsv ⊢
+  cases hr : runT K ρ φ false (.plain TyM.err) (.fix self hs ds c dec body)
+      (stateOf 0 (capsState (capsVals K ρ φ cs) (capsTys K ρ φ rd))) with
+  | none => simp [hr] at hsv
+  | some x =>
+    obtain ⟨⟨v, R⟩, s'⟩ := x
+    simp only [valT, hr]
+    rw [run_pi_def]
+    rw [run_fix_def] at hr
+    simp only [SM.erasedIf, hfl, Bool.false_eq_true, if_false, SM.stmtIf] at hr
+    split at hr
+    all_goals
+      split at hr
+      · rename_i hPF
+        rw [if_pos hPF.1]
+        simp only [SM.strictS] at hr
+        split at hr
+        · have h2 := congrArg (fun o => o.map (fun x => x.1.2.m)) hr
+          simp only [Option.map] at h2
+          simp only [Sem.asTy]
+          first | exact (Option.some.inj h2).symm | exact Option.some.inj h2 | simp_all
+        · simp at hr
+      · simp at hr
+
 /-- An embedded value holds no borrow label. -/
 theorem heldLabel_of_emb {Γ : List IndDecl} {v : Value} (he : EmbOk Γ v) : Value.heldLabel v = none := by
   cases v with
