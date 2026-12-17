@@ -173,6 +173,12 @@ theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
         (d.ctors.length = 1 →
           Runs (do Ochr.demand stS.wantHere; modify fun s => { s with tailNext := tail }
                    Ochr.eval n typed a (if typed || !tail then none else E))
+            stS b₁ (v, T?) st') ∧
+        -- lead107: at several constructors IN TAIL POSITION the same arm inside `joinDrop` (D84; `matchValInv_sevTail`)
+        (d.ctors.length ≠ 1 → tail = true →
+          Runs (Ochr.joinDrop n (.matchInd p ty arms)
+                 (do Ochr.demand stS.wantHere; modify fun s => { s with tailNext := tail }
+                     Ochr.eval n typed a (if typed || !tail then none else E)))
             stS b₁ (v, T?) st')) ∨
        (typed = true ∧ ∃ u : Value,
         ((∃ σ, u = .abs σ) ∨ (∃ t', u = .sealed t') ∨ (∃ l, u = .loan l)) ∧ ckContent stA.env p = some u ∧
@@ -272,7 +278,10 @@ theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
         subst s₁₀ hw'
         subst hcarms
         exact .inl ⟨c, hh, ps, fs, stS, h', a, bS, b₁₀, hu, hsc, hun, ⟨b₈, hca'⟩, hlA, hget, fun hl => by
-          simp only [hl, BEq.rfl, if_true] at h₁₀; exact h₁₀⟩
+          simp only [hl, BEq.rfl, if_true] at h₁₀; exact h₁₀, fun hl ht => by
+          subst ht
+          simp only [show (d.ctors.length == 1) = false from by simpa using hl, Bool.false_eq_true, ↓reduceIte] at h₁₀
+          exact h₁₀⟩
       · exact (runs_err_false h₉).elim
     · have hdS := hdA
       have hsc : typed = true → ∃ dps, Runs (Ochr.scrutType n p ty) stA 0 dps stA := fun e => absurd e htyp
@@ -295,7 +304,10 @@ theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
         subst s₁₀ hw'
         subst hcarms
         exact .inl ⟨c, hh, ps, fs, stA, h', a, bS, b₁₀, hu, hsc, hun, ⟨b₈, hca'⟩, hlA, hget, fun hl => by
-          simp only [hl, BEq.rfl, if_true] at h₁₀; exact h₁₀⟩
+          simp only [hl, BEq.rfl, if_true] at h₁₀; exact h₁₀, fun hl ht => by
+          subst ht
+          simp only [show (d.ctors.length == 1) = false from by simpa using hl, Bool.false_eq_true, ↓reduceIte] at h₁₀
+          exact h₁₀⟩
       · exact (runs_err_false h₉).elim
   · obtain ⟨_, _, _, -, h₅⟩ := Runs.bind_inv h₄
     exact (runs_err_false h₅).elim
@@ -328,22 +340,43 @@ theorem matchValInv_gen {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms
     · exact .inr ⟨by simpa using htt, _, .inr (.inr ⟨l, rfl⟩), hu, fun σ e => by cases e⟩
   · exact (runs_err_false h₄).elim
 
-/-- **The constructor-value path at SEVERAL constructors** (merge1; STATED, not proved): the arm of the tag inside
-`joinDrop` in tail position, else (D183) the match is its block's call, `scrutType`'s parameters where typed, every arm
-with its constructor's refinement. No consumer since D183 deleted the derived several-constructor steps. merge2 (D187):
-`blockCall` no longer takes the scrutinee place. -/
+/-- **The constructor-value path at SEVERAL constructors IN TAIL POSITION, untyped** (lead107; PROVED, a projection of
+`matchValInv_gen`, whose walk of `evalMatchInd` covers the `else if tail` branch): the access, a constructor value of the
+tag `c`, the arm `arms[c]` run inside `joinDrop` (D84: the join's drops after it) from the access's end, handed the
+match's own hint (`E`; untyped, at tail). The tail half of the stub `matchValInv_sev` stood for (below). -/
+theorem matchValInv_sevTail {n : Nat} {p : Place} {ty : String} {arms : List (Hint × Term)} {E : Option Value}
+    {st st' : MState} {b : Nat} {v : Value} {T? : Option Value} (hdir : p.Direct)
+    (hbt : ∀ b' st₁ r, Runs (Ochr.byTypeMatch ty arms) st b' r st₁ → r = false)
+    (h : Runs (Ochr.evalMatchInd (n + 1) false p ty arms E true) st b (v, T?) st') :
+    ∃ (d : IndDecl) (stA : MState) (bA c : Nat) (hh : Hint) (ps fs : List Value) (h' : Hint) (a : Term) (b₁ : Nat),
+      st.inds.find? (·.name == ty) = some d ∧ d.sort ≠ 0 ∧
+      Runs (do Ochr.abstractMatchCheck p ty; Ochr.accessPath n p; Ochr.accessNeutralHead n p) st bA () stA ∧
+      ckContent stA.env p = some (.ind ty c hh ps fs) ∧ arms.length = d.ctors.length ∧ arms[c]? = some (h', a) ∧
+      (d.ctors.length ≠ 1 →
+        Runs (Ochr.joinDrop n (.matchInd p ty arms)
+               (do Ochr.demand stA.wantHere; modify fun s => { s with tailNext := true }; Ochr.eval n false a E))
+          stA b₁ (v, T?) st') := by
+  obtain ⟨d, stA, bA, hfind, hsort, hacc, hcases⟩ := matchValInv_gen hdir hbt h
+  rcases hcases with ⟨c, hh, ps, fs, stS, h', a, bS, b₁, hu, -, hun, -, hlA, hget, -, hr⟩ | ⟨htyp, -⟩
+  · obtain rfl := hun rfl
+    exact ⟨d, _, bA, c, hh, ps, fs, h', a, b₁, hfind, hsort, hacc, hu, hlA, hget, fun hl => hr hl rfl⟩
+  · cases htyp
+
+/-- **The constructor-value path at SEVERAL constructors OUT OF tail position** (merge1; STATED, not proved; lead107:
+the tail half split off as `matchValInv_sevTail`, PROVED, above): (D183) the match is its block's call, `scrutType`'s
+parameters where typed, every arm with its constructor's refinement. No consumer. merge2 (D187): `blockCall` no longer
+takes the scrutinee place. CAUTION (lead107): as stated `stS`, `b₁` are universally quantified, which no inversion can
+give (the run's state after the access is determined by the run): a consumer needs them existential, as in
+`matchValInv_sevTail`. -/
 theorem matchValInv_sev {n : Nat} {typed : Bool} {p : Place} {ty : String} {arms : List (Hint × Term)}
-    {E : Option Value} {tail : Bool} {st st' : MState} {b : Nat} {v : Value} {T? : Option Value} {d : IndDecl}
-    {stS : MState} {b₁ : Nat} {a : Term} (hdir : p.Direct) (hfind : st.inds.find? (·.name == ty) = some d)
+    {E : Option Value} {st st' : MState} {b : Nat} {v : Value} {T? : Option Value} {d : IndDecl}
+    {stS : MState} {b₁ : Nat} (hdir : p.Direct) (hfind : st.inds.find? (·.name == ty) = some d)
     (hsev : d.ctors.length ≠ 1)
-    (h : Runs (Ochr.evalMatchInd (n + 1) typed p ty arms E tail) st b (v, T?) st') :
-    Runs (if tail then Ochr.joinDrop n (.matchInd p ty arms)
-            (do Ochr.demand stS.wantHere; modify fun s => { s with tailNext := tail }
-                Ochr.eval n typed a (if typed || !tail then none else E))
-          else (do
+    (h : Runs (Ochr.evalMatchInd (n + 1) typed p ty arms E false) st b (v, T?) st') :
+    Runs (do
             let ps ← if typed then (·.2) <$> Ochr.scrutType n p ty else pure []
             Ochr.blockCall n typed (.matchInd p ty arms)
-              (arms.zipIdx.map fun ((_, a'), c') => (Ochr.ctorRefinement n d ps c', a')) E))
+              (arms.zipIdx.map fun ((_, a'), c') => (Ochr.ctorRefinement n d ps c', a')) E)
       stS b₁ (v, T?) st' := by
   -- MERGE(D183/D187): the block's design is still moving
   sorry
@@ -354,7 +387,7 @@ theorem matchOneInvD : Master.MatchOneInvD := by
   obtain ⟨d, stA, bA, hfind, hsort, hacc, hcases⟩ := matchValInv_gen hdir hbt h
   have hlen := hone d hfind
   refine ⟨d, stA, bA, hfind, hsort, hlen, hacc, ?_⟩
-  rcases hcases with ⟨c, hh, ps, fs, stS, h', a, bS, b₁, hu, hsc, hun, hca, -, hget, hr⟩ | h2
+  rcases hcases with ⟨c, hh, ps, fs, stS, h', a, bS, b₁, hu, hsc, hun, hca, -, hget, hr, -⟩ | h2
   · replace hr := hr hlen
     unfold Ochr.demand at hr
     rw [runs_modify_bind, runs_modify_bind] at hr
