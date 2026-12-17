@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.StepValDerive
 import Ochr.Meaning.HintIndep
 import Ochr.Meaning.Steps.DropOne
+import Ochr.Meaning.Strict.VOk
 
 /-!
 # `ValKindsG` DERIVED (lead92, docs/31 D437): the embedded value's step from two narrow facts
@@ -82,12 +83,18 @@ proposition true at `⋆`; membership of its type at a constructor value; captur
 at a closure; the run succeeding with a whole value good at its type at a sealed program; `A` a type at `&A`; the code's
 run returning a canonical code at a Π-type value (not settled: no counterexample found, no theorem that the reference
 builds only canonical codes). The checker half (which kinds a checked run meets, and `⋆`'s hint a proposition) is row
-VK02. -/
+VK02. RESTATED (lead117): it takes the embedded value SOUND (`Strict.VOk`, lead116's invariant), which carries exactly
+what the entry had to carry at the sealed program, the closure, the constructor value with written parameters, `&A` and
+the Π-type value; DERIVED (`valRefG_of`) from the lemmas at those kinds (PROVED) and `ValRefRestG` (the kinds left:
+`⋆`, a constructor value with no parameters written, an untyped block head). -/
 def ValRefG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (w : Value)
     (hint given : Option Value) (st st' : MState) (bh : Nat) (T? : Option Value) (s : SState),
     ValRefKind w → K.uc = none → ModeR st → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    (Term.val w).valsOk (Strict.ValsP K ρ φ) → (Term.val w).EmbTyped K ρ st → HintBelow hint st.absTy.size →
+    (Term.val w).valsOk (Strict.ValsP K ρ φ) →
+    -- lead117: the embedded value is SOUND (`Strict.VOk`; supplied at the entry by `ValSoundG`, row 239)
+    (Term.val w).valsOk (Strict.VOk K ρ φ true) →
+    (Term.val w).EmbTyped K ρ st → HintBelow hint st.absTy.size →
     EvalClean K.Γ st (.val w) hint →
     Runs (Ochr.eval n true (.val w) hint given) st bh (w, T?) st' →
     (strictVal K.dm.read w (meanV K ρ φ (hintM K ρ hint) w,
@@ -149,6 +156,142 @@ theorem valGood_ty_canon (R : DataRead) (x : Sem) (hx : ∃ T, x = .ty T ∧ T.C
 /-- A data type's code is canonical. -/
 theorem tyR_canon (dm : DataModel) (d : IndDecl) (r : Rec) : (dm.tyR d r).Canon := by
   unfold DataModel.tyR; split <;> trivial
+
+/-! ## `ValRefG` at the kinds a SOUND value carries (lead117; PROVED)
+
+At each kind, the reference's `.val` test passes at EVERY hint, from every state, at a sound value (`Strict.VOk`). -/
+
+section
+variable {K : RunCtx} {ρ : Assignment} {φ : Future}
+
+/-- **A sound sealed program passes the reference's `.val` test** (PROVED): its run succeeds whole, not `err`, in its own
+type (`SealedOk`), so its meaning is the run's value and the test is that membership. -/
+theorem valRef_sealed {t : Term} (hv : Strict.VOk K ρ φ true (.sealed t)) (H : TyS) (s : SState) :
+    (strictVal K.dm.read (.sealed t) (meanV K ρ φ H (.sealed t),
+      { valT K ρ φ H (.sealed t) with label := none }) s).isSome := by
+  obtain ⟨v, R, s', hrun, hwh, hne, hmem⟩ := hv.2.2 H
+  have hm : meanV K ρ φ H (.sealed t) = v := by rw [meanV, hrun]; exact if_pos hwh
+  have hT : valT K ρ φ H (.sealed t) = R := by simp only [valT, hrun]
+  rw [hm, hT]
+  simp only [strictVal]
+  split
+  · exact absurd ‹_› hne
+  · split
+    · rfl
+    · exact absurd (Or.inl hmem) ‹_›
+
+/-- **A sound closure that is not an untyped block head passes the test** (PROVED): its code runs in its captures'
+frame to a value that is not `err` (`CloRunOk`), which is its meaning. -/
+theorem valRef_clo {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)}
+    (hv : Strict.VOk K ρ φ true (.clo cs t rd)) (hh : ¬ Strict.UntypedHead cs t) (H : TyS) (s : SState) :
+    (strictVal K.dm.read (.clo cs t rd) (meanV K ρ φ H (.clo cs t rd),
+      { valT K ρ φ H (.clo cs t rd) with label := none }) s).isSome := by
+  rcases hv.2.2.2 with ⟨hu, -⟩ | ⟨⟨hcap, v, R, s', hrun, hne, -⟩, -⟩
+  · exact absurd hu hh
+  have hm : meanV K ρ φ H (.clo cs t rd) = v := by rw [Strict.meanV_clo', if_pos hcap, hrun]
+  rw [hm]
+  simp only [strictVal]
+  split
+  · exact absurd ‹_› hne
+  · rfl
+
+/-- **A sound constructor value with written parameters passes the test** (PROVED): closed, it is a member of its own
+type and not `err` (`IndOk`), which is the strict test. -/
+theorem valRef_ind {ty : String} {c : Nat} {h : Hint} {ps fs : List Value}
+    (hv : Strict.VOk K ρ φ true (.ind ty c h ps fs)) (hw : Strict.WrittenPs K ty ps) (H : TyS) (s : SState) :
+    (strictVal K.dm.read (.ind ty c h ps fs) (meanV K ρ φ H (.ind ty c h ps fs),
+      { valT K ρ φ H (.ind ty c h ps fs) with label := none }) s).isSome := by
+  obtain ⟨hne, hmem⟩ := hv.2.2 rfl hw H
+  simp only [strictVal]
+  split
+  · exact absurd ‹_› hne
+  · unfold SM.strictS
+    simp only [pure]
+    split
+    · rfl
+    · exact absurd hmem ‹_›
+
+/-- **A sound `&A` passes the test** (PROVED): `A` means a canonical type, good at its own universe
+(`valGood_ty_canon`). -/
+theorem valRef_tRef {A : Value} (hv : Strict.VOk K ρ φ true (.tRef A)) (H : TyS) (s : SState) :
+    (strictVal K.dm.read (.tRef A) (meanV K ρ φ H (.tRef A),
+      { valT K ρ φ H (.tRef A) with label := none }) s).isSome := by
+  have hx : ∃ T, meanV K ρ φ H (.tRef A) = .ty T ∧ T.Canon := by rw [meanV]; exact hv.2
+  rw [valT_tyUniv _ rfl]
+  simp only [strictVal]
+  split
+  · rfl
+  · exact absurd (valGood_ty_canon _ _ hx) ‹_›
+
+/-- **A sound Π-type value passes the test** (PROVED, from `VOk`'s `PiCanon` clause, which is UNSETTLED: lead116). -/
+theorem valRef_tPi {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)}
+    (hv : Strict.VOk K ρ φ true (.tPi cs t rd)) (H : TyS) (s : SState) :
+    (strictVal K.dm.read (.tPi cs t rd) (meanV K ρ φ H (.tPi cs t rd),
+      { valT K ρ φ H (.tPi cs t rd) with label := none }) s).isSome := by
+  have hx : ∃ T, meanV K ρ φ H (.tPi cs t rd) = .ty T ∧ T.Canon := by
+    obtain ⟨T, hT, hc⟩ := hv.2.2.2.2
+    refine ⟨T, ?_, hc⟩
+    rw [Strict.meanV_tPi']; rw [Strict.meanV_tPi'] at hT; exact hT
+  rw [valT_tyUniv _ rfl]
+  simp only [strictVal]
+  split
+  · rfl
+  · exact absurd (valGood_ty_canon _ _ hx) ‹_›
+
+end
+
+/-- **The kinds `VOk` does not carry to the test** (lead117): `⋆` (its soundness is where it sits: lead116's `TokOk`,
+`TokHint`, the checker sweep `TokAscribed`), a constructor value with no parameters written whose declaration has some
+(its record read off the hint), an untyped block head (`VOk` asks only `CloGood` of its meaning). -/
+def ValRefRestKind (K : RunCtx) (w : Value) : Prop :=
+  w = .proof ∨ (∃ ty c h ps fs, w = .ind ty c h ps fs ∧ ¬ Strict.WrittenPs K ty ps) ∨
+    (∃ cs t rd, w = .clo cs t rd ∧ Strict.UntypedHead cs t)
+
+/-- (VR, the rest) **`ValRefG` at the kinds `VOk` does not carry** (MODEL with a checker premise; lead117, row 238;
+STATED): `ValRefG`'s statement at `ValRefRestKind`. At `⋆` it is still FALSE AS STATED by lead109's state (the hint
+`0 = 1`); what it needs there is `TokHint`. -/
+def ValRefRestG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (w : Value)
+    (hint given : Option Value) (st st' : MState) (bh : Nat) (T? : Option Value) (s : SState),
+    ValRefRestKind K w → K.uc = none → ModeR st → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    (Term.val w).valsOk (Strict.ValsP K ρ φ) → (Term.val w).valsOk (Strict.VOk K ρ φ true) →
+    (Term.val w).EmbTyped K ρ st → HintBelow hint st.absTy.size →
+    EvalClean K.Γ st (.val w) hint →
+    Runs (Ochr.eval n true (.val w) hint given) st bh (w, T?) st' →
+    (strictVal K.dm.read w (meanV K ρ φ (hintM K ρ hint) w,
+      { valT K ρ φ (hintM K ρ hint) w with label := none }) s).isSome
+
+/-- (VS) **At a checked run, the embedded value is sound** (ENTRY; lead117, row 239; STATED, supplied by nothing yet):
+the entry premise `ValRefG` now takes, as the step for an embedded value meets it. It is to be part of `EntryC`
+(lead116's order, item 2: `t.valsOk (VOk K ρ φ true)` beside, then instead of, `t.valsOk ValsP`), established where the
+checker builds terms. As a free-standing statement over every related state it is not meant to hold: it is the entry
+condition, named. -/
+def ValSoundG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (w : Value)
+    (hint given : Option Value) (st st' : MState) (bh : Nat) (T? : Option Value) (s : SState),
+    K.uc = none → ModeR st → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    (Term.val w).valsOk (Strict.ValsP K ρ φ) → (Term.val w).EmbTyped K ρ st →
+    Runs (Ochr.eval n true (.val w) hint given) st bh (w, T?) st' →
+    (Term.val w).valsOk (Strict.VOk K ρ φ true)
+
+/-- **`ValRefG` DERIVED** (lead117) from the kind lemmas (PROVED: `valRef_sealed`, `valRef_clo`, `valRef_ind`,
+`valRef_tRef`, `valRef_tPi`) and `ValRefRestG` (the kinds left). -/
+theorem valRefG_of (hRest : ValRefRestG) : ValRefG := by
+  intro K ρ φ π n w hint given st st' bh T? s hk huc hm hp hr hS hv hvok het hhb hec h
+  have hw : Strict.VOk K ρ φ true w := hvok.1
+  have rest : ValRefRestKind K w → _ := fun hk' =>
+    hRest K ρ φ π n w hint given st st' bh T? s hk' huc hm hp hr hS hv hvok het hhb hec h
+  rcases hk with rfl | ⟨ty, c, hd, ps, fs, rfl⟩ | ⟨cs, t, rd, rfl⟩ | ⟨t, rfl⟩ | ⟨A, rfl⟩ | ⟨cs, t, rd, rfl⟩
+  · exact rest (.inl rfl)
+  · by_cases hwp : Strict.WrittenPs K ty ps
+    · exact valRef_ind hw hwp _ s
+    · exact rest (.inr (.inl ⟨ty, c, hd, ps, fs, rfl, hwp⟩))
+  · by_cases hu : Strict.UntypedHead cs t
+    · exact rest (.inr (.inr ⟨cs, t, rd, rfl, hu⟩))
+    · exact valRef_clo hw hu _ s
+  · exact valRef_sealed hw _ s
+  · exact valRef_tRef hw _ s
+  · exact valRef_tPi hw _ s
 
 /-- **At the open kinds outside `ValRefKind` the reference's `.val` test passes at every hint from every state**
 (lead109; PROVED): a number, a global (the function under check included), `⊥` type themselves untested; `Nat`,
@@ -367,7 +510,8 @@ theorem uc_none_of_typed {K : RunCtx} {st : MState} (hue : UcEntry K true st) : 
 /-- **The step at the embedded values of one open kind** (`ValKindG P`), DERIVED from `ValInvG` (swept), `ValAgreeG`
 (MIXED) and `ValRefG` (MODEL): the closed case at the checker's hint (the reference's success there from `ValRefG` at
 a checked run, from the entry condition at an unchecked one); the open case at any hint where the reference succeeds. -/
-theorem valKindG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hCR : CurRefUntypedG) {P : Value → Prop}
+theorem valKindG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hVS : ValSoundG) (hCR : CurRefUntypedG)
+    {P : Value → Prop}
     (hP : ∀ w, P w → ValOpenKind w) : ValKindG P := by
   intro K ρ φ n w hw
   refine ⟨?_, ?_⟩
@@ -379,31 +523,34 @@ theorem valKindG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hCR : CurRe
         obtain ⟨rfl, -⟩ := hVI n true w hint given st st' bh v T? hm h
         rw [runT_val_def]
         rcases Classical.em (ValRefKind v) with hk | hk
-        · exact hR K ρ φ π n v hint given st st' bh T? s hk (uc_none_of_typed hue) hm hp hr hS hv het hhb hec h
+        · exact hR K ρ φ π n v hint given st st' bh T? s hk (uc_none_of_typed hue) hm hp hr hS hv
+            (hVS K ρ φ π n v hint given st st' bh T? s (uc_none_of_typed hue) hm hp hr hS hv het h) het hhb hec h
         · exact strictVal_isSome_of_not_refKind K ρ φ _ v s (hP v hw) hk
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec (.inl rfl) hok' h
   · intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec (.inr ⟨rfl, rfl⟩) hok h
 
 /-- **`ValKindsG` DERIVED** (lead92, docs/31 D437) from the inversion and the two narrow facts. -/
-theorem valKindsG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hCR : CurRefUntypedG) : ValKindsG :=
-  ⟨valKindG_of hVI hA hR hCR fun _ h => .inl h,
-   valKindG_of hVI hA hR hCR fun _ h => .inr (.inl h),
-   valKindG_of hVI hA hR hCR fun _ h => .inr (.inr (.inl h)),
-   valKindG_of hVI hA hR hCR fun _ h => .inr (.inr (.inr (.inl h))),
-   valKindG_of hVI hA hR hCR fun _ h => .inr (.inr (.inr (.inr (.inl h)))),
-   valKindG_of hVI hA hR hCR fun _ h => .inr (.inr (.inr (.inr (.inr (.inl h))))),
-   valKindG_of hVI hA hR hCR fun _ h => by
+theorem valKindsG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hVS : ValSoundG) (hCR : CurRefUntypedG) :
+    ValKindsG :=
+  ⟨valKindG_of hVI hA hR hVS hCR fun _ h => .inl h,
+   valKindG_of hVI hA hR hVS hCR fun _ h => .inr (.inl h),
+   valKindG_of hVI hA hR hVS hCR fun _ h => .inr (.inr (.inl h)),
+   valKindG_of hVI hA hR hVS hCR fun _ h => .inr (.inr (.inr (.inl h))),
+   valKindG_of hVI hA hR hVS hCR fun _ h => .inr (.inr (.inr (.inr (.inl h)))),
+   valKindG_of hVI hA hR hVS hCR fun _ h => .inr (.inr (.inr (.inr (.inr (.inl h))))),
+   valKindG_of hVI hA hR hVS hCR fun _ h => by
      rcases h with h | h
      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl h))))))
      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr h))))))⟩
 
 /-- **`StepVal` DERIVED from four named facts** (lead92, docs/31 D437; lead93): `ValInvG` (CHECKER, swept V07/V08),
 `ValAgreeG` (MIXED, its checker half swept VK01; restated at the function under check), `ValRefG` (MODEL at a checked
-run, its checker half VK02; FALSE as stated, docs/31 D438), `CurRefUntypedG` (CHECKER, VK04). -/
-theorem stepVal_of3 (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hCR : CurRefUntypedG) (K : RunCtx) (φ : Future) :
-    StepVal K φ :=
-  stepVal_of hVI (valKindsG_of hVI hA hR hCR) K φ
+run, its checker half VK02; FALSE as stated, docs/31 D438; DERIVED since lead117, `valRefG_of`), `ValSoundG` (ENTRY,
+lead117: the embedded value sound, supplied by nothing yet), `CurRefUntypedG` (CHECKER, VK04). -/
+theorem stepVal_of3 (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hVS : ValSoundG) (hCR : CurRefUntypedG)
+    (K : RunCtx) (φ : Future) : StepVal K φ :=
+  stepVal_of hVI (valKindsG_of hVI hA hR hVS hCR) K φ
 
 /-! ## The step split by the run flag (lead109): an UNTYPED run needs no `ValRefG`
 
