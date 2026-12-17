@@ -189,20 +189,25 @@ def RepackSoundM : Prop :=
     Runs (Ochr.readPlace m p) st₁ b v st' →
     ∀ x s', contentOf K φ p s = some (x, s') → ReadGood K.dm.read x.2.1.m x.1
 
-/-- **[Repack]'s MIXED half after the split** (lead112; MIXED; unproved): at `RepackSoundM`'s premises, the content
+/-- **[Repack]'s model half after the split** (lead112; MODEL, with the relation; unproved): at `RepackSoundM`'s premises, the content
 the reference's read finds is good to read (`ReadGood`: what [Repack]'s full test, `packedErr` at `lentUnknown`,
 establishes where the value holds a dependent constructor), OR it is an open member of its type that is whole, has no
 number in tuple form, and is PLAIN (`DataModel.Plain`: where a constructor value that is not already a member sits at
 a data code, the code is over the model's own carrier, its constructor has no dependent field, and its fields are
 plain at their shapes' types): what the test's SKIP (`hasDependent` false: no visible constructor of the value is
-dependent, `IndDecl.dependent` being "some field is `fieldDependent`") leaves. Its CHECKER half is `RepackC`'s
-conclusion, the premise `RepackHolds` (row 209, swept RS01). Its parts: open membership (`SGood`'s, through the path
+dependent, `IndDecl.dependent` being "some field is `fieldDependent`") leaves. Its premise `RepackHolds` is `RepackC`'s
+conclusion (row 209, swept RS01: that sweep tests `RepackC`, not this fact). Its parts: open membership (`SGood`'s, through the path
 the place takes); wholeness (the checker's read succeeded on a value with no hole; `Sem.succAt` builds no tuple around
 a whole predecessor, and no declaration is named `Nat`, (N)); plainness (the meaning of the checker's value at its
 type: every type a checker type means is over the model's own carrier, no visible constructor is dependent, and an
 OPAQUE part, a loan, an abstract value, a closure, a sealed program, which `hasDependent` does not look into, means a
 member of the type its field's shape gives, `Plain.mem`). Implied by `RepackSoundM` (its left disjunct): the split
-moves the closedness argument of the skip case into the model, `plain_mem`. -/
+moves the closedness argument of the skip case into the model, `plain_mem`. ATTACKED (lead112, OPEN.md row 225): an
+abstract value in a non-dependent field stands (`Pre.asg.asg.mem` and `SGood`'s open membership of the parent); a LENT
+part under the place does not: the read's [Access] ends its borrow and the reference reads the holder's content, whose
+membership only [End]'s [Repack] (run when `typing` is on, which neither this fact nor `RepackSoundM` assumes) or the
+strict end (`EndOk`, via `ContentOk`, not a premise) gives: FALSE AS STATED, by that reading, at an untyped read ending
+a borrow whose content was left open; proposed repair: `st₁.typing = true` and `ContentOk K φ p s` as premises. -/
 def RepackPlainG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
     (n m b : Nat) (T v : Value),
