@@ -36,7 +36,9 @@ CASES = {
     'letIn': [('stepLetIn_unerasedAll', 'MasterUntyped.lean', lambda c: 'unerased' in c)],
     'seq': [('stepSeq_unerased', 'MasterUntyped.lean', lambda c: 'unerased' in c)],
     # lead92 (D437): ValKindsG derived from ValAgreeG and ValRefG
-    'val': [('stepVal_of3', 'StepValKinds.lean', ALL)],
+    # lead109: split by the run flag: an untyped run's step needs no ValRefG (stepVal_untyped); the type-checking run's
+    'val': [('stepVal_untyped', 'StepValKinds.lean', lambda c: 'unchecked' in c),
+            ('stepVal_of3', 'StepValKinds.lean', lambda c: 'checked' in c and 'unchecked' not in c)],
     'call': [('stepCallG_unerased', 'MasterCall.lean', lambda c: 'unerased' in c and 'head global' in c),
              ('stepCallPlace_unerased', 'MasterCallPlace.lean', lambda c: 'unerased' in c and 'head place' in c)],
     'nat': [('stepNat', 'MasterType.lean', ALL)],

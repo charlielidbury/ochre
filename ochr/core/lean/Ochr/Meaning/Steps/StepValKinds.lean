@@ -405,4 +405,76 @@ theorem stepVal_of3 (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) (hCR : CurRe
     StepVal K φ :=
   stepVal_of hVI (valKindsG_of hVI hA hR hCR) K φ
 
+/-! ## The step split by the run flag (lead109): an UNTYPED run needs no `ValRefG`
+
+`ValRefG` is read only at a type-checking run (`valKindG_of`'s closed case at `typed = true`): 91 of the step's 30,230
+covered runs on the whole suite. At an untyped run the reference's success is `EvalAt`'s own entry condition. -/
+
+/-- **`EvalAt` at the UNTYPED flag** (lead109): `EvalAt`'s text with `typed := false` (`evalAt_untyped`). -/
+def EvalAtU (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (t : Term) : Prop :=
+  ∀ (st st' : MState) (hint : Option Value) (v : Value) (T? : Option Value) (s : SState) (π : Nat → Nat),
+    UcEntry K false st → ModeR st → (false = true → st.tailNext = false) → 0 < st.env.size →
+    (st.tailDecl = none ∨ (st.tailDecl = some (K.D.declOf (DecideScope.topReadings st) t) ∧ ReadsAt st t)) →
+    EntryC K ρ φ π st s t (HintBelow hint st.absTy.size → EvalClean K.Γ st t hint →
+    t.hasHolePrim = false →
+    (false = false → (runT K ρ φ st.tailNext (hintM K ρ hint) t s).isSome) →
+    DecTab K.D st' →
+    ∀ (given : Option Value), OptTyClean st.absTy.size given →
+    ∀ bh, Runs (Ochr.eval n false t hint given) st bh (v, T?) st' →
+    OutL K ρ φ π st st' s (runT K ρ φ st.tailNext (hintM K ρ hint) t) v T? t ∧ Kept st st' ∧ v.KindOf T?)
+
+theorem evalAt_untyped {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} (h : EvalAt K ρ φ n t) :
+    EvalAtU K ρ φ n t :=
+  fun st st' hint v T? s π => h st st' false hint v T? s π
+
+/-- The step at the embedded values of one open kind, at an UNTYPED run (both cases), from `ValInvG`, `ValAgreeG`
+and `CurRefUntypedG`: no `ValRefG`. -/
+theorem valKindGU_of (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) {P : Value → Prop}
+    (hP : ∀ w, P w → ValOpenKind w) :
+    ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (w : Value), P w →
+      EvalAtU K ρ φ n (.val w) ∧ EvalAtO K ρ φ n (.val w) := by
+  intro K ρ φ n w hw
+  refine ⟨?_, ?_⟩
+  · intro st st' hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh h
+    exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec (.inl rfl) (hok rfl) h
+  · intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
+    exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec (.inr ⟨rfl, rfl⟩) hok h
+
+/-- The step for an embedded value at an UNTYPED run: `StepVal` with `EvalAt` at the untyped flag. -/
+def StepValU (K : RunCtx) (φ : Future) : Prop :=
+  ∀ n, IH K φ n → ∀ Δ ρ w, EvalAtU { K with Δ := Δ } ρ φ n (.val w) ∧ EvalAtO { K with Δ := Δ } ρ φ n (.val w)
+
+/-- **The step at an embedded value in a run that is NOT type-checking** (lead109), DERIVED from three facts, WITHOUT
+`ValRefG`: `ValInvG` (CHECKER, swept), `ValAgreeG` (MIXED; owed here only where the untyped run RETURNS a type, which
+it does where its context wants one, D179: at a value that is not `⋆`, or at `⋆` with no boundary), `CurRefUntypedG`
+(CHECKER, swept). The type-checking run's step stays `stepVal_of3`. -/
+theorem stepVal_untyped (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) (K : RunCtx) (φ : Future) :
+    StepValU K φ := by
+  intro n _ Δ ρ w
+  rcases Classical.em (ValOpenKind w) with hw | hw
+  · exact valKindGU_of hVI hA hCR (fun _ h => h) _ _ _ _ _ hw
+  · have hfull : EvalAt { K with Δ := Δ } ρ φ n (.val w) ∧ EvalAtO { K with Δ := Δ } ρ φ n (.val w) := by
+      cases w with
+      | zero => exact ⟨evalAt_val_num hVI .zero, .of_hintEq (evalAt_val_num hVI .zero) (runT_val_hintEq_num .zero)⟩
+      | succ u =>
+        by_cases hu : u.Num
+        · exact ⟨evalAt_val_num hVI (.succ hu),
+            .of_hintEq (evalAt_val_num hVI (.succ hu)) (runT_val_hintEq_num (.succ hu))⟩
+        · exact (hw (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨u, rfl, hu⟩)))))))).elim
+      | unit => exact ⟨evalAt_val_unit hVI, .of_hintEq (evalAt_val_unit hVI) (fun _ _ => by
+          funext s; rw [runT_val_def, runT_val_def, meanV, meanV]; rfl)⟩
+      | abs σ => exact ⟨evalAt_val_abs hVI, .of_hintEq (evalAt_val_abs hVI) (fun _ _ => by
+          funext s; rw [runT_val_def, runT_val_def, meanV, meanV]; rfl)⟩
+      | borrow l u => exact ⟨evalAt_val_label (.inl ⟨l, u, rfl⟩), evalAtO_val_label (.inl ⟨l, u, rfl⟩)⟩
+      | loan l => exact ⟨evalAt_val_label (.inr (.inl ⟨l, rfl⟩)), evalAtO_val_label (.inr (.inl ⟨l, rfl⟩))⟩
+      | gloan l u => exact ⟨evalAt_val_label (.inr (.inr ⟨l, u, rfl⟩)), evalAtO_val_label (.inr (.inr ⟨l, u, rfl⟩))⟩
+      | ind ty c h ps fs => exact (hw (.inl ⟨_, _, _, _, _, rfl⟩)).elim
+      | sealed t => exact (hw (.inr (.inr (.inl ⟨_, rfl⟩)))).elim
+      | proof => exact (hw (.inr (.inr (.inr (.inl rfl))))).elim
+      | clo cs t rd => exact (hw (.inr (.inr (.inr (.inr (.inl ⟨_, _, _, rfl⟩)))))).elim
+      | gfn g => exact (hw (.inr (.inr (.inr (.inr (.inr (.inl ⟨_, rfl⟩))))))).elim
+      | bot => exact (hw (.inr (.inr (.inr (.inr (.inr (.inr (.inr rfl)))))))).elim
+      | tNat | tUnit | tEq | tRef | tPi | sort | tInd => exact (hw (.inr (.inl rfl))).elim
+    exact ⟨evalAt_untyped hfull.1, hfull.2⟩
+
 end Ochr.Meaning.Steps.Form.Master
