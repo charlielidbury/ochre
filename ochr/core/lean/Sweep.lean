@@ -3610,6 +3610,51 @@ def coreEntryE (st : MState) (typed : Bool) (t : Term) : MState :=
             deferCallTy := false, deferHere := st.deferCallTy, callTyLater := none,
             tailNext := false, curTail := st.tailNext, curDecl := d?, typing := typed }
 
+/-- `Place.Direct` (`Master.lean`): no positional projection. -/
+def placeDirectE : Place → Bool
+  | .var _ => true
+  | .deref q => placeDirectE q
+  | .field _ q => placeDirectE q
+  | .proj _ _ => false
+
+/-- lead108: the premises of `stepMatchTailSev_val` (`Steps/MasterMatchTail.lean`) at a recorded run, EXACTLY: unchecked
+(`typed = false`), `.matchInd p ty arms` with `p` direct and `oneCtor Γ ty = false` (no declaration, or not exactly one
+constructor), and at the core entry (`coreEntryE`) a frame, the tail flag set, `byTypeMatch` false (`NotByType`, read at
+the entry as `blockClassAt` reads it). NOT premises (so not tested): the content after the access (an untyped run past
+it is at a constructor value or fails) and the declared reading (the step has no premise on it). Each failing premise is
+named in the list returned (empty = selected); TS00 and the map's " | tail class" read it. -/
+def tailSevMissAt (st : MState) (t : Term) (own : Option Bool) : List String := Id.run do
+  let .matchInd q ty arms := t | return ["not a match on constructors"]
+  let stC := coreEntryE st false t
+  let one := (st.inds.find? (fun (d : IndDecl) => d.name == ty)).any fun d => d.ctors.length == 1
+  let mut out : List String := []
+  if own != some false then out := out ++ [s!"not unchecked ({ownStr own})"]
+  if !placeDirectE q then out := out ++ ["the place not direct"]
+  if one then out := out ++ ["one constructor"]
+  if !(0 < stC.env.size) then out := out ++ ["no frame"]
+  if !stC.curTail then out := out ++ ["the tail flag clear"]
+  if (runT' (byTypeMatch ty arms) stC).map (·.1) != some false then out := out ++ ["by type (or byTypeMatch fails)"]
+  return out
+
+/-- lead108: the class of `stepMatchTailSev_val` (`tailSevMissAt` empty). -/
+def tailSevClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := (tailSevMissAt st t own).isEmpty
+
+/-- lead108: the premises of `stepMatchTailNat_val` (`Steps/MasterMatchTail.lean`) at a recorded run, EXACTLY: unchecked,
+`.matchNat p z u` with `p` direct, and at the core entry a frame and the tail flag set. Not premises: the content after
+the access (an untyped run past it is at a numeral or fails) and the declared reading. The failing premises, by name. -/
+def tailNatMissAt (st : MState) (t : Term) (own : Option Bool) : List String := Id.run do
+  let .matchNat q _ _ := t | return ["not a match on a number"]
+  let stC := coreEntryE st false t
+  let mut out : List String := []
+  if own != some false then out := out ++ [s!"not unchecked ({ownStr own})"]
+  if !placeDirectE q then out := out ++ ["the place not direct"]
+  if !(0 < stC.env.size) then out := out ++ ["no frame"]
+  if !stC.curTail then out := out ++ ["the tail flag clear"]
+  return out
+
+/-- lead108: the class of `stepMatchTailNat_val` (`tailNatMissAt` empty). -/
+def tailNatClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := (tailNatMissAt st t own).isEmpty
+
 /-- The facts of the two matches at a body's end, at one recorded tail check of a match (`own = none`), and the table's
 facts at every match. -/
 def matchMirror (inv : Bool) (o : OpenE) (armsX : List (Term × MState × Option MState)) : List (String × Bool × String) := Id.run do
@@ -3671,6 +3716,24 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (Term × MState × Option
                 let fg := fragViols inv stA stG
                 out := out ++ [("M04e GenTailG (checker side) at a match not at tail: the generalisation of a neutral scrutinee",
                   !fg.isEmpty, s!"{fg}")]
+    -- M01u (lead108): `MatchTagUG`'s checker side at the class of `stepMatchTailNat_val` (`tailNatClassAt`: an untyped
+    -- match on a number in tail position), from the core's entry: the UNTYPED access (no `natScrutinee`) keeps what a run
+    -- keeps (`fragViols`: the counters grow, `Kept`, `tailNext`, `tailDecl`, `Inv`); M01b's goal report, and what the
+    -- content is after the access (a numeral, or stuck: the fact's tag clauses speak of the numerals only)
+    if let .matchNat p _ _ := o.t then
+      if tailNatClassAt o.st o.t o.own then
+        let st := coreEntryE o.st false o.t
+        if let some (_, stA) := runT' (do accessPath 1000 p; accessNeutralHead 1000 p) st then
+          let fv := fragViols inv st stA
+          let cont : String := match ((runT' (matchContent p) stA).map (·.1) : Option Value) with
+            | some .zero | some (.succ _) => "a numeral" | some (.abs _) => "an unknown (stuck)"
+            | some (.sealed _) | some (.loan _) => "a neutral (stuck)" | some _ => "other" | none => "no content"
+          out := out ++ [("M01u MatchTagUG (checker side) at an untyped tail match on a number: the access (no natScrutinee)",
+              !fv.isEmpty, s!"{fv}; content {cont}"),
+            ("M01ub (report) at M01u's runs: the access changes the goal syntactically", st.goal != stA.goal, ""),
+            (s!"M01uc (report) at M01u's runs: the content after the access: {cont}", true, "")]
+        else
+          out := out ++ [("M01ur (report) at the class of stepMatchTailNat_val: the untyped access fails on re-run", true, "")]
     return out
   match o.t with
   | .matchNat p _ _ =>
@@ -3768,13 +3831,6 @@ def ctorSolStepE (fuel : Nat) (np : Nat) (FT : Term) (T : Option Value) (sol : A
     if sol.any (·.isNone) then
       return unifyParams np (← inferFrom fuel FT) T sol
   pure sol
-
-/-- `Place.Direct` (`Master.lean`): no positional projection. -/
-def placeDirectE : Place → Bool
-  | .var _ => true
-  | .deref q => placeDirectE q
-  | .field _ q => placeDirectE q
-  | .proj _ _ => false
 
 /-- lead83: the borrow's type part, `evalCore`'s `.borrow` clause up to `borrowPlace` (the type, D66's tests, [Repack]). -/
 def borTyPartE (n : Nat) (typed want : Bool) (p : Place) : M (Option Value) := do
@@ -4011,44 +4067,6 @@ def blockClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := Id.run d
     | .matchInd _ ty arms => (runT' (byTypeMatch ty arms) stC).map (·.1) == some false &&
       (match runT' (matchContent q) stC with | some (.ind .., _) => true | _ => false)
     | _ => match runT' (matchContent q) stC with | some (.zero, _) | some (.succ _, _) => true | _ => false
-
-/-- lead108: the premises of `stepMatchTailSev_val` (`Steps/MasterMatchTail.lean`) at a recorded run, EXACTLY: unchecked
-(`typed = false`), `.matchInd p ty arms` with `p` direct and `oneCtor Γ ty = false` (no declaration, or not exactly one
-constructor), and at the core entry (`coreEntryE`) a frame, the tail flag set, `byTypeMatch` false (`NotByType`, read at
-the entry as `blockClassAt` reads it). NOT premises (so not tested): the content after the access (an untyped run past
-it is at a constructor value or fails) and the declared reading (the step has no premise on it). Each failing premise is
-named in the list returned (empty = selected); TS00 and the map's " | tail class" read it. -/
-def tailSevMissAt (st : MState) (t : Term) (own : Option Bool) : List String := Id.run do
-  let .matchInd q ty arms := t | return ["not a match on constructors"]
-  let stC := coreEntryE st false t
-  let one := (st.inds.find? (fun (d : IndDecl) => d.name == ty)).any fun d => d.ctors.length == 1
-  let mut out : List String := []
-  if own != some false then out := out ++ [s!"not unchecked ({ownStr own})"]
-  if !placeDirectE q then out := out ++ ["the place not direct"]
-  if one then out := out ++ ["one constructor"]
-  if !(0 < stC.env.size) then out := out ++ ["no frame"]
-  if !stC.curTail then out := out ++ ["the tail flag clear"]
-  if (runT' (byTypeMatch ty arms) stC).map (·.1) != some false then out := out ++ ["by type (or byTypeMatch fails)"]
-  return out
-
-/-- lead108: the class of `stepMatchTailSev_val` (`tailSevMissAt` empty). -/
-def tailSevClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := (tailSevMissAt st t own).isEmpty
-
-/-- lead108: the premises of `stepMatchTailNat_val` (`Steps/MasterMatchTail.lean`) at a recorded run, EXACTLY: unchecked,
-`.matchNat p z u` with `p` direct, and at the core entry a frame and the tail flag set. Not premises: the content after
-the access (an untyped run past it is at a numeral or fails) and the declared reading. The failing premises, by name. -/
-def tailNatMissAt (st : MState) (t : Term) (own : Option Bool) : List String := Id.run do
-  let .matchNat q _ _ := t | return ["not a match on a number"]
-  let stC := coreEntryE st false t
-  let mut out : List String := []
-  if own != some false then out := out ++ [s!"not unchecked ({ownStr own})"]
-  if !placeDirectE q then out := out ++ ["the place not direct"]
-  if !(0 < stC.env.size) then out := out ++ ["no frame"]
-  if !stC.curTail then out := out ++ ["the tail flag clear"]
-  return out
-
-/-- lead108: the class of `stepMatchTailNat_val` (`tailNatMissAt` empty). -/
-def tailNatClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := (tailNatMissAt st t own).isEmpty
 
 /-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
 start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
