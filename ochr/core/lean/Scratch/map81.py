@@ -86,7 +86,9 @@ CASES = {
 # Hypotheses not counted as facts (printed at the head). `Strict.FundCtx` is a condition on the context (every global's
 # meaning a member of its type); `RunCtx`, `Future`, `Bool`, `Hint` are the types of data binders whose names begin with
 # `h` (e.g. `hint : Hint`), which the binder-name convention below would otherwise read as hypotheses.
-CONTEXT_CONDITIONS = ['Strict.FundCtx', 'RunCtx', 'Future', 'Bool', 'Hint']
+# `ProgTable K` (the context's decision table is the decision procedure's: `∃ fuel st, K.D = chainDecisions fuel st`) is a
+# condition on the context, true of the context the top theorem builds (the orchestrator's ruling, 17 December).
+CONTEXT_CONDITIONS = ['Strict.FundCtx', 'ProgTable', 'RunCtx', 'Future', 'Bool', 'Hint']
 
 # (c) sources of derived facts that neither the status's theorem nor a structure gives: fact -> sources (row names, '#N'
 # for a row with no backticked name, or 'thm:X' for the hypotheses of theorem X). Each entry quotes its status.
