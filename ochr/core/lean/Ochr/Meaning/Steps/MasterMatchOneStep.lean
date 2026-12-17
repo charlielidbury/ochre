@@ -156,6 +156,7 @@ theorem matchOneVal_mi (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKept
   -- the tag
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st stA s p ty d n bA (fun m' hm' => ih m' (by omega)) hm hne hp hr hS hDA hfind hsort hacc
+      (fun w hw => by rw [hcon] at hw; cases hw; rfl) -- lead120 (row 40): the dispatch found a constructor value
   obtain rfl : cT = 0 := by omega
   have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
   have hneA : 0 < stA.env.size := by rw [hKA.size]; exact hne

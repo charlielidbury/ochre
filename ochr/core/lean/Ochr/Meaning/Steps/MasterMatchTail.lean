@@ -220,6 +220,7 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
   -- the tag
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st stA s p ty d (j + 1) bA (fun m' hm' => ih m' (by omega)) hm hne hp hr hS hDA hfind hsort hacc
+      (fun w hw => by rw [hcon] at hw; cases hw; rfl) -- lead120 (row 40): the dispatch found a constructor value
   obtain rfl : c = cT := hcTk c hh ps fs hcon
   have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
   have hetA := hTK.2.2.2.1 (j + 1) p ty K ρ π st stA bA () ρA ΔA πA _ none none hp hacc heA hpA het
@@ -260,7 +261,8 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
   obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a hvA true _ _ s₁ r hSA hx'
   -- the join (its drops, the POPPED value returned), by `JoinDropG` (the popped value's meaning from the clause)
   obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
-    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂
+    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj ⟨ρA, ΔA, πA, hrA⟩ hDA
+      ((Kept.of_kern hk₀ hme₀).trans hK₂) hp₂ hr₂ hS₁ hm₂ ha₂ hl₂
       hkind hgR
       (hRet _ false a _ none _ b₂ (v₀, T₀) st₁ (hclA.of_kern hk₀)
         ⟨absBelow_mono habA habS, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA, embOk_bbr hecA⟩
@@ -298,13 +300,17 @@ untyped run makes, which skips `natScrutinee` (`evalMatch`: `if typed then natSc
 typedness clause (`TypedKeptG` keeps typedness at the typed access only). The checker's access of `p`
 (`accessPath`, `accessNeutralHead`) against the reference's `tagOf` at `natTag`: the relation after, under an extension,
 what a run keeps, typedness kept, and the tag against the content (`Z` reads `0`, `S(w)` reads `1`; an untyped run that
-finds an unknown or a neutral is stuck, so no clause for them). -/
+finds an unknown or a neutral is stuck, so no clause for them). RESTATED by lead120 (17 December; `OPEN.md` row 222, lead119's attack): the reference's access passing its strict test
+(`TagOk K φ p s`) is a HYPOTHESIS, no longer a conclusion: concluded, it was false where the untyped access ends a borrow
+whose content is open (no [Repack] in an untyped run; the reference's `EndOk` asks closed membership). The consumer has it
+from its untyped entry condition (the reference's run of the match succeeds, so its guarded tag passed:
+`tagOk_of_runT_matchNat`). -/
 def MatchTagUG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st stA : MState) (s : SState) (p : Place) (m bA : Nat),
     IH K φ m →
     ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s → DecTab K.D stA →
-    Runs (do Ochr.accessPath m p; Ochr.accessNeutralHead m p) st bA () stA →
-    TagOk K φ p s ∧ ∃ (tg : Sem) (sA : SState) (ρA : Assignment) (ΔA : Nat → TyS) (πA : Nat → Nat),
+    Runs (do Ochr.accessPath m p; Ochr.accessNeutralHead m p) st bA () stA → TagOk K φ p s →
+    ∃ (tg : Sem) (sA : SState) (ρA : Assignment) (ΔA : Nat → TyS) (πA : Nat → Nat),
       tagOf K φ p natTag s = some (tg, sA) ∧ Ext K ρ π st stA ρA ΔA πA ∧ Kept st stA ∧
       stA.tailNext = st.tailNext ∧ stA.tailDecl = st.tailDecl ∧
       hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal ∧
@@ -360,6 +366,16 @@ theorem runT_matchNatTail_arm {K : RunCtx} {ρ : Assignment} {φ : Future} (hint
 section
 variable {K : RunCtx} {φ : Future}
 
+/-- **The reference's match on a number passes its access's strict test where it runs** (lead120, PROVED by unfolding):
+its tag is guarded by `TagOk` (`SM.guarded`), so a run that succeeds passed it. -/
+theorem tagOk_of_runT_matchNat {K : RunCtx} {ρ : Assignment} {φ : Future} (tl : Bool) (hint : TyS) (p : Place)
+    (z u : Term) {s : SState} (hfl : K.D.flags (scopeOf s) (.matchNat p z u) = (false, false))
+    (h : (runT K ρ φ tl hint (.matchNat p z u) s).isSome) : TagOk K φ p s := by
+  refine Classical.byContradiction fun hT => ?_
+  rw [runT] at h
+  simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false] at h
+  simp [SM.guarded, hT, bind, Option.bind] at h
+
 /-- **The match on a number in tail position, `CoreSimK`** (DERIVED; lead108): ASSUMES `MatchTagUG`, `JoinDropG` (MIXED)
 with `ValsCongrA`, `MachineClean`, `Strict.FundCtx K`; the inversion (`Machine.matchNatInv_tailArm`, the arm a variable),
 `runs_joinDrop_inv` and the reference's clause at the arm (`runT_matchNatTail_arm`) PROVED. `matchTailSev_coreK`'s route
@@ -407,8 +423,10 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
     DecTab.back hD₁ (Runs.grows (grows_eval _ _ _ _) harm)
   have hDA : DecTab K.D stA := DecTab.of_kern hk₀.symm hD₀
   -- the tag (the untyped access's), and the numeral it reads selecting the arm
-  obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hTA, hetT, hz, hs⟩ :=
-    hTagU K ρ φ π st stA s p (j + 1) bA (fun m' hm' => ih m' (by omega)) hm hne hp hr hS hDA hacc
+  -- lead120 (row 222): the reference's access passes its strict test, from the untyped entry (its run succeeds)
+  have hTok : TagOk K φ p s := tagOk_of_runT_matchNat _ _ p z u hfl (hok rfl)
+  obtain ⟨tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hTA, hetT, hz, hs⟩ :=
+    hTagU K ρ φ π st stA s p (j + 1) bA (fun m' hm' => ih m' (by omega)) hm hne hp hr hS hDA hacc hTok
   obtain ⟨c, hcT, hca⟩ : ∃ c, tg.asNat = some c ∧ ((c = 0 ∧ a = z) ∨ (c = 1 ∧ a = u)) := by
     rcases hsel with ⟨hw, ha⟩ | ⟨⟨x, hw⟩, ha⟩
     · exact ⟨0, hz hw, .inl ⟨rfl, ha⟩⟩
@@ -458,7 +476,8 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
   obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a hvA true _ _ s₁ r hSA hx'
   -- the join (its drops, the POPPED value returned), by `JoinDropG` (the popped value's meaning from the clause)
   obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
-    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj hp₂ hr₂ hS₁ hm₂ ha₂ hl₂
+    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj ⟨ρA, ΔA, πA, hrA⟩ hDA
+      ((Kept.of_kern hk₀ hme₀).trans hK₂) hp₂ hr₂ hS₁ hm₂ ha₂ hl₂
       hkind hgR
       (hRet _ false a _ none _ b₂ (v₀, T₀) st₁ (hclA.of_kern hk₀)
         ⟨absBelow_mono habA habS, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA, embOk_bbr hecA⟩

@@ -154,13 +154,18 @@ def TailMatchIndInv : Prop :=
 /-- **The scrutinee's access and its tag, at a data type** (mixed, NEW; `MatchTagG` at `indTag`): the checker's access
 against the reference's `tagOf … indTag`; the tag is a constructor's index (the scrutinee is data: `d.sort ≠ 0`), below
 the number of constructors (a member of `ty`'s meaning), and a known constructor's own. Takes the induction hypothesis
-(an end re-runs sealed programs). -/
+(an end re-runs sealed programs). RESTATED by lead120 (17 December; `OPEN.md` row 40, lead119's attack): the checker's content of `p` after the
+access is not the token seen through its wrappers (`tokThru`, the erasure's predicate): without it the fact was false at an unchecked run whose
+scrutinee holds `⋆` at a data type (the reference storing a proof there, the type erased): `indTag` reads `.proof`. The
+consumers supply it from the checker's dispatch after the access, which has no case for the token (a constructor value,
+an unknown, a sealed program or a loan). -/
 def MatchIndTagG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st stA : MState) (s : SState) (p : Place) (ty : String)
     (d : IndDecl) (m bA : Nat),
     IH K φ m → ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     DecTab K.D stA → st.inds.find? (·.name == ty) = some d → d.sort ≠ 0 →
     Runs (do Ochr.abstractMatchCheck p ty; Ochr.accessPath m p; Ochr.accessNeutralHead m p) st bA () stA →
+    (∀ w, ckContent stA.env p = some w → tokThru w = false) →
     TagOk K φ p s ∧ ∃ (tg : Sem) (sA : SState) (ρA : Assignment) (ΔA : Nat → TyS) (πA : Nat → Nat),
       tagOf K φ p indTag s = some (tg, sA) ∧ Ext K ρ π st stA ρA ΔA πA ∧ Kept st stA ∧
       stA.tailNext = st.tailNext ∧ stA.tailDecl = st.tailDecl ∧
@@ -535,10 +540,17 @@ theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : M
     Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.le)
   have harmR : ∀ {c : Nat} {x : Hint} {a : Term}, arms[c]? = some (x, a) → a.valsOk (EmbOk K.Γ) := fun hget =>
     arms_get_valsOk hget (by simpa [Term.valsOk] using hrM)
+  -- lead120 (row 40): the content after the access is not the token (the dispatch has no case for it)
+  have hnotok : ∀ w, ckContent stA.env p = some w → tokThru w = false := by
+    intro w hw
+    rcases hcases with ⟨_, _, _, _, _, _, _, _, _, hc, -⟩ | ⟨_, _, _, _, hc, -⟩ | ⟨v, _, _, _, _, _, _, hv, hc, -⟩
+    · rw [hc] at hw; cases hw; rfl
+    · rw [hc] at hw; cases hw; rfl
+    · rw [hc] at hw; cases hw; rcases hv with ⟨t', rfl⟩ | ⟨l, rfl⟩ <;> rfl
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA
-      (by rw [← hk₀.inds]; exact hfind) hsort hacc
+      (by rw [← hk₀.inds]; exact hfind) hsort hacc hnotok
   have heA : Ext K ρ π st stA ρA ΔA πA := Ext.of_kern_left hk₀ heA₀
   have hTA' : TempsMean K ρ φ π st stA ρA ΔA πA :=
     (TempsMean.of_kern (Kern.rfl' _) hk₀ (TempsMean.refl _ _ _ _ _)).trans' hTA
@@ -748,10 +760,17 @@ theorem tStepMatchInd_proofRead (hInv : TailMatchIndInv) (hJI : JoinContInv) (hP
     Nat.lt_of_lt_of_le (hab σ hσ) (by rw [hk₀.absTy]; exact hacA.le)
   have harmR : ∀ {c : Nat} {x : Hint} {a : Term}, arms[c]? = some (x, a) → a.valsOk (EmbOk K.Γ) := fun hget =>
     arms_get_valsOk hget (by simpa [Term.valsOk] using hrM)
+  -- lead120 (row 40): the content after the access is not the token (the dispatch has no case for it)
+  have hnotok : ∀ w, ckContent stA.env p = some w → tokThru w = false := by
+    intro w hw
+    rcases hcases with ⟨_, _, _, _, _, _, _, _, _, hc, -⟩ | ⟨_, _, _, _, hc, -⟩ | ⟨v, _, _, _, _, _, _, hv, hc, -⟩
+    · rw [hc] at hw; cases hw; rfl
+    · rw [hc] at hw; cases hw; rfl
+    · rw [hc] at hw; cases hw; rcases hv with ⟨t', rfl⟩ | ⟨l, rfl⟩ <;> rfl
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA
-      (by rw [← hk₀.inds]; exact hfind) hsort hacc
+      (by rw [← hk₀.inds]; exact hfind) hsort hacc hnotok
   have heA : Ext K ρ π st stA ρA ΔA πA := Ext.of_kern_left hk₀ heA₀
   have hKA : Kept st stA := (Kept.of_kern hk₀ hme₀).trans hKA₀
   have htnA : stA.tailNext = st.tailNext := htnA₀.trans htn₀
