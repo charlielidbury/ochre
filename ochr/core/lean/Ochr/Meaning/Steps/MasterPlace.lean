@@ -219,10 +219,10 @@ def RepackSoundM : Prop :=
 
 /-- **[Repack]'s model half after the split** (lead112; MODEL, with the relation; unproved): at `RepackSoundM`'s premises, the content
 the reference's read finds is good to read (`ReadGood`: what [Repack]'s full test, `packedErr` at `lentUnknown`,
-establishes where the value holds a dependent constructor), OR it is an open member of its type that is whole, has no
-number in tuple form, and is PLAIN (`DataModel.Plain`: where a constructor value that is not already a member sits at
-a data code, the code is over the model's own carrier, its constructor has no dependent field, and its fields are
-plain at their shapes' types): what the test's SKIP (`hasDependent` false: no visible constructor of the value is
+establishes where the value holds a dependent constructor), OR it is an open member of its type that is whole and
+PLAIN (`DataModel.Plain`, restated lead114: where a constructor value that is not already a member sits at a data
+code, it is not a number in tuple form, its constructor has no dependent field, `IndDecl.dependent`, and its fields
+are plain at their shapes' types; inside a member nothing is asked): what the test's SKIP (`hasDependent` false: no visible constructor of the value is
 dependent, `IndDecl.dependent` being "some field is `fieldDependent`") leaves. Its premise `RepackHolds` is `RepackC`'s
 conclusion (row 209, swept RS01: that sweep tests `RepackC`, not this fact). Its parts: open membership (`SGood`'s, through the path
 the place takes); wholeness (the checker's read succeeded on a value with no hole; `Sem.succAt` builds no tuple around
@@ -249,15 +249,16 @@ def RepackPlainG : Prop :=
     Runs (Ochr.readPlace m p) st₁ b v st' →
     ∀ x s', contentOf K φ p s = some (x, s') →
       ReadGood K.dm.read x.2.1.m x.1 ∨
-        (K.dm.OMem K.Γ x.2.1.m x.1 ∧ x.1.whole ∧ x.1.NoTuple ∧ K.dm.Plain x.2.1.m x.1)
+        (K.dm.OMem K.Γ x.2.1.m x.1 ∧ x.1.whole ∧ K.dm.Plain x.2.1.m x.1)
 
 /-- **`RepackSoundM` DERIVED** (lead112) from its mixed half `RepackPlainG` and the model lemma `plain_mem` (PROVED:
-a plain whole open member with no tuple-form number is a member). -/
+a plain whole open member is a member; lead114: `Plain` asks "not a number in tuple form" only at the nodes the walk
+visits, so no `NoTuple` of the whole value). -/
 theorem repackSoundM_of_plain (h : RepackPlainG) : RepackSoundM := by
   intro K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx
-  rcases h K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx with hg | ⟨hO, hw, hn, hpl⟩
+  rcases h K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx with hg | ⟨hO, hw, hpl⟩
   · exact hg
-  · exact .inl (DataModel.plain_mem hO hw hn hpl)
+  · exact .inl (DataModel.plain_mem hO hw hpl)
 
 /-- `readPlace` of a structure update of the context at `Δ` is `readPlace` at the context (it reads the data model,
 the declarations and the decisions only). -/
