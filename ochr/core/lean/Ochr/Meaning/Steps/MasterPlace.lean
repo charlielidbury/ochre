@@ -56,7 +56,8 @@ program or a closure in the read's value is to come from the soundness invariant
 program's run succeeds whole in its text type; a closure's meaning is a member of its recorded Π), held of the state's
 values, not from the context. -/
 structure OpaqueCtx (K : RunCtx) : Prop where
-  names : (K.Γ.map (·.name)).Nodup
+  -- the field `names` (unique declaration names) was DELETED on 18 December (the orchestrator): nothing used it once a
+  -- constructor value records its declaration (`Sem.dat (d : IndDecl) …`; `DataModel.mem_of_omem_mem` needs no names)
   /-- (lead134, `AccessG`'s case (A)) **every global's meaning is closed wherever it is open** (`ClosedTip`: neither `⊥`
   nor a tree, or a closed member of some type): what the strict end at a temporary holding a borrow of a global needs
   (`heldMem_of_rel`, `endOk_temp`). PROVED at the context of every check (`Top.closedTip_ctxAt`, `Steps/Top.lean`):
@@ -67,7 +68,7 @@ structure OpaqueCtx (K : RunCtx) : Prop where
 
 /-- The condition does not read `Δ`. -/
 theorem OpaqueCtx.withΔ {K : RunCtx} (h : OpaqueCtx K) (Δ : Nat → TyS) : OpaqueCtx { K with Δ := Δ } :=
-  ⟨h.names, h.globals⟩
+  ⟨h.globals⟩
 
 /-! ## The access: the shared core -/
 
@@ -413,7 +414,7 @@ def RepackFullG : Prop :=
 is an open member of its type (`SGood` after the access, `access_sgood` with `ContentOk`, through the place's path),
 whole (the read succeeded on a value with no hole), and `Plain` (by induction on the checker's value, one kind at a
 time: an ENDED LOAN, `EndOk` and the record argument: the parent's open membership puts its content at the field's
-shape type `U`, `OwnData U` pins the record and `OpaqueCtx.names` the declaration, so `Plain.mem`; the checker's
+shape type `U`, `OwnData U` pins the record and the tree's own recorded declaration the declaration (`DataModel.mem_of_omem_mem`; no unique-names condition since 18 December), so `Plain.mem`; the checker's
 declarations are a prefix of the context's, `Pre.ctx.inds`; a SEALED PROGRAM, its run succeeding whole in its text
 type (`Strict.VOk`'s sealed clause, lead117: once held of the state's values; the context's `OpaqueCtx.sealed`, which
 read a dead field, is deleted) plus the record argument; a CLOSURE, whole (`Strict.VOk`'s closure clause: its meaning a

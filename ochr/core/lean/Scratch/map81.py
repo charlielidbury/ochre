@@ -99,7 +99,9 @@ CASES = {
 # CORRECTION (the orchestrator, 17 December): `OpaqueCtx` is NOT listed: as landed it is false at the real context
 # (its `sealed` and `clo` fields constrain `K.C` fields the reference's meaning never reads; OPEN.md row 231): it is
 # counted as the false hypothesis it is until it is restated.
-CONTEXT_CONDITIONS = ['Strict.FundCtx', 'ProgTable', 'RunCtx', 'Future', 'Bool', 'Hint']
+# 18 December (the orchestrator): `OpaqueCtx` IS listed again: its one field, `globals` (every global's meaning is closed
+# wherever it is open), is PROVED at the context of every check (`Top.closedTip_ctxAt`); its field `names` was deleted.
+CONTEXT_CONDITIONS = ['Strict.FundCtx', 'OpaqueCtx', 'ProgTable', 'RunCtx', 'Future', 'Bool', 'Hint']
 
 # (c) sources of derived facts that neither the status's theorem nor a structure gives: fact -> sources (row names, '#N'
 # for a row with no backticked name, or 'thm:X' for the hypotheses of theorem X). Each entry quotes its status.
@@ -344,6 +346,9 @@ def classify(status, swept, kind=''):
     s = status.upper()
     if s.startswith('DELETED') or s.startswith('FALSE'):
         return 'FALSE'
+    # the orchestrator, 18 December: a status that begins UNSETTLED is not in good standing, whatever its sweep cell says
+    if s.startswith('UNSETTLED'):
+        return 'untested'
     if s.startswith('PROVED'):
         return 'proved'
     if s.startswith('DERIVED'):
