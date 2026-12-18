@@ -21,8 +21,8 @@ What did not survive Lean, against the design (lead116 §1.2), recorded where it
   at EVERY hint (equivalent given `tailHintFree`, by `runT_hintIndep`; simpler to use).
 - `CloOk` asks, beside the Π-membership, that the code's run in the captures' frame SUCCEED with a non-`err` member of
   its own type (`CloRunOk`): the design got that goodness from `fund_fix` and a good captures' frame, a lemma not in
-  the tree; it is the reference's own strictness at [Close], so its establishment is the same. At an untyped block
-  head (no captures) `CloOk` asks `CloGood` (the code's run good where it succeeds), not `True`: that is what
+  the tree; it is the reference's own strictness at [Close], so its establishment is the same. At a block head
+  (no captures; untyped, and since lead126 typed too) `CloOk` asks `CloGood` (the code's run good where it succeeds), not `True`: that is what
   `VOk → ValsP` needs there, and it follows from `fund_fix` once the empty frame is shown good.
 - `VOk → ValsP` is FALSE at a label (`borrow`, `loan`, `gloan`): `valT` of a label is the HINT, so `ValsP` asks the
   content good at EVERY hint. No definition admitting labels at the closed reading repairs that, and the design needs
@@ -37,12 +37,21 @@ open Ochr Ochr.Meaning
 section
 variable (K : RunCtx) (ρ : Assignment) (ψ : Future)
 
-/-- **An untyped block head** (`closeBlock`, D183): a closure of no captures whose code is a `fix` with the codomain
-`uncheckedBlockType`. The reference never MEANS it (`SM.blockCall` runs its body term), so `VOk` asks nothing of its
-meaning (`CloOk`'s left disjunct); what the body's run needs is the body's and codomain's soundness (`TOk`). -/
-def UntypedHead (cs : List Value) (t : Term) : Prop :=
+/-- **A block head** (`closeBlock`, D183; lead124's finding (iii), lead126): a closure of no captures whose code is a
+`fix` with the codomain `uncheckedBlockType` (an untyped block, D183) or an EMBEDDED type `.val B` (a typed block: by
+the checker's own convention only `closeBlock` builds an embedded codomain; D142's `fnClass` reads `.val B` as "a stuck
+block's function"). The reference never MEANS it (`SM.blockCall` runs its body term), so `VOk` asks nothing of its
+meaning (`CloOk`'s left disjunct); what the body's run needs is the body's and codomain's soundness (`TOk`). The TYPED
+head is carved out too (lead126): its arms are checked in the block's frame AT THE ACTUAL ARGUMENTS (Machine.lean's
+`closeBlock`), so its meaning need not lie in its recorded Π at all arguments (lead124 §4(iii): a known-tag inner
+match prunes an arm that is ill-typed at other arguments); the block's soundness lives on its sealed call
+(`SealedOk` at the actual arguments).
+NOT COVERED (lead126's finding): an untyped block whose reading is the unit type gets the codomain `Term.unit`
+(`closeBlock`'s `| .unit => .unit`), which a user's closure of no captures returning `Unit` shares, so no shape test
+separates the two: `VOk` still asks `CloRunOk ∧ CloPiOk` there. -/
+def BlockHead (cs : List Value) (t : Term) : Prop :=
   cs = [] ∧ ∃ self hs ds c dec body, t = .fix self hs ds c dec body ∧
-    (c = .prim "uncheckedBlockType" [] ∨ c.refBody = .prim "uncheckedBlockType" [])
+    (c = .prim "uncheckedBlockType" [] ∨ c.refBody = .prim "uncheckedBlockType" [] ∨ ∃ B, c = .val B)
 
 /-- **A closure's code runs, in its captures' frame, to a member of its own type** (lead117; the reference's own
 strictness at [Close], `closureAt`): the captures are members of their recorded types and the run succeeds with a value
@@ -63,17 +72,17 @@ def CloPiOk (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop 
     meanV K ρ ψ (.plain TyM.err) (.clo cs t rd) ∈ₛ[K.dm.read] (Value.tyS K.dm K.M K.Γ ρ (.tPi cs (.pi hs ds c) rd)).m
 
 /-- **A closure's code, where its run in the captures' frame succeeds, gives a good result** (partial correctness:
-`fund_fix` at that frame; what that owes, at an untyped block head, is that the captures' frame is good, a lemma not yet
+`fund_fix` at that frame; what that owes, at a block head, is that the captures' frame is good, a lemma not yet
 in the tree: lead117, see the module doc). -/
 def CloGood (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop :=
   ∀ (v : Sem) (R : TyS) (s' : SState),
     runT K ρ ψ false (.plain TyM.err) t (stateOf 0 (capsState (capsVals K ρ ψ cs) (capsTys K ρ ψ rd))) =
       some ((v, R), s') → GoodRes K.dm.read (v, R)
 
-/-- **A closure is sound** (its meaning): an untyped block head whose code's run is good where it succeeds, or its code
+/-- **A closure is sound** (its meaning): a block head (untyped or typed) whose code's run is good where it succeeds, or its code
 runs to a member of its own type and its meaning is a member of its recorded Π. -/
 def CloOk (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop :=
-  (UntypedHead cs t ∧ CloGood K ρ ψ cs t rd) ∨ (CloRunOk K ρ ψ cs t rd ∧ CloPiOk K ρ ψ cs t rd)
+  (BlockHead cs t ∧ CloGood K ρ ψ cs t rd) ∨ (CloRunOk K ρ ψ cs t rd ∧ CloPiOk K ρ ψ cs t rd)
 
 /-- **A sealed program's run succeeds whole, in its own type** (lead116's `SealedOk`, restated: see the module doc):
 at every hint, its text's run from the empty state succeeds with a whole value that is not `err`, a member of the
@@ -118,7 +127,7 @@ mutual
 - `a = b : A`, `D(ā)`: their values sound.
 - a Π-type value: captures and recorded types sound, code sound, captures members of their recorded types, and its
   meaning a canonical code (`PiCanon`, unsettled).
-- a closure: captures, recorded types and code sound, and `CloOk` (an untyped block head, or the code runs to a member of
+- a closure: captures, recorded types and code sound, and `CloOk` (a block head, or the code runs to a member of
   its type and the meaning is in the recorded Π).
 - a sealed program: its text sound, its tails hint-free, and `SealedOk` (its run succeeds whole in its own type). -/
 def VOk (cl : Bool) : Value → Prop

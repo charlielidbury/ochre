@@ -92,7 +92,7 @@ builds only canonical codes). The checker half (which kinds a checked run meets,
 VK02. RESTATED (lead117): it takes the embedded value SOUND (`Strict.VOk`, lead116's invariant), which carries exactly
 what the entry had to carry at the sealed program, the closure, the constructor value with written parameters, `&A` and
 the Π-type value; DERIVED (`valRefG_of`) from the lemmas at those kinds (PROVED) and `ValRefRestG` (the kinds left:
-`⋆`, a constructor value with no parameters written, an untyped block head). -/
+`⋆`, a constructor value with no parameters written, a block head (untyped or typed, lead126)). -/
 def ValRefG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (w : Value)
     (hint given : Option Value) (st st' : MState) (bh : Nat) (T? : Option Value) (s : SState),
@@ -186,10 +186,10 @@ theorem valRef_sealed {t : Term} (hv : Strict.VOk K ρ φ true (.sealed t)) (H :
     · rfl
     · exact absurd (Or.inl hmem) ‹_›
 
-/-- **A sound closure that is not an untyped block head passes the test** (PROVED): its code runs in its captures'
+/-- **A sound closure that is not a block head (untyped or typed, lead126) passes the test** (PROVED): its code runs in its captures'
 frame to a value that is not `err` (`CloRunOk`), which is its meaning. -/
 theorem valRef_clo {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)}
-    (hv : Strict.VOk K ρ φ true (.clo cs t rd)) (hh : ¬ Strict.UntypedHead cs t) (H : TyS) (s : SState) :
+    (hv : Strict.VOk K ρ φ true (.clo cs t rd)) (hh : ¬ Strict.BlockHead cs t) (H : TyS) (s : SState) :
     (strictVal K.dm.read (.clo cs t rd) (meanV K ρ φ H (.clo cs t rd),
       { valT K ρ φ H (.clo cs t rd) with label := none }) s).isSome := by
   rcases hv.2.2.2 with ⟨hu, -⟩ | ⟨⟨hcap, v, R, s', hrun, hne, -⟩, -⟩
@@ -248,10 +248,10 @@ end
 
 /-- **The kinds `VOk` does not carry to the test** (lead117): `⋆` (its soundness is where it sits: lead116's `TokOk`,
 `TokHint`, the checker sweep `TokAscribed`), a constructor value with no parameters written whose declaration has some
-(its record read off the hint), an untyped block head (`VOk` asks only `CloGood` of its meaning). -/
+(its record read off the hint), a block head (untyped or typed, lead126) (`VOk` asks only `CloGood` of its meaning). -/
 def ValRefRestKind (K : RunCtx) (w : Value) : Prop :=
   w = .proof ∨ (∃ ty c h ps fs, w = .ind ty c h ps fs ∧ ¬ Strict.WrittenPs K ty ps) ∨
-    (∃ cs t rd, w = .clo cs t rd ∧ Strict.UntypedHead cs t)
+    (∃ cs t rd, w = .clo cs t rd ∧ Strict.BlockHead cs t)
 
 /-- (VR, the rest) **`ValRefG` at the kinds `VOk` does not carry** (MODEL with a checker premise; lead117, row 238;
 STATED): `ValRefG`'s statement at `ValRefRestKind`. At `⋆` it is still FALSE AS STATED by lead109's state (the hint
@@ -279,7 +279,7 @@ theorem valRefG_of (hRest : ValRefRestG) : ValRefG := by
   · by_cases hwp : Strict.WrittenPs K ty ps
     · exact valRef_ind hw hwp _ s
     · exact rest (.inr (.inl ⟨ty, c, hd, ps, fs, rfl, hwp⟩))
-  · by_cases hu : Strict.UntypedHead cs t
+  · by_cases hu : Strict.BlockHead cs t
     · exact rest (.inr (.inr ⟨cs, t, rd, rfl, hu⟩))
     · exact valRef_clo hw hu _ s
   · exact valRef_sealed hw _ s

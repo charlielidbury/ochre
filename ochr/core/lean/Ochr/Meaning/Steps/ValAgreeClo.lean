@@ -122,7 +122,7 @@ def ValAgreeRestKind (K : RunCtx) (ρ : Assignment) (φ : Future) (w : Value) : 
   (∀ cs t rd, w ≠ .clo cs t rd) ∨
   (∃ cs t rd, w = .clo cs t rd ∧ ∀ self hs ds c dec body, t ≠ .fix self hs ds c dec body) ∨
   (∃ cs self hs ds c dec body rd, w = .clo cs (.fix self hs ds c dec body) rd ∧
-    Strict.UntypedHead cs (.fix self hs ds c dec body) ∧ ¬ Strict.CloPiOk K ρ φ cs (.fix self hs ds c dec body) rd ∧
+    Strict.BlockHead cs (.fix self hs ds c dec body) ∧ ¬ Strict.CloPiOk K ρ φ cs (.fix self hs ds c dec body) rd ∧
     (K.D.flags (scopeOf (stateOf 0 (capsState (capsVals K ρ φ cs) (capsTys K ρ φ rd))))
       (.fix self hs ds c dec body)).2 = true)
 
@@ -130,7 +130,7 @@ def ValAgreeRestKind (K : RunCtx) (ρ : Assignment) (φ : Future) (w : Value) : 
 `ValAgreeRestKind`. What each kind's model half leans on (`OPEN.md` row 202): `⋆`/`⊥` at the hint, `S u`, a constructor
 value and a global other than the function under check PROVED (lead109's lemmas, not yet assembled with their checker
 halves); a type value `SortLevelG`; a sealed program `SealedTypeAgree` (attacked on paper, lead118's report, item 3);
-an erased untyped block head: its Π is not owed true (`VOk` asks only `CloGood` of it) and the reference types it
+an erased block head: its Π is not owed true (`VOk` asks only `CloGood` of it) and the reference types it
 `True`. -/
 def ValAgreeRestG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (typed : Bool) (w : Value)

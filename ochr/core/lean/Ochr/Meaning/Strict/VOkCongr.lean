@@ -61,7 +61,7 @@ theorem anyAtom_tPi_of_clo {σ : Nat} {cs : List Value} {rd : List (DeclInfo × 
   · exact .inr (.inl (.inr (.inl (.inr h))))
   · exact .inr (.inr h)
 
-/-- `CloOk` (a closure is sound: an untyped block head with a good code, or a code that runs to a member of its type
+/-- `CloOk` (a closure is sound: a block head (untyped or typed, lead126) with a good code, or a code that runs to a member of its type
 and a meaning in the recorded Π). -/
 theorem cloOk_congrA {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)}
     (ha : ∀ σ, (Value.clo cs t rd).anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ)
