@@ -1,0 +1,189 @@
+import Ochr.Meaning.RunCongr
+
+/-!
+# A sound value (`VOk`) and a sound text (`TOk`): the DEFINITIONS (lead126: split off `Strict/VOk.lean`)
+
+The definitions only, importing no more than the reference (`RunCongr`: `meanV`, `runT`, `valT`), so that the
+simulation relation (`Steps/Statements.lean`'s `Rel`, below `Strict/Fund.lean` in the import order) can state that the
+values a checker state holds are sound (`Rel.vok`). The design and its history are in `Strict/VOk.lean`'s module doc;
+the theorems are there and in `Strict/VOkCongr.lean`. `CloGood` reads the reference's `ValGood` (`Run.lean`), which
+`Strict/Good.lean`'s `GoodRes` is by definition (`goodRes_iff_valGood`, `Iff.rfl`).
+-/
+
+namespace Ochr.Meaning.Strict
+
+open Ochr Ochr.Meaning
+
+section
+variable (K : RunCtx) (ρ : Assignment) (ψ : Future)
+
+/-- **A block head** (`closeBlock`, D183; lead124's finding (iii), lead126): a closure of no captures whose code is a
+`fix` with the codomain `uncheckedBlockType` (an untyped block, D183) or an EMBEDDED type `.val B` (a typed block: by
+the checker's own convention only `closeBlock` builds an embedded codomain; D142's `fnClass` reads `.val B` as "a stuck
+block's function"). The reference never MEANS it (`SM.blockCall` runs its body term), so `VOk` asks nothing of its
+meaning (`CloOk`'s left disjunct); what the body's run needs is the body's and codomain's soundness (`TOk`). The TYPED
+head is carved out too (lead126): its arms are checked in the block's frame AT THE ACTUAL ARGUMENTS (Machine.lean's
+`closeBlock`), so its meaning need not lie in its recorded Π at all arguments (lead124 §4(iii): a known-tag inner
+match prunes an arm that is ill-typed at other arguments); the block's soundness lives on its sealed call
+(`SealedOk` at the actual arguments).
+NOT COVERED (lead126's finding): an untyped block whose reading is the unit type gets the codomain `Term.unit`
+(`closeBlock`'s `| .unit => .unit`), which a user's closure of no captures returning `Unit` shares, so no shape test
+separates the two: `VOk` still asks `CloRunOk ∧ CloPiOk` there. -/
+def BlockHead (cs : List Value) (t : Term) : Prop :=
+  cs = [] ∧ ∃ self hs ds c dec body, t = .fix self hs ds c dec body ∧
+    (c = .prim "uncheckedBlockType" [] ∨ c.refBody = .prim "uncheckedBlockType" [] ∨ ∃ B, c = .val B)
+
+/-- **A closure's code runs, in its captures' frame, to a member of its own type** (lead117; the reference's own
+strictness at [Close], `closureAt`): the captures are members of their recorded types and the run succeeds with a value
+that is not `err`, a member of the run's type. EXCLUDES lead109's closure (a capture no member of its recorded type:
+its meaning is `err`). -/
+def CloRunOk (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop :=
+  CapsOk K.dm.read (capsVals K ρ ψ cs) (capsTys K ρ ψ rd) ∧
+  ∃ (v : Sem) (R : TyS) (s' : SState),
+    runT K ρ ψ false (.plain TyM.err) t (stateOf 0 (capsState (capsVals K ρ ψ cs) (capsTys K ρ ψ rd))) =
+      some ((v, R), s') ∧ v ≠ .err ∧ v ∈ₛ[K.dm.read] R.m
+
+/-- **A closure's meaning is a member of its recorded Π** (lead116's `CloOk`): the checker types a closure by its
+recorded Π-type value `.tPi cs (.pi hs ds c) rd` (Machine.lean's [Close]; `funType?`); its meaning lies in what that
+type value means. At an ERASED code (a proof, sort 0) this is the TRUTH of the Π's proposition (`⋆ ∈ₛ prop P ↔ P`):
+EXCLUDES lead115's state for `ValAgreeG` (an embedded closure with an erased code and a false Π). -/
+def CloPiOk (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop :=
+  ∀ self hs ds c dec body, t = .fix self hs ds c dec body →
+    meanV K ρ ψ (.plain TyM.err) (.clo cs t rd) ∈ₛ[K.dm.read] (Value.tyS K.dm K.M K.Γ ρ (.tPi cs (.pi hs ds c) rd)).m
+
+/-- **A closure's code, where its run in the captures' frame succeeds, gives a good result** (partial correctness:
+`fund_fix` at that frame; what that owes, at a block head, is that the captures' frame is good, a lemma not yet
+in the tree: lead117, see the module doc). -/
+def CloGood (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop :=
+  ∀ (v : Sem) (R : TyS) (s' : SState),
+    runT K ρ ψ false (.plain TyM.err) t (stateOf 0 (capsState (capsVals K ρ ψ cs) (capsTys K ρ ψ rd))) =
+      some ((v, R), s') → ValGood K.dm.read (v, R)
+
+/-- **A closure is sound** (its meaning): a block head (untyped or typed) whose code's run is good where it succeeds, or its code
+runs to a member of its own type and its meaning is a member of its recorded Π. -/
+def CloOk (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop :=
+  (BlockHead cs t ∧ CloGood K ρ ψ cs t rd) ∨ (CloRunOk K ρ ψ cs t rd ∧ CloPiOk K ρ ψ cs t rd)
+
+/-- **A sealed program's run succeeds whole, in its own type** (lead116's `SealedOk`, restated: see the module doc):
+at every hint, its text's run from the empty state succeeds with a whole value that is not `err`, a member of the
+run's type. EXCLUDES lead109's sealed program (its run fails; the checker reads its type off its text, D182). -/
+def SealedOk (t : Term) : Prop :=
+  ∀ H : TyS, ∃ (v : Sem) (R : TyS) (s' : SState),
+    runT K ρ ψ false H t (emptyState 0) = some ((v, R), s') ∧ v.whole ∧ v ≠ .err ∧ v ∈ₛ[K.dm.read] R.m
+
+/-- **A constructor value's parameters are written** (or its declaration has none): its record is read off them, not
+off the hint. -/
+def WrittenPs (ty : String) (ps : List Value) : Prop :=
+  ps ≠ [] ∨ ∀ d, K.Γ.find? (·.name == ty) = some d → d.params = []
+
+/-- **A closed constructor value with written parameters is a member of its own type** (at every hint): its meaning is
+not `err` and lies in `valT` (its declaration at its written parameters, `paramsOk`). EXCLUDES lead109's constructor
+values (`Box.mk(())` with `Nat` written; a parameterless declaration's constructor with an ill-typed field). -/
+def IndOk (ty : String) (c : Nat) (h : Hint) (ps fs : List Value) : Prop :=
+  WrittenPs K ty ps → ∀ H : TyS,
+    meanV K ρ ψ H (.ind ty c h ps fs) ≠ .err ∧
+    meanV K ρ ψ H (.ind ty c h ps fs) ∈ₛ[K.dm.read] (valT K ρ ψ H (.ind ty c h ps fs)).m
+
+end
+
+section
+variable (K : RunCtx) (ρ : Assignment) (ψ : Future)
+
+/-- **A Π-type value means a canonical code** (lead116's `PiCanon`: an UNSETTLED clause: no theorem that the reference
+builds only canonical codes, and no counterexample). -/
+def PiCanon (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop :=
+  ∃ T : TyM, meanV K ρ ψ (.plain TyM.err) (.tPi cs t rd) = .ty T ∧ T.Canon
+
+/-- **A type value means a type** (the orchestrator's ruling of 18 December, lead126; `OPEN.md` row 101): its meaning
+is a canonical type that is NOT THE ERROR TYPE (`TyM.isErr`). At `D(ps)` that is: the declaration exists and the
+parameters are members of their declared types (`paramsOk`, the reference's strict `.tind`); at `a = b : A`: `EqOk`
+(the reference's strict `.eq`); at `&A`, asked of `A` (the reference's strict `.ref`: `A`'s meaning a member of
+`Sort 1`, which the error type is not). EXCLUDES lead125's `.tEq .tNat .tUnit .tUnit` (`SortLevelG`, row 101). -/
+def MeansTy (v : Value) : Prop :=
+  ∃ T : TyM, meanV K ρ ψ (.plain TyM.err) v = .ty T ∧ T.Canon ∧ T.isErr = false
+
+mutual
+/-- **A sound value** (lead116 §1.2; lead117). By kind:
+- `0`, `()`, the type formers `Nat`/`Unit`, a universe, `⊥`, `⋆`, a loan, a global: nothing (`⋆`'s soundness is where it
+  sits, lead116's `TokOk`; a global's is the context's, `FundCtx.globals`; a loan's is the typed future's).
+- a successor: its predecessor sound, and, closed, its meaning a number (excludes a successor chain ending in a
+  non-number). OPEN, no number is asked (lead126: the design asked it at both readings, which does not survive Lean: the
+  checker's split on `S` moves the predecessor out of the scrutinee's binding, `ColumnPSplit`'s `[.proj 0]` write,
+  leaving `S(⊥)`, which means no number; as at a constructor value, the open reading asks only the parts).
+- an unknown: `ρ σ` a member of `K.Δ σ` (`TypedAt`'s membership, as a value fact).
+- a borrow, a static loan: the content sound at the same reading.
+- a constructor value: parameters sound (closed), fields sound (at `cl`), and, closed with written parameters, a member
+  of its own type (`IndOk`).
+- `&A`: `A` sound and meaning a type (`MeansTy`: canonical, not the error type; excludes lead109's `&0`).
+- `a = b : A`, `D(ā)`: their values sound, and the value means a type (`MeansTy`, lead126: excludes an ill-formed type
+  value whose meaning is the error type: `EqOk` or `paramsOk` failing).
+- a Π-type value: captures and recorded types sound, code sound, captures members of their recorded types, and its
+  meaning a canonical code (`PiCanon`, unsettled).
+- a closure: captures, recorded types and code sound, and `CloOk` (a block head, or the code runs to a member of
+  its type and the meaning is in the recorded Π).
+- a sealed program: its text sound, its tails hint-free, and `SealedOk` (its run succeeds whole in its own type). -/
+def VOk (cl : Bool) : Value → Prop
+  | .zero | .unit | .tNat | .tUnit | .sort _ | .bot | .proof | .loan _ | .gfn _ => True
+  | .succ w => VOk cl w ∧ (cl = true → meanV K ρ ψ (.plain TyM.nat) (.succ w) ∈ₛ[K.dm.read] TyM.nat)
+  | .abs σ => ρ σ ∈ₛ[K.dm.read] (K.Δ σ).m
+  | .borrow _ w => VOk cl w
+  | .gloan _ w => VOk cl w
+  | .ind ty c h ps fs => VOkL true ps ∧ VOkL cl fs ∧ (cl = true → IndOk K ρ ψ ty c h ps fs)
+  | .tRef A => VOk true A ∧ MeansTy K ρ ψ A
+  | .tEq A a b => VOk true A ∧ VOk true a ∧ VOk true b ∧ MeansTy K ρ ψ (.tEq A a b)
+  | .tInd n ps => VOkL true ps ∧ MeansTy K ρ ψ (.tInd n ps)
+  | .tPi cs t rd => VOkL true cs ∧ VOkRd rd ∧ TOk t ∧
+      CapsOk K.dm.read (capsVals K ρ ψ cs) (capsTys K ρ ψ rd) ∧ PiCanon K ρ ψ cs t rd
+  | .clo cs t rd => VOkL true cs ∧ VOkRd rd ∧ TOk t ∧ CloOk K ρ ψ cs t rd
+  | .sealed t => TOk t ∧ t.tailHintFree K.Γ = true ∧ SealedOk K ρ ψ t
+termination_by structural v => v
+
+/-- Every value of the list sound, at `cl`. -/
+def VOkL (cl : Bool) : List Value → Prop
+  | [] => True
+  | v :: vs => VOk cl v ∧ VOkL cl vs
+termination_by structural vs => vs
+
+/-- Every recorded type sound (closed). -/
+def VOkRd : List (DeclInfo × Value) → Prop
+  | [] => True
+  | (_, v) :: rd => VOk true v ∧ VOkRd rd
+termination_by structural rd => rd
+
+/-- **A sound text**: `Term.valsOk (VOk K ρ ψ true)`, written out inside the block (`valsOk` is generic in its
+predicate and cannot take `VOk` while it is being defined); `TOk_iff` below states the agreement. -/
+def TOk : Term → Prop
+  | .val v => VOk true v ∧ VOkSealed v
+  | .assign _ t | .succ t | .ref t => TOk t
+  | .letIn _ t u | .seq t u | .cong t u | .ascribe t u => TOk t ∧ TOk u
+  | .matchNat _ z s => TOk z ∧ TOk s
+  | .pi _ ds c => TOkL ds ∧ TOk c
+  | .fix _ _ ds c _ b => TOkL ds ∧ TOk c ∧ TOk b
+  | .call f as _ => TOk f ∧ TOkL as
+  | .eq a b c | .id a b c => TOk a ∧ TOk b ∧ TOk c
+  | .prim _ as | .tind _ as => TOkL as
+  | .ctor _ _ _ ps as => TOkL ps ∧ TOkL as
+  | .matchInd _ _ arms => TOkArms arms
+  | _ => True
+termination_by structural t => t
+
+/-- `Value.valsOkSealed (VOk K ρ ψ true)`, inside the block: a sealed block's head's body and codomain sound. -/
+def VOkSealed : Value → Prop
+  | .clo [] (.fix _ _ _ c none body) rd => if rd.isEmpty then True else TOk body ∧ TOk c
+  | _ => True
+termination_by structural v => v
+
+def TOkL : List Term → Prop
+  | [] => True
+  | t :: ts => TOk t ∧ TOkL ts
+termination_by structural ts => ts
+
+def TOkArms : List (Hint × Term) → Prop
+  | [] => True
+  | (_, t) :: ts => TOk t ∧ TOkArms ts
+termination_by structural ts => ts
+end
+
+end
+
+end Ochr.Meaning.Strict

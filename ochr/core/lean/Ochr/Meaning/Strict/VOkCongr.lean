@@ -101,7 +101,7 @@ theorem vok_congrA : ∀ (cl : Bool) (v : Value), (∀ σ, v.anyAtom (· == .abs
   | cl, .succ w, ha, h => by
     simp only [VOk] at h ⊢
     refine ⟨vok_congrA cl w (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1, ?_⟩
-    rw [← meanV_congrA K Δ' ρ ρ' ψ (.succ w) _ ha]; exact h.2
+    intro hcl; rw [← meanV_congrA K Δ' ρ ρ' ψ (.succ w) _ ha]; exact h.2 hcl
   | _, .abs σ, ha, h => by
     simp only [VOk] at h ⊢
     obtain ⟨e₁, e₂⟩ := ha σ (by simp [Value.anyAtom, BEq.beq, Value.beq])
