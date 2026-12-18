@@ -764,6 +764,27 @@ def TableSoundBelowG : Prop :=
       (GrainOk K.D K.Γ (K.D.declOf (scopeOf s) u :: scopeOf s) p → s' = .proof →
         K.D.copy (K.D.placeDecl (K.D.declOf (scopeOf s) u :: scopeOf s) p) = true)
 
+/-- (L4-C) **The table reads a field as the checker's own field type at the recorded parameters** (CHECKER and TABLE;
+lead122, 18 December, STATEMENT ONLY, `OPEN.md` row 250; the checker half of splitting (L4) `TableSoundBelowG`): at the
+procedure's table at a state `st`, where the table reads a parent place `q` as `.ind t args`, with `args` the readings
+(`closedTypeDecl`) of the parameters `ps` a constructor value of `t` records, and reads the place `p` one field below
+(`.proj i q` at constructor 0, or `.field g q` at field `i` of constructor `c` of `t`) as an inductive `n` the state
+declares, the checker's own type for that field at those parameters and fields (`fieldTypesOf d ps c fs`, field `i`) is
+an instance of `n`. What `lake exe sweep --fields` counts (its `L4i` rows, at each binding's scope `[b.decl]` of every
+recorded state). Stated PER STEP of the path, the parent's reading a premise: worded for the whole path at any value it
+is false (a value of another type than its binding's reading). Not yet consumed: `TableSoundBelowG` is not derived from it
+(see row 250 for what the derivation needs). -/
+def TableFieldCkG : Prop :=
+  ∀ (fuel : Nat) (st : MState) (sc : List DeclInfo) (q p : Place) (t : String) (c i : Nat) (args : List DeclInfo)
+    (n : String) (nargs : List DeclInfo) (d : IndDecl) (ps fs : List Value) (stA st' : MState) (F FA bA b : Nat)
+    (tys : List (String × Value)) (T : Value),
+    (p = .proj i q ∧ c = 0 ∨ ∃ g : FieldRef, p = .field g q ∧ g.ty = t ∧ g.ctor = c ∧ g.idx = i) →
+    (chainDecisions fuel st).placeDecl sc q = .ind t args → (chainDecisions fuel st).placeDecl sc p = .ind n nargs →
+    st.inds.find? (·.name == t) = some d → (st.inds.find? (·.name == n)).isSome →
+    Runs (ps.mapM (Ochr.closedTypeDecl FA)) st bA args stA →
+    Runs (Ochr.fieldTypesOf F d ps c fs) st b tys st' → tys[i]?.map (·.2) = some T →
+    ∃ qs, T = .tInd n qs
+
 /-- (R) **An unchecked `let`'s root reading names only the state's inductives, and never reads the token as unknown or
 conflicting** (a fact about the CHECKER and the TABLE, at the class an untyped `let` runs its right-hand side at): the
 reading the table gives the right-hand side names an inductive of the program only if the state declares it (the one
