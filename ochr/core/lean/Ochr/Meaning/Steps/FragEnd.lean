@@ -126,6 +126,14 @@ theorem FEnd.of_erase {E E' : Env} {px ph : Pos} {l : Nat} {c : Value} (he : E.e
 /-- The environment after the end: the holder `⊥`, the lender its content back. -/
 def endE (E : Env) (px ph : Pos) (c : Value) : Env := Env.setAtE (Env.setAtE E ph .bot) px c
 
+/-- A value of the fragment is sound, at every reading and future (lead127). -/
+theorem FVal.vok {v : Value} (h : FVal v) (K : RunCtx) (ρ : Assignment) (ψ : Future) (cl : Bool) :
+    Strict.VOk K ρ ψ cl v := by
+  cases h with
+  | num hn => exact hn.vok K ρ ψ cl
+  | unit | bot | loan _ => simp [Strict.VOk]
+  | bor m hn => simp only [Strict.VOk]; exact hn.vok K ρ ψ cl
+
 namespace FEnd
 variable {E : Env} {px ph : Pos} {l : Nat} {c : Value} (h : FEnd E px ph l c)
 include h
@@ -511,7 +519,31 @@ theorem rel_end {π : Nat → Nat} {st : MState} {s : SState} (hr : Rel K ρ φ 
   -- the reference's other holders are not `r`
   have hnr : ∀ q l', s.shape q = some l' → l' ≠ π l → q ≠ r := fun q l' hq hne e => by
     subst e; rw [hrs] at hq; cases hq; exact hne rfl
-  refine ⟨r, hhold, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨r, hhold, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead127 (`Rel.vok`, `Rel.tempBorrow`): the fragment's values (`FVal`) are sound at every future; the end writes
+    -- the number `c` and `⊥`
+    fun ψ _ cl v hv => by
+      obtain ⟨p, hp, rfl⟩ := hv.pos
+      rw [FEnd.allPos_endE] at hp
+      rw [he.valAt_endE]
+      split
+      · exact he.c.vok _ _ _ _
+      · split
+        · simp [Strict.VOk]
+        · exact (he.vals p hp).vok _ _ _ _,
+    fun f i l' fr w' hf ht => by
+      obtain ⟨p, hp, hpv⟩ := (HeldAt.temp hf ht).pos
+      rw [FEnd.allPos_endE] at hp
+      rw [he.valAt_endE] at hpv
+      split at hpv
+      · exact absurd hpv (he.c.not_borrow _ _)
+      · split at hpv
+        · cases hpv
+        · have hv := he.vals p hp
+          rw [hpv] at hv
+          cases hv with
+          | num hn => cases hn
+          | bor m hn => intro e; subst e; cases hn⟩
   · -- skel
     have h1 := skel_setAtE' (K := K) (ρ := ρ) ({ st with env := Env.setAtE st.env ph .bot } : MState) px c
     have h2 := skel_setAtE' (K := K) (ρ := ρ) st ph .bot

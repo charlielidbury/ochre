@@ -1,4 +1,5 @@
 import Ochr.Meaning.RunCongr
+import Ochr.Meaning.UpdAtOld
 
 /-!
 # A sound value (`VOk`) and a sound text (`TOk`): the DEFINITIONS (lead126: split off `Strict/VOk.lean`)
@@ -183,6 +184,82 @@ def TOkArms : List (Hint × Term) → Prop
   | (_, t) :: ts => TOk t ∧ TOkArms ts
 termination_by structural ts => ts
 end
+
+end
+
+/-! ### A write at a path, at the open reading (lead126, lead127) -/
+
+section
+variable {K : RunCtx} {ρ : Assignment} {ψ : Future}
+
+theorem vokL_getElem? {cl : Bool} : ∀ {vs : List Value} {i : Nat} {u : Value}, VOkL K ρ ψ cl vs → vs[i]? = some u →
+    VOk K ρ ψ cl u
+  | [], _, _, _, h => by simp at h
+  | v :: vs, 0, u, hv, h => by simp only [List.getElem?_cons_zero, Option.some.injEq] at h; subst h; exact hv.1
+  | v :: vs, i + 1, u, hv, h => by simp only [List.getElem?_cons_succ] at h; exact vokL_getElem? hv.2 h
+
+theorem vokL_set {cl : Bool} {u : Value} (hu : VOk K ρ ψ cl u) : ∀ {vs : List Value} (i : Nat), VOkL K ρ ψ cl vs →
+    VOkL K ρ ψ cl (vs.set i u)
+  | [], _, _ => by simp [VOkL]
+  | v :: vs, 0, hv => by simp only [List.set_cons_zero, VOkL]; exact ⟨hu, hv.2⟩
+  | v :: vs, i + 1, hv => by simp only [List.set_cons_succ, VOkL]; exact ⟨hv.1, vokL_set hu i hv.2⟩
+
+/-- A write at a path that matches no shape fails (`updAt_old_other`, at concrete shapes). -/
+local macro "updAt_none" h:ident : tactic =>
+  `(tactic| (rw [Value.updAt_old_other _ _ _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)] at $h:ident;
+             cases $h:ident))
+
+/-- **A write at a path keeps a binding's content sound at the open reading** (lead126, finished by lead127; PROVED):
+where the update `f` keeps a sub-value sound (open), the content after the write at any path is sound (open). The open
+reading asks nothing of the constructor values and numbers around the written position (no `IndOk`, no number). One
+lemma for a move (`f` writes `⊥`, sound) and a write (`f` writes a sound value). By the old equations (`updAt_old`),
+not by functional induction on `Value.updAtWF` (whose generated match lemmas collide with `Steps/DropOneAsm.lean`'s on
+import); every shape enumerated, so that no catch-all arm needs the earlier arms' failure. -/
+theorem vok_updAt {f : Value → Value} (hf : ∀ w, VOk K ρ ψ false w → VOk K ρ ψ false (f w)) :
+    ∀ (ss : List Step) (v v' : Value), VOk K ρ ψ false v → Value.updAt f ss v = some v' → VOk K ρ ψ false v'
+  | [], v, v', hv, h => by rw [Value.updAt_old_nil] at h; cases h; exact hf v hv
+  | s :: ss, .gloan l w, v', hv, h => by
+    rw [Value.updAt_old_gloan f _ l w (fun e => by cases e)] at h
+    obtain ⟨w', hw, rfl⟩ := Option.map_eq_some_iff.mp h
+    simp only [VOk] at hv ⊢; exact vok_updAt hf (s :: ss) w w' hv hw
+  | .deref :: ss, .borrow l w, v', hv, h => by
+    rw [Value.updAt_old_deref] at h
+    obtain ⟨w', hw, rfl⟩ := Option.map_eq_some_iff.mp h
+    simp only [VOk] at hv ⊢; exact vok_updAt hf ss w w' hv hw
+  | .proj 0 :: ss, .succ w, v', hv, h => by
+    rw [Value.updAt_old_succ] at h
+    obtain ⟨w', hw, rfl⟩ := Option.map_eq_some_iff.mp h
+    simp only [VOk] at hv ⊢; exact ⟨vok_updAt hf ss w w' hv.1 hw, fun e => by cases e⟩
+  | .proj i :: ss, .ind t 0 hd ps fs, v', hv, h => by
+    rw [Value.updAt_old_proj] at h
+    cases hu : fs[i]? with
+    | none => rw [hu] at h; cases h
+    | some u =>
+      rw [hu] at h
+      obtain ⟨u', hu', rfl⟩ := Option.map_eq_some_iff.mp h
+      simp only [VOk] at hv ⊢
+      exact ⟨hv.1, vokL_set (vok_updAt hf ss u u' (vokL_getElem? hv.2.1 hu) hu') i hv.2.1, fun e => by cases e⟩
+  | .field g :: ss, .ind t c hd ps fs, v', hv, h => by
+    rw [Value.updAt_old_field] at h
+    by_cases hc : (t == g.ty && c == g.ctor) = true
+    · rw [if_pos hc] at h
+      cases hu : fs[g.idx]? with
+      | none => rw [hu] at h; cases h
+      | some u =>
+        rw [hu] at h
+        obtain ⟨u', hu', rfl⟩ := Option.map_eq_some_iff.mp h
+        simp only [VOk] at hv ⊢
+        exact ⟨hv.1, vokL_set (vok_updAt hf ss u u' (vokL_getElem? hv.2.1 hu) hu') g.idx hv.2.1, fun e => by cases e⟩
+    · rw [if_neg hc] at h; cases h
+  | .proj _ :: _, .borrow _ _, _, _, h | .field _ :: _, .borrow _ _, _, _, h
+  | .proj (_ + 1) :: _, .succ _, _, _, h | .deref :: _, .succ _, _, _, h | .field _ :: _, .succ _, _, _, h
+  | .proj _ :: _, .ind _ (_ + 1) _ _ _, _, _, h | .deref :: _, .ind _ _ _ _ _, _, _, h
+  | _ :: _, .zero, _, _, h | _ :: _, .unit, _, _, h | _ :: _, .tNat, _, _, h | _ :: _, .tUnit, _, _, h
+  | _ :: _, .sort _, _, _, h | _ :: _, .bot, _, _, h | _ :: _, .proof, _, _, h | _ :: _, .loan _, _, _, h
+  | _ :: _, .gfn _, _, _, h | _ :: _, .abs _, _, _, h | _ :: _, .tRef _, _, _, h | _ :: _, .tEq _ _ _, _, _, h
+  | _ :: _, .tInd _ _, _, _, h | _ :: _, .tPi _ _ _, _, _, h | _ :: _, .clo _ _ _, _, _, h
+  | _ :: _, .sealed _, _, _, h => by updAt_none h
+termination_by ss v => (ss.length, sizeOf v)
 
 end
 

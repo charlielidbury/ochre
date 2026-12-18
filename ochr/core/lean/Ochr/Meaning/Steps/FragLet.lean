@@ -421,7 +421,7 @@ theorem push_frag (hI : InvSteps) (hIBU : InvBindUnit) (hPL : PlaceLocal K.D)
       obtain ⟨a, ha⟩ := FVal.mean_const FVal.unit (fun m e => by cases e)
       have hru1 : ru.1 = a := by rw [← hmu, ← meanV_eq_mean]; exact ha _ _ _ _ _ _
       exact (rel_pushBind_inert (rel_of_withTempT_inert Value.inert_unit hr₁) hne₁ x .tUnit Value.inert_unit p _ ru.2
-        hau ru.1 (fun φ' hint' => by rw [hru1]; exact ha _ _ _ _ _ _)).of_kern hkB
+        hau ru.1 (fun φ' hint' => by rw [hru1]; exact ha _ _ _ _ _ _) vokAt_unit).of_kern hkB
     | ref =>
       obtain ⟨l, c, rfl, hc⟩ := hv₀
       obtain ⟨m, hmv⟩ := hc.vmean

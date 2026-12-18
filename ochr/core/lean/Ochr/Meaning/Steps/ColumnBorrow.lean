@@ -306,6 +306,48 @@ theorem lend_heldTy (s : SState) (pos : Pos) (a : Sem) : (lendState s pos a).hel
 /-- The checker's environment after `&x`: `x ↦ loan_lc`, `borrow_lc w` in flight. -/
 abbrev lendE (E : Env) (x : Pos) (lc : Nat) (w : Value) : Env := Env.pushTempE (Env.setAtE E x (.loan lc)) (.borrow lc w)
 
+/-- A loan a held value holds occurs in the state. -/
+theorem _root_.Ochr.Meaning.Steps.HeldAt.occurs {st : MState} {cl : Bool} {v : Value} (h : HeldAt st cl v) {l : Nat} (hl : v.hasLoanM l = true) :
+    st.Occurs l := by
+  obtain ⟨p, hp, e⟩ := h.pos
+  exact occurs_of_hasLoanM hp (by rw [e]; exact hl)
+
+/-- **After a lend, the values the state holds are sound** (lead127's `LendVokG`, PROVED by lead130 from
+`Strict.vok_fresh`). The lent binding now holds `loan lc` (sound by `VOk`'s clause), the new temporary `borrow lc w`
+(sound: `w` is a number); every other held value is held before, sound at the old family's futures, and names only
+labels below the counter (`hlab`) whose images are below the reference's (`Rel.fresh`), where the renaming and the
+futures are unchanged: a future `ψ` of the new family, with the fresh label set back to `φ`'s value, is one of the old
+(`hF`, the caller's pullback). -/
+theorem vok_lend {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s s' : SState}
+    (hr : Rel K ρ φ π st s) (hK : ∀ n, (K.C.global n).2.label = none) (hlab : ∀ l, st.Occurs l → l < st.nextLoan)
+    {f j : Nat} {w : Value} (hw : w.Num)
+    (hF : ∀ ψ, RelF φ s' ψ ∧ TypedLive K s' ψ →
+      RelF φ s (ψ.upd s.nextLoan (φ s.nextLoan)) ∧ TypedLive K s (ψ.upd s.nextLoan (φ s.nextLoan))) :
+    ∀ ψ, RelF φ s' ψ ∧ TypedLive K s' ψ →
+      ∀ cl v, HeldAt { st with env := lendE st.env (.bind f j) st.nextLoan w, nextLoan := st.nextLoan + 1 } cl v →
+        Strict.VOk K ρ (fun l => ψ (renameAt π st.nextLoan s.nextLoan l)) cl v := by
+  intro ψ hψ cl v hv
+  have hv1 : HeldAt (({ st with env := Env.setAtE st.env (.bind f j) (.loan st.nextLoan) } : MState).withTemp
+      (.borrow st.nextLoan w)) cl v :=
+    by refine HeldAt.of_env ?_ hv; rfl
+  rcases HeldAt.of_withTemp hv1 with ho | ⟨rfl, rfl⟩
+  · rcases HeldAt.setAtE_bind ho with ho' | ⟨rfl, rfl⟩
+    · exact Strict.vok_fresh hK (fun ψ₀ hψ₀ => hr.vok ψ₀ hψ₀ cl v ho') hF (fun l hl => by simp [renameAt, hl])
+        (fun l hl => have hoc := ho'.occurs hl; ⟨hlab l hoc, hr.fresh l (hlab l hoc) hoc⟩) ψ hψ
+    · simp [Strict.VOk]
+  · simp only [Strict.VOk]; exact hw.vok _ _ _ _
+
+/-- After a lend, a temporary holding a borrow holds a content (the new one holds the number lent). -/
+theorem tempBorrow_lend {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
+    (hr : Rel K ρ φ π st s) {f j : Nat} {w : Value} (hw : w.Num) :
+    ∀ (f' i l : Nat) (fr : Frame) (w' : Value), (lendE st.env (.bind f j) st.nextLoan w)[f']? = some fr →
+      fr.temps[i]? = some (.borrow l w') → w' ≠ .bot := fun f' i l fr w' hf ht => by
+  rcases temp_of_withTemp (st := { st with env := Env.setAtE st.env (.bind f j) (.loan st.nextLoan) })
+    (v := .borrow st.nextLoan w) hf ht with ⟨fr0, hf0, ht0⟩ | e
+  · obtain ⟨fr1, hf1, et⟩ := temps_setAtE_bind hf0
+    exact hr.tempBorrow f' i l fr1 w' hf1 (by rw [← et]; exact ht0)
+  · cases e; intro h0; rw [h0] at hw; cases hw
+
 /-- **The relation after `&x`** (`x` a binding holding a number, nothing live): the checker's `x`
 holds `loan_lc` and `borrow_lc w` is in flight; the reference is `borrowPlace`'s state; the renaming
 sends `lc` to the reference's fresh label. -/
@@ -443,7 +485,19 @@ theorem rel_lend (hK : ∀ n, (K.C.global n).2.label = none) {π : Nat → Nat} 
     intro χ
     rw [mean_eq_valAt K.dm K.M K.Γ ρ χ _ _ hntE2, hval2, if_pos rfl]; exact hmv _ _ _ _ _ _
   have htopf : ∀ f' : Nat, f' = st.env.size - 1 → f' = s.topIdx := fun f' h => by rw [htop]; exact h
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  -- the futures the relation compares at, after, pulled back to the old ones (nothing was live)
+  have hFlend : ∀ ψ, RelF φ (lendState s (.bind f j) (.el0 Nat m)) ψ ∧
+      TypedLive K (lendState s (.bind f j) (.el0 Nat m)) ψ →
+      RelF φ s (ψ.upd s.nextLoan (φ s.nextLoan)) ∧ TypedLive K s (ψ.upd s.nextLoan (φ s.nextLoan)) := by
+    rintro ψ ⟨h1, -⟩
+    refine ⟨fun L _ => ?_, fun L hL => absurd hL (hnoS L)⟩
+    by_cases e : L = s.nextLoan
+    · subst e; simp [Future.upd]
+    · rw [show (ψ.upd s.nextLoan (φ s.nextLoan)) L = ψ L by simp [Future.upd, e]]
+      exact h1 L (fun h => e ((hlive' L).mp h))
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead127 (`Rel.vok`, `Rel.tempBorrow`): the held values after a lend (`vok_lend`), the borrows' contents
+    vok_lend hr hK hlab hnum hFlend, tempBorrow_lend hr hnum⟩
   · -- skel
     have h1 := skel_pushTempE K ρ ({ st with env := Env.setAtE st.env (.bind f j) (.loan st.nextLoan), nextLoan := st.nextLoan + 1 } : MState) (.borrow st.nextLoan b.val)
     have h2 := skel_setAtE K ρ ({ st with nextLoan := st.nextLoan + 1 } : MState) f j (.loan st.nextLoan)

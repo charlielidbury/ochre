@@ -264,7 +264,9 @@ theorem refNot_of_rel {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s
 /-- **The relation across a refinement that changes no meaning** (`rel_transfer` at `envB`'s frames). -/
 theorem rel_refineB {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {st' : MState} {s : SState} {v' : Value}
     (hr : Rel (KNot dm D φ Δ rest) ρ φ π stNot s) (he' : st'.env = envB v') (hv' : v' ∈ BVals) (hl : st'.nextLoan = 0)
-    (hn : ∀ ψ, Env.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ ψ (envB v') (.bind 1 1) = ρ 0) :
+    (hn : ∀ ψ, Env.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ ψ (envB v') (.bind 1 1) = ρ 0)
+    -- lead130 (`Rel.vok`): the refined content sound (open) at every future
+    (hv'ok : ∀ ψ : Future, Strict.VOk (KNot dm D φ Δ rest) ρ ψ false v') :
     Rel (KNot dm D φ Δ rest) ρ φ π st' s :=
   have hv : Value.abs 0 ∈ BVals := by simp [BVals]
   rel_transfer (Δ' := Δ) hr (by
@@ -274,6 +276,10 @@ theorem rel_refineB {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {st'
     (fun l => ⟨fun h => absurd h (occurs_envB hv' st' he' l), fun h => absurd h (occurs_envB hv stNot stNot_env l)⟩)
     (fun l => by rw [he', stNot_env, liveLoan_envB hv', liveLoan_envB hv])
     (fun l => by rw [he', stNot_env, sitesOf_envB hv', sitesOf_envB hv]) (fun _ _ => by simp [KNot])
+    (fun v hv ψ => by
+      unfold MState.heldVals at hv; rw [he'] at hv; simp [envB, selfNot, bB] at hv
+      rcases hv with h | h <;> subst h <;> first | exact hv'ok ψ | simp [Strict.VOk])
+    (by rw [he']; simp [envB])
 
 /-- `b` holding a constructor of `B` means it. -/
 theorem mean_envB_ctor (Δ : Nat → TyS) (ρ : Assignment) (ψ : Future) (c : Nat) (x : Hint) :
@@ -289,11 +295,13 @@ change nothing). -/
 theorem rel_leafT {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : SState}
     (hr : Rel (KNot dm D φ Δ rest) ρ φ π stNot s) (h0 : ρ 0 = datB dm 0) : Rel (KNot dm D φ Δ rest) ρ φ π leafT s :=
   rel_refineB hr rfl (by simp [BVals]) rfl (fun ψ => by rw [h0]; exact mean_envB_ctor Δ ρ ψ 0 _)
+    (fun _ => by simp [vT, vF, Strict.VOk, Strict.VOkL])
 
 /-- **World `F`'s leaf is related to the reference's state after the match.** -/
 theorem rel_leafF {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : SState}
     (hr : Rel (KNot dm D φ Δ rest) ρ φ π stNot s) (h0 : ρ 0 = datB dm 1) : Rel (KNot dm D φ Δ rest) ρ φ π leafF s :=
   rel_refineB hr rfl (by simp [BVals]) rfl (fun ψ => by rw [h0]; exact mean_envB_ctor Δ ρ ψ 1 _)
+    (fun _ => by simp [vT, vF, Strict.VOk, Strict.VOkL])
 
 end
 
@@ -611,7 +619,9 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
     (hdec : DecNot D) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtT k) {st st' : MState} {bh : Nat} (hkern : Kern stNot st) (hm : Mode st) (htd : st.tailDecl = none)
     {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
-    (hpre : Pre (KNot dm D φ Δ rest) ρ st) (hr : Rel (KNot dm D φ Δ rest) ρ φ π st s) (hint : TyS) :
+    (hpre : Pre (KNot dm D φ Δ rest) ρ st) (hr : Rel (KNot dm D φ Δ rest) ρ φ π st s)
+    -- lead127 (`Rel.vok`): the constructor values `Not` returns are sound when pushed
+    (hvB : ∀ (c : Nat) (x : Hint) (ψ : Future), Strict.VOk (KNot dm D φ Δ rest) ρ ψ true (.ind "B" c x [] [])) (hint : TyS) :
     TailOut (KNot dm D φ Δ rest) ρ φ π st s (runT (KNot dm D φ Δ rest) ρ φ true hint bodyNot) k := by
   obtain ⟨⟨stlT, bkT, stkT, hkT, hrT⟩, ⟨stlF, bkF, stkF, hkF, hrF⟩⟩ := hSp fuel k st st' bh hkern hm htd hk hrun
   have hr0 : Rel (KNot dm D φ Δ rest) ρ φ π stNot s := hr.of_kern hkern.symm
@@ -638,7 +648,7 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
       show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
       rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
     · exact (pre_ltT hdm hdec Δ ρ h0).of_kern (kern_ltT.trans (hkT.withTempT _ _))
-    · exact rel_withTempT_inertO ((rel_leafT hr0 h0).of_kern hkT) (inertO_ctorB 1 _) _
+    · exact rel_withTempT_inertO ((rel_leafT hr0 h0).of_kern hkT) (inertO_ctorB 1 _) _ (VokAt.of_all (hvB 1 _))
   · refine ⟨stlF, vT, tyB, ⟨bkF, stkF, hrF⟩, ρ, Δ, π, (datB dm 0, .plain (tyBM dm)), s,
       ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hrun', meanV_ctorB _ rfl _ _ _ 0 _, ?_, rfl, ?_, ?_⟩
     · rw [hsz, ← hkF.absTy]; decide
@@ -647,16 +657,17 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
       show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
       rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
     · exact (pre_lfT hdm hdec Δ ρ h0).of_kern (kern_lfT.trans (hkF.withTempT _ _))
-    · exact rel_withTempT_inertO ((rel_leafF hr0 h0).of_kern hkF) (inertO_ctorB 0 _) _
+    · exact rel_withTempT_inertO ((rel_leafF hr0 h0).of_kern hkF) (inertO_ctorB 0 _) _ (VokAt.of_all (hvB 0 _))
   · omega
 
 /-- **`Not`'s body, simulated in the tail form** (`TailSim`): assumes the checker fact `SplitNotInv`; of the data
 model, `DataModelB`. -/
 theorem split_simNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat → TyS} (hd : ParDecNot D)
     (hdec : DecNot D) {fuel : Nat} {k : Value → Value → M Unit} (hk : KeepsAtT k)
-    {st : MState} (hkern : Kern stNot st) (hm : Mode st) (htd : st.tailDecl = none) (ρ : Assignment) :
+    {st : MState} (hkern : Kern stNot st) (hm : Mode st) (htd : st.tailDecl = none) (ρ : Assignment)
+    (hvB : ∀ (c : Nat) (x : Hint) (ψ : Future), Strict.VOk (KNot dm D φ Δ rest) ρ ψ true (.ind "B" c x [] [])) :
     TailSim (KNot dm D φ Δ rest) ρ φ fuel st bodyNot k :=
-  fun _ _ _ _ _ hpre hr _ hrun => split_outNot hSp hdm hd hdec hk hkern hm htd hrun hpre hr _
+  fun _ _ _ _ _ hpre hr _ hrun => split_outNot hSp hdm hd hdec hk hkern hm htd hrun hpre hr hvB _
 
 end
 

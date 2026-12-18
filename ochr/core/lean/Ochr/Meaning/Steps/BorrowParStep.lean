@@ -103,7 +103,7 @@ theorem body_simW (hB : BodyWInv) (hN : InvNumA) {n : Nat} {hint : Option Value}
     · exact hp.asg.of_refd hkk.absTy.symm hkk.neutrals.symm hkk.etaRefs.symm hkk.refs.symm hkk.goal.symm
         (refd_withTempT_to hkk.absTy.symm (fun σ' h' => by rw [← hkk.norm] at h'; exact h')
           (fun σ' h' => by rw [abs_hasAbs_eq h']; exact hRσ))
-  · exact rel_withTempT_inertA (hr.of_kern hkk) (abs_inertA 0) _
+  · exact rel_withTempT_inertA (hr.of_kern hkk) (abs_inertA 0) _ (VokAt.of_all fun ψ => hp.asg.vok_abs hRσ hσT ψ true)
 
 end
 

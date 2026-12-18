@@ -578,8 +578,13 @@ theorem liveLabels_SMB (P : ProgState) (st : MState) (ρ : Assignment) (φ : Fut
 
 /-- **The start relation at `R`** (no live label: `Rel.start`). -/
 theorem rel_B (P : ProgState) (st : MState) (ρ : Assignment) (φ : Future) (b : Nat) (Δa : Nat → TyS) (I : List IndDecl) (u : Nat)
-    (ρ' : Assignment) : Rel (KB (dm := dm) (Γ := Γ) P st ρ φ b Δa) ρ' φ id (st0R I u) (SM' (KB (dm := dm) (Γ := Γ) P st ρ φ b Δa) ρ' (st0R I u)) :=
-  Rel.start_noLive _ _ _ _ fun l h => by simp [SState.Live, liveLabels_SMB] at h
+    (ρ' : Assignment) (hρ : ρ' 0 ∈ₛ[dm.read] (Δa 0).m) :
+    Rel (KB (dm := dm) (Γ := Γ) P st ρ φ b Δa) ρ' φ id (st0R I u) (SM' (KB (dm := dm) (Γ := Γ) P st ρ φ b Δa) ρ' (st0R I u)) :=
+  -- lead130 (`Rel.vok`): the state holds `R`'s own name and the unknown `σ0`, a member of `Δa 0` (`hρ`)
+  Rel.start_abs0 _ _ _ _ (fun l h => by simp [SState.Live, liveLabels_SMB] at h)
+    (fun v hv => by
+      simp [MState.heldVals, st0R, envU, selfRu, selfR, nB] at hv
+      rcases hv with rfl | rfl <;> simp [Strict.VOk]) hρ
 
 theorem positions_SMB (P : ProgState) (st : MState) (ρ : Assignment) (φ : Future) (b : Nat) (Δa : Nat → TyS)
     (I : List IndDecl) (u : Nat) (ρ' : Assignment) :
@@ -741,6 +746,7 @@ theorem fixStart_R {dm : DataModel} {Γ : List IndDecl} {items : List Item} (hr 
       (startAt (KS dm Γ P st') ρ φ [⟨"n"⟩] [.nat] .nat (some 0) bodyR b [.el0 Nat m])
     rw [hw0, startAt_B P st' hd ρ φ b ColumnP.ΔP P.inds u m]
     exact rel_B P st' ρ φ b ColumnP.ΔP P.inds u (ρAt ρ m)
+      (by show ρAt ρ m 0 ∈ₛ[dm.read] (ColumnP.ΔP 0).m; exact ⟨m, rfl⟩)
   · show Strict.SGood dm Γ φ (startAt (KS dm Γ P st') ρ φ [⟨"n"⟩] [.nat] .nat (some 0) bodyR b [.el0 Nat m])
     rw [startAt_B P st' hd ρ φ b ColumnP.ΔP P.inds u m]
     exact sgood_B P st' hd ρ φ b ColumnP.ΔP P.inds u hgb (ρAt ρ m) hρ φ

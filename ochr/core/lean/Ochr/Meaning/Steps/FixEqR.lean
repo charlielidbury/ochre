@@ -42,7 +42,7 @@ theorem fixBodyAt_R_self (hd : ParDecR D) {Δ₀ : Nat → TyS} {G₀ : Sem × T
     unfold dropN; rw [Strict.liveLabels_setAt]; exact hx
   refine ⟨?_, fun a v hc => ?_⟩
   · have hst := start_R (dm := dm) (D := D) (b := 0) (G := G) hG ρ fb h1 h2 0
-    have hrel := rel_stR (dm := dm) (D := D) (G := G) (b := 0) (ρAt ρ 0) φ
+    have hrel := rel_stR (dm := dm) (D := D) (G := G) (b := 0) (ρAt ρ 0) φ ⟨0, rfl⟩
     have hP := refR_of_rel hrel
     have hts := tySelf_of_rel hrel
     obtain ⟨hZ, -⟩ := runR (K := KR dm D Δ₀ G₀ b₀) (ρ := ρ) hd hP hmv hts hgw (.inl hgm) (fb.2.1 [.el0 Nat 0])
@@ -57,7 +57,7 @@ theorem fixBodyAt_R_self (hd : ParDecR D) {Δ₀ : Nat → TyS} {G₀ : Sem × T
     rw [hl _ hl0]
     simp [ColumnI.endsOk_nil]; rfl
   · have hst := start_R (dm := dm) (D := D) (b := 0) (G := G) hG ρ fb h1 h2 (a + 1)
-    have hrel := rel_stR (dm := dm) (D := D) (G := G) (b := 0) (ρAt ρ (a + 1)) φ
+    have hrel := rel_stR (dm := dm) (D := D) (G := G) (b := 0) (ρAt ρ (a + 1)) φ ⟨a + 1, rfl⟩
     have hP := refR_of_rel hrel
     have hts := tySelf_of_rel hrel
     obtain ⟨-, hS⟩ := runR (K := KR dm D Δ₀ G₀ b₀) (ρ := ρ) hd hP hmv hts hgw (.inl hgm) (fb.2.1 [.el0 Nat (a + 1)])

@@ -158,7 +158,7 @@ theorem body_runI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv
     body_simI (K := KI dm D φ) (ρ := ρAt ρ a) (φ := φ) hE hS hI hV hN hlow hpd n st st' true hint _ _
       (SM' (KI dm D φ) (ρAt ρ a) stI) id
       ⟨absVar_stI.of_kern hk, by rw [← ColumnC.topReadings_kern hk]; rfl⟩ rfl hm (.inl htd)
-      ((pre_stI dm D (ρAt ρ a) φ hρ).of_kern hk) ((rel_stI dm D (ρAt ρ a) φ φ).of_kern hk)
+      ((pre_stI dm D (ρAt ρ a) φ hρ).of_kern hk) ((rel_stI dm D (ρAt ρ a) φ φ hρ).of_kern hk)
       (sgood_stI dm D (ρAt ρ a) φ φ hρ) (by simp [bodyI, Term.valsOk])
       (fun σ hσ => by simp [bodyI, Term.anyAtom] at hσ) (by decide)
       (by rw [hsc]; exact flags_bodyI hDI) (fun e => by cases e) hD bh h

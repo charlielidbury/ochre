@@ -19,13 +19,55 @@ when it ends nothing). -/
 def _root_.Ochr.Env.popBindE (env : Env) : Env :=
   env.modify (env.size - 1) fun fr => { fr with binds := fr.binds.pop }
 
+/-! ### `Rel.vok` across a rewrite of a frame's bindings (lead127) -/
+
+/-- A held value after a frame's bindings are rewritten (its temporaries kept) is held before, or a binding of the
+rewritten frame, open. -/
+theorem _root_.Ochr.Meaning.Steps.HeldAt.of_modifyBinds {st : MState} {k : Nat} {g : Array Binding → Array Binding}
+    {cl : Bool} {w : Value} (h : HeldAt { st with env := st.env.modify k fun fr => { fr with binds := g fr.binds } } cl w) :
+    HeldAt st cl w ∨ (cl = false ∧ ∃ (fr : Frame) (i : Nat) (b : Binding), st.env[k]? = some fr ∧ (g fr.binds)[i]? = some b ∧
+      w = b.val) := by
+  cases h with
+  | @bind f i fr b hf hb =>
+    simp only [Array.getElem?_modify] at hf
+    split at hf
+    · next e =>
+      subst e
+      cases hfr : st.env[k]? with
+      | none => rw [hfr] at hf; cases hf
+      | some fr0 => rw [hfr] at hf; cases hf; exact .inr ⟨rfl, fr0, i, b, rfl, hb, rfl⟩
+    · exact .inl (.bind hf hb)
+  | @temp f i fr u hf ht =>
+    simp only [Array.getElem?_modify] at hf
+    split at hf
+    · next e =>
+      subst e
+      cases hfr : st.env[k]? with
+      | none => rw [hfr] at hf; cases hf
+      | some fr0 => rw [hfr] at hf; cases hf; exact .inl (.temp hfr ht)
+    · exact .inl (.temp hf ht)
+
+/-- A frame's bindings rewritten keep every frame's temporaries. -/
+theorem _root_.Ochr.Meaning.Steps.temps_of_modifyBinds {env : Env} {k : Nat} {g : Array Binding → Array Binding} {f : Nat} {fr : Frame}
+    (h : (env.modify k fun fr => { fr with binds := g fr.binds })[f]? = some fr) :
+    ∃ fr0, env[f]? = some fr0 ∧ fr.temps = fr0.temps := by
+  simp only [Array.getElem?_modify] at h
+  split at h
+  · next e =>
+    subst e
+    cases hfr : env[k]? with
+    | none => rw [hfr] at h; cases h
+    | some fr0 => rw [hfr] at h; cases h; exact ⟨fr0, rfl, rfl⟩
+  · exact ⟨fr, h, rfl⟩
+
 /-- **(P1) A binding pushed for a number keeps the relation**: the checker pushes `v` at the stored
 type `T`, the reference pushes the number's meaning `c` at a type of the same code, both with the
 same declared reading `d`. -/
 theorem rel_pushBind_inert {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState}
     {s : SState} (hr : Rel K ρ φ π st s) (hne : 0 < st.env.size) (h : Hint) (T : Value) {v : Value}
     (hv : v.Inert) (p : Bool) (d : DeclInfo) (R : TyS) (hR : (Value.tyS K.dm K.M K.Γ ρ T).m = R.m) (c : Sem)
-    (hc : ∀ (φ' : Future) (hint : TyS), Value.mean K.dm K.M K.Γ ρ φ' hint v = c) :
+    (hc : ∀ (φ' : Future) (hint : TyS), Value.mean K.dm K.M K.Γ ρ φ' hint v = c)
+    (hvok : VokAt K ρ φ π s false v) :
     Rel K ρ φ π { st with env := Env.pushBindE st.env h (some T) v p d }
       (s.pushBind { ty := R, val := fun _ => c, decl := d }) := by
   generalize hb : ({ ty := R, val := fun _ => c, decl := d } : SBinding) = b
@@ -51,7 +93,17 @@ theorem rel_pushBind_inert {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Na
     fun l => liveLoan_pushBindE st.env h (some T) v p d fr hfr hne l (hv.holdsBorrow l)
   have hvshape : Env.shape (Env.pushBindE st.env h (some T) v p d) (.bind (st.env.size - 1) fr.binds.size) = none := by
     simp only [Env.shape, valAt_pushBindE_new st.env h (some T) v p d fr hfr]; exact hv.shape
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead127 (`Rel.vok`): a held value is held before, or the pushed binding's content, sound by `hvok`
+    fun ψ hψ cl w hw => (HeldAt.of_modifyBinds (g := fun bs => bs.push { hint := h, ty := some T, val := v, proof := p, decl := d }) hw).elim (hr.vok ψ (hF ψ hψ) cl w) (fun ⟨hcl, fr0, i, b0, hf0, hb0, e⟩ => by
+      subst hcl e
+      rw [Array.getElem?_push] at hb0
+      split at hb0
+      · cases hb0; exact hvok ψ (hF ψ hψ)
+      · exact hr.vok ψ (hF ψ hψ) false _ (.bind hf0 hb0)),
+    fun f i l fr w hf ht => by
+      obtain ⟨fr0, hf0, et⟩ := temps_of_modifyBinds (g := fun bs => bs.push { hint := h, ty := some T, val := v, proof := p, decl := d }) hf
+      exact hr.tempBorrow f i l fr0 w hf0 (by rw [← et]; exact ht)⟩
   · -- skel
     exact skelAt_push_of (skel_pushBindE K ρ st h T v p d fr hfr) (by rw [sskel_pushBind, htop])
       (fun f q hne => tokAt_pushBindE_old _ _ h (some T) v p d fr hfr f q (by rwa [skel_topLen K ρ st fr hfr] at hne))
@@ -140,7 +192,7 @@ theorem rel_pushBind_num {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat 
     (hc : ∀ (φ' : Future) (hint : TyS), Value.mean K.dm K.M K.Γ ρ φ' hint v = c) :
     Rel K ρ φ π { st with env := Env.pushBindE st.env h (some T) v p d }
       (s.pushBind { ty := R, val := fun _ => c, decl := d }) :=
-  rel_pushBind_inert hr hne h T hv.inert p d R hR c hc
+  rel_pushBind_inert hr hne h T hv.inert p d R hR c hc (VokAt.of_all fun ψ => hv.vok K ρ ψ false)
 
 /-! ### (P2) as stated is false: `loans` does not walk a closure's recorded readings
 
@@ -178,7 +230,10 @@ theorem allPos_pop : allPos (Env.popBindE stv.env) = [.temp 0 0] := by rw [allPo
 theorem sitesOf_pop : Env.sitesOf (Env.popBindE stv.env) 0 = [] := by
   rw [Env.sitesOf, allPos_pop]; rfl
 
-theorem rel_s0 (K : RunCtx) (ρ : Assignment) (φ : Future) : Rel K ρ φ id stv (s0 K ρ) where
+theorem rel_s0 (K : RunCtx) (ρ : Assignment) (φ : Future)
+    -- lead127 (`Rel.vok`): the binding's content, a sealed program, sound at the open reading (NOT SHOWN: see
+    -- `rel_popBind_false`)
+    (hw : ∀ ψ, Strict.VOk K ρ ψ false wv) : Rel K ρ φ id stv (s0 K ρ) where
   skel := rfl
   fresh := fun _ h _ => h
   sim := ⟨fun ψ _ p _ => by
@@ -210,14 +265,34 @@ theorem rel_s0 (K : RunCtx) (ρ : Assignment) (φ : Future) : Rel K ρ φ id stv
     · exact absurd hrs (by show Env.shape stv.env (.bind 0 0) ≠ some l; simp [Env.shape, valAt, stv, frv, bv, wv])
     · rcases List.mem_singleton.mp hrp with rfl
       exact (⟨0, rfl⟩ : Sem.el0 Nat 0 ∈ₛ[K.dm.read] TyM.nat)
+  vok := fun ψ _ cl v hv => by
+    cases hv with
+    | @bind f i fr b hf hb =>
+      rcases f with _ | f <;> simp [stv] at hf
+      subst hf
+      rcases i with _ | i <;> simp [frv] at hb
+      subst hb; exact hw _
+    | @temp f i fr u hf ht =>
+      rcases f with _ | f <;> simp [stv] at hf
+      subst hf
+      rcases i with _ | i <;> simp [frv] at ht
+      subst ht; simp [Strict.VOk]
+  tempBorrow := fun f i l fr w hf ht => by
+    rcases f with _ | f <;> simp [stv] at hf
+    subst hf
+    rcases i with _ | i <;> simp [frv] at ht
+    obtain ⟨-, rfl⟩ := ht; intro e; cases e
 
-/-- **P2's hypotheses hold and its conclusion fails**, at every run context, assignment and future. -/
-theorem rel_popBind_false (K : RunCtx) (ρ : Assignment) (φ : Future) :
+/-- **P2's hypotheses hold and its conclusion fails**, at every run context, assignment and future.
+lead127: since `Rel` asks that the values the state holds be sound (`Rel.vok`), the counterexample's state is related
+only where its binding's content `wv` (a sealed program) is sound at the open reading: taken as the hypothesis `hw`,
+NOT SHOWN (whether `wv` is sound, i.e. whether the counterexample survives the field, is open). -/
+theorem rel_popBind_false (K : RunCtx) (ρ : Assignment) (φ : Future) (hw : ∀ ψ, Strict.VOk K ρ ψ false wv) :
     ∃ (st : MState) (s : SState) (fr : Frame) (b : Binding), Rel K ρ φ id st s ∧
       st.env[st.env.size - 1]? = some fr ∧ fr.binds.back? = some b ∧ b.val.loans = [] ∧
       (∀ l, b.val.holdsBorrow l = false) ∧
       ¬ Rel K ρ φ id { st with env := Env.popBindE st.env } s.dropLast := by
-  refine ⟨stv, s0 K ρ, frv, bv, rel_s0 K ρ φ, rfl, rfl, rfl, fun _ => rfl, fun h => ?_⟩
+  refine ⟨stv, s0 K ρ, frv, bv, rel_s0 K ρ φ hw, rfl, rfl, rfl, fun _ => rfl, fun h => ?_⟩
   have hl : liveLoan (Env.popBindE stv.env) 0 = true := by
     simp [liveLoan, findBorrow, allPos_pop]; rfl
   have hx := (h.sites 0 hl ⟨.bind 0 0, [], true⟩).mp (by
@@ -278,7 +353,17 @@ theorem rel_popBind_noSites {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
     rw [he]; exact liveLoan_popTop st.env fr hfr hn hne l (by rw [hbv]; exact hnb l)
   have hst : ∀ l, Env.sitesOf (Env.popBindE st.env) l = Env.sitesOf st.env l := fun l => by
     rw [he]; exact sitesOf_popTop st.env fr hfr hn hne l (by rw [hbv]; exact hns l)
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead127 (`Rel.vok`): the bindings left are bindings before
+    fun ψ hψ cl w hw => (HeldAt.of_modifyBinds (g := Array.pop) hw).elim (hr.vok ψ (hF ψ hψ) cl w) (fun ⟨hcl, fr0, i, b0, hf0, hb0, e⟩ => by
+      subst hcl e
+      rw [Array.getElem?_pop] at hb0
+      split at hb0
+      · exact hr.vok ψ (hF ψ hψ) false _ (.bind hf0 hb0)
+      · cases hb0),
+    fun f i l fr w hf ht => by
+      obtain ⟨fr0, hf0, et⟩ := temps_of_modifyBinds (g := Array.pop) hf
+      exact hr.tempBorrow f i l fr0 w hf0 (by rw [← et]; exact ht)⟩
   · -- skel
     exact skelAt_pop_of (skel_popTop K ρ st fr hfr) (by rw [sskel_dropLast, htop])
       (fun f q hne => tokAt_popTop_old _ _ fr hfr f q (by rwa [skel_topLen K ρ st fr hfr] at hne)) hr.skel

@@ -137,7 +137,13 @@ theorem succA_core (hS : SuccInv) (hI : InvSteps) (hN : InvNumA) {n : Nat} {u : 
       exact ha.of_refd rfl rfl rfl rfl rfl (refd_withTempT_to rfl (refd_mono_withTempT v₀ T₀)
         (fun σ hσ => .val v₀ (mem_values_withTempT st' v₀ T₀ hne') (by rw [hasAbs_succ] at hσ; exact hσ)))
   · have h1 : Rel { K with Δ := Δ₁ } ρ₁ φ π₁ (st'.withTempT v₀ T₀) s₁ := hr₁.of_quiet hq' hp₁.labels
-    exact rel_withTempT_inertA (rel_of_withTempT_inertA hv₀.inertA h1) hsucc.inertA _
+    refine rel_withTempT_inertA (rel_of_withTempT_inertA hv₀.inertA h1) hsucc.inertA _ (fun ψ hψ => ?_)
+    -- lead127 (`Rel.vok`): the predecessor was in flight (sound, closed); the successor means the number `m + 1`
+    simp only [Strict.VOk]
+    refine ⟨h1.vok ψ hψ true v₀ (HeldAt.withTempT_new v₀ T₀ hne'), fun _ => ?_⟩
+    rw [meanV]
+    show (meanV _ _ _ (.plain TyM.nat) v₀).succ ∈ₛ[_] _
+    rw [hm', Sem.succ, Sem.asNat_el0]; exact ⟨m + 1, rfl⟩
 
 end
 

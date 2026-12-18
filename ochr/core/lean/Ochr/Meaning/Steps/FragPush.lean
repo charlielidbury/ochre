@@ -198,7 +198,20 @@ theorem rel_pushBind_borrowG {π : Nat → Nat} {st : MState} {s : SState} {T? :
       (.bind (st.env.size - 1) fr.binds.size) = some l := by
     rw [shape_eq_shapeOf, valAt_pushBindE_new st.env h _ _ p d fr hfr]; rfl
   have hsv : ∀ L pos path, (Value.borrow l w).sitesOf L pos path = [] := fun L pos path => hw.sitesOf L pos _
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead127 (`Rel.vok`): a held value is held with the borrow in flight, or the binding now holding it (a number)
+    fun ψ hψ cl v hv => (HeldAt.of_modifyBinds (g := fun bs => bs.push { hint := h, ty := some T, val := .borrow l w, proof := p, decl := d }) hv).elim
+      (fun ho => hr'.vok ψ (hF ψ hψ) cl v (ho.to_withTemp _))
+      (fun ⟨hcl, fr0, i, b0, hf0, hb0, e⟩ => by
+        subst hcl e
+        rw [Array.getElem?_push] at hb0
+        split at hb0
+        · cases hb0; simp only [Strict.VOk]; exact hw.vok _ _ _ _
+        · exact hr'.vok ψ (hF ψ hψ) false _ ((HeldAt.bind hf0 hb0).to_withTemp _)),
+    fun f' i l' fr' w' hf ht => by
+      obtain ⟨fr0, hf0, et⟩ := temps_of_modifyBinds (g := fun bs => bs.push { hint := h, ty := some T, val := .borrow l w, proof := p, decl := d }) hf
+      obtain ⟨fr1, hf1, -, et1⟩ := frame_to_withTemp (.borrow l w) hf0
+      exact hr'.tempBorrow f' i l' fr1 w' hf1 (et1 _ _ (by rw [← et]; exact ht))⟩
   · -- skel
     have ht3sk : t₃.env.map (fun fr => fr.binds.map bindSkel) = s.env.map (fun fr => fr.binds.map bindSkel) := by
       rw [ht₃]; exact skel_setAt _ _ _

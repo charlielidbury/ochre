@@ -201,7 +201,7 @@ theorem varAbs_core (hV : VarNumAInv) (hN : InvNumA) {n i : Nat} :
       · show st'.globals = st.globals; rw [← hk.globals, ← hq.globals]
       · exact ha₁.of_refd hk.absTy.symm hk.neutrals.symm hk.etaRefs.symm hk.refs.symm hk.goal.symm
           (refd_withTempT_to hk.absTy.symm (fun σ' h' => hRm σ' (by rw [hk.norm]; exact h')) hvR)
-    · exact rel_withTempT_inertA (hR.of_kern hk) hinA T?
+    · exact rel_withTempT_inertA (hR.of_kern hk) hinA T? (VokAt.of_all fun ψ => by rw [hbv]; exact ha₁.vok_abs hRσ₁ hσT₁ ψ true)
   · -- a copy: nothing changes
     have hk := hcopy hc
     have hst : readPlace K φ (.var i) true s = some ((.el0 Nat m, { s.tyAt (.bind f j) with label := none }), s) := by
@@ -219,7 +219,7 @@ theorem varAbs_core (hV : VarNumAInv) (hN : InvNumA) {n i : Nat} :
       · show st'.globals = st.globals; rw [← hk.globals, ← hq.globals]
       · exact ha₁.of_refd hk.absTy.symm hk.neutrals.symm hk.etaRefs.symm hk.refs.symm hk.goal.symm
           (refd_withTempT_to hk.absTy.symm (fun σ' h' => by rw [← hk.norm] at h'; exact h') hvR)
-    · exact rel_withTempT_inertA (hr₁.of_kern hk) hinA T?
+    · exact rel_withTempT_inertA (hr₁.of_kern hk) hinA T? (VokAt.of_all fun ψ => by rw [hbv]; exact ha₁.vok_abs hRσ₁ hσT₁ ψ true)
 
 end
 

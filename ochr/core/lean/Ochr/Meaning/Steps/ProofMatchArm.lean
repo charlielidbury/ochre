@@ -196,7 +196,8 @@ allowed; the proof is `rel_pushBind_inert`'s, whose only use of `Inert` beyond `
 theorem rel_pushBind_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState}
     {s : SState} (hr : Rel K ρ φ π st s) (hne : 0 < st.env.size) (h : Hint) (T : Value) {v : Value}
     (hv : v.InertO) (p : Bool) (d : DeclInfo) (R : TyS) (hR : (Value.tyS K.dm K.M K.Γ ρ T).m = R.m) (c : Sem)
-    (hc : ∀ (φ' : Future) (hint : TyS), Value.mean K.dm K.M K.Γ ρ φ' hint v = c) :
+    (hc : ∀ (φ' : Future) (hint : TyS), Value.mean K.dm K.M K.Γ ρ φ' hint v = c)
+    (hvok : VokAt K ρ φ π s false v) :
     Rel K ρ φ π { st with env := Env.pushBindE st.env h (some T) v p d }
       (s.pushBind { ty := R, val := fun _ => c, decl := d }) := by
   generalize hb : ({ ty := R, val := fun _ => c, decl := d } : SBinding) = b
@@ -222,7 +223,17 @@ theorem rel_pushBind_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
     fun l => liveLoan_pushBindE st.env h (some T) v p d fr hfr hne l (hv.holdsBorrow l)
   have hvshape : Env.shape (Env.pushBindE st.env h (some T) v p d) (.bind (st.env.size - 1) fr.binds.size) = none := by
     simp only [Env.shape, valAt_pushBindE_new st.env h (some T) v p d fr hfr]; exact hv.shape
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead127 (`Rel.vok`): a held value is held before, or the pushed binding's content, sound by `hvok`
+    fun ψ hψ cl w hw => (HeldAt.of_modifyBinds (g := fun bs => bs.push { hint := h, ty := some T, val := v, proof := p, decl := d }) hw).elim (hr.vok ψ (hF ψ hψ) cl w) (fun ⟨hcl, fr0, i, b0, hf0, hb0, e⟩ => by
+      subst hcl e
+      rw [Array.getElem?_push] at hb0
+      split at hb0
+      · cases hb0; exact hvok ψ (hF ψ hψ)
+      · exact hr.vok ψ (hF ψ hψ) false _ (.bind hf0 hb0)),
+    fun f i l fr w hf ht => by
+      obtain ⟨fr0, hf0, et⟩ := temps_of_modifyBinds (g := fun bs => bs.push { hint := h, ty := some T, val := v, proof := p, decl := d }) hf
+      exact hr.tempBorrow f i l fr0 w hf0 (by rw [← et]; exact ht)⟩
   · -- skel
     exact skelAt_push_of (skel_pushBindE K ρ st h T v p d fr hfr) (by rw [sskel_pushBind, htop])
       (fun f q hne => tokAt_pushBindE_old _ _ h (some T) v p d fr hfr f q (by rwa [skel_topLen K ρ st fr hfr] at hne))
@@ -350,13 +361,16 @@ theorem size_pushBindE (env : Env) (h : Hint) (ty : Option Value) (v : Value) (p
 reference's with each local's meaning pushed at its type's meaning (`rel_pushBind_inertO`, local by local). -/
 theorem rel_pushArm {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} :
     ∀ (ls : List ArmLocal) {st : MState} {s : SState}, Rel K ρ φ π st s → 0 < st.env.size → (∀ l ∈ ls, l.Ok) →
+      -- lead127 (`Rel.vok`): the locals pushed are sound at the open reading
+      (∀ l ∈ ls, ∀ ψ, Strict.VOk K ρ ψ false l.val) →
       Rel K ρ φ π { st with env := pushArmE st.env ls } (pushArmS s (ls.map (refLocal K ρ)))
-  | [], st, s, hr, _, _ => hr
-  | l :: ls, st, s, hr, hne, hok => by
+  | [], st, s, hr, _, _, _ => hr
+  | l :: ls, st, s, hr, hne, hok, hvk => by
     have hl := hok l (by simp)
     have h1 := rel_pushBind_inertO hr hne l.hint l.ty hl.inertO l.proof l.decl (Value.tyS K.dm K.M K.Γ ρ l.ty) rfl
-      (localSem ρ l.val) (hl.mean K ρ)
+      (localSem ρ l.val) (hl.mean K ρ) (VokAt.of_all (hvk l (by simp)))
     have h2 := rel_pushArm ls h1 (by simpa [size_pushBindE] using hne) (fun l' hl' => hok l' (by simp [hl']))
+      (fun l' hl' => hvk l' (by simp [hl']))
     exact h2
 
 theorem env_ne_nil_pushBind {s : SState} (b : SBinding) (h : s.env ≠ []) : (s.pushBind b).env ≠ [] := by

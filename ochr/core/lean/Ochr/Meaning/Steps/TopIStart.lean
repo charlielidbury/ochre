@@ -245,8 +245,13 @@ theorem fixNStart_I {dm : DataModel} {Γ : List IndDecl} {P : ProgState} (hPg : 
     exact pre_st0I (pd_slot (One.decTab_chain F w.st₁)) hΓP hcov
       (hfaith w.st₁ hi1 (by rw [hPg]; exact List.nil_prefix)) hnr hPm u (ρAt ρ m) hρ
   · rw [hst]
-    exact Rel.start_noLive _ _ _ _ fun l h => by
-      rw [hSM] at h; simp [SState.Live, ColumnI.Aux.liveLabels_SM] at h
+    -- lead130 (`Rel.vok`): the state holds `()` and the unknown `σ0`, a number (`hρ`)
+    exact Rel.start_abs0 _ _ _ _ (fun l h => by
+      rw [hSM] at h; simp [SState.Live, ColumnI.Aux.liveLabels_SM] at h)
+      (fun v hv => by
+        rw [hw0] at hv; simp [MState.heldVals, st0I, stI, unitB, nB] at hv
+        rcases hv with rfl | rfl <;> simp [Strict.VOk])
+      (by obtain ⟨k, hk⟩ := hρ; show ρAt ρ m 0 ∈ₛ[_] (ΔI 0).m; rw [hk]; exact ⟨k, rfl⟩)
   · rw [hst, hSM]
     exact sgood_stIΓ dm _ φ Γ φ (ρAt ρ m) hρ
   · simp [defId, bodyId, Term.valsOk]

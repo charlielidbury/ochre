@@ -10,6 +10,8 @@ import Ochr.Check
 import Ochr.Meaning.DataModel.Faithful
 import Ochr.Meaning.Invalidated
 import Ochr.Meaning.Steps.MachineRuns
+import Ochr.Meaning.Strict.VOkDef
+import Ochr.Meaning.Strict.VOkCongrE
 
 /-!
 # The step statements (milestone 3), centralised
@@ -1213,6 +1215,16 @@ are the futures that can occur; at the others the two runs may read a returned b
 def TypedLive (s : SState) (ψ : Future) : Prop :=
   ∀ l, s.Live l → (ψ l).whole ∧ ψ l ∈ₛ[K.dm.read] holderTy s l
 
+/-- **Where the checker's state holds a value, and the reading it is held at** (lead124's design §1(a), lead126; `true` =
+closed): a binding's content OPEN (a strong update of an index leaves a held record open; `SGood.bind` reads open
+membership), a temporary's content CLOSED (a value in flight; no place reaches it). THIS BURST (lead126) COVERS VALUES
+ONLY: the stored types, deferred types, temporaries' types, unknowns' types, the goal, the recorded neutrals and
+refinements, `callTyLater` and the [Rec] stack are the design's burst 4 (its `HeldAt` constructors `bindTy`, `lazyP`,
+`lazyArg`, `tempTy`, `absTy`, `goal`, `neutral`, `eta`, `ref`, `later`, `recFn`), NOT YET HERE. -/
+inductive HeldAt (st : MState) : Bool → Value → Prop
+  | bind {f i : Nat} {fr : Frame} {b : Binding} : st.env[f]? = some fr → fr.binds[i]? = some b → HeldAt st false b.val
+  | temp {f i : Nat} {fr : Frame} {v : Value} : st.env[f]? = some fr → fr.temps[i]? = some v → HeldAt st true v
+
 /-- **The reference state `s` simulates the checker's state `st`** (docs/31 D29, point 4), for a
 reference run at the future `φ`, with the checker's labels renamed by `π`. -/
 structure Rel (π : Nat → Nat) (st : MState) (s : SState) : Prop where
@@ -1249,6 +1261,15 @@ structure Rel (π : Nat → Nat) (st : MState) (s : SState) : Prop where
   at (`SState.typedFuture`) is typed. (It replaces D66's inhabitation clause, which asked only that
   some member exist.) -/
   records : ∀ l, s.Live l → (s.heldMem l).whole ∧ s.heldMem l ∈ₛ[K.dm.read] holderTy s l
+  /-- (lead124's design §1(a), lead126) **every value the checker's state holds is SOUND** at its reading (`HeldAt`: a
+  binding's content open, a temporary's closed), at every typed future the relation compares at, read through `π`.
+  VALUES ONLY in this burst: the types, the goal and the recorded neutrals and refinements are the design's burst 4,
+  NOT YET HERE (see `HeldAt`). -/
+  vok : ∀ ψ, RelF φ s ψ ∧ TypedLive K s ψ → ∀ cl v, HeldAt st cl v → Strict.VOk K ρ (fun l => ψ (π l)) cl v
+  /-- (lead124's design §1(a), lead126) **a temporary holding a borrow holds a content** (not `⊥`): what the temporary
+  holder's bridge needs (D127's test at every push of a borrow). -/
+  tempBorrow : ∀ (f i l : Nat) (fr : Frame) (w : Value), st.env[f]? = some fr → fr.temps[i]? = some (.borrow l w) →
+    w ≠ .bot
 
 /-- **The relation's declared readings**, frame by frame (the skeleton at every boundary keeps them). -/
 theorem Rel.decls {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
@@ -1279,6 +1300,107 @@ theorem Rel.typed_exists {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat 
     (hs : Rel K ρ φ π st s) (ψ : Future) :
     ∃ ψ' : Future, (∀ l, ¬ s.Live l → ψ' l = ψ l) ∧ TypedLive K s ψ' :=
   ⟨s.typedFuture ψ, relF_typedFuture ψ s, hs.typedFuture_typed ψ⟩
+
+/-! ### `Rel.vok`'s transports (lead126: each written ONCE; the design's §1(a), burst 1(c)) -/
+
+/-- `HeldAt` reads each frame's bindings and temporaries only. -/
+theorem HeldAt.of_frames {st st' : MState}
+    (h : ∀ (f : Nat) (fr' : Frame), st'.env[f]? = some fr' → ∃ fr : Frame, st.env[f]? = some fr ∧ fr'.binds = fr.binds ∧ fr'.temps = fr.temps)
+    {cl : Bool} {v : Value} (hv : HeldAt st' cl v) : HeldAt st cl v := by
+  cases hv with
+  | bind hf hb => obtain ⟨fr, e, eb, -⟩ := h _ _ hf; exact .bind e (by rw [← eb]; exact hb)
+  | temp hf ht => obtain ⟨fr, e, -, et⟩ := h _ _ hf; exact .temp e (by rw [← et]; exact ht)
+
+/-- `HeldAt` reads Ω only. -/
+theorem HeldAt.of_env {st st' : MState} (he : st'.env = st.env) {cl : Bool} {v : Value} (h : HeldAt st' cl v) :
+    HeldAt st cl v :=
+  h.of_frames fun _ fr' hf => ⟨fr', by rw [← he]; exact hf, rfl, rfl⟩
+
+/-- **A value pushed in flight** (`withTempT`): a held value of the pushed state is held before, or it is the pushed
+value, closed. -/
+theorem HeldAt.withTempT {st : MState} {v : Value} {T? : Option Value} {cl : Bool} {w : Value}
+    (h : HeldAt (st.withTempT v T?) cl w) : HeldAt st cl w ∨ (cl = true ∧ w = v) := by
+  cases h with
+  | @bind f i fr b hf hb =>
+    simp only [MState.withTempT, Array.getElem?_modify] at hf
+    split at hf
+    · next e =>
+      subst e
+      cases hfr : st.env[st.env.size - 1]? with
+      | none => rw [hfr] at hf; cases hf
+      | some fr0 => rw [hfr] at hf; cases hf; exact .inl (.bind hfr hb)
+    · exact .inl (.bind hf hb)
+  | @temp f i fr u hf ht =>
+    simp only [MState.withTempT, Array.getElem?_modify] at hf
+    split at hf
+    · next e =>
+      subst e
+      cases hfr : st.env[st.env.size - 1]? with
+      | none => rw [hfr] at hf; cases hf
+      | some fr0 =>
+        rw [hfr] at hf; cases hf
+        simp only [Array.getElem?_push] at ht
+        split at ht
+        · cases ht; exact .inr ⟨rfl, rfl⟩
+        · exact .inl (.temp hfr ht)
+    · exact .inl (.temp hf ht)
+
+/-- **The held values' soundness carries** to a state whose held values are held before or shown sound, at the same
+reference state and renaming. -/
+theorem Rel.vok_of {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
+    (hr : Rel K ρ φ π st s)
+    (h : ∀ cl v, HeldAt st' cl v → HeldAt st cl v ∨
+      ∀ ψ, RelF φ s ψ ∧ TypedLive K s ψ → Strict.VOk K ρ (fun l => ψ (π l)) cl v) :
+    ∀ ψ, RelF φ s ψ ∧ TypedLive K s ψ → ∀ cl v, HeldAt st' cl v → Strict.VOk K ρ (fun l => ψ (π l)) cl v :=
+  fun ψ hψ cl v hv => (h cl v hv).elim (fun ho => hr.vok ψ hψ cl v ho) (fun hs => hs ψ hψ)
+
+/-- `Rel.vok` where every frame keeps its bindings and temporaries. -/
+theorem Rel.vok_frames {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
+    (hr : Rel K ρ φ π st s)
+    (h : ∀ (f : Nat) (fr' : Frame), st'.env[f]? = some fr' → ∃ fr : Frame, st.env[f]? = some fr ∧ fr'.binds = fr.binds ∧ fr'.temps = fr.temps) :
+    ∀ ψ, RelF φ s ψ ∧ TypedLive K s ψ → ∀ cl v, HeldAt st' cl v → Strict.VOk K ρ (fun l => ψ (π l)) cl v :=
+  hr.vok_of fun _ _ hv => .inl (hv.of_frames h)
+
+/-- `Rel.tempBorrow` where every frame keeps its temporaries. -/
+theorem Rel.tempBorrow_frames {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState}
+    {s : SState} (hr : Rel K ρ φ π st s)
+    (h : ∀ (f : Nat) (fr' : Frame), st'.env[f]? = some fr' → ∃ fr : Frame, st.env[f]? = some fr ∧ fr'.binds = fr.binds ∧ fr'.temps = fr.temps) :
+    ∀ (f i l : Nat) (fr : Frame) (w : Value), st'.env[f]? = some fr → fr.temps[i]? = some (.borrow l w) → w ≠ .bot :=
+  fun f i l fr' w hf ht => by
+    obtain ⟨fr, e, -, et⟩ := h f fr' hf
+    exact hr.tempBorrow f i l fr w e (by rw [← et]; exact ht)
+
+/-- `Rel.vok` at the same Ω. -/
+theorem Rel.vok_env {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
+    (hr : Rel K ρ φ π st s) (he : st'.env = st.env) :
+    ∀ ψ, RelF φ s ψ ∧ TypedLive K s ψ → ∀ cl v, HeldAt st' cl v → Strict.VOk K ρ (fun l => ψ (π l)) cl v :=
+  hr.vok_of fun _ _ h => .inl (h.of_env he)
+
+/-- `Rel.tempBorrow` at the same Ω. -/
+theorem Rel.tempBorrow_env {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
+    (hr : Rel K ρ φ π st s) (he : st'.env = st.env) :
+    ∀ (f i l : Nat) (fr : Frame) (w : Value), st'.env[f]? = some fr → fr.temps[i]? = some (.borrow l w) → w ≠ .bot :=
+  fun f i l fr w hf ht => hr.tempBorrow f i l fr w (by rw [← he]; exact hf) ht
+
+/-- **A value sound at every typed future the relation at `s` compares at** (lead127): what a construction of `Rel`
+that places `v` in the state owes `Rel.vok` (a binding's content at `cl = false`, a temporary's at `cl = true`). Where
+a construction cannot show it in a few lines, its lemma takes it as a hypothesis and hands it to its caller. -/
+def VokAt (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (s : SState) (cl : Bool) (v : Value) : Prop :=
+  ∀ ψ, RelF φ s ψ ∧ TypedLive K s ψ → Strict.VOk K ρ (fun l => ψ (π l)) cl v
+
+/-- A value sound at every future. -/
+theorem VokAt.of_all {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {s : SState} {cl : Bool} {v : Value}
+    (h : ∀ ψ, Strict.VOk K ρ ψ cl v) : VokAt K ρ φ π s cl v := fun _ _ => h _
+
+/-- `()`, `⋆`, `Nat`, `Unit`, `0`, `⊥` are sound (`VOk`'s clauses ask nothing of them). -/
+theorem vokAt_unit {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {s : SState} {cl : Bool} :
+    VokAt K ρ φ π s cl .unit := VokAt.of_all fun _ => by simp [Strict.VOk]
+theorem vokAt_proof {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {s : SState} {cl : Bool} :
+    VokAt K ρ φ π s cl .proof := VokAt.of_all fun _ => by simp [Strict.VOk]
+theorem vokAt_tNat {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {s : SState} {cl : Bool} :
+    VokAt K ρ φ π s cl .tNat := VokAt.of_all fun _ => by simp [Strict.VOk]
+theorem vokAt_tUnit {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {s : SState} {cl : Bool} :
+    VokAt K ρ φ π s cl .tUnit := VokAt.of_all fun _ => by simp [Strict.VOk]
 
 /-! ### Helpers from `Steps/Eq.lean` -/
 

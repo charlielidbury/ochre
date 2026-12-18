@@ -120,7 +120,9 @@ theorem rel_moveOut {π : Nat → Nat} {st : MState} {s : SState} {l : Nat} {w :
     (hr : Rel K ρ φ π st s) (huniq : s.Uniq) (hne : 0 < st.env.size)
     (hp : Pos.bind f i ∈ allPos st.env) (hv : valAt st.env (.bind f i) = .borrow l w) (hw : w.InertA)
     (hheld : s.heldTy (π l) = (s.tyAt (.bind f i)).m)
-    (c : Sem) (hc : ∀ (φ' : Future) (hint : TyS), Value.mean K.dm K.M K.Γ ρ φ' hint w = c) :
+    (c : Sem) (hc : ∀ (φ' : Future) (hint : TyS), Value.mean K.dm K.M K.Γ ρ φ' hint w = c)
+    -- lead127 (`Rel.vok`, `Rel.tempBorrow`): the content moved into flight is sound closed, and not `⊥`
+    (hvok : VokAt K ρ φ π s true w) (hwb : w ≠ .bot) :
     Rel K ρ φ π ({ st with env := Env.setAtE st.env (.bind f i) .bot }.withTemp (.borrow l w))
       (((s.setAt (.bind f i) fun _ => .moved).takeLabel (π l)).pushTempShaped (fun _ => c) (π l)) := by
   -- the checker's side
@@ -282,7 +284,20 @@ theorem rel_moveOut {π : Nat → Nat} {st : MState} {s : SState} {l : Nat} {w :
       RelF φ s ψ ∧ TypedLive K s ψ :=
     fun ψ hψ => ⟨fun L hL => hψ.1 L (fun h' => hL ((hliveX L).mp h')),
       fun L hL => by have := hψ.2 L ((hliveX L).mpr hL); rwa [hhold₂ L hL] at this⟩
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead127 (`Rel.vok`): a held value is held before, or `⊥` at the binding, or the borrow in flight
+    fun ψ hψ cl v hv' => (HeldAt.of_withTemp hv').elim
+      (fun ho => (HeldAt.setAtE_bind
+          (HeldAt.of_env (st := { st with env := Env.setAtE st.env (.bind f i) .bot }) hE₁.symm ho)).elim
+        (hr.vok ψ (hF ψ hψ) cl v)
+        (fun hp => by rw [hp.2]; simp [Strict.VOk]))
+      (fun hp => by rw [hp.1, hp.2]; simp only [Strict.VOk]; exact hvok ψ (hF ψ hψ)),
+    fun f' i' l' fr w' hf ht => (temp_of_withTemp hf ht).elim
+      (fun ⟨fr0, hf0, ht0⟩ => by
+        obtain ⟨fr1, hf1, et⟩ := temps_setAtE_bind (env := st.env) (f := f) (i := i) (v' := .bot)
+          (by rw [hE₁]; exact hf0)
+        exact hr.tempBorrow f' i' l' fr1 w' hf1 (by rw [← et]; exact ht0))
+      (fun e => by cases e; exact hwb)⟩
   · -- skel
     have h1 := skel_pushTempE K ρ { st with env := E₁ } (.borrow l w)
     have h2 : (SM' K ρ { st with env := E₁ }).env.map (fun fr => fr.binds.map bindSkel) =

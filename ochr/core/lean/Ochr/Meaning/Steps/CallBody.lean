@@ -252,7 +252,7 @@ theorem bodyLazy_out (hB : BodyLazyInv) (hN : InvNumA) {R : List DeclInfo} (hd :
       · show st'.globals = st.globals; rw [← hk.globals, ← hq.globals]
       · exact ha₁.of_refd hk.absTy.symm hk.neutrals.symm hk.etaRefs.symm hk.refs.symm hk.goal.symm
           (refd_withTempT_to hk.absTy.symm (fun σ' h' => hRm σ' (by rw [hk.norm]; exact h')) hvR)
-    · exact rel_withTempT_inertA (hRb.of_kern hk) hsN.inert.toA _
+    · exact rel_withTempT_inertA (hRb.of_kern hk) hsN.inert.toA _ (VokAt.of_all fun ψ => hsN.vok _ _ ψ true)
   · -- a copy: nothing changes
     have hk := hcopy (by rw [hR]; exact hc)
     have hst : readPlace K φ (.var 0) true s = some ((.el0 Nat m, { s.tyAt (.bind f j) with label := none }), s) := by
@@ -270,7 +270,7 @@ theorem bodyLazy_out (hB : BodyLazyInv) (hN : InvNumA) {R : List DeclInfo} (hd :
       · show st'.globals = st.globals; rw [← hk.globals, ← hq.globals]
       · exact ha₁.of_refd hk.absTy.symm hk.neutrals.symm hk.etaRefs.symm hk.refs.symm hk.goal.symm
           (refd_withTempT_to hk.absTy.symm (fun σ' h' => by rw [← hk.norm] at h'; exact h') hvR)
-    · exact rel_withTempT_inertA (hr₁.of_kern hk) hsN.inert.toA _
+    · exact rel_withTempT_inertA (hr₁.of_kern hk) hsN.inert.toA _ (VokAt.of_all fun ψ => hsN.vok _ _ ψ true)
 
 /-- **The same, in the form of `EvalSim`** (`typed = false`); its untyped hypothesis `hok` is unused
 (`bodyLazy_out` does without it); the form's whole table at the run's end gives the read's decision at

@@ -24,11 +24,19 @@ namespace Ochr.Meaning.Steps.Form
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps
 
+/-- A state of one empty frame holds no value (lead127). -/
+theorem _root_.Ochr.Meaning.Steps.HeldAt.not_emptyFrame {st : MState} (he : st.env = #[{}]) {cl : Bool} {v : Value}
+    (h : HeldAt st cl v) : False := by
+  cases h with
+  | @bind f i fr b hf hb => rw [he] at hf; rcases f with _ | f <;> simp at hf; subst hf; simp at hb
+  | @temp f i fr u hf ht => rw [he] at hf; rcases f with _ | f <;> simp at hf; subst hf; simp at ht
+
 /-- **(1) `Rel` at the empty reference state**: a checker state with one empty frame is related to `emptyState 0`
 (no label occurs, nothing is held, the two skeletons are one empty frame). -/
 theorem rel_emptyFrame (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) {st : MState}
     (he : st.env = #[{}]) : Rel K ρ φ π st (emptyState 0) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ _ _ _ hv => (HeldAt.not_emptyFrame he hv).elim,
+    fun _ _ _ _ _ hf ht => (HeldAt.not_emptyFrame he (.temp hf ht)).elim⟩
   · simp [skelAt, SM', MState.sstate, he, emptyState]
   · intro l _ ho
     obtain ⟨v, hv, -⟩ := ho

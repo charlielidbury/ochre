@@ -597,9 +597,9 @@ theorem EmbOk.inertO {Γ : List IndDecl} {v : Value} (h : EmbOk Γ v) : v.InertO
 
 /-- **The relation with an `EmbOk` value in flight** (PROVED): the value is inert for it. -/
 theorem rel_withTempT_emb {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    {Γ : List IndDecl} (hr : Rel K ρ φ π st s) {v : Value} (he : EmbOk Γ v) (T? : Option Value) :
-    Rel K ρ φ π (st.withTempT v T?) s :=
-  rel_withTempT_inertO hr (EmbOk.inertO he) T?
+    {Γ : List IndDecl} (hr : Rel K ρ φ π st s) {v : Value} (he : EmbOk Γ v) (T? : Option Value)
+    (hvok : VokAt K ρ φ π s true v) : Rel K ρ φ π (st.withTempT v T?) s :=
+  rel_withTempT_inertO hr (EmbOk.inertO he) T? hvok
 
 theorem moved_not_mem_nat' (R : DataRead) : ¬ Sem.moved ∈ₛ[R] TyM.nat := by
   rintro ⟨n, h⟩

@@ -73,8 +73,8 @@ theorem valAt_SMw (p : Pos) : (SM' (KCw dm D Γ) ρ stC).valAt p = fun _ => .err
   SState.valAt_of_not_mem _ _ (by rw [positions_SMw]; exact List.not_mem_nil)
 
 theorem rel_stCw : Rel (KCw dm D Γ) ρ φ id stC (SM' (KCw dm D Γ) ρ stC) :=
-  Rel.start_noLive _ _ _ _ fun l h => by
-    simp [SState.Live, liveLabels_SMw] at h
+  Rel.start_plain _ _ _ _ (fun l h => by
+    simp [SState.Live, liveLabels_SMw] at h) (by simp [MState.heldVals, stC])
 
 theorem sgood_stCw : Strict.SGood dm Γ φ (SM' (KCw dm D Γ) ρ stC) where
   bind := fun ψ _ f i hp => by rw [positions_SMw] at hp; cases hp

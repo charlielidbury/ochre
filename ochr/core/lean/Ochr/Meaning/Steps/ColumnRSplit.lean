@@ -333,7 +333,9 @@ theorem mean_envN_eq (Δ Δ' : Nat → TyS) (ρ ρ' : Assignment) {st st' : MSta
 /-- The relation across a refinement that changes no meaning (`rel_transfer` at `envN`'s frames). -/
 theorem rel_refine {Δ Δ' : Nat → TyS} {ρ ρ' : Assignment} {π : Nat → Nat} {st' : MState} {s : SState} {v' : Value}
     (hr : Rel (KR dm D Δ G b) ρ φ π stR s) (he' : st'.env = envN v') (hv' : v' ∈ NVals) (hl : st'.nextLoan = 0)
-    (hn : ∀ ψ, Value.mean (KR dm D Δ' G b).dm (KR dm D Δ' G b).M (KR dm D Δ' G b).Γ ρ' ψ (.plain TyM.nat) v' = ρ 0) :
+    (hn : ∀ ψ, Value.mean (KR dm D Δ' G b).dm (KR dm D Δ' G b).M (KR dm D Δ' G b).Γ ρ' ψ (.plain TyM.nat) v' = ρ 0)
+    -- lead130 (`Rel.vok`): the refined content sound (open) at every future
+    (hv'ok : ∀ ψ : Future, Strict.VOk (KR dm D Δ' G b) ρ' ψ false v') :
     Rel (KR dm D Δ' G b) ρ' φ π st' s :=
   have hv : Value.abs 0 ∈ NVals := by simp [NVals]
   rel_transfer (Δ' := Δ') hr (by
@@ -343,6 +345,10 @@ theorem rel_refine {Δ Δ' : Nat → TyS} {ρ ρ' : Assignment} {π : Nat → Na
     (fun l => ⟨fun h => absurd h (occurs_envN hv' st' he' l), fun h => absurd h (occurs_envN hv stR stR_env l)⟩)
     (fun l => by rw [he', stR_env, liveLoan_envN hv', liveLoan_envN hv])
     (fun l => by rw [he', stR_env, sitesOf_envN hv', sitesOf_envN hv]) (fun _ _ => by simp [KR])
+    (fun v hv ψ => by
+      unfold MState.heldVals at hv; rw [he'] at hv; simp [envN, selfR, nB] at hv
+      rcases hv with h | h <;> subst h <;> first | exact hv'ok ψ | simp [Strict.VOk])
+    (by rw [he']; simp [envN])
 
 /-- **World `Z`'s leaf is related to the reference's state after the match** (the refinement, then the join's
 drop of `n`). -/
@@ -350,7 +356,7 @@ theorem rel_leafZR {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : 
     (hr : Rel (KR dm D Δ G b) ρ φ π stR s) (h0 : ρ 0 = .el0 Nat 0) :
     Rel (KR dm D Δ G b) ρ φ π leafZR (dropN (KR dm D Δ G b) s) := by
   have hz : Value.zero ∈ NVals := by simp [NVals]
-  have h₀ : Rel (KR dm D Δ G b) ρ φ π stZ0 s := rel_refine (Δ' := Δ) hr rfl hz rfl (fun _ => h0.symm)
+  have h₀ : Rel (KR dm D Δ G b) ρ φ π stZ0 s := rel_refine (Δ' := Δ) hr rfl hz rfl (fun _ => h0.symm) (fun _ => by simp [Strict.VOk])
   have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (by simp [KR]) (hp := rfl)).1
   have h₁ := botWrite_rel (KR dm D Δ G b) ρ φ stZ0 s π 1 1 [] .bot h₀ (wf1_envN hz)
     (by show _ ∈ allPos (envN _); rw [allPos_envN]; simp) hsp (by show Value.updAt _ [] _ = _; rw [Value.updAt]) rfl
@@ -370,6 +376,8 @@ theorem rel_leafSR {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : 
   have h₀ : Rel (KR dm D ΔPS G b) (ρS ρ a) φ π stS0 s := rel_refine (Δ' := ΔPS) hr rfl hS rfl (fun ψ => by
     show (Value.mean _ _ _ (ρS ρ a) ψ (.plain TyM.nat) (.abs 1)).succ = _
     rw [h0]; show (Sem.el0 Nat a).succ = _; rw [Sem.succ_el0])
+    (fun _ => ⟨by show ρS ρ a 1 ∈ₛ[_] (ΔPS 1).m; rw [show ρS ρ a 1 = .el0 Nat a by simp [ρS]]; exact ⟨a, rfl⟩,
+      fun h => by cases h⟩)
   have hsp : Pos.bind 1 1 ∈ s.positions := (rel_bind_ty hr (b := nB) (f := 1) (j := 1) rfl (by simp [KR]) (hp := rfl)).1
   have h₁ := botWrite_rel (KR dm D ΔPS G b) (ρS ρ a) φ stS0 s π 1 1 [.proj 0] (.succ .bot) h₀ (wf1_envN hS)
     (by show _ ∈ allPos (envN _); rw [allPos_envN]; simp) hsp
@@ -749,6 +757,8 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
     {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyR k) st bh pt_hrun st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
     (hab : ∀ m, ρ 0 = .el0 Nat m → m ≤ b)
     (hpre : Pre (KR dm D Δ (GR dm.read φ b fn) b) ρ st) (hr : Rel (KR dm D Δ (GR dm.read φ b fn) b) ρ φ π st s)
+    -- lead127 (`Rel.vok`): the recursive call's result, a sealed program, is sound when pushed (`VOk` at `vR`)
+    (hvR : ∀ (a : Nat) (ψ : Future), Strict.VOk (KR dm D ΔPS (GR dm.read φ b fn) b) (ρS ρ a) ψ true vR)
     (hint : TyS) :
     TailOut (KR dm D Δ (GR dm.read φ b fn) b) ρ φ π st s (runT (KR dm D Δ (GR dm.read φ b fn) b) ρ φ true hint bodyR) k := by
   obtain ⟨⟨stlZ, bkZ, stkZ, hkZ, hrZ⟩, ⟨stlS, bkS, stkS, hkS, hrS⟩⟩ := hSp fuel k st st' bh hkern hm htd hk hrun
@@ -798,16 +808,17 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
       -- lead94 (the sealed meaning measured): the call's result is a member of `Nat`, so whole
       exact Strict.mem_whole (DataModel.read_wholeFields dm) hog.1
     · exact (pre_lsTR rfl hMB ρ hm0).of_kern (kern_lsT.trans (hkS.withTempT _ _))
-    · exact rel_withTempT_inertO ((rel_leafSR hr0 hm0).of_kern hkS) inertO_vR _
+    · exact rel_withTempT_inertO ((rel_leafSR hr0 hm0).of_kern hkS) inertO_vR _ (VokAt.of_all (hvR a))
 
 /-- **`R`'s body at stage `b + 1`, simulated in the tail form** (`TailSim` from every assignment whose entry is at most
 `b`): assumes the checker fact `SplitRInv`. -/
 theorem split_simR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem → Option BodyOut}
     (hgb : GoodBelow dm.read b fn) (hd : ParDecR D) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtZR k) {st : MState} (hkern : Kern stR st) (hm : Mode st) (htd : st.tailDecl = none) (ρ : Assignment)
-    (hab : ∀ m, ρ 0 = .el0 Nat m → m ≤ b) :
+    (hab : ∀ m, ρ 0 = .el0 Nat m → m ≤ b)
+    (hvR : ∀ (a : Nat) (ψ : Future), Strict.VOk (KR dm D ΔPS (GR dm.read φ b fn) b) (ρS ρ a) ψ true vR) :
     TailSim (KR dm D Δ (GR dm.read φ b fn) b) ρ φ fuel st bodyR k :=
-  fun _ _ _ _ _ hpre hr _ hrun => split_outR hSp hgb hd hk hkern hm htd hrun hab hpre hr _
+  fun _ _ _ _ _ hpre hr _ hrun => split_outR hSp hgb hd hk hkern hm htd hrun hab hpre hr hvR _
 
 end
 

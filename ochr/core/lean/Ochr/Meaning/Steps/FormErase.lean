@@ -98,14 +98,25 @@ theorem rel_erase {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat
     congr 1; funext φ p; exact mean_erase K.dm K.M K.Γ ρ φ st.env p
   constructor
   · intro hr
-    refine ⟨?_, ?_, ?_, ?_, ?_, hr.holders, hr.records⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, hr.holders, hr.records,
+      hr.vok_frames fun f fr' h => ⟨fr'.erase, by show st.env.erase[f]? = _; rw [Env.erase_get?, h]; rfl, rfl, rfl⟩,
+      hr.tempBorrow_frames fun f fr' h => ⟨fr'.erase, by show st.env.erase[f]? = _; rw [Env.erase_get?, h]; rfl, rfl, rfl⟩⟩
     · exact skelAt_trans_of_eq (by rw [e1]) (tokSame_erase _ _) hr.skel
     · intro l hl ho; exact hr.fresh l hl ((occurs_erase st l).mpr ho)
     · rw [← e2]; exact hr.sim
     · have := hr.inj; simp only [liveLoan_erase] at this; exact this
     · have := hr.sites; simp only [liveLoan_erase, sitesOf_erase] at this; exact this
   · intro hr
-    refine ⟨?_, ?_, ?_, ?_, ?_, hr.holders, hr.records⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, hr.holders, hr.records, hr.vok_frames (fun f fr' h => by
+        have h' : (st.env[f]?).map Frame.erase = some fr' := by rw [← Env.erase_get?]; exact h
+        cases hfr : st.env[f]? with
+        | none => rw [hfr] at h'; cases h'
+        | some fr => rw [hfr] at h'; cases h'; exact ⟨fr, rfl, rfl, rfl⟩),
+      hr.tempBorrow_frames (fun f fr' h => by
+        have h' : (st.env[f]?).map Frame.erase = some fr' := by rw [← Env.erase_get?]; exact h
+        cases hfr : st.env[f]? with
+        | none => rw [hfr] at h'; cases h'
+        | some fr => rw [hfr] at h'; cases h'; exact ⟨fr, rfl, rfl, rfl⟩)⟩
     · exact skelAt_trans_of_eq (by rw [e1]) (tokSame_erase _ _).symm hr.skel
     · intro l hl ho; exact hr.fresh l hl ((occurs_erase st l).mp ho)
     · rw [e2]; exact hr.sim

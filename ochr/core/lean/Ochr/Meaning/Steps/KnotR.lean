@@ -135,7 +135,7 @@ theorem fixBodyAt_RK (K : RunCtx) (hd : ParDecR K.D) (ρ : Assignment)
     ∃ o, fixBodyAt K ρ φ fb (emptyState 0) psI outI (GR K.dm.read φ b fn).2.m 0 bodyR
         (GR K.dm.read φ b fn).1 [.el0 Nat a] = some o ∧ o.result ∈ₛ[K.dm.read] TyM.nat ∧ o.finals = [] := by
   have hst := start_R (dm := K.dm) (D := K.D) (b := b) (G := GR K.dm.read φ b fn) rfl ρ fb h1 h2 a
-  have hrel := rel_stR (dm := K.dm) (D := K.D) (G := GR K.dm.read φ b fn) (b := b) (ρAt ρ a) φ
+  have hrel := rel_stR (dm := K.dm) (D := K.D) (G := GR K.dm.read φ b fn) (b := b) (ρAt ρ a) φ ⟨a, rfl⟩
   have hP := refR_of_rel hrel
   have hts := tySelf_of_rel hrel
   obtain ⟨hZ, hS⟩ := runR (K := K) (ρ := ρ) hd hP (movedIn_GR K.dm.read φ b fn) hts
@@ -180,7 +180,7 @@ theorem fixBodyAt_R_anyK (K : RunCtx) (hd : ParDecR K.D) (ρ : Assignment)
     unfold dropN; rw [Strict.liveLabels_setAt]; exact hx
   refine ⟨?_, fun a v T hT hc => ?_⟩
   · have hst := start_R (dm := K.dm) (D := K.D) (b := 0) (G := G) hG ρ fb h1 h2 0
-    have hrel := rel_stR (dm := K.dm) (D := K.D) (G := G) (b := 0) (ρAt ρ 0) φ
+    have hrel := rel_stR (dm := K.dm) (D := K.D) (G := G) (b := 0) (ρAt ρ 0) φ ⟨0, rfl⟩
     have hP := refR_of_rel hrel
     have hts := tySelf_of_rel hrel
     obtain ⟨hZ, -⟩ := runR (K := K) (ρ := ρ) hd hP hmv hts hgw (.inl hgm) (fb.2.1 [.el0 Nat 0])
@@ -195,7 +195,7 @@ theorem fixBodyAt_R_anyK (K : RunCtx) (hd : ParDecR K.D) (ρ : Assignment)
     rw [hl _ hl0]
     simp [ColumnI.endsOk_nil]; rfl
   · have hst := start_R (dm := K.dm) (D := K.D) (b := 0) (G := G) hG ρ fb h1 h2 (a + 1)
-    have hrel := rel_stR (dm := K.dm) (D := K.D) (G := G) (b := 0) (ρAt ρ (a + 1)) φ
+    have hrel := rel_stR (dm := K.dm) (D := K.D) (G := G) (b := 0) (ρAt ρ (a + 1)) φ ⟨a + 1, rfl⟩
     have hP := refR_of_rel hrel
     have hts := tySelf_of_rel hrel
     obtain ⟨-, hS⟩ := runR (K := K) (ρ := ρ) hd hP hmv hts hgw (.inl hgm) (fb.2.1 [.el0 Nat (a + 1)])

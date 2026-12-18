@@ -167,7 +167,10 @@ theorem rel_calleeJ2 {π : Nat → Nat} {s₂ : SState} {f : Sem} (hr : Rel K ρ
       RelF φ s₂ ψ ∧ TypedLive K s₂ ψ := fun ψ ⟨h1, _⟩ =>
     ⟨fun l _ => h1 l (by show l ∉ _; rw [hliveI]; simp),
      fun l hl => absurd hl (by show l ∉ s₂.liveLabels; rw [hlive₂]; simp)⟩
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead130 (`Rel.vok`, `Rel.tempBorrow`): the callee's state holds `⊥`, `()` and `S(Z)`, no temporary
+    fun _ _ => vok_noTemps (by simp [stCJ2]) (by simp [MState.heldVals, stCJ2, xB, selfU, nLazy, Strict.VOk]) _,
+    tempBorrow_noTemps (by simp [stCJ2])⟩
   -- the skeleton: the caller's frame, then `I` at its Π-type and `n` at `Nat`
   · have hlhs : (SM' K ρ stCJ2).env.map (fun fr => fr.binds.map bindSkel) =
         [[(TyM.nat, .other)], [(TyM.unit, .unit), (TyM.nat, .other)]] := by

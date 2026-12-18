@@ -1,5 +1,6 @@
 import Ochr.Meaning.UcCongr
 import Ochr.Meaning.Steps.Master
+import Ochr.Meaning.Strict.VOkUc
 
 /-!
 # The step statements' parts at another boundary (lead64, RULING-64-CONGR, docs/31 D358)
@@ -57,7 +58,9 @@ theorem SM'_uc (K : RunCtx) (u : Option Nat) (ρ : Assignment) (st : MState) : S
 theorem _root_.Ochr.Meaning.Steps.Rel.widen {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     (hr : Rel K ρ φ π st s) (u : Option Nat) (h : ∀ f, K.uc.any (· ≤ f) = true → u.any (· ≤ f) = true) :
     Rel (KU K u) ρ φ π st s := by
-  refine ⟨?_, hr.fresh, ?_, hr.inj, hr.sites, hr.holders, hr.records⟩
+  refine ⟨?_, hr.fresh, ?_, hr.inj, hr.sites, hr.holders, hr.records,
+    -- lead127 (`Rel.vok`): `VOk` does not read the boundary (`Strict.vok_uc`)
+    fun ψ hψ cl v hv => by rw [Strict.vok_uc]; exact hr.vok ψ hψ cl v hv, hr.tempBorrow⟩
   · show skelAt u st.env (SM' (KU K u) ρ st).env = skelAt u st.env s.env
     rw [SM'_uc]; exact skelAt_mono (tokAt_mono h st.env) hr.skel
   · have := hr.sim
@@ -216,7 +219,9 @@ theorem _root_.Ochr.Meaning.Steps.Rel.narrow {K : RunCtx} {ρ : Assignment} {φ 
     · exact bodyUc_narrow K.uc n f (by omega) h.1
     · have : st.env[f]? = none := Array.getElem?_eq_none (by omega)
       have h2 := h.2; rw [this] at h2; cases h2
-  refine ⟨?_, hr.fresh, ?_, hr.inj, hr.sites, hr.holders, hr.records⟩
+  refine ⟨?_, hr.fresh, ?_, hr.inj, hr.sites, hr.holders, hr.records,
+    -- lead127 (`Rel.vok`): `VOk` does not read the boundary (`Strict.vok_uc`)
+    fun ψ hψ cl v hv => by have h := hr.vok ψ hψ cl v hv; rwa [Strict.vok_uc] at h, hr.tempBorrow⟩
   · have hs := hr.skel
     rw [SM'_uc] at hs
     exact skelAt_mono ht hs

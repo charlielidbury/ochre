@@ -340,9 +340,16 @@ end Aux
 
 open Aux
 
-theorem rel_stI : Rel (KI dm D φ) ρ φ' id stI (SM' (KI dm D φ) ρ stI) :=
-  Rel.start_noLive _ _ _ _ fun l h => by
-    simp [SState.Live, liveLabels_SM] at h
+theorem rel_stI (hρ : ∃ m, ρ 0 = .el0 Nat m) : Rel (KI dm D φ) ρ φ' id stI (SM' (KI dm D φ) ρ stI) :=
+  -- lead127 (`Rel.vok`): the state holds `()` and the unknown `σ0`, a number (`hρ`)
+  Rel.start_ok _ _ _ _ (fun l h => by simp [SState.Live, liveLabels_SM] at h) (fun v hv => by
+    simp [MState.heldVals, stI, unitB, nB] at hv
+    rcases hv with rfl | rfl
+    · exact ⟨fun _ _ e => (by cases e), fun _ _ => by simp [Strict.VOk]⟩
+    · obtain ⟨m, hm⟩ := hρ
+      refine ⟨fun _ _ e => (by cases e), fun _ _ => ?_⟩
+      show ρ 0 ∈ₛ[dm.read] (ΔI 0).m
+      rw [hm]; exact ⟨m, rfl⟩)
 
 /-- The stage-0 closure is a member of the weakened type (`ClosureStage.stage_mem`, nothing to show
 below bound `0`). -/

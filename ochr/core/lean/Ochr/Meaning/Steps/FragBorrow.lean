@@ -196,7 +196,9 @@ theorem rel_lendG (hK : ∀ n, (K.C.global n).2.label = none) {π : Nat → Nat}
       rcases ha with ha | ha
       · exact .inl (beq_iff_eq.mp ha).symm
       · rw [hnum.inert.anyAtom _ (by rfl) (by rfl) (by rfl) (fun _ => by rfl)] at ha; cases ha
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead127 (`Rel.vok`, `Rel.tempBorrow`): the held values after a lend (`vok_lend`), the borrows' contents
+    vok_lend hr hK hlab hnum hF, tempBorrow_lend hr hnum⟩
   · -- skel
     have h1 := skel_pushTempE K ρ ({ st with env := Env.setAtE st.env (.bind f j) (.loan st.nextLoan), nextLoan := st.nextLoan + 1 } : MState) (.borrow st.nextLoan w)
     have h2 := skel_setAtE K ρ ({ st with nextLoan := st.nextLoan + 1 } : MState) f j (.loan st.nextLoan)

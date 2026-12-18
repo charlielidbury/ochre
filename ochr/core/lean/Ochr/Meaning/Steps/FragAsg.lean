@@ -100,7 +100,7 @@ theorem write_out (hI : InvSteps) (hInv : ∀ sc p, p.fieldPrefixes = [] → K.D
         rw [← hk.norm]; exact asg_setAtE_noAbs (st := ({ st₂ with env := E₂ } : MState)) hv₀.hasAbs haE
       exact asg_withTempT_inert this Value.inert_unit _
   · have hR := rel_setNum hrE hx hxs hw hv₀ hmv (fun ψ _ => by show ru.1 = _; rw [hru1])
-    exact rel_withTempT_inert (hR.of_kern hk) Value.inert_unit _
+    exact rel_withTempT_inert (hR.of_kern hk) Value.inert_unit _ vokAt_unit
 
 /-- **`x := u` of the fragment, at `evalCore`** (`x` a number variable of the top frame, `u : Nat`):
 the step for `u`; then, at `u`'s end, `x` holds a number or `⊥` (nothing ends: the write) or is lent
@@ -377,7 +377,7 @@ theorem asgDF_core (hAD : AssignDerefInvF) (hR : FragRun K.D) (hdec : FragDec K.
     · have : Asg { K with Δ := Δ₁ } ρ₁ st'.norm := by rw [← hk'.norm]; exact hX
       exact asg_withTempT_inert this Value.inert_unit _
   · have hR := rel_setBorrowNum hr₂ hposA hposS (by rw [hvb₂, hbw]) hwn hv₀ hmv (fun ψ _ => hgv ψ)
-    exact rel_withTempT_inert (hR.of_kern hk') Value.inert_unit _
+    exact rel_withTempT_inert (hR.of_kern hk') Value.inert_unit _ vokAt_unit
 
 end
 

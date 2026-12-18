@@ -209,7 +209,28 @@ theorem rel_afterEnd {π : Nat → Nat} {st : MState} {s t : SState} {l : Nat} {
       rcases hq with rfl | rfl
       · rw [if_pos rfl, (hxvn l').1] at hb; cases hb
       · rw [if_neg (by simp), if_pos rfl] at hb; cases hb
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead127 (`Rel.vok`, `Rel.tempBorrow`): the state holds `xv` (the number read, or `⊥`) and `⊥` only
+    fun ψ _ cl v hv => by
+      obtain ⟨p, hp, rfl⟩ := hv.pos
+      rw [hpos'] at hp
+      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · rw [hval', if_pos rfl]
+        rcases hxv with rfl | rfl
+        · exact hpre.num.vok _ _ _ _
+        · simp [Strict.VOk]
+      · rw [hval', if_neg (by simp), if_pos rfl]; simp [Strict.VOk],
+    fun f i l' fr w' hf ht => by
+      obtain ⟨p, hp, hpv⟩ := (HeldAt.temp hf ht).pos
+      rw [hpos'] at hp
+      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · rw [hval', if_pos rfl] at hpv
+        rcases hxv with rfl | rfl
+        · exact absurd hpv (hpre.num.not_borrow _ _)
+        · cases hpv
+      · rw [hval', if_neg (by simp), if_pos rfl] at hpv; cases hpv⟩
   · have h1 := skel_setAtE K ρ ({ st with env := Env.setAtE st.env (.bind 0 1) .bot } : MState) 0 0 xv
     have hxvt : tokThru xv = false := by
       rcases hxv with h | h

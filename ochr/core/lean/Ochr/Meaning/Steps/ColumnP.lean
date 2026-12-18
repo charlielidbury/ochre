@@ -249,8 +249,13 @@ theorem liveLabels_SMP (ρ : Assignment) : (SM' (KP dm D φ ΔP) ρ stP).liveLab
   unfold SState.liveLabels
   rw [List.filterMap_eq_nil_iff.mpr (fun p _ => shape_SMP ρ p), List.mergeSort_nil]
 
-theorem rel_stP (ρ : Assignment) (φ' : Future) : Rel (KP dm D φ ΔP) ρ φ' id stP (SM' (KP dm D φ ΔP) ρ stP) :=
-  Rel.start_noLive _ _ _ _ fun l h => by simp [SState.Live, liveLabels_SMP] at h
+theorem rel_stP (ρ : Assignment) (φ' : Future) (hρ : ∃ m, ρ 0 = .el0 Nat m) :
+    Rel (KP dm D φ ΔP) ρ φ' id stP (SM' (KP dm D φ ΔP) ρ stP) :=
+  -- lead130 (`Rel.vok`): the state holds `()` and the unknown `σ0`, a number (`hρ`)
+  Rel.start_abs0 _ _ _ _ (fun l h => by simp [SState.Live, liveLabels_SMP] at h)
+    (fun v hv => by
+      simp [MState.heldVals, stP, selfP, nB] at hv
+      rcases hv with rfl | rfl <;> simp [Strict.VOk]) (by obtain ⟨m, hm⟩ := hρ; show ρ 0 ∈ₛ[_] (ΔP 0).m; rw [hm]; exact ⟨m, rfl⟩)
 
 end
 
@@ -273,7 +278,7 @@ theorem body_runP (hSp : SplitPInv) (ρ : Assignment) (a : Nat) (hDP : DecTab D 
       r.1 = .el0 Nat (a - 1) ∧ r.2.m = TyM.nat ∧ s'.liveLabels = [] := by
   have hpd := parDecP hDP
   have hpre : Pre (KP dm D φ ΔP) (ρAt ρ a) st := (pre_stP (ρAt ρ a) ⟨a, rfl⟩).of_kern hkern
-  have hrel0 := rel_stP (dm := dm) (D := D) (φ := φ) (ρAt ρ a) φ
+  have hrel0 := rel_stP (dm := dm) (D := D) (φ := φ) (ρAt ρ a) φ ⟨a, rfl⟩
   obtain ⟨stl, v, T, -, ρ', Δ', π', r, s', -, hx, -⟩ :=
     split_outP hSp hpd hk hkern hm htd h hpre (hrel0.of_kern hkern) hint
   obtain ⟨hZ, hS⟩ := runP (K := KP dm D φ ΔP) hpd (refP_of_rel hrel0) (fun _ => rfl) hint

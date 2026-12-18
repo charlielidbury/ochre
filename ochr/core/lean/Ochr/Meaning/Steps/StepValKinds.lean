@@ -455,6 +455,18 @@ theorem heldLabel_of_emb {Γ : List IndDecl} {v : Value} (he : EmbOk Γ v) : Val
   | borrow l w => exact absurd rfl (EmbOk.not_borrow he l w)
   | _ => rfl
 
+/-- **An embedded value, sound at the step's own future, is sound at every typed future the relation compares at**
+(lead127's `EmbVokG`, PROVED by lead130 from `Strict.vok_of_noLoan`): an embedded value names no label (`EmbOk`), so
+its soundness reads the future at no loan and holds at every future if at one (under the context condition `hK`,
+`CtxOk.noLabel`). -/
+theorem embVok {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {s : SState} {v : Value}
+    (hK : ∀ n, (K.C.global n).2.label = none) (he : EmbOk K.Γ v) (h : Strict.VOk K ρ φ true v) :
+    VokAt K ρ φ π s true v := fun _ _ =>
+  Strict.vok_of_noLoan hK (fun l => by
+    cases hl : v.hasLoanM l
+    · rfl
+    · exact absurd (Value.hasLoan_of_hasLoanM hl) (by rw [EmbOk.hasLoan he l]; simp)) h _
+
 /-- **The step at an embedded value of an open kind, at the reference's hint `H`** (PROVED from `ValInvG` and
 `ValAgreeG`, given the reference's success at `H`): the core both cases of the general statement share. -/
 theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat}
@@ -482,7 +494,7 @@ theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) 
     Value.KindOf.of_notBorrow fun l c e => EmbOk.not_borrow he l c e⟩
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
     ?_, ?_, ?_, ⟨hp.ctx.of_eq rfl rfl, inv_pushEmb T? hp.inv he hab', asg_withTempT_reach hp.asg T? het⟩,
-    rel_withTempT_emb hr he T?, rfl, TempsMean.refl _ _ _ _ _⟩
+    rel_withTempT_emb hr he T? (embVok hp.ctx.noLabel he hvok.1), rfl, TempsMean.refl _ _ _ _ _⟩
   · -- the meaning at the reference's own type is the meaning at its hint, at any future (no loan)
     have hl : ∀ l, v.hasLoanM l = true → (fun l => φ (π l)) l = φ l := fun l hl =>
       absurd (Value.hasLoan_of_hasLoanM hl) (by rw [EmbOk.hasLoan he l]; simp)

@@ -451,7 +451,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
     fun T hT _ => by cases hT; rfl, rfl,
     ⟨hp₄.ctx.of_eq rfl rfl, Machine.invSteps.pushInert K.D K.Γ st' .unit _ (.inr rfl) hp₄.inv,
       asg_withTempT_inert hp₄.asg Value.inert_unit _⟩,
-    rel_withTempT_inert hr₄ Value.inert_unit _, ?_⟩, ?_, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
+    rel_withTempT_inert hr₄ Value.inert_unit _ vokAt_unit, ?_⟩, ?_, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   · -- the goal kept: through the value's run's own clause
     refine ⟨?_, ?_⟩
     rotate_left

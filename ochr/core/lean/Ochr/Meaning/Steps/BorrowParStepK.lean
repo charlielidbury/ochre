@@ -159,7 +159,7 @@ theorem body_simK (hB : BodyKInv) (hI : InvMoveBorrow) {n : Nat} {hint : Option 
     unfold holderTy; rw [hh]
   have hsz : st.env.size = 2 := by rw [← Env.erase_size, ← hk.env, Env.erase_size]; rfl
   have hrel₀ := rel_moveOut hr hS.uniq (by omega) hposA hvb (Value.NumA.abs 0).inertA hheld (.el0 Nat m)
-    (fun _ _ => hmρ)
+    (fun _ _ => hmρ) (VokAt.of_all fun ψ => hp.asg.vok_abs hRσ hσT ψ true) (by intro e; cases e)
   have hrel : Rel K ρ φ π (st'.withTempT vK (some (.tRef .tNat)))
       (((s.setAt (.bind 1 1) fun _ => .moved).takeLabel (π 0)).pushTempShaped (fun _ => .el0 Nat m) (π 0)) :=
     Rel.of_kern ((kern_withTemp _ vK (some (.tRef .tNat))).trans (hkm.withTempT vK (some (.tRef .tNat)))) hrel₀

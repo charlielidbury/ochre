@@ -172,7 +172,16 @@ theorem rel_startB (name : String) (piX : Value) (hpi : ∃ caps t rd, piX = .tP
         · rfl
       · rfl
     · rcases f with _ | _ | f <;> rfl
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  -- lead130 (`Rel.vok`, `Rel.tempBorrow`): the state holds the cell's loan, `self`'s name and `borrow₀ σ0` (sound:
+  -- `σ0 ↦ m`), no temporary
+  have hntB : ∀ fr ∈ st.env, fr.temps = #[] := by rw [hst]; simp [envB]
+  have hvB : ∀ v ∈ st.heldVals, ∀ ψ : Future, Strict.VOk (KB name out dm D φ) (ColumnI.ρAt ρ m) ψ false v := by
+    intro v hv ψ
+    unfold MState.heldVals at hv; rw [hst] at hv
+    simp [envB, cellR, selfX, rB] at hv
+    rcases hv with rfl | rfl | rfl <;> simp only [Strict.VOk]
+    exact ⟨m, rfl⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, fun _ _ => vok_noTemps hntB hvB _, tempBorrow_noTemps hntB⟩
   -- skel
   · have h0 : Binding.refTy (KB name out dm D φ).dm (KB name out dm D φ).M (KB name out dm D φ).Γ (ColumnI.ρAt ρ m)
         (envB name (.tPi caps t rd) cd) 1 0 (selfX name (.tPi caps t rd) cd) = .plain (selfTyB dm.read out) := by

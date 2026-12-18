@@ -124,6 +124,17 @@ def ArmPushPreG : Prop :=
     Kern { st with env := pushArmE st.env ls } stB →
     ∃ Δ' : Nat → TyS, (∀ σ, σ < st.absTy.size → Δ' σ = K.Δ σ) ∧ Pre { K with Δ := Δ' } ρ stB ∧ StClean stB
 
+/-- **The arm's locals pushed are sound** (lead127; STATED, `OPEN.md` row 270: an establishment of `Rel.vok` at the
+push of a proof match's locals). A local is `⋆` (sound by `VOk`'s clause) or an unknown `σ` at its own type; at the
+pushed state, which meets `Pre` (`ArmPushPreG`), the unknown is referenced (it is a binding's content) and typed, so
+`Asg` makes it sound (`Asg.vok_abs`, `ColumnTemp.lean`): what is owed is the reference to `σ` in the pushed state's
+values (a lemma on `pushArmE`'s values), then that lemma. -/
+def ArmLocalVokG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (st stB : MState) (ls : List ArmLocal),
+    (∀ l ∈ ls, ∀ σ, l.val = .abs σ → st.absTy[σ]? = some l.ty) →
+    Kern { st with env := pushArmE st.env ls } stB → Pre K ρ stB →
+    ∀ l ∈ ls, l.Ok → ∀ ψ, Strict.VOk K ρ ψ false l.val
+
 /-- **`Pre` and `Rel` at a state carry over to every assignment and `Δ` agreeing below its counter** (MIXED; STATED, not
 proved; READ TRUE; lead61, docs/31 D348). CHECKER: every unknown a state references lies below its counter (`Inv`'s WF6
 naming half). MODEL: what `Pre` and `Rel` read of the assignment and of `Δ` is the meaning of the state's values and
@@ -238,7 +249,7 @@ the orchestrator's RULING-61-T2A: both routes to the rule, `eval (.matchInd …)
 with the route's end `EndP`), the induction hypothesis ONCE at a witness's arm as written after its prefix, at `E`; the
 arm's type TRUE there, `E` TRUE by N3; and the route's end at that assignment. Assumes, beside the arms' inversion, 7
 facts: `ArmFieldTyG`, `ArmPrefixInvG`, `ArmPushPreG`, `ArmConvG`, `ErasedResTrueG`, `ValsCongrA`, `AgreeBelowG`. -/
-theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG)
+theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx : ArmPrefixInvG) (hALV : ArmLocalVokG) (hPush : ArmPushPreG)
     (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA) (hAB : AgreeBelowG)
     {n : Nat} (ih : IH K₀ φ n) (huc : K₀.uc = none) {Δ : Nat → TyS} {ρ : Assignment} {p : Place} {ty : String}
     {arms : List (Hint × Term)} {st : MState} {s sA : SState} {π : Nat → Nat} {E : Value}
@@ -312,7 +323,8 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
   -- the pushed reference state: related and good, from the witness
   let sB := pushArmS sA (ls.map (refLocal { K₀ with Δ := Δc } ρc))
   have hrelB : Rel { K₀ with Δ := Δc } ρc φ π stB sB :=
-    Rel.of_kern hkB (rel_pushArm ls hrelc hnec hok)
+    Rel.of_kern hkB (rel_pushArm ls hrelc hnec hok
+      (fun l hl ψ => hALV { K₀ with Δ := Δc } ρc stc stB ls (fun l hl σ e => (hfresh l hl σ e).2) hkB hpB l hl (hok l hl) ψ))
   have hmemc := localsMem_of_witness (K := { K₀ with Δ := Δc }) (ρ := ρc) hfits ls (hloc' Δc) hok
   have hSB : Strict.SGood K₀.dm K₀.Γ φ sB :=
     sgood_pushArm (K := { K₀ with Δ := Δc }) (ρ := ρc) ls hSA hsAne (fun l hl => .inl (hmemc l hl))
@@ -379,7 +391,7 @@ ASSUMES 8 facts: `ProofMatchRunG` (MIXED, the run's bookkeeping, stated), `ArmFi
 (CHECKER, stated, guarded), `ArmPushPreG` (MIXED, stated), `ArmConvG` (MIXED, N3; read true without code, open at code),
 `ErasedResTrueG` (MODEL, read true), `ValsCongrA` (MODEL, named before), `AgreeBelowG` (MIXED, read true). -/
 theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG K₀ φ) (hFT : ArmFieldTyG)
-    (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA)
+    (hPfx : ArmPrefixInvG) (hALV : ArmLocalVokG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA)
     (hAB : AgreeBelowG) : ProofMatchStepG K₀ φ := by
   intro n ih Δ ρ p ty arms hns hprop st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh _ hD
     given hgc bh hrun
@@ -401,7 +413,7 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   -- TYPED: at the given type `E`, the shared callee's content
   obtain ⟨E, rfl, rfl, hA⟩ := hT rfl
   obtain ⟨ρa, Δa, hagree_a, hB_true, hpE, hrE⟩ :=
-    proofMatchCore hFT hPfx hPush hConv hRes hVC hAB ih hue.none_of_typed hp hrt hr hv hab hec.vals het hnh hgc hA
+    proofMatchCore hFT hPfx hALV hPush hConv hRes hVC hAB ih hue.none_of_typed hp hrt hr hv hab hec.vals het hnh hgc hA
   have hExt : Ext { K₀ with Δ := Δ } ρ π st st' ρa Δa π := ⟨habs, hlab, hagree_a, fun _ _ => rfl⟩
   refine ⟨⟨ρa, Δa, π, (.proof, .plain (TyM.prop True)), s, hExt,
     runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, by rw [meanV], ?_, rfl, hpE, hrE,
@@ -496,7 +508,7 @@ witness's assignment, so at the entry's (`E` names only unknowns below the entry
 reference's annotation is the true proposition and its erased ascription succeeds (`runT_ascribe_proofMatch`). ASSUMES 8
 facts: `AscribeProofMatchRunG` (MIXED, stated) and `proofMatchCore`'s 7. -/
 theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeProofMatchRunG K₀ φ) (hFT : ArmFieldTyG)
-    (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA)
+    (hPfx : ArmPrefixInvG) (hALV : ArmLocalVokG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA)
     (hAB : AgreeBelowG) : AscribeProofMatchStepG K₀ φ := by
   intro n ih Δ ρ p ty arms A hns hprop st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh
     hsome hD given hgc bh hrun
@@ -529,7 +541,7 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
   have hnhm : (Term.matchInd p ty arms).hasHolePrim = false := by
     simp only [Term.hasHolePrim, Bool.or_eq_false_iff] at hnh; exact hnh.1
   obtain ⟨ρa, Δa, hagree_a, hB_true, hpE, hrE⟩ :=
-    proofMatchCore hFT hPfx hPush hConv hRes hVC hAB ih hue.none_of_typed hp hrt hr hvm habm hvcm
+    proofMatchCore hFT hPfx hALV hPush hConv hRes hVC hAB ih hue.none_of_typed hp hrt hr hvm habm hvcm
     (het.sub fun σ h => by simp only [Term.anyAtom] at h ⊢; simp [h]) hnhm hEc hA
   -- `E` is TRUE at the entry's assignment too: it names only unknowns below the entry counter
   have hE0 : StrAgree { K₀ with Δ := Δ } ρ E (.plain (TyM.prop True)) :=

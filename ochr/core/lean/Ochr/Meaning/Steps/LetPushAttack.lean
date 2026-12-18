@@ -58,7 +58,7 @@ theorem letPushG_unclean_false : ¬ LetPushG_unclean := by
     (.el0 Unit (), .plain TyM.unit) (SM' K0 (fun _ => .err) st1) (by decide)
     ⟨hp.ctx.of_eq rfl rfl, invSteps.pushInert K0.D K0.Γ st1 .unit _ (.inr rfl) hp.inv,
       asg_withTempT_inert hp.asg Value.inert_unit _⟩
-    (rel_withTempT_inert (rel_stB K0 (fun _ => .err) noFuture [] {}) Value.inert_unit _)
+    (rel_withTempT_inert (rel_stB K0 (fun _ => .err) noFuture [] {}) Value.inert_unit _ vokAt_unit)
     (sgood_stB K0 (fun _ => .err) noFuture [] {}) (by rw [meanV]) (fun T hT => by cases hT; rfl) (fun e => by cases e) rfl
     (Or.inl (unit_mem _)) (fun l hl => by cases hl) (fun l hl => by cases hl) (fits_unit _)
     (fun T _ l c e => by cases e) (Kern.rfl' _)

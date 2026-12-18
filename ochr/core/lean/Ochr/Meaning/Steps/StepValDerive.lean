@@ -108,7 +108,7 @@ theorem evalAt_val_num (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
   have hinv : Inv K.D K.Γ (st.withTempT v T?).norm := invSteps.pushInert K.D K.Γ st v _ (.inl hw) hp.inv
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
     meanV_num hw _ _ _ _, ?_, ?_, ⟨hp.ctx.of_eq rfl rfl, hinv, asg_withTempT_inert hp.asg hw.inert _⟩,
-    rel_withTempT_inert hr hw.inert _, rfl, TempsMean.refl _ _ _ _ _⟩
+    rel_withTempT_inert hr hw.inert _ (VokAt.of_all fun ψ => hw.vok _ _ ψ true), rfl, TempsMean.refl _ _ _ _ _⟩
   · intro T hT _
     rcases hT' with h0 | h1
     · rw [h0] at hT; cases hT
@@ -128,7 +128,7 @@ theorem evalAt_val_unit (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Fut
   have hinv : Inv K.D K.Γ (st.withTempT .unit T?).norm := invSteps.pushInert K.D K.Γ st .unit _ (.inr rfl) hp.inv
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
     by rw [meanV], ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, hinv, asg_withTempT_inert hp.asg Value.inert_unit _⟩,
-    rel_withTempT_inert hr Value.inert_unit _, rfl, TempsMean.refl _ _ _ _ _⟩
+    rel_withTempT_inert hr Value.inert_unit _ vokAt_unit, rfl, TempsMean.refl _ _ _ _ _⟩
   intro T hT _
   rcases hT' with h0 | h1
   · rw [h0] at hT; cases hT
@@ -188,6 +188,17 @@ theorem asg_withTempT_reach {K : RunCtx} {ρ : Assignment} {st : MState} (h : As
     · exact hd τ h' hlt
     · exact (ht τ h').2.1
 
+/-- **A typed unknown is sound** (lead127; `TypedAt`'s membership, read at `Δ`), at every reading and future. -/
+theorem TypedAt.vok {K : RunCtx} {ρ : Assignment} {st : MState} {σ : Nat} (h : TypedAt K ρ st σ) (ψ : Future)
+    (cl : Bool) : Strict.VOk K ρ ψ cl (.abs σ) := by
+  obtain ⟨hlt, hΔ, -, hm⟩ := h
+  obtain ⟨T, hT⟩ : ∃ T, st.absTy[σ]? = some T := ⟨_, Array.getElem?_eq_getElem hlt⟩
+  simp only [Strict.VOk]
+  rw [hΔ]
+  simp only [MState.absTyM, hT] at hm
+  simp only [deltaOf, hT]
+  exact hm
+
 /-- **The step at an embedded UNKNOWN** (PROVED from the inversion alone, with `EmbTyped`, an entry condition): the
 reference's `.val` is untested there and types it by `Δ`; the checker types it by its table entry, and `EmbTyped`'s
 `TypedAt` makes the two agree and gives `Pre`'s membership at the unknowns the value reaches. -/
@@ -216,7 +227,7 @@ theorem evalAt_val_abs (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
   refine outLK_of_outK (fun _ _ _ e => by cases e) ⟨OutG.of_kern (Kern.rfl' st) hk ?_, kept_of_valInv hk hme hsz, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   refine ⟨ρ, K.Δ, π, _, s, ⟨Nat.le_refl _, Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hx,
     by rw [meanV], ?_, rfl, ⟨hp.ctx.of_eq rfl rfl, inv_pushEmb T? hp.inv he hab', asg_withTempT_reach hp.asg T? het⟩,
-    rel_withTempT_emb hr he T?, rfl, TempsMean.refl _ _ _ _ _⟩
+    rel_withTempT_emb hr he T? (VokAt.of_all fun ψ => hσ.vok ψ true), rfl, TempsMean.refl _ _ _ _ _⟩
   intro T e _
   have hσT := hT' T e
   show (Value.tyS K.dm K.M K.Γ ρ T).m = (K.Δ σ).m

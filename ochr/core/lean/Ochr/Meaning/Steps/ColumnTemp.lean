@@ -229,9 +229,151 @@ theorem skel_pushTempE (st : MState) (v : Value) :
 
 end
 
+/-- A number means a number, at every context, assignment, future and hint. -/
+theorem _root_.Ochr.Value.Num.mean {v : Value} (hv : v.Num) :
+    ∃ m : Nat, ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS), meanV K ρ φ hint v = .el0 Nat m := by
+  induction hv with
+  | zero => exact ⟨0, fun _ _ _ _ => by rw [meanV]⟩
+  | succ _ ih =>
+    obtain ⟨m, hm⟩ := ih
+    refine ⟨m + 1, fun K ρ φ hint => ?_⟩
+    rw [meanV]
+    show (meanV K ρ φ (.plain TyM.nat) _).succ = _
+    rw [hm, Sem.succ, Sem.asNat_el0]
+
+
+/-- A number is sound, at every reading and future (lead127: its closed reading asks a number, `Num.mean`). -/
+theorem _root_.Ochr.Value.Num.vok {v : Value} (hv : v.Num) (K : RunCtx) (ρ : Assignment) (ψ : Future) (cl : Bool) :
+    Strict.VOk K ρ ψ cl v := by
+  induction hv with
+  | zero => simp [Strict.VOk]
+  | @succ w hw ih =>
+    simp only [Strict.VOk]
+    refine ⟨ih, fun _ => ?_⟩
+    obtain ⟨m, hm⟩ := (Value.Num.succ hw).mean
+    rw [hm K ρ ψ]; exact ⟨m, rfl⟩
+
+/-! ### `Rel.vok` across a push and a pop of a temporary (lead127) -/
+
+/-- **An unknown the state references is sound** (lead127): `Asg`'s typed assignment, read at `Δ` (`DeltaOk`). -/
+theorem Asg.vok_abs {K : RunCtx} {ρ : Assignment} {st : MState} (ha : Asg K ρ st) {σ : Nat} (hR : st.Refd σ)
+    {T : Value} (hT : st.absTy[σ]? = some T) (ψ : Future) (cl : Bool) : Strict.VOk K ρ ψ cl (.abs σ) := by
+  have hlt : σ < st.absTy.size := by
+    rcases Nat.lt_or_ge σ st.absTy.size with h | h
+    · exact h
+    · rw [Array.getElem?_eq_none h] at hT; cases hT
+  have hm := ha.asg.mem σ hR hlt
+  simp only [Strict.VOk]
+  rw [ha.delta σ hR hlt]
+  simp only [MState.absTyM, hT] at hm
+  simp only [deltaOf, hT]
+  exact hm
+
+/-- A held value is the value at a position of Ω (lead127). -/
+theorem _root_.Ochr.Meaning.Steps.HeldAt.pos {st : MState} {cl : Bool} {v : Value} (h : HeldAt st cl v) :
+    ∃ p ∈ allPos st.env, valAt st.env p = v := by
+  cases h with
+  | @bind f i fr b hf hb =>
+    have hf' : f < st.env.size := by
+      rcases Nat.lt_or_ge f st.env.size with h | h
+      · exact h
+      · rw [Array.getElem?_eq_none h] at hf; cases hf
+    have hi : i < fr.binds.size := by
+      rcases Nat.lt_or_ge i fr.binds.size with h | h
+      · exact h
+      · rw [Array.getElem?_eq_none h] at hb; cases hb
+    refine ⟨.bind f i, ?_, by rw [valAt_bind_eq, hf]; simp [hb]⟩
+    rw [allPos_eq]; simp only [List.mem_flatMap, List.mem_range]
+    exact ⟨f, hf', by simp [hf, frameAllPos, hi]⟩
+  | @temp f i fr u hf ht =>
+    have hf' : f < st.env.size := by
+      rcases Nat.lt_or_ge f st.env.size with h | h
+      · exact h
+      · rw [Array.getElem?_eq_none h] at hf; cases hf
+    have hi : i < fr.temps.size := by
+      rcases Nat.lt_or_ge i fr.temps.size with h | h
+      · exact h
+      · rw [Array.getElem?_eq_none h] at ht; cases ht
+    refine ⟨.temp f i, ?_, by rw [valAt_temp_eq, hf]; simp [ht]⟩
+    rw [allPos_eq]; simp only [List.mem_flatMap, List.mem_range]
+    exact ⟨f, hf', by simp [hf, frameAllPos, hi]⟩
+
+/-- The value pushed in flight is held, closed. -/
+theorem _root_.Ochr.Meaning.Steps.HeldAt.withTempT_new {st : MState} (v : Value) (T? : Option Value)
+    (hne : 0 < st.env.size) : HeldAt (st.withTempT v T?) true v := by
+  obtain ⟨fr, hfr⟩ : ∃ fr, st.env[st.env.size - 1]? = some fr := ⟨_, Array.getElem?_eq_getElem (by omega)⟩
+  refine .temp (f := st.env.size - 1) (i := fr.temps.size)
+    (fr := { fr with temps := fr.temps.push v, tempTys := fr.tempTys.push T? }) ?_ ?_
+  · simp [MState.withTempT, Array.getElem?_modify, hfr]
+  · simp
+
+
+/-- A temporary of the state with `v` pushed is a temporary before, or `v`. -/
+theorem temp_of_withTemp {st : MState} {v : Value} {f i : Nat} {fr : Frame} {u : Value}
+    (hf : (st.withTemp v).env[f]? = some fr) (ht : fr.temps[i]? = some u) :
+    (∃ fr0, st.env[f]? = some fr0 ∧ fr0.temps[i]? = some u) ∨ u = v := by
+  simp only [MState.withTemp, Array.getElem?_modify] at hf
+  split at hf
+  · next e =>
+    subst e
+    cases hfr : st.env[st.env.size - 1]? with
+    | none => rw [hfr] at hf; cases hf
+    | some fr0 =>
+      rw [hfr] at hf; cases hf
+      simp only [Array.getElem?_push] at ht
+      split at ht
+      · cases ht; exact .inr rfl
+      · exact .inl ⟨fr0, rfl, ht⟩
+  · exact .inl ⟨fr, hf, ht⟩
+
+/-- A binding of the state with `v` pushed is a binding before. -/
+theorem bind_of_withTemp {st : MState} {v : Value} {f i : Nat} {fr : Frame} {b : Binding}
+    (hf : (st.withTemp v).env[f]? = some fr) (hb : fr.binds[i]? = some b) :
+    ∃ fr0, st.env[f]? = some fr0 ∧ fr0.binds[i]? = some b := by
+  simp only [MState.withTemp, Array.getElem?_modify] at hf
+  split at hf
+  · next e =>
+    subst e
+    cases hfr : st.env[st.env.size - 1]? with
+    | none => rw [hfr] at hf; cases hf
+    | some fr0 => rw [hfr] at hf; cases hf; exact ⟨fr0, rfl, hb⟩
+  · exact ⟨fr, hf, hb⟩
+
+/-- A frame of the state is a frame after a push, its bindings kept and its temporaries extended. -/
+theorem frame_to_withTemp {st : MState} (v : Value) {f : Nat} {fr : Frame} (hf : st.env[f]? = some fr) :
+    ∃ fr', (st.withTemp v).env[f]? = some fr' ∧ fr'.binds = fr.binds ∧
+      ∀ (i : Nat) (u : Value), fr.temps[i]? = some u → fr'.temps[i]? = some u := by
+  simp only [MState.withTemp, Array.getElem?_modify, hf]
+  split
+  · refine ⟨_, rfl, rfl, fun i u ht => ?_⟩
+    have hi : i < fr.temps.size := by
+      rcases Nat.lt_or_ge i fr.temps.size with h | h
+      · exact h
+      · rw [Array.getElem?_eq_none h] at ht; cases ht
+    simp only [Array.getElem?_push, Nat.ne_of_lt hi, if_false]; exact ht
+  · exact ⟨fr, rfl, rfl, fun _ _ h => h⟩
+
+/-- A held value of the state with `v` pushed is held before, or it is `v`, closed. -/
+theorem _root_.Ochr.Meaning.Steps.HeldAt.of_withTemp {st : MState} {v : Value} {cl : Bool} {w : Value} (h : HeldAt (st.withTemp v) cl w) :
+    HeldAt st cl w ∨ (cl = true ∧ w = v) := by
+  cases h with
+  | bind hf hb => obtain ⟨fr0, h0, hb0⟩ := bind_of_withTemp hf hb; exact .inl (.bind h0 hb0)
+  | temp hf ht =>
+    rcases temp_of_withTemp hf ht with ⟨fr0, h0, ht0⟩ | e
+    · exact .inl (.temp h0 ht0)
+    · exact .inr ⟨rfl, e⟩
+
+/-- A held value of the state is held after a push. -/
+theorem _root_.Ochr.Meaning.Steps.HeldAt.to_withTemp {st : MState} (v : Value) {cl : Bool} {w : Value} (h : HeldAt st cl w) :
+    HeldAt (st.withTemp v) cl w := by
+  cases h with
+  | bind hf hb => obtain ⟨fr', h', eb, -⟩ := frame_to_withTemp v hf; exact .bind h' (by rw [eb]; exact hb)
+  | temp hf ht => obtain ⟨fr', h', -, et⟩ := frame_to_withTemp v hf; exact .temp h' (et _ _ ht)
+
 /-- **A value in which no label occurs, in flight, keeps the relation.** -/
 theorem rel_withTemp_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertO) : Rel K ρ φ π (st.withTemp v) s := by
+    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertO) (hvok : VokAt K ρ φ π s true v) :
+    Rel K ρ φ π (st.withTemp v) s := by
   rcases hfr : st.env[st.env.size - 1]? with _ | fr
   · -- no frame: nothing is pushed
     have he : (st.withTemp v).env = st.env := by
@@ -253,7 +395,13 @@ theorem rel_withTemp_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
     intro f i e; cases e
     simp only [henv, Env.shape, valAt_pushTempE_new st.env v fr hfr]
     exact hv.shape
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records,
+    -- lead127 (`Rel.vok`): a held value is held before, or it is the pushed value, sound by `hvok`
+    fun ψ hψ cl w hw => (HeldAt.of_withTemp hw).elim (hr.vok ψ hψ cl w)
+      (fun hp => by obtain ⟨rfl, rfl⟩ := hp; exact hvok ψ hψ),
+    -- the pushed value holds no borrow (`InertO`)
+    fun f i l fr w hf ht => (temp_of_withTemp hf ht).elim (fun ⟨fr0, hf0, ht0⟩ => hr.tempBorrow f i l fr0 w hf0 ht0)
+      (fun e => absurd (hv.holdsBorrow l) (by rw [← e]; simp [Value.holdsBorrow]))⟩
   · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v) (tokSame_pushTempE _ _ _) hr.skel
   · intro l hl ho
     apply hr.fresh l hl
@@ -320,8 +468,9 @@ theorem rel_withTemp_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
 
 /-- **An inert value in flight keeps the relation.** -/
 theorem rel_withTemp_inertA {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertA) : Rel K ρ φ π (st.withTemp v) s :=
-  rel_withTemp_inertO hr hv.toO
+    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertA) (hvok : VokAt K ρ φ π s true v) :
+    Rel K ρ φ π (st.withTemp v) s :=
+  rel_withTemp_inertO hr hv.toO hvok
 
 /-- `withTemp` and `withTempT` of one state have one kernel. -/
 theorem kern_withTemp (st : MState) (v : Value) (T? : Option Value) : Kern (st.withTemp v) (st.withTempT v T?) :=
@@ -329,15 +478,16 @@ theorem kern_withTemp (st : MState) (v : Value) (T? : Option Value) : Kern (st.w
 
 theorem rel_withTemp_num {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     (hr : Rel K ρ φ π st s) {v : Value} (hv : v.Num) : Rel K ρ φ π (st.withTemp v) s :=
-  rel_withTemp_inertA hr hv.inert.toA
+  rel_withTemp_inertA hr hv.inert.toA (VokAt.of_all fun ψ => hv.vok K ρ ψ true)
 
 theorem rel_withTempT_inert {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.Inert) (T? : Option Value) : Rel K ρ φ π (st.withTempT v T?) s :=
-  Rel.of_kern (kern_withTemp st v T?) (rel_withTemp_inertA hr hv.toA)
+    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.Inert) (T? : Option Value) (hvok : VokAt K ρ φ π s true v) :
+    Rel K ρ φ π (st.withTempT v T?) s :=
+  Rel.of_kern (kern_withTemp st v T?) (rel_withTemp_inertA hr hv.toA hvok)
 
 theorem rel_withTempT_num {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     (hr : Rel K ρ φ π st s) {v : Value} (hv : v.Num) (T? : Option Value) : Rel K ρ φ π (st.withTempT v T?) s :=
-  rel_withTempT_inert hr hv.inert T?
+  rel_withTempT_inert hr hv.inert T? (VokAt.of_all fun ψ => hv.vok K ρ ψ true)
 
 /-! ## The context and the assignment -/
 
@@ -456,7 +606,12 @@ theorem rel_of_withTemp_inertA {K : RunCtx} {ρ : Assignment} {φ : Future} {π 
     exact absurd hi (Nat.lt_irrefl _)
   have hsk := hr.skel
   have hsim := hr.sim
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records,
+    -- lead127 (`Rel.vok`): a held value is held after the push
+    fun ψ hψ cl w hw => hr.vok ψ hψ cl w (hw.to_withTemp v),
+    fun f i l fr w hf ht => by
+      obtain ⟨fr', hf', -, et⟩ := frame_to_withTemp v hf
+      exact hr.tempBorrow f i l fr' w hf' (et _ _ ht)⟩
   · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v).symm (tokSame_pushTempE _ _ _).symm hsk
   · intro l hl ho
     apply hr.fresh l hl
@@ -532,26 +687,14 @@ theorem rel_of_withTempT_num {K : RunCtx} {ρ : Assignment} {φ : Future} {π : 
     {v : Value} (hv : v.Num) {T? : Option Value} (hr : Rel K ρ φ π (st.withTempT v T?) s) : Rel K ρ φ π st s :=
   rel_of_withTempT_inert hv.inert hr
 
-/-- A number means a number, at every context, assignment, future and hint. -/
-theorem _root_.Ochr.Value.Num.mean {v : Value} (hv : v.Num) :
-    ∃ m : Nat, ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS), meanV K ρ φ hint v = .el0 Nat m := by
-  induction hv with
-  | zero => exact ⟨0, fun _ _ _ _ => by rw [meanV]⟩
-  | succ _ ih =>
-    obtain ⟨m, hm⟩ := ih
-    refine ⟨m + 1, fun K ρ φ hint => ?_⟩
-    rw [meanV]
-    show (meanV K ρ φ (.plain TyM.nat) _).succ = _
-    rw [hm, Sem.succ, Sem.asNat_el0]
-
-
 theorem sitesOf_pushTempE (env : Env) (v : Value) (fr : Frame) (hfr : env[env.size - 1]? = some fr)
     (hne : 0 < env.size) (hv : v.Inert) (l : Nat) : Env.sitesOf (Env.pushTempE env v) l = Env.sitesOf env l :=
   sitesOf_pushTempEA env v fr hfr hne hv.toA.toO l
 
 theorem rel_withTemp_inert {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.Inert) : Rel K ρ φ π (st.withTemp v) s :=
-  rel_withTemp_inertA hr hv.toA
+    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.Inert) (hvok : VokAt K ρ φ π s true v) :
+    Rel K ρ φ π (st.withTemp v) s :=
+  rel_withTemp_inertA hr hv.toA hvok
 
 theorem rel_of_withTemp_inert {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     {v : Value} (hv : v.Inert) (hr : Rel K ρ φ π (st.withTemp v) s) : Rel K ρ φ π st s :=
@@ -559,12 +702,14 @@ theorem rel_of_withTemp_inert {K : RunCtx} {ρ : Assignment} {φ : Future} {π :
 
 /-- A parked value holding no borrow, unknowns allowed (lead13). -/
 theorem rel_withTempT_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertO) (T? : Option Value) : Rel K ρ φ π (st.withTempT v T?) s :=
-  Rel.of_kern (kern_withTemp st v T?) (rel_withTemp_inertO hr hv)
+    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertO) (T? : Option Value) (hvok : VokAt K ρ φ π s true v) :
+    Rel K ρ φ π (st.withTempT v T?) s :=
+  Rel.of_kern (kern_withTemp st v T?) (rel_withTemp_inertO hr hv hvok)
 
 theorem rel_withTempT_inertA {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertA) (T? : Option Value) : Rel K ρ φ π (st.withTempT v T?) s :=
-  Rel.of_kern (kern_withTemp st v T?) (rel_withTemp_inertA hr hv)
+    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertA) (T? : Option Value) (hvok : VokAt K ρ φ π s true v) :
+    Rel K ρ φ π (st.withTempT v T?) s :=
+  Rel.of_kern (kern_withTemp st v T?) (rel_withTemp_inertA hr hv hvok)
 
 theorem rel_of_withTempT_inertA {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     {v : Value} (hv : v.InertA) {T? : Option Value} (hr : Rel K ρ φ π (st.withTempT v T?) s) : Rel K ρ φ π st s :=

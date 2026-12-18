@@ -259,8 +259,13 @@ theorem liveLabels_SMR (ρ : Assignment) : (SM' (KR dm D ΔP G b) ρ stR).liveLa
   unfold SState.liveLabels
   rw [List.filterMap_eq_nil_iff.mpr (fun p _ => shape_SMR ρ p), List.mergeSort_nil]
 
-theorem rel_stR (ρ : Assignment) (φ' : Future) : Rel (KR dm D ΔP G b) ρ φ' id stR (SM' (KR dm D ΔP G b) ρ stR) :=
-  Rel.start_noLive _ _ _ _ fun l h => by simp [SState.Live, liveLabels_SMR] at h
+theorem rel_stR (ρ : Assignment) (φ' : Future) (hρ : ∃ m, ρ 0 = .el0 Nat m) :
+    Rel (KR dm D ΔP G b) ρ φ' id stR (SM' (KR dm D ΔP G b) ρ stR) :=
+  -- lead130 (`Rel.vok`): the state holds `R`'s own name and the unknown `σ0`, a number (`hρ`)
+  Rel.start_abs0 _ _ _ _ (fun l h => by simp [SState.Live, liveLabels_SMR] at h)
+    (fun v hv => by
+      simp [MState.heldVals, stR, selfR, nB] at hv
+      rcases hv with rfl | rfl <;> simp [Strict.VOk]) (by obtain ⟨m, hm⟩ := hρ; show ρ 0 ∈ₛ[_] (ΔP 0).m; rw [hm]; exact ⟨m, rfl⟩)
 
 end
 
@@ -337,7 +342,7 @@ theorem fixBodyAt_R (hd : ParDecR D) {Δ₀ : Nat → TyS} {G₀ : Sem × TyS} {
     ∃ o, fixBodyAt (KR dm D Δ₀ G₀ b₀) ρ φ fb (emptyState 0) psI outI (GR dm.read φ b fn).2.m 0 bodyR
         (GR dm.read φ b fn).1 [.el0 Nat a] = some o ∧ o.result ∈ₛ[dm.read] TyM.nat ∧ o.finals = [] := by
   have hst := start_R (dm := dm) (D := D) (b := b) (G := GR dm.read φ b fn) rfl ρ fb h1 h2 a
-  have hrel := rel_stR (dm := dm) (D := D) (G := GR dm.read φ b fn) (b := b) (ρAt ρ a) φ
+  have hrel := rel_stR (dm := dm) (D := D) (G := GR dm.read φ b fn) (b := b) (ρAt ρ a) φ ⟨a, rfl⟩
   have hP := refR_of_rel hrel
   have hts := tySelf_of_rel hrel
   obtain ⟨hZ, hS⟩ := runR (K := KR dm D Δ₀ G₀ b₀) (ρ := ρ) hd hP (movedIn_GR dm.read φ b fn) hts
@@ -463,24 +468,30 @@ theorem column_R_ff (hSp : SplitRInv) (dm : DataModel) (ρ : Assignment) (φ : F
     (∃ f, runT (K0R dm (checkerDecisionsFF st) φ) ρ φ tl hint fixR (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI) ∧
     ∀ (b : Nat) (Δ : Nat → TyS) (ρ' : Assignment), (∀ m, ρ' 0 = .el0 Nat m → m ≤ b) →
+      -- lead127 (`Rel.vok`): the recursive call's result (a sealed program) sound when pushed
+      (∀ (a : Nat) (ψ : Future), Strict.VOk (KR dm (checkerDecisionsFF st) ΔPS
+        (GR dm.read φ b (stgR dm (checkerDecisionsFF st) ρ φ b)) b) (ρS ρ' a) ψ true vR) →
       TailSim (KR dm (checkerDecisionsFF st) Δ (GR dm.read φ b (stgR dm (checkerDecisionsFF st) ρ φ b)) b) ρ' φ fuel st
         bodyR k := by
   have hD : DecTab (checkerDecisionsFF st) st :=
     decTab_ff st _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st)
   have hDR : DecTab (checkerDecisionsFF st) stR := DecTab.of_kern hkern.symm hD
-  refine ⟨column_R_run ρ hDR tl hint, fun b Δ ρ' hab => ?_⟩
-  exact split_simR hSp (goodBelow_stg hDR ρ b) (parDecR hDR) hk hkern hm htd ρ' hab
+  refine ⟨column_R_run ρ hDR tl hint, fun b Δ ρ' hab hvR => ?_⟩
+  exact split_simR hSp (goodBelow_stg hDR ρ b) (parDecR hDR) hk hkern hm htd ρ' hab hvR
 
 /-- **The column `R` from the checker's acceptance of `def R`**: where `checkDef defR` succeeds from the empty state,
 there is a state of the check (the body's start) and a run of the body's check from it, such that, under the fuel-free
 table there, both halves of `column_R_ff` hold. ASSUMES 2 facts about the checker: `FixRunR`, `SplitRInv`; no model
-fact. -/
+fact; the second half takes, as `column_R_ff` does, the sealed `vR`'s soundness at world `S` (lead127, `Rel.vok`). -/
 theorem column_R_def (hF : FixRunR) (hSp : SplitRInv) (dm : DataModel) (ρ : Assignment) (φ : Future)
     {fuel : Nat} {st₁ : MState} (hacc : Runs (checkDef defR) {} fuel () st₁) (tl : Bool) (hint : TyS) :
     ∃ (st : MState) (n : Nat) (k : Value → Value → M Unit),
       (∃ f, runT (K0R dm (checkerDecisionsFF st) φ) ρ φ tl hint fixR (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI) ∧
       ∀ (b : Nat) (Δ : Nat → TyS) (ρ' : Assignment), (∀ m, ρ' 0 = .el0 Nat m → m ≤ b) →
+        -- lead127/lead130 (`Rel.vok`): the sealed `vR` sound at world `S`, as `column_R_ff` takes it
+        (∀ (a : Nat) (ψ : Future), Strict.VOk (KR dm (checkerDecisionsFF st) ΔPS
+          (GR dm.read φ b (stgR dm (checkerDecisionsFF st) ρ φ b)) b) (ρS ρ' a) ψ true vR) →
         TailSim (KR dm (checkerDecisionsFF st) Δ (GR dm.read φ b (stgR dm (checkerDecisionsFF st) ρ φ b)) b) ρ' φ n st
           bodyR k := by
   obtain ⟨n, k, st, st', bh, _, hk, hm, htd, hkz, h⟩ := hF fuel st₁ hacc

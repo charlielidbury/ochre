@@ -320,6 +320,51 @@ theorem tokSame_setAtE_bot (u : Option Nat) (env : Env) (f i : Nat) (steps : Lis
         · rfl
     · rfl
 
+/-- **A binding's content rewritten** (`Env.setAtE` at `.bind f i`, a move's `⊥` or a write): a held value of the
+new state is held before, or it is the new content, at the open reading. -/
+theorem HeldAt.setAtE_bind {st : MState} {f i : Nat} {v' : Value} {cl : Bool} {w : Value}
+    (h : HeldAt { st with env := Env.setAtE st.env (.bind f i) v' } cl w) : HeldAt st cl w ∨ (cl = false ∧ w = v') := by
+  cases h with
+  | @bind g j fr b hf hb =>
+    simp only [Env.setAtE, Array.getElem?_modify] at hf
+    split at hf
+    · next e =>
+      subst e
+      cases hfr : st.env[f]? with
+      | none => rw [hfr] at hf; cases hf
+      | some fr0 =>
+        rw [hfr] at hf; cases hf
+        simp only [Array.getElem?_modify] at hb
+        split at hb
+        · next e2 =>
+          subst e2
+          cases hb0 : fr0.binds[i]? with
+          | none => rw [hb0] at hb; cases hb
+          | some b0 => rw [hb0] at hb; cases hb; exact .inr ⟨rfl, rfl⟩
+        · exact .inl (.bind hfr hb)
+    · exact .inl (.bind hf hb)
+  | @temp g j fr u hf ht =>
+    simp only [Env.setAtE, Array.getElem?_modify] at hf
+    split at hf
+    · next e =>
+      subst e
+      cases hfr : st.env[f]? with
+      | none => rw [hfr] at hf; cases hf
+      | some fr0 => rw [hfr] at hf; cases hf; exact .inl (.temp hfr ht)
+    · exact .inl (.temp hf ht)
+
+/-- `Env.setAtE` at a binding keeps every frame's temporaries. -/
+theorem temps_setAtE_bind {env : Env} {f i : Nat} {v' : Value} {g : Nat} {fr : Frame}
+    (h : (Env.setAtE env (.bind f i) v')[g]? = some fr) : ∃ fr0, env[g]? = some fr0 ∧ fr.temps = fr0.temps := by
+  simp only [Env.setAtE, Array.getElem?_modify] at h
+  split at h
+  · next e =>
+    subst e
+    cases hfr : env[f]? with
+    | none => rw [hfr] at h; cases h
+    | some fr0 => rw [hfr] at h; cases h; exact ⟨fr0, rfl, rfl⟩
+  · exact ⟨fr, h, rfl⟩
+
 /-- **L3, the relation's half: the write of `⊥` keeps the relation.** After the access (no live
 borrow lent at, over or under the place), the checker's write of `⊥` at a binding's path and the
 reference's write of `moved` there give related states: the meanings by L2 (with sealed siblings
@@ -369,7 +414,21 @@ theorem botWrite_rel (st : MState) (s : SState) (π : Nat → Nat) (f i : Nat) (
         have := hψ.2 l ((SState.live_setAt _ _ _ l).mpr hl)
         rwa [holderTy_setAt] at this⟩
   have hp' : Pos.bind f i ∈ allPos (Env.setAtE st.env (Pos.bind f i) v') := by rw [allPos_setAtE]; exact hp
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  -- lead126: the binding's old content, held open (`Rel.vok`)
+  obtain ⟨fr₀, b₀, hfr₀, hb₀⟩ := mem_allPos_bind st.env f i hp
+  have hold₀ : HeldAt st false (valAt st.env (.bind f i)) := by
+    have e : valAt st.env (.bind f i) = b₀.val := by rw [valAt_bind_eq, hfr₀]; simp [hb₀]
+    rw [e]; exact .bind hfr₀ hb₀
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    -- lead126 (`Rel.vok`): the other held values are held before; the new content is the old one with `⊥` written at
+    -- the path, sound at the open reading (`Strict.vok_updAt`, PROVED)
+    fun ψ hψ cl w hw => (HeldAt.setAtE_bind hw).elim (fun ho => hs.vok ψ (hF ψ hψ) cl w ho)
+      (fun ⟨hcl, hw'⟩ => by
+        subst hcl hw'
+        exact Strict.vok_updAt (fun _ _ => by simp [Strict.VOk]) _ _ _ (hs.vok ψ (hF ψ hψ) false _ hold₀) hv),
+    fun g j l fr w hf ht => by
+      obtain ⟨fr0, hf0, et⟩ := temps_setAtE_bind hf
+      exact hs.tempBorrow g j l fr0 w hf0 (by rw [← et]; exact ht)⟩
   · -- skel
     exact skelAt_sandwich (skel_setAtE K ρ st f i v') (tokSame_setAtE_bot _ _ f i steps v' hold hv) hs.skel
       (skel_setAt s _ _).symm
