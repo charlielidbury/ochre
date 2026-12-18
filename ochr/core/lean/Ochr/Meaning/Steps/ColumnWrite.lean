@@ -93,9 +93,9 @@ theorem rel_setNum {π : Nat → Nat} {st : MState} {s : SState} {f i : Nat} {v'
     -- lead127 (`Rel.vok`): a held value is held before, or the number written (sound)
     fun ψ hψ cl w hw => (HeldAt.setAtE_bind hw).elim (hs.vok ψ (hF ψ hψ) cl w)
       (fun hp => by obtain ⟨rfl, rfl⟩ := hp; exact hv'.vok _ _ _ _),
-    fun g' j l fr w hf ht => by
+    fun g' j fr w hf ht => by
       obtain ⟨fr0, hf0, et⟩ := temps_setAtE_bind hf
-      exact hs.tempBorrow g' j l fr0 w hf0 (by rw [← et]; exact ht)⟩
+      exact hs.tempBorrow g' j fr0 w hf0 (by rw [← et]; exact ht)⟩
   · exact skelAt_sandwich (skel_setAtE K ρ st f i v')
       (tokSame_setAtE _ _ f i v' (by rw [hw.tokThru_false]; generalize v' = w at hv'; cases hv' <;> rfl)) hs.skel
       (skel_setAt s _ _).symm

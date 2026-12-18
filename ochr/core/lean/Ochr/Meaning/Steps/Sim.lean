@@ -75,8 +75,7 @@ theorem Rel.start (st : MState)
     -- `Rel.tempBorrow`): what the start's caller has of the values it places
     (hvok : ∀ ψ, RelF φ (SM' K ρ st) ψ ∧ TypedLive K (SM' K ρ st) ψ → ∀ cl v, HeldAt st cl v →
       Strict.VOk K ρ (fun l => ψ (id l)) cl v)
-    (htb : ∀ (f i l : Nat) (fr : Frame) (w : Value), st.env[f]? = some fr → fr.temps[i]? = some (.borrow l w) →
-      w ≠ .bot) :
+    (htb : ∀ (f i : Nat) (fr : Frame) (v : Value), st.env[f]? = some fr → fr.temps[i]? = some v → TempOk v) :
     Rel K ρ φ id st (SM' K ρ st) where
   records := hrec
   vok := hvok
@@ -104,8 +103,7 @@ of `Rel.start` had: no record is asked). -/
 theorem Rel.start_noLive (st : MState) (h : ∀ l, (SM' K ρ st).Live l → False)
     (hvok : ∀ ψ, RelF φ (SM' K ρ st) ψ ∧ TypedLive K (SM' K ρ st) ψ → ∀ cl v, HeldAt st cl v →
       Strict.VOk K ρ (fun l => ψ (id l)) cl v)
-    (htb : ∀ (f i l : Nat) (fr : Frame) (w : Value), st.env[f]? = some fr → fr.temps[i]? = some (.borrow l w) →
-      w ≠ .bot) : Rel K ρ φ id st (SM' K ρ st) :=
+    (htb : ∀ (f i : Nat) (fr : Frame) (v : Value), st.env[f]? = some fr → fr.temps[i]? = some v → TempOk v) : Rel K ρ φ id st (SM' K ρ st) :=
   Rel.start K ρ φ st (fun l hl => absurd hl (h l)) hvok htb
 
 /-! ### A private copy (docs/31 D23; prerequisite (b) of the migration)
@@ -148,27 +146,33 @@ theorem HeldAt.mem_heldVals {st : MState} {cl : Bool} {v : Value} (h : HeldAt st
 future and reading** (lead126: the concrete start states; a number, `()`, a type former, `⊥`, `⋆` are sound by
 `VOk`'s clauses alone, an unknown `σ` where `ρ σ ∈ Δ σ`). -/
 theorem Rel.start_ok (st : MState) (h : ∀ l, (SM' K ρ st).Live l → False)
-    (hv : ∀ v ∈ st.heldVals, (∀ l w, v ≠ .borrow l w) ∧ ∀ (ψ : Future) cl, Strict.VOk K ρ ψ cl v) :
+    (hv : ∀ v ∈ st.heldVals, (∀ l w, v ≠ .borrow l w) ∧ ∀ (ψ : Future) cl, Strict.VOk K ρ ψ cl v)
+    -- lead134 (`Rel.tempBorrow`'s WF-T): the start's caller places no loan and no mark
+    (hlf : ∀ v ∈ st.heldVals, v.hasLoanOrMark = false ∧ v.hasBorrow = false) :
     Rel K ρ φ id st (SM' K ρ st) :=
   Rel.start_noLive K ρ φ st h (fun _ _ cl v hh => (hv v hh.mem_heldVals).2 _ cl)
-    (fun f i l fr w hf ht => absurd rfl ((hv _ (HeldAt.temp hf ht).mem_heldVals).1 l w))
+    (fun f i fr w hf ht => TempOk.of_lf (hlf _ (HeldAt.temp hf ht).mem_heldVals).1
+      (hlf _ (HeldAt.temp hf ht).mem_heldVals).2 ((hv _ (HeldAt.temp hf ht).mem_heldVals).1))
 
 /-- `Rel.start_ok` where every held value is a number `0`, `()`, `Nat`, `Unit`, `⊥` or `⋆`. -/
 theorem Rel.start_plain (st : MState) (h : ∀ l, (SM' K ρ st).Live l → False)
     (hv : ∀ v ∈ st.heldVals, v = .zero ∨ v = .unit ∨ v = .tNat ∨ v = .tUnit ∨ v = .bot ∨ v = .proof) :
     Rel K ρ φ id st (SM' K ρ st) :=
-  Rel.start_ok K ρ φ st h fun v hm => by
-    rcases hv v hm with rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨fun _ _ e => (by cases e), fun _ _ => (by simp [Strict.VOk])⟩
+  Rel.start_ok K ρ φ st h (fun v hm => by
+    rcases hv v hm with rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨fun _ _ e => (by cases e), fun _ _ => (by simp [Strict.VOk])⟩)
+    fun v hm => by rcases hv v hm with rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨rfl, rfl⟩
 
 /-- `Rel.start_ok` where the state holds the unknown `σ0` (sound: the caller's `ρ 0 ∈ Δ 0`, `hρ`) and otherwise values
 holding no borrow, sound at every future (lead130: the concrete start states of the columns). -/
 theorem Rel.start_abs0 (st : MState) (h : ∀ l, (SM' K ρ st).Live l → False)
     (hv : ∀ v ∈ st.heldVals, v = .abs 0 ∨ ((∀ l w, v ≠ .borrow l w) ∧ ∀ (ψ : Future) cl, Strict.VOk K ρ ψ cl v))
-    (hρ : ρ 0 ∈ₛ[K.dm.read] (K.Δ 0).m) : Rel K ρ φ id st (SM' K ρ st) :=
-  Rel.start_ok K ρ φ st h fun v hm => by
+    (hρ : ρ 0 ∈ₛ[K.dm.read] (K.Δ 0).m)
+    -- lead134 (`Rel.tempBorrow`'s WF-T): the start's caller places no loan and no mark
+    (hlf : ∀ v ∈ st.heldVals, v.hasLoanOrMark = false ∧ v.hasBorrow = false) : Rel K ρ φ id st (SM' K ρ st) :=
+  Rel.start_ok K ρ φ st h (fun v hm => by
     rcases hv v hm with rfl | h'
     · exact ⟨fun _ _ e => (by cases e), fun _ _ => by simp only [Strict.VOk]; exact hρ⟩
-    · exact h'
+    · exact h') hlf
 
 /-- In a state with no temporary, a held value is a binding's content (open). -/
 theorem heldAt_noTemps {st : MState} (hnt : ∀ fr ∈ st.env, fr.temps = #[]) {cl : Bool} {v : Value}
@@ -187,8 +191,8 @@ theorem vok_noTemps {K : RunCtx} {ρ : Assignment} {st : MState} (hnt : ∀ fr �
 
 /-- **`Rel.tempBorrow` at a state with no temporary.** -/
 theorem tempBorrow_noTemps {st : MState} (hnt : ∀ fr ∈ st.env, fr.temps = #[]) :
-    ∀ (f i l : Nat) (fr : Frame) (w : Value), st.env[f]? = some fr → fr.temps[i]? = some (.borrow l w) → w ≠ .bot :=
-  fun _ _ _ fr _ hf ht => by rw [hnt fr (Array.mem_of_getElem? hf)] at ht; simp at ht
+    ∀ (f i : Nat) (fr : Frame) (v : Value), st.env[f]? = some fr → fr.temps[i]? = some v → TempOk v :=
+  fun _ _ fr _ hf ht => by rw [hnt fr (Array.mem_of_getElem? hf)] at ht; simp at ht
 
 /-- A label occurs in a state through its Ω alone. -/
 theorem occurs_of_env {st st' : MState} (h : st'.env = st.env) (l : Nat) : st'.Occurs l ↔ st.Occurs l := by

@@ -221,16 +221,18 @@ theorem rel_afterEnd {π : Nat → Nat} {st : MState} {s t : SState} {l : Nat} {
         · exact hpre.num.vok _ _ _ _
         · simp [Strict.VOk]
       · rw [hval', if_neg (by simp), if_pos rfl]; simp [Strict.VOk],
-    fun f i l' fr w' hf ht => by
+    fun f i fr w' hf ht => by
       obtain ⟨p, hp, hpv⟩ := (HeldAt.temp hf ht).pos
       rw [hpos'] at hp
       simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl
       · rw [hval', if_pos rfl] at hpv
+        rw [← hpv]
         rcases hxv with rfl | rfl
-        · exact absurd hpv (hpre.num.not_borrow _ _)
-        · cases hpv
-      · rw [hval', if_neg (by simp), if_pos rfl] at hpv; cases hpv⟩
+        · exact TempOk.of_lf hpre.num.inert.toA.lf hpre.num.inert.toA.nb hpre.num.not_borrow
+        · exact TempOk.of_lf rfl rfl fun _ _ e => by cases e
+      · rw [hval', if_neg (by simp), if_pos rfl] at hpv
+        rw [← hpv]; exact TempOk.of_lf rfl rfl fun _ _ e => by cases e⟩
   · have h1 := skel_setAtE K ρ ({ st with env := Env.setAtE st.env (.bind 0 1) .bot } : MState) 0 0 xv
     have hxvt : tokThru xv = false := by
       rcases hxv with h | h

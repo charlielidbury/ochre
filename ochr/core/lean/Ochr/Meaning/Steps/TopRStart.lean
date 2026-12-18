@@ -585,6 +585,7 @@ theorem rel_B (P : ProgState) (st : MState) (ρ : Assignment) (φ : Future) (b :
     (fun v hv => by
       simp [MState.heldVals, st0R, envU, selfRu, selfR, nB] at hv
       rcases hv with rfl | rfl <;> simp [Strict.VOk]) hρ
+    (fun v hv => by simp [MState.heldVals, st0R, envU, selfRu, selfR, nB] at hv; rcases hv with rfl | rfl <;> exact ⟨rfl, rfl⟩)
 
 theorem positions_SMB (P : ProgState) (st : MState) (ρ : Assignment) (φ : Future) (b : Nat) (Δa : Nat → TyS)
     (I : List IndDecl) (u : Nat) (ρ' : Assignment) :

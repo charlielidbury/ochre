@@ -101,9 +101,9 @@ theorem rel_pushBind_inert {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Na
       split at hb0
       · cases hb0; exact hvok ψ (hF ψ hψ)
       · exact hr.vok ψ (hF ψ hψ) false _ (.bind hf0 hb0)),
-    fun f i l fr w hf ht => by
+    fun f i fr w hf ht => by
       obtain ⟨fr0, hf0, et⟩ := temps_of_modifyBinds (g := fun bs => bs.push { hint := h, ty := some T, val := v, proof := p, decl := d }) hf
-      exact hr.tempBorrow f i l fr0 w hf0 (by rw [← et]; exact ht)⟩
+      exact hr.tempBorrow f i fr0 w hf0 (by rw [← et]; exact ht)⟩
   · -- skel
     exact skelAt_push_of (skel_pushBindE K ρ st h T v p d fr hfr) (by rw [sskel_pushBind, htop])
       (fun f q hne => tokAt_pushBindE_old _ _ h (some T) v p d fr hfr f q (by rwa [skel_topLen K ρ st fr hfr] at hne))
@@ -277,11 +277,11 @@ theorem rel_s0 (K : RunCtx) (ρ : Assignment) (φ : Future)
       subst hf
       rcases i with _ | i <;> simp [frv] at ht
       subst ht; simp [Strict.VOk]
-  tempBorrow := fun f i l fr w hf ht => by
+  tempBorrow := fun f i fr w hf ht => by
     rcases f with _ | f <;> simp [stv] at hf
     subst hf
     rcases i with _ | i <;> simp [frv] at ht
-    obtain ⟨-, rfl⟩ := ht; intro e; cases e
+    subst ht; exact TempOk.borrow rfl rfl fun e => by cases e
 
 /-- **P2's hypotheses hold and its conclusion fails**, at every run context, assignment and future.
 lead127: since `Rel` asks that the values the state holds be sound (`Rel.vok`), the counterexample's state is related
@@ -361,9 +361,9 @@ theorem rel_popBind_noSites {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
       split at hb0
       · exact hr.vok ψ (hF ψ hψ) false _ (.bind hf0 hb0)
       · cases hb0),
-    fun f i l fr w hf ht => by
+    fun f i fr w hf ht => by
       obtain ⟨fr0, hf0, et⟩ := temps_of_modifyBinds (g := Array.pop) hf
-      exact hr.tempBorrow f i l fr0 w hf0 (by rw [← et]; exact ht)⟩
+      exact hr.tempBorrow f i fr0 w hf0 (by rw [← et]; exact ht)⟩
   · -- skel
     exact skelAt_pop_of (skel_popTop K ρ st fr hfr) (by rw [sskel_dropLast, htop])
       (fun f q hne => tokAt_popTop_old _ _ fr hfr f q (by rwa [skel_topLen K ρ st fr hfr] at hne)) hr.skel

@@ -231,9 +231,9 @@ theorem rel_pushBind_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
       split at hb0
       · cases hb0; exact hvok ψ (hF ψ hψ)
       · exact hr.vok ψ (hF ψ hψ) false _ (.bind hf0 hb0)),
-    fun f i l fr w hf ht => by
+    fun f i fr w hf ht => by
       obtain ⟨fr0, hf0, et⟩ := temps_of_modifyBinds (g := fun bs => bs.push { hint := h, ty := some T, val := v, proof := p, decl := d }) hf
-      exact hr.tempBorrow f i l fr0 w hf0 (by rw [← et]; exact ht)⟩
+      exact hr.tempBorrow f i fr0 w hf0 (by rw [← et]; exact ht)⟩
   · -- skel
     exact skelAt_push_of (skel_pushBindE K ρ st h T v p d fr hfr) (by rw [sskel_pushBind, htop])
       (fun f q hne => tokAt_pushBindE_old _ _ h (some T) v p d fr hfr f q (by rwa [skel_topLen K ρ st fr hfr] at hne))

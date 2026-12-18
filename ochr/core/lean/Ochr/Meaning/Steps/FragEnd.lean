@@ -531,19 +531,23 @@ theorem rel_end {π : Nat → Nat} {st : MState} {s : SState} (hr : Rel K ρ φ 
       · split
         · simp [Strict.VOk]
         · exact (he.vals p hp).vok _ _ _ _,
-    fun f i l' fr w' hf ht => by
-      obtain ⟨p, hp, hpv⟩ := (HeldAt.temp hf ht).pos
-      rw [FEnd.allPos_endE] at hp
-      rw [he.valAt_endE] at hpv
-      split at hpv
-      · exact absurd hpv (he.c.not_borrow _ _)
-      · split at hpv
-        · cases hpv
-        · have hv := he.vals p hp
-          rw [hpv] at hv
-          cases hv with
-          | num hn => cases hn
-          | bor m hn => intro e; subst e; cases hn⟩
+    -- lead134 (`Rel.tempBorrow`, `TempOk`): a temporary holds the number written, `⊥`, or what it held before
+    fun f i fr w' hf ht => by
+      have hf' : (endE st.env px ph c)[f]? = some fr := hf
+      have hw : valAt (endE st.env px ph c) (.temp f i) = w' := by
+        rw [valAt_temp_lookup, hf']; simp [ht]
+      rw [he.valAt_endE] at hw
+      split at hw
+      · subst hw; exact TempOk.of_lf he.c.inert.toA.lf he.c.inert.toA.nb he.c.not_borrow
+      · split at hw
+        · subst hw; exact TempOk.of_lf rfl rfl fun _ _ e => by cases e
+        · rw [valAt_temp_lookup] at hw
+          rcases hf0 : st.env[f]? with _ | fr0
+          · rw [hf0] at hw; subst hw; exact TempOk.of_lf rfl rfl fun _ _ e => by cases e
+          · rw [hf0] at hw
+            rcases ht0 : fr0.temps[i]? with _ | u
+            · simp [ht0] at hw; subst hw; exact TempOk.of_lf rfl rfl fun _ _ e => by cases e
+            · simp [ht0] at hw; subst hw; exact hr.tempBorrow f i fr0 _ hf0 ht0⟩
   · -- skel
     have h1 := skel_setAtE' (K := K) (ρ := ρ) ({ st with env := Env.setAtE st.env ph .bot } : MState) px c
     have h2 := skel_setAtE' (K := K) (ρ := ρ) st ph .bot

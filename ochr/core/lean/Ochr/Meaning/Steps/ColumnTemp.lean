@@ -82,6 +82,14 @@ structure _root_.Ochr.Value.InertO (v : Value) : Prop where
   sitesOf : ∀ l pos path, v.sitesOf l pos path = []
   shape : shapeOf v = none
 
+/-- A value holding no borrow, unknowns allowed, holds no loan and no mark (lead134: `Rel.tempBorrow`'s WF-T). -/
+theorem _root_.Ochr.Value.InertA.lf {v : Value} (h : v.InertA) : v.hasLoanOrMark = false :=
+  h.anyAtom _ (by rfl) (by rfl) (by rfl) (fun _ => by rfl) (fun _ => by rfl)
+
+/-- A value holding no borrow, unknowns allowed, holds no borrow anywhere (lead134: `Rel.tempBorrow`). -/
+theorem _root_.Ochr.Value.InertA.nb {v : Value} (h : v.InertA) : v.hasBorrow = false :=
+  h.anyAtom _ (by rfl) (by rfl) (by rfl) (fun _ => by rfl) (fun _ => by rfl)
+
 theorem _root_.Ochr.Value.InertA.toO {v : Value} (h : v.InertA) : v.InertO :=
   ⟨fun _ => h.anyAtom _ (by rfl) (by rfl) (by rfl) (fun _ => by rfl) (fun _ => by rfl), h.holdsBorrow, h.sitesOf, h.shape⟩
 
@@ -372,7 +380,8 @@ theorem _root_.Ochr.Meaning.Steps.HeldAt.to_withTemp {st : MState} (v : Value) {
 
 /-- **A value in which no label occurs, in flight, keeps the relation.** -/
 theorem rel_withTemp_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertO) (hvok : VokAt K ρ φ π s true v) :
+    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertO) (hvok : VokAt K ρ φ π s true v)
+    (hlf : v.hasLoanOrMark = false) (hnb : v.hasBorrow = false) :
     Rel K ρ φ π (st.withTemp v) s := by
   rcases hfr : st.env[st.env.size - 1]? with _ | fr
   · -- no frame: nothing is pushed
@@ -400,8 +409,8 @@ theorem rel_withTemp_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
     fun ψ hψ cl w hw => (HeldAt.of_withTemp hw).elim (hr.vok ψ hψ cl w)
       (fun hp => by obtain ⟨rfl, rfl⟩ := hp; exact hvok ψ hψ),
     -- the pushed value holds no borrow (`InertO`)
-    fun f i l fr w hf ht => (temp_of_withTemp hf ht).elim (fun ⟨fr0, hf0, ht0⟩ => hr.tempBorrow f i l fr0 w hf0 ht0)
-      (fun e => absurd (hv.holdsBorrow l) (by rw [← e]; simp [Value.holdsBorrow]))⟩
+    fun f i fr w hf ht => (temp_of_withTemp hf ht).elim (fun ⟨fr0, hf0, ht0⟩ => hr.tempBorrow f i fr0 w hf0 ht0)
+      (fun e => e ▸ TempOk.of_lf hlf hnb fun l w' eb => absurd (hv.holdsBorrow l) (by rw [eb]; simp [Value.holdsBorrow]))⟩
   · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v) (tokSame_pushTempE _ _ _) hr.skel
   · intro l hl ho
     apply hr.fresh l hl
@@ -470,7 +479,7 @@ theorem rel_withTemp_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : N
 theorem rel_withTemp_inertA {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertA) (hvok : VokAt K ρ φ π s true v) :
     Rel K ρ φ π (st.withTemp v) s :=
-  rel_withTemp_inertO hr hv.toO hvok
+  rel_withTemp_inertO hr hv.toO hvok hv.lf hv.nb
 
 /-- `withTemp` and `withTempT` of one state have one kernel. -/
 theorem kern_withTemp (st : MState) (v : Value) (T? : Option Value) : Kern (st.withTemp v) (st.withTempT v T?) :=
@@ -609,9 +618,9 @@ theorem rel_of_withTemp_inertA {K : RunCtx} {ρ : Assignment} {φ : Future} {π 
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, hr.holders, hr.records,
     -- lead127 (`Rel.vok`): a held value is held after the push
     fun ψ hψ cl w hw => hr.vok ψ hψ cl w (hw.to_withTemp v),
-    fun f i l fr w hf ht => by
+    fun f i fr w hf ht => by
       obtain ⟨fr', hf', -, et⟩ := frame_to_withTemp v hf
-      exact hr.tempBorrow f i l fr' w hf' (et _ _ ht)⟩
+      exact hr.tempBorrow f i fr' w hf' (et _ _ ht)⟩
   · exact skelAt_trans_of_eq (skel_pushTempE K ρ st v).symm (tokSame_pushTempE _ _ _).symm hsk
   · intro l hl ho
     apply hr.fresh l hl
@@ -702,9 +711,10 @@ theorem rel_of_withTemp_inert {K : RunCtx} {ρ : Assignment} {φ : Future} {π :
 
 /-- A parked value holding no borrow, unknowns allowed (lead13). -/
 theorem rel_withTempT_inertO {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
-    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertO) (T? : Option Value) (hvok : VokAt K ρ φ π s true v) :
+    (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertO) (T? : Option Value) (hvok : VokAt K ρ φ π s true v)
+    (hlf : v.hasLoanOrMark = false) (hnb : v.hasBorrow = false) :
     Rel K ρ φ π (st.withTempT v T?) s :=
-  Rel.of_kern (kern_withTemp st v T?) (rel_withTemp_inertO hr hv hvok)
+  Rel.of_kern (kern_withTemp st v T?) (rel_withTemp_inertO hr hv hvok hlf hnb)
 
 theorem rel_withTempT_inertA {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     (hr : Rel K ρ φ π st s) {v : Value} (hv : v.InertA) (T? : Option Value) (hvok : VokAt K ρ φ π s true v) :

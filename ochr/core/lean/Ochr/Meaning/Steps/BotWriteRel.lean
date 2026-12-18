@@ -426,9 +426,9 @@ theorem botWrite_rel (st : MState) (s : SState) (π : Nat → Nat) (f i : Nat) (
       (fun ⟨hcl, hw'⟩ => by
         subst hcl hw'
         exact Strict.vok_updAt (fun _ _ => by simp [Strict.VOk]) _ _ _ (hs.vok ψ (hF ψ hψ) false _ hold₀) hv),
-    fun g j l fr w hf ht => by
+    fun g j fr w hf ht => by
       obtain ⟨fr0, hf0, et⟩ := temps_setAtE_bind hf
-      exact hs.tempBorrow g j l fr0 w hf0 (by rw [← et]; exact ht)⟩
+      exact hs.tempBorrow g j fr0 w hf0 (by rw [← et]; exact ht)⟩
   · -- skel
     exact skelAt_sandwich (skel_setAtE K ρ st f i v') (tokSame_setAtE_bot _ _ f i steps v' hold hv) hs.skel
       (skel_setAt s _ _).symm

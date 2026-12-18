@@ -1225,6 +1225,29 @@ inductive HeldAt (st : MState) : Bool → Value → Prop
   | bind {f i : Nat} {fr : Frame} {b : Binding} : st.env[f]? = some fr → fr.binds[i]? = some b → HeldAt st false b.val
   | temp {f i : Nat} {fr : Frame} {v : Value} : st.env[f]? = some fr → fr.temps[i]? = some v → HeldAt st true v
 
+/-- **What a temporary may hold** (lead134; the design's clause WF-T, `OPEN.md` row 252, and D127): no loan and no mark
+anywhere in it (`Value.hasLoanOrMark`: sealed programs, closures and captures included), no borrow below its root
+(`StClean`'s clause, mc13's "no borrow inside data": a borrow's content holds no borrow), and, at a borrow, a content
+(not `⊥`). The reason, by construction: a value enters a temporary from a read of a place, whose access ends every loan
+lent from it and whose test fails the run on a loan or mark it would still copy (D156/D175), from an embedded value
+(`EmbOk`: loan-free), from a borrow of a place (D127's test: not `⊥`; its content, the place's value after the access),
+or as a run's returned value (`EvalRetLFG`, row 186: no loan, no mark). What the clause buys: a loan inside a
+temporary's content means the future at ANOTHER label, of which `Rel.vok` asks nothing; without one, a temporary's
+borrowed content is a closed member of its label's content type (`heldMem_of_vok`); with no borrow below the root,
+the content is no borrow chain, so the bridge's nested-`⊥` hypothesis holds (`noNestedBot_of_borrowBelowRoot`). -/
+def TempOk (v : Value) : Prop :=
+  v.hasLoanOrMark = false ∧ v.borrowBelowRoot = false ∧ ∀ l w, v = .borrow l w → w ≠ .bot
+
+/-- A borrow of a content holding no loan, mark or borrow, and not `⊥`, may be held by a temporary. -/
+theorem TempOk.borrow {l : Nat} {w : Value} (hlf : w.hasLoanOrMark = false) (hnb : w.hasBorrow = false)
+    (hb : w ≠ .bot) : TempOk (.borrow l w) :=
+  ⟨by simp only [Value.hasLoanOrMark, Value.anyAtom, Bool.false_or]; exact hlf, hnb, fun _ _ e => by cases e; exact hb⟩
+
+/-- A value that is not a borrow and holds no loan, mark or borrow may be held by a temporary. -/
+theorem TempOk.of_lf {v : Value} (hlf : v.hasLoanOrMark = false) (hnb : v.hasBorrow = false)
+    (hb : ∀ l w, v ≠ .borrow l w) : TempOk v :=
+  ⟨hlf, by cases v <;> first | exact hnb | exact absurd rfl (hb _ _), fun l w e => absurd e (hb l w)⟩
+
 /-- **The reference state `s` simulates the checker's state `st`** (docs/31 D29, point 4), for a
 reference run at the future `φ`, with the checker's labels renamed by `π`. -/
 structure Rel (π : Nat → Nat) (st : MState) (s : SState) : Prop where
@@ -1266,10 +1289,10 @@ structure Rel (π : Nat → Nat) (st : MState) (s : SState) : Prop where
   VALUES ONLY in this burst: the types, the goal and the recorded neutrals and refinements are the design's burst 4,
   NOT YET HERE (see `HeldAt`). -/
   vok : ∀ ψ, RelF φ s ψ ∧ TypedLive K s ψ → ∀ cl v, HeldAt st cl v → Strict.VOk K ρ (fun l => ψ (π l)) cl v
-  /-- (lead124's design §1(a), lead126) **a temporary holding a borrow holds a content** (not `⊥`): what the temporary
-  holder's bridge needs (D127's test at every push of a borrow). -/
-  tempBorrow : ∀ (f i l : Nat) (fr : Frame) (w : Value), st.env[f]? = some fr → fr.temps[i]? = some (.borrow l w) →
-    w ≠ .bot
+  /-- (lead124's design §1(a), lead126; strengthened by lead134) **every temporary's value is `TempOk`**: it holds no
+  loan and no mark anywhere (WF-T), no borrow below its root (`StClean`'s clause), and at a borrow a content (not `⊥`,
+  D127's test at every push of a borrow): what the temporary holder's bridge `heldMem_of_vok` needs. -/
+  tempBorrow : ∀ (f i : Nat) (fr : Frame) (v : Value), st.env[f]? = some fr → fr.temps[i]? = some v → TempOk v
 
 /-- **The relation's declared readings**, frame by frame (the skeleton at every boundary keeps them). -/
 theorem Rel.decls {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
@@ -1365,10 +1388,10 @@ theorem Rel.vok_frames {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat �
 theorem Rel.tempBorrow_frames {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState}
     {s : SState} (hr : Rel K ρ φ π st s)
     (h : ∀ (f : Nat) (fr' : Frame), st'.env[f]? = some fr' → ∃ fr : Frame, st.env[f]? = some fr ∧ fr'.binds = fr.binds ∧ fr'.temps = fr.temps) :
-    ∀ (f i l : Nat) (fr : Frame) (w : Value), st'.env[f]? = some fr → fr.temps[i]? = some (.borrow l w) → w ≠ .bot :=
-  fun f i l fr' w hf ht => by
+    ∀ (f i : Nat) (fr : Frame) (v : Value), st'.env[f]? = some fr → fr.temps[i]? = some v → TempOk v :=
+  fun f i fr' w hf ht => by
     obtain ⟨fr, e, -, et⟩ := h f fr' hf
-    exact hr.tempBorrow f i l fr w e (by rw [← et]; exact ht)
+    exact hr.tempBorrow f i fr w e (by rw [← et]; exact ht)
 
 /-- `Rel.vok` at the same Ω. -/
 theorem Rel.vok_env {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
@@ -1379,8 +1402,26 @@ theorem Rel.vok_env {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → N
 /-- `Rel.tempBorrow` at the same Ω. -/
 theorem Rel.tempBorrow_env {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st st' : MState} {s : SState}
     (hr : Rel K ρ φ π st s) (he : st'.env = st.env) :
-    ∀ (f i l : Nat) (fr : Frame) (w : Value), st'.env[f]? = some fr → fr.temps[i]? = some (.borrow l w) → w ≠ .bot :=
-  fun f i l fr w hf ht => hr.tempBorrow f i l fr w (by rw [← he]; exact hf) ht
+    ∀ (f i : Nat) (fr : Frame) (v : Value), st'.env[f]? = some fr → fr.temps[i]? = some v → TempOk v :=
+  fun f i fr w hf ht => hr.tempBorrow f i fr w (by rw [← he]; exact hf) ht
+
+/-- `Rel.tempBorrow`'s first half at a temporary (WF-T): no loan, no mark. -/
+theorem Rel.tempLF {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
+    (hr : Rel K ρ φ π st s) {f i : Nat} {fr : Frame} {v : Value} (hf : st.env[f]? = some fr)
+    (ht : fr.temps[i]? = some v) : v.hasLoanOrMark = false :=
+  (hr.tempBorrow f i fr v hf ht).1
+
+/-- `Rel.tempBorrow`'s second half at a temporary holding a borrow: its content is not `⊥`. -/
+theorem Rel.tempBot {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
+    (hr : Rel K ρ φ π st s) {f i l : Nat} {fr : Frame} {w : Value} (hf : st.env[f]? = some fr)
+    (ht : fr.temps[i]? = some (.borrow l w)) : w ≠ .bot :=
+  (hr.tempBorrow f i fr _ hf ht).2.2 l w rfl
+
+/-- `Rel.tempBorrow` at a temporary: no borrow below its root (`StClean`'s clause, carried by the relation). -/
+theorem Rel.tempBBR {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
+    (hr : Rel K ρ φ π st s) {f i : Nat} {fr : Frame} {v : Value} (hf : st.env[f]? = some fr)
+    (ht : fr.temps[i]? = some v) : v.borrowBelowRoot = false :=
+  (hr.tempBorrow f i fr v hf ht).2.1
 
 /-- **A value sound at every typed future the relation at `s` compares at** (lead127): what a construction of `Rel`
 that places `v` in the state owes `Rel.vok` (a binding's content at `cl = false`, a temporary's at `cl = true`). Where

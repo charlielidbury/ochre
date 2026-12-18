@@ -280,6 +280,7 @@ theorem rel_stNot (ρ : Assignment) (φ' : Future) (hρ : ρ 0 ∈ₛ[dm.read] t
     (fun v hv => by
       simp [MState.heldVals, stNot, envB, selfNot, bB] at hv
       rcases hv with rfl | rfl <;> simp [Strict.VOk]) hρ
+    (fun v hv => by simp [MState.heldVals, stNot, envB, selfNot, bB] at hv; rcases hv with rfl | rfl <;> exact ⟨rfl, rfl⟩)
 
 /-- **The split's step applied at the column's own start**: the checker's start state for `Not`'s body (any state
 with `stNot`'s kernel in the plain mode), the reference's start state read from it (`SM'`) under any assignment

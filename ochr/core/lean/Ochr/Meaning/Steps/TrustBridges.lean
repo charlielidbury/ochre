@@ -36,7 +36,7 @@ theorem _root_.Ochr.Meaning.Steps.HeldAt.not_emptyFrame {st : MState} (he : st.e
 theorem rel_emptyFrame (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) {st : MState}
     (he : st.env = #[{}]) : Rel K ρ φ π st (emptyState 0) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ _ _ _ hv => (HeldAt.not_emptyFrame he hv).elim,
-    fun _ _ _ _ _ hf ht => (HeldAt.not_emptyFrame he (.temp hf ht)).elim⟩
+    fun _ _ _ _ hf ht => (HeldAt.not_emptyFrame he (.temp hf ht)).elim⟩
   · simp [skelAt, SM', MState.sstate, he, emptyState]
   · intro l _ ho
     obtain ⟨v, hv, -⟩ := ho

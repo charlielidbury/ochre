@@ -340,13 +340,13 @@ theorem vok_lend {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat}
 /-- After a lend, a temporary holding a borrow holds a content (the new one holds the number lent). -/
 theorem tempBorrow_lend {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     (hr : Rel K ρ φ π st s) {f j : Nat} {w : Value} (hw : w.Num) :
-    ∀ (f' i l : Nat) (fr : Frame) (w' : Value), (lendE st.env (.bind f j) st.nextLoan w)[f']? = some fr →
-      fr.temps[i]? = some (.borrow l w') → w' ≠ .bot := fun f' i l fr w' hf ht => by
+    ∀ (f' i : Nat) (fr : Frame) (w' : Value), (lendE st.env (.bind f j) st.nextLoan w)[f']? = some fr →
+      fr.temps[i]? = some w' → TempOk w' := fun f' i fr w' hf ht => by
   rcases temp_of_withTemp (st := { st with env := Env.setAtE st.env (.bind f j) (.loan st.nextLoan) })
     (v := .borrow st.nextLoan w) hf ht with ⟨fr0, hf0, ht0⟩ | e
   · obtain ⟨fr1, hf1, et⟩ := temps_setAtE_bind hf0
-    exact hr.tempBorrow f' i l fr1 w' hf1 (by rw [← et]; exact ht0)
-  · cases e; intro h0; rw [h0] at hw; cases hw
+    exact hr.tempBorrow f' i fr1 w' hf1 (by rw [← et]; exact ht0)
+  · cases e; exact TempOk.borrow hw.inert.toA.lf hw.inert.toA.nb fun h0 => by rw [h0] at hw; cases hw
 
 /-- **The relation after `&x`** (`x` a binding holding a number, nothing live): the checker's `x`
 holds `loan_lc` and `borrow_lc w` is in flight; the reference is `borrowPlace`'s state; the renaming

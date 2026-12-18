@@ -292,12 +292,12 @@ theorem rel_moveOut {π : Nat → Nat} {st : MState} {s : SState} {l : Nat} {w :
         (hr.vok ψ (hF ψ hψ) cl v)
         (fun hp => by rw [hp.2]; simp [Strict.VOk]))
       (fun hp => by rw [hp.1, hp.2]; simp only [Strict.VOk]; exact hvok ψ (hF ψ hψ)),
-    fun f' i' l' fr w' hf ht => (temp_of_withTemp hf ht).elim
+    fun f' i' fr w' hf ht => (temp_of_withTemp hf ht).elim
       (fun ⟨fr0, hf0, ht0⟩ => by
         obtain ⟨fr1, hf1, et⟩ := temps_setAtE_bind (env := st.env) (f := f) (i := i) (v' := .bot)
           (by rw [hE₁]; exact hf0)
-        exact hr.tempBorrow f' i' l' fr1 w' hf1 (by rw [← et]; exact ht0))
-      (fun e => by cases e; exact hwb)⟩
+        exact hr.tempBorrow f' i' fr1 w' hf1 (by rw [← et]; exact ht0))
+      (fun e => by cases e; exact TempOk.borrow hw.lf hw.nb hwb)⟩
   · -- skel
     have h1 := skel_pushTempE K ρ { st with env := E₁ } (.borrow l w)
     have h2 : (SM' K ρ { st with env := E₁ }).env.map (fun fr => fr.binds.map bindSkel) =

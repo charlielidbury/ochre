@@ -808,7 +808,7 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
       -- lead94 (the sealed meaning measured): the call's result is a member of `Nat`, so whole
       exact Strict.mem_whole (DataModel.read_wholeFields dm) hog.1
     · exact (pre_lsTR rfl hMB ρ hm0).of_kern (kern_lsT.trans (hkS.withTempT _ _))
-    · exact rel_withTempT_inertO ((rel_leafSR hr0 hm0).of_kern hkS) inertO_vR _ (VokAt.of_all (hvR a))
+    · exact rel_withTempT_inertO ((rel_leafSR hr0 hm0).of_kern hkS) inertO_vR _ (VokAt.of_all (hvR a)) rfl rfl
 
 /-- **`R`'s body at stage `b + 1`, simulated in the tail form** (`TailSim` from every assignment whose entry is at most
 `b`): assumes the checker fact `SplitRInv`. -/

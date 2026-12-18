@@ -38,7 +38,7 @@ theorem rel_transfer {K : RunCtx} {ρ ρ' : Assignment} {φ : Future} {π : Nat 
     (hvok' : ∀ v ∈ st'.heldVals, ∀ ψ : Future, Strict.VOk { K with Δ := Δ' } ρ' ψ false v)
     (hnt : ∀ fr ∈ st'.env, fr.temps = #[]) :
     Rel { K with Δ := Δ' } ρ' φ π st' s := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, hr.holders, hr.records, fun _ _ cl v h => ?_, fun f i l fr w hf ht => ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, hr.holders, hr.records, fun _ _ cl v h => ?_, fun f i fr w hf ht => ?_⟩
   rotate_left 5
   · obtain ⟨rfl, hm⟩ := heldAt_noTemps hnt h; exact hvok' v hm _
   · rw [hnt fr (Array.mem_of_getElem? hf)] at ht; simp at ht

@@ -270,10 +270,10 @@ theorem rel_pushBind_borrow {π : Nat → Nat} {st : MState} {s : SState} {T? : 
         split at hb0
         · cases hb0; simp only [Strict.VOk]; exact hw.vok _ _ _ _
         · exact hr'.vok ψ (hF ψ hψ) false _ ((HeldAt.bind hf0 hb0).to_withTemp _)),
-    fun f' i l' fr' w' hf ht => by
+    fun f' i fr' w' hf ht => by
       obtain ⟨fr0, hf0, et⟩ := temps_of_modifyBinds (g := fun bs => bs.push { hint := h, ty := some T, val := .borrow l w, proof := p, decl := d }) hf
       obtain ⟨fr1, hf1, -, et1⟩ := frame_to_withTemp (.borrow l w) hf0
-      exact hr'.tempBorrow f' i l' fr1 w' hf1 (et1 _ _ (by rw [← et]; exact ht))⟩
+      exact hr'.tempBorrow f' i fr1 w' hf1 (et1 _ _ (by rw [← et]; exact ht))⟩
   · -- skel
     have ht3sk : t₃.env.map (fun fr => fr.binds.map bindSkel) = s.env.map (fun fr => fr.binds.map bindSkel) := by
       rw [ht₃]; exact skel_setAt _ _ _
@@ -583,9 +583,9 @@ theorem rel_setBorrowNum {π : Nat → Nat} {st : MState} {s : SState} {f i : Na
     -- lead127 (`Rel.vok`): a held value is held before, or the binding now borrowing the number written
     fun ψ hψ cl w' hw' => (HeldAt.setAtE_bind hw').elim (hs.vok ψ (hF ψ hψ) cl w')
       (fun hp => by obtain ⟨rfl, rfl⟩ := hp; simp only [Strict.VOk]; exact hv'.vok _ _ _ _),
-    fun g' j l fr w' hf ht => by
+    fun g' j fr w' hf ht => by
       obtain ⟨fr0, hf0, et⟩ := temps_setAtE_bind hf
-      exact hs.tempBorrow g' j l fr0 w' hf0 (by rw [← et]; exact ht)⟩
+      exact hs.tempBorrow g' j fr0 w' hf0 (by rw [← et]; exact ht)⟩
   · exact skelAt_sandwich (skel_setAtE K ρ st f i (.borrow lb v'))
       (tokSame_setAtE K.uc st.env f i _ (by rw [hw0]; simp only [tokThru, hw.tokThru_false, hv'.tokThru_false]))
       hs.skel (skel_setAt s _ _).symm

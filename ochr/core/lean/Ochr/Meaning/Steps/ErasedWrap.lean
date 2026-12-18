@@ -364,7 +364,7 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hPB : ProofBindG)
   rcases hcase with ⟨hT, hk⟩ | ⟨hty, -, hTs⟩
   · refine ⟨⟨ρ, Δ, π, (.proof, .plain (TyM.prop True)), s,
       ⟨hk.absTy ▸ Nat.le_refl _, hk.nextLoan ▸ Nat.le_refl _, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
-      hrun, by rw [meanV], ?_, rfl, Pre.withTempT_proof hIP (hp.of_kern hk) T?, rel_withTempT_inertO (hr.of_kern hk) inertO_proof T? vokAt_proof,
+      hrun, by rw [meanV], ?_, rfl, Pre.withTempT_proof hIP (hp.of_kern hk) T?, rel_withTempT_inertO (hr.of_kern hk) inertO_proof T? vokAt_proof rfl rfl,
       laterOk_of_not_call (fun _ _ _ e => by cases e), by rw [hgoal], (TempsMean.refl _ _ _ _ _).of_kern (Kern.rfl' _) hk⟩, hkept, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
     · intro T e hg
       have ht1 := htrue (hg.resolve_right (by simp [tokThru]))

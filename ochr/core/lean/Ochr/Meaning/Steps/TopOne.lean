@@ -486,7 +486,7 @@ theorem rel_stB (K : RunCtx) (ρ : Assignment) (φ : Future) (I : List IndDecl) 
     Rel K ρ φ id (stB I r) (SM' K ρ (stB I r)) :=
   -- lead130 (`Rel.vok`): the state holds no value
   Rel.start_ok _ _ _ _ (fun l h => by simp [SState.Live, liveLabels_SM_stB] at h)
-    (fun v hv => by simp [MState.heldVals, stB] at hv)
+    (fun v hv => by simp [MState.heldVals, stB] at hv) (fun v hv => by simp [MState.heldVals, stB] at hv)
 
 theorem sgood_stB (K : RunCtx) (ρ : Assignment) (φ : Future) (I : List IndDecl) (r : MState) :
     Strict.SGood K.dm K.Γ φ (SM' K ρ (stB I r)) where

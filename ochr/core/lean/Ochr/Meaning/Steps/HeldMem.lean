@@ -222,7 +222,7 @@ theorem heldMem_of_vok {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat �
   have htip : borrowTip w ≠ .bot := by
     cases w with
     | borrow l' w' => exact hnest l' w' rfl
-    | bot => exact absurd rfl (hr.tempBorrow f i l fr .bot hf ht)
+    | bot => exact absurd rfl (hr.tempBot hf ht)
     | _ => intro e; cases e
   have hsh : (MState.mean K.dm K.M K.Γ ρ st).shape (.temp f i) = some l := by
     show Env.shape st.env (.temp f i) = some l

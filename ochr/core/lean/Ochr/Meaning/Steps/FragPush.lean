@@ -208,10 +208,10 @@ theorem rel_pushBind_borrowG {π : Nat → Nat} {st : MState} {s : SState} {T? :
         split at hb0
         · cases hb0; simp only [Strict.VOk]; exact hw.vok _ _ _ _
         · exact hr'.vok ψ (hF ψ hψ) false _ ((HeldAt.bind hf0 hb0).to_withTemp _)),
-    fun f' i l' fr' w' hf ht => by
+    fun f' i fr' w' hf ht => by
       obtain ⟨fr0, hf0, et⟩ := temps_of_modifyBinds (g := fun bs => bs.push { hint := h, ty := some T, val := .borrow l w, proof := p, decl := d }) hf
       obtain ⟨fr1, hf1, -, et1⟩ := frame_to_withTemp (.borrow l w) hf0
-      exact hr'.tempBorrow f' i l' fr1 w' hf1 (et1 _ _ (by rw [← et]; exact ht))⟩
+      exact hr'.tempBorrow f' i fr1 w' hf1 (et1 _ _ (by rw [← et]; exact ht))⟩
   · -- skel
     have ht3sk : t₃.env.map (fun fr => fr.binds.map bindSkel) = s.env.map (fun fr => fr.binds.map bindSkel) := by
       rw [ht₃]; exact skel_setAt _ _ _

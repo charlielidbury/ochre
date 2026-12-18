@@ -648,7 +648,7 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
       show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
       rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
     · exact (pre_ltT hdm hdec Δ ρ h0).of_kern (kern_ltT.trans (hkT.withTempT _ _))
-    · exact rel_withTempT_inertO ((rel_leafT hr0 h0).of_kern hkT) (inertO_ctorB 1 _) _ (VokAt.of_all (hvB 1 _))
+    · exact rel_withTempT_inertO ((rel_leafT hr0 h0).of_kern hkT) (inertO_ctorB 1 _) _ (VokAt.of_all (hvB 1 _)) rfl rfl
   · refine ⟨stlF, vT, tyB, ⟨bkF, stkF, hrF⟩, ρ, Δ, π, (datB dm 0, .plain (tyBM dm)), s,
       ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hrun', meanV_ctorB _ rfl _ _ _ 0 _, ?_, rfl, ?_, ?_⟩
     · rw [hsz, ← hkF.absTy]; decide
@@ -657,7 +657,7 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
       show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
       rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
     · exact (pre_lfT hdm hdec Δ ρ h0).of_kern (kern_lfT.trans (hkF.withTempT _ _))
-    · exact rel_withTempT_inertO ((rel_leafF hr0 h0).of_kern hkF) (inertO_ctorB 0 _) _ (VokAt.of_all (hvB 0 _))
+    · exact rel_withTempT_inertO ((rel_leafF hr0 h0).of_kern hkF) (inertO_ctorB 0 _) _ (VokAt.of_all (hvB 0 _)) rfl rfl
   · omega
 
 /-- **`Not`'s body, simulated in the tail form** (`TailSim`): assumes the checker fact `SplitNotInv`; of the data

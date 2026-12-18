@@ -350,6 +350,7 @@ theorem rel_stI (hρ : ∃ m, ρ 0 = .el0 Nat m) : Rel (KI dm D φ) ρ φ' id st
       refine ⟨fun _ _ e => (by cases e), fun _ _ => ?_⟩
       show ρ 0 ∈ₛ[dm.read] (ΔI 0).m
       rw [hm]; exact ⟨m, rfl⟩)
+    (fun v hv => by simp [MState.heldVals, stI, unitB, nB] at hv; rcases hv with rfl | rfl <;> exact ⟨rfl, rfl⟩)
 
 /-- The stage-0 closure is a member of the weakened type (`ClosureStage.stage_mem`, nothing to show
 below bound `0`). -/

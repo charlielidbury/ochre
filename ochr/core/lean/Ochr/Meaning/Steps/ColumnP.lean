@@ -256,6 +256,7 @@ theorem rel_stP (ρ : Assignment) (φ' : Future) (hρ : ∃ m, ρ 0 = .el0 Nat m
     (fun v hv => by
       simp [MState.heldVals, stP, selfP, nB] at hv
       rcases hv with rfl | rfl <;> simp [Strict.VOk]) (by obtain ⟨m, hm⟩ := hρ; show ρ 0 ∈ₛ[_] (ΔP 0).m; rw [hm]; exact ⟨m, rfl⟩)
+    (fun v hv => by simp [MState.heldVals, stP, selfP, nB] at hv; rcases hv with rfl | rfl <;> exact ⟨rfl, rfl⟩)
 
 end
 

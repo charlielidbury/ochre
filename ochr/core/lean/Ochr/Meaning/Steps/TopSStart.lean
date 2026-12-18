@@ -252,6 +252,7 @@ theorem fixNStart_I {dm : DataModel} {Γ : List IndDecl} {P : ProgState} (hPg : 
         rw [hw0] at hv; simp [MState.heldVals, st0I, stI, unitB, nB] at hv
         rcases hv with rfl | rfl <;> simp [Strict.VOk])
       (by obtain ⟨k, hk⟩ := hρ; show ρAt ρ m 0 ∈ₛ[_] (ΔI 0).m; rw [hk]; exact ⟨k, rfl⟩)
+      (fun v hv => by rw [hw0] at hv; simp [MState.heldVals, st0I, stI, unitB, nB] at hv; rcases hv with rfl | rfl <;> exact ⟨rfl, rfl⟩)
   · rw [hst, hSM]
     exact sgood_stIΓ dm _ φ Γ φ (ρAt ρ m) hρ
   · simp [defSn, bodySn, Term.valsOk]
