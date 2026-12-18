@@ -4251,6 +4251,19 @@ def blockClassAt (st : MState) (t : Term) (own : Option Bool) : Bool := Id.run d
       (match runT' (matchContent q) stC with | some (.ind .., _) => true | _ => false)
     | _ => match runT' (matchContent q) stC with | some (.zero, _) | some (.succ _, _) => true | _ => false
 
+/-- lead125: the class of `stepAssign_plain` (`NotLentProof` at `evalCore`'s entry, `coreEntryE`): a write through a
+direct place, its run's flag recorded, NOT the `lentProofAssign` class: untyped (the entry's `typing` false), or typed
+with the prefix run from the entry returning no write (`asgPrefixE`'s first component `none`, as WA01 reads it). A
+prefix that fails is NOT tagged (no credit). -/
+def asgPlainClassAt (st : MState) (t : Term) (own : Option Bool) : Bool :=
+  match t, own with
+  | .assign ap u, some typed =>
+    placeDirectE ap && (!typed ||
+      match runT' (asgPrefixE 1000 typed ap u) (coreEntryE st typed t) with
+      | some ((none, _, _, _, _, _), _) => true
+      | _ => false)
+  | _, _ => false
+
 /-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
 start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
 place's shape, the call's head, the `let`'s right-hand side. -/
@@ -4273,7 +4286,10 @@ def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
   -- lead108: the class of `stepMatchTailSev_val` (`tailSevClassAt`) or `stepMatchTailNat_val` (`tailNatClassAt`), which
   -- the map credits
   let tl := if tailSevClassAt st t own || tailNatClassAt st t own then " | tail class" else ""
-  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}{blk}{tl}"
+  -- lead125: the class of `stepAssign_plain` (`asgPlainClassAt`), which the map credits; the rest of the direct writes
+  -- (the `lentProofAssign` class) keep `stepAssign_direct`
+  let ap := if asgPlainClassAt st t own then " | assign plain class" else ""
+  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}{blk}{tl}{ap}"
 
 /-! ### lead85, job 1 (a): the hint at an unchecked run (rows HO00 to HO02)
 

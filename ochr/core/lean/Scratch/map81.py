@@ -44,7 +44,12 @@ CASES = {
     'place': [('stepPlace_direct5', 'Machine/PlaceInv.lean', lambda c: 'unerased' in c and 'direct' in c),
               ('stepPlace_proofVar', 'ErasedWrap.lean', lambda c: 'erased' in c and 'unerased' not in c and 'direct var' in c)],
     'borrow': [('stepBorrow_direct', 'MasterBorrow.lean', lambda c: 'unerased' in c and 'direct' in c)],
-    'assign': [('stepAssign_direct', 'MasterAssign.lean', lambda c: 'unerased' in c and 'direct' in c)],
+    # lead125: split by class: the write that is NOT the `lentProofAssign` class (Sweep's asgPlainClassAt, which mapCls
+    # tags " | assign plain class") needs no AssignLentProofC (stepAssign_plain); the class's runs keep stepAssign_direct
+    'assign': [('stepAssign_plain', 'MasterAssign.lean',
+                lambda c: 'unerased' in c and 'direct' in c and 'assign plain class' in c),
+               ('stepAssign_direct', 'MasterAssign.lean',
+                lambda c: 'unerased' in c and 'direct' in c and 'assign plain class' not in c)],
     'letIn': [('stepLetIn_unerasedAll', 'MasterUntyped.lean', lambda c: 'unerased' in c)],
     'seq': [('stepSeq_unerased', 'MasterUntyped.lean', lambda c: 'unerased' in c)],
     # lead92 (D437): ValKindsG derived from ValAgreeG and ValRefG

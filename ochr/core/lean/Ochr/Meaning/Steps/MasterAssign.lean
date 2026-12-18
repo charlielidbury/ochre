@@ -289,6 +289,12 @@ def AssignLentProofC (K : RunCtx) (φ : Future) : Prop :=
   ∀ (m : Nat) (ρ : Assignment) (p : Place) (u : Term), p.Direct →
     CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size ∧ LentProofFires m p u st)
 
+/-- **The run is NOT of the `lentProofAssign` class** (lead125; the premise of `stepAssign_plain`): at `evalCore`'s entry
+state, where the run type-checks (`typing`), the write's prefix does not take the `lentProofAssign` branch. Tested by the
+sweep at the recorded entry (`asgPlainClassAt`, which `mapCls` tags " | assign plain class"). -/
+def NotLentProof (m : Nat) (p : Place) (u : Term) (st : MState) : Prop :=
+  st.typing = true → ¬ LentProofFires m p u st
+
 /- `AssignHintUC` (the untyped write of a right-hand side the reference reads at the hint, a class LEFT STATED by
 RULING-84-3 as a shortcut taken knowingly, docs/31 D426: 63 covered runs, 53 sealed write-backs and 10 bare constructors
 the checker hints) is DELETED (lead85, the general statement's eleventh change, docs/31 D427): the write-backs take the
@@ -300,19 +306,25 @@ section
 variable {K : RunCtx} {φ : Future}
 
 set_option maxHeartbeats 4000000 in
-/-- **The write through a direct place, at `evalCore`, in general** (typed or untyped, at every tail flag), from the
-bundle: `AssignInvD` (checker), `AssignHintG`, `AssignMemG`, `AssignWriteG`, `OpenStepG`, `AssignLentOkG` (mixed), the
-`lentProofAssign` class stated (`AssignLentProofC`), the induction hypothesis at the value's run, and `Strict.FundCtx`. -/
-theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (hW : AssignWriteG)
-    (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : AssignLentProofC K φ) (hQA : QuietAssignPlaceG)
+/-- **The write through a direct place, at `evalCore`, in general, under a class `Q` of entry states** (typed or
+untyped, at every tail flag; lead125: `assign_coreT` with the class a parameter), from the bundle: `AssignInvD`
+(checker), `AssignHintG`, `AssignMemG`, `AssignWriteG`, `OpenStepG`, `AssignLentOkG` (mixed), the `lentProofAssign`
+class's run AT THE CLASS `Q` (`hLP`: vacuous where `Q` excludes it, `NotLentProof`), the induction hypothesis at the
+value's run, and `Strict.FundCtx`. -/
+theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG)
+    (hW : AssignWriteG) (hOS : OpenStepG) (hLO : AssignLentOkG) (hQA : QuietAssignPlaceG)
     (hQO : QuietOpenWriteG) (hc : Strict.FundCtx K)
-    {ρ : Assignment} {m : Nat} {p : Place} {u : Term} (hdir : p.Direct) (ih : IH K φ (m + 3)) :
-    CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size) := by
-  intro st st' typed hint v T? s π hue hP hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+    {ρ : Assignment} {m : Nat} {p : Place} {u : Term}
+    (hLP : CoreSimKT K ρ φ (m + 1) (.assign p u)
+      (fun st => 0 < st.env.size ∧ Q st ∧ st.typing = true ∧ LentProofFires m p u st))
+    (hdir : p.Direct) (ih : IH K φ (m + 3)) :
+    CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size ∧ Q st) := by
+  intro st st' typed hint v T? s π hue hPQ hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  have hP : 0 < st.env.size := hPQ.1
   obtain ⟨rfl, rfl, hcase⟩ := hAI m typed p u hint st st' bh v T? hdir hp.labels h
   rcases hcase with ⟨rfl, b, r, st₀, hpl⟩ | ⟨n, st₀, st₁, stK, stT, hu, Tp0, Td0, strong, storable, v₀, T₀, b₀, b₁, b₂,
     b₃, b₄, rfl, hpre, hq₀, hm₀, htn₀, htd₀, hty₀, hct₀, hu₀, hchk, hty₁, hqK, hKI, hmK, htyK, hasg, hopen, hg₁, hgT⟩
-  · exact hLP m ρ p u hdir st st' true hint .unit (some .tUnit) s π hue ⟨hP, b, r, st₀, hpl⟩ hty hm hctl htn htd hcd hp hrt
+  · exact hLP st st' true hint .unit (some .tUnit) s π hue ⟨hP, hPQ.2, hty, b, r, st₀, hpl⟩ hty hm hctl htn htd hcd hp hrt
       hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   -- the prefix: the value's run's entry conditions, and the hint
   have hab' : u.absBelow st.absTy.size := fun σ hσ => hab σ (by simpa [Term.anyAtom] using hσ)
@@ -467,6 +479,21 @@ theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (
     rw [hglu, ← hq₀.goal]
   · exact (((((Kept.of_quiet hq₀ hm₀).trans hK₁).trans hKw).trans (Kept.of_quiet hqK hmK)).trans hK₂).trans hK₄
 
+/-- `CoreSimKT` at a smaller class of entry states (its entry predicate is a premise). -/
+theorem CoreSimKT.mono {ρ : Assignment} {n : Nat} {t : Term} {P P' : MState → Prop} (h : ∀ st, P' st → P st)
+    (hc : CoreSimKT K ρ φ n t P) : CoreSimKT K ρ φ n t P' :=
+  fun st st' typed hint v T? s π hue hP => hc st st' typed hint v T? s π hue (h st hP)
+
+/-- **The write through a direct place, at `evalCore`, in general** (as before lead125): `assign_coreTQ` at every entry
+state, the `lentProofAssign` class stated (`AssignLentProofC`). -/
+theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (hW : AssignWriteG)
+    (hOS : OpenStepG) (hLO : AssignLentOkG) (hLP : AssignLentProofC K φ) (hQA : QuietAssignPlaceG)
+    (hQO : QuietOpenWriteG) (hc : Strict.FundCtx K)
+    {ρ : Assignment} {m : Nat} {p : Place} {u : Term} (hdir : p.Direct) (ih : IH K φ (m + 3)) :
+    CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size) :=
+  (assign_coreTQ (Q := fun _ => True) hAI hHt hMm hW hOS hLO hQA hQO hc
+    ((hLP m ρ p u hdir).mono fun _ h => ⟨h.1, h.2.2.2⟩) hdir ih).mono fun _ h => ⟨h, trivial⟩
+
 /-- The table reads every assignment as `()`, unerased (the decision procedure's `declOf` and `preFlags` at it). -/
 theorem decTab_assign {D : Decisions} {st : MState} (hD : DecTab D st) (p : Place) (u : Term) :
     (∀ sc, D.declOf sc (.assign p u) = .unit) ∧ (∀ sc, D.flags sc (.assign p u) = (false, false)) :=
@@ -500,6 +527,22 @@ theorem stepAssign_direct (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMe
     (fun st _ => by rw [hdz]; exact ⟨(fun e => by cases e), rfl⟩)
     (assign_coreT (K := { K with Δ := Δ }) hAI hHt hMm hW hOS hLO (hLP Δ) hQA hQO ⟨hc.globals, hc.sorts⟩ hdir ih)
     st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+
+/-- **The step for a write through a direct place that is NOT the `lentProofAssign` class** (lead125; split by class as
+`stepVal_untyped` is from `stepVal_of3`): at `evalCore` (as `stepMatchTailSev_val` is stated, its class a property of
+`evalCore`'s entry state), from the entry states where the run does not take the `lentProofAssign` branch
+(`NotLentProof`: untyped, or the prefix's `lentProofAssign` returns no write), DERIVED from 6 named facts WITHOUT the
+class `AssignLentProofC`: `AssignInvD` (checker), `AssignHintG`, `AssignMemG`, `AssignWriteG`, `OpenStepG`,
+`AssignLentOkG` (mixed), and `Strict.FundCtx`. The class's 4 covered runs keep `stepAssign_direct`. -/
+theorem stepAssign_plain (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (hW : AssignWriteG)
+    (hOS : OpenStepG) (hLO : AssignLentOkG) (hc : Strict.FundCtx K) :
+    ∀ m, IH K φ (m + 3) → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place) (u : Term), p.Direct →
+      CoreSimKT { K with Δ := Δ } ρ φ (m + 1) (.assign p u)
+        (fun st => 0 < st.env.size ∧ NotLentProof m p u st) := by
+  intro m ih Δ ρ p u hdir
+  exact assign_coreTQ (K := { K with Δ := Δ }) (Q := NotLentProof m p u) hAI hHt hMm hW hOS hLO quietAssignPlaceG
+    quietOpenWriteG ⟨hc.globals, hc.sorts⟩
+    (fun _ _ _ _ _ _ _ _ _ hP => absurd hP.2.2.2 (hP.2.1 hP.2.2.1)) hdir ih
 
 end
 
