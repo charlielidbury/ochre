@@ -114,6 +114,14 @@ builds only canonical codes, and no counterexample). -/
 def PiCanon (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop :=
   ∃ T : TyM, meanV K ρ ψ (.plain TyM.err) (.tPi cs t rd) = .ty T ∧ T.Canon
 
+/-- **A type value means a type** (the orchestrator's ruling of 18 December, lead126; `OPEN.md` row 101): its meaning
+is a canonical type that is NOT THE ERROR TYPE (`TyM.isErr`). At `D(ps)` that is: the declaration exists and the
+parameters are members of their declared types (`paramsOk`, the reference's strict `.tind`); at `a = b : A`: `EqOk`
+(the reference's strict `.eq`); at `&A`, asked of `A` (the reference's strict `.ref`: `A`'s meaning a member of
+`Sort 1`, which the error type is not). EXCLUDES lead125's `.tEq .tNat .tUnit .tUnit` (`SortLevelG`, row 101). -/
+def MeansTy (v : Value) : Prop :=
+  ∃ T : TyM, meanV K ρ ψ (.plain TyM.err) v = .ty T ∧ T.Canon ∧ T.isErr = false
+
 mutual
 /-- **A sound value** (lead116 §1.2; lead117). By kind:
 - `0`, `()`, the type formers `Nat`/`Unit`, a universe, `⊥`, `⋆`, a loan, a global: nothing (`⋆`'s soundness is where it
@@ -123,8 +131,9 @@ mutual
 - a borrow, a static loan: the content sound at the same reading.
 - a constructor value: parameters sound (closed), fields sound (at `cl`), and, closed with written parameters, a member
   of its own type (`IndOk`).
-- `&A`: `A` sound and meaning a canonical type (excludes lead109's `&0`).
-- `a = b : A`, `D(ā)`: their values sound.
+- `&A`: `A` sound and meaning a type (`MeansTy`: canonical, not the error type; excludes lead109's `&0`).
+- `a = b : A`, `D(ā)`: their values sound, and the value means a type (`MeansTy`, lead126: excludes an ill-formed type
+  value whose meaning is the error type: `EqOk` or `paramsOk` failing).
 - a Π-type value: captures and recorded types sound, code sound, captures members of their recorded types, and its
   meaning a canonical code (`PiCanon`, unsettled).
 - a closure: captures, recorded types and code sound, and `CloOk` (a block head, or the code runs to a member of
@@ -137,9 +146,9 @@ def VOk (cl : Bool) : Value → Prop
   | .borrow _ w => VOk cl w
   | .gloan _ w => VOk cl w
   | .ind ty c h ps fs => VOkL true ps ∧ VOkL cl fs ∧ (cl = true → IndOk K ρ ψ ty c h ps fs)
-  | .tRef A => VOk true A ∧ ∃ T : TyM, meanV K ρ ψ (.plain TyM.err) A = .ty T ∧ T.Canon
-  | .tEq A a b => VOk true A ∧ VOk true a ∧ VOk true b
-  | .tInd _ ps => VOkL true ps
+  | .tRef A => VOk true A ∧ MeansTy K ρ ψ A
+  | .tEq A a b => VOk true A ∧ VOk true a ∧ VOk true b ∧ MeansTy K ρ ψ (.tEq A a b)
+  | .tInd n ps => VOkL true ps ∧ MeansTy K ρ ψ (.tInd n ps)
   | .tPi cs t rd => VOkL true cs ∧ VOkRd rd ∧ TOk t ∧
       CapsOk K.dm.read (capsVals K ρ ψ cs) (capsTys K ρ ψ rd) ∧ PiCanon K ρ ψ cs t rd
   | .clo cs t rd => VOkL true cs ∧ VOkRd rd ∧ TOk t ∧ CloOk K ρ ψ cs t rd

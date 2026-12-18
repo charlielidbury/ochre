@@ -119,17 +119,20 @@ theorem vok_congrA : ∀ (cl : Bool) (v : Value), (∀ σ, v.anyAtom (· == .abs
       vokL_congrA cl fs (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.1,
       fun hcl => indOk_congrA ha (h.2.2 hcl)⟩
   | _, .tRef A, ha, h => by
-    simp only [VOk] at h ⊢
+    simp only [VOk, MeansTy] at h ⊢
     refine ⟨vok_congrA true A (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1, ?_⟩
     rw [← meanV_congrA K Δ' ρ ρ' ψ A _ (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ]))]; exact h.2
   | _, .tEq A a b, ha, h => by
-    simp only [VOk] at h ⊢
-    exact ⟨vok_congrA true A (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1,
+    simp only [VOk, MeansTy] at h ⊢
+    refine ⟨vok_congrA true A (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1,
       vok_congrA true a (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.1,
-      vok_congrA true b (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.2⟩
-  | _, .tInd _ ps, ha, h => by
-    simp only [VOk] at h ⊢
-    exact vokL_congrA true ps (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h
+      vok_congrA true b (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.2.1, ?_⟩
+    -- lead126: the value means a type, transported as `&A`'s and `PiCanon` are
+    rw [← meanV_congrA K Δ' ρ ρ' ψ (.tEq A a b) _ ha]; exact h.2.2.2
+  | _, .tInd n ps, ha, h => by
+    simp only [VOk, MeansTy] at h ⊢
+    refine ⟨vokL_congrA true ps (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1, ?_⟩
+    rw [← meanV_congrA K Δ' ρ ρ' ψ (.tInd n ps) _ ha]; exact h.2
   | _, .tPi cs t rd, ha, h => by
     simp only [VOk, PiCanon] at h ⊢
     refine ⟨vokL_congrA true cs (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1,

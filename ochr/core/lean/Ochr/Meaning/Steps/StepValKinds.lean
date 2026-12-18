@@ -222,7 +222,8 @@ theorem valRef_ind {ty : String} {c : Nat} {h : Hint} {ps fs : List Value}
 theorem valRef_tRef {A : Value} (hv : Strict.VOk K ρ φ true (.tRef A)) (H : TyS) (s : SState) :
     (strictVal K.dm.read (.tRef A) (meanV K ρ φ H (.tRef A),
       { valT K ρ φ H (.tRef A) with label := none }) s).isSome := by
-  have hx : ∃ T, meanV K ρ φ H (.tRef A) = .ty T ∧ T.Canon := by rw [meanV]; exact hv.2
+  have hx : ∃ T, meanV K ρ φ H (.tRef A) = .ty T ∧ T.Canon := by
+    obtain ⟨T, hT, hc, -⟩ := hv.2; rw [meanV]; exact ⟨T, hT, hc⟩
   rw [valT_tyUniv _ rfl]
   simp only [strictVal]
   split
