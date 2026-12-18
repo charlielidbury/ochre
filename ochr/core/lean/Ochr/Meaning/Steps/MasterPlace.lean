@@ -62,10 +62,24 @@ label reached at the place by the checker's sites (`Env.sitesOf`), to a state wh
 `FragEnd.rel_end` is its case of one loan of a number); (M) the reference's access is any such chain (its rounds end
 in label order, the checker in path and content order; ends reached together commute: `RelendComm.relend_comm`,
 `SState.endLabel_comm`), with the strict tests carried across the orders. It keeps the goal (the goal clause, lead48,
-docs/31 D290; READ TRUE: an [End] substitutes with `types := false`, and a fill's re-run is a private run, D288). -/
+docs/31 D290; READ TRUE: an [End] substitutes with `types := false`, and a fill's re-run is a private run, D288).
+
+RESTATED (lead134, 18 December; `OPEN.md` row 79). CASE (A), a TEMPORARY holding a borrow over an open value ended
+inside a private copy (where `endBorrow` skips [Repack], `tyAt` of a temporary being `none`): `Rel.tempBorrow` now
+carries WF-T (no loan or mark in a temporary) and no borrow below a temporary's root, and from these the strict end at
+every label whose holder is a temporary is PROVED at every related state (`endOk_temp`, `Steps/HeldMem.lean`) GIVEN
+one context condition this fact does not take: a global's meaning closed wherever it is open (`ClosedTip`), needed
+only where the borrowed content is a global's value (`.gfn n`); `Pre`'s `GlobalsOk` gives it for an accepted global
+of the state, not for the function under check nor for a name that is no global of the state. CASE (B), a fill's end
+re-running a sealed program, is a sub-run of the evaluator: the fact now takes the induction hypothesis below the
+access's fuel (`IH K φ n`, as `PlaceTypeG` takes it), supplied by its two consumers (`place_coreT`, `borrow_coreT`)
+from theirs. -/
 def AccessG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState) (s : SState) (p : Place)
     (pos : Pos) (n bh : Nat),
+    -- lead134 (case (B), row 79): the induction hypothesis below the access's fuel, in `PlaceTypeG`'s form (a fill's
+    -- end re-runs a sealed program: a sub-run of the evaluator)
+    IH K φ n →
     ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     resolve s p = some (pos, p.steps.2) →
     (st.typing = false → AccessOk K φ s pos (dataHit p.steps.2)) →
@@ -452,6 +466,8 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
     {π : Nat → Nat} {st st' : MState} {s : SState} {p : Place} {v : Value} {n bh : Nat}
     (hm : ModeR st) (hne : 0 < st.env.size) (hp : Pre K ρ st) (hr : Rel K ρ φ π st s)
     (hS : Strict.SGood K.dm K.Γ φ s)
+    -- lead134 (`AccessG`'s new premise, case (B)): the induction hypothesis below the access's fuel
+    (hih : IH K φ n)
     (hok : st.typing = false →
       (SM.guarded (ContentOk K φ p) (readPlace K φ p (K.D.copy (K.D.placeDecl (scopeOf s) p))) s).isSome)
     (hcl : st.typing = true → ContentOk K φ p s → ∀ x s'', contentOf K φ p s = some (x, s'') →
@@ -475,7 +491,7 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
     split
     · rename_i hc; unfold ContentOk at hc; rw [hres] at hc; exact fun _ => hc
     · simp
-  obtain ⟨hAok, ρ', Δ', π', hext, hkept, htyp, hpA, hrA, hgA, hTA⟩ := hA K ρ φ π st stA s p pos n bA hm hne hp hr hS hres hokA hDA hacc
+  obtain ⟨hAok, ρ', Δ', π', hext, hkept, htyp, hpA, hrA, hgA, hTA⟩ := hA K ρ φ π st stA s p pos n bA hih hm hne hp hr hS hres hokA hDA hacc
   have hsc' : scopeOf s = DecideScope.topReadings stA := by rw [hsc, hkept.top]
   have hneA : 0 < stA.env.size := by rw [hkept.size]; exact hne
   -- the reference's read is not guarded away: the access's tests pass
@@ -694,6 +710,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
   have hx := runT_place K ρ φ st.curTail (hintM K ρ hint) p s hfl
   obtain ⟨ρ', Δ', π', r, s', he', hrd, hmean, hlab, hp', hr', hK', hty', hg', hTR⟩ :=
     readPlace_sim (K := { K with Δ := Δ₁ }) hRI hBW hA hROC hRO (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS
+      (fun m' hm' Δ' ρ' => hih m' (by omega) Δ' ρ')
       (fun e => by
         have := hok (by rw [← hty, ← hty₁]; exact e)
         rw [hx] at this; exact this)

@@ -222,8 +222,8 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
     unfold ContentOk at hg; rw [hres] at hg; exact hg
   have hDA : DecTab K.D stA := DecTab.back hD hgA
   obtain ⟨hAok, ρ₂, Δ₂, π₂, he₂, hK₂, hty₂, hp₂, hr₂, hg₂, hTA⟩ :=
-    hA { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stA s p pos n b₂ (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1)
-      hp₁ hr₁ hS hres hokA hDA hacc
+    hA { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stA s p pos n b₂ (fun m' hm' Δ' ρ' => hih m' (by omega) Δ' ρ')
+      (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1) hp₁ hr₁ hS hres hokA hDA hacc
   have hguard : SM.guarded (ContentOk K φ p) (borrowPlace K φ p) s = borrowPlace K φ p s :=
     SM.guarded_of (by unfold ContentOk; rw [hres]; exact hAok)
   have hsA : 0 < stA.env.size := by rw [hK₂.size, hK₁.size]; exact hP.1
