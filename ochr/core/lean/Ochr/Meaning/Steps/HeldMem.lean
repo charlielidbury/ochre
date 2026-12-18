@@ -108,7 +108,7 @@ none, so it means `err`. (At a state meeting `Pre` the case is vacuous: (WF10), 
 anywhere in Ω, temporaries included; the lemma does not need it.) -/
 theorem tip_of_vok (K : RunCtx) (ρ : Assignment) (ψ : Future) : ∀ (w : Value), Strict.VOk K ρ ψ true w →
     w.hasLoanOrMark = false → borrowTip w ≠ .bot →
-    (∀ n, borrowTip w = .gfn n → ∃ U, (K.C.global n).1 ∈ₛ[K.dm.read] U) →
+    (∀ n, borrowTip w = .gfn n → ClosedTip K.dm.read (K.C.global n).1) →
     ClosedTip K.dm.read (meanV K ρ ψ (.plain TyM.err) w)
   | .zero, _, _, _, _ => by rw [meanV]; exact .inl ⟨fun e => (by cases e), fun _ _ _ _ e => (by cases e)⟩
   | .unit, _, _, _, _ => by rw [meanV]; exact .inl ⟨fun e => (by cases e), fun _ _ _ _ e => (by cases e)⟩
@@ -119,7 +119,7 @@ theorem tip_of_vok (K : RunCtx) (ρ : Assignment) (ψ : Future) : ∀ (w : Value
   | .bot, _, _, hb, _ => absurd rfl hb
   | .loan _, _, hl, _, _ => by simp [Value.hasLoanOrMark, Value.anyAtom] at hl
   | .gloan _ _, _, hl, _, _ => by simp [Value.hasLoanOrMark, Value.anyAtom] at hl
-  | .gfn n, _, _, _, hg => by rw [meanV]; exact .inr (hg n rfl)
+  | .gfn n, _, _, _, hg => by rw [meanV]; exact hg n rfl
   | .succ w, hv, _, _, _ => by
     simp only [Strict.VOk] at hv
     have h := hv.2 trivial
@@ -209,14 +209,17 @@ holding `π l`, whose content is a CLOSED member of `heldTy (π l)` at every fut
 `SGood.holder` (open membership), `Rel.vok` at the temporary (`VOk true`), `Rel.tempBorrow` (the top is not `⊥`) and
 `mem_of_omem_mem`. EXPLICIT HYPOTHESES, not yet carried by the relation: `hlm` (no loan or mark in the content: a loan
 means the future at another label), `hnest` (no `⊥` at the end of a nested borrow chain: `noNestedBot_of_borrowBelowRoot`
-gives it from `StClean`), `hglob` (a global at the chain's end means a closed member of some type: `GlobalsOk.mem`).
+gives it from `StClean`), `hglob` (a global at the chain's end means a value closed wherever it is open: a closed member
+of some type, `GlobalsOk.mem`, or a closure; lead134 weakened it from membership to `ClosedTip`).
+SINCE lead134 the first two are the relation's (`Rel.tempBorrow`: `heldMem_of_rel`), the third the context's
+(`OpaqueCtx.globals`).
 A content with unwritten constructor parameters needs nothing (it means `err` at a temporary), and at a state meeting
 `Pre` it cannot occur: (WF10) covers temporaries (`Env.values` over `allPos`). -/
 theorem heldMem_of_vok {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
     {f i l : Nat} {fr : Frame} {w : Value} (hf : st.env[f]? = some fr) (ht : fr.temps[i]? = some (.borrow l w))
     (hlm : w.hasLoanOrMark = false) (hnest : ∀ l' w', w = .borrow l' w' → borrowTip w' ≠ .bot)
-    (hglob : ∀ n, borrowTip w = .gfn n → ∃ U, (K.C.global n).1 ∈ₛ[K.dm.read] U) :
+    (hglob : ∀ n, borrowTip w = .gfn n → ClosedTip K.dm.read (K.C.global n).1) :
     ∃ j, s.shape (.temp f j) = some (π l) ∧
       ∀ ψ, RelF φ s ψ ∧ TypedLive K s ψ → s.valAt (.temp f j) ψ ∈ₛ[K.dm.read] s.heldTy (π l) := by
   have htip : borrowTip w ≠ .bot := by
@@ -240,5 +243,55 @@ theorem heldMem_of_vok {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat �
   have hv := hr.vok ψ hψ true (.borrow l w) (.temp hf ht)
   simp only [Strict.VOk] at hv
   exact mem_of_omem_tip (tip_of_vok K ρ (fun l => ψ (π l)) w hv hlm htip hglob) hom
+
+/-- A borrow's content holds no loan or mark where the borrow holds none. -/
+theorem lf_of_borrow {l : Nat} {w : Value} (h : (Value.borrow l w).hasLoanOrMark = false) : w.hasLoanOrMark = false := by
+  simp only [Value.hasLoanOrMark, Value.anyAtom, Bool.false_or] at h; exact h
+
+/-- **The temporary holder's bridge at the relation alone** (lead134): `heldMem_of_vok` with its first two hypotheses
+supplied by `Rel.tempBorrow` (WF-T: no loan or mark; no borrow below the root, so no nested chain) and the third by
+the context (every global's meaning closed wherever it is open). -/
+theorem heldMem_of_rel {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
+    (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s) (hglob : ∀ n, ClosedTip K.dm.read (K.C.global n).1)
+    {f i l : Nat} {fr : Frame} {w : Value} (hf : st.env[f]? = some fr) (ht : fr.temps[i]? = some (.borrow l w)) :
+    ∃ j, s.shape (.temp f j) = some (π l) ∧
+      ∀ ψ, RelF φ s ψ ∧ TypedLive K s ψ → s.valAt (.temp f j) ψ ∈ₛ[K.dm.read] s.heldTy (π l) :=
+  heldMem_of_vok hr hS hf ht (lf_of_borrow (hr.tempLF hf ht)) (noNestedBot_of_borrowBelowRoot (hr.tempBBR hf ht))
+    fun n _ => hglob n
+
+/-- **`AccessG`'s case (A) EXCLUDED** (lead134, `OPEN.md` row 79): at a reference state related to the checker's by `Rel`,
+with the reference's invariant and every global's meaning closed wherever it is open (`OpaqueCtx.globals`), the
+reference's STRICT END (`EndOk`) holds at every label whose holder is a TEMPORARY. The reference's temporary holder
+is matched by a checker temporary holding the label's borrow (`SimEq`'s last clause), whose content is a closed member
+of the label's content type at every typed future (`heldMem_of_rel`); holders are unique (`SGood.uniq`). So the
+checker's skipped re-test at a temporary holder inside a private copy (`endBorrow`'s `tyAt` of a temporary is `none`)
+loses nothing: the end it skips is strict by the relation. -/
+theorem endOk_temp {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
+    (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s) (hglob : ∀ n, ClosedTip K.dm.read (K.C.global n).1)
+    {L f j : Nat} (hh : s.holderOf L = some (.temp f j)) : EndOk K φ s L := by
+  intro r hr' ψ hψ
+  rw [hh] at hr'
+  cases hr'
+  have hsh : s.shape (.temp f j) = some L := by
+    have h := List.find?_some hh
+    simpa using h
+  obtain ⟨i, l, hcl, rfl⟩ := hr.sim.2.2.2.2 f j L hsh
+  have hcl' : Env.shape st.env (.temp f i) = some l := hcl
+  rw [shape_eq_shapeOf, valAt_temp_lookup] at hcl'
+  rcases hf : st.env[f]? with _ | fr
+  · rw [hf] at hcl'; simp [shapeOf] at hcl'
+  rw [hf] at hcl'
+  rcases ht : fr.temps[i]? with _ | v
+  · simp [ht, shapeOf] at hcl'
+  simp only [Option.bind_some, ht, Option.getD_some] at hcl'
+  cases v with
+  | borrow l' w =>
+    simp only [shapeOf, Option.some.injEq] at hcl'
+    subst hcl'
+    obtain ⟨j', hj', hmem⟩ := heldMem_of_rel hr hS hglob hf ht
+    have e := hS.uniq _ _ _ hsh hj'
+    cases e
+    exact hmem ψ (typedFut_rel hS hψ)
+  | _ => simp [shapeOf] at hcl'
 
 end Ochr.Meaning.Steps
