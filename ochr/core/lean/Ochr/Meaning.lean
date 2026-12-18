@@ -324,6 +324,7 @@ import Ochr.Meaning.Strict.MemReadsCE
 import Ochr.Meaning.Strict.FieldWriteCE
 import Ochr.Meaning.Strict.Typed
 import Ochr.Meaning.Strict.VOk
+import Ochr.Meaning.Strict.VOkCongrE
 import Ochr.Meaning.Strict.ReadProto
 import Ochr.Meaning.Strict.Witness
 import Ochr.Meaning.Strict.WitnessLet
