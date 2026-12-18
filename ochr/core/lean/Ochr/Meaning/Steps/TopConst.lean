@@ -92,7 +92,7 @@ by E16 (`OptTyClean given`) at the body's evaluation, whose given IS the goal. -
 def ConstStartAt (P : ProgState) (d : Def) (_st' : MState) (w : ConstWit) : Prop :=
   ∀ (ρ : Assignment) (φ : Future),
     Pre (P.ctx dm D Γ w.st₂) ρ w.st₁ ∧ Rel (P.ctx dm D Γ w.st₂) ρ φ id w.st₁ (SM' (P.ctx dm D Γ w.st₂) ρ w.st₁) ∧
-    Strict.SGood dm Γ φ (SM' (P.ctx dm D Γ w.st₂) ρ w.st₁) ∧ d.body.valsOk (Strict.ValsP (P.ctx dm D Γ w.st₂) ρ φ) ∧
+    Strict.SGood dm Γ φ (SM' (P.ctx dm D Γ w.st₂) ρ w.st₁) ∧ d.body.valsOk (Strict.ValsE (P.ctx dm D Γ w.st₂) ρ φ) ∧
     d.body.absBelow w.st₁.absTy.size ∧ d.body.EmbTyped (P.ctx dm D Γ w.st₂) ρ w.st₁ ∧
     HintBelow (some w.goal) w.st₁.absTy.size ∧ EvalClean Γ w.st₁ d.body (some w.goal) ∧
     OptTyClean w.st₁.absTy.size (some w.goal) ∧ d.body.hasHolePrim = false ∧ DecTab (D w.st₂) w.st₂
@@ -165,7 +165,7 @@ theorem const_member
       (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab het hhb hec hhole (fun h => by cases h) hdt (some w.goal)
       hgc w.bh hev
   rw [htn] at hx
-  have hgood := (Strict.fund_all hfc d.body hvals false _ _ s' r hsg hx).1
+  have hgood := (Strict.fund_all hfc d.body (valsP_of_E hvals) false _ _ s' r hsg hx).1
   have hmem := hleaf ρ' Δ' π' r hpre' hmv (hstr w.T rfl (.inl rfl)) hgood
   rw [hfind]
   exact hmean (fun _ => .err) noFuture r s' hx hmem

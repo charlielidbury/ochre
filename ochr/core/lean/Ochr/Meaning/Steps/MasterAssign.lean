@@ -356,7 +356,7 @@ theorem assign_coreT (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMemG) (
   replace hOu := outGK_of_outLK hOu
   rw [htn₀, htn] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
-  obtain ⟨hgu, -, -, hS₁⟩ := Strict.fund_all hc u (by simpa [Term.valsOk] using hv) false _ s s₁ r hS hx
+  obtain ⟨hgu, -, -, hS₁⟩ := Strict.fund_all hc u (valsP_of_E (by simpa [Term.valsOk] using hv)) false _ s s₁ r hS hx
   -- the reference's own run of `u`: this one (the open case), or the same value, label and state (`AssignHintG`)
   obtain ⟨r', hx', hr'1, hr'l⟩ : ∃ r' : Res, runT K ρ φ false (asgHintM K φ p u s) u s = some (r', s₁) ∧ r'.1 = r.1 ∧
       r'.2.label = r.2.label := by

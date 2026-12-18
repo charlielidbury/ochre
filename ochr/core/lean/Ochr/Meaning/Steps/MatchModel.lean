@@ -260,13 +260,20 @@ reads only the unknowns the value holds (`runT_congrA`), and the fundamental lem
 model, the declarations and the future, which the extension keeps. -/
 theorem valsCongrA : ValsCongrA := by
   intro K Δ' ρ ρ' φ t hA h
-  refine valsOk_imp (A := AgreeA K Δ' ρ ρ') (fun v hv hav => ?_) t hA h
+  refine valsOk_imp (A := AgreeA K Δ' ρ ρ') (fun v hv hav => ⟨?_, Strict.vok_congrA true v hav hv.2⟩) t hA h
   intro tl hint
   have e : runT (KA K Δ') ρ' φ tl hint (.val v) = runT K ρ φ tl hint (.val v) :=
     funext fun s => (runT_congrA K Δ' ρ ρ' φ tl (.val v) hint s fun σ hσ => hav σ hσ).symm
   show Strict.FundAt K.dm K.Γ φ (runT (KA K Δ') ρ' φ tl hint (.val v))
   rw [e]
-  exact hv tl hint
+  exact hv.1 tl hint
+
+/-- **The soundness of a term's embedded values is kept under the extension a step hands on** (lead123; PROVED: the
+analogue of `valsCongrA` for `Strict.VOk`, from `Strict.vok_congrA` at each embedded value). -/
+theorem vokCongrA (K : RunCtx) (Δ' : Nat → TyS) (ρ ρ' : Assignment) (φ : Future) (t : Term)
+    (hA : ∀ σ, t.anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ) (h : t.valsOk (Strict.VOk K ρ φ true)) :
+    t.valsOk (Strict.VOk (KA K Δ') ρ' φ true) :=
+  valsOk_imp (A := AgreeA K Δ' ρ ρ') (fun v hv hav => Strict.vok_congrA true v hav hv) t hA h
 
 /-! ## The split at the end of a body, with the model facts proved -/
 

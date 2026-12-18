@@ -5,6 +5,7 @@ import Ochr.Meaning.Steps.CleanDefs
 import Ochr.Meaning.Steps.GivenFree
 import Ochr.Meaning.DecisionsFF
 import Ochr.Meaning.Steps.EvalReads
+import Ochr.Meaning.Strict.VOkCongr
 
 /-!
 # The master induction of (II): the general step, by term former (lead22, 2026-11-22; docs/31 D150)
@@ -808,11 +809,30 @@ unknowns below the counter, the embedded values typed; then the form's own concl
 that `intro` and application see through it (no site changed); a later premise is added as a conjunct of one of these
 fields, so that only the sites of that field change. Used by `EvalAt`, `EvalAtO`, `EvalAtH`, `TailAt`, `CoreSimK`,
 `EvalSimK` (here), `CoreSimKT` (MasterPlace), `EvalAtIf` (MasterCall), `EvalAtWhen` (MatchLend). Column's `EvalSim` and
-`CoreSim` (the fragment's forms) carry another block (no tie, no typed embedded values) and are left as they are. -/
+`CoreSim` (the fragment's forms) carry another block (no tie, no typed embedded values) and are left as they are.
+
+THE EMBEDDED VALUES' CONDITION (lead123): every value embedded in the term meets `Strict.ValsE`: `ValsP` (as before) AND
+is SOUND (`Strict.VOk K ρ φ true`, the semantic invariant on values: `Strict/VOk.lean`). The conjunct is POINTWISE (one
+predicate under `valsOk`), so that the projections to subterms, generic in the predicate, carry it unchanged; the
+halves are `valsP_of_E` and `vok_of_E`. `ValsP` follows from `VOk` at a label-free value (`Strict.VOk_valsP`) and is
+kept until that is used everywhere. The extension a step hands on keeps both (`ValsCongrA`, restated at `ValsE`; the
+soundness half is `Strict.vok_congrA`). The named facts that take the induction hypothesis together with the entry
+(`CallHeadArgsG`, `CallHeadArgsPlaceG`, `LemmaCallRunG`, `BlockCallPtG`, `SealRerunG`) take the same `ValsE`, so that
+their derivations can hand it on. -/
 def EntryC (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) (s : SState) (t : Term)
     (C : Prop) : Prop :=
   Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsP K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → C
+    t.valsOk (Strict.ValsE K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → C
+
+/-- The entry condition's `ValsP` half (lead123). -/
+theorem valsP_of_E {K : RunCtx} {ρ : Assignment} {φ : Future} {t : Term} (h : t.valsOk (Strict.ValsE K ρ φ)) :
+    t.valsOk (Strict.ValsP K ρ φ) :=
+  valsOk_mono (fun _ h => h.1) t h
+
+/-- The entry condition's soundness half (lead123). -/
+theorem vok_of_E {K : RunCtx} {ρ : Assignment} {φ : Future} {t : Term} (h : t.valsOk (Strict.ValsE K ρ φ)) :
+    t.valsOk (Strict.VOk K ρ φ true) :=
+  valsOk_mono (fun _ h => h.2) t h
 
 /-- **The evaluation step at fuel `n`, for one term**: from a state in the plain mode at any erased depth
 (`ModeR`) with a frame,

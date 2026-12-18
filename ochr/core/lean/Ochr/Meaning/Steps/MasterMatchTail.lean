@@ -230,7 +230,7 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
   have hagree : ∀ σ, a.anyAtom (· == .abs σ) = true → AgreeA K ΔA ρ ρA σ := fun σ hσ => by
     obtain ⟨a', d'⟩ := heA.agree σ (hab σ (by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ))
     exact ⟨a'.symm, d'.symm⟩
-  have hvA : a.valsOk (Strict.ValsP K ρ φ) := arms_get_valsOk hget (by simpa [Term.valsOk] using hv)
+  have hvA : a.valsOk (Strict.ValsE K ρ φ) := arms_get_valsOk hget (by simpa [Term.valsOk] using hv)
   have hecA : a.valsOk (EmbOk K.Γ) := arms_get_valsOk hget (by simpa [Term.valsOk] using hec.vals)
   have hnhA : a.hasHolePrim = false := arms_get_hole hget (by simpa [Term.hasHolePrim] using hnh)
   have habA : a.absBelow st.absTy.size := fun σ hσ => hab σ (by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
@@ -258,7 +258,7 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
   obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₁, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hT₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
   have hx' : runT K ρ φ true (hintM K ρ hint) a sA = some (r, s₁) := by
     rw [← hhA, runT_congrA K ΔA ρ ρA φ _ a _ _ hagree]; exact hx₂
-  obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a hvA true _ _ s₁ r hSA hx'
+  obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a (valsP_of_E hvA) true _ _ s₁ r hSA hx'
   -- the join (its drops, the POPPED value returned), by `JoinDropG` (the popped value's meaning from the clause)
   obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
     hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj ⟨ρA, ΔA, πA, hrA⟩ hDA
@@ -444,7 +444,7 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
   have hagree : ∀ σ, a.anyAtom (· == .abs σ) = true → AgreeA K ΔA ρ ρA σ := fun σ hσ => by
     obtain ⟨a', d'⟩ := heA.agree σ (hab σ (hatom _ hσ))
     exact ⟨a'.symm, d'.symm⟩
-  have hvA : a.valsOk (Strict.ValsP K ρ φ) := by rcases hsub with rfl | rfl; exact hv.1; exact hv.2
+  have hvA : a.valsOk (Strict.ValsE K ρ φ) := by rcases hsub with rfl | rfl; exact hv.1; exact hv.2
   have hecA : a.valsOk (EmbOk K.Γ) := by rcases hsub with rfl | rfl; exact hec.vals.1; exact hec.vals.2
   have hnhA : a.hasHolePrim = false := by
     simp only [Term.hasHolePrim, Bool.or_eq_false_iff] at hnh
@@ -473,7 +473,7 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
   obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₁, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hT₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
   have hx' : runT K ρ φ true (hintM K ρ hint) a sA = some (r, s₁) := by
     rw [← hhA, runT_congrA K ΔA ρ ρA φ _ a _ _ hagree]; exact hx₂
-  obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a hvA true _ _ s₁ r hSA hx'
+  obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a (valsP_of_E hvA) true _ _ s₁ r hSA hx'
   -- the join (its drops, the POPPED value returned), by `JoinDropG` (the popped value's meaning from the clause)
   obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
     hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj ⟨ρA, ΔA, πA, hrA⟩ hDA

@@ -417,7 +417,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
   rw [htn₀] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx, hmean, hagr, hlab, hp₁, hr₁, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   have hxI : runT K ρ φ false Hs u s = some (r, s₁) := hx
-  obtain ⟨hgu, -, -, hS₁⟩ := Strict.fund_all hc u (by simpa [Term.valsOk] using hv) false _ s s₁ r hS hxI
+  obtain ⟨hgu, -, -, hS₁⟩ := Strict.fund_all hc u (valsP_of_E (by simpa [Term.valsOk] using hv)) false _ s s₁ r hS hxI
   -- the clause's run of `u`: the same value, label and state
   obtain ⟨r', hx', hr'1, hr'l⟩ : ∃ r' : Res, runT K ρ φ false u.succHint u s = some (r', s₁) ∧ r'.1 = r.1 ∧
       r'.2.label = r.2.label := by

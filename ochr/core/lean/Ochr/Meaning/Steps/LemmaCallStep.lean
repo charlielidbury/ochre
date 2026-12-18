@@ -189,7 +189,7 @@ def LemmaCallRunG (K : RunCtx) (φ : Future) : Prop :=
     (K.D.flags (scopeOf s) (.call (.const g) as hd)).2 = true → ModeR st → (typed = true → st.tailNext = false) →
     0 < st.env.size → Pre { K with Δ := Δ } ρ st → RecTie { K with Δ := Δ } ρ st →
     Rel { K with Δ := Δ } ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    (Term.call (.const g) as hd).valsOk (Strict.ValsP { K with Δ := Δ } ρ φ) →
+    (Term.call (.const g) as hd).valsOk (Strict.ValsE { K with Δ := Δ } ρ φ) →
     (Term.call (.const g) as hd).absBelow st.absTy.size → (Term.call (.const g) as hd).EmbTyped { K with Δ := Δ } ρ st →
     HintBelow hint st.absTy.size →
     EvalClean K.Γ st (.call (.const g) as hd) hint → (Term.call (.const g) as hd).hasHolePrim = false →

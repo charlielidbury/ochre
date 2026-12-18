@@ -1007,7 +1007,7 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
   rw [htn] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   have hxu' : runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁) := hxu
-  obtain ⟨-, -, -, hS₁⟩ := Strict.fund_all hc u hv.1 false (.plain TyM.err) s s₁ ru hS hxu'
+  obtain ⟨-, -, -, hS₁⟩ := Strict.fund_all hc u (valsP_of_E hv.1) false (.plain TyM.err) s s₁ ru hS hxu'
   -- the discard, on both sides, under an extension (lead122, `OPEN.md` row 10: an end may re-run sealed programs, whose
   -- new unknowns stay in the state), with the induction hypothesis below the discard's fuel
   obtain ⟨hdok, ρ₄, Δ₄, π₄, he₄, hP₄, hR₄, hK₄, hg₄⟩ := hDV { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s₄ v₀ T₀ ru s₁ m bh₃
@@ -1136,7 +1136,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
   rw [htn₀] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, -, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   have hxu' : runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁) := hxu
-  obtain ⟨hgu, hlabu, hlouu, hS₁⟩ := Strict.fund_all hc u hv.1 false (.plain TyM.err) s s₁ ru hS hxu'
+  obtain ⟨hgu, hlabu, hlouu, hS₁⟩ := Strict.fund_all hc u (valsP_of_E hv.1) false (.plain TyM.err) s s₁ ru hS hxu'
   have hm₁ : ModeR st₁ := (hm.of_modeEq hm₀).of_modeEq hK₁.mode
   have hsz₁ := hK₁.size
   have htop₁ := hK₁.top
@@ -1208,7 +1208,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
   have hxw' : runT K ρ φ st.curTail (hintM K ρ (if st.curTail then hint else none)) w
       (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du }) = some (rw', s₂) := by
     rw [runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hxw
-  obtain ⟨-, -, -, hS₂⟩ := Strict.fund_all hc w hv.2 st.curTail _ _ s₂ rw' hSB hxw'
+  obtain ⟨-, -, -, hS₂⟩ := Strict.fund_all hc w (valsP_of_E hv.2) st.curTail _ _ s₂ rw' hSB hxw'
   have hsz₂ := hK₂.size
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop
@@ -1321,7 +1321,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   rw [htn₀] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, hlat, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   have hxu' : runT K ρ φ false (.plain TyM.err) (.call f as hd) s = some (ru, s₁) := hxu
-  obtain ⟨hgu, hlabu, hlouu, hS₁⟩ := Strict.fund_all hc _ hv.1 false (.plain TyM.err) s s₁ ru hS hxu'
+  obtain ⟨hgu, hlabu, hlouu, hS₁⟩ := Strict.fund_all hc _ (valsP_of_E hv.1) false (.plain TyM.err) s s₁ ru hS hxu'
   have hm₁ : ModeR st₁ := (hm.of_modeEq hm₀).of_modeEq hK₁.mode
   have hsz₁ := hK₁.size
   have htop₁ := hK₁.top
@@ -1419,7 +1419,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   have hxw' : runT K ρ φ st.curTail (hintM K ρ (if st.curTail then hint else none)) w
       (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du }) = some (rw', s₂) := by
     rw [runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hxw
-  obtain ⟨-, -, -, hS₂⟩ := Strict.fund_all hc w hv.2 st.curTail _ _ s₂ rw' hSB hxw'
+  obtain ⟨-, -, -, hS₂⟩ := Strict.fund_all hc w (valsP_of_E hv.2) st.curTail _ _ s₂ rw' hSB hxw'
   have hsz₂ := hK₂.size
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop

@@ -217,11 +217,12 @@ def LetDropG : Prop :=
 /-- **The embedded values' condition moves to an extension that agrees at the term's unknowns** (a fact about
 the model, NEW; at each embedded value by `runT_congrA`, whose run reads only the unknowns it holds). The
 fragment had it for free (its terms embed no value); a `let`'s body is checked at the extension its
-right-hand side handed on. -/
+right-hand side handed on. Restated at the ENTRY condition `Strict.ValsE` (lead123: `ValsP` and soundness, `VOk`);
+PROVED (`valsCongrA`, MatchModel.lean: the soundness half is `Strict.vok_congrA`). -/
 def ValsCongrA : Prop :=
   ∀ (K : RunCtx) (Δ' : Nat → TyS) (ρ ρ' : Assignment) (φ : Future) (t : Term),
     (∀ σ, t.anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ) →
-    t.valsOk (Strict.ValsP K ρ φ) → t.valsOk (Strict.ValsP (KA K Δ') ρ' φ)
+    t.valsOk (Strict.ValsE K ρ φ) → t.valsOk (Strict.ValsE (KA K Δ') ρ' φ)
 
 namespace LetGuards
 
@@ -345,7 +346,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   rw [htn₀] at hOu
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, -, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   have hxu' : runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁) := hxu
-  obtain ⟨hgu, hlabu, hlouu, hS₁⟩ := Strict.fund_all hc u hv.1 false (.plain TyM.err) s s₁ ru hS hxu'
+  obtain ⟨hgu, hlabu, hlouu, hS₁⟩ := Strict.fund_all hc u (valsP_of_E hv.1) false (.plain TyM.err) s s₁ ru hS hxu'
   have hm₁ : ModeR st₁ := (hm.of_modeEq hm₀).of_modeEq hK₁.mode
   have hsz₁ := hK₁.size
   have htop₁ := hK₁.top
@@ -411,7 +412,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have hxw' : runT K ρ φ st.curTail (.plain TyM.err) w
       (pushBindShaped s₁ { ty := ru.2, val := fun _ => ru.1, decl := du }) = some (rw', s₂) := by
     rw [runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hxw
-  obtain ⟨-, -, -, hS₂⟩ := Strict.fund_all hc w hv.2 st.curTail (.plain TyM.err) _ s₂ rw' hSB hxw'
+  obtain ⟨-, -, -, hS₂⟩ := Strict.fund_all hc w (valsP_of_E hv.2) st.curTail (.plain TyM.err) _ s₂ rw' hSB hxw'
   have hsz₂ := hK₂.size
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop

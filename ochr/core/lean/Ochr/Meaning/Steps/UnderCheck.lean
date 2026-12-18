@@ -112,7 +112,7 @@ condition (`TypedAssignment`); the head call that does not close off, from the i
 `RunFrame` with `FixEqG`). Needs no hole parametricity: a text holding a hole is never run (D97). -/
 def SealRerunG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ (n + 1) → ∀ (ρ : Assignment) (t : Term) (st st' : MState) (v : Value) (bh : Nat) (h : TyS),
-    Pre K ρ st → DecTab K.D st' → t.valsOk (Strict.ValsP K ρ φ) →
+    Pre K ρ st → DecTab K.D st' → t.valsOk (Strict.ValsE K ρ φ) →
     meanV K ρ φ h (.sealed t) ≠ .err →
     Runs (Ochr.nfSealed (n + 1) t) st bh v st' →
     ∃ ρ' : Assignment, (∀ σ, σ < st.absTy.size → ρ' σ = ρ σ) ∧ meanV K ρ' φ h v = meanV K ρ φ h (.sealed t)

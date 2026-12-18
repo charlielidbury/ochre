@@ -63,7 +63,7 @@ def FixNStartAt (P : ProgState) (d : Def) (w : FixWit) : Prop :=
       Pre (ctxN dm D Γ P w Δa) ρa w.st₀ ∧ RecTie (ctxN dm D Γ P w Δa) ρa w.st₀ ∧
       Rel (ctxN dm D Γ P w Δa) ρa φ π w.st₀ (startU (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod a) ∧
       Strict.SGood dm Γ φ (startU (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod a) ∧
-      d.body.valsOk (Strict.ValsP (ctxN dm D Γ P w Δa) ρa φ) ∧ d.body.absBelow w.st₀.absTy.size ∧
+      d.body.valsOk (Strict.ValsE (ctxN dm D Γ P w Δa) ρa φ) ∧ d.body.absBelow w.st₀.absTy.size ∧
       d.body.EmbTyped (ctxN dm D Γ P w Δa) ρa w.st₀ ∧
       d.body.hasHolePrim = false ∧ DecTab (D w.st₁) w.st₁ ∧
       hintM (ctxN dm D Γ P w Δa) ρa w.st₀.goal = (fbG (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod).2.1 a
@@ -146,7 +146,7 @@ theorem fixN_good
       (startU (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod a)) hhint).trans (hcongr ρ ρa Δa φ _ _)
   refine hleaf ρ ρa Δa φ π a ha hpre hrel hhint hT heq (fun r s' hx => ?_)
   rw [← heq] at hx
-  have hF := Strict.fund_all hfc d.body hvals true _ _ s' r hsg hx
+  have hF := Strict.fund_all hfc d.body (valsP_of_E hvals) true _ _ s' r hsg hx
   exact ⟨hF.1, hF.2.2.2⟩
 
 /-- **The function is good, at the final state's context** (assembled): `fixN_good` moved by stability, with the type

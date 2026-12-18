@@ -375,7 +375,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
     (hTok : TagOk K φ p s) (htag : tagOf K φ p natTag s = some (tg, sA)) (hcn : tg.asNat = some c)
     (huc : K.uc = none) (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k)
     (hclW : StClean stW) (hrM : (Term.matchNat p z u).valsOk (EmbOk K.Γ)) (hSA : Strict.SGood K.dm K.Γ φ sA)
-    (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
+    (hv : (Term.matchNat p z u).valsOk (Strict.ValsE K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hetW : (Term.matchNat p z u).EmbTyped { K with Δ := ΔW } ρW stW)
     (hnh : (Term.matchNat p z u).hasHolePrim = false)
     (heW : Ext K ρ π st stW ρW ΔW πW) (hKW : Kept st stW) (htnW : stW.tailNext = false) (htdW : stW.tailDecl = none)
@@ -389,7 +389,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
   obtain ⟨hJc, hclean⟩ := (hcl.joinCont m _ k stW).run hclW hjc
   have hneW : 0 < stW.env.size := by rw [hKW.size]; exact hne
   -- the arm's entry conditions at the world's continuation state
-  have hva : (if c = 0 then z else u).valsOk (Strict.ValsP K ρ φ) := by
+  have hva : (if c = 0 then z else u).valsOk (Strict.ValsE K ρ φ) := by
     split
     · exact hv.1
     · exact hv.2
@@ -418,7 +418,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
   rw [hgJ] at hx₁
   have hx₁' : runT K ρ φ true (hintM K ρ st.goal) (if c = 0 then z else u) sA = some (r, s₁) := by
     rw [runT_congrA K ΔW ρ ρW φ true _ _ sA hagree]; exact hx₁
-  obtain ⟨-, -, -, hS₁⟩ := Strict.fund_all hc _ hva true _ sA s₁ r hSA hx₁'
+  obtain ⟨-, -, -, hS₁⟩ := Strict.fund_all hc _ (valsP_of_E hva) true _ sA s₁ r hSA hx₁'
   -- the join, at the arm's leaf
   obtain ⟨hjok, stl₂, v₂, ρ₂, Δ₂, π₂, he₂, hK₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hTJ, bk', stk', hk'⟩ :=
     hJ { K with Δ := ΔW } ρW φ πW stW stJ sA _ k kc m bj (ih.lower (Nat.le_of_lt hmn) ΔW) hneW hpW hrW hjc ρ₁ Δ₁ π₁
@@ -451,7 +451,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
     (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k) (hcl0 : StClean st)
     (hrM : (Term.matchNat p z u).valsOk (EmbOk K.Γ)) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
     (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
-    (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
+    (hv : (Term.matchNat p z u).valsOk (Strict.ValsE K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (het : (Term.matchNat p z u).EmbTyped K ρ st)
     (hnh : (Term.matchNat p z u).hasHolePrim = false) (hD : DecTab K.D st')
     {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail n (.matchNat p z u) k) st bh pt_hrun st') (hdir : p.Direct)
@@ -626,7 +626,7 @@ theorem matchArm_leafE (hJI : JoinContInv) (hPJ : ProofJoinG K.D) (hPA : ProofAr
     (hsc : scopeOf sA = scopeOf s)
     (huc : K.uc = none) (hm : ModeR st) (hne : 0 < st.env.size) (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k)
     (hclW : StClean stW) (hrM : (Term.matchNat p z u).valsOk (EmbOk K.Γ)) (hSA : Strict.SGood K.dm K.Γ φ sA)
-    (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
+    (hv : (Term.matchNat p z u).valsOk (Strict.ValsE K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hetW : (Term.matchNat p z u).EmbTyped { K with Δ := ΔW } ρW stW)
     (hnh : (Term.matchNat p z u).hasHolePrim = false)
     (heW : Ext K ρ π st stW ρW ΔW πW) (hKW : Kept st stW) (htnW : stW.tailNext = false) (htdW : stW.tailDecl = none)
@@ -641,7 +641,7 @@ theorem matchArm_leafE (hJI : JoinContInv) (hPJ : ProofJoinG K.D) (hPA : ProofAr
     (by rw [hKW.top, ← scopeOf_rel hr]; exact hfl2) hjc
   subst hkk
   have hneW : 0 < stW.env.size := by rw [hKW.size]; exact hne
-  have hva : (if c = 0 then z else u).valsOk (Strict.ValsP K ρ φ) := by
+  have hva : (if c = 0 then z else u).valsOk (Strict.ValsE K ρ φ) := by
     split
     · exact hv.1
     · exact hv.2
@@ -691,7 +691,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
     (hk : ∀ v T, GrowsM (k v T)) (hkt : ∀ v T, KeepsTab (k v T)) (hkc : KeepsCleanFrom st k) (hcl0 : StClean st)
     (hrM : (Term.matchNat p z u).valsOk (EmbOk K.Γ)) (hp : Pre K ρ st) (hrt : RecTie K ρ st)
     (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
-    (hv : (Term.matchNat p z u).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
+    (hv : (Term.matchNat p z u).valsOk (Strict.ValsE K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (het : (Term.matchNat p z u).EmbTyped K ρ st)
     (hnh : (Term.matchNat p z u).hasHolePrim = false) (hD : DecTab K.D st')
     {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail n (.matchNat p z u) k) st bh pt_hrun st') (hdir : p.Direct)

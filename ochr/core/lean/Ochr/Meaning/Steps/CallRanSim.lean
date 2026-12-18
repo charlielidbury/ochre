@@ -513,10 +513,9 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
   have hH := hint_run hhn hhd hhc hcp hE (refStart { K with Δ := Δ } ρ φ g dec ds c asR sc)
   obtain ⟨hnv, -⟩ := noVal_parts hE.noVal
   -- the body's embedded values have no misplaced `&`: the global's code holds none (`GlobalsOk.codeValFree`)
-  have hbodyR : body.valsOk (EmbOk K.Γ) := by
-    have hvf := hG.codeValFree g gd _ hfind hfn
-    simp only [Term.valFree, Bool.and_eq_true] at hvf
-    exact valsOk_of_valFree _ body hvf.2
+  have hvf := hG.codeValFree g gd _ hfind hfn
+  simp only [Term.valFree, Bool.and_eq_true] at hvf
+  have hbodyR : body.valsOk (EmbOk K.Γ) := valsOk_of_valFree _ body hvf.2
   -- the body runs UNCHECKED at its own boundary (lead64, RULING-64-CONGR): its frame and above are the unchecked
   -- suffix; every part of the hypothesis but the relation ignores the boundary (`UcTransport`, PROVED)
   have hK₁ : ({ K with Δ := Δ₁, uc := bodyUc K.uc (stP.env.size - 1) } : RunCtx) =
@@ -528,7 +527,7 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
       hE.mode (fun h => by cases h) hE.size (Or.inl hE.decl) ((pre_uc { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1)) ρ₁ stP).2 hE.pre)
       ((recTie_uc { K with Δ := Δ₁ } (bodyUc K.uc (stP.env.size - 1)) ρ₁ stP).2 (hrt.move hE.stack hE.ext.abs fun σ hσ => (hE.ext.agree σ hσ).1))
       (hE.rel.widen (bodyUc K.uc (stP.env.size - 1)) (bodyUc_widen _ _)) hSG
-      (by rw [hK₁, valsP_uc]; exact (acceptedGlobalG_of hG g gd self hs ds c dec body hfind hcur hfn Δ₁ ρ₁ φ).2.2.2)
+      (valsOk_of_valFree _ body hvf.2)
       (fun σ hσ => by rw [noAbs_of_noVal hnv σ] at hσ; cases hσ) (.of_noAbs (noAbs_of_noVal hnv))
       (hE.hintBelow.mono hE.ext.abs) ⟨hE.clean, hbodyR, .of_optTyClean hE.hintClean⟩ hE.hole
       (fun _ => by rw [hK₁, runT_uc, hintM_uc, hE.tail, hH]; exact hbR)

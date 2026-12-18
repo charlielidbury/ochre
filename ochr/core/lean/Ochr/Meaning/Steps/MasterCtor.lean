@@ -177,7 +177,7 @@ def CtorHeadG : Prop :=
     (h : Hint) (pts as : List Term) (hint : Option Value) (st stF : MState) (s : SState) (b₀ : Nat) (d : IndDecl)
     (sol₀ : Array (Option Value)) (evs : Array Value) (stmtC want : Bool),
     SeamAt K ρ φ π st s → EvalClean K.Γ st (.ctor ty c h pts as) hint → HintBelow hint st.absTy.size →
-    (Term.ctor ty c h pts as).valsOk (Strict.ValsP K ρ φ) → (Term.ctor ty c h pts as).absBelow st.absTy.size →
+    (Term.ctor ty c h pts as).valsOk (Strict.ValsE K ρ φ) → (Term.ctor ty c h pts as).absBelow st.absTy.size →
     K.D.flags (scopeOf s) (.ctor ty c h pts as) = (false, false) →
     (typed = false → (runT K ρ φ st.curTail (hintM K ρ hint) (.ctor ty c h pts as) s).isSome) →
     Runs (ctorHead m typed ty c h pts as hint) st b₀ (d, sol₀, evs, stmtC, want) stF →
@@ -203,7 +203,7 @@ def CtorHintG : Prop :=
     (sol : Array (Option Value)) (c i : Nat) (earlier : List Value) (a : Term) (st sH : MState) (s : SState) (bH : Nat)
     (fh : Option Value) (rh : Option Rec) (msol : List (Option Sem)) (mres : List Res),
     SeamAt K ρ φ π st s → CtorAlign K ρ (fun l => φ (π l)) st d sol earlier rh msol mres →
-    a.valsOk (Strict.ValsP K ρ φ) → a.absBelow st.absTy.size →
+    a.valsOk (Strict.ValsE K ρ φ) → a.absBelow st.absTy.size →
     Runs (ctorHintRun m typed d sol c i earlier a) st bH fh sH →
     ∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat),
       Ext K ρ π st sH ρ' Δ' π' ∧ SeamAt { K with Δ := Δ' } ρ' φ π' sH s ∧ Kept st sH ∧
@@ -383,7 +383,7 @@ ASSUMED is now stated: the borrow case (a field holding a label) is excluded by 
 /-- What every term of the fields satisfies at the constructor's entry (the parts of `EvalAt`'s entry conditions the
 constructor's own give each field). -/
 def FieldsOk (K : RunCtx) (ρ : Assignment) (φ : Future) (st : MState) (as : List Term) : Prop :=
-  ∀ a ∈ as, a.valsOk (Strict.ValsP K ρ φ) ∧ a.absBelow st.absTy.size ∧ a.EmbTyped K ρ st ∧
+  ∀ a ∈ as, a.valsOk (Strict.ValsE K ρ φ) ∧ a.absBelow st.absTy.size ∧ a.EmbTyped K ρ st ∧
     a.valsOk (EmbOk K.Γ) ∧ a.hasHolePrim = false
 
 /-- A field of a data constructor is no statement position: `stmtArgIf` at `false` is the run itself. -/
@@ -831,7 +831,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
     rw [htnH'] at hx
     have hx' : runT K ρ₀ φ false (fieldHintR K d c i rh msol (mres.map (·.1)) a) a s = some (r, s') := by
       rw [heqA]; exact hx
-    obtain ⟨hgr, -, -, hS'⟩ := Strict.fund_all (K := { K with Δ := ΔH }) ⟨hc.globals, hc.sorts⟩ a hvH false _ s s' r
+    obtain ⟨hgr, -, -, hS'⟩ := Strict.fund_all (K := { K with Δ := ΔH }) ⟨hc.globals, hc.sorts⟩ a (valsP_of_E hvH) false _ s s' r
       hseamH.2.2.2.1 hx
     obtain ⟨hcl₁, hcv, -, -, hcvr⟩ := eval_clean hcl (hseamH.2.2.2.2.1.of_kern hk₀)
       ⟨absBelow_mono habA heAll.abs, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hembA, embOk_bbr hembA⟩ hgcH hE'
@@ -1022,13 +1022,13 @@ theorem hasHolePrim_of_mem : ∀ {as : List Term} {a : Term}, a ∈ as → Term.
 /-- G3 (what the constructor's entry conditions give its fields). -/
 theorem fieldsOk_of_ctor {K : RunCtx} {ρ : Assignment} {φ : Future} {st : MState} {ty : String} {c : Nat} {h : Hint}
     {pts as : List Term} {hint : Option Value}
-    (hv : (Term.ctor ty c h pts as).valsOk (Strict.ValsP K ρ φ)) (hab : (Term.ctor ty c h pts as).absBelow st.absTy.size)
+    (hv : (Term.ctor ty c h pts as).valsOk (Strict.ValsE K ρ φ)) (hab : (Term.ctor ty c h pts as).absBelow st.absTy.size)
     (het : (Term.ctor ty c h pts as).EmbTyped K ρ st) (hec : EvalClean K.Γ st (.ctor ty c h pts as) hint)
     (hnh : (Term.ctor ty c h pts as).hasHolePrim = false) : FieldsOk K ρ φ st as := by
   intro a ha
   have hsub : ∀ σ, a.anyAtom (· == .abs σ) = true → (Term.ctor ty c h pts as).anyAtom (· == .abs σ) = true :=
     fun σ hσ => by simp only [Term.anyAtom, Bool.or_eq_true]; exact .inr (anyAtomList_of_mem ha hσ)
-  have hv' : Term.valsOkList (Strict.ValsP K ρ φ) as := by simp only [Term.valsOk] at hv; exact hv.2
+  have hv' : Term.valsOkList (Strict.ValsE K ρ φ) as := by simp only [Term.valsOk] at hv; exact hv.2
   have he' : Term.valsOkList (EmbOk K.Γ) as := by have := hec.vals; simp only [Term.valsOk] at this; exact this.2
   have hn' : Term.hasHolePrimList as = false := by
     simp only [Term.hasHolePrim, Bool.or_eq_false_iff] at hnh; exact hnh.2

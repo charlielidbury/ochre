@@ -245,7 +245,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
     {EndP : Assignment → (Nat → TyS) → Prop}
     (hp : Pre { K₀ with Δ := Δ } ρ st) (hrt : RecTie { K₀ with Δ := Δ } ρ st)
     (hr : Rel { K₀ with Δ := Δ } ρ φ π st s)
-    (hv : (Term.matchInd p ty arms).valsOk (Strict.ValsP { K₀ with Δ := Δ } ρ φ))
+    (hv : (Term.matchInd p ty arms).valsOk (Strict.ValsE { K₀ with Δ := Δ } ρ φ))
     (hab : (Term.matchInd p ty arms).absBelow st.absTy.size) (hvc : (Term.matchInd p ty arms).valsOk (EmbOk K₀.Γ))
     (het : (Term.matchInd p ty arms).EmbTyped { K₀ with Δ := Δ } ρ st)
     (hnh : (Term.matchInd p ty arms).hasHolePrim = false) (hgc : OptTyClean st.absTy.size (some E))
@@ -317,14 +317,14 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
   have hSB : Strict.SGood K₀.dm K₀.Γ φ sB :=
     sgood_pushArm (K := { K₀ with Δ := Δc }) (ρ := ρc) ls hSA hsAne (fun l hl => .inl (hmemc l hl))
   -- the arm as written: its values, unknowns, holes; the table reads its body as a proof
-  have hvA : Term.valsOkArms (Strict.ValsP { K₀ with Δ := Δ } ρ φ) arms := by simpa [Term.valsOk] using hv
-  have hva : a.valsOk (Strict.ValsP { K₀ with Δ := Δ } ρ φ) := arms_get_valsOk hget hvA
+  have hvA : Term.valsOkArms (Strict.ValsE { K₀ with Δ := Δ } ρ φ) arms := by simpa [Term.valsOk] using hv
+  have hva : a.valsOk (Strict.ValsE { K₀ with Δ := Δ } ρ φ) := arms_get_valsOk hget hvA
   have haba : a.absBelow st.absTy.size := fun σ hσ => hab σ (by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
   obtain ⟨hvt, hat, hht, hbody⟩ := harm' ls arm' rfl
   have hagreeA : ∀ σ, arm'.anyAtom (· == .abs σ) = true → AgreeA { K₀ with Δ := Δ } Δc ρ ρc σ := fun σ hσ =>
     have h := hagreec σ (haba σ (hat σ hσ))
     ⟨h.1.symm, h.2.symm⟩
-  have hvarm : arm'.valsOk (Strict.ValsP { K₀ with Δ := Δc } ρc φ) := hVC { K₀ with Δ := Δ } Δc ρ ρc φ arm' hagreeA (hvt _ hva)
+  have hvarm : arm'.valsOk (Strict.ValsE { K₀ with Δ := Δc } ρc φ) := hVC { K₀ with Δ := Δ } Δc ρ ρc φ arm' hagreeA (hvt _ hva)
   have hszB : st.absTy.size ≤ stB.absTy.size := by
     rw [← hkB.absTy]; exact Nat.le_trans hsz0 hsz1
   have habB : arm'.absBelow stB.absTy.size := fun σ hσ => Nat.lt_of_lt_of_le (haba σ (hat σ hσ)) hszB
@@ -520,7 +520,7 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
     hTM ρ Δ _ hExt0 hpE⟩, hK, Value.KindOf.of_notBorrow fun _ _ e => by cases e⟩
   | true =>
   obtain ⟨E, TA, RA, sC, rfl, hEc, hAr, hTA, hA⟩ := hT rfl
-  have hvm : (Term.matchInd p ty arms).valsOk (Strict.ValsP { K₀ with Δ := Δ } ρ φ) := by
+  have hvm : (Term.matchInd p ty arms).valsOk (Strict.ValsE { K₀ with Δ := Δ } ρ φ) := by
     simp only [Term.valsOk] at hv; exact hv.1
   have habm : (Term.matchInd p ty arms).absBelow st.absTy.size := fun σ h => hab σ (by
     simp only [Term.anyAtom] at h ⊢; simp [h])

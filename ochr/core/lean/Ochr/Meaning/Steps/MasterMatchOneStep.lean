@@ -110,7 +110,7 @@ theorem matchOneVal_mi (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKept
       ∃ t c h ps fs, ckContent stA.env p = some (.ind t c h ps fs))
     (hne : 0 < st.env.size) (hue : UcEntry K typed st) (hm : ModeR st) (hctl : typed = true → tl = false)
     (htd : st.tailDecl = none) (hp : Pre K ρ st) (hrt : RecTie K ρ st) (hr : Rel K ρ φ π st s)
-    (hS : Strict.SGood K.dm K.Γ φ s) (hv : (Term.matchInd p ty arms).valsOk (Strict.ValsP K ρ φ))
+    (hS : Strict.SGood K.dm K.Γ φ s) (hv : (Term.matchInd p ty arms).valsOk (Strict.ValsE K ρ φ))
     (hab : (Term.matchInd p ty arms).absBelow st.absTy.size) (het : (Term.matchInd p ty arms).EmbTyped K ρ st)
     (hhb : HintBelow hint st.absTy.size) (hec : EvalClean K.Γ st (.matchInd p ty arms) hint)
     (hnh : (Term.matchInd p ty arms).hasHolePrim = false)
@@ -190,7 +190,7 @@ theorem matchOneVal_mi (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKept
   have hagree : ∀ σ, a.anyAtom (· == .abs σ) = true → AgreeA K ΔS ρ ρS σ := fun σ hσ => by
     obtain ⟨a', d'⟩ := heT.agree σ (hab σ (by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ))
     exact ⟨a'.symm, d'.symm⟩
-  have hvA : a.valsOk (Strict.ValsP K ρ φ) := arms_get_valsOk hget (by simpa [Term.valsOk] using hv)
+  have hvA : a.valsOk (Strict.ValsE K ρ φ) := arms_get_valsOk hget (by simpa [Term.valsOk] using hv)
   have hecA : a.valsOk (EmbOk K.Γ) := arms_get_valsOk hget (by simpa [Term.valsOk] using hec.vals)
   have hnhA : a.hasHolePrim = false := arms_get_hole hget (by simpa [Term.hasHolePrim] using hnh)
   have habA : a.absBelow st.absTy.size := fun σ hσ => hab σ (by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
