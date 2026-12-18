@@ -228,13 +228,20 @@ holds where [Repack]'s walk reaches (a sealed program that reaches the place thr
 `RepackSoundM` IS FALSE (lead114's State 1): `MkSig(3, s)` at `Sig := MkSig(n : Nat, v : Fin(n))`, `s` a sealed
 call of a closure meaning a member of `Fin(5)`: `valType?` reads `Fin(3)` off the text, `conv` passes, `SGood` reads
 a tree in a dependent field at its own record, and the context's old `OpaqueCtx.sealed` (deleted, lead117) asked only
-that the meaning be good at its OWN type. -/
+that the meaning be good at its OWN type.
+RESTATED (lead129, 18 December) at the future the reference's read actually uses: `contentOf` reads the content at
+`s'.typedFuture φ` (Run.lean's `contentOf`: `s'` is the state after the read's access, the `s` it rebinds), read
+through the renaming `π`; it was stated at the raw `fun l => φ (π l)`, where it can be FALSE (lead128 §4): at a live
+label the raw future may hold an untyped value, and a fill over that label (a borrow-returning call's [Lend]) then
+means a whole ill-typed value, which `SealedTypedAt`'s `err` disjunct does not cover. The typed future is a member
+of the family the relation's soundness field (`VOk` at every future of the family) speaks of, so that field can
+supply this premise. Its consumers (`RepackSoundM`, `RepackPlainG`, `RepackFullG`) take it at the same future. -/
 def SealedReadG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
     (m b : Nat) (v : Value),
     ModeR st₁ → Pre K ρ st₁ → Rel K ρ φ π st₁ s → st₁.typing = true →
     Runs (Ochr.readPlace m p) st₁ b v st' →
-    ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => φ (π l)) st₁ x.2.1 v
+    ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => s'.typedFuture φ (π l)) st₁ x.2.1 v
 
 /-- **[Repack]'s MODEL half** (lead94, RULING-94-1 (2); MODEL; unproved. FALSE AS FIRST STATED, by unfolding, at a
 NON-dependent record holding in a tree field a tree of the field's declaration at another record, `MkBox(Cons(True, Nil))`
@@ -262,7 +269,7 @@ def RepackSoundM : Prop :=
     st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
     K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
     Runs (Ochr.readPlace m p) st₁ b v st' →
-    ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => φ (π l)) st₁ x.2.1 v →
+    ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => s'.typedFuture φ (π l)) st₁ x.2.1 v →
       ReadGood K.dm.read x.2.1.m x.1
 
 /-- **[Repack]'s model half after the split** (lead112; MODEL, with the relation; unproved): at `RepackSoundM`'s premises, the content
@@ -296,7 +303,7 @@ def RepackPlainG : Prop :=
     st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
     K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
     Runs (Ochr.readPlace m p) st₁ b v st' →
-    ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => φ (π l)) st₁ x.2.1 v →
+    ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => s'.typedFuture φ (π l)) st₁ x.2.1 v →
       ReadGood K.dm.read x.2.1.m x.1 ∨
         (K.dm.OMem K.Γ x.2.1.m x.1 ∧ x.1.whole ∧ K.dm.Plain x.2.1.m x.1)
 
@@ -373,7 +380,7 @@ def RepackFullG : Prop :=
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' (some w) st'') → RepackPassed T st₁ w →
     Runs (Ochr.readPlace m p) st₁ b v st' →
-    ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => φ (π l)) st₁ x.2.1 v →
+    ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => s'.typedFuture φ (π l)) st₁ x.2.1 v →
       ReadGood K.dm.read x.2.1.m x.1
 
 /-- **The skip leaves a plain whole open member** (lead114; MIXED; unproved): at `RepackPlainG`'s premises, where
