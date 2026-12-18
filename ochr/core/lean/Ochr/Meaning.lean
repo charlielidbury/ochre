@@ -144,6 +144,7 @@ import Ochr.Meaning.Steps.Machine.FragFree
 import Ochr.Meaning.Steps.OneListRegress
 import Ochr.Meaning.Steps.Machine.ColumnJFree
 import Ochr.Meaning.Steps.ColumnWrite
+import Ochr.Meaning.Steps.HeldMem
 import Ochr.Meaning.Steps.ColumnB
 import Ochr.Meaning.Steps.ColumnBStart
 import Ochr.Meaning.Steps.ColumnBorrow

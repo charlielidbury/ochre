@@ -123,6 +123,28 @@ theorem mem_dat_inv {T : TyM} {n : IndDecl} {r : Rec} {c : Nat} {gs : List Sem}
     | univ2 => cases ha
     | pi _ _ => cases ha
 
+/-- **A tree that is a closed member of its own data type and an open member of `T` is a closed member of `T`**
+(lead133; what the refactor "a tree records its declaration" was made for). `OMem.dat` asks `OwnData T d r` at the
+TREE'S OWN declaration and record, so `T`'s members are exactly `d`'s at `r`. Nothing about records has to be supplied:
+`OMem.dat` itself pins `T`'s record to the tree's. The partly moved number's case is vacuous: its tuple form records
+`natDecl`, which has no constructors, so it is a member of no data type. -/
+theorem mem_of_omem_own {Γ : List IndDecl} {T : TyM} {d : IndDecl} {r : Rec} {c : Nat} {fs : List Sem}
+    (hown : dm.Mem d r (.dat d r c fs)) (ho : dm.OMem Γ T (.dat d r c fs)) : Sem.dat d r c fs ∈ₛ[dm.read] T := by
+  cases ho with
+  | mem h => exact h
+  | succ n _ _ =>
+    obtain ⟨k, -⟩ := (DataLib.mem_iff dm.sig natDecl natRec _).1 hown
+    have := k.2
+    simp [natDecl] at this
+  | dat hT _ _ _ => exact (hT.2 _).2 hown
+
+/-- The same, from closed membership of ANY type (`mem_dat_inv`: a tree that is a member of some type is a member of
+its own declaration at its own record). -/
+theorem mem_of_omem_dat {Γ : List IndDecl} {T U : TyM} {d : IndDecl} {r : Rec} {c : Nat} {fs : List Sem}
+    (hU : Sem.dat d r c fs ∈ₛ[dm.read] U) (ho : dm.OMem Γ T (.dat d r c fs)) : Sem.dat d r c fs ∈ₛ[dm.read] T := by
+  obtain ⟨d', -, hm, rfl⟩ := dm.mem_dat_inv hU
+  exact dm.mem_of_omem_own hm ho
+
 variable {dm} {Γ : List IndDecl} {P : IndDecl → Rec → Prop}
 
 /-- A type all of whose data codes that have a constructor value as a member are in `P` (a data
