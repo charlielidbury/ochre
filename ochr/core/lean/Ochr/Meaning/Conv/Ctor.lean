@@ -151,8 +151,8 @@ theorem meanFields_alike (d d₁ : IndDecl) (r : Rec) (c : Nat) :
 proposition, and the tree is a member of the type at the type's record. -/
 theorem ind_fit_tree {h : TyS} {T : TyM} {t : String} {c : Nat} {hh : Hint} {ps fs : List Value}
     (nv : NoProp K (.ind t c hh ps fs)) (fv : Fit K.dm.read T (meanV K ρ φ h (.ind t c hh ps fs))) :
-    ∃ d r d₁, K.Γ.find? (·.name == t) = some d ∧ T.dataCode? = some (d₁, r) ∧ d₁.name = t ∧
-      meanV K ρ φ h (.ind t c hh ps fs) = .dat t r c (meanFields K ρ φ d r c 0 [] fs) ∧
+    ∃ d r d₁, K.Γ.find? (·.name == t) = some d ∧ T.dataCode? = some (d₁, r) ∧ d₁ = d ∧
+      meanV K ρ φ h (.ind t c hh ps fs) = .dat d r c (meanFields K ρ φ d r c 0 [] fs) ∧
       DataLib.FitsM K.dm.sig d₁ r c 0 (DataLib.arity d₁ c) [] (meanFields K ρ φ d r c 0 [] fs) := by
   rcases meanV_ind_cases K ρ φ h t c hh ps fs with he | ⟨d, r, hd, he⟩
   · rw [he] at fv; exact absurd fv err_not_fit

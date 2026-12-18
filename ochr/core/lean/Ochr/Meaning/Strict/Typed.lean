@@ -269,7 +269,7 @@ theorem FOk.cons {Γ : List IndDecl} {d' : IndDecl} {r : Rec} {c i : Nat} {e : L
 
 /-- **A member's fields fit the types the read gives them** (`DataModel.fits_readTy`), whatever the
 data code: no declaration is found by name. -/
-theorem fOk_of_mem {Γ : List IndDecl} {d' : IndDecl} {r : Rec} {n : String} {c : Nat} {gs : List Sem}
+theorem fOk_of_mem {Γ : List IndDecl} {d' : IndDecl} {r : Rec} {n : IndDecl} {c : Nat} {gs : List Sem}
     (hm : dm.Mem d' r (.dat n r c gs)) : FOk dm Γ d' r c 0 [] gs := by
   intro j f hf U hU
   obtain ⟨⟨c', hc'⟩, fs, he, hfits⟩ := (DataLib.mem_iff dm.sig d' r _).1 hm

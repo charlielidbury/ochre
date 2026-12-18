@@ -153,13 +153,13 @@ theorem pair_sites : StaticLend.sameSites (Env.sitesOf stP.env 1) [⟨.bind 1 3,
 noncomputable def SPr (S A B X R T : SBinding) (fx : Sem → Sem) (ps : Rec) (v1 vs vt : Sem) : SState :=
   { env := [SFrame.mk [] [], SFrame.mk [{ S with val := fun _ => vs }, { A with val := fun _ => .moved },
       { B with val := fun _ => .moved }, { X with val := fun ψ => fx (ψ 1) },
-      { R with val := fun ψ => .dat "Pair" ps 0 [ψ 3, v1] }, { T with val := fun _ => vt }] []],
+      { R with val := fun ψ => .dat ({ name := "Pair" } : IndDecl) ps 0 [ψ 3, v1] }, { T with val := fun _ => vt }] []],
     shape := fun p => if p = .bind 1 4 then some 1 else if p = .bind 1 5 then some 3 else none,
     nextLoan := 4, lent := Env.sitesOf stP.env }
 
 /-- **Off field `0`, the value read off a two-field constructor value does not read field `0`**,
 whatever the declaration (the value read, `readV`, by the value alone; its type at field `1` may). -/
-theorem follow_dat_off (n : String) (ps : Rec) (v1 : Sem) (a a' : Sem) :
+theorem follow_dat_off (n : IndDecl) (ps : Rec) (v1 : Sem) (a a' : Sem) :
     ∀ (steps : List Step), (pathKey steps).head? ≠ none → (pathKey steps).head? ≠ some (0, 0) →
       readV (.dat n ps 0 [a, v1]) steps = readV (.dat n ps 0 [a', v1]) steps
   | [], h, _ => absurd rfl h
@@ -175,9 +175,9 @@ theorem follow_dat_off (n : String) (ps : Rec) (v1 : Sem) (a a' : Sem) :
       | succ i => simp [readV, stepV, fieldV]
   | .field g :: ss, h1, h2 => by
     simp only [readV, stepV]
-    by_cases hn : ¬ (n = g.ty ∧ n ≠ "Nat")
+    by_cases hn : ¬ (n.name = g.ty ∧ n.name ≠ "Nat")
     · simp [hn]
-    have hn : n = g.ty ∧ n ≠ "Nat" := Classical.byContradiction hn
+    have hn : n.name = g.ty ∧ n.name ≠ "Nat" := Classical.byContradiction hn
     rw [if_pos hn, if_pos hn]
     by_cases hc : 0 = g.ctor
     · have hi : g.idx ≠ 0 := fun hi => h2 (by simp [pathKey, Step.key, ← hc, hi])
@@ -244,7 +244,7 @@ theorem dws_Pair (S A B X R T : SBinding) (fx : Sem → Sem) (ps : Rec) (v1 vs v
             exact this
           obtain ⟨h1, h2⟩ := off_key00 hxp.2 hd
           simp only [SState.valAt, SPr, SState.tyAt]
-          exact follow_dat_off "Pair" ps v1 _ _ steps h1 h2
+          exact follow_dat_off ({ name := "Pair" } : IndDecl) ps v1 _ _ steps h1 h2
       · simp [SState.valAt, SPr]
       · simp [SState.valAt, SPr]
     · simp [SState.valAt, SPr]
@@ -268,18 +268,18 @@ field `1` at different types. The value read is the same (`dws_Pair`). The recor
 invariant compares values only. -/
 theorem dws_Pair_dependent_fails (S A B X R T : SBinding) (fx : Sem → Sem) (ps : Rec) (v1 vs vt : Sem)
     (x y : Sem)
-    (hdep : Sem.follow dm Γ ((SPr S A B X R T fx ps v1 vs vt).tyAt (.bind 1 4)) (.dat "Pair" ps 0 [x, v1])
+    (hdep : Sem.follow dm Γ ((SPr S A B X R T fx ps v1 vs vt).tyAt (.bind 1 4)) (.dat ({ name := "Pair" } : IndDecl) ps 0 [x, v1])
         [.deref, .field ⟨"Pair", 0, 1, ""⟩] ≠
-      Sem.follow dm Γ ((SPr S A B X R T fx ps v1 vs vt).tyAt (.bind 1 4)) (.dat "Pair" ps 0 [y, v1])
+      Sem.follow dm Γ ((SPr S A B X R T fx ps v1 vs vt).tyAt (.bind 1 4)) (.dat ({ name := "Pair" } : IndDecl) ps 0 [y, v1])
         [.deref, .field ⟨"Pair", 0, 1, ""⟩]) :
     ¬ DepWithinSitesT dm Γ (SPr S A B X R T fx ps v1 vs vt) := by
   intro h
   have := h (.bind 1 4) [.deref, .field ⟨"Pair", 0, 1, ""⟩] (fun l => if l = 3 then x else .err)
     (fun l => if l = 3 then y else .err) (fun l hl => ?_)
   · have e1 : (SPr S A B X R T fx ps v1 vs vt).valAt (.bind 1 4) (fun l => if l = 3 then x else .err)
-        = .dat "Pair" ps 0 [x, v1] := by simp [SState.valAt, SPr]
+        = .dat ({ name := "Pair" } : IndDecl) ps 0 [x, v1] := by simp [SState.valAt, SPr]
     have e2 : (SPr S A B X R T fx ps v1 vs vt).valAt (.bind 1 4) (fun l => if l = 3 then y else .err)
-        = .dat "Pair" ps 0 [y, v1] := by simp [SState.valAt, SPr]
+        = .dat ({ name := "Pair" } : IndDecl) ps 0 [y, v1] := by simp [SState.valAt, SPr]
     rw [e1, e2] at this
     exact hdep this
   · by_cases hl3 : l = 3
@@ -331,7 +331,7 @@ theorem siteLI1 : (Env.sitesOf stLI.env 1).any
 
 noncomputable def SLI (C S Vb R : SBinding) (ps : Rec) (vx vs vr : Sem) : SState :=
   { env := [SFrame.mk [{ C with val := fun ψ => ψ 0 }] [],
-      SFrame.mk [{ S with val := fun _ => vs }, { Vb with val := fun ψ => .dat "V" ps 0 [ψ 1, vx] },
+      SFrame.mk [{ S with val := fun _ => vs }, { Vb with val := fun ψ => .dat ({ name := "V" } : IndDecl) ps 0 [ψ 1, vx] },
         { R with val := fun _ => vr }] []],
     shape := fun p => if p = .bind 1 1 then some 0 else if p = .bind 1 2 then some 1 else none,
     nextLoan := 2, lent := Env.sitesOf stLI.env }
@@ -364,7 +364,7 @@ theorem dws_LendIndex (C S Vb R : SBinding) (ps : Rec) (vx vs vr : Sem) :
             exact this
           obtain ⟨hn, hk⟩ := off_key00 hxp.2 hd
           simp only [SState.valAt, SLI, SState.tyAt]
-          exact follow_dat_off "V" ps vx _ _ steps hn hk
+          exact follow_dat_off ({ name := "V" } : IndDecl) ps vx _ _ steps hn hk
       · simp [SState.valAt, SLI]
       · simp [SState.valAt, SLI]
     · simp [SState.valAt, SLI]

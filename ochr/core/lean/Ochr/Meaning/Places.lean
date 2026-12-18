@@ -8,7 +8,7 @@ import Ochr.Meaning.Apply
 A place `x | *p | p.i | p.g` is followed on a meaning by reading the meaning (docs/31 D32): `*` is
 the identity (a borrow's holder means its content, docs/27 Def. 2), `.0` of a number is its
 predecessor, and `.i` and `.g` take a field of a constructor value, which describes itself
-(`Sem.dat`: name, record, constructor, fields). No declaration is consulted to find the
+(`Sem.dat`: declaration, record, constructor, fields). No declaration is consulted to find the
 field; the type handed on (`DataModel.readTy`, from the type's declaration and the value's own
 record, route (c)) is what a read's result is typed at. A
 partly moved value projects like a whole one; `⊥` and `err` have no fields. Updating at a path
@@ -113,7 +113,7 @@ theorem semHeight_le_list : ∀ (fs : List Sem) (f : Sem), f ∈ fs → semHeigh
 
 /-- **Every field of a constructor value has smaller height**, through every declaration and every
 nesting, whole, partly moved or open (docs/34 §15). -/
-theorem semHeight_field_lt (n : String) (r : Rec) (c : Nat) (fs : List Sem) (f : Sem) (h : f ∈ fs) :
+theorem semHeight_field_lt (n : IndDecl) (r : Rec) (c : Nat) (fs : List Sem) (f : Sem) (h : f ∈ fs) :
     semHeight f < semHeight (.dat n r c fs) := by
   simp only [semHeight]
   exact Nat.lt_succ_of_le (semHeight_le_list fs f h)
@@ -124,7 +124,7 @@ noncomputable def semRank (s : Sem) : Nat := semHeight s
 /-- A constructor value rebuilt after one of its fields changed: the tree, by its own name and
 record (docs/34: membership is the model's predicate on trees, so nothing is repacked). The data
 model and declarations are not read (kept so that callers read alike). -/
-def reDat (_dm : DataModel) (_Γ : List IndDecl) (n : String) (r : Rec) (c : Nat) (fs : List Sem) : Sem :=
+def reDat (_dm : DataModel) (_Γ : List IndDecl) (n : IndDecl) (r : Rec) (c : Nat) (fs : List Sem) : Sem :=
   .dat n r c fs
 
 section
@@ -147,7 +147,7 @@ noncomputable def Sem.stepField (T : TyS) (c i : Nat) (s : Sem) : Option (Sem ×
   | .dat n r c' fs =>
     match T.m.dataCode? with
     | some (d, _) =>
-      if d.name = n ∧ c' = c then
+      if d = n ∧ c' = c then
         match fs[i]? with
         | some f => (dm.readTy Γ d r c i (fs.take i) f).map fun U => (f, .plain U)
         | none => none
@@ -168,14 +168,14 @@ noncomputable def Sem.step (T : TyS) : Step → Sem → Option (Sem × TyS)
     | some (n + 1) => some (.el0 Nat n, .plain TyM.nat)
     | some 0 => none
     | none => match T.m.dataCode?, s with
-      | none, .dat "Nat" _ 1 [w] => some (w, .plain TyM.nat)
+      | none, .dat ⟨"Nat", [], 1, [], false, false, false, [], false⟩ _ 1 [w] => some (w, .plain TyM.nat)
       | _, _ => Sem.stepField dm Γ T 0 0 s
   | .proj i, s => Sem.stepField dm Γ T 0 i s
   -- a named field step reads only a constructor value of the declaration it names, as the
   -- checker's `stepV` reads only `.ind` values of `g.ty`; never a number (the checker's numbers are
   -- `zero`/`succ`, with no named field; no declaration is named `Nat`, (N))
   | .field g, s => match s with
-    | .dat n _ _ _ => if n = g.ty ∧ n ≠ "Nat" then Sem.stepField dm Γ T g.ctor g.idx s else none
+    | .dat n _ _ _ => if n.name = g.ty ∧ n.name ≠ "Nat" then Sem.stepField dm Γ T g.ctor g.idx s else none
     | s => Sem.stepField dm Γ T g.ctor g.idx s
 
 /-- Follow a path on a meaning of type `T`. -/
@@ -189,7 +189,7 @@ moved one (`Sem.succ` is `Sem.succAt natRec`). A write through the predecessor o
 noncomputable def Sem.succAt (r : Rec) (s : Sem) : Sem :=
   match s.asNat with
   | some n => .el0 Nat (n + 1)
-  | none => open Classical in if s.whole then .err else .dat "Nat" r 1 [s]
+  | none => open Classical in if s.whole then .err else .dat natDecl r 1 [s]
 
 theorem Sem.succ_eq_succAt (s : Sem) : s.succ = Sem.succAt natRec s := rfl
 
@@ -205,7 +205,7 @@ noncomputable def Sem.updAt (T : TyS) (f : Sem → Sem) : List Step → Sem → 
     | .proj 0, some (n + 1) => (Sem.updAt (.plain TyM.nat) f sts (.el0 Nat n)).map Sem.succ
     | _, _ =>
       match s with
-      | .dat "Nat" r 1 [w] =>
+      | .dat ⟨"Nat", [], 1, [], false, false, false, [], false⟩ r 1 [w] =>
         match st with
         | .proj 0 => (Sem.updAt (.plain TyM.nat) f sts w).map (Sem.succAt r)
         | _ => none
@@ -225,13 +225,13 @@ def _root_.Ochr.Step.fieldIdx : Step → Nat
 theorem _root_.Ochr.Step.fieldIdx_eq (st : Step) :
     (match st with | .proj i => i | .field g => g.idx | .deref => 0) = st.fieldIdx := by cases st <;> rfl
 
-theorem Sem.asNat_dat (n : String) (r : Rec) (c : Nat) (fs : List Sem) :
+theorem Sem.asNat_dat (n : IndDecl) (r : Rec) (c : Nat) (fs : List Sem) :
     (Sem.dat n r c fs).asNat = none := rfl
 
 /-- A write at a field of a constructor value rebuilds it by its own name (`reDat`). -/
-theorem Sem.updAt_dat' (T : TyS) (f : Sem → Sem) (st : Step) (sts : List Step) {n : String} {r : Rec}
+theorem Sem.updAt_dat' (T : TyS) (f : Sem → Sem) (st : Step) (sts : List Step) {n : IndDecl} {r : Rec}
     {c : Nat} {fs : List Sem} {fi : Sem}
-    (hst : st ≠ .deref) (hn : n ≠ "Nat") (hi : fs[st.fieldIdx]? = some fi) :
+    (hst : st ≠ .deref) (hn : n.name ≠ "Nat") (hi : fs[st.fieldIdx]? = some fi) :
     Sem.updAt dm Γ T f (st :: sts) (.dat n r c fs) =
       (Sem.updAt dm Γ T f sts fi).map fun fi' => reDat dm Γ n r c (fs.set st.fieldIdx fi') := by
   cases st with
@@ -240,7 +240,7 @@ theorem Sem.updAt_dat' (T : TyS) (f : Sem → Sem) (st : Step) (sts : List Step)
     rw [Sem.updAt.eq_def]
     simp only [Sem.asNat_dat]
     split
-    · rename_i heq; simp only [Sem.dat.injEq] at heq; exact absurd heq.1 hn
+    · rename_i heq; simp only [Sem.dat.injEq] at heq; exact absurd (by rw [heq.1]) hn
     · rename_i heq
       simp only [Sem.dat.injEq] at heq
       obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
@@ -251,7 +251,7 @@ theorem Sem.updAt_dat' (T : TyS) (f : Sem → Sem) (st : Step) (sts : List Step)
     rw [Sem.updAt.eq_def]
     simp only [Sem.asNat_dat]
     split
-    · rename_i heq; simp only [Sem.dat.injEq] at heq; exact absurd heq.1 hn
+    · rename_i heq; simp only [Sem.dat.injEq] at heq; exact absurd (by rw [heq.1]) hn
     · rename_i heq
       simp only [Sem.dat.injEq] at heq
       obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
@@ -261,14 +261,14 @@ theorem Sem.updAt_dat' (T : TyS) (f : Sem → Sem) (st : Step) (sts : List Step)
 
 /-- A constructor value is a `dat` of its declaration's name and record. -/
 theorem ctorM_dat (d : IndDecl) (ps : List Sem) (c : Nat) (fs : List Sem) :
-    dm.ctorM d ps c fs = .dat d.name (dm.recOf d ps) c fs := rfl
+    dm.ctorM d ps c fs = .dat d (dm.recOf d ps) c fs := rfl
 
 /-- Rebuilding by the name of a declaration is the constructor value at the record. -/
 theorem reDat_eq (d : IndDecl) (r : Rec) (c : Nat) (fs : List Sem) :
-    reDat dm Γ d.name r c fs = DataModel.ctorR d r c fs := rfl
+    reDat dm Γ d r c fs = DataModel.ctorR d r c fs := rfl
 
 /-- Rebuilding is the tree, with a moved field as with any other. -/
-theorem reDat_moved (dm : DataModel) (Γ : List IndDecl) (n : String) (r : Rec) (c : Nat) (fs : List Sem) :
+theorem reDat_moved (dm : DataModel) (Γ : List IndDecl) (n : IndDecl) (r : Rec) (c : Nat) (fs : List Sem) :
     reDat dm Γ n r c fs = .dat n r c fs := rfl
 
 end
@@ -280,7 +280,7 @@ the checker does (a `FieldRef` is compared without its printing name); a partly 
 `S` of its predecessor, the step `.0`. A whole value holds no moved part. -/
 def Sem.movedIn : Sem → Place → List Place
   | .moved, q => [q]
-  | .dat t _ c fs, q => if t = "Nat" then Sem.movedInNat fs q else Sem.movedInFields t c q 0 fs
+  | .dat t _ c fs, q => if t.name = "Nat" then Sem.movedInNat fs q else Sem.movedInFields t.name c q 0 fs
   | _, _ => []
 termination_by structural x => x
 

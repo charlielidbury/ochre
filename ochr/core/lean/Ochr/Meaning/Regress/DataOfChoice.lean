@@ -87,7 +87,7 @@ variable (ρ : Assignment) (φ : Future) (H : TyS)
 
 /-- The checker's `T2` means constructor `1` of `B2`, describing itself: its declaration's name,
 its record, constructor `1`, no fields. -/
-theorem mean_T2 : Value.mean K.dm K.C K.Γ ρ φ H (.ind "B2" 1 ⟨"T2"⟩ [] []) = .dat "B2" natRec 1 [] := by
+theorem mean_T2 : Value.mean K.dm K.C K.Γ ρ φ H (.ind "B2" 1 ⟨"T2"⟩ [] []) = .dat B2 natRec 1 [] := by
   simp [Value.mean, K, B1, B2, Value.meanParams, Value.meanFields, DataModel.ctorR, dm]
 
 /-- The type `B2` is the code naming `B2` and its record. -/
@@ -107,6 +107,6 @@ theorem T2_mem : Value.mean K.dm K.C K.Γ ρ φ H (.ind "B2" 1 ⟨"T2"⟩ [] [])
 
 /-- A value held at a type that names no declaration (as a call's result was typed, `.plain`) is
 still read: nothing is decoded through a type. -/
-theorem indTag_plain (T : TyM) : indTag (.dat "B2" natRec 1 []) (.plain T) = .el0 Nat 1 := rfl
+theorem indTag_plain (T : TyM) : indTag (.dat B2 natRec 1 []) (.plain T) = .el0 Nat 1 := rfl
 
 end Ochr.Meaning.Regress.DataOfChoice

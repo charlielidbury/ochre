@@ -88,7 +88,7 @@ meaning of an element is its constructor value, recording the record. -/
 def lvl : Nat → Lvl
   | 0 => ⟨fun _ _ => PEmpty, fun x => x.elim⟩
   | k + 1 => ⟨fun d r => Σ c : Fin d.ctors.length, Tele S (lvl k) d r c 0 (arity d c) [],
-      fun {d r} x => .dat d.name r x.1 (Tele.mean S (lvl k) 0 (arity d x.1) [] x.2)⟩
+      fun {d r} x => .dat d r x.1 (Tele.mean S (lvl k) 0 (arity d x.1) [] x.2)⟩
 
 /-! ## What a telescope's meanings are -/
 

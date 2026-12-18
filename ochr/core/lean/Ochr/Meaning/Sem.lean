@@ -150,11 +150,13 @@ inductive TyM : Type 3 where
 proposition; `ty T` a type used as a value; `moved` is `⊥`, a place definitely moved out of
 (D84: a definite value, equal only to itself); `err` is the error value.
 
-A constructor value describes itself (docs/31 D32, docs/34 §14): `dat name r c fs` is a TREE, its
-declaration's name, its type's record, its constructor and its fields' meanings, whole, partly
-moved or open alike. It holds no element of a carrier: whether it is a member of its type is the
+A constructor value describes itself (docs/31 D32, docs/34 §14): `dat d r c fs` is a TREE, its
+DECLARATION (lead132, the orchestrator's ruling of 18 December: as a function records its telescope,
+RULING-69-FN; it recorded only the declaration's name, so membership of a tree in its own type and open
+membership at another type need not be at the same declaration), its type's record, its constructor and
+its fields' meanings, whole, partly moved or open alike. It holds no element of a carrier: whether it is a member of its type is the
 data model's predicate on trees (`DataModel.Mem`), so meanings exist before any carrier. A partly
-moved number `S(⊥)` is `dat "Nat" natRec 1 [⊥]`; a whole number is `el0 Nat n`. -/
+moved number `S(⊥)` is `dat natDecl natRec 1 [⊥]`; a whole number is `el0 Nat n`. -/
 inductive Sem : Type 3 where
   | el0 (A : Type) (a : A)
   | el1 (A : Type 1) (a : A)
@@ -162,7 +164,7 @@ inductive Sem : Type 3 where
   | ty (T : TyM)
   | proof
   | moved
-  | dat (name : String) (r : Rec) (c : Nat) (fs : List Sem)
+  | dat (d : IndDecl) (r : Rec) (c : Nat) (fs : List Sem)
   | err
   /-- A function at `Type₀`, `Type₁`, `Type₂` (RULING-69-FN, docs/31 D376): an element of a function type's carrier
   TAGGED WITH ITS OWN TELESCOPE CODE, so that a function describes itself as a constructor value does (D59–D61):
@@ -339,6 +341,12 @@ def DataRead.WholeFields (R : DataRead) : Prop :=
 /-- The record of the numbers' partly moved form (`Nat` is not a declaration). -/
 def natRec : Rec := fun _ => .none
 
+/-- The pseudo-declaration the numbers' partly moved form records (`Nat` is not a declaration; lead132). -/
+def natDecl : IndDecl := { name := "Nat" }
+
+/-- The pseudo-declaration a tree rebuilt from its small reading records (no declaration; lead132). -/
+def noDecl : IndDecl := { name := "" }
+
 mutual
 /-- A meaning read small (docs/34 §8): its constructor tree and its leaves, no records. -/
 def Sem.small : Sem → Small
@@ -367,7 +375,7 @@ which is all a record reads of a value parameter (`RecordsFaithful`). -/
 def ofSmall : Small → Sem
   | .el A a => .el0 A a
   | .proof => .proof
-  | .node c fs => .dat "" natRec c (ofSmallList fs)
+  | .node c fs => .dat noDecl natRec c (ofSmallList fs)
   | .other => .err
 def ofSmallList : List Small → List Sem
   | [] => []

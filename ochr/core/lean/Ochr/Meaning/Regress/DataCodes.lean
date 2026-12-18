@@ -42,7 +42,7 @@ open Ochr Ochr.Meaning Ochr.Meaning.DataLib Ochr.Meaning.DataModel.Program
 what the record holds) is `Nil`, or `Cons(x, t)` with `x` fitting the parameter's shape and `t` a
 member. -/
 theorem list_mem_cases (eA : Entry) (rA : Rec) (v : Sem) (hv : dmP.Mem listD (listR eA rA) v) :
-    v = .dat "List" (listR eA rA) 0 [] ∨ ∃ x t, v = .dat "List" (listR eA rA) 1 [x, t] ∧
+    v = .dat listD (listR eA rA) 0 [] ∨ ∃ x t, v = .dat listD (listR eA rA) 1 [x, t] ∧
       FitsOneM S (shapeOf eA rA) x ∧ dmP.Mem listD (listR eA rA) t := by
   obtain ⟨⟨c, hc⟩, fs, rfl, hf⟩ := (mem_iff S listD _ v).1 hv
   match c, hc with
@@ -63,7 +63,7 @@ theorem list_mem_cases (eA : Entry) (rA : Rec) (v : Sem) (hv : dmP.Mem listD (li
 /-- A member of `Rose` at `Rose(A)`'s record (`roseR`) is `Node(a, k)`, `k` a member of
 `List(Rose(A))` (at `List`'s record at `Rose(A)`, the record the run gives that type: `forestR_eq`). -/
 theorem rose_mem_cases (eA : Entry) (rA : Rec) (v : Sem) (hv : dmP.Mem roseD (roseR eA rA) v) :
-    ∃ a k, v = .dat "Rose" (roseR eA rA) 0 [a, k] ∧ FitsOneM S (shapeOf eA rA) a ∧
+    ∃ a k, v = .dat roseD (roseR eA rA) 0 [a, k] ∧ FitsOneM S (shapeOf eA rA) a ∧
       dmP.Mem listD (listR (.data roseD) (roseR eA rA)) k := by
   obtain ⟨⟨c, hc⟩, fs, rfl, hf⟩ := (mem_iff S roseD _ v).1 hv
   match c, hc with
@@ -90,8 +90,8 @@ theorem recOf_listNat : dmP.recOf listD psN = rN := rfl
 
 /-- The meaning of a list of numbers: the tree the run's constructor clause gives. -/
 def semL : List Nat → Sem
-  | [] => .dat "List" rN 0 []
-  | h :: t => .dat "List" rN 1 [.el0 Nat h, semL t]
+  | [] => .dat listD rN 0 []
+  | h :: t => .dat listD rN 1 [.el0 Nat h, semL t]
 
 theorem semL_mem : ∀ l : List Nat, dmP.Mem listD rN (semL l)
   | [] => mem_intro listD rN ⟨0, by decide⟩ [] rfl
@@ -266,7 +266,7 @@ theorem stage_len (φ : Future) : ∀ (n : Nat) (v : Sem), dmP.Mem listD rN v �
     rcases list_mem_cases natE natRec v hv with rfl | ⟨x, t, rfl, -, ht⟩
     · rfl
     · have hlt : semHeight t < n := by
-        have := semHeight_field_lt "List" (listR natE natRec) 1 [x, t] t (by simp)
+        have := semHeight_field_lt listD (listR natE natRec) 1 [x, t] t (by simp)
         omega
       obtain ⟨a, ha⟩ := (DataModel.mem_iff_meanC dmP listD rN t).1 ht
       have ih := stage_len φ n t ht hlt
@@ -317,9 +317,9 @@ def psR : List Sem := [.ty (dmP.tyM roseD psN)]
 
 theorem recOf_listRose : dmP.recOf listD psR = rF := rfl
 
-def nilV : Sem := .dat "List" rF 0 []
-def consV (x xs : Sem) : Sem := .dat "List" rF 1 [x, xs]
-def nodeV (a : Nat) (kids : Sem) : Sem := .dat "Rose" rRN 0 [.el0 Nat a, kids]
+def nilV : Sem := .dat listD rF 0 []
+def consV (x xs : Sem) : Sem := .dat listD rF 1 [x, xs]
+def nodeV (a : Nat) (kids : Sem) : Sem := .dat roseD rRN 0 [.el0 Nat a, kids]
 
 theorem nil_mem : dmP.Mem listD rF nilV := mem_intro listD rF ⟨0, by decide⟩ [] rfl
 
@@ -391,9 +391,9 @@ theorem stage_count (φ : Future) : ∀ (n : Nat) (v : Sem), dmP.Mem listD rF v 
     · have hx' : dmP.Mem roseD rRN x := hx
       obtain ⟨a, k, rfl, -, hk⟩ := rose_mem_cases natE natRec x hx'
       have hlt : semHeight k < n := by
-        have h1 := semHeight_field_lt "Rose" (roseR natE natRec) 0 [a, k] k (by simp)
-        have h2 := semHeight_field_lt "List" (listR (.data roseD) rRN) 1 [.dat "Rose" (roseR natE natRec) 0 [a, k], t]
-          (.dat "Rose" (roseR natE natRec) 0 [a, k]) (by simp)
+        have h1 := semHeight_field_lt roseD (roseR natE natRec) 0 [a, k] k (by simp)
+        have h2 := semHeight_field_lt listD (listR (.data roseD) rRN) 1 [.dat roseD (roseR natE natRec) 0 [a, k], t]
+          (.dat roseD (roseR natE natRec) 0 [a, k]) (by simp)
         omega
       obtain ⟨y, hy⟩ := (DataModel.mem_iff_meanC dmP listD rF k).1 hk
       have ih := stage_count φ n k hk hlt

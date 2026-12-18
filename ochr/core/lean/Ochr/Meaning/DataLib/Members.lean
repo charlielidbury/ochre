@@ -70,7 +70,7 @@ theorem fits_of_fitsM (d : IndDecl) (r : Rec) (c : Nat) :
 value of `D` recording `r` whose fields fit their shapes among the members, and every such value
 is a member. -/
 theorem mem_iff (d : IndDecl) (r : Rec) (v : Sem) :
-    Mem S d r v ↔ ∃ c : Fin d.ctors.length, ∃ fs, v = .dat d.name r c fs ∧
+    Mem S d r v ↔ ∃ c : Fin d.ctors.length, ∃ fs, v = .dat d r c fs ∧
       FitsM S d r c 0 (arity d c) [] fs := by
   constructor
   · rintro ⟨k, hk⟩

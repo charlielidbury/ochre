@@ -75,7 +75,7 @@ theorem fits_mono (L L' : Lvl) (h : ∀ d r f, FitsOne L (.sub d r) f → FitsOn
 
 /-- Stage `k + 1` realizes exactly the constructor values whose fields fit at stage `k`. -/
 theorem rz_succ_iff (k : Nat) (d : IndDecl) (r : Rec) (v : Sem) :
-    Rz S (k + 1) d r v ↔ ∃ c : Fin d.ctors.length, ∃ fs, v = .dat d.name r c fs ∧
+    Rz S (k + 1) d r v ↔ ∃ c : Fin d.ctors.length, ∃ fs, v = .dat d r c fs ∧
       Fits S (lvl S k) d r c 0 (arity d c) [] fs := by
   constructor
   · rintro ⟨⟨c, t⟩, rfl⟩

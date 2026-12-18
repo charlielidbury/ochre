@@ -58,12 +58,12 @@ variable (dm : DataModel) (Γ : List IndDecl)
 /-- `One` and `Two` (`StrongUpdate`'s declarations), and their constructor values at a record. -/
 def dOne : IndDecl := { name := "One", ctors := [("O", [])] }
 def dTwo : IndDecl := { name := "Two", ctors := [("TA", []), ("TB", [])] }
-def semO (r : Rec) : Sem := .dat "One" r 0 []
-def semTA (r : Rec) : Sem := .dat "Two" r 0 []
+def semO (r : Rec) : Sem := .dat dOne r 0 []
+def semTA (r : Rec) : Sem := .dat dTwo r 0 []
 
 /-- A member of a data type is a constructor value of its declaration at its record. -/
 theorem dat_of_mem {D : IndDecl} {R : Rec} {w : Sem} (hw : w ∈ₛ[dm.read] dm.rawTy D R) :
-    ∃ c fs, w = .dat D.name R c fs := by
+    ∃ c fs, w = .dat D R c fs := by
   obtain ⟨a, ha⟩ := hw
   have hm : dm.Mem D R w := (dm.mem_iff_meanC D R w).2 ⟨a, (dm.read_car a).symm.trans ha⟩
   obtain ⟨c, fs, rfl, -⟩ := (DataLib.mem_iff dm.sig D R _).1 hm
@@ -82,9 +82,9 @@ theorem otherTree_before {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem
     (hdep : d.fieldDependent c i = true)
     (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub dOne r₁) :
     dm.readTy Γ d r c i earlier (semO rO) = some (dm.rawTy dOne rO) ∧ ¬ (semTA rT ∈ₛ[dm.read] dm.rawTy dOne rO) := by
-  refine ⟨by rw [semO, readTy_tree_dat dm Γ hdep hsh]; rfl, fun h => ?_⟩
+  refine ⟨by rw [semO, readTy_tree_dat dm Γ hdep hsh]; exact if_pos rfl, fun h => ?_⟩
   obtain ⟨_, _, he⟩ := dat_of_mem dm h
-  simp [semTA, dOne] at he
+  exact absurd (congrArg IndDecl.name (Sem.dat.inj he).1) (by decide)
 
 /-- **`OtherTree`, after the write** (the new test): the read gives `TA` its own type (`Two`, found by name), of which it
 is a member. -/
@@ -94,8 +94,8 @@ theorem otherTree_after {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem}
     (hΓ : Γ.find? (·.name == "Two") = some dTwo) :
     dm.readTy Γ d r c i earlier (semTA rT) = some (dm.rawTy dTwo rT) ∧ semTA rT ∈ₛ[dm.read] dm.rawTy dTwo rT := by
   refine ⟨?_, semTA_mem dm rT⟩
-  rw [semTA, readTy_tree_dat dm Γ hdep hsh, if_neg (by decide)]
-  unfold DataModel.ownTy; rw [hΓ]; rfl
+  rw [semTA, readTy_tree_dat dm Γ hdep hsh, if_neg (fun h => absurd (congrArg IndDecl.name h) (by decide))]
+  unfold DataModel.ownTy; rw [show dTwo.name = "Two" from rfl, hΓ]; rfl
 
 /-- **`ParkNumber`, after the write** (a write that must still fail): a number written into a tree-shaped field is read
 at the shape's own tree type at the current earlier fields, which has no number. -/

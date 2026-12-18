@@ -333,7 +333,7 @@ def dmP : DataModel where
 
 /-- A constructor value is a member when its fields fit (`mem_iff`, right to left). -/
 theorem mem_intro (d : IndDecl) (r : Rec) (c : Fin d.ctors.length) (fs : List Sem)
-    (hf : FitsM S d r c 0 (arity d c) [] fs) : dmP.Mem d r (.dat d.name r c fs) :=
+    (hf : FitsM S d r c 0 (arity d c) [] fs) : dmP.Mem d r (.dat d r c fs) :=
   (mem_iff S d r _).2 ⟨c, fs, rfl, hf⟩
 
 /-- A record none of whose leaf entries holds a data code: every field shape at it is `LeafOk`

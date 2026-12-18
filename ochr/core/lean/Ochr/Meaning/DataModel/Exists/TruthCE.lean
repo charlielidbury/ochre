@@ -158,7 +158,7 @@ theorem nonempty_iff_fits (d : IndDecl) (r : Rec) (hc : d.ctors.length = 1) (har
     obtain ⟨f, fs', -, h1, -⟩ := hf
     exact ⟨f, h1⟩
   · rintro ⟨f, hf⟩
-    have hm : DataLib.Mem uSig d r (.dat d.name r 0 [f]) :=
+    have hm : DataLib.Mem uSig d r (.dat d r 0 [f]) :=
       (DataLib.mem_iff uSig d r _).2 ⟨⟨0, by omega⟩, [f], rfl, by simp only [har]; exact ⟨f, [], rfl, hf, rfl⟩⟩
     obtain ⟨x, -⟩ := (DataLib.mem_iff_meanC uSig d r _).1 hm
     exact ⟨x⟩

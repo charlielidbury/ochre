@@ -68,9 +68,9 @@ theorem stepField_inv {T U : TyS} {c i : Nat} {s x : Sem} (h : Sem.stepField dm 
 
 /-- The write at a field of a constructor value, through the field (not a `Nat`-named `1`-tree's
 predecessor): the field's write, rebuilt. -/
-theorem updAt_dat_field (f : Sem → Sem) (T : TyS) (st : Step) (rest : List Step) (n : String) (r : Rec)
+theorem updAt_dat_field (f : Sem → Sem) (T : TyS) (st : Step) (rest : List Step) (n : IndDecl) (r : Rec)
     (c i : Nat) (fs : List Sem) (fi : Sem) (hst : st = .proj i ∨ ∃ g, st = .field g ∧ g.idx = i)
-    (hnat : ¬ (n = "Nat" ∧ c = 1 ∧ ∃ w, fs = [w])) (hf : fs[i]? = some fi) (hn : Sem.updAt dm Γ T f rest fi = none) :
+    (hnat : ¬ (n = natDecl ∧ c = 1 ∧ ∃ w, fs = [w])) (hf : fs[i]? = some fi) (hn : Sem.updAt dm Γ T f rest fi = none) :
     Sem.updAt dm Γ T f (st :: rest) (.dat n r c fs) = none := by
   rw [Sem.updAt.eq_def]
   have hasN : (Sem.dat n r c fs).asNat = none := rfl
@@ -94,7 +94,7 @@ theorem updAt_dat_field (f : Sem → Sem) (T : TyS) (st : Step) (rest : List Ste
 
 /-- A field step of a `Nat`-named `1`-tree by name: the write fails. -/
 theorem updAt_natTree_field (f : Sem → Sem) (T : TyS) (g : FieldRef) (rest : List Step) (r : Rec) (w : Sem) :
-    Sem.updAt dm Γ T f (.field g :: rest) (.dat "Nat" r 1 [w]) = none := by
+    Sem.updAt dm Γ T f (.field g :: rest) (.dat natDecl r 1 [w]) = none := by
   rw [Sem.updAt.eq_def]; rfl
 
 /-- **One step**: where the read steps, the write fails as it fails from what the read reaches. -/
@@ -104,7 +104,7 @@ theorem updAt_step_none (f : Sem → Sem) {T T' : TyS} {st : Step} {V V' : Sem}
   have hT : ∀ T'', Sem.updAt dm Γ T'' f rest V' = none := fun T'' => by rw [updAt_T dm Γ f rest T'' T']; exact hn
   -- a field step read by `stepField`
   have hfield : ∀ (c i : Nat), (st = .proj i ∨ ∃ g, st = .field g ∧ g.idx = i ∧ g.ctor = c) →
-      (∀ r w, st = .proj 0 → V ≠ .dat "Nat" r 1 [w]) →
+      (∀ r w, st = .proj 0 → V ≠ .dat natDecl r 1 [w]) →
       Sem.stepField dm Γ T c i V = some (V', T') → Sem.updAt dm Γ T f (st :: rest) V = none := by
     intro c i hst hnn hs
     rcases stepField_inv dm Γ hs with ⟨rfl, rfl⟩ | ⟨n, r, fs, rfl, hf0⟩
@@ -112,14 +112,13 @@ theorem updAt_step_none (f : Sem → Sem) {T T' : TyS} {st : Step} {V V' : Sem}
       rcases hst with rfl | ⟨g, rfl, -⟩
       · simp only [show Sem.proof.asNat = none from rfl]
       · rfl
-    · by_cases hnat : n = "Nat" ∧ c = 1 ∧ ∃ w, fs = [w]
+    · by_cases hnat : n = natDecl ∧ c = 1 ∧ ∃ w, fs = [w]
       · obtain ⟨rfl, rfl, w, rfl⟩ := hnat
         rcases hst with rfl | ⟨g, rfl, -, -⟩
         · cases i with
           | zero => exact absurd rfl (hnn r w rfl)
           | succ i =>
-            rw [Sem.updAt.eq_def]
-            simp only [show (Sem.dat "Nat" r 1 [w]).asNat = none from rfl]
+            exact absurd hf0 (by simp)
         · exact updAt_natTree_field dm Γ f T g rest r w
       · rcases hst with rfl | ⟨g, rfl, hgi, -⟩
         · exact updAt_dat_field dm Γ f T _ rest n r c i fs V' (.inl rfl) hnat hf0 (hT T)

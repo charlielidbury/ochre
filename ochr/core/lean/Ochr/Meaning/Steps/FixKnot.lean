@@ -210,7 +210,7 @@ never needs one: `strictSubterms` does not descend into `⋆`, and the only cons
 `Prop`-sorted declaration it descends into (refinements of a subsingleton, (I7)) have only proof
 fields, none of the decreasing parameter's data type. -/
 inductive SemPart (dm : DataModel) (Γ : List IndDecl) : Sem → Sem → Prop
-  | field {n : String} {r : Rec} {c i : Nat} {fs : List Sem} {f : Sem} (h : fs[i]? = some f) :
+  | field {n : IndDecl} {r : Rec} {c i : Nat} {fs : List Sem} {f : Sem} (h : fs[i]? = some f) :
       SemPart dm Γ f (.dat n r c fs)
   | pred (n : Nat) : SemPart dm Γ (.el0 Nat n) (.el0 Nat (n + 1))
   | trans {a b c : Sem} : SemPart dm Γ a b → SemPart dm Γ b c → SemPart dm Γ a c

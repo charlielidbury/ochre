@@ -25,7 +25,7 @@ def boxRec (dm : DataModel) : Rec := dm.recOf declBox []
 def tyBoxM (dm : DataModel) : TyM := dm.tyR declBox (boxRec dm)
 
 /-- The meaning of `MkBox(f)`. -/
-def datBox (dm : DataModel) (f : Sem) : Sem := .dat "Box" (boxRec dm) 0 [f]
+def datBox (dm : DataModel) (f : Sem) : Sem := .dat declBox (boxRec dm) 0 [f]
 
 /-- **What a column with `Box` in its context assumes of the data model** (one named hypothesis): it covers `Box`
 and is faithful to the declarations `[Box]` at the context `K`. -/

@@ -251,7 +251,7 @@ with the model change (lead111, RULING-94-2 (1), at FIELD level): `readTy` reads
 whose declared type mentions an earlier field, the checker's own test (`depFieldType`, `strongUpdate`); six programs
 through the checker reach no state the new `readTy` makes `SGood`-false. What its proof still needs (lead111): the
 non-dependent case cannot come from open membership alone, which also admits a whole number in its tuple form
-(`.dat "Nat" natRec 1 [.el0 Nat 5]` at `Nat`, `OMem.succ`) and a constructor value at a data code over a foreign carrier
+(`.dat natDecl natRec 1 [.el0 Nat 5]` at `Nat`, `OMem.succ`) and a constructor value at a data code over a foreign carrier
 (`OMem.dat`), neither a member; the relation, which fixes the reference's value to the checker's meaning, excludes
 both): where the checker's test passes at a
 place it then reads, at a related reference state the content the reference's read finds after its access is a

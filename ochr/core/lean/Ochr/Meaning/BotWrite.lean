@@ -335,7 +335,7 @@ theorem mean_updAt_bot : ∀ (steps : List Step) (H T : TyS) (v v' : Value),
         T w w' hw' (hfs w (List.mem_of_getElem? hw)) (hrec w hw)
       rw [mean_ind dm C Γ ρ φ hf hbare hsort, mean_ind dm C Γ ρ φ hf hbare' hsort, hset]
       have hn : d.name = ty := by have := List.find?_some hf; simpa using this
-      rw [ctorM_dat, ctorM_dat, Sem.updAt_dat' dm Γ T _ st ss hst (hn ▸ hnat) hget, IH, Option.map_some, hn]
+      rw [ctorM_dat, ctorM_dat, Sem.updAt_dat' dm Γ T _ st ss hst (hn ▸ hnat) hget, IH, Option.map_some]
       rfl
     | _ => simp [updAt_old] at h
 termination_by steps _ _ v => (steps.length, sizeOf v)

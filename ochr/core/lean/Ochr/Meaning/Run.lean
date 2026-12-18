@@ -501,8 +501,8 @@ noncomputable def natTag (v : Sem) (_ : TyS) : Sem :=
   | some 0 => .el0 Nat 0
   | some (_ + 1) => .el0 Nat 1
   | none => match v with
-    | .dat "Nat" _ 0 [] => .el0 Nat 0
-    | .dat "Nat" _ 1 _ => .el0 Nat 1
+    | .dat ⟨"Nat", [], 1, [], false, false, false, [], false⟩ _ 0 [] => .el0 Nat 0
+    | .dat ⟨"Nat", [], 1, [], false, false, false, [], false⟩ _ 1 _ => .el0 Nat 1
     | _ => .err
 
 /-- The tag of a data value, its constructor's index, or `•` for a proof: what a `match` on it

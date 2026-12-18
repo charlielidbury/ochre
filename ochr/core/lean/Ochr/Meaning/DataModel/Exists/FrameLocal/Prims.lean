@@ -719,7 +719,7 @@ theorem movedIn_whole : (v : Sem) → (q : Place) → v.whole → Sem.movedIn v 
     rw [Sem.movedIn]
     split
     · exact movedInNat_whole fs q h'
-    · exact movedInFields_whole t c q 0 fs h'
+    · exact movedInFields_whole t.name c q 0 fs h'
 theorem movedInFields_whole (t : String) (c : Nat) (q : Place) :
     (i : Nat) → (fs : List Sem) → (∀ f ∈ fs, f.whole) → Sem.movedInFields t c q i fs = []
   | _, [], _ => by simp [Sem.movedInFields]
@@ -886,7 +886,7 @@ theorem movedIn_root : (v : Sem) → (q : Place) → ∀ x ∈ Sem.movedIn v q, 
     rw [Sem.movedIn] at hx
     split at hx
     · exact movedInNat_root fs q x hx
-    · exact movedInFields_root t c q 0 fs x hx
+    · exact movedInFields_root t.name c q 0 fs x hx
   | .el0 _ _, _, _, hx | .el1 _ _, _, _, hx | .el2 _ _, _, _, hx | .ty _, _, _, hx | .proof, _, _, hx
   | .err, _, _, hx => by simp [Sem.movedIn] at hx
 theorem movedInFields_root (t : String) (c : Nat) (q : Place) :

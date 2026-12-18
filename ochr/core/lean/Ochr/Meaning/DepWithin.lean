@@ -39,11 +39,11 @@ noncomputable def stepV : Step → Sem → Option Sem
     | some (n + 1) => some (.el0 Nat n)
     | some 0 => none
     | none => match s with
-      | .dat "Nat" _ 1 [w] => some w
+      | .dat ⟨"Nat", [], 1, [], false, false, false, [], false⟩ _ 1 [w] => some w
       | _ => fieldV 0 0 s
   | .proj i, s => fieldV 0 i s
   | .field g, s => match s with
-    | .dat n _ _ _ => if n = g.ty ∧ n ≠ "Nat" then fieldV g.ctor g.idx s else none
+    | .dat n _ _ _ => if n.name = g.ty ∧ n.name ≠ "Nat" then fieldV g.ctor g.idx s else none
     | s => fieldV g.ctor g.idx s
 
 /-- The value read off `v` at `steps`, by the value alone. -/

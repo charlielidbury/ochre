@@ -380,7 +380,7 @@ def bodyCtorE : Term := .seq ctorA .nat
 /-- The record of `A` (no parameter) and the meaning of `MkA(f)`. -/
 def recA (dm : DataModel) : Rec := dm.recOf declA []
 def tyAM (dm : DataModel) : TyM := dm.tyR declA (recA dm)
-def datA (dm : DataModel) (f : Sem) : Sem := .dat "A" (recA dm) 0 [f]
+def datA (dm : DataModel) (f : Sem) : Sem := .dat declA (recA dm) 0 [f]
 
 /-- **The field type is the reference's reading of `Nat`** (`FieldsFaithful` at the one field), as `ColumnBox.fieldTy_box`. -/
 theorem fieldTy_A {K : RunCtx} (hΓ : K.Γ = [declA]) (hf : CtxFaithful K) :

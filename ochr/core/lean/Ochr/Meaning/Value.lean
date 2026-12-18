@@ -72,7 +72,7 @@ non-whole argument (D84), `err` otherwise. -/
 noncomputable def Sem.succ (s : Sem) : Sem :=
   match s.asNat with
   | some n => .el0 Nat (n + 1)
-  | none => open Classical in if s.whole then .err else .dat "Nat" natRec 1 [s]
+  | none => open Classical in if s.whole then .err else .dat natDecl natRec 1 [s]
 
 /-! ## Strict type formers ("well typed inside", the orchestrator's decision of 2026-11-21)
 

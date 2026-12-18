@@ -102,17 +102,17 @@ theorem md_field_moved : Sem.step dm Γ T (.field g) .moved = none := rfl
 by the type it starts at). -/
 theorem md_field_dat (r r₀ : Rec) (a b : Sem) (d : IndDecl) (hT : T.m.dataCode? = some (d, r₀))
     (hd : d.name = "T") (hU : (dm.readTy Γ d r 0 0 [] a).isSome) :
-    (Sem.step dm Γ T (.field g) (.dat "T" r 0 [a, b])).map Prod.fst = some a := by
+    (Sem.step dm Γ T (.field g) (.dat d r 0 [a, b])).map Prod.fst = some a := by
   obtain ⟨U, hU⟩ := Option.isSome_iff_exists.mp hU
   simp [Sem.step, Sem.stepField, g, hT, hd, hU]
-theorem md_field_otherCtor (r : Rec) (a : Sem) : Sem.step dm Γ T (.field g) (.dat "T" r 1 [a]) = none := by
+theorem md_field_otherCtor (r : Rec) (a : Sem) : Sem.step dm Γ T (.field g) (.dat ({ name := "T" } : IndDecl) r 1 [a]) = none := by
   simp only [Sem.step, Sem.stepField, g]
   split
   · split
     · exact if_neg (fun h => absurd h.2 (by decide))
     · rfl
   · rfl
-theorem md_field_otherDecl (r : Rec) (a : Sem) : Sem.step dm Γ T (.field g) (.dat "U" r 0 [a]) = none := by
+theorem md_field_otherDecl (r : Rec) (a : Sem) : Sem.step dm Γ T (.field g) (.dat ({ name := "U" } : IndDecl) r 0 [a]) = none := by
   simp [Sem.step, g]
 theorem md_pred_succ : (Sem.step dm Γ T (.proj 0) (.el0 Nat 1)).map Prod.fst = some (.el0 Nat 0) := by
   simp [Sem.step, Sem.asNat, Sem.as]

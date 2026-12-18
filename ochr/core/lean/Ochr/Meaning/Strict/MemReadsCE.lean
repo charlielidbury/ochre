@@ -29,7 +29,7 @@ def rF : Rec
 def g : FieldRef := { ty := "Fresh", ctor := 0, idx := 0, name := "x" }
 
 /-- `Fresh.C(5)` is a member of `Fresh` at `rF`, in every data model. -/
-theorem mem (dm : DataModel) : Sem.dat "Fresh" rF 0 [.el0 Nat 5] ∈ₛ[dm.read] dm.tyR dF rF := by
+theorem mem (dm : DataModel) : Sem.dat dF rF 0 [.el0 Nat 5] ∈ₛ[dm.read] dm.tyR dF rF := by
   refine (dm.mem_tyR dF rF rfl _).2 ((DataLib.mem_iff dm.sig dF rF _).2
     ⟨⟨0, by decide⟩, [.el0 Nat 5], rfl, ?_⟩)
   show ∃ f fs', [Sem.el0 Nat 5] = f :: fs' ∧ _ ∧ _
@@ -42,7 +42,7 @@ declaration comes from the type, not from `Γ` by name. (The by-name read gave `
 `MemReads` failed for every model and every `Γ` without a `Fresh`: the finding of 2026-11-21, at
 spine-model 9911399e, `not_memReads`.) -/
 theorem fresh_read (dm : DataModel) (Γ : List IndDecl) :
-    Sem.follow dm Γ (.plain (dm.tyR dF rF)) (.dat "Fresh" rF 0 [.el0 Nat 5]) [.field g]
+    Sem.follow dm Γ (.plain (dm.tyR dF rF)) (.dat dF rF 0 [.el0 Nat 5]) [.field g]
       = some (.el0 Nat 5, .plain TyM.nat) := by
   have hown : ¬ dm.OwnCarrier Code0.nat := by
     rintro ⟨d, r, h, -⟩; cases h

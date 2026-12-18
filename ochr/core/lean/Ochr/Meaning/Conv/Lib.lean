@@ -31,7 +31,7 @@ theorem lib_true {d : IndDecl} (hd : K.Γ.find? (·.name == "True") = some d) (h
   simp only [DataModel.tyM, DataModel.tyR, hs, beq_self_eq_true, if_true]
   congr 2
   refine propext ⟨fun _ => trivial, fun _ => ?_⟩
-  have hm : K.dm.Mem d (K.dm.recOf d []) (.dat d.name (K.dm.recOf d []) 0 []) :=
+  have hm : K.dm.Mem d (K.dm.recOf d []) (.dat d (K.dm.recOf d []) 0 []) :=
     (DataLib.mem_iff K.dm.sig d _ _).2 ⟨⟨0, hc⟩, [], rfl, by simp only [ha]; rfl⟩
   obtain ⟨x, -⟩ := (K.dm.mem_iff_meanC d _ _).1 hm
   exact ⟨x⟩

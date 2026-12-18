@@ -53,9 +53,9 @@ theorem read_after_index_rewritten (dm : DataModel) (Γ : List IndDecl) (T : TyS
     (r r₀ rk r₁ : Rec) (a b : Sem) (hT : T.m.dataCode? = some (d, r₀)) (hd : d.name = "WP")
     (hdep : d.fieldDependent 0 1 = true)
     (hsh : dm.sig.shape d r 0 1 [Sem.small (.el0 Nat 2)] = .sub dPk r₁) (hPk : dPk.name = "Pk") :
-    Sem.step dm Γ T (.proj 1) (.dat "WP" r 0 [.el0 Nat 2, .dat "Pk" rk 0 [a, b]]) =
-      some (.dat "Pk" rk 0 [a, b], .plain (dm.rawTy dPk rk)) := by
-  have hrt : dm.readTy Γ d r 0 1 [.el0 Nat 2] (.dat "Pk" rk 0 [a, b]) = some (dm.rawTy dPk rk) := by
+    Sem.step dm Γ T (.proj 1) (.dat d r 0 [.el0 Nat 2, .dat dPk rk 0 [a, b]]) =
+      some (.dat dPk rk 0 [a, b], .plain (dm.rawTy dPk rk)) := by
+  have hrt : dm.readTy Γ d r 0 1 [.el0 Nat 2] (.dat dPk rk 0 [a, b]) = some (dm.rawTy dPk rk) := by
     simp only [DataModel.readTy, hdep, if_true, List.map_cons, List.map_nil, hsh, hPk]
   simp only [Sem.step, Sem.stepField, hT, hd, true_and, if_true]
   simp [hrt]

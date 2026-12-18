@@ -58,11 +58,11 @@ variable (dm : DataModel)
 
 /-- A member of a data type at any level is a member of its declaration at its record, which the
 tree records. -/
-theorem mem_dat_inv {T : TyM} {n : String} {r : Rec} {c : Nat} {gs : List Sem}
+theorem mem_dat_inv {T : TyM} {n : IndDecl} {r : Rec} {c : Nat} {gs : List Sem}
     (h : Sem.dat n r c gs ∈ₛ[dm.read] T) :
-    ∃ d, T.dataCode? = some (d, r) ∧ dm.Mem d r (.dat n r c gs) ∧ d.name = n := by
+    ∃ d, T.dataCode? = some (d, r) ∧ dm.Mem d r (.dat n r c gs) ∧ d = n := by
   have key : ∀ (d : IndDecl) (r' : Rec) (A : Type) (a : A), dm.read.read d r' A a = .dat n r c gs →
-      r' = r ∧ dm.Mem d r (.dat n r c gs) ∧ d.name = n := by
+      r' = r ∧ dm.Mem d r (.dat n r c gs) ∧ d = n := by
     intro d r' A a ha
     change dm.readFn d r' A a = _ at ha
     unfold readFn at ha
@@ -130,7 +130,7 @@ code over a foreign carrier, a leaf's, has only tagged elements: docs/34 §18). 
 def TyIn (dm : DataModel) (P : IndDecl → Rec → Prop) (U : TyM) : Prop :=
   ∀ d r n c gs, Sem.dat n r c gs ∈ₛ[dm.read] U → U.dataCode? = some (d, r) → P d r
 
-theorem encLeaf_not_dat : ∀ {B : Type} (c : Code0 B) (b : B) (n : String) (r : Rec) (c' : Nat) (fs : List Sem),
+theorem encLeaf_not_dat : ∀ {B : Type} (c : Code0 B) (b : B) (n : IndDecl) (r : Rec) (c' : Nat) (fs : List Sem),
     encLeaf c b ≠ .dat n r c' fs
   | _, .prop _, _, _, _, _, _ => by simp [encLeaf]
   | _, .nat, _, _, _, _, _ => by simp [encLeaf]
@@ -301,7 +301,7 @@ theorem omem_of_below : ∀ {s t : Sem}, MovedOf Γ s t → t.whole → ∀ {T :
 /-- A value fitting a declaration's constructor at a record, field by field at the current earlier
 fields: what [Repack] checks. -/
 def Closed (dm : DataModel) (d : IndDecl) (r : Rec) (s : Sem) : Prop :=
-  ∃ c fs, s = .dat d.name r c fs ∧ c < d.ctors.length ∧ FitsM dm.sig d r c 0 (arity d c) [] fs
+  ∃ c fs, s = .dat d r c fs ∧ c < d.ctors.length ∧ FitsM dm.sig d r c 0 (arity d c) [] fs
 
 /-- **Closed is member** at a data sort (the definition of membership, field by field). -/
 theorem closed_iff_mem (d : IndDecl) (r : Rec) (hd : (d.sort == 0) = false) (s : Sem) :

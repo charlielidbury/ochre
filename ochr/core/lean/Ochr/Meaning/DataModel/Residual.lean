@@ -123,8 +123,8 @@ theorem re_faithful_nested (xs : Sem) (hxs : DataLib.Mem S listD (listR (.data r
 /-! ## The probe's values -/
 
 /-- `List`'s values at a record. -/
-def nilV (r : Rec) : Sem := .dat "List" r 0 []
-def consV (r : Rec) (x xs : Sem) : Sem := .dat "List" r 1 [x, xs]
+def nilV (r : Rec) : Sem := .dat listD r 0 []
+def consV (r : Rec) (x xs : Sem) : Sem := .dat listD r 1 [x, xs]
 
 theorem nil_mem (r : Rec) : DataLib.Mem S listD r (nilV r) := mem_intro listD r ⟨0, by decide⟩ [] rfl
 
@@ -139,10 +139,10 @@ theorem cons_mem (eA : Entry) (rA : Rec) (x xs : Sem) (hx : FitsOneM S (shapeOf 
   rw [uShape_shapeOf]
   exact hx
 
-def re0 : Sem := .dat "RE" (reRec natE natRec) 0
+def re0 : Sem := .dat reD (reRec natE natRec) 0
   [consV (listR natE natRec) (.el0 Nat 0) (nilV (listR natE natRec)), .proof]
 def reR1 : Rec := reRec (.data reD) (reRec natE natRec)
-def re1 : Sem := .dat "RE" reR1 0
+def re1 : Sem := .dat reD reR1 0
   [consV (listR (.data reD) (reRec natE natRec)) re0 (nilV (listR (.data reD) (reRec natE natRec))), .proof]
 
 theorem re0_mem : DataLib.Mem S reD (reRec natE natRec) re0 := by
@@ -158,11 +158,10 @@ theorem re1_mem : DataLib.Mem S reD reR1 re1 := by
 
 /-- `reBad`'s type at the empty list is empty (the checker rejects `reBad`). -/
 theorem reBad_empty (fs : List Sem) :
-    ¬ DataLib.Mem S reD (reRec natE natRec) (.dat "RE" (reRec natE natRec) 0 (nilV (listR natE natRec) :: fs)) := by
+    ¬ DataLib.Mem S reD (reRec natE natRec) (.dat reD (reRec natE natRec) 0 (nilV (listR natE natRec) :: fs)) := by
   rw [DataLib.mem_iff]
   rintro ⟨⟨c, hc⟩, gs, he, hf⟩
-  simp only [Sem.dat.injEq, true_and] at he
-  obtain ⟨-, rfl, rfl⟩ := he
+  obtain ⟨-, -, rfl, rfl⟩ := Sem.dat.inj he
   obtain ⟨f, fs', hfs, -, f2, fs2, hfs2, h2, -⟩ := hf
   simp only [List.cons.injEq] at hfs
   obtain ⟨rfl, rfl⟩ := hfs

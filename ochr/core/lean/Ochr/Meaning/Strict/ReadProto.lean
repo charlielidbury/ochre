@@ -76,7 +76,7 @@ def gV : FieldRef := { ty := "E", ctor := 0, idx := 1, name := "v" }
 
 theorem dE_index : dE.indexFields 0 = [0] := by decide
 
-theorem cE_mem (dm : DataModel) : Sem.dat "E" rE 0 [.el0 Nat 3, .el0 Nat 7] ∈ₛ[dm.read] dm.tyR dE rE := by
+theorem cE_mem (dm : DataModel) : Sem.dat dE rE 0 [.el0 Nat 3, .el0 Nat 7] ∈ₛ[dm.read] dm.tyR dE rE := by
   refine (dm.mem_tyR dE rE rfl _).2 ((DataLib.mem_iff dm.sig dE rE _).2 ⟨⟨0, by decide⟩, _, rfl, ?_⟩)
   show ∃ f fs', [Sem.el0 Nat 3, Sem.el0 Nat 7] = f :: fs' ∧ _ ∧ _
   refine ⟨.el0 Nat 3, [.el0 Nat 7], rfl, ⟨3, rfl⟩, .el0 Nat 7, [], rfl, ?_, rfl⟩
@@ -86,14 +86,14 @@ theorem cE_mem (dm : DataModel) : Sem.dat "E" rE 0 [.el0 Nat 3, .el0 Nat 7] ∈�
   exact ⟨7, rfl⟩
 
 /-- `C(⊥, 7)` is below the member `C(3, 7)`. -/
-theorem cE_below : DataModel.MovedOf [dE] (.dat "E" rE 0 [.moved, .el0 Nat 7]) (.dat "E" rE 0 [.el0 Nat 3, .el0 Nat 7]) :=
+theorem cE_below : DataModel.MovedOf [dE] (.dat dE rE 0 [.moved, .el0 Nat 7]) (.dat dE rE 0 [.el0 Nat 3, .el0 Nat 7]) :=
   .dat (.cons (.moved _) (.cons (.refl _) .nil))
 
 theorem shape_moved (dm : DataModel) : dm.sig.shape dE rE 0 1 [Small.other] = .leaf PEmpty .err := rfl
 
 /-- The read of `C(⊥, 7).v` (`Γ` anything, `C` declared or not): `7` at `err`. -/
 theorem moved_index_read (dm : DataModel) (Γ : List IndDecl) :
-    Sem.follow dm Γ (.plain (dm.tyR dE rE)) (.dat "E" rE 0 [.moved, .el0 Nat 7]) [.field gV]
+    Sem.follow dm Γ (.plain (dm.tyR dE rE)) (.dat dE rE 0 [.moved, .el0 Nat 7]) [.field gV]
       = some (.el0 Nat 7, .plain TyM.err) := by
   have hown : ¬ dm.OwnCarrier Code0.err := by
     rintro ⟨d, r, h, -⟩; cases h

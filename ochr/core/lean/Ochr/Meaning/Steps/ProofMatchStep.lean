@@ -45,7 +45,7 @@ the record `r`, `D` declared in `Prop`, then some constructor `c` builds a membe
 their shapes (`DataLib.mem_iff`): `FitsM` gives each field, in order, its fit at the earlier fields' small readings. -/
 theorem proof_witness (dm : DataModel) (d : IndDecl) (r : Rec) (hs : (d.sort == 0) = true)
     (h : Sem.proof ∈ₛ[dm.read] dm.tyR d r) :
-    ∃ (c : Fin d.ctors.length) (fs : List Sem), dm.Mem d r (.dat d.name r c fs) ∧
+    ∃ (c : Fin d.ctors.length) (fs : List Sem), dm.Mem d r (.dat d r c fs) ∧
       DataLib.FitsM dm.sig d r c 0 (DataLib.arity d c) [] fs := by
   have hne : Nonempty (dm.car d r) := by
     unfold DataModel.tyR at h
@@ -68,7 +68,7 @@ proposition has. -/
 theorem proofMatch_rule (dm : DataModel) (d : IndDecl) (r : Rec) (hs : (d.sort == 0) = true)
     (ext : Fin d.ctors.length → List Sem → Assignment) (B : Assignment → TyM)
     (A : Fin d.ctors.length → Assignment → TyM)
-    (harm : ∀ (c : Fin d.ctors.length) (fs : List Sem), dm.Mem d r (.dat d.name r c fs) → DataLib.FitsM dm.sig d r c 0 (DataLib.arity d c) [] fs →
+    (harm : ∀ (c : Fin d.ctors.length) (fs : List Sem), dm.Mem d r (.dat d r c fs) → DataLib.FitsM dm.sig d r c 0 (DataLib.arity d c) [] fs →
       A c (ext c fs) = TyM.prop True)
     (hconv : ∀ (c : Fin d.ctors.length) (fs : List Sem), B (ext c fs) = A c (ext c fs))
     (htrue : Sem.proof ∈ₛ[dm.read] dm.tyR d r) :

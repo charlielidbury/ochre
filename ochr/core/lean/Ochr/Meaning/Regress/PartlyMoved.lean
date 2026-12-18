@@ -44,15 +44,15 @@ theorem moved_not_whole : ¬ Sem.moved.whole := by simp [Sem.whole]
 /-- **The positive form.** A whole member of a data type with some of its fields moved out is an
 open member of the type (`omem_of_below`). -/
 theorem pmem_partly (dm : DataModel) (Γ : List IndDecl) (d : IndDecl) (r : Rec) (c : Nat) (fs gs : List Sem)
-    (hs : (d.sort == 0) = false) (hm : dm.Mem d r (.dat d.name r c gs)) (hfs : DataModel.MovedOfList Γ fs gs) :
-    DataModel.pmem dm Γ (.dat d.name r c fs) (dm.tyR d r) :=
+    (hs : (d.sort == 0) = false) (hm : dm.Mem d r (.dat d r c gs)) (hfs : DataModel.MovedOfList Γ fs gs) :
+    DataModel.pmem dm Γ (.dat d r c fs) (dm.tyR d r) :=
   DataModel.omem_of_below (.dat hfs) (DataLib.mem_whole dm.sig d r _ hm) ((DataModel.mem_tyR dm d r hs _).2 hm)
 
 /-- **`pmem` as first stated now holds**: `Cons(h, ⊥)`, left by `match xs { Cons(h, t) => t }`, is
 below the whole member `Cons(h, t)` it came from. -/
 theorem first_stated_holds (dm : DataModel) (d : IndDecl) (r : Rec) (hs : (d.sort == 0) = false)
-    (h t : Sem) (hm : dm.Mem d r (.dat d.name r 1 [h, t])) :
-    ∃ w : Sem, w.whole ∧ Sem.dat d.name r 1 [h, .moved] ⊑ w ∧ w ∈ₛ[dm.read] dm.tyR d r :=
+    (h t : Sem) (hm : dm.Mem d r (.dat d r 1 [h, t])) :
+    ∃ w : Sem, w.whole ∧ Sem.dat d r 1 [h, .moved] ⊑ w ∧ w ∈ₛ[dm.read] dm.tyR d r :=
   ⟨_, DataLib.mem_whole dm.sig d r _ hm, .dat (.cons (.refl _) (.cons (.moved _) .nil)),
     (DataModel.mem_tyR dm d r hs _).2 hm⟩
 

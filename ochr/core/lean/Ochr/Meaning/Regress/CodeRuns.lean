@@ -775,7 +775,11 @@ theorem run_list34 (hint : TyS) (s : SState) :
       indTag (semL [3, 4]) (.plain (dmP.tyM listD psN)) = .el0 Nat 1 ∧
       Sem.stepField dmP [listD] (.plain (dmP.tyM listD psN)) 1 1 (semL [3, 4]) = some (semL [4], .plain (dmP.tyM listD psN)) := by
   refine ⟨run_cons G ρ φ 3 _ [4] s (fun hint => run_cons G ρ φ 4 _ [] s (fun hint => run_nil G ρ φ hint s) hint) hint,
-    rfl, rfl⟩
+    rfl, ?_⟩
+  have hdc : (TyS.plain (dmP.tyM listD psN)).m.dataCode? = some (listD, _) := rfl
+  unfold Sem.stepField
+  simp only [hdc, semL, and_self, if_true]
+  rfl
 
 end Lists
 
@@ -867,11 +871,12 @@ theorem run_tree (hint : TyS) (s : SState) :
       (fun hint => run_node G ρ φ 2 _ _ s (fun hint => run_lrNil G ρ φ hint s) nil_mem hint)
       (fun hint => run_lrNil G ρ φ hint s) (node_mem 2 _ nil_mem) nil_mem hint)
       (cons_mem _ _ (node_mem 2 _ nil_mem) nil_mem) hint, rfl, ?_⟩
+  -- lead132: the read tests the tree's declaration against the type's (an equation of declarations, decided classically)
   -- lead111: `kids` is not a dependent field, so it is read at its shape (`DataModel.readTy_of_not_dep`)
   have hnd : roseD.fieldDependent 0 1 = false := by decide
   have hdc : (TyS.plain (dmP.tyM roseD psN)).m.dataCode? = some (roseD, _) := rfl
   unfold Sem.stepField
-  simp only [hdc, DataModel.readTy, hnd, Bool.false_eq_true, if_false]
+  simp only [hdc, DataModel.readTy, hnd, Bool.false_eq_true, if_false, nodeV, and_self, if_true]
   show some (consV (nodeV 2 nilV) nilV, TyS.plain (dmP.rawTy listD (forestR natE natRec))) = _
   rw [forestR_eq]; rfl
 

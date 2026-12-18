@@ -9,7 +9,7 @@ dependent constructor (`Machine.hasDependent`); the model reads every field of s
 (`readTy_of_not_dep`). "An open member that is whole and has no dependent field is a member" is FALSE as worded: open
 membership (`OMem`) admits whole states no checker value means (the walk, constructor by constructor, lead112):
 
-1. a whole number in its TUPLE form, `.dat "Nat" natRec 1 [.el0 Nat 5]` at `Nat` (`OMem.succ`), at the top or in a
+1. a whole number in its TUPLE form, `.dat natDecl natRec 1 [.el0 Nat 5]` at `Nat` (`OMem.succ`), at the top or in a
    field (`OField.fits` through `MovedOf.succ`: a field of shape `Nat` holding the tuple, below `.el0 Nat 6`);
 2. a constructor value at a data code over a FOREIGN carrier: gone from open membership (lead113, RULING 1:
    `OMem.dat` asks `OwnData`).
@@ -27,7 +27,7 @@ is a member. PROVED below, by the walk.
 
 namespace Ochr.Meaning
 
-theorem Sem.whole_dat {n : String} {r : Rec} {c : Nat} {fs : List Sem} :
+theorem Sem.whole_dat {n : IndDecl} {r : Rec} {c : Nat} {fs : List Sem} :
     (Sem.dat n r c fs).whole ↔ ∀ f ∈ fs, f.whole := by
   rw [Sem.whole]
 
@@ -47,8 +47,8 @@ read types, only (a) at the field's top). Conditions on TYPES and CONSTRUCTORS, 
 inductive Plain : TyM → Sem → Prop
   | mem {T : TyM} {s : Sem} : s ∈ₛ[dm.read] T → Plain T s
   | leaf {T : TyM} {s : Sem} : (∀ n r c fs, s ≠ .dat n r c fs) → Plain T s
-  | dat {T : TyM} {d : IndDecl} {r' : Rec} {n : String} {r : Rec} {c : Nat} {fs : List Sem} :
-      T.dataCode? = some (d, r') → ¬ (n = "Nat" ∧ r = natRec ∧ c = 1) → d.dependent c = false →
+  | dat {T : TyM} {d : IndDecl} {r' : Rec} {n : IndDecl} {r : Rec} {c : Nat} {fs : List Sem} :
+      T.dataCode? = some (d, r') → ¬ (n = natDecl ∧ r = natRec ∧ c = 1) → d.dependent c = false →
       PlainFs d r' c 0 [] fs → Plain T (.dat n r c fs)
 
 /-- The fields of a plain constructor value, one by one after the earlier ones. -/
@@ -56,7 +56,7 @@ inductive PlainFs : IndDecl → Rec → Nat → Nat → List Sem → List Sem �
   | nil {d : IndDecl} {r : Rec} {c i : Nat} {e : List Sem} : PlainFs d r c i e []
   | cons {d : IndDecl} {r : Rec} {c i : Nat} {e : List Sem} {f : Sem} {fs : List Sem} :
       (∀ U, dm.shapeReadTy (dm.sig.shape d r c i (e.map Sem.small)) = some U → Plain U f) →
-      (dm.shapeReadTy (dm.sig.shape d r c i (e.map Sem.small)) = none → ∀ gs, f ≠ .dat "Nat" natRec 1 gs) →
+      (dm.shapeReadTy (dm.sig.shape d r c i (e.map Sem.small)) = none → ∀ gs, f ≠ .dat natDecl natRec 1 gs) →
       PlainFs d r c (i + 1) (e ++ [f]) fs → PlainFs d r c i e (f :: fs)
 end
 
@@ -153,7 +153,7 @@ variable {dm} {Γ : List IndDecl}
 /-- **At a shape no read types (a junk leaf), a whole value whose completion fits fits**, unless it is a number in
 tuple form at the top: a leaf's members are no constructor values, so only `MovedOf.succ` could change it. -/
 theorem fitsOne_noRead_of_movedOf {sh : Shape} {f t : Sem} (hU : dm.shapeReadTy sh = none) (hm : MovedOf Γ f t)
-    (hw : f.whole) (hnt : ∀ gs, f ≠ .dat "Nat" natRec 1 gs) (ht : FitsOneM dm.sig sh t) : FitsOneM dm.sig sh f := by
+    (hw : f.whole) (hnt : ∀ gs, f ≠ .dat natDecl natRec 1 gs) (ht : FitsOneM dm.sig sh t) : FitsOneM dm.sig sh f := by
   cases sh with
   | sub d r => simp [shapeReadTy] at hU
   | prf d r => simp [shapeReadTy] at hU
@@ -266,7 +266,7 @@ earlier fields, which the shape does not read (`shape_congr`). -/
 theorem ofield_fits : ∀ {d : IndDecl} {r : Rec} {c i : Nat} {e : List Sem} {f : Sem}, dm.OField Γ d r c i e f →
     f.whole → d.dependent c = false →
     (∀ U, dm.shapeReadTy (dm.sig.shape d r c i (e.map Sem.small)) = some U → dm.Plain U f) →
-    (dm.shapeReadTy (dm.sig.shape d r c i (e.map Sem.small)) = none → ∀ gs, f ≠ .dat "Nat" natRec 1 gs) →
+    (dm.shapeReadTy (dm.sig.shape d r c i (e.map Sem.small)) = none → ∀ gs, f ≠ .dat natDecl natRec 1 gs) →
     FitsOneM dm.sig (dm.sig.shape d r c i (e.map Sem.small)) f
   | _, _, _, _, _, _, .moved, hw, _, _, _ => absurd hw (by simp [Sem.whole])
   | d, r, c, i, e, _, .fits e' t hl _ hmo hfit, hw, hnd, hPU, hPN => by

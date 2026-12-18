@@ -3,7 +3,7 @@ import Ochr.Meaning.DataLib.Universal
 /-!
 # The model of inductive types (docs/34 §8, §14)
 
-A data value's meaning is a tree (`Sem.dat name r c fs`: its declaration's name, its type's
+A data value's meaning is a tree (`Sem.dat d r c fs`: its declaration (lead132), its type's
 record, its constructor, its fields). A data type's meaning is a code naming its declaration, its
 RECORD and its carrier (`Code0.data d r A`); the record keeps what the declaration's field types
 read of the parameters, never a parameter above level 0, which no `Type₀` code can hold. The
@@ -123,7 +123,7 @@ def paramTyOf (r : Rec) (j : Nat) : TyM :=
   | _ => TyM.err
 
 /-- **A constructor value at a record**: the tree, whatever its fields hold. -/
-def ctorR (d : IndDecl) (r : Rec) (c : Nat) (fs : List Sem) : Sem := .dat d.name r c fs
+def ctorR (d : IndDecl) (r : Rec) (c : Nat) (fs : List Sem) : Sem := .dat d r c fs
 
 /-- A constructor value at parameters. -/
 def ctorM (d : IndDecl) (ps : List Sem) (c : Nat) (fs : List Sem) : Sem := ctorR d (dm.recOf d ps) c fs
@@ -259,7 +259,7 @@ noncomputable def rawTy (d : IndDecl) (r : Rec) : TyM := .t0 (dm.car d r) (.data
 
 /-- **A constructor value that is a member of a data code is at the model's own carrier** (lead113, for
 `OMem.dat`'s own-carrier premise): off the carrier a data code's members are tagged elements (`readFn`). -/
-theorem eq_rawTy_of_dat_mem {A : Type} {k : Code0 A} {d : IndDecl} {r : Rec} {n : String} {r' : Rec} {c : Nat}
+theorem eq_rawTy_of_dat_mem {A : Type} {k : Code0 A} {d : IndDecl} {r : Rec} {n : IndDecl} {r' : Rec} {c : Nat}
     {fs : List Sem} (hdc : k.dataCode? = some (d, r)) (hm : Sem.dat n r' c fs ∈ₛ[dm.read] TyM.t0 A k) :
     TyM.t0 A k = dm.rawTy d r := by
   cases k with
@@ -307,7 +307,7 @@ noncomputable def readTy (Γ : List IndDecl) (d : IndDecl) (r : Rec) (c i : Nat)
     Option TyM :=
   if d.fieldDependent c i then
     match dm.sig.shape d r c i (earlier.map Sem.small), f with
-    | .sub d' _, .dat n r' _ _ => if n = d'.name then some (dm.rawTy d' r') else dm.ownTy Γ n r'
+    | .sub d' _, .dat n r' _ _ => open Classical in if n = d' then some (dm.rawTy d' r') else dm.ownTy Γ n.name r'
     | sh, _ => dm.shapeReadTy sh
   else dm.shapeReadTy (dm.sig.shape d r c i (earlier.map Sem.small))
 
@@ -378,9 +378,9 @@ successor whose predecessor is (docs/31 D24). -/
 inductive MovedOf (Γ : List IndDecl) : Sem → Sem → Prop
   | moved (t : Sem) : MovedOf Γ .moved t
   | refl (t : Sem) : MovedOf Γ t t
-  | dat {n : String} {r : Rec} {c : Nat} {fs gs : List Sem} :
+  | dat {n : IndDecl} {r : Rec} {c : Nat} {fs gs : List Sem} :
       MovedOfList Γ fs gs → MovedOf Γ (.dat n r c fs) (.dat n r c gs)
-  | succ {s : Sem} {n : Nat} : MovedOf Γ s (.el0 Nat n) → MovedOf Γ (.dat "Nat" natRec 1 [s]) (.el0 Nat (n + 1))
+  | succ {s : Sem} {n : Nat} : MovedOf Γ s (.el0 Nat n) → MovedOf Γ (.dat natDecl natRec 1 [s]) (.el0 Nat (n + 1))
 
 /-- The same, field by field. -/
 inductive MovedOfList (Γ : List IndDecl) : List Sem → List Sem → Prop
@@ -398,7 +398,7 @@ def OwnData (T : TyM) (d : IndDecl) (r : Rec) : Prop :=
   T.dataCode? = some (d, r) ∧ ∀ v, v ∈ₛ[dm.read] T ↔ dm.Mem d r v
 
 /-- A constructor value that is a member of a data code makes it the model's own data type. -/
-theorem ownData_of_dat_mem {T : TyM} {d : IndDecl} {r : Rec} {n : String} {r' : Rec} {c : Nat} {fs : List Sem}
+theorem ownData_of_dat_mem {T : TyM} {d : IndDecl} {r : Rec} {n : IndDecl} {r' : Rec} {c : Nat} {fs : List Sem}
     (hdc : T.dataCode? = some (d, r)) (hm : Sem.dat n r' c fs ∈ₛ[dm.read] T) : dm.OwnData T d r := by
   have key : ∀ {A : Type} (k : Code0 A), k.dataCode? = some (d, r) → Sem.dat n r' c fs ∈ₛ[dm.read] TyM.t0 A k →
       ∀ v, v ∈ₛ[dm.read] TyM.t0 A k ↔ dm.Mem d r v := by
@@ -447,10 +447,10 @@ inductive OMem (Γ : List IndDecl) : TyM → Sem → Prop
   | moved (T : TyM) : OMem Γ T .moved
   | mem {T : TyM} {s : Sem} : s ∈ₛ[dm.read] T → OMem Γ T s
   | succ {T : TyM} {s : Sem} (n : Nat) : Sem.el0 Nat (n + 1) ∈ₛ[dm.read] T → OMem Γ TyM.nat s →
-      OMem Γ T (.dat "Nat" natRec 1 [s])
+      OMem Γ T (.dat natDecl natRec 1 [s])
   | dat {T : TyM} {d : IndDecl} {r : Rec} {c : Nat} {fs : List Sem} :
       dm.OwnData T d r → c < d.ctors.length → fs.length = arity d c →
-      OFields Γ d r c 0 [] fs → OMem Γ T (.dat d.name r c fs)
+      OFields Γ d r c 0 [] fs → OMem Γ T (.dat d r c fs)
 
 /-- The fields of an open value, one by one, after the earlier ones. -/
 inductive OFields (Γ : List IndDecl) : IndDecl → Rec → Nat → Nat → List Sem → List Sem → Prop

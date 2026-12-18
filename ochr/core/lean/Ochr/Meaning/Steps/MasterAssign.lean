@@ -561,30 +561,32 @@ the shape's type at the current earlier fields, whatever the content (`readTy_of
 section
 variable (dm : DataModel) (Γ : List IndDecl)
 
+open Classical in
 /-- **(ii) At a field, after a write of `w` there, the read gives the field `readTy` at the NEW content**, with the
 parent's record and earlier fields as they were (a write at field `i` rebuilds the parent by `reDat`, which keeps its
 record, and changes no field before `i`). -/
-theorem stepField_set (T : TyS) {n : String} {r : Rec} {c i : Nat} {fs : List Sem} (w : Sem) (hi : i < fs.length) :
+theorem stepField_set (T : TyS) {n : IndDecl} {r : Rec} {c i : Nat} {fs : List Sem} (w : Sem) (hi : i < fs.length) :
     Sem.stepField dm Γ T c i (.dat n r c (fs.set i w)) =
       (match T.m.dataCode? with
-        | some (d, _) => if d.name = n then (dm.readTy Γ d r c i (fs.take i) w).map fun U => (w, .plain U) else none
+        | some (d, _) => if d = n then (dm.readTy Γ d r c i (fs.take i) w).map fun U => (w, .plain U) else none
         | none => none) := by
   simp only [Sem.stepField]
   rcases hT : T.m.dataCode? with _ | ⟨d, x⟩
   · rfl
   · simp only
-    by_cases hn : d.name = n
+    by_cases hn : d = n
     · rw [if_pos ⟨hn, trivial⟩, if_pos hn, List.getElem?_set_self (by simpa using hi), List.take_set_of_le (Nat.le_refl _)]
     · rw [if_neg (fun h => hn h.1), if_neg hn]
 
+open Classical in
 /-- **(ii), a DEPENDENT tree field holding a constructor value**: the content's own type: its declaration at its own
 record where it is the shape's declaration, else its own declaration found by name (`ownTy`, a strong update's tree).
 A field that is not dependent is read at its shape whatever it holds (lead111, `DataModel.readTy_of_not_dep`). -/
 theorem readTy_tree_dat {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem} {d' : IndDecl} {r₀ : Rec}
     (hdep : d.fieldDependent c i = true)
-    (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub d' r₀) (n : String) (r' : Rec) (c' : Nat) (fs : List Sem) :
+    (hsh : dm.sig.shape d r c i (earlier.map Sem.small) = .sub d' r₀) (n : IndDecl) (r' : Rec) (c' : Nat) (fs : List Sem) :
     dm.readTy Γ d r c i earlier (.dat n r' c' fs) =
-      if n = d'.name then some (dm.rawTy d' r') else dm.ownTy Γ n r' := by
+      if n = d' then some (dm.rawTy d' r') else dm.ownTy Γ n.name r' := by
   unfold DataModel.readTy; rw [if_pos hdep, hsh]
 
 /-- **(ii), every other field**: the shape's type at the current earlier fields, whatever the content (a leaf, a proof
@@ -618,9 +620,9 @@ theorem mem_readTy_tree {d : IndDecl} {r : Rec} {c i : Nat} {earlier : List Sem}
     exact (dm.mem_iff_meanC D R w).2 ⟨a, (dm.read_car a).symm.trans ha⟩
   obtain ⟨c₁, fs, rfl, -⟩ := (DataLib.mem_iff dm.sig D R _).1 hm
   rw [readTy_tree_dat dm Γ hdep hsh]
-  by_cases hn : D.name = d'.name
-  · rw [if_pos hn, ← hD hn]; exact ⟨_, rfl, hw⟩
-  · rw [if_neg hn]; unfold DataModel.ownTy; rw [hΓ hn]; exact ⟨_, rfl, hw⟩
+  by_cases hn : D = d'
+  · rw [if_pos hn, ← hn]; exact ⟨_, rfl, hw⟩
+  · rw [if_neg hn]; unfold DataModel.ownTy; rw [hΓ (fun h => hn (hD h))]; exact ⟨_, rfl, hw⟩
 
 /-- **`mem_readTy_tree` from the context's declarations, with no uniqueness of names**: where both the shape's declaration
 and the value's are what the context finds by their names (`Γ.find?` returns the FIRST declaration of a name, so two

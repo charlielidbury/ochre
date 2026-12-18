@@ -43,9 +43,9 @@ def recM : Rec
 def recL : Rec := fun _ => .none
 
 /-- A tree of `L`. -/
-def tL : Sem := .dat "L" recL 0 []
+def tL : Sem := .dat declL recL 0 []
 /-- `MkM(t)` with `t` a tree of `L` where the shape says `N`. -/
-def vM : Sem := .dat "M" recM 0 [tL]
+def vM : Sem := .dat declM recM 0 [tL]
 
 /-- **Under every list the read of `x.0` gives `t` at `N`'s type** (lead111: `M`'s field is not dependent, so it
 is read at its shape; no declaration is looked up). -/
@@ -103,7 +103,7 @@ theorem tL_not_memN (dm : DataModel) (r : Rec) : ¬ tL ∈ₛ[dm.read] dm.rawTy 
     obtain ⟨a, ha⟩ := hw
     exact (dm.mem_iff_meanC declN r tL).2 ⟨a, (dm.read_car a).symm.trans ha⟩
   obtain ⟨_, _, he, -⟩ := (DataLib.mem_iff dm.sig declN r _).1 hm
-  simp [tL, declN] at he
+  exact absurd (congrArg IndDecl.name (Sem.dat.inj he).1) (by decide)
 
 /-- **Under every list the read of `x.0` fails** (lead111; before, only under `[]`, where `ownTy` found no `L`):
 it reads `t` at `N`'s type, and `t` is no member of it. -/

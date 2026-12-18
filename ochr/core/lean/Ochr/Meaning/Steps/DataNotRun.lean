@@ -7,7 +7,7 @@ import Ochr.Meaning.Steps.ColumnPRun
 The reference does not split: `runT`'s `.matchInd` clause reads the tag of `b` (its meaning, a tree of `B`, read
 off the value: `indTag`), runs the one arm the tag selects (in tail position no [Entry]), then drops at the join
 (the join's moves, read from the aligned table, are none: no arm moves anything). The arm is a constructor with no
-field: `runT`'s `.ctor` clause gives the tree `.dat "B" r c []` at the declaration's record `r = dm.recOf B []`, at
+field: `runT`'s `.ctor` clause gives the tree `.dat declB r c []` at the declaration's record `r = dm.recOf B []`, at
 `B`'s type there, after its strict test (the tree a member of that type: `B`'s constructors have no field, so this
 holds in every data model). Computed from every reference state that reads like one related to `Not`'s start state
 (`RefNot`), at a table deciding as the checker does (`ParDecNot`), in a context whose declarations are `[B]`.
@@ -42,7 +42,7 @@ def DecNot (D : Decisions) : Prop :=
 def recB (dm : DataModel) : Rec := dm.recOf declB []
 
 /-- The meaning of `B`'s constructor `c`. -/
-def datB (dm : DataModel) (c : Nat) : Sem := .dat "B" (recB dm) c []
+def datB (dm : DataModel) (c : Nat) : Sem := .dat declB (recB dm) c []
 
 /-- The meaning of the type `B`. -/
 def tyBM (dm : DataModel) : TyM := dm.tyR declB (recB dm)
@@ -133,7 +133,7 @@ theorem RefNot.movedPlaces {g : Sem} (h : RefNot ρ φ g s) {c : Nat} (h0 : ρ 0
   obtain ⟨fr, hfr, hl⟩ := h.top
   unfold Ochr.Meaning.movedPlaces; rw [hfr]; dsimp only; rw [hl]
   simp [List.range_succ, h.varPos0, h.varPos1, h.lentFuture, h.valB, h.valSelf, h.shape, h0, hg, datB, Sem.movedIn,
-    Sem.movedInFields]
+    Sem.movedInFields, declB, Sem.movedInNat]
 
 /-- **The match, at both tags**: on `T` the arm `F`, on `F` the arm `T`; nothing is dropped and the state is kept.
 In tail position, at any hint. -/

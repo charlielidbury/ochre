@@ -71,11 +71,11 @@ theorem list_shape_t (es : List Small) (h : es.length = 1) : uShape listD rL 1 1
   · rw [rL, recK_kind listK _ 1 1 _ (by rw [projIdx_len, h])]; rfl
   · rw [rL, recK_contRec listK _ 1 1 _ (by rw [projIdx_len, h])]; rfl
 
-theorem nil_mem : DataLib.Mem uSig listD rL (.dat "List" rL 0 []) :=
+theorem nil_mem : DataLib.Mem uSig listD rL (.dat listD rL 0 []) :=
   (DataLib.mem_iff uSig listD rL _).2 ⟨⟨0, by decide⟩, [], rfl, rfl⟩
 
 theorem cons_mem (x xs : Sem) (hx : DataLib.Mem uSig roseD rR x) (hxs : DataLib.Mem uSig listD rL xs) :
-    DataLib.Mem uSig listD rL (.dat "List" rL 1 [x, xs]) := by
+    DataLib.Mem uSig listD rL (.dat listD rL 1 [x, xs]) := by
   refine (DataLib.mem_iff uSig listD rL _).2 ⟨⟨1, by decide⟩, [x, xs], rfl, ?_⟩
   refine ⟨x, [xs], rfl, ?_, xs, [], rfl, ?_, rfl⟩
   · show FitsOneM uSig (uShape listD rL 1 0 []) x
@@ -84,7 +84,7 @@ theorem cons_mem (x xs : Sem) (hx : DataLib.Mem uSig roseD rR x) (hxs : DataLib.
     rw [list_shape_t _ rfl]; exact hxs
 
 theorem node_mem (n : Nat) (kids : Sem) (hk : DataLib.Mem uSig listD rL kids) :
-    DataLib.Mem uSig roseD rR (.dat "Rose" rR 0 [.el0 Nat n, kids]) := by
+    DataLib.Mem uSig roseD rR (.dat roseD rR 0 [.el0 Nat n, kids]) := by
   refine (DataLib.mem_iff uSig roseD rR _).2 ⟨⟨0, by decide⟩, [.el0 Nat n, kids], rfl, ?_⟩
   refine ⟨.el0 Nat n, [kids], rfl, ?_, kids, [], rfl, ?_, rfl⟩
   · show FitsOneM uSig (uShape roseD rR 0 0 []) _
@@ -95,8 +95,8 @@ theorem node_mem (n : Nat) (kids : Sem) (hk : DataLib.Mem uSig listD rL kids) :
 /-- **`Node(5, [Node(6, [])])` is a member of `Rose(Nat)`** at its canonical record: the forest is a
 member of `List` at the record the knot gives the nested field. -/
 theorem rose_example : DataLib.Mem uSig roseD rR
-    (.dat "Rose" rR 0 [.el0 Nat 5, .dat "List" rL 1 [.dat "Rose" rR 0 [.el0 Nat 6, .dat "List" rL 0 []],
-      .dat "List" rL 0 []]]) :=
+    (.dat roseD rR 0 [.el0 Nat 5, .dat listD rL 1 [.dat roseD rR 0 [.el0 Nat 6, .dat listD rL 0 []],
+      .dat listD rL 0 []]]) :=
   node_mem 5 _ (cons_mem _ _ (node_mem 6 _ nil_mem) nil_mem)
 
 /-! ## `DD(Nat)`: `DNode(DLeaf)`, the field at `DD(DD(Nat))`'s record -/
@@ -110,7 +110,7 @@ theorem dd_shape_x (es : List Small) (h : es = []) : uShape ddD dR 1 0 es = .sub
   · rw [projIdx_nil, dR, recK_kind ddK _ 1 0 [] rfl]; rfl
   · rw [projIdx_nil, dR, recK_contRec ddK _ 1 0 [] rfl]; rfl
 
-theorem dd_example : DataLib.Mem uSig ddD dR (.dat "DD" dR 1 [.dat "DD" dR2 0 []]) := by
+theorem dd_example : DataLib.Mem uSig ddD dR (.dat ddD dR 1 [.dat ddD dR2 0 []]) := by
   refine (DataLib.mem_iff uSig ddD dR _).2 ⟨⟨1, by decide⟩, _, rfl, ?_⟩
   refine ⟨_, [], rfl, ?_, rfl⟩
   show FitsOneM uSig (uShape ddD dR 1 0 []) _

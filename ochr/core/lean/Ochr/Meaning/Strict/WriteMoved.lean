@@ -69,7 +69,7 @@ theorem eq_el0_of_asNat {x : Sem} {n : Nat} (h : x.asNat = some n) : x = .el0 Na
     · cases h
   · cases h
 
-theorem succAt_not_whole (r : Rec) {x : Sem} (hx : ¬ x.whole) : Sem.succAt r x = .dat "Nat" r 1 [x] := by
+theorem succAt_not_whole (r : Rec) {x : Sem} (hx : ¬ x.whole) : Sem.succAt r x = .dat natDecl r 1 [x] := by
   unfold Sem.succAt
   cases hn : x.asNat with
   | some n => exact absurd (by rw [eq_el0_of_asNat hn]; simp [Sem.whole]) hx
@@ -81,7 +81,7 @@ theorem updAt_cons_cases {U : TyS} {f : Sem → Sem} {st : Step} {sts : List Ste
     (hst : st ≠ .deref) (h : Sem.updAt dm Γ U f (st :: sts) x = some y) :
     (∃ n w, st = .proj 0 ∧ x = .el0 Nat (n + 1) ∧
         Sem.updAt dm Γ (.plain TyM.nat) f sts (.el0 Nat n) = some w ∧ y = Sem.succ w) ∨
-    (∃ r w w', st = .proj 0 ∧ x = .dat "Nat" r 1 [w] ∧
+    (∃ r w w', st = .proj 0 ∧ x = .dat natDecl r 1 [w] ∧
         Sem.updAt dm Γ (.plain TyM.nat) f sts w = some w' ∧ y = Sem.succAt r w') ∨
     (∃ n r c fs fi fi', x = .dat n r c fs ∧ fs[st.fieldIdx]? = some fi ∧
         Sem.updAt dm Γ U f sts fi = some fi' ∧ y = .dat n r c (fs.set st.fieldIdx fi')) := by
@@ -227,7 +227,7 @@ member of the type its read gave it (at a tree-typed shape it cannot be: no numb
 `rawTy`). From the three facts above, not `readTy`'s definition. -/
 theorem readTy_el0_succ {d : IndDecl} {r : Rec} {c i : Nat} {e : List Sem} {n : Nat} {w : Sem} {U : TyM}
     (hU : dm.readTy Γ d r c i e (.el0 Nat (n + 1)) = some U) (hO : dm.OMem Γ U (.el0 Nat (n + 1))) :
-    dm.readTy Γ d r c i e (.dat "Nat" natRec 1 [w]) = some U := by
+    dm.readTy Γ d r c i e (.dat natDecl natRec 1 [w]) = some U := by
   by_cases hs : ∃ d' r₀, dm.sig.shape d r c i (e.map Sem.small) = .sub d' r₀
   · obtain ⟨d', r₀, hs⟩ := hs
     rw [readTy_of_not_dat (fun _ _ _ _ h => by cases h), hs] at hU

@@ -52,9 +52,9 @@ the tree `MkWP(⊥, MkPk(a, b))` (partly moved), and writing `moved` at `.1.1` r
 and gives `MkWP(⊥, MkPk(a, ⊥))`, for every data model, declarations and records. -/
 theorem drop_after_index_moved (dm : DataModel) (Γ : List IndDecl) (T : TyS) (r rk : Rec) (a b : Sem) :
     Sem.updAt dm Γ T (fun _ => .moved) [.proj 1, .proj 1]
-        (.dat "WP" r 0 [.moved, .dat "Pk" rk 0 [a, b]]) =
-      some (.dat "WP" r 0 [.moved, .dat "Pk" rk 0 [a, .moved]]) := by
-  rw [Sem.updAt_dat' dm Γ T _ (.proj 1) [.proj 1] (by simp) (by decide) (fi := .dat "Pk" rk 0 [a, b]) rfl,
+        (.dat ({ name := "WP" } : IndDecl) r 0 [.moved, .dat ({ name := "Pk" } : IndDecl) rk 0 [a, b]]) =
+      some (.dat ({ name := "WP" } : IndDecl) r 0 [.moved, .dat ({ name := "Pk" } : IndDecl) rk 0 [a, .moved]]) := by
+  rw [Sem.updAt_dat' dm Γ T _ (.proj 1) [.proj 1] (by simp) (by decide) (fi := .dat ({ name := "Pk" } : IndDecl) rk 0 [a, b]) rfl,
     Sem.updAt_dat' dm Γ T _ (.proj 1) [] (by simp) (by decide) (fi := b) rfl]
   have e0 : Sem.updAt dm Γ T (fun _ => .moved) [] b = some .moved := by rw [Sem.updAt.eq_def]
   rw [e0]

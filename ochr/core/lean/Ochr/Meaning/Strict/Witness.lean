@@ -213,7 +213,7 @@ theorem valAt_sB : sB.valAt (.bind 0 0) = fun _ => Sem.moved.succ :=
 
 theorem tyAt_sB : sB.tyAt (.bind 0 0) = .plain TyM.nat := by unfold sB; rw [tyAt_setAt]; rfl
 
-theorem moved_succ : Sem.moved.succ = .dat "Nat" natRec 1 [.moved] := by
+theorem moved_succ : Sem.moved.succ = .dat natDecl natRec 1 [.moved] := by
   simp [Sem.succ, Sem.asNat, Sem.as, Sem.whole]
 
 /-- After the refill: `x` is `1` again. -/
@@ -234,7 +234,7 @@ theorem placeTy_sB (dm : DataModel) (inv : List Place) : placeTy (Kw dm inv) φw
 theorem updAt_refill (dm : DataModel) (Γ : List IndDecl) (T : TyS) :
     Sem.updAt dm Γ T (fun _ => .el0 Nat 0) [.proj 0] Sem.moved.succ = some (.el0 Nat 1) := by
   rw [moved_succ, Sem.updAt.eq_def]
-  simp [Sem.asNat, Sem.as, Sem.succAt]
+  simp [Sem.asNat, Sem.as, Sem.succAt, natDecl]
   rw [Sem.updAt.eq_def]
   simp
 
@@ -427,7 +427,7 @@ open Ochr.Meaning.ReadProto (dE rE gV cE_mem)
 def gN : FieldRef := { ty := "E", ctor := 0, idx := 0, name := "n" }
 
 /-- `x : E`, the value `C(3, 7)`. -/
-def bE (dm : DataModel) : SBinding := { ty := .plain (dm.tyR dE rE), val := fun _ => .dat "E" rE 0 [.el0 Nat 3, .el0 Nat 7] }
+def bE (dm : DataModel) : SBinding := { ty := .plain (dm.tyR dE rE), val := fun _ => .dat dE rE 0 [.el0 Nat 3, .el0 Nat 7] }
 
 def sE (dm : DataModel) : SState := st [bE dm]
 
@@ -437,7 +437,7 @@ theorem live_sE (dm : DataModel) : (sE dm).liveLabels = [] := live_st _
 def KE (dm : DataModel) : RunCtx := Kw dm [.field gV (.var 0)]
 
 /-- The lender after the borrow: `C(l, 7)`, its index the fresh label `0`'s final content. -/
-def lendE : SVal := fun φ' => .dat "E" rE 0 [φ' 0, .el0 Nat 7]
+def lendE : SVal := fun φ' => .dat dE rE 0 [φ' 0, .el0 Nat 7]
 
 /-- The state after `&x.n`: `x` reads `C(l, 7)`, a temporary holds the borrow `l = 0` of the content
 `3`, recorded at `Nat`. -/
@@ -446,8 +446,8 @@ noncomputable def sE1 (dm : DataModel) : SState :=
     [⟨.bind 0 0, [.field gN], false⟩]).setHeldTy 0 TyM.nat).setHeldMem 0 (.el0 Nat 3)
 
 theorem updAt_lend (dm : DataModel) (Γ : List IndDecl) (T : TyS) (x : Sem) :
-    Sem.updAt dm Γ T (fun _ => x) [.field gN] (.dat "E" rE 0 [.el0 Nat 3, .el0 Nat 7]) =
-      some (.dat "E" rE 0 [x, .el0 Nat 7]) := by
+    Sem.updAt dm Γ T (fun _ => x) [.field gN] (.dat dE rE 0 [.el0 Nat 3, .el0 Nat 7]) =
+      some (.dat dE rE 0 [x, .el0 Nat 7]) := by
   rw [Sem.updAt_dat' dm Γ T _ (.field gN) [] (fi := .el0 Nat 3) (by simp) (by decide) rfl, Sem.updAt_nil']
   rfl
 
@@ -479,7 +479,7 @@ theorem contentOf_sE (dm : DataModel) :
   dsimp only
   rw [access_noLive (live_sE dm)]
   have hdc : (TyS.plain (dm.tyR dE rE)).m.dataCode? = some (dE, rE) := rfl
-  have hv : (sE dm).valAt (.bind 0 0) ((sE dm).typedFuture φw) = .dat "E" rE 0 [.el0 Nat 3, .el0 Nat 7] := rfl
+  have hv : (sE dm).valAt (.bind 0 0) ((sE dm).typedFuture φw) = .dat dE rE 0 [.el0 Nat 3, .el0 Nat 7] := rfl
   have ht : (sE dm).tyAt (.bind 0 0) = .plain (dm.tyR dE rE) := rfl
   rw [hv, ht]
   simp only [KE, Kw, Sem.follow, Sem.step, Sem.stepField, gN, hdc, Option.bind]
@@ -496,18 +496,18 @@ theorem borrowPlace_sE (dm : DataModel) :
   have hG : (fun φ' => (Sem.updAt (KE dm).dm (KE dm).Γ ((sE dm).freshLoan.2.tyAt (.bind 0 0)) (fun _ => φ' (sE dm).freshLoan.1)
       [.field gN] ((sE dm).freshLoan.2.valAt (.bind 0 0) φ')).getD .err) = lendE := by
     funext φ'
-    show (Sem.updAt dm [] _ (fun _ => φ' 0) [.field gN] (.dat "E" rE 0 [.el0 Nat 3, .el0 Nat 7])).getD .err = _
+    show (Sem.updAt dm [] _ (fun _ => φ' 0) [.field gN] (.dat dE rE 0 [.el0 Nat 3, .el0 Nat 7])).getD .err = _
     rw [updAt_lend]; rfl
   simp only [hG]
   rfl
 
 /-- The state after the invalidation of `x.v`: `x` reads `C(l, ⊥)`. -/
-def dropE : SVal := fun φ' => .dat "E" rE 0 [φ' 0, .moved]
+def dropE : SVal := fun φ' => .dat dE rE 0 [φ' 0, .moved]
 
 noncomputable def sE2 (dm : DataModel) : SState := (sE1 dm).setAt (.bind 0 0) dropE
 
 theorem updAt_dropV (dm : DataModel) (Γ : List IndDecl) (T : TyS) (x : Sem) :
-    Sem.updAt dm Γ T (fun _ => .moved) [.field gV] (.dat "E" rE 0 [x, .el0 Nat 7]) = some (.dat "E" rE 0 [x, .moved]) := by
+    Sem.updAt dm Γ T (fun _ => .moved) [.field gV] (.dat dE rE 0 [x, .el0 Nat 7]) = some (.dat dE rE 0 [x, .moved]) := by
   rw [Sem.updAt_dat' dm Γ T _ (.field gV) [] (fi := .el0 Nat 7) (by simp) (by decide) rfl, Sem.updAt_nil']
   rfl
 
@@ -572,7 +572,7 @@ theorem stateOk_sE2 (dm : DataModel) : StateOk (KE dm) φw (sE2 dm) := by
     have ht : (sE2 dm).tyAt (.bind 0 0) = .plain (dm.tyR dE rE) := by unfold sE2; rw [tyAt_setAt]; rfl
     rw [hv, ht]
     left
-    show dm.OMem [] (dm.tyR dE rE) (.dat dE.name rE 0 [ψ 0, .moved])
+    show dm.OMem [] (dm.tyR dE rE) (.dat dE rE 0 [ψ 0, .moved])
     have hT : dm.tyR dE rE = dm.rawTy dE rE := rfl
     exact .dat (hT ▸ dm.ownData_rawTy dE rE) (by decide) rfl
       (.cons (.at [] TyM.nat .nil (readTy_n dm [] (ψ 0)) hψ0) (.cons .moved .nil))

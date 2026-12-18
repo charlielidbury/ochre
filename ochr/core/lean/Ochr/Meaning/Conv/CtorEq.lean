@@ -148,9 +148,9 @@ theorem propU_andList_cons (hl : LibOk K ρ φ) {P : Value} {Ps : List Value} {p
 one of the declaration's, its fields fitting the telescope of the type's declaration. -/
 theorem ind_mem_tree {T : TyM} {t : String} {c : Nat} {hh : Hint} {ps fs : List Value} {h : TyS}
     (nv : NoProp K (.ind t c hh ps fs)) (hm : meanV K ρ φ h (.ind t c hh ps fs) ∈ₛ[K.dm.read] T) :
-    ∃ d r d₁, K.Γ.find? (·.name == t) = some d ∧ T.dataCode? = some (d₁, r) ∧ d₁.name = t ∧
+    ∃ d r d₁, K.Γ.find? (·.name == t) = some d ∧ T.dataCode? = some (d₁, r) ∧ d₁ = d ∧
       c < d₁.ctors.length ∧
-      meanV K ρ φ h (.ind t c hh ps fs) = .dat t r c (meanFields K ρ φ d r c 0 [] fs) ∧
+      meanV K ρ φ h (.ind t c hh ps fs) = .dat d r c (meanFields K ρ φ d r c 0 [] fs) ∧
       FitsM K.dm.sig d₁ r c 0 (arity d₁ c) [] (meanFields K ρ φ d r c 0 [] fs) := by
   obtain ⟨d, r, d₁, hd, hT, hn, he, hF⟩ := ind_fit_tree nv (.inr (.inl hm))
   rw [he] at hm

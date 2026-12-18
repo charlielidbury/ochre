@@ -254,7 +254,7 @@ theorem Mean.semEnd_comm_cycle : ∃ (m : Mean) (r₁ r₂ : Pos) (l₁ l₂ : N
     m.dependsOn r₁ l₂ ∧ m.dependsOn r₂ l₁ ∧
     (m.semEnd r₁ l₁).semEnd r₂ l₂ ≠ (m.semEnd r₂ l₂).semEnd r₁ l₁ := by
   let m : Mean := ⟨[], fun φ p => if p = .bind 0 0 then φ 1 else if p = .bind 0 1 then φ 0
-      else .dat "x" natRec 0 [φ 0, φ 1], fun _ => none⟩
+      else .dat ({ name := "x" } : IndDecl) natRec 0 [φ 0, φ 1], fun _ => none⟩
   refine ⟨m, .bind 0 0, .bind 0 1, 0, 1, by decide, by decide,
     ⟨fun _ => .moved, .proof, ?_⟩, ⟨fun _ => .moved, .proof, ?_⟩, fun h => ?_⟩
   · simp [m, Future.upd]
@@ -588,14 +588,14 @@ noncomputable def K : RunCtx where
   D := D
 
 /-- The whole value `P((), ())`: constructor `0` of `P`, its fields `()` and `()`. -/
-def pv : Sem := .dat "P" natRec 0 [.el0 Unit (), .el0 Unit ()]
+def pv : Sem := .dat ({ name := "P" } : IndDecl) natRec 0 [.el0 Unit (), .el0 Unit ()]
 
 def tP : TyS := .plain TyM.err
 
 /-- Dropping `x.0` gives `P(⊥, ())`, which is below `P((), ())`, for every data model. -/
 theorem drop_below (dm : DataModel) :
-    Sem.updAt dm [decl] tP (fun _ => .moved) [.proj 0] pv = some (.dat "P" natRec 0 [.moved, .el0 Unit ()]) ∧
-      Sem.dat "P" natRec 0 [.moved, .el0 Unit ()] ⊑ pv := by
+    Sem.updAt dm [decl] tP (fun _ => .moved) [.proj 0] pv = some (.dat ({ name := "P" } : IndDecl) natRec 0 [.moved, .el0 Unit ()]) ∧
+      Sem.dat ({ name := "P" } : IndDecl) natRec 0 [.moved, .el0 Unit ()] ⊑ pv := by
   refine ⟨?_, .dat (.cons (.moved _) (.cons (.refl _) .nil))⟩
   rw [pv, Sem.updAt_dat' dm [decl] tP _ (.proj 0) [] (by simp) (by decide) (fi := .el0 Unit ()) rfl]
   rfl
@@ -924,7 +924,7 @@ namespace ObservationCounterexamples
 `0`, and `x₂` holds a pair of both loans. -/
 def cyc : SState :=
   { env := [{ binds := [{ ty := .plain .err, val := fun φ => φ 1 }, { ty := .plain .err, val := fun φ => φ 0 },
-      { ty := .plain .err, val := fun φ => .dat "x" natRec 0 [φ 0, φ 1] }] }],
+      { ty := .plain .err, val := fun φ => .dat ({ name := "x" } : IndDecl) natRec 0 [φ 0, φ 1] }] }],
     shape := fun p => if p = .bind 0 0 then some 0 else if p = .bind 0 1 then some 1 else none,
     nextLoan := 2 }
 
@@ -934,7 +934,7 @@ theorem cyc_positions : cyc.positions = [.bind 0 0, .bind 0 1, .bind 0 2] := by
 
 /-- After ending `0` and then `1`, `x₂` reads `(φ 1, φ 1)`: it still depends on the live label `1`. -/
 theorem cyc_ends (φ : Future) :
-    ([0, 1].foldl SState.endLabel cyc).valAt (.bind 0 2) φ = .dat "x" natRec 0 [φ 1, φ 1] := by
+    ([0, 1].foldl SState.endLabel cyc).valAt (.bind 0 2) φ = .dat ({ name := "x" } : IndDecl) natRec 0 [φ 1, φ 1] := by
   have h0 : cyc.positions.find? (fun p => decide (cyc.shape p = some 0)) = some (.bind 0 0) := by
     rw [cyc_positions]; rfl
   have h1 : (cyc.endLabel 0).positions.find? (fun p => decide ((cyc.endLabel 0).shape p = some 1)) =

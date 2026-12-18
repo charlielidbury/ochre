@@ -10,7 +10,7 @@ import Ochr.Test
 `General.knot_exists` (exists2, 2026-11-21) asked of the earlier declarations' records only `hpar`:
 each is parametric in its nestable parameters (`RAgree`), which compares a VALUE parameter by
 equality. But a value parameter can hold a member of the declaration being built, and such a member
-carries the knot's record (`Sem.dat d.name r c fs`). So an earlier record may read the knot's record
+carries the knot's record (`Sem.dat d r c fs`). So an earlier record may read the knot's record
 through a value parameter, at any depth, and put what it reads at a short path; `hpar` does not
 forbid it, and then the knot's record must equal its own flip at some path.
 
@@ -315,7 +315,7 @@ theorem knotOld_false : ¬ KnotOld := by
     rw [uShape_data d2D _ 1 0 [] d2D hkey0]
     simp [d2D, hcr0, projIdx_nil]
   -- `D2Leaf` at that record is a member
-  let x : Sem := .dat "D2" (recK S []) 0 []
+  let x : Sem := .dat d2D (recK S []) 0 []
   have hmem : DataLib.Mem uSig d2D (recK S []) x :=
     (DataLib.mem_iff uSig d2D (recK S []) x).2 ⟨⟨0, by simp [d2D]⟩, [], rfl, by simp [FitsM, arity, d2D]⟩
   have hft : (dmR S).fieldTy d2D [] 1 0 [] = uTyR d2D (recK S []) := by

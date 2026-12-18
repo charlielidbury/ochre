@@ -9,7 +9,7 @@ import Ochr.Examples.Nat
 `S(ψ k)` (`borrowPlace` at `[.0]` on a number: `Sem.updAt`'s `.0` case, `Sem.succ`), and `k` is
 lent at `(x, [.0])`, key `[(0, 0)]`. The reference's `Sem.step` reaches a number's predecessor two
 ways: `.0` (key `(0, 0)`) and, on the partly moved form `S(⊥…)` (`Sem.succ` of a non-whole
-argument, `.dat "Nat" [] 1 [w]`), the constructor field `S.0` (key `(1, 0)`). The checker reaches
+argument, `.dat natDecl [] 1 [w]`), the constructor field `S.0` (key `(1, 0)`). The checker reaches
 it one way (`stepV`: `.field` on a number is nothing). So a read of `x` at `[S.0]`, a path no place
 of the program produces, is incomparable with `k`'s site by key and reads `k`'s final content:
 at `k ↦ 5` it read nothing (`S(5)` is the number `6`), at `k ↦ ⊥` it read `⊥`. The invariant

@@ -178,7 +178,7 @@ noncomputable def qK : KnotSpec where
   pEntry_agree := fun _ _ _ _ _ => rfl
 
 /-- A `Bool`, by its constructor. -/
-def boolV (k : Nat) : Sem := .dat "Bool" emptyRec k []
+def boolV (k : Nat) : Sem := .dat boolD emptyRec k []
 
 /-- The `Bool` a small reading is (`false` unless it is `true`'s). -/
 def boolOf (es : List Small) : Sem :=
