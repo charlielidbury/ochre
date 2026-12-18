@@ -2,6 +2,7 @@ import Ochr.Meaning.Steps.MasterUntyped
 import Ochr.Meaning.Steps.AccessAttack
 import Ochr.Meaning.Steps.PlaceGuards
 import Ochr.Meaning.DataModel.PlainMem
+import Ochr.Meaning.Steps.HeldMem
 
 /-!
 # The master induction's read of a place, decomposed (lead26, 2026-11-22; docs/31 D181)
@@ -43,6 +44,31 @@ def ckSetBot (env : Env) (pos : Pos) (steps : List Step) : Option Env :=
 reading the table says copies (D80). A borrow always moves. -/
 def ReadCopies (v : Value) (c : Bool) : Prop := v = .proof ∨ ((∀ l w, v ≠ .borrow l w) ∧ c = true)
 
+/-- **What [Repack]'s model half takes of the context** (lead113, RULING 2; CONTEXT: discharged at the top together with
+`Strict.FundCtx`, of which it is the same kind, what a fact takes of the context and no step changes): the program's
+declarations have unique names (a constructor value names its declaration; `ownTy` finds it by name). CORRECTED (lead117,
+`OPEN.md` row 231): it had two more fields, `sealed` (every `K.C.sealed …` is `err` or good at its own type) and `clo`
+(every `K.C.clo …` is whole), which constrained fields of `K.C` the reference's meaning NEVER READS (`meanV` means a
+sealed program by running its text from the empty state and a closure by running its term in its captures' frame), and
+at the real context `K.C.clo` is the constant `err`, not whole: so the condition could not be discharged and every fact
+taking it was vacuous there. Both fields and their helper `GoodOwn` are DELETED. What the skip case needs of a sealed
+program or a closure in the read's value is to come from the soundness invariant on values (`Strict.VOk`: a sealed
+program's run succeeds whole in its text type; a closure's meaning is a member of its recorded Π), held of the state's
+values, not from the context. -/
+structure OpaqueCtx (K : RunCtx) : Prop where
+  names : (K.Γ.map (·.name)).Nodup
+  /-- (lead134, `AccessG`'s case (A)) **every global's meaning is closed wherever it is open** (`ClosedTip`: neither `⊥`
+  nor a tree, or a closed member of some type): what the strict end at a temporary holding a borrow of a global needs
+  (`heldMem_of_rel`, `endOk_temp`). PROVED at the context of every check (`Top.closedTip_ctxAt`, `Steps/Top.lean`):
+  an accepted definition means a member of its type (`StageOk.mem`), a name no definition has means `dfltGlobal`'s
+  `⋆`, the function under check its stage closure (a member of its weakened type, `stageClo_mem`; the lemma takes its
+  closedness as a hypothesis). `Strict.FundCtx.globals` does not give it: `GoodRes` admits `⊥`. -/
+  globals : ∀ n, ClosedTip K.dm.read (K.C.global n).1
+
+/-- The condition does not read `Δ`. -/
+theorem OpaqueCtx.withΔ {K : RunCtx} (h : OpaqueCtx K) (Δ : Nat → TyS) : OpaqueCtx { K with Δ := Δ } :=
+  ⟨h.names, h.globals⟩
+
 /-! ## The access: the shared core -/
 
 /-- **The checker's [Access] of a place is the reference's** (mixed; STATED, attacked in `Steps/AccessAttack.lean`;
@@ -65,15 +91,14 @@ in label order, the checker in path and content order; ends reached together com
 docs/31 D290; READ TRUE: an [End] substitutes with `types := false`, and a fill's re-run is a private run, D288).
 
 RESTATED (lead134, 18 December; `OPEN.md` row 79). CASE (A), a TEMPORARY holding a borrow over an open value ended
-inside a private copy (where `endBorrow` skips [Repack], `tyAt` of a temporary being `none`): `Rel.tempBorrow` now
-carries WF-T (no loan or mark in a temporary) and no borrow below a temporary's root, and from these the strict end at
-every label whose holder is a temporary is PROVED at every related state (`endOk_temp`, `Steps/HeldMem.lean`) GIVEN
-one context condition this fact does not take: a global's meaning closed wherever it is open (`ClosedTip`), needed
-only where the borrowed content is a global's value (`.gfn n`); `Pre`'s `GlobalsOk` gives it for an accepted global
-of the state, not for the function under check nor for a name that is no global of the state. CASE (B), a fill's end
-re-running a sealed program, is a sub-run of the evaluator: the fact now takes the induction hypothesis below the
-access's fuel (`IH K φ n`, as `PlaceTypeG` takes it), supplied by its two consumers (`place_coreT`, `borrow_coreT`)
-from theirs. -/
+inside a private copy (where `endBorrow` skips [Repack], `tyAt` of a temporary being `none`), is EXCLUDED BY PREMISES:
+`Rel.tempBorrow` now carries WF-T (no loan or mark in a temporary) and no borrow below a temporary's root, and the new
+premise `OpaqueCtx K` (its field `globals`, proved at the real context by `Top.closedTip_ctxAt`) gives a global's
+meaning closed wherever it is open; from these the strict end at every label whose holder is a temporary is PROVED at
+every related state (`endOk_temp`, `Steps/HeldMem.lean`).
+CASE (B), a fill's end re-running a sealed program, is a sub-run of the evaluator: the fact now takes the induction
+hypothesis below the access's fuel (`IH K φ n`, as `PlaceTypeG` takes it), supplied by its two consumers
+(`place_coreT`, `borrow_coreT`) from theirs. -/
 def AccessG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState) (s : SState) (p : Place)
     (pos : Pos) (n bh : Nat),
@@ -81,6 +106,9 @@ def AccessG : Prop :=
     -- end re-runs a sealed program: a sub-run of the evaluator)
     IH K φ n →
     ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    -- lead134 (case (A), row 79): the context condition giving a global's meaning closed wherever it is open
+    -- (`OpaqueCtx.globals`; with `Rel.tempBorrow`, the strict end at a temporary holder: `endOk_temp`)
+    OpaqueCtx K →
     resolve s p = some (pos, p.steps.2) →
     (st.typing = false → AccessOk K φ s pos (dataHit p.steps.2)) →
     DecTab K.D st' →
@@ -180,23 +208,6 @@ def ReadOutG : Prop :=
 def RepackHolds (n : Nat) (p : Place) (T : Value) (st : MState) : Prop :=
   ∃ (b : Nat) (st' : MState), Runs (Ochr.repackAt n p T "read whole") st b () st'
 
-/-- **What [Repack]'s model half takes of the context** (lead113, RULING 2; CONTEXT: discharged at the top together with
-`Strict.FundCtx`, of which it is the same kind, what a fact takes of the context and no step changes): the program's
-declarations have unique names (a constructor value names its declaration; `ownTy` finds it by name). CORRECTED (lead117,
-`OPEN.md` row 231): it had two more fields, `sealed` (every `K.C.sealed …` is `err` or good at its own type) and `clo`
-(every `K.C.clo …` is whole), which constrained fields of `K.C` the reference's meaning NEVER READS (`meanV` means a
-sealed program by running its text from the empty state and a closure by running its term in its captures' frame), and
-at the real context `K.C.clo` is the constant `err`, not whole: so the condition could not be discharged and every fact
-taking it was vacuous there. Both fields and their helper `GoodOwn` are DELETED. What the skip case needs of a sealed
-program or a closure in the read's value is to come from the soundness invariant on values (`Strict.VOk`: a sealed
-program's run succeeds whole in its text type; a closure's meaning is a member of its recorded Π), held of the state's
-values, not from the context. -/
-structure OpaqueCtx (K : RunCtx) : Prop where
-  names : (K.Γ.map (·.name)).Nodup
-
-/-- The condition does not read `Δ`. -/
-theorem OpaqueCtx.withΔ {K : RunCtx} (h : OpaqueCtx K) (Δ : Nat → TyS) : OpaqueCtx { K with Δ := Δ } :=
-  ⟨h.names⟩
 
 /-- **A sealed program means what the checker types it at** (lead114, the orchestrator's ruling on lead114's State
 1): at hint `hint`, the sealed program `t` means `err` or a member of the meaning of every type the checker's
@@ -466,8 +477,8 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
     {π : Nat → Nat} {st st' : MState} {s : SState} {p : Place} {v : Value} {n bh : Nat}
     (hm : ModeR st) (hne : 0 < st.env.size) (hp : Pre K ρ st) (hr : Rel K ρ φ π st s)
     (hS : Strict.SGood K.dm K.Γ φ s)
-    -- lead134 (`AccessG`'s new premise, case (B)): the induction hypothesis below the access's fuel
-    (hih : IH K φ n)
+    -- lead134 (`AccessG`'s new premises): the context condition and the induction hypothesis below the access's fuel
+    (hoc : OpaqueCtx K) (hih : IH K φ n)
     (hok : st.typing = false →
       (SM.guarded (ContentOk K φ p) (readPlace K φ p (K.D.copy (K.D.placeDecl (scopeOf s) p))) s).isSome)
     (hcl : st.typing = true → ContentOk K φ p s → ∀ x s'', contentOf K φ p s = some (x, s'') →
@@ -491,7 +502,7 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
     split
     · rename_i hc; unfold ContentOk at hc; rw [hres] at hc; exact fun _ => hc
     · simp
-  obtain ⟨hAok, ρ', Δ', π', hext, hkept, htyp, hpA, hrA, hgA, hTA⟩ := hA K ρ φ π st stA s p pos n bA hih hm hne hp hr hS hres hokA hDA hacc
+  obtain ⟨hAok, ρ', Δ', π', hext, hkept, htyp, hpA, hrA, hgA, hTA⟩ := hA K ρ φ π st stA s p pos n bA hih hm hne hp hr hS hoc hres hokA hDA hacc
   have hsc' : scopeOf s = DecideScope.topReadings stA := by rw [hsc, hkept.top]
   have hneA : 0 < stA.env.size := by rw [hkept.size]; exact hne
   -- the reference's read is not guarded away: the access's tests pass
@@ -710,7 +721,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
   have hx := runT_place K ρ φ st.curTail (hintM K ρ hint) p s hfl
   obtain ⟨ρ', Δ', π', r, s', he', hrd, hmean, hlab, hp', hr', hK', hty', hg', hTR⟩ :=
     readPlace_sim (K := { K with Δ := Δ₁ }) hRI hBW hA hROC hRO (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS
-      (fun m' hm' Δ' ρ' => hih m' (by omega) Δ' ρ')
+      (hoc.withΔ Δ₁) (fun m' hm' Δ' ρ' => hih m' (by omega) Δ' ρ')
       (fun e => by
         have := hok (by rw [← hty, ← hty₁]; exact e)
         rw [hx] at this; exact this)

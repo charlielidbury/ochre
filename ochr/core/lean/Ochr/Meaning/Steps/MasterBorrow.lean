@@ -190,6 +190,8 @@ reads the place as decided data, from the bundle: `BorrowInvD` (checker), `Place
 `OpenStepG`, `LentOkG` (mixed); with the globals label-free (`FundCtx`). -/
 theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG) (hOS : OpenStepG)
     (hLO : LentOkG) (hQO : QuietOpenWriteG) (hK : ∀ n, (K.C.global n).2.label = none)
+    -- lead134 (`AccessG`'s case (A)): the context condition (`OpaqueCtx.globals`)
+    (hoc : OpaqueCtx K)
     {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) (hih : IH K φ (m + 1)) :
     CoreSimKT K ρ φ (m + 1) (.borrow p)
       (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false)) := by
@@ -223,7 +225,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
   have hDA : DecTab K.D stA := DecTab.back hD hgA
   obtain ⟨hAok, ρ₂, Δ₂, π₂, he₂, hK₂, hty₂, hp₂, hr₂, hg₂, hTA⟩ :=
     hA { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stA s p pos n b₂ (fun m' hm' Δ' ρ' => hih m' (by omega) Δ' ρ')
-      (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1) hp₁ hr₁ hS hres hokA hDA hacc
+      (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1) hp₁ hr₁ hS (hoc.withΔ Δ₁) hres hokA hDA hacc
   have hguard : SM.guarded (ContentOk K φ p) (borrowPlace K φ p) s = borrowPlace K φ p s :=
     SM.guarded_of (by unfold ContentOk; rw [hres]; exact hAok)
   have hsA : 0 < stA.env.size := by rw [hK₂.size, hK₁.size]; exact hP.1
@@ -317,7 +319,7 @@ handed down (`EvalSimK`'s entry conditions). ASSUMES 7 named facts: `EvalInvDT` 
 (with `openWriteFoldG`, PROVED, beneath it), `LentOkG` (mixed); and the globals label-free (`FundCtx`). It uses no
 induction hypothesis (a borrow has no sub-run). -/
 theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG)
-    (hOS : OpenStepG) (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none) :
+    (hOS : OpenStepG) (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none) (hoc : OpaqueCtx K) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.borrow p)
         (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false) ∧
@@ -332,7 +334,7 @@ theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG
     (fun a b hk ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2.1, by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2.2)
-    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO quietOpenWriteG hK hdir
+    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO quietOpenWriteG hK (hoc.withΔ Δ) hdir
       (fun m' hm' => hih m' (by omega)) st st' typed hint v T? s π hue ⟨hP.1, hP.2.1⟩)
 
 end

@@ -58,6 +58,27 @@ structure StageOk (P : ProgState) : Prop where
   glob : ∀ (Dd : Decisions) (cu : Option (String × Nat × (Sem × TyS))), LaterDec D P Dd →
     (∀ x ∈ cu, P.isGlobal x.1 = false) → GlobalsOk (ctxAt dm Γ P Dd cu) { globals := P.globals }
 
+/-- **`OpaqueCtx.globals` at the context of a check** (lead134, the orchestrator's condition for landing the field): at
+a stage meeting `StageOk`, every global's meaning at `ctxAt` is closed wherever it is open (`ClosedTip`): an accepted
+definition's meaning is a member of its type (`StageOk.mem`); a name no definition has means `dfltGlobal`'s `⋆`; the
+function under check, if any, means `G.1`, whose closedness is a hypothesis here: the top supplies `G` as the stage
+closure `stageClo …` (`TopFix.lean`), a member of its weakened type by `stageClo_mem`, hence `ClosedTip` by `.inr`. -/
+theorem closedTip_ctxAt (P : ProgState) (hP : StageOk dm D Γ P) (Dd : Decisions)
+    (cu : Option (String × Nat × (Sem × TyS))) (hcu : ∀ f b G, cu = some (f, b, G) → ClosedTip dm.read G.1)
+    (n : String) : ClosedTip (ctxAt dm Γ P Dd cu).dm.read ((ctxAt dm Γ P Dd cu).C.global n).1 := by
+  have hbase : ClosedTip dm.read (P.baseC.global n).1 := by
+    show ClosedTip dm.read (P.globalMean n)
+    unfold ProgState.globalMean
+    split
+    · next a s T h => exact .inr ⟨T.m, hP.mem a s T (List.mem_of_find?_eq_some h)⟩
+    · exact tip_proof
+  rcases cu with _ | ⟨f, b, G⟩
+  · exact hbase
+  · show ClosedTip dm.read (if n = f then G else P.baseC.global n).1
+    by_cases hn : n = f
+    · simp only [hn, if_true]; exact hcu f b G rfl
+    · simp only [hn, if_false]; exact hbase
+
 /-- At the empty stage `GlobalsOk` asks nothing. -/
 theorem globalsOk_nil (K : RunCtx) : GlobalsOk K { globals := [] } :=
   ⟨fun _ _ h => (by simp at h), fun _ _ h => (by simp at h), fun _ _ _ h => (by simp at h),
