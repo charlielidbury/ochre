@@ -4734,6 +4734,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             let mut stI := sF
             let mut solI := sol₀
             let mut earlier : List Value := []
+            -- lead125 (CS09): a parameter solved from a field at all, and from a field whose value is the token through its
+            -- wrappers (`tokThru`), with the first such example
+            let mut csAny := false
+            let mut csTok : Option String := none
             for ((c, cex), j) in fieldRuns.toList.zipIdx do
               if let some (hv, sH) := runT' (ctorHintRunE 1000 (p.own == some true) d solI cc j earlier c.t) stI then
                 let (chI, _, unI) := oldEntries stI sH
@@ -4756,13 +4760,28 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
               match cex with
               | some (some (fv, Tf), b) =>
                 let FT := ((d.ctors[cc]?).bind (·.2[j]?)).map (·.2) |>.getD (.val .unit)
-                solI := match runT' (ctorSolStepE 1000 d.params.length FT Tf solI) b with
+                let solN := match runT' (ctorSolStepE 1000 d.params.length FT Tf solI) b with
                   | some (sol', _) => sol' | none => solI
+                -- lead125 (CS09): the parameters this field's step solved (unknown before it, known after)
+                let fromHere := (List.range solN.size).filter fun k => (solI[k]?.join).isNone && (solN[k]?.join).isSome
+                if !fromHere.isEmpty then
+                  csAny := true
+                  if tokThruS fv && csTok.isNone then
+                    csTok := some s!"{cty}.{cc} field {j}: parameters {fromHere} solved from {clip fv.pp 40} : {Tf.map (clip ·.pp 40)}"
+                solI := solN
                 tab := noteC tab "Q10 CtorAlign's bound: a known parameter names only the state's unknowns and labels (after a field)"
                   (solBad solI b) (clsOf pg "own") w (exs s!"field {j}")
                 stI := withFlight b (some (fv, Tf))
                 earlier := earlier ++ [fv]
               | _ => break
+            -- lead125 (CS09, REPORT; CtorSolG's repair, OPEN.md row 154): at a constructor run that is NOT type-checking,
+            -- among the runs where some parameter is solved FROM A FIELD (not from the written parameters or the hint: those
+            -- are known after the prefix), the runs where it is solved from a field whose value is the token seen through a
+            -- borrow or global loan (`tokThru`): flagged; by covered (GATED) / private, and under an erasure boundary or not
+            if p.own == some false && csAny then
+              tab := noteC tab "CS09 (report) an unchecked constructor run: a parameter solved from a field holding ⋆ (tokThru), among the runs solving one from a field"
+                csTok.isSome (clsOf pg (if p.st.erasedDepth > 0 then "under erasure" else "not under erasure")) w
+                (exs (csTok.getD ""))
           -- Q04 (CtorFieldKindT, RESTATED by lead88 about the returned TYPES): at a typed run, a field whose returned type
           -- is a borrow type is declared a borrow type
           if p.own == some true then
