@@ -242,4 +242,49 @@ end
 
 end
 
+/-! ## The transport corollaries the relation's field needs (lead129)
+
+The threading (lead127's patch) states the field through `VokAt K ρ φ π s cl v := ∀ ψ, RelF φ s ψ ∧ TypedLive K s ψ →
+VOk K ρ (fun l => ψ (π l)) cl v`. Those names are not on the line yet, so the corollaries below are stated over `VOk`
+with the family as a predicate `F` on futures; at `F := fun ψ => RelF φ s ψ ∧ TypedLive K s ψ` each is the `VokAt`
+statement by unfolding. -/
+
+section
+variable {K : RunCtx} {ρ : Assignment}
+
+/-- **A value holding no loan is sound at every future if at one** (lead128's `VokAt.of_noLoan`; PROVED). -/
+theorem vok_of_noLoan (hK : ∀ n, (K.C.global n).2.label = none) {φ₀ : Future} {cl : Bool} {v : Value}
+    (hn : ∀ l, v.hasLoanM l = false) (h : VOk K ρ φ₀ cl v) : ∀ ψ : Future, VOk K ρ ψ cl v :=
+  fun _ => vok_congrE hK cl v (fun l hl => by rw [hn l] at hl; cases hl) h
+
+/-- **The transport** (lead128's `VokAt.transport`, over `VOk`; PROVED): soundness at every future of one family, read
+through the renaming `π`, gives soundness at every future of another, read through `π'`, when each future of the second
+agrees, at the value's loans read through the renamings, with some future of the first. -/
+theorem vok_transport (hK : ∀ n, (K.C.global n).2.label = none) {F F' : Future → Prop} {π π' : Nat → Nat}
+    {cl : Bool} {v : Value} (h : ∀ ψ, F ψ → VOk K ρ (fun l => ψ (π l)) cl v)
+    (hfam : ∀ ψ', F' ψ' → ∃ ψ, F ψ ∧ ∀ l, v.hasLoanM l = true → ψ (π l) = ψ' (π' l)) :
+    ∀ ψ', F' ψ' → VOk K ρ (fun l => ψ' (π' l)) cl v := by
+  intro ψ' hψ'
+  obtain ⟨ψ, hψ, hag⟩ := hfam ψ' hψ'
+  exact vok_congrE hK cl v hag (h ψ hψ)
+
+/-- **The instance at a freshly allocated label** (the lend; PROVED): a reference label `n` is allocated and a checker
+label `lc` is renamed to it (`π' l = π l` away from `lc`: `renameAt π lc n`'s body). A future `ψ'` of the new family,
+with `n` set back to the old future's value (`ψ'.upd n (φ₀ n)`), is a future of the old family (`hfam`: the holder
+types are unchanged by `lendState` and the old state's `RelF` reads `φ` at `n`), and agrees with `ψ'` at every
+loan the value holds: its loans are below the checker's counter `lc` (they occur in the old state) and their images
+below the reference's counter `n` (`Rel.fresh`), so none is renamed and none reads `n`. -/
+theorem vok_fresh (hK : ∀ n, (K.C.global n).2.label = none) {F F' : Future → Prop} {π π' : Nat → Nat}
+    {lc n : Nat} {φ₀ : Future} {cl : Bool} {v : Value} (h : ∀ ψ, F ψ → VOk K ρ (fun l => ψ (π l)) cl v)
+    (hfam : ∀ ψ', F' ψ' → F (ψ'.upd n (φ₀ n)))
+    (hπ' : ∀ l, l ≠ lc → π' l = π l)
+    (hlt : ∀ l, v.hasLoanM l = true → l < lc ∧ π l < n) :
+    ∀ ψ', F' ψ' → VOk K ρ (fun l => ψ' (π' l)) cl v :=
+  vok_transport hK h fun ψ' hψ' => ⟨ψ'.upd n (φ₀ n), hfam ψ' hψ', fun l hl => by
+    obtain ⟨h₁, h₂⟩ := hlt l hl
+    rw [hπ' l (Nat.ne_of_lt h₁)]
+    simp only [Future.upd, if_neg (Nat.ne_of_lt h₂)]⟩
+
+end
+
 end Ochr.Meaning.Strict
