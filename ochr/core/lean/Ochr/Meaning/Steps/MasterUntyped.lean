@@ -987,16 +987,20 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   have hxu' : runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁) := hxu
   obtain ⟨-, -, -, hS₁⟩ := Strict.fund_all hc u hv.1 false (.plain TyM.err) s s₁ ru hS hxu'
-  -- the discard, on both sides
-  obtain ⟨hdok, ⟨hga, hgl⟩, hP₄, hR₄, hK₄, hg₄⟩ := hDV { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s₄ v₀ T₀ ru s₁ m bh₃
-    (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS₁ hmu hlu hdv
+  -- the discard, on both sides, under an extension (lead122, `OPEN.md` row 10: an end may re-run sealed programs, whose
+  -- new unknowns stay in the state), with the induction hypothesis below the discard's fuel
+  obtain ⟨hdok, ρ₄, Δ₄, π₄, he₄, hP₄, hR₄, hK₄, hg₄⟩ := hDV { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s₄ v₀ T₀ ru s₁ m bh₃
+    (fun k hk => ih k (by omega)) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS₁ hmu hlu hdv
+  have hga := he₄.abs
+  have hgl := he₄.lab
+  have he₁₄ : Ext K ρ π st s₄ ρ₄ Δ₄ π₄ := he₁.trans he₄
   have hS₂ : Strict.SGood K.dm K.Γ φ (discardEnd ru.2 s₁) := by
     unfold discardEnd; unfold DiscardOk at hdok; split
     · rename_i l hl; rw [hl] at hdok; exact Strict.endLabel_sgood hS₁ _ hdok
     · exact hS₁
   -- the hint the tail is handed means the same at the extended context
-  have hHM : hintM { K with Δ := Δ₁ } ρ₁ (if st.curTail then hint else none) =
-      hintM K ρ (if st.curTail then hint else none) := hintM_congrA hHb he₁.agree
+  have hHM : hintM { K with Δ := Δ₄ } ρ₄ (if st.curTail then hint else none) =
+      hintM K ρ (if st.curTail then hint else none) := hintM_congrA hHb he₁₄.agree
   -- the reference's tail succeeds
   have hokw : (runT K ρ φ st.curTail (hintM K ρ (if st.curTail then hint else none)) w (discardEnd ru.2 s₁)).isSome := by
     revert hok'; simp only [bind, Option.bind]; rw [hxu']; simp only
@@ -1012,34 +1016,35 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
         (Machine.TablesGrow.of_kern hkW))) hKW.top hcd.2.seq⟩
   have habW : st.absTy.size ≤ stW.absTy.size := by
     rw [← hkW.absTy]; exact Nat.le_trans he₁.abs hga
-  have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₁ ρ ρ₁ σ := fun σ hσ => by
-    obtain ⟨a, d⟩ := he₁.agree σ (habw σ hσ)
+  have hagree : ∀ σ, w.anyAtom (· == .abs σ) = true → AgreeA K Δ₄ ρ ρ₄ σ := fun σ hσ => by
+    obtain ⟨a, d⟩ := he₁₄.agree σ (habw σ hσ)
     exact ⟨a.symm, d.symm⟩
-  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stW st' false _ v T? (discardEnd ru.2 s₁) π₁
+  have hOw := (ih m (by omega) Δ₄ ρ₄).1 K.uc w stW st' false _ v T? (discardEnd ru.2 s₁) π₄
     (hue.mono (by simp [hKW.size])) (hm.of_modeEq hKW.mode) (fun e => by cases e) (by rw [hKW.size]; exact hne) htdW'
-    (hP₄.of_kern hkW) (hrt.move hKW.stack habW fun σ hσ => (he₁.agree σ hσ).1) (hR₄.of_kern hkW) hS₂
-    (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habW)
-    ((hTK.2.1 m v₀ T₀ { K with Δ := Δ₁ } ρ₁ π₁ st₁ s₄ bh₃ () ρ₁ Δ₁ π₁ w (some (v₀, T₀)) none hp₁ hdv
-      ⟨hga, hgl, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩ hP₄
+    (hP₄.of_kern hkW) (hrt.move hKW.stack habW fun σ hσ => (he₁₄.agree σ hσ).1) (hR₄.of_kern hkW) hS₂
+    (hVC K Δ₄ ρ ρ₄ φ w hagree hv.2) (absBelow_mono habw habW)
+    ((hTK.2.1 m v₀ T₀ { K with Δ := Δ₁ } ρ₁ π₁ st₁ s₄ bh₃ () ρ₄ Δ₄ π₄ w (some (v₀, T₀)) none hp₁ hdv
+      he₄ hP₄
       (hTK.1 _ _ _ _ _ { K with Δ := K.Δ } ρ π st st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀)) hp hru he₁ hp₁
         (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])))).of_absTy (show stW.absTy = s₄.absTy from hkW.absTy.symm))
     (hHb.mono habW)
     ⟨hcl₄.of_kern hkW, hec.vals.2, (HintClean.ite st.curTail hec.hintC).mono habW⟩ hnhw
-    (fun _ => by rw [htnW, hHM, ← runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hokw) hD none (optTyClean_none _) bh₂ hrw
+    (fun _ => by rw [htnW, hHM, ← runT_congrA K Δ₄ ρ ρ₄ φ _ w _ _ hagree]; exact hokw) hD none (optTyClean_none _) bh₂ hrw
   replace hOw := outGK_of_outLK hOw
   rw [htnW, hHM] at hOw
   obtain ⟨⟨ρ₂, Δ₂, π₂, rw', s₃, he₂, hxw, hmw, haw, hlw, hp₂, hr₂, hglw, hTw⟩, hK₂, hkind₂⟩ := hOw
   have hxw' : runT K ρ φ st.curTail (hintM K ρ (if st.curTail then hint else none)) w (discardEnd ru.2 s₁) =
       some (rw', s₃) := by
-    rw [runT_congrA K Δ₁ ρ ρ₁ φ _ w _ _ hagree]; exact hxw
+    rw [runT_congrA K Δ₄ ρ ρ₄ φ _ w _ _ hagree]; exact hxw
   have hext : Ext K ρ π st st' ρ₂ Δ₂ π₂ :=
-    ((he₁.grow hga hgl).congr rfl rfl hkW.absTy hkW.nextLoan).trans he₂
+    (he₁₄.congr rfl rfl hkW.absTy hkW.nextLoan).trans he₂
   have hgoal : hintM { K with Δ := Δ₂ } ρ₂ st'.goal = hintM K ρ st.goal := by
-    rw [hglw, ← hkW.goal, hg₄]; exact hglu
+    rw [hglw, ← hkW.goal, hg₄]
+    exact (hintM_congrA (K := { K with Δ := Δ₁ }) hp₁.goalBelow he₄.agree).trans hglu
   refine ⟨⟨ρ₂, Δ₂, π₂, rw', s₃, hext, ?_, hmw, haw, hlw, hp₂, hr₂, hgoal,
     -- the twelfth change: `u`'s clause, the discard's (a quiet operation, `KeptOrEnded`), `w`'s
     hTu.trans' ((TempsMean.of_kern (Kern.rfl' _) hkW
-      (tempsMean_quiet (K := { K with Δ := Δ₁ }) (ρ := ρ₁) (π := π₁) (hQ m v₀ T₀) hp₁ hcl₁ hga hgl hdv)).trans' hTw)⟩,
+      (tempsMeanBelow_of_quiet (hQ m v₀ T₀) hp₁.ctx.noLabel he₄ (tempBounds_of_pre_withTempT hp₁) (refsLF_of_clean hcl₁) hdv)).trans' hTw)⟩,
     hKW.trans hK₂, hkind₂⟩
   -- the reference's sequence: its tail runs at the tail's hint
   rw [runT_seq _ _ u w s hfl]
