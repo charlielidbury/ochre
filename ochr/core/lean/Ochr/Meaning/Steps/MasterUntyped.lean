@@ -785,6 +785,33 @@ def TableFieldCkG : Prop :=
     Runs (Ochr.fieldTypesOf F d ps c fs) st b tys st' → tys[i]?.map (·.2) = some T →
     ∃ qs, T = .tInd n qs
 
+/-- (L4-M) **The checker's field type at the recorded parameters means the reference's field type at the place**
+(MODEL; lead125, 18 December, STATEMENT ONLY, `OPEN.md` row 22: the model half of splitting (L4) `TableSoundBelowG`,
+beside its checker half `TableFieldCkG`, row 250), at the grain the table compares, an inductive's NAME, PER STEP as
+`TableFieldCkG` is: at a state `st` the relation ties to the reference (`Rel`), for a constructor value `.ind t c h ps fs`
+of a data declaration `d` (sort not `0`: a proposition's value means the token, whose field steps to the error type) that
+the program and the state both declare, whose record its parameters give (`ps` non-empty or `d` has none: `meanV` reads
+the record off `ps`, `recOf d (meanParams ps)`, not off the hint), and whose meaning at `R` is good, where the checker's
+own type for field `i` at those parameters and fields (`fieldTypesOf d ps c fs`, field `i`) is an instance `.tInd n qs`
+of an inductive `n` of the program, the reference's type at that field (`Sem.stepField` from the value's meaning: the
+type `Sem.follow` steps to, `readTy` at the value's own record and its earlier fields' meanings) is `n`'s data code. The
+name, not the whole type: the table compares names, and the name needs no extension for the unknowns the field types'
+private runs may make. Known risks (row 250's note (4)): an earlier field holding a borrow or a loan (the checker resolves
+the current content, `meanFields` reads the future); a parameter that means `err` (`paramsOk` false) at a field whose
+type is that parameter. With `TableFieldCkG` it gives (L4)'s clause (a) for one step; NOT consumed: what deriving
+`TableSoundBelowG` needs beyond the two is in `OPEN.md` row 22. -/
+def TableFieldMG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (ψ : Future) (π : Nat → Nat) (st : MState) (s : SState) (R : TyS) (t : String)
+    (c i : Nat) (h : Hint) (ps fs : List Value) (d : IndDecl) (F b : Nat) (st' : MState) (tys : List (String × Value))
+    (n : String) (qs : List Value) (s' : Sem) (T' : TyS),
+    Rel K ρ ψ π st s →
+    K.Γ.find? (·.name == t) = some d → st.inds.find? (·.name == t) = some d → d.sort ≠ 0 → (ps ≠ [] ∨ d.params = []) →
+    Strict.GoodRes K.dm.read (meanV K ρ ψ R (.ind t c h ps fs), R) →
+    Runs (Ochr.fieldTypesOf F d ps c fs) st b tys st' → tys[i]?.map (·.2) = some (.tInd n qs) →
+    (K.Γ.find? (·.name == n)).isSome →
+    Sem.stepField K.dm K.Γ R c i (meanV K ρ ψ R (.ind t c h ps fs)) = some (s', T') →
+    (T'.m.dataRec?).map Prod.fst = some n
+
 /-- (R) **An unchecked `let`'s root reading names only the state's inductives, and never reads the token as unknown or
 conflicting** (a fact about the CHECKER and the TABLE, at the class an untyped `let` runs its right-hand side at): the
 reading the table gives the right-hand side names an inductive of the program only if the state declares it (the one
