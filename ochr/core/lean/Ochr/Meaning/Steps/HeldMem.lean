@@ -104,7 +104,8 @@ theorem tip_proof {R : DataRead} : ClosedTip R .proof := .inl ⟨fun e => (by ca
 /-- **The meaning of a closed-sound value at the error hint is closed wherever it is open** (lead133), by kind (the
 module doc): given no loan or mark, no `⊥` at the end of its borrow chain, and a closed global there. A constructor
 value with UNWRITTEN parameters needs no hypothesis: at the error hint its record is read off the hint, which carries
-none, so it means `err`. -/
+none, so it means `err`. (At a state meeting `Pre` the case is vacuous: (WF10), `WF.lean`, excludes a bare constructor
+anywhere in Ω, temporaries included; the lemma does not need it.) -/
 theorem tip_of_vok (K : RunCtx) (ρ : Assignment) (ψ : Future) : ∀ (w : Value), Strict.VOk K ρ ψ true w →
     w.hasLoanOrMark = false → borrowTip w ≠ .bot →
     (∀ n, borrowTip w = .gfn n → ∃ U, (K.C.global n).1 ∈ₛ[K.dm.read] U) →
@@ -208,7 +209,9 @@ holding `π l`, whose content is a CLOSED member of `heldTy (π l)` at every fut
 `SGood.holder` (open membership), `Rel.vok` at the temporary (`VOk true`), `Rel.tempBorrow` (the top is not `⊥`) and
 `mem_of_omem_mem`. EXPLICIT HYPOTHESES, not yet carried by the relation: `hlm` (no loan or mark in the content: a loan
 means the future at another label), `hnest` (no `⊥` at the end of a nested borrow chain: `noNestedBot_of_borrowBelowRoot`
-gives it from `StClean`), `hglob` (a global at the chain's end means a closed member of some type: `GlobalsOk.mem`). -/
+gives it from `StClean`), `hglob` (a global at the chain's end means a closed member of some type: `GlobalsOk.mem`).
+A content with unwritten constructor parameters needs nothing (it means `err` at a temporary), and at a state meeting
+`Pre` it cannot occur: (WF10) covers temporaries (`Env.values` over `allPos`). -/
 theorem heldMem_of_vok {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
     (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
     {f i l : Nat} {fr : Frame} {w : Value} (hf : st.env[f]? = some fr) (ht : fr.temps[i]? = some (.borrow l w))
