@@ -3452,11 +3452,11 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
           | _ => false
         tab := noteC tab s!"V11 (report) SortLevelG's shadow: sortOf against isPropV / &A against A | {k} | {typedS}{gS}"
           (bad1 || bad2) cls w (exs s!"{clip w0.pp 60}: sortOf {so}, isPropV {ip}")
-        -- lead121 (V11t, REPORT): the checker-side comparison `SortLevelG` would need if split against `ValAgreeG`'s type
-        -- half (the type the checker returns at an embedded value means the reference's type): where the run returns a
-        -- type for the type value, it is `Sort l` with `l` the checker's `sortOf`
+        -- lead121 (V11t): where the run returns a type for the type value, it is `Sort l` with `l` the checker's `sortOf`
+        -- at the run's entry. GATING since lead125: the checker half of splitting `SortLevelG`, `SortTyCkG`
+        -- (StepValFacts.lean; a failing `sortOf` is counted violated, more than the fact asks)
         if let some T := T? then
-          tab := noteC tab s!"V11t (report) a type value's returned type is Sort of its sortOf | {typedS}{gS}"
+          tab := noteC tab s!"V11t SortTyCkG (checker half): a type value's returned type is Sort of its sortOf | {typedS}{gS}"
             (match so with | some l => T != .sort l | none => true) cls w (exs s!"{clip w0.pp 60} : {clip T.pp 60}, sortOf {so}")
       -- V10 (RULING-78-T3B (a)): an UNCHECKED root `.val w` the reference types by the hint must be good at the hint
       -- the CHECKER hands (`none`: the error type). Since the twelfth change only `⋆` is hint-typed (`⊥` is good at every
