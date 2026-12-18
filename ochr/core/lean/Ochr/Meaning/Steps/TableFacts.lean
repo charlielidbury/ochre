@@ -78,8 +78,8 @@ the procedure's own `.letIn` clause read at an extended scope, which needs `Decl
 
 /-! ## `PlaceDeclRootTablesG` from one computation -/
 
-/-- **The procedure reads a scope state's root as its top binding's reading** (UNPROVED: a computation of the monad at a
-symbolic scope state; `liveDecl 0` at `scopeState st (du :: sc)` is `du`). -/
+/-- **The procedure reads a scope state's root as its top binding's reading** (a computation of the monad at a symbolic
+scope state; `liveDecl 0` at `scopeState st (du :: sc)` is `du`; PROVED below, `placeDeclRootRunG`, lead122). -/
 def PlaceDeclRootRunG : Prop :=
   ∀ (st : MState) (du : DeclInfo) (sc : List DeclInfo), ∃ b st', Runs (placeDeclD (.var 0) 1) (scopeState st (du :: sc)) b du st'
 
@@ -89,6 +89,27 @@ theorem placeDeclRoot_tables (h : PlaceDeclRootRunG) : PlaceDeclRootTablesG := b
   obtain rfl := Top.RT.steps_nil hp
   obtain ⟨b, st', hr⟩ := h st du sc
   exact readDecisionFF_of_runs (Machine.fuelAgreeFF_of (Machine.fuelAgree_placeDecl (.var 0)) _) hr
+
+/-- **`PlaceDeclRootRunG` PROVED** (lead122, 18 December; a computation, by unfolding): at fuel 1 the variable `.var 0`
+is not in the (empty) scope list handed to `placeDecl`, so under `withLive true` the procedure reads `liveDecl 0`, the
+top frame's last binding's reading, which `scopeState st (du :: sc)` makes `du`. No table is read, no fuel of the
+machine's budget is spent, and the state comes back as it was (`withLive` restores the flag it set). -/
+theorem placeDeclRootRunG : PlaceDeclRootRunG := by
+  intro st du sc
+  have h : Runs (placeDeclD (.var 0) 1) (scopeState st (du :: sc)) 0
+      (let bs := ((scopeState st (du :: sc)).env[(scopeState st (du :: sc)).env.size - 1]!).binds
+       if 0 < bs.size then bs[bs.size - 1 - 0]!.decl else .other) (scopeState st (du :: sc)) :=
+    ⟨#[], 0, #[], rfl⟩
+  have e : (let bs := ((scopeState st (du :: sc)).env[(scopeState st (du :: sc)).env.size - 1]!).binds
+       if 0 < bs.size then bs[bs.size - 1 - 0]!.decl else .other) = du := by
+    simp only [scopeState, List.size_toArray, List.length_cons]
+    simp [getElem!_pos]
+  rw [e] at h
+  exact ⟨0, _, h⟩
+
+/-- **`PlaceDeclRootTablesG` PROVED** (lead122, 18 December): `placeDeclRoot_tables` at `placeDeclRootRunG`. The table
+reads a scope's first binding's root place as that binding's reading, at every table of the decision procedure. -/
+theorem placeDeclRootTablesG : PlaceDeclRootTablesG := placeDeclRoot_tables placeDeclRootRunG
 
 /-! ## (e5): `UncheckedRootReadG`'s first clause, reduced (lead81, RULING-79-B3 item 5; docs/31 D415)
 
