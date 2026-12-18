@@ -3127,6 +3127,39 @@ def pd01Viols (st : MState) : List String := Id.run do
       if r != some du then out := out ++ [s!"{declStr du} read {r.map declStr}"]
   out
 
+/-- lead126 (WT02): the temporaries of `st` (every frame) whose value holds, ANYWHERE (`Value.loans`: inside data,
+types, closures' and Π-types' code and captures, sealed programs), a loan `loan_l` or a mark `lent_l`: the design's
+checker clause WF-T ("no temporary holds a loan or a mark", lead124 §1(a)). Each with its value. -/
+def wt02Sites (st : MState) : List String := Id.run do
+  let mut out : Array String := #[]
+  for i in [0:st.env.size] do
+    let fr := st.env[i]!
+    for j in [0:fr.temps.size] do
+      let v := fr.temps[j]!
+      if !v.loans.isEmpty then out := out.push s!"frame {i} temporary {j} (loans {v.loans}) = {clip v.pp 120}"
+  out.toList
+
+/-- lead126 (WT03): at a closure formation (`t` a `fix`, the state the eval's entry), for each capture (`t.freeVars`, as
+`capture` takes them): after the capture's own access (`accessPath`, `accessInside`, as `capture` runs them), if the
+binding's content is a constructor value and the binding has a declared type, whether the typed branch's "captured
+whole" test (`repackCheck` at that type, run with `typing` on, as `capture` runs it when `typing`) REFUSES it. Each:
+(the binding's name, refused, the content). A capture whose access fails is skipped (the checker's run fails there). -/
+def wt03Caps (st : MState) (t : Term) : List (String × Bool × String) := Id.run do
+  let mut out : Array (String × Bool × String) := #[]
+  let top := st.env.back!
+  for o in t.freeVars do
+    let nm := (top.binds[top.binds.size - 1 - o]?.map (·.hint.name)).getD s!"#{o}"
+    let pre : M (Option Value × Value) := do
+      let T0 ← bindTy? 10000 (← varPos o)
+      accessPath 10000 (.var o); accessInside 10000 (.var o)
+      pure (T0, ← content (.var o))
+    match runT' pre st with
+    | some ((some T, v@(.ind ..)), s1) =>
+      let refused := (runT' (repackCheck 10000 "WT03" v T) { s1 with typing := true }).isNone
+      out := out.push (nm, refused, clip v.pp 120)
+    | _ => pure ()
+  out.toList
+
 /-- The tests at one recorded run: its entry `o`, and its successful exit (value in flight, end state), if any. -/
 def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String) (w : String) (o : OpenE)
     (ex? : Option (Option (Value × Option Value) × MState)) : Std.HashMap String CStat × Bool × Bool := Id.run do
@@ -3175,6 +3208,24 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     tab := noteC tab s!"{ex0}WT00 (report) a borrow or a global loan whose content is the token directly, in a binding's or a temporary's value"
       (!wt.isEmpty) s!"{typedS} | {if a.erasedDepth > 0 then "under erasure" else "not under erasure"} | {privS}{modeS}{if gate then " | GATED" else ""}"
       w (exs s!"{wt.length} sites: {wt.take 2}")
+    -- lead126 (WT02, REPORT): the design's WF-T (lead124 §1(a), §4(ii)): a temporary's value holding a loan or a mark
+    -- anywhere. Zero on the whole suite: WF-T can enter `Pre`'s well-formedness bundle; else the examples name the runs.
+    let w2 := wt02Sites a
+    tab := noteC tab s!"{ex0}WT02 (report) WF-T: a temporary's value holds a loan or a mark (anywhere)"
+      (!w2.isEmpty) s!"{typedS} | {privS}{modeS}{if gate then " | GATED" else ""}"
+      w (exs s!"{w2.length} sites: {w2.take 5}")
+  -- lead126 (WT03, REPORT): the design's open route (lead124 §4(i)): at a closure formation in a run that is NOT
+  -- type-checking (`typing` off: `capture` repacks no capture), each capture whose binding's content is a constructor
+  -- value (tested = selected), refused by the typed branch's "captured whole" test (`repackCheck`) (violation = refused).
+  if t matches .fix .. then
+    if !a.typing then
+      let caps := wt03Caps a t
+      tab := noteC tab s!"{ex0}WT03a (report) untyped closure formations (tested), with a capture holding a constructor value (violated)"
+        (!caps.isEmpty) s!"{typedS} | {privS}{modeS}{if gate then " | GATED" else ""}" w
+        (exs s!"{caps.map fun (nm, r, vs) => s!"{nm}{if r then " REFUSED" else ""} = {vs}"}")
+      for (nm, refused, vs) in caps do
+        tab := noteC tab s!"{ex0}WT03 (report) an untyped closure formation: a capture's constructor-value content that the typed [Repack] refuses (tested = selected)"
+          refused s!"{typedS} | {privS}{modeS}{if gate then " | GATED" else ""}" w (exs s!"capture {nm} = {vs}")
   -- lead121 (PD01, GATING; `OPEN.md` row 243): `PlaceDeclRootRunG` at every recorded entry state, every top reading as `du`
   let pdv := pd01Viols a
   tab := noteC tab "PD01 PlaceDeclRootRunG: placeDeclD (.var 0) 1 at scopeState st (du :: sc) reads du (every top reading)"
