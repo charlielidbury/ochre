@@ -635,13 +635,14 @@ theorem find_gR {n : String} {g : GDef} (h : [gR].find? (·.name == n) = some g)
 
 /-- **The context's part at every state of `P`'s body** (any `Δ`): no declarations, `P`'s global its stage-0
 closure, the function being checked. -/
-theorem ctxS_R (Δ : Nat → TyS) (hGl : G.2.label = none) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) {st : MState}
+theorem ctxS_R (Δ : Nat → TyS) (hGl : G.2.label = none) (hGc : ClosedTip dm.read G.1) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) {st : MState}
     (hg : st.globals = [gR]) (hi : st.inds = []) : CtxS (KR dm D Δ G b) st where
   inds := hi ▸ List.nil_prefix
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noRefField := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KR, CR]; split; exact hGl; rfl
+  closed := fun n => by simp only [KR, CR]; split; exact hGc; exact closedTip_el0
   globals := {
     ty := fun n g hf hc => by rw [hg] at hf; exact absurd (by rw [(find_gR hf).1]; rfl) hc
     const := fun n g hf hn => by rw [hg] at hf; rw [(find_gR hf).2] at hn; cases hn
@@ -665,7 +666,7 @@ theorem ctxS_R (Δ : Nat → TyS) (hGl : G.2.label = none) (hMB : ∀ Δ, MemBel
       simp only [CR, if_true]; exact hMB Δ }
 
 /-- **`Pre` at world `Z`'s leaf**, `Z` in flight, under `ρ` with `σ0 = 0`. -/
-theorem pre_lzTR (hGl : G.2.label = none) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) (Δ : Nat → TyS) (ρ : Assignment)
+theorem pre_lzTR (hGl : G.2.label = none) (hGc : ClosedTip dm.read G.1) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) (Δ : Nat → TyS) (ρ : Assignment)
     (h0 : ρ 0 = .el0 Nat 0) : Pre (KR dm D Δ G b) ρ lzT := by
   have hz : Value.zero ∈ TVals := by simp [TVals]
   have hnr : ∀ σ, ¬ lzT.Refd σ := fun σ h => by
@@ -686,7 +687,7 @@ theorem pre_lzTR (hGl : G.2.label = none) (hMB : ∀ Δ, MemBelow (KR dm D Δ G 
       · simp [lzT] at h; subst h; exact (Bool.false_ne_true hσ).elim
       · simp [lzT] at h
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_lzT]
-  · exact ctxS_R Δ hGl hMB rfl rfl
+  · exact ctxS_R Δ hGl hGc hMB rfl rfl
   · exact inv_envT hz rfl (by simp [lzT]) (.inr rfl) rfl
       (fun σ r h => by simp [lzT] at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨by decide, fun τ hτ => by cases hτ⟩)
       rfl rfl rfl (fun σ l => by rcases σ with _ | σ <;> simp [lzT]) rfl
@@ -698,7 +699,7 @@ theorem pre_lzTR (hGl : G.2.label = none) (hMB : ∀ Δ, MemBelow (KR dm D Δ G 
 
 /-- **`Pre` at world `S`'s leaf**, `σ1` in flight, under `ρ` extended by `σ1 ↦ a` and `Δ` by `σ1 : Nat`, where
 `σ0 = a + 1`. -/
-theorem pre_lsTR (hGl : G.2.label = none) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) (ρ : Assignment) {a : Nat}
+theorem pre_lsTR (hGl : G.2.label = none) (hGc : ClosedTip dm.read G.1) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) (ρ : Assignment) {a : Nat}
     (h0 : ρ 0 = .el0 Nat (a + 1)) :
     Pre (KR dm D ΔPS G b) (ρS ρ a) lsT := by
   have hs : vR ∈ TVals := by simp [TVals]
@@ -714,7 +715,7 @@ theorem pre_lsTR (hGl : G.2.label = none) (hMB : ∀ Δ, MemBelow (KR dm D Δ G 
     · exact ⟨a, by simp [ρS]⟩
     · omega
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_lsT]
-  · exact ctxS_R ΔPS hGl hMB rfl rfl
+  · exact ctxS_R ΔPS hGl hGc hMB rfl rfl
   · exact inv_envT hs rfl (by simp [lsT]) (.inl (by decide)) rfl
       (fun σ r h => by
         simp [lsT] at h; obtain ⟨rfl, rfl⟩ := h
@@ -785,7 +786,7 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
       ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hZ hm0, by rw [meanV], fun T e _ => by cases e; rfl, rfl, ?_, ?_⟩
     · rw [hsz, ← hkZ.absTy]; decide
     · rw [← hkZ.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
-    · exact (pre_lzTR rfl hMB Δ ρ hm0).of_kern (kern_lzT.trans (hkZ.withTempT _ _))
+    · exact (pre_lzTR rfl closedTip_closureAt1 hMB Δ ρ hm0).of_kern (kern_lzT.trans (hkZ.withTempT _ _))
     · exact rel_withTempT_num ((rel_leafZR hr0 hm0).of_kern hkZ) .zero _
   | succ a =>
     have ha : a < b := by have := hab (a + 1) hm0; omega
@@ -807,7 +808,7 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
       exact callGR (φ := φ) hgb ha ho _ rfl (emptyState 0)
       -- lead94 (the sealed meaning measured): the call's result is a member of `Nat`, so whole
       exact Strict.mem_whole (DataModel.read_wholeFields dm) hog.1
-    · exact (pre_lsTR rfl hMB ρ hm0).of_kern (kern_lsT.trans (hkS.withTempT _ _))
+    · exact (pre_lsTR rfl closedTip_closureAt1 hMB ρ hm0).of_kern (kern_lsT.trans (hkS.withTempT _ _))
     · exact rel_withTempT_inertO ((rel_leafSR hr0 hm0).of_kern hkS) inertO_vR _ (VokAt.of_all (hvR a)) rfl rfl
 
 /-- **`R`'s body at stage `b + 1`, simulated in the tail form** (`TailSim` from every assignment whose entry is at most

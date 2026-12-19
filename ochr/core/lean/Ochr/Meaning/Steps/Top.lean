@@ -58,7 +58,7 @@ structure StageOk (P : ProgState) : Prop where
   glob : ∀ (Dd : Decisions) (cu : Option (String × Nat × (Sem × TyS))), LaterDec D P Dd →
     (∀ x ∈ cu, P.isGlobal x.1 = false) → GlobalsOk (ctxAt dm Γ P Dd cu) { globals := P.globals }
 
-/-- **`OpaqueCtx.globals` at the context of a check** (lead134, the orchestrator's condition for landing the field): at
+/-- **`CtxS.closed` at the context of a check** (lead134 for `OpaqueCtx.globals`, the field moved into `CtxS` by lead138): at
 a stage meeting `StageOk`, every global's meaning at `ctxAt` is closed wherever it is open (`ClosedTip`): an accepted
 definition's meaning is a member of its type (`StageOk.mem`); a name no definition has means `dfltGlobal`'s `⋆`; the
 function under check, if any, means `G.1`, whose closedness is a hypothesis here: the top supplies `G` as the stage

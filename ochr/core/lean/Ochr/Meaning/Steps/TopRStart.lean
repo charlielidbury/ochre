@@ -506,14 +506,22 @@ theorem pre_B (P : ProgState) (st : MState) (hd : DecR (KS dm Γ P st).D)
     Pre (KB (dm := dm) (Γ := Γ) P st ρ φ b ColumnP.ΔP) ρa (st0R P.inds u) := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_st0R]
   · refine ⟨hΓP, hcov, fun d hdm => declFaithful_C (K := KS dm Γ P st) (hnok d hdm) (ctxB dm (chainDecisions F) Γ P defR st ρ φ b).C (some ("R", b)) ColumnP.ΔP (hfaith d hdm), fun n => ?_,
-      globalsOk_B P st hd ρ φ b _ hgb rfl, fun d hd c j => fieldTermRef_of_declNoRef (hnr d hd) c j⟩
-    show (if n = "R" then _ else P.baseC.global n).2.label = none
-    split
-    · rfl
-    · show (P.globalTy n).label = none
-      unfold ProgState.globalTy
-      rw [hPm]
-      rfl
+      globalsOk_B P st hd ρ φ b _ hgb rfl, fun d hd c j => fieldTermRef_of_declNoRef (hnr d hd) c j, fun n => ?_⟩
+    · show (if n = "R" then _ else P.baseC.global n).2.label = none
+      split
+      · rfl
+      · show (P.globalTy n).label = none
+        unfold ProgState.globalTy
+        rw [hPm]
+        rfl
+    · -- lead138 (`CtxS.closed`): `R` means its stage closure; every other name the token (no definition yet)
+      show ClosedTip _ (if n = "R" then _ else P.baseC.global n).1
+      split
+      · exact closedTip_closureAt
+      · show ClosedTip dm.read (P.globalMean n)
+        unfold ProgState.globalMean
+        rw [hPm]
+        exact tip_proof
   · exact inv_stRI _ _ _ u hpd1
   · exact asg_B P st ρ φ b P.inds u ρa hρ
 

@@ -220,7 +220,7 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
   -- the tag
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st stA s p ty d (j + 1) bA (fun m' hm' => ih m' (by omega)) hm hne hp hr hS hDA hfind hsort hacc
-      (fun w hw => by rw [hcon] at hw; cases hw; rfl) -- lead120 (row 40): the dispatch found a constructor value
+      (.inl ⟨_, _, _, _, hcon⟩) -- lead138 (row 40): the dispatch found a constructor value of `ty`
   obtain rfl : c = cT := hcTk c hh ps fs hcon
   have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
   have hetA := hTK.2.2.2.1 (j + 1) p ty K ρ π st stA bA () ρA ΔA πA _ none none hp hacc heA hpA het
@@ -261,7 +261,7 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
   obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a (valsP_of_E hvA) true _ _ s₁ r hSA hx'
   -- the join (its drops, the POPPED value returned), by `JoinDropG` (the popped value's meaning from the clause)
   obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
-    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj ⟨ρA, ΔA, πA, hrA⟩ hDA
+    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj ⟨ρA, ΔA, πA, hpA, hrA⟩ hDA
       ((Kept.of_kern hk₀ hme₀).trans hK₂) hp₂ hr₂ hS₁ hm₂ ha₂ hl₂
       hkind hgR
       (hRet _ false a _ none _ b₂ (v₀, T₀) st₁ (hclA.of_kern hk₀)
@@ -476,7 +476,7 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
   obtain ⟨hgR, -, -, hS₁⟩ := Strict.fund_all hc a (valsP_of_E hvA) true _ _ s₁ r hSA hx'
   -- the join (its drops, the POPPED value returned), by `JoinDropG` (the popped value's meaning from the clause)
   obtain ⟨hTT, hk₃, hjok, ρ₃, Δ₃, π₃, he₃, hK₃, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃, hT₃⟩ :=
-    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj ⟨ρA, ΔA, πA, hrA⟩ hDA
+    hJD.val (K := { K with Δ := Δ₂ }) (ρ := ρ₂) (φ := φ) (π := π₂) (sE := sA) (s₁ := s₁) hsj ⟨ρA, ΔA, πA, hpA, hrA⟩ hDA
       ((Kept.of_kern hk₀ hme₀).trans hK₂) hp₂ hr₂ hS₁ hm₂ ha₂ hl₂
       hkind hgR
       (hRet _ false a _ none _ b₂ (v₀, T₀) st₁ (hclA.of_kern hk₀)

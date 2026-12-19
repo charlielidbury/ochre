@@ -245,10 +245,10 @@ theorem asg_stR (ρ : Assignment) (hρ : ∃ m, ρ 0 = .el0 Nat m) : Asg (KR dm 
     obtain rfl : σ = 0 := by have := refd_stR h; omega
     rfl
 
-theorem pre_stR (hGl : G.2.label = none) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) (ρ : Assignment)
+theorem pre_stR (hGl : G.2.label = none) (hGc : ClosedTip dm.read G.1) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) (ρ : Assignment)
     (hρ : ∃ m, ρ 0 = .el0 Nat m) : Pre (KR dm D ΔP G b) ρ stR := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stR]
-  · exact ctxS_R ΔP hGl hMB rfl rfl
+  · exact ctxS_R ΔP hGl hGc hMB rfl rfl
   · exact inv_stR D
   · exact asg_stR ρ hρ
 

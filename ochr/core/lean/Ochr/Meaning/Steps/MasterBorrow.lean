@@ -212,8 +212,6 @@ reads the place as decided data, from the bundle: `BorrowInvD` (checker), `Place
 `OpenStepG`, `LentOkG` (mixed); with the globals label-free (`FundCtx`). -/
 theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG) (hOS : OpenStepG)
     (hLO : LentOkG) (hQO : QuietOpenWriteG) (hK : ∀ n, (K.C.global n).2.label = none)
-    -- lead134 (`AccessG`'s case (A)): the context condition (`OpaqueCtx.globals`)
-    (hoc : OpaqueCtx K)
     -- lead136: [Repack] "borrowed whole" in the model, as the read takes it, and D66's `err` corner
     (hRC : RepackC) (hRS : RepackSoundM) (hSR : SealedReadG) (hBZ : BorrowZeroG)
     {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) (hih : IH K φ (m + 1)) :
@@ -249,7 +247,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
   have hDA : DecTab K.D stA := DecTab.back hD hgA
   obtain ⟨hAok, ρ₂, Δ₂, π₂, he₂, hK₂, hty₂, hp₂, hr₂, hg₂, hTA⟩ :=
     hA { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stA s p pos n b₂ (fun m' hm' Δ' ρ' => hih m' (by omega) Δ' ρ')
-      (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1) hp₁ hr₁ hS (hoc.withΔ Δ₁) hres hokA hDA hacc
+      (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1) hp₁ hr₁ hS hres hokA hDA hacc
   have hguard : SM.guarded (ContentOk K φ p) (borrowPlace K φ p) s = borrowPlace K φ p s :=
     SM.guarded_of (by unfold ContentOk; rw [hres]; exact hAok)
   have hsA : 0 < stA.env.size := by rw [hK₂.size, hK₁.size]; exact hP.1
@@ -270,7 +268,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
         have hco : ContentOk { K with Δ := Δ₁ } φ p s := by unfold ContentOk; rw [hres]; exact hAok
         exact hBZ K ρ φ π st st' s p (n + 1) bh hint _ _ _ hm hp hr hS h x s' hx
           (hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p (n + 1) T' w (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1)
-            hp₁ hr₁ hS e₁ hco (hoc.withΔ Δ₁) hflP hold haw x s' hx
+            hp₁ hr₁ hS e₁ hco hflP hold haw x s' hx
             (hSR { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p w (hm.of_modeEq hK₁.mode) hp₁ hr₁ e₁ haw x s' hx)))
   rw [borrowPlace_withΔ] at hbor
   -- the open
@@ -358,7 +356,7 @@ handed down (`EvalSimK`'s entry conditions). ASSUMES 7 named facts: `EvalInvDT` 
 (mixed), `SealedReadG` (entry), and `BorrowZeroG` (mixed: D66's `err` corner). It uses no induction hypothesis (a
 borrow has no sub-run). -/
 theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG)
-    (hOS : OpenStepG) (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none) (hoc : OpaqueCtx K)
+    (hOS : OpenStepG) (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none)
     (hRC : RepackC) (hRS : RepackSoundM) (hSR : SealedReadG) (hBZ : BorrowZeroG) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.borrow p)
@@ -374,7 +372,7 @@ theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG
     (fun a b hk ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2.1, by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2.2)
-    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO quietOpenWriteG hK (hoc.withΔ Δ) hRC hRS hSR hBZ
+    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO quietOpenWriteG hK hRC hRS hSR hBZ
       hdir
       (fun m' hm' => hih m' (by omega)) st st' typed hint v T? s π hue ⟨hP.1, hP.2.1⟩)
 

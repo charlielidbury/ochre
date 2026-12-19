@@ -116,6 +116,9 @@ def SuccFlightG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (typed : Bool) (st₁ st' : MState)
     (v₀ : Value) (T₀ : Option Value) (s₁ : SState),
     (∀ l w, v₀ ≠ .borrow l w) → Machine.LF v₀ →
+    -- lead138 (row 73, lead137's attack): the successor's meaning is a number (what `Rel.vok` asks of the new temporary
+    -- `S(v₀)` at the closed reading; false untyped at `v₀ = ()` without it); `succ_coreG` holds it as its strict test
+    (meanV K ρ (fun l => φ (π l)) (.plain TyM.nat) v₀).succ ∈ₛ[K.dm.read] TyM.nat →
     Pre K ρ (st₁.withTempT v₀ T₀) → Rel K ρ φ π (st₁.withTempT v₀ T₀) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
     Quiet st₁ st' →
     (typed = true → ∃ (st₂ : MState) (bh₂ : Nat),
@@ -468,9 +471,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
       obtain ⟨st₂, bh₂, hx₂, -⟩ := hty rfl
       exact hST { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) m u hu st₀ st₁ st₂ bh₁ bh₂ v₀ T₀ r hu₀ hx₂ hp₁ (fun T e => hagr T e hue.agree) hmean hgu
   have hrun := hcl hmem
-  have hmv : meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) (.plain TyM.nat) (.succ v₀) = r.1.succ := by
-    rw [meanV]
-    show (meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) (.plain TyM.nat) v₀).succ = _
+  have hmv0 : (meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) (.plain TyM.nat) v₀).succ = r.1.succ := by
     -- the argument's value in flight is top-hint-free: the invariant's (WF10), (WF16) at it
     have hne₁ : 0 < st₁.env.size := by
       have h1 := hK₁.size; have h2 := ColumnC.size_of_erase hk₀.env; omega
@@ -479,12 +480,14 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     have htf : Value.topHintFree K.Γ v₀ = true :=
       topHintFree_of K.Γ v₀ (hi.2.2.2.2.2.2.1 v₀ hvm) (hi.2.2.2.2.2.2.2.2.2.2.2.1 v₀ hvm)
     rw [hSM { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) r.2 v₀ htf (by rw [hmean]; exact hmem), hmean]
+  have hmv : meanV { K with Δ := Δ₁ } ρ₁ (fun l => φ (π₁ l)) (.plain TyM.nat) (.succ v₀) = r.1.succ := by
+    rw [meanV]; exact hmv0
   -- lead120 (row 73): the argument's value holds no loan and no mark: an evaluation's returned value from a clean start
   have hLF : Machine.LF v₀ := by
     have hvU : u.valsOk (EmbOk K.Γ) := by simpa [Term.valsOk] using hec.vals
     exact (eval_waitOk hRet (hec.clean.of_kern hk₀)
       ⟨hab', valsOk_mono (fun _ hv => EmbOk.refOk hv) u hvU, embOk_bbr hvU⟩ hHC hu₀).1
-  obtain ⟨hpF, hrF⟩ := hSF { K with Δ := Δ₁ } ρ₁ φ π₁ m typed st₁ st' v₀ T₀ s₁ hnb hLF hp₁ hr₁ hS₁ hq hty
+  obtain ⟨hpF, hrF⟩ := hSF { K with Δ := Δ₁ } ρ₁ φ π₁ m typed st₁ st' v₀ T₀ s₁ hnb hLF (by rw [hmv0]; exact hmem) hp₁ hr₁ hS₁ hq hty
   have hkept : Kept st st' := by
     refine ⟨hm₀.trans (hK₁.mode.trans hme), ?_, ?_, ?_⟩
     · rw [← ColumnC.size_of_erase hq.env, hK₁.size, hsz₀]

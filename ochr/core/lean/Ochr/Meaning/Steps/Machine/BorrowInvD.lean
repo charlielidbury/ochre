@@ -50,10 +50,11 @@ theorem runs_evalCore_borrow {m : Nat} {typed : Bool} {p : Place} {hint given : 
 
 /-- **`stepBorrow_direct` with the proved inversion discharged** (`EvalInvDT`): ASSUMES 6 named facts (`BorrowInvD`,
 `PlaceTypeG`, `AccessG`, `BorrowLendG`, `OpenStepG`, `LentOkG`), the globals label-free and (lead134, forced by
-`stepBorrow_direct`'s new premise, `AccessG`'s case (A)) the context condition `OpaqueCtx`. -/
+`stepBorrow_direct`'s new premise, `AccessG`'s case (A)) the context condition `OpaqueCtx` (DELETED by lead138: its
+field is `Pre`'s `ctx.closed`). -/
 theorem stepBorrow_direct6 {K : RunCtx} {φ : Future} (hBI : Master.BorrowInvD) (hPT : Master.PlaceTypeG)
     (hA : Master.AccessG) (hBL : Master.BorrowLendG) (hOS : Master.OpenStepG) (hLO : Master.LentOkG)
-    (hK : ∀ n, (K.C.global n).2.label = none) (hoc : Master.OpaqueCtx K)
+    (hK : ∀ n, (K.C.global n).2.label = none)
     -- lead136 (forced by `stepBorrow_direct`'s new premises: [Repack] "borrowed whole" in the model)
     (hRC : Master.RepackC) (hRS : Master.RepackSoundM) (hSR : Master.SealedReadG) (hBZ : Master.BorrowZeroG) :
     ∀ n, Master.IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
@@ -61,6 +62,6 @@ theorem stepBorrow_direct6 {K : RunCtx} {φ : Future} (hBI : Master.BorrowInvD) 
         (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false) ∧
           K.D.declOf (DecideScope.topReadings st) (.borrow p) ≠ .any ∧
           (K.D.declOf (DecideScope.topReadings st) (.borrow p)).isProof = false) :=
-  Master.stepBorrow_direct evalInvDT hBI hPT hA hBL hOS hLO hK hoc hRC hRS hSR hBZ
+  Master.stepBorrow_direct evalInvDT hBI hPT hA hBL hOS hLO hK hRC hRS hSR hBZ
 
 end Ochr.Meaning.Steps.Machine

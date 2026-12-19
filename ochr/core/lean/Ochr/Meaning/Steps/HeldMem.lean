@@ -27,9 +27,7 @@ namespace Ochr.Meaning.Steps
 
 open Ochr Ochr.Meaning Ochr.Meaning.Steps.Form
 
-/-- **A meaning that is closed wherever it is open**: neither `⊥` nor a tree, or a closed member of some type. -/
-def ClosedTip (R : DataRead) (v : Sem) : Prop :=
-  (v ≠ .moved ∧ ∀ n r c fs, v ≠ .dat n r c fs) ∨ ∃ U, v ∈ₛ[R] U
+-- `ClosedTip` (a meaning closed wherever it is open) moved to `Steps/Form.lean` (lead138), above `CtxS.closed`.
 
 /-- **A closed member of any type that is an open member of `T` is a closed member of `T`** (`⊥` is no member). -/
 theorem mem_of_omem_mem {dm : DataModel} {Γ : List IndDecl} {v : Sem} {T U : TyM} (hU : v ∈ₛ[dm.read] U)
@@ -212,7 +210,7 @@ means the future at another label), `hnest` (no `⊥` at the end of a nested bor
 gives it from `StClean`), `hglob` (a global at the chain's end means a value closed wherever it is open: a closed member
 of some type, `GlobalsOk.mem`, or a closure; lead134 weakened it from membership to `ClosedTip`).
 SINCE lead134 the first two are the relation's (`Rel.tempBorrow`: `heldMem_of_rel`), the third the context's
-(`OpaqueCtx.globals`).
+(`CtxS.closed`, `Pre`'s; was `OpaqueCtx.globals` until lead138).
 A content with unwritten constructor parameters needs nothing (it means `err` at a temporary), and at a state meeting
 `Pre` it cannot occur: (WF10) covers temporaries (`Env.values` over `allPos`). -/
 theorem heldMem_of_vok {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat → Nat} {st : MState} {s : SState}
@@ -260,7 +258,7 @@ theorem heldMem_of_rel {K : RunCtx} {ρ : Assignment} {φ : Future} {π : Nat �
     fun n _ => hglob n
 
 /-- **`AccessG`'s case (A) EXCLUDED** (lead134, `OPEN.md` row 79): at a reference state related to the checker's by `Rel`,
-with the reference's invariant and every global's meaning closed wherever it is open (`OpaqueCtx.globals`), the
+with the reference's invariant and every global's meaning closed wherever it is open (`CtxS.closed`), the
 reference's STRICT END (`EndOk`) holds at every label whose holder is a TEMPORARY. The reference's temporary holder
 is matched by a checker temporary holding the label's borrow (`SimEq`'s last clause), whose content is a closed member
 of the label's content type at every typed future (`heldMem_of_rel`); holders are unique (`SGood.uniq`). So the

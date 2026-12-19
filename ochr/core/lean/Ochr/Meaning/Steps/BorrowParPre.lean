@@ -224,6 +224,7 @@ theorem ctxS_stW : CtxS (KB "W" outW dm D φ) stW where
   faithful := fun _ h => absurd h List.not_mem_nil
   noRefField := fun _ h => absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KB, CB]; split <;> rfl
+  closed := fun n => by simp only [KB, CB]; split; exact closedTip_closureAt1; exact closedTip_el0
   globals := {
     ty := fun n g hf hc => absurd (by rw [(find_gW hf).1]; rfl) hc
     const := fun n g hf hn => by rw [(find_gW hf).2] at hn; cases hn

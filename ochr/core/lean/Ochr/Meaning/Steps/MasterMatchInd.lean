@@ -165,7 +165,33 @@ def MatchIndTagG : Prop :=
     IH K φ m → ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     DecTab K.D stA → st.inds.find? (·.name == ty) = some d → d.sort ≠ 0 →
     Runs (do Ochr.abstractMatchCheck p ty; Ochr.accessPath m p; Ochr.accessNeutralHead m p) st bA () stA →
-    (∀ w, ckContent stA.env p = some w → tokThru w = false) →
+    -- lead138 (row 40, lead137's attack: a number at the place gave the reference no tag): the checker's dispatch case
+    -- after the access, as the consumers have it: a constructor value of `ty`, or an unknown with `scrutType`'s run at
+    -- `d` (the sealed-program-or-loan case is the residue `MatchIndTagNeutralG`)
+    ((∃ c h ps fs, ckContent stA.env p = some (.ind ty c h ps fs)) ∨
+     (∃ σ ps stS bS, ckContent stA.env p = some (.abs σ) ∧ Runs (Ochr.scrutType m p ty) stA bS (d, ps) stS)) →
+    TagOk K φ p s ∧ ∃ (tg : Sem) (sA : SState) (ρA : Assignment) (ΔA : Nat → TyS) (πA : Nat → Nat),
+      tagOf K φ p indTag s = some (tg, sA) ∧ Ext K ρ π st stA ρA ΔA πA ∧ Kept st stA ∧
+      stA.tailNext = st.tailNext ∧ stA.tailDecl = st.tailDecl ∧
+      hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal ∧
+      Pre { K with Δ := ΔA } ρA stA ∧ Rel { K with Δ := ΔA } ρA φ πA stA sA ∧
+      -- the twelfth change (lead89, per-fact: the access may refine): the access's clause
+      TempsMean K ρ φ π st stA ρA ΔA πA ∧
+      tg ≠ .proof ∧ ∃ c, tg.asNat = some c ∧ c < d.ctors.length ∧
+        ∀ c' h ps fs, ckContent stA.env p = some (.ind ty c' h ps fs) → c' = c
+
+/-- **`MatchIndTagG` at a sealed program or a loan** (lead138, 19 December, `OPEN.md` row 40: the RESIDUE of its
+restatement; mixed): the checker's dispatch after the access found a sealed program or a loan (`generalizeNeutral`), where
+the consumer (`MasterMatchInd`'s third case) has run no type test, so nothing ties the scrutinee's stored type to `ty`:
+FALSE AS STATED at lead137's state with the place holding a sealed program that means a number (`indTag` reads `err`).
+What it needs is the scrutinee's stored type `ty(ps)` from a typing fact of the unchecked code (lead137). -/
+def MatchIndTagNeutralG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st stA : MState) (s : SState) (p : Place) (ty : String)
+    (d : IndDecl) (m bA : Nat),
+    IH K φ m → ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    DecTab K.D stA → st.inds.find? (·.name == ty) = some d → d.sort ≠ 0 →
+    Runs (do Ochr.abstractMatchCheck p ty; Ochr.accessPath m p; Ochr.accessNeutralHead m p) st bA () stA →
+    (∃ v, ((∃ t', v = .sealed t') ∨ (∃ l, v = .loan l)) ∧ ckContent stA.env p = some v) →
     TagOk K φ p s ∧ ∃ (tg : Sem) (sA : SState) (ρA : Assignment) (ΔA : Nat → TyS) (πA : Nat → Nat),
       tagOf K φ p indTag s = some (tg, sA) ∧ Ext K ρ π st stA ρA ΔA πA ∧ Kept st stA ∧
       stA.tailNext = st.tailNext ∧ stA.tailDecl = st.tailDecl ∧
@@ -511,7 +537,8 @@ theorem indArm_clean {Γ : List IndDecl} {p : Place} {ty : String} {arms : List 
 `MatchIndFlagsT` (table), `MatchIndTagG`, `ScrutTypeG`, `WorldRefineIndG`, `EtaTailG`, `JoinContG`, `GenTailG` (mixed),
 `ValsCongrA` (model, proved), `Strict.FundCtx K`. -/
 theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : MatchIndFlagsT K.D)
-    (hTag : MatchIndTagG) (hST : ScrutTypeG) (hW : WorldRefineIndG) (hE : EtaTailG) (hJ : JoinContG) (hG : GenTailG)
+    (hTag : MatchIndTagG) (hTagN : MatchIndTagNeutralG) (hST : ScrutTypeG) (hW : WorldRefineIndG) (hE : EtaTailG)
+    (hJ : JoinContG) (hG : GenTailG)
     (hTK : TypedKeptG) (hVC : ValsCongrA) (hcl : MachineClean) (hc : Strict.FundCtx K) {n : Nat} (ih : IH K φ n) (ρ : Assignment) (p : Place)
     (ty : String)
     (arms : List (Hint × Term))
@@ -541,16 +568,21 @@ theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : M
   have harmR : ∀ {c : Nat} {x : Hint} {a : Term}, arms[c]? = some (x, a) → a.valsOk (EmbOk K.Γ) := fun hget =>
     arms_get_valsOk hget (by simpa [Term.valsOk] using hrM)
   -- lead120 (row 40): the content after the access is not the token (the dispatch has no case for it)
-  have hnotok : ∀ w, ckContent stA.env p = some w → tokThru w = false := by
-    intro w hw
-    rcases hcases with ⟨_, _, _, _, _, _, _, _, _, hc, -⟩ | ⟨_, _, _, _, hc, -⟩ | ⟨v, _, _, _, _, _, _, hv, hc, -⟩
-    · rw [hc] at hw; cases hw; rfl
-    · rw [hc] at hw; cases hw; rfl
-    · rw [hc] at hw; cases hw; rcases hv with ⟨t', rfl⟩ | ⟨l, rfl⟩ <;> rfl
+  have hdisp : ((∃ c h ps fs, ckContent stA.env p = some (.ind ty c h ps fs)) ∨
+      (∃ σ ps stS bS, ckContent stA.env p = some (.abs σ) ∧ Runs (Ochr.scrutType m p ty) stA bS (d, ps) stS)) ∨
+      (∃ v, ((∃ t', v = .sealed t') ∨ (∃ l, v = .loan l)) ∧ ckContent stA.env p = some v) := by
+    rcases hcases with ⟨c, h, ps, fs, _, _, _, _, _, hc, -⟩ | ⟨σ, ps, stS, bS, hc, hsc, -⟩ | ⟨v, _, _, _, _, _, _, hv, hc, -⟩
+    · exact .inl (.inl ⟨c, h, ps, fs, hc⟩)
+    · exact .inl (.inr ⟨σ, ps, stS, bS, hc, hsc⟩)
+    · exact .inr ⟨v, hv, hc⟩
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
-    hTag K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
+    hdisp.elim
+    (hTag K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA
-      (by rw [← hk₀.inds]; exact hfind) hsort hacc hnotok
+      (by rw [← hk₀.inds]; exact hfind) hsort hacc)
+    (hTagN K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
+      (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA
+      (by rw [← hk₀.inds]; exact hfind) hsort hacc)
   have heA : Ext K ρ π st stA ρA ΔA πA := Ext.of_kern_left hk₀ heA₀
   have hTA' : TempsMean K ρ φ π st stA ρA ΔA πA :=
     (TempsMean.of_kern (Kern.rfl' _) hk₀ (TempsMean.refl _ _ _ _ _)).trans' hTA
@@ -735,7 +767,8 @@ body), at a direct scrutinee (the arms' covering from the run, main's D146). ASS
 `ProofJoinIndG` (table and checker), `MatchIndTagG`, `ScrutTypeG`, `WorldRefineIndG`, `EtaTailG`, `GenTailG` (mixed),
 `ProofArmIndM` (model at the instance), `ValsCongrA` (proved). -/
 theorem tStepMatchInd_proofRead (hInv : TailMatchIndInv) (hJI : JoinContInv) (hPJ : ProofJoinIndG K.D)
-    (hTag : MatchIndTagG) (hST : ScrutTypeG) (hW : WorldRefineIndG) (hE : EtaTailG) (hG : GenTailG)
+    (hTag : MatchIndTagG) (hTagN : MatchIndTagNeutralG) (hST : ScrutTypeG) (hW : WorldRefineIndG) (hE : EtaTailG)
+    (hG : GenTailG)
     (hTK : TypedKeptG) (hPA : ProofArmIndM K) (hVC : ValsCongrA) (hcl : MachineClean) {n : Nat} (ih : IH K φ n) (ρ : Assignment) (p : Place)
     (ty : String)
     (arms : List (Hint × Term))
@@ -761,16 +794,21 @@ theorem tStepMatchInd_proofRead (hInv : TailMatchIndInv) (hJI : JoinContInv) (hP
   have harmR : ∀ {c : Nat} {x : Hint} {a : Term}, arms[c]? = some (x, a) → a.valsOk (EmbOk K.Γ) := fun hget =>
     arms_get_valsOk hget (by simpa [Term.valsOk] using hrM)
   -- lead120 (row 40): the content after the access is not the token (the dispatch has no case for it)
-  have hnotok : ∀ w, ckContent stA.env p = some w → tokThru w = false := by
-    intro w hw
-    rcases hcases with ⟨_, _, _, _, _, _, _, _, _, hc, -⟩ | ⟨_, _, _, _, hc, -⟩ | ⟨v, _, _, _, _, _, _, hv, hc, -⟩
-    · rw [hc] at hw; cases hw; rfl
-    · rw [hc] at hw; cases hw; rfl
-    · rw [hc] at hw; cases hw; rcases hv with ⟨t', rfl⟩ | ⟨l, rfl⟩ <;> rfl
+  have hdisp : ((∃ c h ps fs, ckContent stA.env p = some (.ind ty c h ps fs)) ∨
+      (∃ σ ps stS bS, ckContent stA.env p = some (.abs σ) ∧ Runs (Ochr.scrutType m p ty) stA bS (d, ps) stS)) ∨
+      (∃ v, ((∃ t', v = .sealed t') ∨ (∃ l, v = .loan l)) ∧ ckContent stA.env p = some v) := by
+    rcases hcases with ⟨c, h, ps, fs, _, _, _, _, _, hc, -⟩ | ⟨σ, ps, stS, bS, hc, hsc, -⟩ | ⟨v, _, _, _, _, _, _, hv, hc, -⟩
+    · exact .inl (.inl ⟨c, h, ps, fs, hc⟩)
+    · exact .inl (.inr ⟨σ, ps, stS, bS, hc, hsc⟩)
+    · exact .inr ⟨v, hv, hc⟩
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA₀, hKA₀, htnA₀, htdA₀, hgA₀, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
-    hTag K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
+    hdisp.elim
+    (hTag K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
       (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA
-      (by rw [← hk₀.inds]; exact hfind) hsort hacc hnotok
+      (by rw [← hk₀.inds]; exact hfind) hsort hacc)
+    (hTagN K ρ φ π st₀ stA s p ty d m bA (fun m' hm' => ih m' (by omega)) (hm.of_modeEq hme₀)
+      (by rw [← ColumnC.size_of_erase hk₀.env]; exact hne) (hp.of_kern hk₀) (hr.of_kern hk₀) hS hDA
+      (by rw [← hk₀.inds]; exact hfind) hsort hacc)
   have heA : Ext K ρ π st stA ρA ΔA πA := Ext.of_kern_left hk₀ heA₀
   have hKA : Kept st stA := (Kept.of_kern hk₀ hme₀).trans hKA₀
   have htnA : stA.tailNext = st.tailNext := htnA₀.trans htn₀
@@ -901,13 +939,15 @@ end
 [Tail-gen], [Tail-match] at a data type, [Tail-prop]; docs/18's principle "worlds are exclusive" and case 4): the match on
 a proof by `ProofMatchTailG`; otherwise the full form where the table does not read the match as a proof
 (`tStepMatchInd_data`) and the erased form where it does (`tStepMatchInd_proofRead`); a scrutinee with a positional
-projection by `TailProjIndG` (NEW at main's D145). ASSUMES 13 facts:
+projection by `TailProjIndG` (NEW at main's D145). ASSUMES 14 facts (lead138: `MatchIndTagNeutralG`, the residue of
+`MatchIndTagG`'s restatement, the sealed-program-or-loan case):
 `TailMatchIndInv`, `JoinContInv` (checker); `MatchIndFlagsT`, `ProofJoinIndG` (table); `MatchIndTagG`, `ScrutTypeG`,
 `WorldRefineIndG`, `EtaTailG`, `JoinContG`, `GenTailG`, `ProofMatchTailG`, `TailProjIndG` (mixed); `ProofArmIndM` (model at the
 instance); and `Strict.FundCtx K`. Model facts used and proved: `ValsCongrA`, the match again after its tag
 (`matchIndReaccessM`, `matchIndReaccessE`). -/
 theorem tStepMatchInd_of {K : RunCtx} {φ : Future} (hInv : TailMatchIndInv) (hJI : JoinContInv)
-    (hMF : MatchIndFlagsT K.D) (hPJ : ProofJoinIndG K.D) (hTag : MatchIndTagG) (hST : ScrutTypeG)
+    (hMF : MatchIndFlagsT K.D) (hPJ : ProofJoinIndG K.D) (hTag : MatchIndTagG)
+    (hTagN : MatchIndTagNeutralG) (hST : ScrutTypeG)
     (hW : WorldRefineIndG) (hE : EtaTailG) (hJ : JoinContG) (hG : GenTailG) (hPA : ProofArmIndM K)
     (hPM : ProofMatchTailG K φ) (hPj : TailProjIndG K φ) (hc : Strict.FundCtx K) (hcl : MachineClean) (hTK : TypedKeptG) :
     TStepMatchInd K φ := by
@@ -919,12 +959,12 @@ theorem tStepMatchInd_of {K : RunCtx} {φ : Future} (hInv : TailMatchIndInv) (hJ
   by_cases hb : ∃ b, Runs (Ochr.byTypeMatch ty arms) st b true st
   · obtain ⟨b, hb⟩ := hb
     exact hPM n ih Δ ρ p ty arms st k s π bh st' b huc hb hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun
-  · refine ⟨fun h2 => tStepMatchInd_data (K := { K with Δ := Δ }) hInv hJI hMF hTag hST hW hE hJ hG hTK valsCongrA hcl hc' ih'
+  · refine ⟨fun h2 => tStepMatchInd_data (K := { K with Δ := Δ }) hInv hJI hMF hTag hTagN hST hW hE hJ hG hTK valsCongrA hcl hc' ih'
       ρ p ty arms st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun hb hdir h2, ?_⟩
     cases h2 : ({ K with Δ := Δ } : RunCtx).D.flags (scopeOf s) (.matchInd p ty arms) |>.2
-    · exact (tStepMatchInd_data (K := { K with Δ := Δ }) hInv hJI hMF hTag hST hW hE hJ hG hTK valsCongrA hcl hc' ih'
+    · exact (tStepMatchInd_data (K := { K with Δ := Δ }) hInv hJI hMF hTag hTagN hST hW hE hJ hG hTK valsCongrA hcl hc' ih'
         ρ p ty arms st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun hb hdir h2).toE huc
-    · exact tStepMatchInd_proofRead (K := { K with Δ := Δ }) hInv hJI hPJ hTag hST hW hE hG hTK hPA valsCongrA hcl ih'
+    · exact tStepMatchInd_proofRead (K := { K with Δ := Δ }) hInv hJI hPJ hTag hTagN hST hW hE hG hTK hPA valsCongrA hcl ih'
         ρ p ty arms st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun hb hdir h2
 
 namespace MatchIndGuards

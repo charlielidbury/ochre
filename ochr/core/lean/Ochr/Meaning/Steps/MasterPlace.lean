@@ -44,31 +44,9 @@ def ckSetBot (env : Env) (pos : Pos) (steps : List Step) : Option Env :=
 reading the table says copies (D80). A borrow always moves. -/
 def ReadCopies (v : Value) (c : Bool) : Prop := v = .proof ∨ ((∀ l w, v ≠ .borrow l w) ∧ c = true)
 
-/-- **What [Repack]'s model half takes of the context** (lead113, RULING 2; CONTEXT: discharged at the top together with
-`Strict.FundCtx`, of which it is the same kind, what a fact takes of the context and no step changes): the program's
-declarations have unique names (a constructor value names its declaration; `ownTy` finds it by name). CORRECTED (lead117,
-`OPEN.md` row 231): it had two more fields, `sealed` (every `K.C.sealed …` is `err` or good at its own type) and `clo`
-(every `K.C.clo …` is whole), which constrained fields of `K.C` the reference's meaning NEVER READS (`meanV` means a
-sealed program by running its text from the empty state and a closure by running its term in its captures' frame), and
-at the real context `K.C.clo` is the constant `err`, not whole: so the condition could not be discharged and every fact
-taking it was vacuous there. Both fields and their helper `GoodOwn` are DELETED. What the skip case needs of a sealed
-program or a closure in the read's value is to come from the soundness invariant on values (`Strict.VOk`: a sealed
-program's run succeeds whole in its text type; a closure's meaning is a member of its recorded Π), held of the state's
-values, not from the context. -/
-structure OpaqueCtx (K : RunCtx) : Prop where
-  -- the field `names` (unique declaration names) was DELETED on 18 December (the orchestrator): nothing used it once a
-  -- constructor value records its declaration (`Sem.dat (d : IndDecl) …`; `DataModel.mem_of_omem_mem` needs no names)
-  /-- (lead134, `AccessG`'s case (A)) **every global's meaning is closed wherever it is open** (`ClosedTip`: neither `⊥`
-  nor a tree, or a closed member of some type): what the strict end at a temporary holding a borrow of a global needs
-  (`heldMem_of_rel`, `endOk_temp`). PROVED at the context of every check (`Top.closedTip_ctxAt`, `Steps/Top.lean`):
-  an accepted definition means a member of its type (`StageOk.mem`), a name no definition has means `dfltGlobal`'s
-  `⋆`, the function under check its stage closure (a member of its weakened type, `stageClo_mem`; the lemma takes its
-  closedness as a hypothesis). `Strict.FundCtx.globals` does not give it: `GoodRes` admits `⊥`. -/
-  globals : ∀ n, ClosedTip K.dm.read (K.C.global n).1
-
-/-- The condition does not read `Δ`. -/
-theorem OpaqueCtx.withΔ {K : RunCtx} (h : OpaqueCtx K) (Δ : Nat → TyS) : OpaqueCtx { K with Δ := Δ } :=
-  ⟨h.globals⟩
+-- `OpaqueCtx` (lead113; its last field `globals`, lead134: every global's meaning closed wherever it is open) was
+-- DELETED by lead138 (19 December, the orchestrator's ruling): the field moved into the context clause every fact
+-- already holds, `CtxS.closed` (`Steps/Form.lean`, `Pre`'s `ctx`); its uses `hoc.globals` are `hp.ctx.closed`.
 
 /-! ## The access: the shared core -/
 
@@ -94,7 +72,7 @@ docs/31 D290; READ TRUE: an [End] substitutes with `types := false`, and a fill'
 RESTATED (lead134, 18 December; `OPEN.md` row 79). CASE (A), a TEMPORARY holding a borrow over an open value ended
 inside a private copy (where `endBorrow` skips [Repack], `tyAt` of a temporary being `none`), is EXCLUDED BY PREMISES:
 `Rel.tempBorrow` now carries WF-T (no loan or mark in a temporary) and no borrow below a temporary's root, and the new
-premise `OpaqueCtx K` (its field `globals`, proved at the real context by `Top.closedTip_ctxAt`) gives a global's
+context clause `CtxS.closed` (in `Pre`; was the premise `OpaqueCtx K`, lead138; proved at the real context by `Top.closedTip_ctxAt`) gives a global's
 meaning closed wherever it is open; from these the strict end at every label whose holder is a temporary is PROVED at
 every related state (`endOk_temp`, `Steps/HeldMem.lean`).
 CASE (B), a fill's end re-running a sealed program, is a sub-run of the evaluator: the fact now takes the induction
@@ -107,9 +85,8 @@ def AccessG : Prop :=
     -- end re-runs a sealed program: a sub-run of the evaluator)
     IH K φ n →
     ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    -- lead134 (case (A), row 79): the context condition giving a global's meaning closed wherever it is open
-    -- (`OpaqueCtx.globals`; with `Rel.tempBorrow`, the strict end at a temporary holder: `endOk_temp`)
-    OpaqueCtx K →
+    -- lead134 (case (A), row 79): a global's meaning closed wherever it is open is `Pre`'s `ctx.closed` (lead138: was the
+    -- premise `OpaqueCtx K`; with `Rel.tempBorrow`, the strict end at a temporary holder: `endOk_temp`)
     resolve s p = some (pos, p.steps.2) →
     (st.typing = false → AccessOk K φ s pos (dataHit p.steps.2)) →
     DecTab K.D st' →
@@ -345,7 +322,7 @@ def RepackSoundM : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
     (n : Nat) (T v : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
-    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
+    st₁.typing = true → ContentOk K φ p s →
     K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ → AccessWhole p st₁ v →
     ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => s'.typedFuture φ (π l)) st₁ x.2.1 v →
       ReadGood K.dm.read x.2.1.m x.1
@@ -378,7 +355,7 @@ def RepackPlainG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
     (n : Nat) (T v : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
-    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
+    st₁.typing = true → ContentOk K φ p s →
     K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ → AccessWhole p st₁ v →
     ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => s'.typedFuture φ (π l)) st₁ x.2.1 v →
       ReadGood K.dm.read x.2.1.m x.1 ∨
@@ -388,8 +365,8 @@ def RepackPlainG : Prop :=
 a plain whole open member is a member; lead114: `Plain` asks "not a number in tuple form" only at the nodes the walk
 visits, so no `NoTuple` of the whole value). -/
 theorem repackSoundM_of_plain (h : RepackPlainG) : RepackSoundM := by
-  intro K ρ φ π st₁ s p n T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx hsr
-  rcases h K ρ φ π st₁ s p n T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx hsr with hg | ⟨hO, hw, hpl⟩
+  intro K ρ φ π st₁ s p n T v hM hsz hP hR hS hty hok hfl hRH hrd x s' hx hsr
+  rcases h K ρ φ π st₁ s p n T v hM hsz hP hR hS hty hok hfl hRH hrd x s' hx hsr with hg | ⟨hO, hw, hpl⟩
   · exact hg
   · exact .inl (DataModel.plain_mem hO hw hpl)
 
@@ -432,7 +409,7 @@ def RepackUnreachedG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
     (v : Value) (o : Option Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
-    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
+    st₁.typing = true → ContentOk K φ p s →
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' o st'') → (o = none ∨ o = some .bot) →
     AccessWhole p st₁ v →
@@ -453,7 +430,7 @@ def RepackFullG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
     (T v w : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
-    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
+    st₁.typing = true → ContentOk K φ p s →
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' (some w) st'') → RepackPassed T st₁ w →
     AccessWhole p st₁ v →
@@ -480,7 +457,7 @@ def RepackSkipG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
     (T v w : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
-    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
+    st₁.typing = true → ContentOk K φ p s →
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' (some w) st'') → RepackSkipped T st₁ w →
     AccessWhole p st₁ v →
@@ -492,12 +469,12 @@ Steps/RepackSplit.lean, where `repackPlainG_of'` takes only the other three), an
 `⊥` (`RepackUnreachedG`), the full test passed (`RepackFullG`), the skip (`RepackSkipG`). -/
 theorem repackPlainG_of (hC : RepackSplitC) (hU : RepackUnreachedG) (hF : RepackFullG) (hK : RepackSkipG) :
     RepackPlainG := by
-  intro K ρ φ π st₁ s p n T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx hsr
+  intro K ρ φ π st₁ s p n T v hM hsz hP hR hS hty hok hfl hRH hrd x s' hx hsr
   obtain ⟨o, hw, hno | hbot | ⟨w, rfl, hsk | hpa⟩⟩ := hC n p T st₁ hRH
-  · exact .inl (hU K ρ φ π st₁ s p v o hM hsz hP hR hS hty hok hoc hfl hw (.inl hno) hrd x s' hx)
-  · exact .inl (hU K ρ φ π st₁ s p v o hM hsz hP hR hS hty hok hoc hfl hw (.inr hbot) hrd x s' hx)
-  · exact hK K ρ φ π st₁ s p T v w hM hsz hP hR hS hty hok hoc hfl hw hsk hrd x s' hx
-  · exact .inl (hF K ρ φ π st₁ s p T v w hM hsz hP hR hS hty hok hoc hfl hw hpa hrd x s' hx hsr)
+  · exact .inl (hU K ρ φ π st₁ s p v o hM hsz hP hR hS hty hok hfl hw (.inl hno) hrd x s' hx)
+  · exact .inl (hU K ρ φ π st₁ s p v o hM hsz hP hR hS hty hok hfl hw (.inr hbot) hrd x s' hx)
+  · exact hK K ρ φ π st₁ s p T v w hM hsz hP hR hS hty hok hfl hw hsk hrd x s' hx
+  · exact .inl (hF K ρ φ π st₁ s p T v w hM hsz hP hR hS hty hok hfl hw hpa hrd x s' hx hsr)
 
 /-- `readPlace` of a structure update of the context at `Δ` is `readPlace` at the context (it reads the data model,
 the declarations and the decisions only). -/
@@ -530,7 +507,7 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
     (hm : ModeR st) (hne : 0 < st.env.size) (hp : Pre K ρ st) (hr : Rel K ρ φ π st s)
     (hS : Strict.SGood K.dm K.Γ φ s)
     -- lead134 (`AccessG`'s new premises): the context condition and the induction hypothesis below the access's fuel
-    (hoc : OpaqueCtx K) (hih : IH K φ n)
+    (hih : IH K φ n)
     (hok : st.typing = false →
       (SM.guarded (ContentOk K φ p) (readPlace K φ p (K.D.copy (K.D.placeDecl (scopeOf s) p))) s).isSome)
     (hcl : st.typing = true → ContentOk K φ p s → ∀ x s'', contentOf K φ p s = some (x, s'') →
@@ -554,7 +531,7 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
     split
     · rename_i hc; unfold ContentOk at hc; rw [hres] at hc; exact fun _ => hc
     · simp
-  obtain ⟨hAok, ρ', Δ', π', hext, hkept, htyp, hpA, hrA, hgA, hTA⟩ := hA K ρ φ π st stA s p pos n bA hih hm hne hp hr hS hoc hres hokA hDA hacc
+  obtain ⟨hAok, ρ', Δ', π', hext, hkept, htyp, hpA, hrA, hgA, hTA⟩ := hA K ρ φ π st stA s p pos n bA hih hm hne hp hr hS hres hokA hDA hacc
   have hsc' : scopeOf s = DecideScope.topReadings stA := by rw [hsc, hkept.top]
   have hneA : 0 < stA.env.size := by rw [hkept.size]; exact hne
   -- the reference's read is not guarded away: the access's tests pass
@@ -762,7 +739,7 @@ variable {K : RunCtx} {φ : Future}
 /-- **The read of a direct place, at `evalCore`, in general** (typed or untyped, at every tail flag), from the five
 facts `PlaceInvD` (checker), `PlaceTypeG` (mixed), `ReadInvD` (checker), `AccessG` (mixed), `ReadOutG` (mixed). -/
 theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG)
-    (hROC : ReadOutC) (hRO : ReadOutG) (hRC : RepackC) (hRS : RepackSoundM) (hoc : OpaqueCtx K) (hSR : SealedReadG)
+    (hROC : ReadOutC) (hRO : ReadOutG) (hRC : RepackC) (hRS : RepackSoundM) (hSR : SealedReadG)
     {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) (hih : IH K φ (m + 1)) :
     CoreSimKT K ρ φ (m + 1) (.place p) (fun st => 0 < st.env.size) := by
   intro st st' typed hint v T? s π hue hne hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ _ hfl hok hD _ _ bh h
@@ -773,7 +750,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
   have hx := runT_place K ρ φ st.curTail (hintM K ρ hint) p s hfl
   obtain ⟨ρ', Δ', π', r, s', he', hrd, hmean, hlab, hp', hr', hK', hty', hg', hTR⟩ :=
     readPlace_sim (K := { K with Δ := Δ₁ }) hRI hBW hA hROC hRO (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS
-      (hoc.withΔ Δ₁) (fun m' hm' Δ' ρ' => hih m' (by omega) Δ' ρ')
+      (fun m' hm' Δ' ρ' => hih m' (by omega) Δ' ρ')
       (fun e => by
         have := hok (by rw [← hty, ← hty₁]; exact e)
         rw [hx] at this; exact this)
@@ -783,7 +760,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
         obtain ⟨T, -, hold⟩ := hRC (n + 1) st.wantHere p st st₁ b₁ T? hm hT
         have haw : AccessWhole p st₁ v := accessWhole_of_read hRI hROC (hm.of_modeEq hK₁.mode) hp₁.inv hD hR
         exact hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p (n + 1) T v (hm.of_modeEq hK₁.mode)
-          (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS e hco (hoc.withΔ Δ₁) hfl hold haw x s'' hx'
+          (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS e hco hfl hold haw x s'' hx'
           (hSR { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p v (hm.of_modeEq hK₁.mode) hp₁ hr₁ e haw x s'' hx'))
       hD hR
   refine ⟨⟨ρ', Δ', π', r, s', he₁.trans he', by rw [hx]; exact hrd, hmean, ?_, hlab,
@@ -804,7 +781,7 @@ data** (docs/31 D181, D182), with what the run keeps. ASSUMES 7 facts: `EvalInvD
 part checker, part model). It uses no induction hypothesis (a read has no sub-run). -/
 theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD)
     (hBW : BorrowReadWhole) (hA : AccessG) (hROC : ReadOutC) (hRO : ReadOutG) (hRC : RepackC) (hRS : RepackSoundM)
-    (hoc : OpaqueCtx K) (hSR : SealedReadG) :
+    (hSR : SealedReadG) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.place p)
         (fun st => 0 < st.env.size ∧ K.D.declOf (DecideScope.topReadings st) (.place p) ≠ .any ∧
@@ -818,7 +795,7 @@ theorem stepPlace_direct (hET : EvalInvDT) (hPI : PlaceInvD) (hPT : PlaceTypeG) 
     (fun a b hk ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2)
-    (fun st st' typed hint v T? s π hue hP => place_coreT (K := { K with Δ := Δ }) hPI hPT hRI hBW hA hROC hRO hRC hRS (hoc.withΔ Δ) hSR hdir
+    (fun st st' typed hint v T? s π hue hP => place_coreT (K := { K with Δ := Δ }) hPI hPT hRI hBW hA hROC hRO hRC hRS hSR hdir
       (fun m' hm' => hih m' (by omega)) st st' typed hint v T? s π hue hP.1)
 
 end

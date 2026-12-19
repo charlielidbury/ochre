@@ -454,11 +454,16 @@ theorem pre_stB {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl} 
     (hm : P.means = []) :
     Pre (P.ctx dm D Γ st) ρ (stB I r) := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stB]
-  · refine ⟨hI, hcov, hf, fun n => ?_, GlobalsOk.of_globals (globalsOk_nil _) rfl, hnr⟩
-    show (P.globalTy n).label = none
-    unfold ProgState.globalTy
-    rw [hm]
-    rfl
+  · refine ⟨hI, hcov, hf, fun n => ?_, GlobalsOk.of_globals (globalsOk_nil _) rfl, hnr, fun n => ?_⟩
+    · show (P.globalTy n).label = none
+      unfold ProgState.globalTy
+      rw [hm]
+      rfl
+    · -- lead138 (`CtxS.closed`): no definition yet, so every name means `dfltGlobal`'s token
+      show ClosedTip dm.read (P.globalMean n)
+      unfold ProgState.globalMean
+      rw [hm]
+      exact tip_proof
   · exact inv_stN I _ _
   · exact asg_stN I _ ρ
 

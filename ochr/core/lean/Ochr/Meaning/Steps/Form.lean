@@ -48,6 +48,29 @@ def _root_.Ochr.MState.norm (st : MState) : MState :=
     absTy := st.absTy, absDecl := st.absDecl, refs := st.refs, etaRefs := st.etaRefs, goal := st.goal,
     neutrals := st.neutrals, liveScope := st.liveScope }
 
+/-- **A meaning that is closed wherever it is open**: neither `⊥` nor a tree, or a closed member of some type. (Moved
+here from `Steps/HeldMem.lean` by lead138, 19 December, for `CtxS.closed`.) -/
+def _root_.Ochr.Meaning.Steps.ClosedTip (R : DataRead) (v : Sem) : Prop :=
+  (v ≠ .moved ∧ ∀ n r c fs, v ≠ .dat n r c fs) ∨ ∃ U, v ∈ₛ[R] U
+
+/-- A number is closed wherever it is open. -/
+theorem _root_.Ochr.Meaning.Steps.closedTip_el0 {R : DataRead} {A : Type} {a : A} : ClosedTip R (.el0 A a) :=
+  .inl ⟨fun h => (by cases h), fun _ _ _ _ h => (by cases h)⟩
+
+/-- A stage closure at level 1 (a function meaning or `err`) is closed wherever it is open. -/
+theorem _root_.Ochr.Meaning.Steps.closedTip_closureAt1 {R R' : DataRead} {φ : Future} {ds : List PiDom} {out : PiCod}
+    {g : List Sem → Option BodyOut} : ClosedTip R' (closureAt R 1 φ ds out g) := by
+  simp only [closureAt, closureL]; split <;> exact .inl ⟨fun h => (by cases h), fun _ _ _ _ h => (by cases h)⟩
+
+/-- A stage closure at any level (a function meaning, `⋆` at level 0, or `err`) is closed wherever it is open. -/
+theorem _root_.Ochr.Meaning.Steps.closedTip_closureAt {R R' : DataRead} {l : Nat} {φ : Future} {ds : List PiDom}
+    {out : PiCod} {g : List Sem → Option BodyOut} : ClosedTip R' (closureAt R l φ ds out g) := by
+  unfold closureAt
+  split
+  all_goals first
+    | exact .inl ⟨fun h => (by cases h), fun _ _ _ _ h => (by cases h)⟩
+    | (simp only [closureL]; split <;> exact .inl ⟨fun h => (by cases h), fun _ _ _ _ h => (by cases h)⟩)
+
 /-- What the run context owes the checker state and a check does not change: its declarations, a
 data model covering and faithful to them, globals with no label, and Σ (`CtxOk` without the
 per-state parts).
@@ -69,6 +92,15 @@ structure CtxS (K : RunCtx) (st : MState) : Prop where
   of the twelfth change's clause at a constructor (lead88, RULING-88-3): there an earlier field's borrow ended inside
   a statement's copy is refused only through the fields' declared types (row E19). -/
   noRefField : ∀ d ∈ st.inds, ∀ c j, fieldTermRef d c j = false
+  /-- (lead138, 19 December, the orchestrator's ruling; was the side condition `Master.OpaqueCtx.globals`, lead134)
+  **every global's meaning is closed wherever it is open** (`ClosedTip`: neither `⊥` nor a tree, or a closed member of
+  some type): what the strict end at a temporary holding a borrow of a global needs (`heldMem_of_rel`, `endOk_temp`),
+  and what keeps a temporary or a binding from meaning a partly moved tree through a global (`JoinDropG`, `DropValueG`).
+  `globals` (`GlobalsOk`, whose `GoodRes` admits `⊥`) does not give it. PROVED at the context of every check
+  (`Top.closedTip_ctxAt`, `Steps/Top.lean`): an accepted definition means a member of its type (`StageOk.mem`), a name
+  no definition has means `dfltGlobal`'s `⋆`, the function under check its stage closure (a member of its weakened
+  type, `stageClo_mem`; the lemma takes its closedness as a hypothesis). It reads neither the state nor `Δ`. -/
+  closed : ∀ n, ClosedTip K.dm.read (K.C.global n).1
 
 /-- A function type written as one: a Π-type value whose code is a `pi` term. What `callType` and `declCallType` take
 apart, and what the `let` of a deferred call takes as its record (`if let .tPi _ (.pi …) _`). -/

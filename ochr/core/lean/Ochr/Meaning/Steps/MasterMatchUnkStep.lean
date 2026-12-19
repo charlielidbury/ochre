@@ -161,7 +161,7 @@ theorem matchOneUnk_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hE : EtaTail
   -- the tag
   obtain ⟨hTok, tg, sA, ρA, ΔA, πA, htag, heA, hKA, htnA, htdA, hgA, hpA, hrA, hTA, hnp, cT, hcT, hcTlt, hcTk⟩ :=
     hTag K ρ φ π st stA s p ty d (n' + 1) bA (fun m' hm' => ih m' (by omega)) hm hne hp hr hS hDA hfind hsort hacc
-      (fun w hw => by rw [hσ] at hw; cases hw; rfl) -- lead120 (row 40): the access ended at an unknown
+      (.inr ⟨_, _, _, _, hσ, hsc⟩) -- lead138 (row 40): the access ended at an unknown; `scrutType`'s run at `d`
   have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
   have hneA : 0 < stA.env.size := by rw [hKA.size]; exact hne
   have hetA := hTK.2.2.2.1 (n' + 1) p ty K ρ π st stA bA () ρA ΔA πA _ none none hp hacc heA hpA het

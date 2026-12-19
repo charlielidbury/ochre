@@ -54,7 +54,7 @@ def SkipDepPathG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
     (T v w : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
-    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
+    st₁.typing = true → ContentOk K φ p s →
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' (some w) st'') → RepackSkipped T st₁ w →
     AccessWhole p st₁ v →
@@ -69,7 +69,7 @@ def SkipWholeG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
     (T v w : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
-    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
+    st₁.typing = true → ContentOk K φ p s →
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' (some w) st'') → RepackSkipped T st₁ w →
     AccessWhole p st₁ v →
@@ -87,7 +87,7 @@ def SkipPlainG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
     (T v w : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
-    st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
+    st₁.typing = true → ContentOk K φ p s →
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' (some w) st'') → RepackSkipped T st₁ w →
     AccessWhole p st₁ v →
@@ -97,11 +97,11 @@ def SkipPlainG : Prop :=
 /-- **`RepackSkipG` DERIVED** (lead136) from the path's dependent steps, wholeness and plainness; the open membership
 is PROVED (`contentOf_goodVal`). -/
 theorem repackSkipG_of (hD : SkipDepPathG) (hW : SkipWholeG) (hP : SkipPlainG) : RepackSkipG := by
-  intro K ρ φ π st₁ s p T v w hM hsz hPre hR hS hty hok hoc hfl hc hsk haw x s' hx
-  rcases contentOf_goodVal hS hok hx (hD K ρ φ π st₁ s p T v w hM hsz hPre hR hS hty hok hoc hfl hc hsk haw x s' hx)
+  intro K ρ φ π st₁ s p T v w hM hsz hPre hR hS hty hok hfl hc hsk haw x s' hx
+  rcases contentOf_goodVal hS hok hx (hD K ρ φ π st₁ s p T v w hM hsz hPre hR hS hty hok hfl hc hsk haw x s' hx)
     with hO | ⟨he, hnd⟩
-  · have hw := hW K ρ φ π st₁ s p T v w hM hsz hPre hR hS hty hok hoc hfl hc hsk haw x s' hx
-    exact .inr ⟨hO, hw, hP K ρ φ π st₁ s p T v w hM hsz hPre hR hS hty hok hoc hfl hc hsk haw x s' hx hO hw⟩
+  · have hw := hW K ρ φ π st₁ s p T v w hM hsz hPre hR hS hty hok hfl hc hsk haw x s' hx
+    exact .inr ⟨hO, hw, hP K ρ φ π st₁ s p T v w hM hsz hPre hR hS hty hok hfl hc hsk haw x s' hx hO hw⟩
   · exact .inl (.inr ⟨he, hnd⟩)
 
 end Ochr.Meaning.Steps.Form.Master

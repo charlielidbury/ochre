@@ -547,6 +547,7 @@ theorem ctxS_P (Δ : Nat → TyS) {st : MState} (hg : st.globals = []) (hi : st.
   faithful := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noRefField := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KP, CP]; split <;> rfl
+  closed := fun n => by simp only [KP, CP]; split; exact closedTip_closureAt1; exact closedTip_el0
   globals := {
     ty := fun n g hf _ => by rw [hg] at hf; cases hf
     const := fun n g hf _ => by rw [hg] at hf; cases hf

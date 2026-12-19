@@ -80,6 +80,7 @@ theorem ctxS_Not (hdm : DataModelB dm D rest) (Δ : Nat → TyS) {st : MState} (
     unfold fieldTermRef fieldTerm
     rcases c with _ | _ | c <;> simp [declB]
   noLabel := fun n => by simp only [KNot, CN]; split <;> rfl
+  closed := fun n => by simp only [KNot, CN]; split; exact closedTip_closureAt1; exact closedTip_el0
   globals := {
     ty := fun n g hf hc => by rw [hg] at hf; exact absurd (by rw [(find_gNot hf).1]; rfl) hc
     const := fun n g hf hn => by rw [hg] at hf; rw [(find_gNot hf).2] at hn; cases hn

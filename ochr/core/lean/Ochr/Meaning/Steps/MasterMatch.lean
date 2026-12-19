@@ -872,7 +872,11 @@ def JoinDropG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stA' st₁ st₂ : MState) (sE s₁ : SState) (t : Term)
     (v v₂ : Value) (T? T₂ : Option Value) (r : Res) (m b bS : Nat) (drops net : List Place),
     Runs (Ochr.staticJoin m t) stA bS (drops, net) stA' →
-    (∃ (ρE : Assignment) (ΔE : Nat → TyS) (πE : Nat → Nat), Rel { K with Δ := ΔE } ρE φ πE stA sE) → DecTab K.D stA →
+    -- lead138 (row 69, lead137's attack): the entry relation also takes `Pre` at the entry (its (WF2): no dead loan, and
+    -- its `ctx.closed`: no global meaning a partly moved tree), which the consumers hold from the tag's fact (`hpA`)
+    (∃ (ρE : Assignment) (ΔE : Nat → TyS) (πE : Nat → Nat), Pre { K with Δ := ΔE } ρE stA ∧
+      Rel { K with Δ := ΔE } ρE φ πE stA sE) →
+    DecTab K.D stA →
     Kept stA st₁ →
     Pre K ρ (st₁.withTempT v T?) → Rel K ρ φ π (st₁.withTempT v T?) s₁ → Strict.SGood K.dm K.Γ φ s₁ →
     meanV K ρ (fun l => φ (π l)) r.2 v = r.1 → (∀ T, T? = some T → AgreeOwed K v → StrAgree K ρ T r.2) →
@@ -894,7 +898,8 @@ theorem JoinDropG.val (h : JoinDropG) {K : RunCtx} {ρ : Assignment} {φ : Futur
     {stA stA' st₁ st₂ : MState} {sE s₁ : SState} {t : Term} {v v₂ : Value} {T? T₂ : Option Value} {r : Res}
     {m b bS : Nat} {drops net : List Place}
     (hsj : Runs (Ochr.staticJoin m t) stA bS (drops, net) stA')
-    (hrE : ∃ (ρE : Assignment) (ΔE : Nat → TyS) (πE : Nat → Nat), Rel { K with Δ := ΔE } ρE φ πE stA sE)
+    (hrE : ∃ (ρE : Assignment) (ΔE : Nat → TyS) (πE : Nat → Nat), Pre { K with Δ := ΔE } ρE stA ∧
+      Rel { K with Δ := ΔE } ρE φ πE stA sE)
     (hDE : DecTab K.D stA) (hKE : Kept stA st₁) (hp : Pre K ρ (st₁.withTempT v T?))
     (hr : Rel K ρ φ π (st₁.withTempT v T?) s₁) (hS : Strict.SGood K.dm K.Γ φ s₁)
     (hm : meanV K ρ (fun l => φ (π l)) r.2 v = r.1) (ha : ∀ T, T? = some T → AgreeOwed K v → StrAgree K ρ T r.2)

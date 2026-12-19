@@ -245,6 +245,7 @@ theorem ctxS_stI : CtxS (KI dm D φ) stI where
   faithful := fun _ h => absurd h List.not_mem_nil
   noRefField := fun _ h => absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KI, CI]; split <;> rfl
+  closed := fun n => by simp only [KI, CI]; split; exact closedTip_closureAt1; exact closedTip_el0
   globals := {
     ty := fun n g hf _ => (find_none hf).elim
     const := fun n g hf _ => (find_none hf).elim

@@ -176,13 +176,19 @@ theorem pre_st0I {dm : DataModel} {D : MState → Decisions} {Γ : List IndDecl}
     (hPm : P.means = []) (u : Nat) (ρ : Assignment) (hρ : ∃ m, ρ 0 = .el0 Nat m) :
     Pre { P.ctx dm D Γ st with Δ := ΔI } ρ (st0I P.inds u) := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_st0I]
-  · refine ⟨hΓP, hcov, fun d hd Δ ρ' => ?_, fun n => ?_, GlobalsOk.of_globals (globalsOk_nil _) rfl, hnr⟩
+  · refine ⟨hΓP, hcov, fun d hd Δ ρ' => ?_, fun n => ?_, GlobalsOk.of_globals (globalsOk_nil _) rfl, hnr,
+      fun n => ?_⟩
     · obtain ⟨h1, h2, h3⟩ := hf d hd Δ ρ'
       exact ⟨h1, h2, ⟨h3.types, h3.values, h3.smallOnly, h3.leafOk⟩⟩
-    show (P.globalTy n).label = none
-    unfold ProgState.globalTy
-    rw [hPm]
-    rfl
+    · show (P.globalTy n).label = none
+      unfold ProgState.globalTy
+      rw [hPm]
+      rfl
+    · -- lead138 (`CtxS.closed`): no definition yet, so every name means `dfltGlobal`'s token
+      show ClosedTip dm.read (P.globalMean n)
+      unfold ProgState.globalMean
+      rw [hPm]
+      exact tip_proof
   · exact inv_stII _ _ _ hpd1
   · exact asg_stII _ P.inds ρ hρ
 
