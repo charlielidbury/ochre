@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.StepValKinds
+import Ochr.Meaning.Steps.SealedTypeAgree
 import Ochr.Meaning.Levels
 
 /-!
@@ -117,9 +118,10 @@ theorem valAgree_vok_clo {K : RunCtx} {ρ : Assignment} {φ : Future} {H : TyS} 
 
 /-- **The kinds `valAgreeG_of` does not reach** (lead118): every open kind but a closure whose code is a `fix`, and,
 among those closures, one whose meaning is NOT in its recorded Π (`CloPiOk` fails, so `VOk` makes it an untyped block
-head) and whose code is erased. -/
+head) and whose code is erased. NARROWED (lead143): a sealed program only where its text names the function under
+check (`¬ CurFree`); elsewhere `valAgree_sealed` derives it from `SealedTypeAgreeG`. -/
 def ValAgreeRestKind (K : RunCtx) (ρ : Assignment) (φ : Future) (w : Value) : Prop :=
-  (∀ cs t rd, w ≠ .clo cs t rd) ∨
+  ((∀ cs t rd, w ≠ .clo cs t rd) ∧ ∀ t, w = .sealed t → ¬ CurFree K t) ∨
   (∃ cs t rd, w = .clo cs t rd ∧ ∀ self hs ds c dec body, t ≠ .fix self hs ds c dec body) ∨
   (∃ cs self hs ds c dec body rd, w = .clo cs (.fix self hs ds c dec body) rd ∧
     Strict.BlockHead cs (.fix self hs ds c dec body) ∧ ¬ Strict.CloPiOk K ρ φ cs (.fix self hs ds c dec body) rd ∧
@@ -129,7 +131,9 @@ def ValAgreeRestKind (K : RunCtx) (ρ : Assignment) (φ : Future) (w : Value) : 
 /-- (VA, the rest) **`ValAgreeG` at the kinds not reached** (MIXED; lead118; STATED): `ValAgreeG`'s statement at
 `ValAgreeRestKind`. What each kind's model half leans on (`OPEN.md` row 202): `⋆`/`⊥` at the hint, `S u`, a constructor
 value and a global other than the function under check PROVED (lead109's lemmas, not yet assembled with their checker
-halves); a type value `SortLevelG`; a sealed program `SealedTypeAgree` (attacked on paper, lead118's report, item 3);
+halves); a type value `SortLevelG`; a sealed program only where its text names the function under check (elsewhere
+derived from `SealedTypeAgreeG`, lead143): FALSE AS STATED there (lead143: `⌈f(1)⌉` at `K.cur = some (f, 0)`, typed
+`Nat` by the checker, `Unit` by the reference, every premise met; see `SealedTypeAgree.lean`'s module doc);
 an erased block head: its Π is not owed true (`VOk` asks only `CloGood` of it) and the reference types it
 `True`. -/
 def ValAgreeRestG : Prop :=
@@ -150,10 +154,11 @@ def ValAgreeRestG : Prop :=
     (Value.tyS K.dm K.M K.Γ ρ T).m = (valT K ρ φ H w).m
 
 /-- **`ValAgreeG` DERIVED** (lead118) from `ValInvG` (CHECKER, swept V07/V08: the type returned is `valType?`'s, or
-the hint at `⋆`, a loan or an untyped value) and the residue `ValAgreeRestG`: at a closure whose code is a `fix` the
+the hint at `⋆`, a loan or an untyped value), `SealedTypeAgreeG` (lead143: at a sealed program whose text names no
+function under check, `valAgree_sealed`) and the residue `ValAgreeRestG`: at a closure whose code is a `fix` the
 checker's type is its Π-type (`valType?_cloFix`), which means the reference's type of the closure where its meaning is
 in that Π (`valAgree_vok_clo`, from `VOk`) or its code is not erased (`valAgree_model_clo`). -/
-theorem valAgreeG_of (hVI : ValInvG) (hRest : ValAgreeRestG) : ValAgreeG := by
+theorem valAgreeG_of (hVI : ValInvG) (hSTA : SealedTypeAgreeG) (hRest : ValAgreeRestG) : ValAgreeG := by
   intro K ρ φ π n typed w hint given st st' bh T s H hk hue hm hp hr hS het hec hvok h hH hsv hag hcur hnb
   have rest : ValAgreeRestKind K ρ φ w → _ := fun hk' =>
     hRest K ρ φ π n typed w hint given st st' bh T s H hk' hk hue hm hp hr hS het hec hvok h hH hsv hag hcur hnb
@@ -180,6 +185,9 @@ theorem valAgreeG_of (hVI : ValInvG) (hRest : ValAgreeRestG) : ValAgreeG := by
     · obtain ⟨cs, t, rd, rfl⟩ := hc
       exact rest (.inr (.inl ⟨cs, t, rd, rfl, fun self hs ds c dec body e =>
         hclo ⟨cs, self, hs, ds, c, dec, body, rd, by rw [e]⟩⟩))
-    · exact rest (.inl fun cs t rd e => hc ⟨cs, t, rd, e⟩)
+    · by_cases hs : ∃ t, w = .sealed t ∧ CurFree K t
+      · obtain ⟨t, rfl, hcf⟩ := hs
+        exact valAgree_sealed hVI hSTA hcf hm hp het hvok h
+      · exact rest (.inl ⟨fun cs t rd e => hc ⟨cs, t, rd, e⟩, fun t e hcf => hs ⟨t, e, hcf⟩⟩)
 
 end Ochr.Meaning.Steps.Form.Master
