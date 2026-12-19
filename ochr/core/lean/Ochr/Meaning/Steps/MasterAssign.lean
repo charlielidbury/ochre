@@ -129,8 +129,10 @@ def AssignHintG : Prop :=
 /-- **The strict test of the value against the place's type** (mixed; STATED; typed runs: in an untyped one it is the
 reference's success, the entry condition; row MW01 for its checker side): after the value's run (the induction
 hypothesis's conclusion at the run of `u` at the checker's hint) and the checker's check after the push, the reference's
-tests pass: a label only at a root, and, where the write succeeds, the value a member of the place's type AFTER the write
-(`placeTy` at the written state, docs/31 D425, RULING-84-1), a label's held type that type. Leans on (not in its
+tests pass: a label only at a root, and, where the write succeeds, the value GOOD at the place's type AFTER the write
+(`placeTy` at the written state, docs/31 D425, RULING-84-1): a member, or, where that type means the error type, a value
+with no data (RESTATED by lead140, 19 December: the reference's test is the read's `ReadGood`; as stated before, bare
+membership, it was FALSE at lead137's binding at `Eq(Nat, (), ())` assigned `⋆`); a label's held type that type. Leans on (not in its
 hypotheses): conversion is sound (`T₀` means the result's type, the check's type means the place's type before the write,
 which at a root, through `*` (`Strict.placeTy_assignAt_rootDeref`) and at a leaf (`readTy_of_not_dat`) is its type after
 it); a strong update of a dependent TREE field (D64, D110: nothing checked) writes a whole constructor value, which the
@@ -155,7 +157,7 @@ def AssignMemG : Prop :=
     Runs (asgCheck n true strong storable p T₀ Tp0 Td0) (st₁.withTempT v₀ T₀) b₂ () stK →
     (r.2.label = none ∨ p.steps.2 = []) ∧
       ∀ (r₀ : Res) (s₂ : SState), SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ = some (r₀, s₂) →
-        r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m
+        ReadGood K.dm.read (placeTy K φ p s₂).m r.1 ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m
 
 /-- **The write** (mixed; STATED; the counterpart of `BorrowLendG`; row AW01 for its checker side): from related
 states with the value `v₀` in flight on top (meaning the reference's value `w`, holding the renamed label `lab`, which
@@ -196,7 +198,7 @@ def AssignLentOkG : Prop :=
     Strict.SGood K.dm K.Γ φ s → Pre K ρ st → Rel K ρ φ π st s → DecTab K.D st →
     (lab = none ∨ p.steps.2 = []) →
     SM.guarded (AssignOk K φ p) (assignAt K φ p w lab) s = some ((.el0 Unit (), .plain TyM.unit), s₂) →
-    w ∈ₛ[K.dm.read] (placeTy K φ p s₂).m → labTyOk s lab (placeTy K φ p s₂).m →
+    ReadGood K.dm.read (placeTy K φ p s₂).m w → labTyOk s lab (placeTy K φ p s₂).m →
     InvalidateOk K φ p s₂ →
     lentOk K φ p (invalidate K φ p s₂)
 
@@ -225,7 +227,7 @@ theorem runT_assign_of {ρ : Assignment} {tl : Bool} {hint : TyS} {p : Place} {u
     {r r₀ : Res} (hfl : K.D.flags (scopeOf s) (.assign p u) = (false, false))
     (hx : runT K ρ φ false (asgHintM K φ p u s) u s = some (r, s₁)) (hlab : r.2.label = none ∨ p.steps.2 = [])
     (hg : SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ = some (r₀, s₂))
-    (hm : r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m)
+    (hm : ReadGood K.dm.read (placeTy K φ p s₂).m r.1 ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m)
     (hio : InvalidateOk K φ p s₂ ∧ lentOk K φ p (invalidate K φ p s₂)) :
     runT K ρ φ tl hint (.assign p u) s = some (r₀, invalidate K φ p s₂) := by
   rw [runT_assign _ _ _ _ s hfl]
@@ -245,7 +247,7 @@ theorem runT_assign_inv {ρ : Assignment} {tl : Bool} {hint : TyS} {p : Place} {
     ∃ (r r₀ : Res) (s₁ s₂ : SState), runT K ρ φ false (asgHintM K φ p u s) u s = some (r, s₁) ∧
       (r.2.label = none ∨ p.steps.2 = []) ∧
       SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ = some (r₀, s₂) ∧
-      (r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m) ∧
+      (ReadGood K.dm.read (placeTy K φ p s₂).m r.1 ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m) ∧
       (InvalidateOk K φ p s₂ ∧ lentOk K φ p (invalidate K φ p s₂)) := by
   rw [runT_assign _ _ _ _ s hfl] at h
   rcases hx : runT K ρ φ false (asgHintM K φ p u s) u s with _ | ⟨⟨⟨v, R⟩, s₁⟩⟩
@@ -267,7 +269,7 @@ theorem runT_assign_inv {ρ : Assignment} {tl : Bool} {hint : TyS} {p : Place} {
       · rw [hg] at h; cases h
       · rw [hg] at h
         simp only at h
-        by_cases hm : v ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ R.label (placeTy K φ p s₂).m
+        by_cases hm : ReadGood K.dm.read (placeTy K φ p s₂).m v ∧ labTyOk s₁ R.label (placeTy K φ p s₂).m
         · rw [if_pos hm] at h
           by_cases hio : InvalidateOk K φ p s₂ ∧ lentOk K φ p (invalidate K φ p s₂)
           · exact ⟨(v, R), r₀, s₁, s₂, rfl, hl, hg, hm, hio⟩
@@ -382,7 +384,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
   have hU : typed = false → ∃ (r₀ : Res) (s₂ : SState),
       (r.2.label = none ∨ p.steps.2 = []) ∧
       SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ = some (r₀, s₂) ∧
-      (r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m) ∧
+      (ReadGood K.dm.read (placeTy K φ p s₂).m r.1 ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m) ∧
       (InvalidateOk K φ p s₂ ∧ lentOk K φ p (invalidate K φ p s₂)) := fun e => by
     obtain ⟨rU, r₀, s₁U, s₂, hxU, hl, hg, hmm, hio⟩ := runT_assign_inv (K := K) (ρ := ρ) (φ := φ) hfl (hok e)
     rw [hx'] at hxU
@@ -393,7 +395,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
   -- the label test, and the membership AFTER the write wherever the guarded write succeeds
   have hLM : (r.2.label = none ∨ p.steps.2 = []) ∧ ∀ (r₀ : Res) (s₂ : SState),
       SM.guarded (AssignOk K φ p) (assignAt K φ p r.1 r.2.label) s₁ = some (r₀, s₂) →
-        r.1 ∈ₛ[K.dm.read] (placeTy K φ p s₂).m ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m := by
+        ReadGood K.dm.read (placeTy K φ p s₂).m r.1 ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m := by
     cases typed with
     | true =>
       exact hMm K ρ φ π (n + 1) p u st st₀ st₁ stK s s₁ b₀ b₁ b₂ hu Tp0 Td0 strong storable v₀ T₀ r ρ₁ Δ₁ π₁ hdir hm hP hp

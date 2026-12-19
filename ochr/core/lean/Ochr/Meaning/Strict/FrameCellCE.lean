@@ -125,7 +125,7 @@ theorem run_body (dm : DataModel) (ρ : Assignment) (tl : Bool) (hint : TyS) (s 
   rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
   rw [show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, has]
   dsimp only
-  rw [hpt, if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
+  rw [hpt, if_pos ⟨.inl (nat_mem dm 0), fun _ h => by cases h⟩]
   have hinv : invalidate (Kw dm []) φw (pred 0) (after s) = after s := rfl
   have hio : InvalidateOk (Kw dm []) φw (pred 0) (after s) := trivial
   rw [hinv]

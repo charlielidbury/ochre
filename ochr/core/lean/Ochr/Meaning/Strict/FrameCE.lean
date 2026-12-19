@@ -132,7 +132,7 @@ theorem run_body_iff (dm : DataModel) (ρ : Assignment) (low : List SFrame) (T :
   rw [show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, assignAt_sX]
   dsimp only
   -- the test at the place's type AFTER the write (D425): the write leaves the state as it was
-  rw [placeTy_sX, if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
+  rw [placeTy_sX, if_pos ⟨.inl (nat_mem dm 0), fun _ h => by cases h⟩]
   have hinv : invalidate (Kw dm []) φw (pred 0) (sX low T m (.el0 Nat 1)) = sX low T m (.el0 Nat 1) := rfl
   have hlent : lentOk (Kw dm []) φw (pred 0) (sX low T m (.el0 Nat 1)) ↔ StateOk (Kw dm []) φw (sX low T m (.el0 Nat 1)) := by
     unfold lentOk; rw [resolve_sX]

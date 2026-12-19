@@ -173,7 +173,7 @@ theorem assign_tail (hD : DecLocal K.D) {Q : Pos → Prop} {β β' : Pos → SBi
       if R.label = none ∨ p.steps.2 = [] then
         match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
         | some (r, s₁) =>
-          if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
+          if ReadGood K.dm.read (placeTy K φ p s₁).m v ∧ labTyOk s R.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
           else none
@@ -184,7 +184,7 @@ theorem assign_tail (hD : DecLocal K.D) {Q : Pos → Prop} {β β' : Pos → SBi
       if R.label = none ∨ p.steps.2 = [] then
         match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
         | some (r, s₁) =>
-          if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
+          if ReadGood K.dm.read (placeTy K φ p s₁).m v ∧ labTyOk s R.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
           else none
@@ -218,7 +218,7 @@ theorem assign_tail (hD : DecLocal K.D) {Q : Pos → Prop} {β β' : Pos → SBi
       simp only [qmap, Option.map_some]
       -- the place's type AFTER the write (D425), at the state after it: the frame-local copy reads it alike
       rw [placeTy_qset K φ hA₂.twin.pre' (hpX.of_envLe e₂), propext (labTyOk_qset X R.label _)]
-      by_cases hc : v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk X R.label (placeTy K φ p s₁).m
+      by_cases hc : ReadGood K.dm.read (placeTy K φ p s₁).m v ∧ labTyOk X R.label (placeTy K φ p s₁).m
       case neg => simp only [hc, if_false]; rfl
       simp only [hc, if_true]
       obtain ⟨ei, ti, oi⟩ := hA₂.twin.invalidate K φ hA₂.decl (p := p)

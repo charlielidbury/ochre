@@ -292,7 +292,7 @@ theorem run_refill (dm : DataModel) (ρ : Assignment) (hint : TyS) :
     exact ⟨fun _ => accessOk_noLive live_sB _ _, fun h => by cases h⟩
   rw [show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, assignAt_sB]
   dsimp only
-  rw [placeTy_sA', if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
+  rw [placeTy_sA', if_pos ⟨.inl (nat_mem dm 0), fun _ h => by cases h⟩]
   have hinv : invalidate (Kw dm []) φw (pred 0) sA' = sA' := rfl
   rw [hinv, if_pos]
   refine ⟨trivial, ?_⟩
@@ -876,7 +876,7 @@ theorem run_assignY (dm : DataModel) (ρ : Assignment) (hint : TyS) :
   rw [if_pos (by exact Or.inl rfl)]   -- the result carries no label (lead72)
   rw [show (TyS.plain TyM.nat).label = none from rfl, SM.guarded_of hao, hassign]
   dsimp only
-  rw [hpt, if_pos ⟨nat_mem dm 0, fun _ h => by cases h⟩]
+  rw [hpt, if_pos ⟨.inl (nat_mem dm 0), fun _ h => by cases h⟩]
   have hinv : invalidate (Kw dm []) φw qY (sF (.el0 Nat 1)) = sF (.el0 Nat 1) := rfl
   rw [hinv, if_pos]
   refine ⟨trivial, ?_⟩

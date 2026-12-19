@@ -145,7 +145,7 @@ theorem run_assign (hfl : NoStmt K) (p : Place) (u : Term) (hint : TyS) (s : SSt
       match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
       | some (r, s₁) =>
         -- STRICT: the value written is a member of the place's type AFTER the write (D425), its label holds that type
-        if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
+        if ReadGood K.dm.read (placeTy K φ p s₁).m v ∧ labTyOk s R.label (placeTy K φ p s₁).m then
         let s₂ := invalidate K φ p s₁
         if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
         else none
@@ -307,11 +307,11 @@ theorem assign_b1 (hfl : NoStmt K) (hinv : NoInv K) (n : Nat) (hint : TyS) :
       show ((b3 K n).setAt (.temp 0 0) (fun _ => .moved)).tyAt (.bind 0 1) = _
       rw [Strict.tyAt_setAt]; unfold b3; rw [Strict.tyAt_setAt]
     rw [ht5]; rfl
-  show (if Sem.el0 Nat 0 ∈ₛ[K.dm.read] (placeTy K φ (.var 0) (b5 K n)).m ∧
+  show (if ReadGood K.dm.read (placeTy K φ (.var 0) (b5 K n)).m (Sem.el0 Nat 0) ∧
       labTyOk (b2 K n) (some n) (placeTy K φ (.var 0) (b5 K n)).m then
     (if InvalidateOk K φ (.var 0) (b5 K n) ∧ lentOk K φ (.var 0) (b5 K n) then
       some ((Sem.el0 Unit (), TyS.plain TyM.unit), b5 K n) else none) else none) = _
-  rw [hpT5, if_pos ⟨⟨(0 : Nat), rfl⟩, fun l hl => by cases hl; simp [b2, TyS.plain]⟩]
+  rw [hpT5, if_pos ⟨.inl ⟨(0 : Nat), rfl⟩, fun l hl => by cases hl; simp [b2, TyS.plain]⟩]
   have hv5 := Ochr.Meaning.Attack.invalidateOk_noInv K φ hinv (.var 0) (b5 K n)
   show (if InvalidateOk K φ (.var 0) (b5 K n) ∧ lentOk K φ (.var 0) (b5 K n) then some ((Sem.el0 Unit (), TyS.plain TyM.unit), b5 K n) else none) = _
   rw [if_pos ⟨hv5, hl5⟩]

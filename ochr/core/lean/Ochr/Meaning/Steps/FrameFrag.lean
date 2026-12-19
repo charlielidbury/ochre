@@ -555,7 +555,7 @@ theorem lf_run {a : Bool} (hNI : a = true → ∀ sc p, K.D.invalidated sc p = [
     -- a labelled result only at a root (lead72): `.var j` is one
     have hg : R.label = none ∨ (Place.var j).steps.2 = [] := Or.inr rfl
     rw [if_pos hg, if_pos hg, hl]
-    have hc : ∀ X : TyS, (v ∈ₛ[K.dm.read] X.m ∧ labTyOk t none X.m) ↔ (v ∈ₛ[K.dm.read] X.m ∧ labTyOk t' none X.m) :=
+    have hc : ∀ X : TyS, (ReadGood K.dm.read X.m v ∧ labTyOk t none X.m) ↔ (ReadGood K.dm.read X.m v ∧ labTyOk t' none X.m) :=
       fun X => by simp [labTyOk]
     obtain ⟨hA, hag⟩ := lf_assignAt K φ ht hj v
     unfold SM.guarded
@@ -580,7 +580,7 @@ theorem lf_run {a : Bool} (hNI : a = true → ∀ sc p, K.D.invalidated sc p = [
           dsimp only
           -- the test at the place's type AFTER the write (D425), on the two related states after it
           rw [lf_placeTy K φ h₁ hj]
-          by_cases hcond : v ∈ₛ[K.dm.read] (placeTy K φ (.var j) t₁').m ∧ labTyOk t none (placeTy K φ (.var j) t₁').m
+          by_cases hcond : ReadGood K.dm.read (placeTy K φ (.var j) t₁').m v ∧ labTyOk t none (placeTy K φ (.var j) t₁').m
           · rw [if_pos hcond, if_pos ((hc _).1 hcond)]
             rw [hinv, hinv, if_pos ⟨hIO _, lentOk_var K φ j _⟩, if_pos ⟨hIO _, lentOk_var K φ j _⟩]
             exact agree_some hl₁ h₁

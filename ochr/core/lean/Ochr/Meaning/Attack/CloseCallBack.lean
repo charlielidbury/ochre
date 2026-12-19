@@ -68,10 +68,10 @@ theorem fill_means_back (dm : DataModel) (C : CodeMeaning) (n : Nat) (F : GCar) 
   erw [placeTy_deref_S₅]
   cases hφ : (φ 1).as Nat with
   | none =>
-    rw [if_neg (by exact not_mem_nat_of_as hφ)]
+    rw [if_neg (by exact fun h => h.elim (not_mem_nat_of_as hφ) (fun h' => by have e := congrArg TyM.level h'.1; simp [TyM.level, TyS.plain, TyM.nat, TyM.err, Code0.level] at e))]
     simp [Sem.asNat, hφ]
   | some x =>
-    rw [if_pos (by exact mem_nat_of_as hφ)]
+    rw [if_pos (by exact .inl (mem_nat_of_as hφ))]
     erw [invalidate_noInv (K₀ dm C) φ (fun _ _ => rfl)]
     erw [if_pos ⟨invalidateOk_noInv (K₀ dm C) φ (fun _ _ => rfl) _ _,
       lentOk_deref_S₅ (K₀ dm C) φ F n _ 0 (.el0 Nat n) (φ 1) rfl (mem_nat_of_as hφ)⟩]

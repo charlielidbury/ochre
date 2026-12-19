@@ -44,7 +44,7 @@ theorem assign_clause (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (
       if R.label = none ∨ p.steps.2 = [] then
         match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
         | some (r, s₁) =>
-          if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
+          if ReadGood K.dm.read (placeTy K φ p s₁).m v ∧ labTyOk s R.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
           else none

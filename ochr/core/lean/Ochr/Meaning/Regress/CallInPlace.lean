@@ -188,10 +188,9 @@ theorem runBody_inc (a : Nat) (hint : TyS) (tl : Bool) :
     setContent_SB]
   -- the strict test, at `*x`'s type AFTER the write (D425): `Nat`, as before it
   obtain ⟨T₂, hTm₂, hT₂⟩ := contentOf_SB_nat (r := r) dm ρ φ (.el0 Nat (a + 1))
-  simp only [hm, if_true, placeTy, hT₂, hTm₂, labTyOk, TyS.plain, reduceCtorEq, false_implies, implies_true,
+  simp only [ReadGood, hm, true_or, if_true, placeTy, hT₂, hTm₂, labTyOk, TyS.plain, reduceCtorEq, false_implies, implies_true,
     and_true]
   simp only [Attack.invalidate_noInv (Kc dm) φ (fun _ _ => rfl), Attack.invalidateOk_noInv (Kc dm) φ (fun _ _ => rfl), lentOk_SB, and_self, if_true]
-  rfl
 
 /-- Ending `x`'s label at the pop: the cell reads the content. -/
 theorem endLabel_SB_cell (c : Sem) (ψ : Future) : ((SB dm ρ φ c r).endLabel 0).valAt (.bind 0 0) ψ = c := by
@@ -565,10 +564,9 @@ theorem runBody_incP (a : Nat) (hint : TyS) (tl : Bool) :
     setContent_SP]
   -- the strict test, at `*x`'s type AFTER the write (D425): `Nat`, as before it
   obtain ⟨T₂, hTm₂, hT₂⟩ := contentOf_SP_nat (r := r) dm ρ φ cd d (.el0 Nat (a + 1))
-  simp only [hm, if_true, placeTy, hT₂, hTm₂, labTyOk, TyS.plain, reduceCtorEq, false_implies, implies_true,
+  simp only [ReadGood, hm, true_or, if_true, placeTy, hT₂, hTm₂, labTyOk, TyS.plain, reduceCtorEq, false_implies, implies_true,
     and_true]
   simp only [Attack.invalidate_noInv (Kc dm) φ (fun _ _ => rfl), Attack.invalidateOk_noInv (Kc dm) φ (fun _ _ => rfl), lentOk_SP, and_self, if_true]
-  rfl
 
 theorem find_SP (c : Sem) :
     ((SP dm ρ φ cd d c r).positions.find? fun p => decide ((SP dm ρ φ cd d c r).shape p = some 0)) = some (.bind 1 1) := by
@@ -1151,7 +1149,7 @@ theorem runAssign_SR (hint : TyS) (hrT : rT.m = TyM.nat) :
     if R.label = none ∨ (Place.deref (.var 0)).steps.2 = [] then
       match SM.guarded (AssignOk (Kc dm) φ (.deref (.var 0))) (assignAt (Kc dm) φ (.deref (.var 0)) v R.label) s with
       | some (r, s₁) =>
-        (if v ∈ₛ[(Kc dm).dm.read] (placeTy (Kc dm) φ (.deref (.var 0)) s₁).m ∧
+        (if ReadGood (Kc dm).dm.read (placeTy (Kc dm) φ (.deref (.var 0)) s₁).m v ∧
             labTyOk s R.label (placeTy (Kc dm) φ (.deref (.var 0)) s₁).m then
         let s₂ := invalidate (Kc dm) φ (.deref (.var 0)) s₁
         if InvalidateOk (Kc dm) φ (.deref (.var 0)) s₁ ∧ lentOk (Kc dm) φ (.deref (.var 0)) s₂ then some (r, s₂) else none
@@ -1165,9 +1163,9 @@ theorem runAssign_SR (hint : TyS) (hrT : rT.m = TyM.nat) :
     setContent_SR]
   -- the strict write: `5` is a `Nat`, `*r`'s type AFTER the write (D425), as before it
   dsimp only [TyS.plain]
-  have hc5 : Sem.el0 Nat 5 ∈ₛ[(Kc dm).dm.read] (placeTy (Kc dm) φ (.deref (.var 0)) (SR rT yv (fun _ => .el0 Nat 5) t0 t1)).m ∧
+  have hc5 : ReadGood (Kc dm).dm.read (placeTy (Kc dm) φ (.deref (.var 0)) (SR rT yv (fun _ => .el0 Nat 5) t0 t1)).m (Sem.el0 Nat 5) ∧
       labTyOk (SR rT yv rv t0 t1) none (placeTy (Kc dm) φ (.deref (.var 0)) (SR rT yv (fun _ => .el0 Nat 5) t0 t1)).m :=
-    ⟨by rw [placeTy_SR_r, hrT]; exact ⟨5, rfl⟩, fun l h => by cases h⟩
+    ⟨.inl (by rw [placeTy_SR_r, hrT]; exact ⟨5, rfl⟩), fun l h => by cases h⟩
   have hc6 : InvalidateOk (Kc dm) φ (.deref (.var 0)) (SR rT yv (fun _ => .el0 Nat 5) t0 t1) ∧
       lentOk (Kc dm) φ (.deref (.var 0)) (SR rT yv (fun _ => .el0 Nat 5) t0 t1) :=
     ⟨Attack.invalidateOk_noInv (Kc dm) φ (fun _ _ => rfl) _ _, Attack.lentOk_deref (Kc dm) φ (pos := .bind 0 1) (resolve_SR_r _ _ _ _ _)⟩

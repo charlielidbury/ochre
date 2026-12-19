@@ -1547,7 +1547,7 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
       -- the place's type after the write (D425), read on a discarded copy of the state after it
       have hpt : placeTy K φ p s₃ = placeTy K φ' p s₃ := by unfold placeTy; rw [contentOf_congr K hφ hi₃ p]
       rw [hpt]
-      by_cases hcnd : v ∈ₛ[K.dm.read] (placeTy K φ' p s₃).m ∧ labTyOk s₁ R.label (placeTy K φ' p s₃).m
+      by_cases hcnd : ReadGood K.dm.read (placeTy K φ' p s₃).m v ∧ labTyOk s₁ R.label (placeTy K φ' p s₃).m
       rotate_left
       · rw [if_neg hcnd, if_neg hcnd]
       rw [if_pos hcnd, if_pos hcnd]

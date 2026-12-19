@@ -155,7 +155,7 @@ theorem setNone_inPlace (hok : dm.RecLeafOk optD r) (ρ : Assignment) (tl : Bool
   rw [show (TyS.plain (dm.tyR optD r)).label = none from rfl, hag]
   dsimp only
   -- the test at `*p`'s type AFTER the write (D425): through `*`, the type before it
-  rw [placeTy_assignAt_rootDeref hag (.inr rfl), placeTy_sN, if_pos ⟨hmem, fun _ h => by cases h⟩]
+  rw [placeTy_assignAt_rootDeref hag (.inr rfl), placeTy_sN, if_pos ⟨.inl hmem, fun _ h => by cases h⟩]
   have hr₁ : resolve s₁ pDeref = some (.bind 1 1, [.deref]) := by
     rw [resolve_envLe (assignAt_keeps hag).1, resolve_sN]
   have hinv : invalidate (KO dm) φw pDeref s₁ = s₁ := rfl

@@ -1583,6 +1583,38 @@ theorem placeTy_assignAt_rootDeref {p : Place} {v : Sem} {lab : Option Nat} {s s
   rw [placeTy_rootDeref p s' hp, placeTy_rootDeref p s hp, resolve_envLe he]
   split <;> simp only [ht]
 
+/-- **A binding written whole with a GOOD value at its stored type** (lead140, 19 December: the assignment's
+test is the read's, `ReadGood`): a member, as `sgood_setAt_const`; at a stored type meaning the error type, a
+value with no data, which the invariant admits of a binding (`GoodVal`'s second case). There the binding holds
+no borrow: a held label's content type is never the error type (its record is a member, `SGood.held`). -/
+theorem sgood_setAt_readGood {s : SState} {f i : Nat} {v : Sem} (hs : SGood K.dm K.Γ φ s)
+    (hpos : Pos.bind f i ∈ s.positions) (hv : ReadGood K.dm.read (s.tyAt (.bind f i)).m v) :
+    SGood K.dm K.Γ φ (s.setAt (.bind f i) fun _ => v) := by
+  rcases hv with hv | ⟨herr, hnd⟩
+  · exact sgood_setAt_const hs hv
+  have hval := valAt_setAt_const hpos v
+  refine ⟨fun ψ hψ f' i' hpi => ?_, fun ψ hψ p l hl => ?_, ?_, fun f' i' l hl => ?_, ?_, ?_, ?_⟩
+  · rw [typedF_setAt] at hψ
+    show GoodVal _ _ ((s.setAt _ _).valAt _ ψ) ((s.setAt _ _).tyAt _).m
+    rw [hval, tyAt_setAt]
+    split
+    · rename_i hq; rw [hq]; exact .inr ⟨herr, hnd⟩
+    · exact hs.bind ψ hψ f' i' (by rwa [SState.positions_setAt] at hpi)
+  · rw [SState.shape_setAt] at hl
+    rw [hval, heldTy_setAt]
+    split
+    · rename_i hq; subst hq
+      exfalso
+      have hm := hs.held l ((SState.mem_liveLabels s l).2 ⟨_, hpos, hl⟩)
+      rw [← hs.holderTy f i l hl, herr] at hm
+      exact DataModel.err_mem_false _ _ hm
+    · rw [typedF_setAt] at hψ; exact hs.holder ψ hψ p l hl
+  · rw [liveLabels_setAt, heldTy_setAt, heldMem_setAt]; exact hs.held
+  · rw [SState.shape_setAt] at hl; rw [tyAt_setAt, heldTy_setAt]; exact hs.holderTy f' i' l hl
+  · exact SState.setAt_rinv hs.acyc _ _ (fun _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
+  · exact SState.readsBelow_setAt hs.fresh _ _ (fun l ⟨_, _, h⟩ => absurd rfl h)
+  · exact hs.uniq.setAt _ _
+
 /-- **An assignment's write** (`assignAt`), the value checked at the place's type at the write and its
 label at that type (the strict `.assign` clause's test), then D112's invalidation (`invalidate`), where
 the strict test below a root (`lentOk`) passes.
@@ -1591,13 +1623,13 @@ ADDED HYPOTHESIS `hlou` (`RunPresInd`'s `LoU` for the label written, as in `sgoo
 borrow written at a root makes the root its holder, so the label is live after; `runT_rinv` concludes it
 of every result. -/
 theorem assignAt_sgood {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
-    (hs : SGood K.dm K.Γ φ s) (hv' : v ∈ₛ[K.dm.read] (placeTy K φ p s').m) (hl' : labTyOk s R.label (placeTy K φ p s').m)
+    (hs : SGood K.dm K.Γ φ s) (hv' : ReadGood K.dm.read (placeTy K φ p s').m v) (hl' : labTyOk s R.label (placeTy K φ p s').m)
     (hlab : LabOk K.dm s (v, R)) (hlou : LoU s R.label) (hao : AssignOk K φ p s)
     (h : assignAt K φ p v R.label s = some (r, s'))
     (hinv : InvalidateOk K φ p s') (hok : lentOk K φ p (invalidate K φ p s')) :
     GoodRes K.dm.read r ∧ LabOk K.dm s' r ∧ SGood K.dm K.Γ φ (invalidate K φ p s') := by
   -- at a root and through `*` the type after the write is the type before it (D425)
-  have hv : p.steps.2 = [] ∨ p.steps.2 = [.deref] → v ∈ₛ[K.dm.read] (placeTy K φ p s).m := fun hp => by
+  have hv : p.steps.2 = [] ∨ p.steps.2 = [.deref] → ReadGood K.dm.read (placeTy K φ p s).m v := fun hp => by
     rw [← placeTy_assignAt_rootDeref h hp]; exact hv'
   have hl : p.steps.2 = [] ∨ p.steps.2 = [.deref] → labTyOk s R.label (placeTy K φ p s).m := fun hp => by
     rw [← placeTy_assignAt_rootDeref h hp]; exact hl'
@@ -1645,7 +1677,7 @@ theorem assignAt_sgood {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
   by_cases hst : steps = [] ∨ steps = [.deref]
   · refine invalidate_sgood p ?_ hinv
     have hstp : p.steps.2 = [] ∨ p.steps.2 = [.deref] := by rw [← resolve_steps hres]; exact hst
-    have hvT : v ∈ₛ[K.dm.read] (s.tyAt (.bind f i)).m := by rw [← placeTy_root hres hst]; exact hv hstp
+    have hvT : ReadGood K.dm.read (s.tyAt (.bind f i)).m v := by rw [← placeTy_root hres hst]; exact hv hstp
     rcases hst with rfl | rfl
     · -- a root: the old borrow ends, the value is written, a written borrow is held there
       obtain ⟨-, -, -, hpos₃, hlou₃, hroot⟩ := assign_mid K φ (fun _ => True) hs₁.acyc hpos₁ hpb hlou₁ hsc
@@ -1666,15 +1698,20 @@ theorem assignAt_sgood {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
         rw [this] at hsc₂; simp only [Option.some.injEq, Prod.mk.injEq] at hsc₂; exact hsc₂.2.symm
       subst e3
       have hs₃ : SGood K.dm K.Γ φ (s₂.setAt (.bind f i) fun _ => v) :=
-        sgood_setAt_const hs₂ (by rw [hty₂]; exact hvT)
+        sgood_setAt_readGood hs₂ hpos₂ (by rw [hty₂]; exact hvT)
       cases hR : R.label with
       | none => exact hs₃
       | some l =>
         show SGood _ _ _ { (s₂.setAt (.bind f i) fun _ => v).takeLabel l with
           shape := fun q => if q = .bind f i then some l else ((s₂.setAt (.bind f i) fun _ => v).takeLabel l).shape q }
         have hlab' := hlab l hR
+        -- a labelled value is never at the error type: its record is a member of its content type
+        have hvT' : v ∈ₛ[K.dm.read] (s.tyAt (.bind f i)).m := hvT.resolve_right fun ⟨he, _⟩ => by
+          have h2 := hlab'.2
+          rw [hl hstp l hR, placeTy_root hres (.inl rfl), he] at h2
+          exact DataModel.err_mem_false _ _ h2
         refine sgood_hold hs₃ (by rw [SState.positions_setAt]; exact hpos₂) (valAt_setAt_self _ _ _ hpos₂)
-          (by rw [tyAt_setAt, hty₂]; exact hvT) ?_ ?_ (hlou₃ l hR) hold
+          (by rw [tyAt_setAt, hty₂]; exact hvT') ?_ ?_ (hlou₃ l hR) hold
         · rw [heldTy_setAt, hHT₂, tyAt_setAt, hty₂, hl hstp l hR, placeTy_root hres (.inl rfl)]
         · rw [heldTy_setAt, heldMem_setAt, hHT₂, hHM₂]; exact hlab'.2
     · -- through `*`: the holder's content written whole
@@ -1684,7 +1721,7 @@ theorem assignAt_sgood {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
         simp only [List.isEmpty_cons, Bool.false_eq_true, if_false] at hsc
         rw [this] at hsc; simp only [Option.some.injEq, Prod.mk.injEq] at hsc; exact hsc.2.symm
       subst e3
-      have hs₃ := sgood_setAt_const hs₁ (by rw [hty₁]; exact hvT)
+      have hs₃ := sgood_setAt_readGood hs₁ hpos₁ (by rw [hty₁]; exact hvT)
       cases R.label <;> exact hs₃
   · -- a field: the dependent-values area
     have hne : steps.isEmpty = false := by
@@ -1713,7 +1750,7 @@ theorem assign_tail_fund {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Re
     (hlab : LabOk K.dm s (v, R)) (hlou : LoU s R.label)
     (h : (match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) s with
       | some (r, s₁) =>
-        if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
+        if ReadGood K.dm.read (placeTy K φ p s₁).m v ∧ labTyOk s R.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
         else none

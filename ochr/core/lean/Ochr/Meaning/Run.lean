@@ -1536,8 +1536,13 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
         -- type its shape gives at the current earlier fields, a tree holding a constructor value by that value's
         -- own type (`DataModel.readTy`): the checker's reading of an open field (D64, D110, D112). As first written
         -- it read the type before the write, off the OLD content, and failed at the checker's strong update of a
-        -- tree to another instance (`StrongUpdate.OtherTree`, `Regress/AssignTypeAfter.lean`)
-        if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk s R.label (placeTy K φ p s₁).m then
+        -- tree to another instance (`StrongUpdate.OtherTree`, `Regress/AssignTypeAfter.lean`).
+        -- UNIFORM WITH THE READ (lead140, 19 December, the orchestrator's ruling on `AssignMemG`): the test is
+        -- the read's own, `ReadGood`: a member, or, where the place's type means the error type (a type the
+        -- bounded model has no universe for, an ill-formed equation type), a value with no data (a type value,
+        -- `⋆`), as the invariant (`Strict.GoodVal`) admits of what a place holds; never `⊥` (a moved value is
+        -- not assigned). Before, bare membership: the reference could never assign where the checker does
+        if ReadGood K.dm.read (placeTy K φ p s₁).m v ∧ labTyOk s R.label (placeTy K φ p s₁).m then
           -- D112: the write invalidates; STRICT below a root: the position stays an open member
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none

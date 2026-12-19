@@ -21,12 +21,12 @@ variable {K : RunCtx} {φ : Future}
 before D112's invalidation and the test below a root): what the frame property's assignment clause carries between the
 write and the whole-state test. -/
 theorem assignAt_struct {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res}
-    (hs : SGood K.dm K.Γ φ s) (hv' : v ∈ₛ[K.dm.read] (placeTy K φ p s').m) (hl' : labTyOk s R.label (placeTy K φ p s').m)
+    (hs : SGood K.dm K.Γ φ s) (hv' : ReadGood K.dm.read (placeTy K φ p s').m v) (hl' : labTyOk s R.label (placeTy K φ p s').m)
     (hlab : LabOk K.dm s (v, R)) (hlou : LoU s R.label) (hao : AssignOk K φ p s)
     (h : assignAt K φ p v R.label s = some (r, s')) :
     SStruct K.dm s' ∧ (p.steps.2 = [] ∨ p.steps.2 = [.deref] → SGood K.dm K.Γ φ s') := by
   -- at a root and through `*` the type after the write is the type before it (D425)
-  have hv : p.steps.2 = [] ∨ p.steps.2 = [.deref] → v ∈ₛ[K.dm.read] (placeTy K φ p s).m := fun hp => by
+  have hv : p.steps.2 = [] ∨ p.steps.2 = [.deref] → ReadGood K.dm.read (placeTy K φ p s).m v := fun hp => by
     rw [← Strict.placeTy_assignAt_rootDeref h hp]; exact hv'
   have hl : p.steps.2 = [] ∨ p.steps.2 = [.deref] → labTyOk s R.label (placeTy K φ p s).m := fun hp => by
     rw [← Strict.placeTy_assignAt_rootDeref h hp]; exact hl'
@@ -75,7 +75,7 @@ theorem assignAt_struct {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res
   by_cases hst : steps = [] ∨ steps = [.deref]
   · refine (fun hg => ⟨SGood.struct hg, fun _ => hg⟩) ?_
     have hstp : p.steps.2 = [] ∨ p.steps.2 = [.deref] := by rw [← hsteps]; exact hst
-    have hvT : v ∈ₛ[K.dm.read] (s.tyAt (.bind f i)).m := by rw [← placeTy_root hres hst]; exact hv hstp
+    have hvT : ReadGood K.dm.read (s.tyAt (.bind f i)).m v := by rw [← placeTy_root hres hst]; exact hv hstp
     rcases hst with rfl | rfl
     · -- a root: the old borrow ends, the value is written, a written borrow is held there
       obtain ⟨-, -, -, hpos₃, hlou₃, hroot⟩ := assign_mid K φ (fun _ => True) hs₁.acyc hpos₁ hpb hlou₁ hsc
@@ -96,15 +96,20 @@ theorem assignAt_struct {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res
         rw [this] at hsc₂; simp only [Option.some.injEq, Prod.mk.injEq] at hsc₂; exact hsc₂.2.symm
       subst e3
       have hs₃ : SGood K.dm K.Γ φ (s₂.setAt (.bind f i) fun _ => v) :=
-        sgood_setAt_const hs₂ (by rw [hty₂]; exact hvT)
+        sgood_setAt_readGood hs₂ hpos₂ (by rw [hty₂]; exact hvT)
       cases hR : R.label with
       | none => exact hs₃
       | some l =>
         show SGood _ _ _ { (s₂.setAt (.bind f i) fun _ => v).takeLabel l with
           shape := fun q => if q = .bind f i then some l else ((s₂.setAt (.bind f i) fun _ => v).takeLabel l).shape q }
         have hlab' := hlab l hR
+        -- a labelled value is never at the error type: its record is a member of its content type
+        have hvT' : v ∈ₛ[K.dm.read] (s.tyAt (.bind f i)).m := hvT.resolve_right fun ⟨he, _⟩ => by
+          have h2 := hlab'.2
+          rw [hl hstp l hR, placeTy_root hres (.inl rfl), he] at h2
+          exact DataModel.err_mem_false _ _ h2
         refine sgood_hold hs₃ (by rw [SState.positions_setAt]; exact hpos₂) (valAt_setAt_self _ _ _ hpos₂)
-          (by rw [tyAt_setAt, hty₂]; exact hvT) ?_ ?_ (hlou₃ l hR) hold
+          (by rw [tyAt_setAt, hty₂]; exact hvT') ?_ ?_ (hlou₃ l hR) hold
         · rw [heldTy_setAt, hHT₂, tyAt_setAt, hty₂, hl hstp l hR, placeTy_root hres (.inl rfl)]
         · rw [heldTy_setAt, heldMem_setAt, hHT₂, hHM₂]; exact hlab'.2
     · -- through `*`: the holder's content written whole
@@ -114,7 +119,7 @@ theorem assignAt_struct {p : Place} {v : Sem} {R : TyS} {s s' : SState} {r : Res
         simp only [List.isEmpty_cons, Bool.false_eq_true, if_false] at hsc
         rw [this] at hsc; simp only [Option.some.injEq, Prod.mk.injEq] at hsc; exact hsc.2.symm
       subst e3
-      have hs₃ := sgood_setAt_const hs₁ (by rw [hty₁]; exact hvT)
+      have hs₃ := sgood_setAt_readGood hs₁ hpos₁ (by rw [hty₁]; exact hvT)
       cases R.label <;> exact hs₃
   · -- a field: the structural part only
     have hne : steps.isEmpty = false := by
@@ -483,14 +488,14 @@ theorem assignTail_agree (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : Frame
     FrameAgreeI K φ σ s₀ ks
       (match SM.guarded (AssignOk K φ p) (assignAt K φ p v R.label) t with
         | some (r, s₁) =>
-          if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk t R.label (placeTy K φ p s₁).m then
+          if ReadGood K.dm.read (placeTy K φ p s₁).m v ∧ labTyOk t R.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
           else none
         | none => none)
       (match SM.guarded (AssignOk K φ p) (assignAt K φ p v R'.label) t' with
         | some (r, s₁) =>
-          if v ∈ₛ[K.dm.read] (placeTy K φ p s₁).m ∧ labTyOk t' R'.label (placeTy K φ p s₁).m then
+          if ReadGood K.dm.read (placeTy K φ p s₁).m v ∧ labTyOk t' R'.label (placeTy K φ p s₁).m then
           let s₂ := invalidate K φ p s₁
           if InvalidateOk K φ p s₁ ∧ lentOk K φ p s₂ then some (r, s₂) else none
           else none
@@ -571,11 +576,11 @@ theorem assignTail_agree (hs₀ : FrameStart s₀ ks) {t t' : SState} (h : Frame
               have e₂ : assignHold R'.label (a :: st) sc' (upPos ks.length pos) = sc' := by
                 unfold assignHold; cases R'.label <;> rfl
               rw [e₁, e₂]; exact placeTy_corr hs₀ hS0.acc p
-        by_cases htest : v ∈ₛ[K.dm.read] (placeTy K φ p (assignHold R'.label steps sc' (upPos ks.length pos))).m ∧
+        by_cases htest : ReadGood K.dm.read (placeTy K φ p (assignHold R'.label steps sc' (upPos ks.length pos))).m v ∧
             labTyOk t' R'.label (placeTy K φ p (assignHold R'.label steps sc' (upPos ks.length pos))).m
         rotate_left
         · rw [hpost, if_neg (fun h' => htest ⟨h'.1, (labTyOk_corr h hR hresD _).1 h'.2⟩), if_neg htest]; trivial
-        have hv : v ∈ₛ[K.dm.read] (placeTy K φ p (assignHold R.label steps sc pos)).m := by rw [hpost]; exact htest.1
+        have hv : ReadGood K.dm.read (placeTy K φ p (assignHold R.label steps sc pos)).m v := by rw [hpost]; exact htest.1
         have hl : labTyOk t R.label (placeTy K φ p (assignHold R.label steps sc pos)).m := by
           rw [hpost]; exact (labTyOk_corr h hR hresD _).2 htest.2
         obtain ⟨hv', hl'⟩ := htest
