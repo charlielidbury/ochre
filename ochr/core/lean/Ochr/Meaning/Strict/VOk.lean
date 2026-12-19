@@ -118,8 +118,9 @@ variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
 mutual
 /-- **The closed reading asks more than the open one** (lead140; PROVED): the two readings differ only at a successor
-(closed: its meaning a number), at a constructor value (closed: its fields closed and `IndOk`), and through a borrow or a
-static loan (the content at the same reading); no other kind's clause reads `cl`. Wherever a TEMPORARY (sound at the
+(closed: its meaning a number), at a constructor value of a declaration that is not `Prop`-sorted (closed: its fields
+closed and `IndOk`; lead142: its parameters' typing `PsOk`, and at a `Prop`-sorted one everything, is asked at both),
+and through a borrow or a static loan (the content at the same reading); no other kind's clause reads `cl`. Wherever a TEMPORARY (sound at the
 closed reading, `Rel.vok`) moves into a BINDING or a place (asked the open reading): lead139's class 1 (`LetPushG` and
 its variants, `LetLazyPushG`, `AssignWriteG`, `AssignLentProofC`, `DropValueG`'s write-back). -/
 theorem vok_open : ∀ {v : Value}, VOk K ρ φ true v → VOk K ρ φ false v
