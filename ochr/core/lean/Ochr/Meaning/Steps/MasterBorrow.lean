@@ -69,7 +69,12 @@ is structurally good (`SStruct`: the strict test is later, `LentOkG`). lead117 a
 content lent owed the type agreement) to carry the borrow step's share of lead115's state for `PlaceTypeG` (an untyped
 borrow, in an unchecked run, of a binding of the unchecked suffix holding `⋆` at a data reading: the borrow's guard read
 the borrow, never the token); FALSE AS STATED there. REMOVED (lead118): `AgreeOwed` now sees through the borrow
-(`agreeOwed_borrow`), so the borrow step's own guard is the content's and supplies `PlaceOwed` directly. -/
+(`agreeOwed_borrow`), so the borrow step's own guard is the content's and supplies `PlaceOwed` directly. RESTATED (lead136, 19 December): FALSE
+AS STATED at a typed borrow of a binding holding an open value (lead135, OPEN.md row 163); it now takes, in a typed
+run, what its strict test asks: the content the reference finds is a member of its type, supplied by `borrow_coreT`
+from [Repack] "borrowed whole" (`RepackC` on the type part `BorrowInvD` hands over, `RepackSoundM` and `SealedReadG`
+at the access, `AccessWhole`) and `BorrowZeroG` (the `err` corner of `ReadGood`). In an untyped run the premise before
+it (the reference's own success) gives it. -/
 def BorrowLendG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stB : MState) (s : SState) (p : Place) (pos : Pos)
     (w E : Value),
@@ -81,11 +86,28 @@ def BorrowLendG : Prop :=
     (valAt stA.env pos).updAt (fun _ => .loan stA.nextLoan) p.steps.2 = some E →
     Kern { stA with env := Env.setAtE stA.env pos E, nextLoan := stA.nextLoan + 1 } stB →
     (stA.typing = false → (SM.strictS K.dm.read (borrowPlace K φ p) s).isSome) →
+    (stA.typing = true → ∀ x s', contentOf K φ p s = some (x, s') → x.1 ∈ₛ[K.dm.read] x.2.1.m) →
     ∃ (π' : Nat → Nat) (r : Res) (s₁ : SState), SM.strictS K.dm.read (borrowPlace K φ p) s = some (r, s₁) ∧
       (∀ l, l < stA.nextLoan → π' l = π l) ∧
       meanV K ρ (fun l => φ (π' l)) r.2 (.borrow stA.nextLoan w) = r.1 ∧ r.2.label = some (π' stA.nextLoan) ∧
       Pre K ρ (stB.withTempT (.borrow stA.nextLoan w) none) ∧
       Rel K ρ φ π' (stB.withTempT (.borrow stA.nextLoan w) none) s₁ ∧ Strict.SStruct K.dm s₁
+
+/-- **A typed borrow's content is no type value or `⋆` at `err`** (lead136; MIXED; unproved: OPEN.md row 280): at a
+TYPED run of the borrow of `p` (`evalCore` of `.borrow p`, which passed D66's test `isBorrowable`: the place's type is
+in `Type₀`) from related states, a content the reference finds at `p` that is good to read (`ReadGood`: what
+[Repack]'s model half gives) is a MEMBER of its type (what the strict `borrowPlace` asks). The two differ at one
+corner only: `ReadGood`'s second disjunct, a type value or `⋆` at a type meaning `err` (`Type₁` as a value, its type
+`Type₂`; a proof at a proposition whose meaning is `err`). Argued: the checker types the place in `Type₀` (D66: never
+a proposition, `Prop`, a universe); its content means the reference's (the relation); a type value's or `⋆`'s
+checker type is a universe or a proposition, never in `Type₀`. Not tested. Its checker half: D66 passed, which
+`BorrowInvD` drops (its type part is the read's `placeTyPart`); so it takes the borrow's whole run. -/
+def BorrowZeroG : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState) (s : SState) (p : Place)
+    (m bh : Nat) (hint given : Option Value) (v : Value) (T? : Option Value),
+    ModeR st → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
+    Runs (Ochr.evalCore (m + 1) true (.borrow p) hint given) st bh (v, T?) st' →
+    ∀ x s', contentOf K φ p s = some (x, s') → ReadGood K.dm.read x.2.1.m x.1 → x.1 ∈ₛ[K.dm.read] x.2.1.m
 
 /-- **D112's open, one step for its three callers** (mixed; STATED; rows I01 to I03 for its checker half
 `openWriteFoldG` (PROVED), BO01 to BO03 for the rest): from related states, `openWrite` of `p` against the reference's
@@ -192,6 +214,8 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
     (hLO : LentOkG) (hQO : QuietOpenWriteG) (hK : ∀ n, (K.C.global n).2.label = none)
     -- lead134 (`AccessG`'s case (A)): the context condition (`OpaqueCtx.globals`)
     (hoc : OpaqueCtx K)
+    -- lead136: [Repack] "borrowed whole" in the model, as the read takes it, and D66's `err` corner
+    (hRC : RepackC) (hRS : RepackSoundM) (hSR : SealedReadG) (hBZ : BorrowZeroG)
     {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) (hih : IH K φ (m + 1)) :
     CoreSimKT K ρ φ (m + 1) (.borrow p)
       (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false)) := by
@@ -235,6 +259,19 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
         obtain ⟨r, s₁, hs, -⟩ := hokU (by rw [← hty, ← hty₁, ← hty₂]; exact e)
         show (SM.strictS K.dm.read (borrowPlace K φ p) s).isSome
         rw [← strictS_congr hguard, hs]; rfl)
+      -- lead136: typed, [Repack] "borrowed whole" passed: the content is good to read (`RepackSoundM` at the access),
+      -- and a member (`BorrowZeroG`)
+      (fun e x s' hx => by
+        have e₁ : st₁.typing = true := by rw [← hty₂]; exact e
+        have ht : typed = true := by rw [← hty, ← hty₁]; exact e₁
+        subst ht
+        obtain ⟨T', -, hold⟩ := hRC (n + 1) st.wantHere p st st₁ b₁ T hm hT
+        have haw : AccessWhole p st₁ w := ⟨n, b₂, stA, pos, hacc, hpos₁, hfol, hnb, dataHole_false_of_hasHole hhole⟩
+        have hco : ContentOk { K with Δ := Δ₁ } φ p s := by unfold ContentOk; rw [hres]; exact hAok
+        exact hBZ K ρ φ π st st' s p (n + 1) bh hint _ _ _ hm hp hr hS h x s' hx
+          (hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p (n + 1) T' w (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1)
+            hp₁ hr₁ hS e₁ hco (hoc.withΔ Δ₁) hflP hold haw x s' hx
+            (hSR { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p w (hm.of_modeEq hK₁.mode) hp₁ hr₁ e₁ haw x s' hx)))
   rw [borrowPlace_withΔ] at hbor
   -- the open
   have hkP : Kern (stB.withTempT (.borrow stA.nextLoan w) none) (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) :=
@@ -316,10 +353,13 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
 as no proof and the place as decided data** (lead83), with what the run keeps, the returned value's kind and the reading
 handed down (`EvalSimK`'s entry conditions). ASSUMES 7 named facts: `EvalInvDT` (checker; PROVED,
 `Machine.evalInvDT`), `BorrowInvD` (checker; its prefix PROVED), `PlaceTypeG`, `AccessG`, `BorrowLendG`, `OpenStepG`
-(with `openWriteFoldG`, PROVED, beneath it), `LentOkG` (mixed); and the globals label-free (`FundCtx`). It uses no
-induction hypothesis (a borrow has no sub-run). -/
+(with `openWriteFoldG`, PROVED, beneath it), `LentOkG` (mixed); and the globals label-free (`FundCtx`); since lead136
+(19 December) also [Repack] "borrowed whole" as the place step takes "read whole": `RepackC` (checker), `RepackSoundM`
+(mixed), `SealedReadG` (entry), and `BorrowZeroG` (mixed: D66's `err` corner). It uses no induction hypothesis (a
+borrow has no sub-run). -/
 theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL : BorrowLendG)
-    (hOS : OpenStepG) (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none) (hoc : OpaqueCtx K) :
+    (hOS : OpenStepG) (hLO : LentOkG) (hK : ∀ n, (K.C.global n).2.label = none) (hoc : OpaqueCtx K)
+    (hRC : RepackC) (hRS : RepackSoundM) (hSR : SealedReadG) (hBZ : BorrowZeroG) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (p : Place), p.Direct →
       EvalSimK { K with Δ := Δ } ρ φ n (.borrow p)
         (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false) ∧
@@ -334,7 +374,8 @@ theorem stepBorrow_direct (hET : EvalInvDT) (hBI : BorrowInvD) (hPT : PlaceTypeG
     (fun a b hk ha => ⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1,
       by rw [← ColumnC.topReadings_kern hk]; exact ha.2.1, by rw [← ColumnC.topReadings_kern hk]; exact ha.2.2⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2.2)
-    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO quietOpenWriteG hK (hoc.withΔ Δ) hdir
+    (fun st st' typed hint v T? s π hue hP => borrow_coreT (K := { K with Δ := Δ }) hBI hPT hA hBL hOS hLO quietOpenWriteG hK (hoc.withΔ Δ) hRC hRS hSR hBZ
+      hdir
       (fun m' hm' => hih m' (by omega)) st st' typed hint v T? s π hue ⟨hP.1, hP.2.1⟩)
 
 end

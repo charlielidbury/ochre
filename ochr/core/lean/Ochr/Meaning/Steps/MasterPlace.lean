@@ -209,6 +209,61 @@ def ReadOutG : Prop :=
 def RepackHolds (n : Nat) (p : Place) (T : Value) (st : MState) : Prop :=
   ∃ (b : Nat) (st' : MState), Runs (Ochr.repackAt n p T "read whole") st b () st'
 
+/-- **The checker's access of `p` from `st₁` finds the content `v`, whole in its data** (lead136): `accessPath` then
+`accessInside` (at some fuel) from `st₁`, the place's root at `pos` in `st₁`, its content `v` there after the access,
+not `⊥`, no `⊥` in its data (`dataHole`). What BOTH whole readers of a place hold where [Repack] ran: the read
+(`ReadInvD` with `ReadOutC`: `accessWhole_of_read`) and the borrow (`BorrowInvD`, whose `hasHole` test is stronger:
+`dataHole_false_of_hasHole`). [Repack]'s model half (`RepackSoundM`, its parts) and its entry premise (`SealedReadG`)
+take it in place of the read's run (lead136, 19 December), so that the borrow takes them too: what they argue from
+is the access and the content's wholeness, never the read's move or copy. A borrow reaches what the read does not:
+a content of an UNSIZED type (`readPlace`'s `unsizedCheck`; a borrow is how such a place is used). -/
+def AccessWhole (p : Place) (st₁ : MState) (v : Value) : Prop :=
+  ∃ (k b : Nat) (stA : MState) (pos : Pos), Runs (do Ochr.accessPath k p; Ochr.accessInside k p) st₁ b () stA ∧
+    ckVarPos st₁.env p.steps.1 = some pos ∧ (valAt stA.env pos).follow p.steps.2 = some v ∧ v ≠ .bot ∧
+    dataHole v = false
+
+mutual
+/-- A `⊥` in a value's data is an atom `⊥` of it. -/
+theorem anyAtom_bot_of_dataHole : (v : Value) → dataHole v = true → v.anyAtom (· == .bot) = true
+  | .bot, _ => by unfold Value.anyAtom; rfl
+  | .ind _ _ _ _ fs, h => by
+    unfold Value.anyAtom; rw [dataHole] at h; simp only [anyAtomList_bot_of_dataHoleList fs h, Bool.or_true]
+  | .borrow _ c, h => by
+    unfold Value.anyAtom; rw [dataHole] at h; simp only [anyAtom_bot_of_dataHole c h, Bool.or_true]
+  | .gloan _ c, h => by
+    unfold Value.anyAtom; rw [dataHole] at h; simp only [anyAtom_bot_of_dataHole c h, Bool.or_true]
+  | .zero, h | .succ _, h | .unit, h | .gfn _, h | .clo _ _ _, h | .loan _, h | .abs _, h | .sealed _, h
+  | .proof, h | .tNat, h | .tUnit, h | .tEq _ _ _, h | .tRef _, h | .tPi _ _ _, h | .sort _, h | .tInd _ _, h => by
+    simp [dataHole] at h
+termination_by structural v => v
+
+theorem anyAtomList_bot_of_dataHoleList : (fs : List Value) → dataHoleList fs = true →
+    Value.anyAtomList (· == .bot) fs = true
+  | [], h => by simp [dataHoleList] at h
+  | a :: as, h => by
+    rw [dataHoleList, Bool.or_eq_true] at h
+    unfold Value.anyAtomList
+    rcases h with h | h
+    · simp only [anyAtom_bot_of_dataHole a h, Bool.true_or]
+    · simp only [anyAtomList_bot_of_dataHoleList as h, Bool.or_true]
+termination_by structural fs => fs
+end
+
+/-- The borrow's test (`hasHole`: no `⊥` anywhere) is stronger than the read's (`dataHole`: none in its data). -/
+theorem dataHole_false_of_hasHole {v : Value} (h : v.hasHole = false) : dataHole v = false := by
+  cases e : dataHole v
+  · rfl
+  · have := anyAtom_bot_of_dataHole v e
+    unfold Value.hasHole at h; rw [this] at h; cases h
+
+/-- **The read's run gives `AccessWhole`** (from the checker facts the place step already takes: `ReadInvD`, the
+access and its content; `ReadOutC`, its data whole). -/
+theorem accessWhole_of_read (hRI : ReadInvD) (hROC : ReadOutC) {D : Decisions} {Γ : List IndDecl} {n : Nat}
+    {p : Place} {st st' : MState} {bh : Nat} {v : Value} (hm : ModeR st) (hinv : Inv D Γ st.norm)
+    (hD : DecTab D st') (h : Runs (Ochr.readPlace (n + 1) p) st bh v st') : AccessWhole p st v := by
+  obtain ⟨stA, pos, bA, hacc, -, hpos, hcont, hnb, -⟩ := hRI n p st st' bh v D hm hD h
+  exact ⟨n, bA, stA, pos, hacc, hpos, hcont, hnb, (hROC D Γ (n + 1) p st st' bh v hm hinv h).1⟩
+
 
 /-- **A sealed program means what the checker types it at** (lead114, the orchestrator's ruling on lead114's State
 1): at hint `hint`, the sealed program `t` means `err` or a member of the meaning of every type the checker's
@@ -263,10 +318,8 @@ means a whole ill-typed value, which `SealedTypedAt`'s `err` disjunct does not c
 of the family the relation's soundness field (`VOk` at every future of the family) speaks of, so that field can
 supply this premise. Its consumers (`RepackSoundM`, `RepackPlainG`, `RepackFullG`) take it at the same future. -/
 def SealedReadG : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
-    (m b : Nat) (v : Value),
-    ModeR st₁ → Pre K ρ st₁ → Rel K ρ φ π st₁ s → st₁.typing = true →
-    Runs (Ochr.readPlace m p) st₁ b v st' →
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place) (v : Value),
+    ModeR st₁ → Pre K ρ st₁ → Rel K ρ φ π st₁ s → st₁.typing = true → AccessWhole p st₁ v →
     ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => s'.typedFuture φ (π l)) st₁ x.2.1 v
 
 /-- **[Repack]'s MODEL half** (lead94, RULING-94-1 (2); MODEL; unproved. FALSE AS FIRST STATED, by unfolding, at a
@@ -289,12 +342,11 @@ holder's content a member of its recorded type, `EndOk`); without them FALSE at 
 content was left open (OPEN.md row 225). The one consumer (`place_coreT`, through `readPlace_sim`) reads it only in a
 typed run, where `AccessG` gives the strict ends. -/
 def RepackSoundM : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
-    (n m b : Nat) (T v : Value),
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
+    (n : Nat) (T v : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
     st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
-    K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
-    Runs (Ochr.readPlace m p) st₁ b v st' →
+    K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ → AccessWhole p st₁ v →
     ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => s'.typedFuture φ (π l)) st₁ x.2.1 v →
       ReadGood K.dm.read x.2.1.m x.1
 
@@ -323,12 +375,11 @@ sealed program meaning an open value (repaired by the context condition `OpaqueC
 RULING 2; that repair was itself vacuous, its fields reading dead fields of `K.C`, and is deleted (lead117): what a
 sealed program or closure in the read's value needs is to come from the soundness invariant on values, `Strict.VOk`). -/
 def RepackPlainG : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
-    (n m b : Nat) (T v : Value),
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
+    (n : Nat) (T v : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
     st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
-    K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ →
-    Runs (Ochr.readPlace m p) st₁ b v st' →
+    K.D.flags (scopeOf s) (.place p) = (false, false) → RepackHolds n p T st₁ → AccessWhole p st₁ v →
     ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => s'.typedFuture φ (π l)) st₁ x.2.1 v →
       ReadGood K.dm.read x.2.1.m x.1 ∨
         (K.dm.OMem K.Γ x.2.1.m x.1 ∧ x.1.whole ∧ K.dm.Plain x.2.1.m x.1)
@@ -337,8 +388,8 @@ def RepackPlainG : Prop :=
 a plain whole open member is a member; lead114: `Plain` asks "not a number in tuple form" only at the nodes the walk
 visits, so no `NoTuple` of the whole value). -/
 theorem repackSoundM_of_plain (h : RepackPlainG) : RepackSoundM := by
-  intro K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx hsr
-  rcases h K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx hsr with hg | ⟨hO, hw, hpl⟩
+  intro K ρ φ π st₁ s p n T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx hsr
+  rcases h K ρ φ π st₁ s p n T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx hsr with hg | ⟨hO, hw, hpl⟩
   · exact hg
   · exact .inl (DataModel.plain_mem hO hw hpl)
 
@@ -378,13 +429,13 @@ read finds is `ReadGood`. Argued: `none` is a place behind a loan at `st₁`; th
 holder's content is a member of its recorded type (`EndOk`, through `ContentOk`), and the place is a part of it; at
 `⊥` the read fails. Not tested. -/
 def RepackUnreachedG : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
-    (m b : Nat) (v : Value) (o : Option Value),
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
+    (v : Value) (o : Option Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
     st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' o st'') → (o = none ∨ o = some .bot) →
-    Runs (Ochr.readPlace m p) st₁ b v st' →
+    AccessWhole p st₁ v →
     ∀ x s', contentOf K φ p s = some (x, s') → ReadGood K.dm.read x.2.1.m x.1
 
 /-- **The full test is sound in the model** (lead114; MIXED; unproved): at `RepackPlainG`'s premises (the entry
@@ -399,13 +450,13 @@ soundness (`conv_sound_plain`/`conv_sound_fo`: `PremFn`, `UnitOk`) and the sound
 compares with (`fieldTypesOf`: the shape's type at the earlier fields' meanings), and the content meaning the read's
 value at the walk's hints (what `readPlace_sim` concludes, here owed inside). -/
 def RepackFullG : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
-    (m b : Nat) (T v w : Value),
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
+    (T v w : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
     st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' (some w) st'') → RepackPassed T st₁ w →
-    Runs (Ochr.readPlace m p) st₁ b v st' →
+    AccessWhole p st₁ v →
     ∀ x s', contentOf K φ p s = some (x, s') → SealedReadOk K ρ (fun l => s'.typedFuture φ (π l)) st₁ x.2.1 v →
       ReadGood K.dm.read x.2.1.m x.1
 
@@ -426,13 +477,13 @@ too (lead114, second burst): as first stated (open member ∧ whole ∧ plain) F
 `err` (`Type₁` as a value, its type `Type₂` meaning `err`): `GoodVal`'s second branch, a value with no data at `err`,
 is `ReadGood`'s `err` clause, and no open member. -/
 def RepackSkipG : Prop :=
-  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ st' : MState) (s : SState) (p : Place)
-    (m b : Nat) (T v w : Value),
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (p : Place)
+    (T v w : Value),
     ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
     st₁.typing = true → ContentOk K φ p s → OpaqueCtx K →
     K.D.flags (scopeOf s) (.place p) = (false, false) →
     (∃ (b' : Nat) (st'' : MState), Runs (Ochr.content? p) st₁ b' (some w) st'') → RepackSkipped T st₁ w →
-    Runs (Ochr.readPlace m p) st₁ b v st' →
+    AccessWhole p st₁ v →
     ∀ x s', contentOf K φ p s = some (x, s') →
       ReadGood K.dm.read x.2.1.m x.1 ∨ (K.dm.OMem K.Γ x.2.1.m x.1 ∧ x.1.whole ∧ K.dm.Plain x.2.1.m x.1)
 
@@ -441,12 +492,12 @@ Steps/RepackSplit.lean, where `repackPlainG_of'` takes only the other three), an
 `⊥` (`RepackUnreachedG`), the full test passed (`RepackFullG`), the skip (`RepackSkipG`). -/
 theorem repackPlainG_of (hC : RepackSplitC) (hU : RepackUnreachedG) (hF : RepackFullG) (hK : RepackSkipG) :
     RepackPlainG := by
-  intro K ρ φ π st₁ st' s p n m b T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx hsr
+  intro K ρ φ π st₁ s p n T v hM hsz hP hR hS hty hok hoc hfl hRH hrd x s' hx hsr
   obtain ⟨o, hw, hno | hbot | ⟨w, rfl, hsk | hpa⟩⟩ := hC n p T st₁ hRH
-  · exact .inl (hU K ρ φ π st₁ st' s p m b v o hM hsz hP hR hS hty hok hoc hfl hw (.inl hno) hrd x s' hx)
-  · exact .inl (hU K ρ φ π st₁ st' s p m b v o hM hsz hP hR hS hty hok hoc hfl hw (.inr hbot) hrd x s' hx)
-  · exact hK K ρ φ π st₁ st' s p m b T v w hM hsz hP hR hS hty hok hoc hfl hw hsk hrd x s' hx
-  · exact .inl (hF K ρ φ π st₁ st' s p m b T v w hM hsz hP hR hS hty hok hoc hfl hw hpa hrd x s' hx hsr)
+  · exact .inl (hU K ρ φ π st₁ s p v o hM hsz hP hR hS hty hok hoc hfl hw (.inl hno) hrd x s' hx)
+  · exact .inl (hU K ρ φ π st₁ s p v o hM hsz hP hR hS hty hok hoc hfl hw (.inr hbot) hrd x s' hx)
+  · exact hK K ρ φ π st₁ s p T v w hM hsz hP hR hS hty hok hoc hfl hw hsk hrd x s' hx
+  · exact .inl (hF K ρ φ π st₁ s p T v w hM hsz hP hR hS hty hok hoc hfl hw hpa hrd x s' hx hsr)
 
 /-- `readPlace` of a structure update of the context at `Δ` is `readPlace` at the context (it reads the data model,
 the declarations and the decisions only). -/
@@ -730,9 +781,10 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
         have ht : typed = true := by rw [← hty, ← hty₁]; exact e
         subst ht
         obtain ⟨T, -, hold⟩ := hRC (n + 1) st.wantHere p st st₁ b₁ T? hm hT
-        exact hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st' s p (n + 1) (n + 1) b₂ T v (hm.of_modeEq hK₁.mode)
-          (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS e hco (hoc.withΔ Δ₁) hfl hold hR x s'' hx'
-          (hSR { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ st' s p (n + 1) b₂ v (hm.of_modeEq hK₁.mode) hp₁ hr₁ e hR x s'' hx'))
+        have haw : AccessWhole p st₁ v := accessWhole_of_read hRI hROC (hm.of_modeEq hK₁.mode) hp₁.inv hD hR
+        exact hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p (n + 1) T v (hm.of_modeEq hK₁.mode)
+          (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS e hco (hoc.withΔ Δ₁) hfl hold haw x s'' hx'
+          (hSR { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p v (hm.of_modeEq hK₁.mode) hp₁ hr₁ e haw x s'' hx'))
       hD hR
   refine ⟨⟨ρ', Δ', π', r, s', he₁.trans he', by rw [hx]; exact hrd, hmean, ?_, hlab,
     Pre.of_kern (kern_withTempT_none st' v T?) hp', Rel.of_kern (kern_withTempT_none st' v T?) hr',
