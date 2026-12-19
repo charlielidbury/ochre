@@ -46,11 +46,14 @@ lead141 (19 December): the content borrowed holds NO LOAN AND NO MARK anywhere (
 (`hasBorrow = false`): what the borrow pushed into a temporary may hold (`TempOk.borrow`) and what makes its soundness
 future-free (`Strict.vok_close_noLoan`). NOT by unfolding (unlike the rest): the access ends every loan lent from the
 place (`accessInside`, as for the read, `ReadOutC`), and no borrow inside data (D48) with the top tested (`∀ l c`) leaves
-none. OWED: its own gating row in the test tool (the orchestrator adds it with the next sweep). -/
+none. OWED: its own gating row in the test tool (the orchestrator adds it with the next sweep).
+RESTATED (lead145, 19 December; `OPEN.md` row 162, lead144's attack: FALSE from a state outside the invariant, where those
+new conjuncts fail: no state invariant was a premise): it takes the mode and the checker's invariant, `ModeR st` and
+`Inv D Γ st.norm`, as the read's checker fact `ReadOutC` does; `borrow_coreT` holds both (`hm`, `hp.inv`). -/
 def BorrowInvD : Prop :=
-  ∀ (m : Nat) (typed : Bool) (p : Place) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat)
-    (v : Value) (T? : Option Value),
-    p.Direct → (∀ l, st.Occurs l → l < st.nextLoan) → Runs (Ochr.evalCore (m + 1) typed (.borrow p) hint given) st bh (v, T?) st' →
+  ∀ (D : Decisions) (Γ : List IndDecl) (m : Nat) (typed : Bool) (p : Place) (hint : Option Value) {given : Option Value}
+    (st st' : MState) (bh : Nat) (v : Value) (T? : Option Value),
+    p.Direct → ModeR st → Inv D Γ st.norm → (∀ l, st.Occurs l → l < st.nextLoan) → Runs (Ochr.evalCore (m + 1) typed (.borrow p) hint given) st bh (v, T?) st' →
     ∃ (n : Nat) (T : Option Value) (st₁ stA stB stO : MState) (pos : Pos) (w E : Value) (b₁ b₂ b₃ : Nat),
       m = n + 1 ∧ Runs (placeTyPart m typed st.wantHere p) st b₁ T st₁ ∧
       Runs (do Ochr.accessPath n p; Ochr.accessInside n p) st₁ b₂ () stA ∧
@@ -255,7 +258,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
   intro st st' typed hint v T? s π hue hP hty hm _ _ _ _ hp _ hr hS _ _ _ _ hec _ hfl hok hD _ _ bh h
   have hDst : DecTab K.D st := DecTab.back hD (Machine.grows_evalCore _ _ _ _ st bh _ st' h)
   obtain ⟨n, T, st₁, stA, stB, stO, pos, w, E, b₁, b₂, b₃, rfl, hT, hacc, hpos₁, hposA, hfol, hnb, hnbr, hhole, hlm, hhb, hE,
-    hkB, htyB, hKP, hopen, rfl, rfl, hkO, hKO, hgA, -⟩ := hBI m typed p hint st st' bh v T? hdir hp.labels h
+    hkB, htyB, hKP, hopen, rfl, rfl, hkO, hKO, hgA, -⟩ := hBI K.D K.Γ m typed p hint st st' bh v T? hdir hm hp.inv hp.labels h
   have hflP : K.D.flags (scopeOf s) (.place p) = (false, false) := by rw [scopeOf_rel hr]; exact hP.2
   obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁, -, hTP⟩ :=
     hPT K ρ φ π st st₁ s p (n + 1) b₁ typed st.wantHere T (fun m' hm' => hih m' (Nat.lt_succ_of_lt hm')) hflP hm hP.1 hp hr
