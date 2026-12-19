@@ -128,6 +128,14 @@ def BorrowZeroG : Prop :=
     Runs (Ochr.evalCore (m + 1) true (.borrow p) hint given) st bh (v, T?) st' →
     ∀ x s', contentOf K φ p s = some (x, s') → ReadGood K.dm.read x.2.1.m x.1 → x.1 ∈ₛ[K.dm.read] x.2.1.m
 
+/-- **The reference's state right after its own access of `p` and the lend or the write there** (lead145; the premise of
+`OpenStepG`, `OPEN.md` row 164): the result of `borrowPlace` of `p` (its access, path and content, then the lend) or of
+`assignAt` at `p` (its access, then the write), from some state. What it gives the open: no live label lent at a prefix
+of `p` (argued: the access ended each label its path reaches; the lend or the write puts one at `p` only). -/
+def AccessedAt (K : RunCtx) (φ : Future) (p : Place) (s : SState) : Prop :=
+  (∃ (s₀ : SState) (r : Res), borrowPlace K φ p s₀ = some (r, s)) ∨
+    ∃ (s₀ : SState) (w : Sem) (L : Option Nat) (x : Res), assignAt K φ p w L s₀ = some (x, s)
+
 /-- **D112's open, one step for its three callers** (mixed; STATED; rows I01 to I03 for its checker half
 `openWriteFoldG` (PROVED), BO01 to BO03 for the rest): from related states, `openWrite` of `p` against the reference's
 `invalidate` of `p` (each place the table's `invalidated` gives accessed, path and content, and moved where it exists):
@@ -137,10 +145,18 @@ every invalidated place, path and content, where the checker accesses only a lea
 in its hypotheses): no live loan on the path of an invalidated place (the caller's access of `p` ended those on its
 prefix's path, and the caller's write or lend put none there; row O01), and a proof field's content holding no loan and
 no mark (row BO02); with the table's `invalidated` being the decision's answer (`DecTab.invalidated`) and `openWrite`
-being the loop over it (`openWriteFoldG`, PROVED). -/
+being the loop over it (`openWriteFoldG`, PROVED). RESTATED (lead145, 19 December; `OPEN.md` row 164, lead144's attack:
+FALSE from a related state where a live borrow is lent at a prefix of `p`, `w` lent whole by `r = &w` and the open of
+`w.0`: the reference's `invalidate` accesses the invalidated `w.1`'s path and ends `r`'s label, the checker's `openWrite`
+skips `w.1`, its content behind the loan): the fact takes the premise that the reference's state is the one its OWN
+access of `p` and the write or lend at `p` left (`AccessedAt`), which each caller holds verbatim (the borrow: `hbor`,
+`borrowPlace`'s run; the write: `hat`, `assignAt`'s run); what it gives is that no live label is lent at a prefix of `p`
+(the access ended every label on `p`'s path; the write or the lend puts a label at `p` itself only), so the related
+checker state has no loan there either (`Rel`). -/
 def OpenStepG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st st' : MState) (s : SState) (p : Place) (n b : Nat),
     ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SStruct K.dm s → DecTab K.D st' →
+    AccessedAt K φ p s →
     (st.typing = false → InvalidateOk K φ p s) →
     Runs (Ochr.openWrite (n + 1) p) st b () st' →
     InvalidateOk K φ p s ∧
@@ -304,7 +320,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
   obtain ⟨hIO, ρ₄, Δ₄, π₄, he₄, hK₄, hty₄, hg₄, hp₄, hr₄⟩ :=
     hOS { K with Δ := Δ₂ } ρ₂ φ πL (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) stO s₁ p n b₃
       (hm.of_modeEq hKPs.mode) (by rw [hKPs.size]; exact hP.1)
-      (Pre.of_kern hkP hpL) (Rel.of_kern hkP hrL) hstruct hDO hIOu hopen
+      (Pre.of_kern hkP hpL) (Rel.of_kern hkP hrL) hstruct hDO (.inl ⟨s, r, strictS_inv hbor⟩) hIOu hopen
   rw [invalidateOk_withΔ] at hIO
   rw [invalidate_withΔ] at hr₄
   have hlent : lentOk K φ p (invalidate K φ p s₁) := hLO K ρ φ π st s s₁ p r hS hp hr hDst hbor hIO

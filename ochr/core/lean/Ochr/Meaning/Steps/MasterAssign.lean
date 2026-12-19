@@ -427,6 +427,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
   obtain ⟨hIO, ρ₄, Δ₄, π₄, he₄, hK₄, hty₄, hg₄, hp₄, hr₄⟩ :=
     hOS { K with Δ := Δ₂ } ρ₂ φ π₂ stT st' s₂ p n b₄ (hmK'.of_modeEq hK₂.mode)
       (by rw [hK₂.size, Machine.quiet_size hqK, size_withTempT]; exact hsz₁) hp₂ hr₂ hst₂ hD
+      (.inr ⟨s₁, _, _, _, hat⟩)
       (fun e => by
         obtain ⟨r₀, s₂', -, hg', -, hio⟩ := hU (by rw [← hty, ← htyK, ← hty₂]; exact e)
         rw [hg] at hg'
