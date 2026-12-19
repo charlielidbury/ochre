@@ -157,6 +157,28 @@ theorem runT_matchTail_none {K : RunCtx} {ρ : Assignment} {φ : Future} {H : Ty
     | exact absurd rfl hnp
     | simp only [hc, tailHint_true, harm]
 
+/-- **The reference's tail match at several constructors passes its join's strict test where it runs** (lead145,
+PROVED by unfolding, as `runT_matchSev_val`): the join's `optCheck` fails the run otherwise. -/
+theorem jok_of_runT_matchSev {K : RunCtx} {ρ : Assignment} {φ : Future} {H : TyS} {p : Place} {ty : String}
+    {arms : List (Hint × Term)} {s sA s₁ : SState} {tg : Sem} {c : Nat} {r : Res} (hone : oneCtor K.Γ ty = false)
+    (hfl : K.D.flags (scopeOf s) (.matchInd p ty arms) = (false, false)) (hT : TagOk K φ p s)
+    (htag : tagOf K φ p indTag s = some (tg, sA)) (hnp : tg ≠ .proof) (hc : tg.asNat = some c)
+    (harm : runArm K ρ φ true H c arms sA = some (r, s₁))
+    (h : (runT K ρ φ true H (.matchInd p ty arms) s).isSome) :
+    JoinDropOk K φ (movedPlaces φ sA) (.matchInd p ty arms) s₁ := by
+  refine Classical.byContradiction fun hj => ?_
+  have hip : tg.isProof = false := by cases tg <;> first | exact absurd rfl hnp | rfl
+  have hjo : optCheck (tg.isProof = true ∨ oneCtor K.Γ ty = true ∨
+      JoinDropOk K φ (movedPlaces φ sA) (.matchInd p ty arms) s₁) = none := by
+    unfold optCheck; rw [if_neg]; simp only [hip, hone, Bool.false_eq_true, false_or]; exact hj
+  rw [runT] at h
+  simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false] at h
+  rw [SM.guarded_of hT, htag] at h
+  simp only [bind, Option.bind, Bool.true_eq_false, false_and, ↓reduceIte] at h
+  cases tg <;> first
+    | exact absurd rfl hnp
+    | (simp only [hc, tailHint_true, harm, Option.bind_some] at h; rw [hjo] at h; simp at h)
+
 section
 variable {K : RunCtx} {φ : Future}
 
@@ -267,6 +289,9 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
       (hRet _ false a _ none _ b₂ (v₀, T₀) st₁ (hclA.of_kern hk₀)
         ⟨absBelow_mono habA habS, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA, embOk_bbr hecA⟩
         (hec.hintC.mono habS) (optTyClean_none _) harm) hja
+      -- lead145: the join's strict end where the run is not type-checking, from the reference's run (`hok`)
+      (fun _ => jok_of_runT_matchSev (K := K) (ρ := ρ) hone hfl hTok htag hnp hcT (by rw [runArm_get arms c h' a hget]; exact hx')
+        (by have h1 := hok rfl; rwa [htl] at h1))
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ sA) (.matchInd p ty arms) s₁,
       (heA.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃.trans (hg₂.trans hgA),
@@ -362,6 +387,33 @@ theorem runT_matchNatTail_arm {K : RunCtx} {ρ : Assignment} {φ : Future} (hint
     · exact if_neg Nat.one_ne_zero
   refine ⟨fun h => runT_matchNatTail_none hint p z u hfl hT htag hc (by rw [hsel]; exact h),
     fun r s₁ h hj => runT_matchNat_tailData hint p z u hfl hT htag hc (by rw [hsel]; exact h) hj⟩
+
+/-- **The reference's tail match on a number passes its join's strict test where it runs** (lead145, PROVED by
+unfolding, as `runT_matchNat_tailData`). -/
+theorem jok_of_runT_matchNatTail {K : RunCtx} {ρ : Assignment} {φ : Future} (hint : TyS) (p : Place) (z u : Term)
+    {s sA s₁ : SState} {tg : Sem} {c : Nat} {a : Term} {r : Res}
+    (hfl : K.D.flags (scopeOf s) (.matchNat p z u) = (false, false))
+    (hT : TagOk K φ p s) (htag : tagOf K φ p natTag s = some (tg, sA)) (hc : tg.asNat = some c)
+    (hca : (c = 0 ∧ a = z) ∨ (c = 1 ∧ a = u)) (harm : runT K ρ φ true hint a sA = some (r, s₁))
+    (h : (runT K ρ φ true hint (.matchNat p z u) s).isSome) :
+    JoinDropOk K φ (movedPlaces φ sA) (.matchNat p z u) s₁ := by
+  refine Classical.byContradiction fun hj => ?_
+  have hsel : (if c = 0 then z else u) = a := by
+    rcases hca with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact if_pos rfl
+    · exact if_neg Nat.one_ne_zero
+  rw [← hsel] at harm
+  have hjo : optCheck (JoinDropOk K φ (movedPlaces φ sA) (.matchNat p z u) s₁) = none := by
+    unfold optCheck; exact if_neg hj
+  rw [runT] at h
+  simp only [SM.erasedIf, SM.stmtIf, hfl, Bool.false_eq_true, if_false] at h
+  rw [SM.guarded_of hT, htag] at h
+  simp only [bind, Option.bind, Bool.true_eq_false, false_and, and_false, ↓reduceIte, hc, tailHint_true] at h
+  rcases c with _ | c
+  · simp only [if_true] at harm
+    simp only [harm] at h; rw [hjo] at h; simp at h
+  · simp only [Nat.add_one_ne_zero, if_false] at harm
+    simp only [harm] at h; rw [hjo] at h; simp at h
 
 section
 variable {K : RunCtx} {φ : Future}
@@ -482,6 +534,9 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
       (hRet _ false a _ none _ b₂ (v₀, T₀) st₁ (hclA.of_kern hk₀)
         ⟨absBelow_mono habA habS, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA, embOk_bbr hecA⟩
         (hec.hintC.mono habS) (optTyClean_none _) harm) hja
+      -- lead145: the join's strict end where the run is not type-checking, from the reference's run (`hok`)
+      (fun _ => jok_of_runT_matchNatTail (K := K) (ρ := ρ) (hintM K ρ hint) p z u hfl hTok htag hcT hca hx'
+        (by have h1 := hok rfl; rwa [htl] at h1))
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ sA) (.matchNat p z u) s₁,
       (heA.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃.trans (hg₂.trans hgA),
