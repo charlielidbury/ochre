@@ -321,7 +321,7 @@ def load_open():
     for line in open(OPEN, encoding='utf-8'):
         if not line.startswith('| ') or line.startswith('| #') or line.startswith('|---'):
             continue
-        cells = [c.strip() for c in line.strip().strip('|').split('|')]
+        cells = [c.strip() for c in re.split(r'(?<!\\)\|', line.strip().strip('|'))]
         if len(cells) < 7:
             continue
         num = cells[0]
