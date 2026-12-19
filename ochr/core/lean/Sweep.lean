@@ -2968,6 +2968,45 @@ def korClose (tab : Std.HashMap String CStat) (n : Nat) (ps : MState) (v : Value
           tab := korNote tab "KO13" "lendEnv .ended (whole profile)" P s1 s2 cls w ex
   return tab
 
+/-- lead147 (the reference undefined at the bound, lead146's report §3, recommendation C3): two reports at the CALL POINT
+(the last argument `v` pushed on `ps`) of a call whose head term is `f` and whose callee value (`callTemps`, after
+`recHead`) is the function under check (`underCheck`: its frame on the [Rec] stack). UH01: by run kind (`own`, the
+`typed` flag `evalCall` hands `callFn`) and by the HEAD TERM'S FORM: an embedded value `.val (.gfn g)`, a place, a named
+constant, anything else (the design identifies the callee by the syntax `.val (.gfn cur)`; `UcCurHeadG`'s row). UR01: at
+a run that is NOT type-checking (where `callFn` does not run [Rec]), [Rec]'s own test (`recCheck fv ws`) run anyway on
+the call point's state: FAIL where it would reject (D205's principle 10: every untyped call of the function under check
+is at a call site a typed check tested), split by whether the call record exits successfully (`ok`). -/
+def uhRows (tab : Std.HashMap String CStat) (f : Term) (n : Nat) (ps : MState) (v : Value) (T : Option Value)
+    (own : Option Bool) (ok : Bool) (cls w ex : String) : Std.HashMap String CStat := Id.run do
+  let mut tab := tab
+  let some (_, s1) := runT' (pushTemp v T "evalCall") ps | return tab
+  let topN := ((s1.env[s1.env.size - 1]?).map (·.temps.size)).getD 0
+  if topN < n + 1 then return tab
+  let some ((fv, ws), _) := runT' (callTemps (s1.env.size - 1) n) s1 | return tab
+  let some (true, _) := runT' (underCheck fv) s1 | return tab
+  let typed := own == some true
+  let kindS := if typed then "type-checking" else "not type-checking"
+  let form : String := match f with
+    | .val (.gfn g) => if Value.gfn g == fv then "an embedded value .val (.gfn cur)" else "an embedded value of another global"
+    | .val _ => "an embedded value, not a global"
+    | .place (.var _) => "a place (a variable)"
+    | .place _ => "a place (a path)"
+    | .const _ => "a named constant"
+    | _ => "anything else"
+  tab := noteC tab s!"UH01 (report) a call of the function under check | {kindS} | head: {form}" true cls w
+    s!"{ex}; head {clip (f.pp []) 60}, callee {fv.pp}, args {clip (", ".intercalate (ws.toList.map (·.pp))) 120}"
+  if !typed then
+    let pass := (runT' (recCheck fv ws none) s1).isSome
+    let detail : List String := s1.recStack.flatMap fun ctx =>
+      if ctx.fn != fv then [] else ctx.cands.map fun j =>
+        let entry := match ctx.entries[j]?.join with
+          | some σ => ((runT' (expandRefs s1.refs (.abs σ)) s1).map (·.1.pp)).getD "(expandRefs failed)"
+          | none => "(no entry)"
+        s!"position {j}: argument {(ws[j]?.map (·.pp)).getD "(none)"}, entry as refined {clip entry 120}"
+    tab := noteC tab s!"UR01 (report) [Rec]'s test at a call of the function under check, run not type-checking: FAIL | the call exits {ok}"
+      (!pass) cls w s!"{ex}; head {clip (f.pp []) 60}; {detail.take 2}"
+  return tab
+
 /-- The decision procedure's reading of `t` at `st` (`DecTab.declOf` at the top frame's scope). -/
 def declOfAt (st : MState) (t : Term) : Option DeclInfo := (runT' (withLive true (declOf 1000 false [] [] t)) st).map (·.1)
 
@@ -6035,9 +6074,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         -- lead89 (RULING-89-1): `KeptOrEnded` at `endBorrowArgs n` from the call point (the last argument pushed);
         -- floor `subTop (n+1)`
         if (p.t matches .call ..) && prole == "an argument" && r != "an argument" then
-          if let (.call _ as _, some (vA, TA)) := (p.t, pfl) then
+          if let (.call fh as _, some (vA, TA)) := (p.t, pfl) then
             tab := korArgs tab as.length ps vA TA (clsOf g r) w (exs "the call point")
             tab := korClose tab as.length ps vA TA (clsOf g r) w (exs "the call point")
+            tab := uhRows tab fh as.length ps vA TA p.own pex?.isSome (clsOf g r) w (exs "the call point")
             -- lead92: CH01 at this call point too (a sub-run follows the last argument)
             if let some (_, stc) := runT' (pushTemp vA TA "evalCall") ps then
               let topN := ((stc.env[stc.env.size - 1]?).map (·.temps.size)).getD 0
@@ -6100,9 +6140,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         if let some (_, pb) := pex? then
           tab := korNote tab "KO16" "a borrow-typed match's join, the drops then the lend, from the arm's exit (whole profile)"
             (profS ps) ps pb (clsOf gL prole) w (exs "the join")
-      if let .call _ as _ := p.t then
+      if let .call fh as _ := p.t then
         if prole == "an argument" then
           tab := korArgs tab as.length ps vL TL (clsOf gL prole) w (exs "the call point (last seam)")
+          tab := uhRows tab fh as.length ps vL TL p.own pex?.isSome (clsOf gL prole) w (exs "the call point (last seam)")
           -- lead92 (job 1, item 4): CH01 `CallHeadArgsG`'s checker half at the CALL POINT (the last argument pushed: the
           -- head and every argument held as temporaries, D115): the tail flag clear, the state clean and the arguments'
           -- returned types clean (`CallPtClean`), `Inv`
