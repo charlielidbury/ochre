@@ -112,7 +112,14 @@ read gives the content (`PlaceTypeG`'s agreement, here also at a place whose con
 read fails and `contentOf` does not). RESTATED (lead85, the general statement's eleventh change, docs/31 D427): the
 untyped clause is asked everywhere but at the OPEN case (an untyped run handed no hint at a form the reference hints,
 `Term.hintOpen`), which the induction hypothesis's open case covers at the reference's own hint; as narrowed by
-RULING-84-3 it excluded instead every right-hand side whose tail reads the hint (`AssignHintUC`, now DELETED). -/
+RULING-84-3 it excluded instead every right-hand side whose tail reads the hint (`AssignHintUC`, now DELETED).
+RESTATED (lead145, 19 December; `OPEN.md` row 167, lead144's attack, the orchestrator's ruling): the untyped clause is
+asked only where the checker's own run of `u` at its hint `hu` succeeds (the run the step is about, `AssignInvD`'s).
+STILL UNSETTLED: lead144's state survives the premise unless the table erases the term: the checker's untyped bare
+constructor with no hint SUCCEEDS (`evalCtor`'s untyped tail records the parameters it solved, none, and returns `⋆`
+at a `Prop`-sorted declaration), while the reference's run at the checker's hint (`err`) fails its strict test; so the
+clause rests on the table erasing a bare constructor of a `Prop`-sorted declaration (`K.D.flags (scopeOf s) u`), which
+no premise ties (no `DecTab` here). -/
 def AssignHintG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (typed : Bool) (p : Place) (u : Term)
     (st st₀ : MState) (s : SState) (b : Nat) (hu Tp0 Td0 : Option Value) (strong storable : Bool),
@@ -122,6 +129,9 @@ def AssignHintG : Prop :=
     Pre K ρ st₀ ∧ StClean st₀ ∧ u.EmbTyped K ρ st₀ ∧
     HintBelow hu st₀.absTy.size ∧ OptTyClean st₀.absTy.size hu ∧
     (typed = false → ¬ (hu = none ∧ u.hintOpen K.Γ = true) →
+      -- lead145 (row 167, the orchestrator's ruling on lead144's attack): asked only where the checker's own run of `u`
+      -- at its hint succeeds (`AssignInvD`'s run, which the consumer holds)
+      (∃ (b' : Nat) (vT : Value × Option Value) (st₁ : MState), Runs (Ochr.eval n typed u hu) st₀ b' vT st₁) →
       (runT K ρ φ false (asgHintM K φ p u s) u s).isSome → (runT K ρ φ false (hintM K ρ hu) u s).isSome) ∧
     ∀ (r : Res) (s₁ : SState), runT K ρ φ false (hintM K ρ hu) u s = some (r, s₁) →
       ∃ r' : Res, runT K ρ φ false (asgHintM K φ p u s) u s = some (r', s₁) ∧ r'.1 = r.1 ∧ r'.2.label = r.2.label
@@ -360,7 +370,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
     · have hH : Hv = hintM K ρ hu := by rw [hHv, if_neg hO]
       have hokU : typed = false → (runT K ρ φ st₀.tailNext (hintM K ρ hu) u s).isSome := fun e => by
         rw [htn₀, htn]
-        exact hokH e (fun ⟨hn, ho⟩ => hO ⟨e, by rw [hn]; rfl, ho⟩) (hokA e)
+        exact hokH e (fun ⟨hn, ho⟩ => hO ⟨e, by rw [hn]; rfl, ho⟩) ⟨b₁, _, st₁, hu₀⟩ (hokA e)
       rw [hH]
       exact (ih (n + 1) (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (Nat.le_of_eq hsz₀.symm))
         (hm.of_modeEq hm₀) (fun _ => htn₀.trans htn) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
