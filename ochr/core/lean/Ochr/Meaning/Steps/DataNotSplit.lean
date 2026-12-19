@@ -296,13 +296,17 @@ change nothing). -/
 theorem rel_leafT {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : SState}
     (hr : Rel (KNot dm D φ Δ rest) ρ φ π stNot s) (h0 : ρ 0 = datB dm 0) : Rel (KNot dm D φ Δ rest) ρ φ π leafT s :=
   rel_refineB hr rfl (by simp [BVals]) rfl (fun ψ => by rw [h0]; exact mean_envB_ctor Δ ρ ψ 0 _)
-    (fun _ => by simp [vT, vF, Strict.VOk, Strict.VOkL])
+    (fun _ => by
+      simp [vT, vF, Strict.VOk, Strict.VOkL]
+      exact ⟨fun h => by simp [Strict.propInd, KNot, declB] at h, fun d _ _ => by simp [meanParams]⟩)
 
 /-- **World `F`'s leaf is related to the reference's state after the match.** -/
 theorem rel_leafF {Δ : Nat → TyS} {ρ : Assignment} {π : Nat → Nat} {s : SState}
     (hr : Rel (KNot dm D φ Δ rest) ρ φ π stNot s) (h0 : ρ 0 = datB dm 1) : Rel (KNot dm D φ Δ rest) ρ φ π leafF s :=
   rel_refineB hr rfl (by simp [BVals]) rfl (fun ψ => by rw [h0]; exact mean_envB_ctor Δ ρ ψ 1 _)
-    (fun _ => by simp [vT, vF, Strict.VOk, Strict.VOkL])
+    (fun _ => by
+      simp [vT, vF, Strict.VOk, Strict.VOkL]
+      exact ⟨fun h => by simp [Strict.propInd, KNot, declB] at h, fun d _ _ => by simp [meanParams]⟩)
 
 end
 

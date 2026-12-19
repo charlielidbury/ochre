@@ -116,8 +116,10 @@ theorem vok_congrA : ∀ (cl : Bool) (v : Value), (∀ σ, v.anyAtom (· == .abs
   | cl, .ind ty c hd ps fs, ha, h => by
     simp only [VOk] at h ⊢
     exact ⟨vokL_congrA true ps (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1,
-      vokL_congrA cl fs (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.1,
-      fun hcl => indOk_congrA ha (h.2.2 hcl)⟩
+      vokL_congrA _ fs (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.1,
+      fun hcl => indOk_congrA ha (h.2.2.1 hcl), fun d hd hw => by
+        rw [← meanParams_congrA K Δ' ρ ρ' ψ d ps 0 [] (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ]))]
+        exact h.2.2.2 d hd hw⟩
   | _, .tRef A, ha, h => by
     simp only [VOk, MeansTy] at h ⊢
     refine ⟨vok_congrA true A (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1, ?_⟩

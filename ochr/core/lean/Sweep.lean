@@ -4949,6 +4949,11 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
                 tab := noteC tab "BL01 BorrowLendG (checker side): the content lent holds no live loan; the new label is lent at the place alone"
                   (!ok) (clsOf pg "own") w (exs s!"sites {sitesOk}, loans {cv.loans}")
                 tab := cov "BL01 BorrowLendG" tab
+                -- BI02 (lead142, gating): `BorrowInvD`'s conjuncts added by lead141 (OPEN.md row 162): the content
+                -- borrowed holds no loan, no mark and no borrow
+                tab := noteC tab "BI02 BorrowInvD (checker side): the content borrowed holds no loan, no mark and no borrow"
+                  (cv.hasLoanOrMark || cv.hasBorrow) (clsOf pg "own") w (exs s!"{clip cv.pp 80}")
+                tab := cov "BI02 BorrowInvD" tab
               if let some (_, stPush) := runT' (pushTemp bv (T1.map .tRef) "borrow") stB then
                 tab := cov "I01 OpenWriteFoldG" tab
                 if let some (o1, o2, o3, k) := openLeansE (n - 1) bp stPush then
@@ -5639,6 +5644,10 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
             tab := noteC tab ptK
               true (clsOf pg "own") w (exs s!"the type part fails on re-run: {match runMachine tyPart stC 200000 with
                 | (.fail (.error m _), _, _) => clip m 160 | (.fail (.stuck _), _, _) => "stuck" | (.exhausted m, _, _) => s!"exhausted {m}" | _ => "?"}")
+          -- RO02 (lead142, gating): `ReadOutC`'s conjuncts added by lead141 (OPEN.md row 206): the value read holds no
+          -- loan and no mark (sealed programs, closures and captures included) and no borrow below its root
+          tab := noteC tab "RO02 ReadOutC (checker half): the value read holds no loan, no mark and no borrow below its root"
+            (v.hasLoanOrMark || v.borrowBelowRoot) (clsOf pg "own") w (exs s!"{clip v.pp 80}")
           if !tokR then
             tab := noteC tab "RO01 ReadOutG (checker half): the value read holds no ⊥ in its data (the reference reads only whole values)"
               (dataHole 12 v) (clsOf pg "own") w (exs s!"{clip v.pp 80}")

@@ -104,8 +104,10 @@ theorem vok_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (cl : Bool)
   | cl, .ind ty c hd ps fs, hv, h => by
     simp only [VOk] at h ⊢
     exact ⟨vokL_congrE hK true ps (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl])) h.1,
-      vokL_congrE hK cl fs (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl])) h.2.1,
-      fun hcl => indOk_congrE hK hv (h.2.2 hcl)⟩
+      vokL_congrE hK _ fs (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl])) h.2.1,
+      fun hcl => indOk_congrE hK hv (h.2.2.1 hcl), fun d hd hw => by
+        rw [← meanParams_congrE K ρ φ φ' hK d ps 0 [] (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl]))]
+        exact h.2.2.2 d hd hw⟩
   | _, .tRef A, hv, h => by
     simp only [VOk, MeansTy] at h ⊢
     have hA : ∀ l, A.hasLoanM l = true → φ l = φ' l :=

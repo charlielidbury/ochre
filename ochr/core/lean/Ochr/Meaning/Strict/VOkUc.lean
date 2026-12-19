@@ -40,6 +40,11 @@ theorem vokParts_uc (ρ : Assignment) (ψ : Future) :
   · unfold IndOk; rw [meanV_uc, valT_uc]; try rfl
   · rw [capsVals_uc, capsTys_uc]; try rfl
 
+/-- `PsOk` (lead142's (R1)) at `KU K u` is `PsOk` at `K`. -/
+theorem psOk_uc (ρ : Assignment) (ψ : Future) (ty : String) (ps : List Value) :
+    PsOk (KU K u) ρ ψ ty ps = PsOk K ρ ψ ty ps := by
+  unfold PsOk; rw [meanParams_uc]; rfl
+
 mutual
 theorem vok_uc (ρ : Assignment) (ψ : Future) : ∀ (cl : Bool) (v : Value), VOk (KU K u) ρ ψ cl v = VOk K ρ ψ cl v
   | _, .zero | _, .unit | _, .tNat | _, .tUnit | _, .sort _ | _, .bot | _, .proof | _, .loan _ | _, .gfn _ => by
@@ -48,7 +53,8 @@ theorem vok_uc (ρ : Assignment) (ψ : Future) : ∀ (cl : Bool) (v : Value), VO
   | _, .abs σ => by simp only [VOk]; try rfl
   | cl, .borrow _ w | cl, .gloan _ w => by simp only [VOk]; rw [vok_uc ρ ψ cl w]; try rfl
   | cl, .ind ty c h ps fs => by
-    simp only [VOk]; rw [vokL_uc ρ ψ true ps, vokL_uc ρ ψ cl fs, (vokParts_uc K u ρ ψ).2.2.2.2.1]; try rfl
+    simp only [VOk]
+    rw [vokL_uc ρ ψ true ps, vokL_uc ρ ψ _ fs, (vokParts_uc K u ρ ψ).2.2.2.2.1, psOk_uc K u ρ ψ]; try rfl
   | _, .tRef A => by simp only [VOk]; rw [vok_uc ρ ψ true A, (vokParts_uc K u ρ ψ).1]; try rfl
   | _, .tEq A a b => by
     simp only [VOk]; rw [vok_uc ρ ψ true A, vok_uc ρ ψ true a, vok_uc ρ ψ true b, (vokParts_uc K u ρ ψ).1]; try rfl

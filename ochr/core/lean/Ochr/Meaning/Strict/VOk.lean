@@ -126,7 +126,12 @@ theorem vok_open : ∀ {v : Value}, VOk K ρ φ true v → VOk K ρ φ false v
   | .succ _, h => by simp only [VOk] at h ⊢; exact ⟨vok_open h.1, fun e => by cases e⟩
   | .borrow _ _, h => by simp only [VOk] at h ⊢; exact vok_open h
   | .gloan _ _, h => by simp only [VOk] at h ⊢; exact vok_open h
-  | .ind _ _ _ _ _, h => by simp only [VOk] at h ⊢; exact ⟨h.1, vokL_open h.2.1, fun e => by cases e⟩
+  | .ind ty _ _ _ _, h => by
+    simp only [VOk] at h ⊢
+    refine ⟨h.1, ?_, fun _ => h.2.2.1 rfl, h.2.2.2⟩
+    cases hp : propInd K ty
+    · rw [hp] at h; exact vokL_open h.2.1
+    · rw [hp] at h; exact h.2.1
   | .zero, h | .unit, h | .tNat, h | .tUnit, h | .sort _, h | .bot, h | .proof, h | .loan _, h | .gfn _, h => h
   | .abs _, h | .tRef _, h | .tEq _ _ _, h | .tInd _ _, h | .tPi _ _ _, h | .clo _ _ _, h | .sealed _, h => h
 

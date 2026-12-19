@@ -172,7 +172,7 @@ theorem tip_of_vok (K : RunCtx) (ρ : Assignment) (ψ : Future) : ∀ (w : Value
   | .ind ty c h ps fs, hv, _, _, _ => by
     simp only [Strict.VOk] at hv
     by_cases hw : Strict.WrittenPs K ty ps
-    · exact .inr ⟨_, (hv.2.2 trivial hw (.plain TyM.err)).2⟩
+    · exact .inr ⟨_, (hv.2.2.1 rfl hw (.plain TyM.err)).2⟩
     · have hps : ps = [] := Classical.byContradiction fun hne => hw (.inl hne)
       subst hps
       cases hd : K.Γ.find? (·.name == ty) with

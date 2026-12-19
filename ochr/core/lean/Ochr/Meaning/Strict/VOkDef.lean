@@ -90,7 +90,22 @@ def IndOk (ty : String) (c : Nat) (h : Hint) (ps fs : List Value) : Prop :=
     meanV K ρ ψ H (.ind ty c h ps fs) ≠ .err ∧
     meanV K ρ ψ H (.ind ty c h ps fs) ∈ₛ[K.dm.read] (valT K ρ ψ H (.ind ty c h ps fs)).m
 
+/-- **A constructor value's written parameters are members of their declared types** (lead142, the orchestrator's
+ruling (R1) of 19 December: asked at EVERY reading, the form lead141's `CloseOk` had): where the declaration is found
+and the parameters are written, `paramsOk` at their meanings. A field write never rewrites a value's own written
+parameters (`vok_updAt`); a value built by a type-checking run has them checked or solved. EXCLUDES lead141's
+`Option(0).none` (open-sound before, a member of `Option` at `recOf Option [0]`, yet `0` is no type). -/
+def PsOk (ty : String) (ps : List Value) : Prop :=
+  ∀ d, K.Γ.find? (·.name == ty) = some d → WrittenPs K ty ps → paramsOk K.dm d (meanParams K ρ ψ d 0 [] ps)
+
 end
+
+/-- **A constructor's declaration is `Prop`-sorted** (found, sort 0): its constructor values MEAN the proof token
+(`meanV`'s `if d.sort == 0 then .proof`), whatever their fields. -/
+def propInd (K : RunCtx) (ty : String) : Bool :=
+  match K.Γ.find? (·.name == ty) with
+  | some d => d.sort == 0
+  | none => false
 
 section
 variable (K : RunCtx) (ρ : Assignment) (ψ : Future)
@@ -118,8 +133,13 @@ mutual
   leaving `S(⊥)`, which means no number; as at a constructor value, the open reading asks only the parts).
 - an unknown: `ρ σ` a member of `K.Δ σ` (`TypedAt`'s membership, as a value fact).
 - a borrow, a static loan: the content sound at the same reading.
-- a constructor value: parameters sound (closed), fields sound (at `cl`), and, closed with written parameters, a member
-  of its own type (`IndOk`).
+- a constructor value: parameters sound (closed), and, at EVERY reading, its written parameters members of their
+  declared types (`PsOk`, lead142's (R1)); fields sound (at `cl`; OPEN at every reading for a `Prop`-sorted
+  declaration (`propInd`), whose value means the proof token: nothing reads its fields through its meaning (R2)); and,
+  with written parameters, a member of its own type (`IndOk`), asked closed, and at EVERY reading for a `Prop`-sorted
+  declaration (there `IndOk` is its proposition's truth, which reads neither the fields nor the reading, and which the
+  meaning `⋆` never gives back: lead142's (R2'), the same principle). The closed reading asks, beyond the open one, only
+  what membership of the meaning gives back (`vok_close`).
 - `&A`: `A` sound and meaning a type (`MeansTy`: canonical, not the error type; excludes lead109's `&0`).
 - `a = b : A`, `D(ā)`: their values sound, and the value means a type (`MeansTy`, lead126: excludes an ill-formed type
   value whose meaning is the error type: `EqOk` or `paramsOk` failing).
@@ -134,7 +154,8 @@ def VOk (cl : Bool) : Value → Prop
   | .abs σ => ρ σ ∈ₛ[K.dm.read] (K.Δ σ).m
   | .borrow _ w => VOk cl w
   | .gloan _ w => VOk cl w
-  | .ind ty c h ps fs => VOkL true ps ∧ VOkL cl fs ∧ (cl = true → IndOk K ρ ψ ty c h ps fs)
+  | .ind ty c h ps fs => VOkL true ps ∧ VOkL (cl && !propInd K ty) fs ∧
+      ((cl || propInd K ty) = true → IndOk K ρ ψ ty c h ps fs) ∧ PsOk K ρ ψ ty ps
   | .tRef A => VOk true A ∧ MeansTy K ρ ψ A
   | .tEq A a b => VOk true A ∧ VOk true a ∧ VOk true b ∧ MeansTy K ρ ψ (.tEq A a b)
   | .tInd n ps => VOkL true ps ∧ MeansTy K ρ ψ (.tInd n ps)
@@ -209,6 +230,25 @@ theorem vokL_set {cl : Bool} {u : Value} (hu : VOk K ρ ψ cl u) : ∀ {vs : Lis
   | v :: vs, 0, hv => by simp only [List.set_cons_zero, VOkL]; exact ⟨hu, hv.2⟩
   | v :: vs, i + 1, hv => by simp only [List.set_cons_succ, VOkL]; exact ⟨hv.1, vokL_set hu i hv.2⟩
 
+/-- A `Prop`-sorted constructor value means the same whatever its fields (the proof token). -/
+theorem meanV_ind_prop {ty : String} {c : Nat} {h : Hint} {ps fs fs' : List Value} {H : TyS}
+    (hp : propInd K ty = true) :
+    meanV K ρ ψ H (.ind ty c h ps fs') = meanV K ρ ψ H (.ind ty c h ps fs) := by
+  unfold propInd at hp
+  rw [meanV, meanV]
+  cases hd : K.Γ.find? (·.name == ty) with
+  | none => simp [hd] at hp
+  | some d =>
+    rw [hd] at hp
+    simp only [hp, ↓reduceIte]
+
+/-- **`IndOk` of a `Prop`-sorted constructor value does not read its fields** (lead142, (R2')). -/
+theorem indOk_prop_fields {ty : String} {c : Nat} {h : Hint} {ps fs fs' : List Value}
+    (hp : propInd K ty = true) (hi : IndOk K ρ ψ ty c h ps fs) : IndOk K ρ ψ ty c h ps fs' := by
+  intro hw H
+  rw [meanV_ind_prop (fs := fs) hp]
+  exact hi hw H
+
 /-- A write at a path that matches no shape fails (`updAt_old_other`, at concrete shapes). -/
 local macro "updAt_none" h:ident : tactic =>
   `(tactic| (rw [Value.updAt_old_other _ _ _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)] at $h:ident;
@@ -243,7 +283,8 @@ theorem vok_updAt {f : Value → Value} (hf : ∀ w, VOk K ρ ψ false w → VOk
       rw [hu] at h
       obtain ⟨u', hu', rfl⟩ := Option.map_eq_some_iff.mp h
       simp only [VOk] at hv ⊢
-      exact ⟨hv.1, vokL_set (vok_updAt hf ss u u' (vokL_getElem? hv.2.1 hu) hu') i hv.2.1, fun e => by cases e⟩
+      exact ⟨hv.1, vokL_set (vok_updAt hf ss u u' (vokL_getElem? hv.2.1 hu) hu') i hv.2.1,
+        fun e => indOk_prop_fields e (hv.2.2.1 e), hv.2.2.2⟩
   | .field g :: ss, .ind t c hd ps fs, v', hv, h => by
     rw [Value.updAt_old_field] at h
     by_cases hc : (t == g.ty && c == g.ctor) = true
@@ -254,7 +295,8 @@ theorem vok_updAt {f : Value → Value} (hf : ∀ w, VOk K ρ ψ false w → VOk
         rw [hu] at h
         obtain ⟨u', hu', rfl⟩ := Option.map_eq_some_iff.mp h
         simp only [VOk] at hv ⊢
-        exact ⟨hv.1, vokL_set (vok_updAt hf ss u u' (vokL_getElem? hv.2.1 hu) hu') g.idx hv.2.1, fun e => by cases e⟩
+        exact ⟨hv.1, vokL_set (vok_updAt hf ss u u' (vokL_getElem? hv.2.1 hu) hu') g.idx hv.2.1,
+          fun e => indOk_prop_fields e (hv.2.2.1 e), hv.2.2.2⟩
     · rw [if_neg hc] at h; cases h
   | .proj _ :: _, .borrow _ _, _, _, h | .field _ :: _, .borrow _ _, _, _, h
   | .proj (_ + 1) :: _, .succ _, _, _, h | .deref :: _, .succ _, _, _, h | .field _ :: _, .succ _, _, _, h

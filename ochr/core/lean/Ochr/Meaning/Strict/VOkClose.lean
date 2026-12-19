@@ -20,15 +20,15 @@ declaration at its own record (`DataModel.mem_dat_inv`: the tree records both). 
   `D` at `r` has fields fitting their shapes (`DataLib.mem_iff`, `fitsM_get`), each field's meaning `MeanClosed`
   (`meanClosed_of_fitsOne`), so the fields are closed by induction; and `IndOk` asks the tree to be a member of
   `valT`, which is `D` at `r` ONLY IF THE WRITTEN PARAMETERS ARE MEMBERS OF THEIR DECLARED TYPES (`paramsOk`: `valT` is
-  strict, `err` otherwise). NOT GIVEN: the tree records its declaration and its record `r = recOf d ps`, but `recOf`
-  is the data model's (abstract) function of the parameters' meanings; membership says the fields fit `r`'s shapes,
-  never that the parameters are well-typed. The state: `Option(0).none` (a written parameter `0` where a type is
-  declared; no fields): open-sound (`VOkL true [0]`), its meaning a member of `Option` at `recOf Option [0]` (no field
-  to fit), `IndOk` false at a data model whose parameter type for `Option` is a universe. The smallest extra premise
-  (`CloseOk`): at every constructor value of the value's data, its written parameters `paramsOk`;
-- a constructor value of a `Prop`-sorted declaration means `⋆`, which says nothing of its fields or of its declaration's
-  inhabitation: `CloseOk` also excludes it (the checker's [Ctor] builds `⋆` there, Machine.lean's `if proof then .proof`;
-  only a match's refinement, `ctorRefinement`, builds a `Prop`-sorted constructor value).
+  strict, `err` otherwise). Membership does NOT give that (the tree records its declaration and its record
+  `r = recOf d ps`, but `recOf` is the data model's abstract function of the parameters' meanings: lead141's
+  `Option(0).none`, open-sound as first defined, a member of `Option` at `recOf Option [0]`, `IndOk` false), so lead141
+  proved the bridge under an extra premise `CloseOk`; the orchestrator's ruling (lead142, 19 December) REDEFINED THE
+  READINGS instead: the open reading keeps the parameters' typing (`PsOk`, R1), and `vok_close` reads it off the value;
+- a constructor value of a `Prop`-sorted declaration means `⋆`, which says nothing of its fields or of its
+  proposition's truth: its fields are read open and its `IndOk` (the truth) asked at EVERY reading (R2, R2'), so closing
+  it asks nothing (the checker's [Ctor] builds `⋆` there, Machine.lean's `if proof then .proof`; only a match's
+  refinement, `ctorRefinement`, builds a `Prop`-sorted constructor value).
 Every other kind's clause does not read `cl`.
 -/
 
@@ -84,30 +84,6 @@ theorem succ_whole_nat {s : Sem} (h : s.succ.whole) : ∃ n, s = .el0 Nat n := b
       simp only [Sem.whole, List.mem_singleton, forall_eq] at h
       exact absurd h hw
 
-section
-variable (K : RunCtx) (ρ : Assignment) (ψ : Future)
-
-mutual
-/-- **The extra premise of the bridge** (`vok_close`): at every constructor value of the value's data (through
-fields, a borrow's or a static loan's content, a successor's predecessor), its declaration, where found, is not
-`Prop`-sorted and its written parameters are members of their declared types (`paramsOk`). -/
-def CloseOk : Value → Prop
-  | .succ w => CloseOk w
-  | .borrow _ w => CloseOk w
-  | .gloan _ w => CloseOk w
-  | .ind ty _ _ ps fs => (∀ d, K.Γ.find? (·.name == ty) = some d →
-      (d.sort == 0) = false ∧ (WrittenPs K ty ps → paramsOk K.dm d (meanParams K ρ ψ d 0 [] ps))) ∧ CloseOkL fs
-  | _ => True
-termination_by structural v => v
-
-/-- `CloseOk` of every value of the list. -/
-def CloseOkL : List Value → Prop
-  | [] => True
-  | v :: vs => CloseOk v ∧ CloseOkL vs
-termination_by structural vs => vs
-end
-
-end
 
 section
 variable {K : RunCtx} {ρ : Assignment} {ψ : Future}
@@ -138,87 +114,96 @@ theorem valT_ind_written {ty : String} {c : Nat} {h : Hint} {ps fs : List Value}
   simp only [valT, hd, hb, Bool.false_eq_true, ↓reduceIte, if_pos hp]
 
 mutual
-/-- **The bridge** (lead141, the design's `vok_close`, lead139's L3; PROVED): a value sound at the OPEN reading whose
-meaning (at some hint) is what the reference's strict read accepts (`MeanClosed`, from `ReadGood`:
-`meanClosed_of_readGood`) is sound at the CLOSED reading, given `CloseOk` (written parameters well-typed, no
-`Prop`-sorted constructor value): see the module doc, link by link. -/
+/-- **The bridge** (lead141, the design's `vok_close`, lead139's L3; PROVED; lead142: its premise `CloseOk` gone with
+the orchestrator's redefinition of the readings): a value sound at the OPEN reading whose meaning (at some hint) is what
+the reference's strict read accepts (`MeanClosed`, from `ReadGood`: `meanClosed_of_readGood`) is sound at the CLOSED
+reading: see the module doc, link by link. -/
 theorem vok_close : ∀ (v : Value) (H : TyS), VOk K ρ ψ false v → MeanClosed K.dm (meanV K ρ ψ H v) →
-    CloseOk K ρ ψ v → VOk K ρ ψ true v
-  | .succ w, H, hv, hm, hc => by
+    VOk K ρ ψ true v
+  | .succ w, H, hv, hm => by
     simp only [VOk] at hv ⊢
-    simp only [CloseOk] at hc
     rw [meanV] at hm
     obtain ⟨n, hn⟩ := succ_whole_nat hm.1
-    refine ⟨vok_close w (.plain TyM.nat) hv.1 ?_ hc, ?_⟩
+    refine ⟨vok_close w (.plain TyM.nat) hv.1 ?_, ?_⟩
     · rw [hn]; exact ⟨by simp [Sem.whole], fun _ _ _ _ e => by cases e⟩
     · try intro _
       rw [meanV, hn, Sem.succ_el0]; exact ⟨n + 1, rfl⟩
-  | .borrow _ w, H, hv, hm, hc => by
-    simp only [VOk] at hv ⊢; simp only [CloseOk] at hc; rw [meanV] at hm; exact vok_close w H hv hm hc
-  | .gloan _ w, H, hv, hm, hc => by
-    simp only [VOk] at hv ⊢; simp only [CloseOk] at hc; rw [meanV] at hm; exact vok_close w H hv hm hc
-  | .ind ty c h ps fs, H, hv, hm, hc => by
+  | .borrow _ w, H, hv, hm => by
+    simp only [VOk] at hv ⊢; rw [meanV] at hm; exact vok_close w H hv hm
+  | .gloan _ w, H, hv, hm => by
+    simp only [VOk] at hv ⊢; rw [meanV] at hm; exact vok_close w H hv hm
+  | .ind ty c h ps fs, H, hv, hm => by
     simp only [VOk] at hv ⊢
-    simp only [CloseOk] at hc
-    obtain ⟨hps, hfs, -⟩ := hv
+    obtain ⟨hps, hfs, hio, hpo⟩ := hv
     cases hd : K.Γ.find? (·.name == ty) with
     | none => exfalso; rw [meanV] at hm; simp only [hd] at hm; exact absurd hm.1 (by simp [Sem.whole])
     | some d =>
-      obtain ⟨hs, hpk⟩ := hc.1 d hd
-      rw [meanV] at hm; simp only [hd] at hm
-      split at hm
-      · rename_i r hr
-        rw [if_neg (by rw [hs]; exact Bool.false_ne_true)] at hm
-        have hmem := hm.2 d r c (meanFields K ρ ψ d r c 0 [] fs) rfl
-        obtain ⟨c', gs, he, hfit⟩ := (DataLib.mem_iff _ d r _).1 hmem
-        simp only [Sem.dat.injEq, true_and] at he
-        obtain ⟨hc', hg⟩ := he
-        subst hg
-        rw [← hc'] at hfit
-        refine ⟨hps, vokL_close d r c fs 0 [] _ hfs hfit hc.2, ?_⟩
-        first | intro (_ : True) hw H' | intro (_ : true = true) hw H' | intro hw H'
-        have hb := writtenPs_cond hd hw
-        have hr' : K.dm.recOf d (meanParams K ρ ψ d 0 [] ps) = r := by
-          rw [if_neg (by rw [hb]; exact Bool.false_ne_true)] at hr; exact Option.some.inj hr
-        rw [meanV_ind_written hd hb hs H', valT_ind_written hd hb (hpk hw) H', hr']
-        exact ⟨(fun e => nomatch e), (K.dm.mem_tyR d r hs _).2 hmem⟩
-      · exact absurd hm.1 (by simp [Sem.whole])
-  | .zero, _, h, _, _ | .unit, _, h, _, _ | .tNat, _, h, _, _ | .tUnit, _, h, _, _ | .sort _, _, h, _, _
-  | .bot, _, h, _, _ | .proof, _, h, _, _ | .loan _, _, h, _, _ | .gfn _, _, h, _, _ | .abs _, _, h, _, _
-  | .tRef _, _, h, _, _ | .tEq _ _ _, _, h, _, _ | .tInd _ _, _, h, _, _ | .tPi _ _ _, _, h, _, _
-  | .clo _ _ _, _, h, _, _ | .sealed _, _, h, _, _ => h
+      have hpi : propInd K ty = (d.sort == 0) := by simp only [propInd, hd]
+      cases hs : (d.sort == 0) with
+      | true =>
+        -- `Prop`-sorted: its fields read open and its `IndOk` asked at every reading (R2, R2'): nothing to close
+        rw [hpi, hs] at hfs hio ⊢
+        exact ⟨hps, hfs, hio, hpo⟩
+      | false =>
+        rw [hpi, hs] at hfs ⊢
+        rw [meanV] at hm; simp only [hd] at hm
+        split at hm
+        · rename_i r hr
+          rw [if_neg (by rw [hs]; exact Bool.false_ne_true)] at hm
+          have hmem := hm.2 d r c (meanFields K ρ ψ d r c 0 [] fs) rfl
+          obtain ⟨c', gs, he, hfit⟩ := (DataLib.mem_iff _ d r _).1 hmem
+          simp only [Sem.dat.injEq, true_and] at he
+          obtain ⟨hc', hg⟩ := he
+          subst hg
+          rw [← hc'] at hfit
+          refine ⟨hps, vokL_close d r c fs 0 [] _ hfs hfit, ?_, hpo⟩
+          intro _ hw H'
+          have hb := writtenPs_cond hd hw
+          have hr' : K.dm.recOf d (meanParams K ρ ψ d 0 [] ps) = r := by
+            rw [if_neg (by rw [hb]; exact Bool.false_ne_true)] at hr; exact Option.some.inj hr
+          rw [meanV_ind_written hd hb hs H', valT_ind_written hd hb (hpo d hd hw) H', hr']
+          exact ⟨(fun e => nomatch e), (K.dm.mem_tyR d r hs _).2 hmem⟩
+        · exact absurd hm.1 (by simp [Sem.whole])
+  | .zero, _, h, _ | .unit, _, h, _ | .tNat, _, h, _ | .tUnit, _, h, _ | .sort _, _, h, _
+  | .bot, _, h, _ | .proof, _, h, _ | .loan _, _, h, _ | .gfn _, _, h, _ | .abs _, _, h, _
+  | .tRef _, _, h, _ | .tEq _ _ _, _, h, _ | .tInd _ _, _, h, _ | .tPi _ _ _, _, h, _
+  | .clo _ _ _, _, h, _ | .sealed _, _, h, _ => h
 termination_by structural v => v
 
 /-- The fields of a member tree: each closed (`vok_close` at the field's hint, which is its shape's type). -/
 theorem vokL_close : ∀ (d : IndDecl) (r : Rec) (c : Nat) (fs : List Value) (i : Nat) (e : List Sem) (n : Nat),
     VOkL K ρ ψ false fs → DataLib.FitsM K.dm.sig d r c i n (e.map Sem.small) (meanFields K ρ ψ d r c i e fs) →
-    CloseOkL K ρ ψ fs → VOkL K ρ ψ true fs
-  | _, _, _, [], _, _, _, _, _, _ => trivial
-  | d, r, c, f :: fs, i, e, 0, _, hfit, _ => by
+    VOkL K ρ ψ true fs
+  | _, _, _, [], _, _, _, _, _ => trivial
+  | d, r, c, f :: fs, i, e, 0, _, hfit => by
     rw [meanFields] at hfit; exact absurd hfit (List.cons_ne_nil _ _)
-  | d, r, c, f :: fs, i, e, n + 1, hv, hfit, hc => by
+  | d, r, c, f :: fs, i, e, n + 1, hv, hfit => by
     rw [meanFields] at hfit
     obtain ⟨f', fs', he, h1, h2⟩ := hfit
     obtain ⟨rfl, rfl⟩ := List.cons.inj he
-    refine ⟨vok_close f _ hv.1 (meanClosed_of_fitsOne h1) hc.1, vokL_close d r c fs (i + 1)
-      (e ++ [meanV K ρ ψ (.plain (K.dm.fieldTyR d r c i e)) f]) n hv.2 ?_ hc.2⟩
+    refine ⟨vok_close f _ hv.1 (meanClosed_of_fitsOne h1), vokL_close d r c fs (i + 1)
+      (e ++ [meanV K ρ ψ (.plain (K.dm.fieldTyR d r c i e)) f]) n hv.2 ?_⟩
     simpa only [List.map_append, List.map_cons, List.map_nil] using h2
 termination_by structural _d _r _c fs => fs
 end
 
 /-- **The bridge at a value holding no loan** (the form the read and the borrow use; PROVED): open soundness at ONE
-future, the reference's acceptance of the meaning at ANOTHER (the read's), and `CloseOk` there give closed soundness
+future and the reference's acceptance of the meaning at ANOTHER (the read's) give closed soundness
 at EVERY future (`vok_of_noLoan`: soundness of a loan-free value does not read the future). -/
 theorem vok_close_noLoan (hK : ∀ n, (K.C.global n).2.label = none) {φ₀ φ₁ : Future} {v : Value} {H : TyS}
     (hn : ∀ l, v.hasLoanM l = false) (hv : VOk K ρ φ₀ false v) (hm : MeanClosed K.dm (meanV K ρ φ₁ H v))
-    (hc : CloseOk K ρ φ₁ v) : ∀ ψ', VOk K ρ ψ' true v :=
-  vok_of_noLoan hK hn (vok_close v H (vok_of_noLoan hK hn hv φ₁) hm hc)
+    : ∀ ψ', VOk K ρ ψ' true v :=
+  vok_of_noLoan hK hn (vok_close v H (vok_of_noLoan hK hn hv φ₁) hm)
 
-/-! ### L4: a sub-value at a path of a sound value is sound, at the same reading -/
+/-! ### L4: a sub-value at a path of an open-sound value is open-sound
+
+At the OPEN reading only (lead142): since the readings were redefined (`VOkDef.lean`'s (R2)), a `Prop`-sorted
+constructor value's fields are read open at the closed reading too, so a field of a CLOSED-sound value is only
+open-sound; the closed form had no consumer (the read and the borrow follow a BINDING's content). -/
 
 /-- One step (`stepV`: through a static loan, a borrow, a successor, a constructor's field, a proof's field). -/
-theorem vok_stepV {cl : Bool} (s : Step) : ∀ (v : Value) {u : Value}, VOk K ρ ψ cl v → stepV s v = some u →
-    VOk K ρ ψ cl u
+theorem vok_stepV (s : Step) : ∀ (v : Value) {u : Value}, VOk K ρ ψ false v → stepV s v = some u →
+    VOk K ρ ψ false u
   | .gloan l w, u, hv, h => by
     have e : stepV s (.gloan l w) = stepV s w := by cases s <;> rfl
     rw [e] at h; simp only [VOk] at hv; exact vok_stepV s w hv h
@@ -253,10 +238,10 @@ theorem vok_stepV {cl : Bool} (s : Step) : ∀ (v : Value) {u : Value}, VOk K ρ
   | .tInd _ _, _, _, h | .tPi _ _ _, _, _, h | .clo _ _ _, _, _, h | .sealed _, _, _, h => by
     cases s <;> simp [stepV] at h
 
-/-- **L4** (lead141; PROVED): a sub-value at a path (`Value.follow`) of a sound value is sound at the same reading (the
-read of a FIELD of a binding: its content is open-sound, so the field is). -/
-theorem vok_follow {cl : Bool} : ∀ (ss : List Step) (v : Value) {u : Value}, VOk K ρ ψ cl v → v.follow ss = some u →
-    VOk K ρ ψ cl u
+/-- **L4** (lead141; PROVED; lead142: at the open reading): a sub-value at a path (`Value.follow`) of an open-sound value
+is open-sound (the read of a FIELD of a binding: its content is open-sound, so the field is). -/
+theorem vok_follow : ∀ (ss : List Step) (v : Value) {u : Value}, VOk K ρ ψ false v → v.follow ss = some u →
+    VOk K ρ ψ false u
   | [], v, u, hv, h => by simp only [Value.follow, Option.some.injEq] at h; subst h; exact hv
   | s :: ss, v, u, hv, h => by
     simp only [Value.follow] at h

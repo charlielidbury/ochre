@@ -214,7 +214,7 @@ theorem valRef_ind {ty : String} {c : Nat} {h : Hint} {ps fs : List Value}
     (hv : Strict.VOk K ρ φ true (.ind ty c h ps fs)) (hw : Strict.WrittenPs K ty ps) (H : TyS) (s : SState) :
     (strictVal K.dm.read (.ind ty c h ps fs) (meanV K ρ φ H (.ind ty c h ps fs),
       { valT K ρ φ H (.ind ty c h ps fs) with label := none }) s).isSome := by
-  obtain ⟨hne, hmem⟩ := hv.2.2 rfl hw H
+  obtain ⟨hne, hmem⟩ := hv.2.2.1 rfl hw H
   simp only [strictVal]
   split
   · exact absurd ‹_› hne
