@@ -3,6 +3,7 @@ import Ochr.Meaning.Strict.Good
 import Ochr.Meaning.DataModel.ReadMember
 import Ochr.Meaning.BotWrite
 import Ochr.Meaning.Steps.Statements
+import Ochr.Meaning.Steps.FrameAccess
 
 /-!
 # From the open reading to the closed one at a read (lead141; `vok_close`, L3) and a sub-value (L4)
@@ -293,5 +294,30 @@ theorem relFam_end {K : RunCtx} {φ : Future} {s₁ s₂ : SState} {m : Nat} {x 
     · simp only [Future.upd, if_neg e]
       obtain ⟨h₂, hty⟩ := hkeep l hl e
       rw [← hty]; exact h.2 l h₂
+
+/-- **The end moves no other label's holder** (lead142; PROVED): at the reference's end of `m` (`SState.endLabel`: the
+holder's shape entry dropped, every meaning re-read at `m`'s final content, `Mean.semEnd`), another label's content
+type at its holder is unchanged: the holder is the same (`holderOf_endLabel_ne`: the shape changes only at `m`'s holder,
+which holds `m`), and the stored and recorded types are kept (`tyAt_endLabel`, `heldTy_endLabel`). -/
+theorem holderTy_endLabel_ne (s : SState) {m l : Nat} (hne : l ≠ m) : holderTy (s.endLabel m) l = holderTy s l := by
+  unfold holderTy
+  rw [Form.FrameEnd.holderOf_endLabel_ne s (Ne.symm hne)]
+  split
+  · rw [Strict.tyAt_endLabel]
+  · rw [Form.FrameEnd.heldTy_endLabel]
+  · rfl
+
+/-- **The relation's family across an ACTUAL end** (lead142, the last link of `relFam_end` unfolded; PROVED): at the
+reference's end of a live label `m` (`SState.endLabel`), every hypothesis of `relFam_end` holds: a label live after was
+live before (`live_of_endLabel`); a label live before other than `m` stays live (`SState.live_endLabel`) with the same
+holder content type (`holderTy_endLabel_ne`: the end moves no other holder); `m`'s record is a whole member of its
+holder content type (`hrec`: `Rel.records`' form, at the state before). So a future of the new family with `m` set to
+its record is a future of the old one: `vok_end`'s `hfam` at the relation's family, at an actual end. -/
+theorem relFam_endLabel {K : RunCtx} {φ : Future} {s : SState} {m : Nat} (hmL : s.Live m)
+    (hrec : ∀ l, s.Live l → (s.heldMem l).whole ∧ s.heldMem l ∈ₛ[K.dm.read] holderTy s l) {ψ' : Future}
+    (h : RelF φ (s.endLabel m) ψ' ∧ TypedLive K (s.endLabel m) ψ') :
+    RelF φ s (ψ'.upd m (s.heldMem m)) ∧ TypedLive K s (ψ'.upd m (s.heldMem m)) :=
+  relFam_end (fun _ h₂ => Form.FrameEnd.live_of_endLabel h₂)
+    (fun _ hl hne => ⟨SState.live_endLabel hl hne, holderTy_endLabel_ne s hne⟩) hmL (hrec m hmL) h
 
 end Ochr.Meaning.Steps
