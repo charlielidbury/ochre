@@ -86,9 +86,13 @@ lead141 (19 December): the relation's two new clauses at the pushed temporary `b
 `BorrowInvD`'s new conjuncts, which `borrow_coreT` holds). `Rel.vok` at the CLOSED reading (`VOk true (borrow_l w)` is
 `VOk true w`): `w` is open-sound at every future of the old family (`Rel.vok` at the binding, `Strict.vok_follow`);
 it holds no loan (`vok_of_noLoan`); the reference's strict test makes its meaning a MEMBER (typed: the premise;
-untyped: `strictS` succeeds), so `MeanClosed` (`meanClosed_of_mem`); then `Strict.vok_close_noLoan`, GIVEN `CloseOk w`,
-WHICH NO PREMISE SUPPLIES: UNSETTLED there (OPEN.md row 163). The lender's new content `loan_l` is sound (a loan:
-nothing asked) and the rest of the place is kept by `vok_updAt`. -/
+untyped: `strictS` succeeds), so `MeanClosed` (`meanClosed_of_mem`); then `Strict.vok_close_noLoan` (PROVED) gives
+closed soundness at every future. lead142 (19 December): the premise lead141's bridge needed (`CloseOk`: written
+parameters well-typed, no `Prop`-sorted constructor value) is GONE: the readings were redefined (the open reading
+keeps the parameters' typing, `Strict.PsOk`; a `Prop`-sorted constructor value's fields are read open and its `IndOk`
+asked at every reading), so the closed soundness of the pushed temporary is GIVEN from this fact's own premises (OPEN.md
+row 163). The lender's new content `loan_l` is sound (a loan: nothing asked) and the rest of the place is kept by
+`vok_updAt` (PROVED). -/
 def BorrowLendG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stB : MState) (s : SState) (p : Place) (pos : Pos)
     (w E : Value),

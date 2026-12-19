@@ -176,8 +176,12 @@ CLOSED reading: the binding's content is open-sound at every future of the old f
 the value read is (`Strict.vok_follow`, L4); it holds no loan, so its soundness and meaning read no future
 (`vok_of_noLoan`, `meanV_congrE`); the reference's acceptance (typed: the premise `ReadGood`; untyped: `readPlace`
 succeeds, whose test is `ReadGood`) is `MeanClosed` of `r.1 = meanV … v` (`meanClosed_of_readGood`); then
-`Strict.vok_close_noLoan` gives closed soundness at every future, GIVEN `CloseOk` of `v` (its constructor values'
-written parameters well-typed, none `Prop`-sorted), WHICH NO PREMISE SUPPLIES: UNSETTLED there (OPEN.md row 80). -/
+`Strict.vok_close_noLoan` (PROVED) gives closed soundness at every future. lead142 (19 December): the premise lead141's
+bridge needed (`CloseOk`: written parameters well-typed, no `Prop`-sorted constructor value) is GONE: the readings
+were redefined (the open reading keeps the parameters' typing, `Strict.PsOk`; a `Prop`-sorted constructor value's
+fields are read open and its `IndOk` asked at every reading), so the closed soundness of the pushed temporary is GIVEN
+from this fact's own premises (OPEN.md row 80). At a move, the binding keeps open soundness with `⊥` written at the
+path (`Strict.vok_updAt`, PROVED: `⊥` asks nothing). -/
 def ReadOutG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stR : MState) (s : SState) (p : Place)
     (pos : Pos) (v : Value) (c : Bool),
