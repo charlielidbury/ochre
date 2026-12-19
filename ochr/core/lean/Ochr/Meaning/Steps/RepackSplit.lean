@@ -67,6 +67,33 @@ theorem repackSplitC : RepackSplitC := by
         exact .inr ⟨b₃, b₄, b₅, b₆, _, st₄, st₅, st₆, st₇, w', _, by rw [e]; exact hhd, by rw [e]; exact hlu, hfi,
           by rw [e]; exact hpe⟩
 
+/-- **[Repack]'s check, inverted** (lead145; CHECKER; PROVED): a passing `repackCheck … v T` skipped (`hasDependent`
+false after the root-borrow step) or passed its full test. `repackSplitC`'s last part on its own: the split of
+`RepackEndM` (the end's re-test, `EndRetest`) into the read's SKIP and FULL questions. -/
+theorem repackCheck_split {n : Nat} {what : String} {v T : Value} {st st' : MState} {b : Nat}
+    (h : Runs (Ochr.repackCheck n what v T) st b () st') : RepackSkipped T st v ∨ RepackPassed T st v := by
+  unfold Ochr.repackCheck at h
+  split at h
+  case h_2 => exact (runs_exhausted_false h).elim
+  split at h
+  rename_i v₁ T₁ heq
+  have e : repackStrip v T = (v₁, T₁) := by
+    unfold repackStrip
+    first | exact heq | (rw [← heq]; rfl)
+  obtain ⟨bd, st₄, b₄, hhd, h4⟩ := Runs.bind_inv h
+  cases bd with
+  | false => exact .inl ⟨b, st₄, by rw [e]; exact hhd⟩
+  | true =>
+    simp only [Bool.not_true, Bool.false_eq_true, if_false] at h4
+    obtain ⟨w', st₅, b₅, hlu, h5⟩ := Runs.bind_inv h4
+    obtain ⟨u, st₆, b₆, hfi, h6⟩ := Runs.bind_inv h5
+    obtain ⟨o', st₇, b₇, hpe, h7⟩ := Runs.bind_inv h6
+    cases o' with
+    | some m => exact (runs_err_false h7).elim
+    | none =>
+      exact .inr ⟨b, b₄, b₅, b₆, _, st₄, st₅, st₆, st₇, w', _, by rw [e]; exact hhd, by rw [e]; exact hlu, hfi,
+        by rw [e]; exact hpe⟩
+
 /-- **`RepackPlainG` DERIVED** from the three facts that remain, one per exit of [Repack]'s run. -/
 theorem repackPlainG_of' (hU : RepackUnreachedG) (hF : RepackFullG) (hK : RepackSkipG) : RepackPlainG :=
   repackPlainG_of repackSplitC hU hF hK

@@ -496,6 +496,46 @@ theorem repackPlainG_of (hC : RepackSplitC) (hU : RepackUnreachedG) (hF : Repack
   · exact hK K ρ φ π st₁ s p T v w hM hsz hP hR hS hty hok hfl hw hsk hrd x s' hx
   · exact .inl (hF K ρ φ π st₁ s p T v w hM hsz hP hR hS hty hok hfl hw hpa hrd x s' hx hsr)
 
+/-- A holder's stored type as the checker's `tyAt` (`Env.lean`) reads it: a binding's, `none` at a temporary (D104). -/
+def tyAtE (env : Env) : Pos → Option Value
+  | .bind f i => env[f]!.binds[i]!.ty
+  | .temp _ _ => none
+
+/-- **[Repack] "a borrow of it ends", re-tested at the end of `l`** (lead145): what the checker's [End ℓ] (`endBorrow`,
+`Machine.lean`, D64) runs in a TYPE-CHECKING run at the holder `p` of `l`, between finding the holder and writing the
+content `c` back: where the holder is a ROOT borrow at a stored reference type `&A` (a binding's), `repackCheck … "a
+borrow of it ends" c A` passes; elsewhere nothing is tested: at a TEMPORARY holder (`tyAt` is `none`; there the strict
+end is PROVED from the relation, `endOk_temp`) and at a binding whose stored type is not a reference type. What a
+successful run of `endBorrow` at a state whose `typing` flag is set gives at its holder, without a case split. -/
+def EndRetest (n : Nat) (st : MState) (p : Pos) (c : Value) : Prop :=
+  ∀ (m : Nat) (w A : Value), valAt st.env p = .borrow m w → tyAtE st.env p = some (.tRef A) →
+    ∃ (b : Nat) (st' : MState), Runs (Ochr.repackCheck n "a borrow of it ends" c A) st b () st'
+
+/-- **[Repack]'s MODEL half AT THE END OF A BORROW** (lead145, 19 December; MIXED; UNPROVED; `OPEN.md` row 295): the
+same kind of fact as `RepackSoundM` (the read's), at [End ℓ] instead of a read whole. Where the checker ends the borrow
+`l` in a TYPE-CHECKING run (`st₁.typing = true`) and its re-test passes (`EndRetest` at the holder `p` that
+`findBorrow` gives, `c` the content `takeBorrow` takes; D53's test after it, `c.hasHole = false`, also passed), at a
+related reference state the reference's STRICT END holds at the label `π l` (`EndOk`, `Run.lean`: the holder's content a
+CLOSED member of the label's content type at every typed future). This is what the checker's re-test MEANS: the strict
+end is the checker's re-test, and in a run that is not type-checking the checker re-tests nothing, so no fact may
+conclude a strict end there (the facts that end a borrow take it as an entry condition instead: `OPEN.md` rows 9, 69).
+The entry premise on sealed programs is the read's (`SealedReadOk`, at the label's content type and every typed future:
+without it lead114's State 1, `MkSig(3, s)` written through the borrow, `s` sealed, its text read `Fin(3)`, its meaning a
+member of `Fin(5)`, passes the full test and is no member). Its proof splits as the read's: the end's own split is
+`repackCheck_split` (PROVED, `Steps/RepackSplit.lean`; the read's `repackSplitC` restricted to `repackCheck`): no test
+(a temporary holder: `endOk_temp`; a binding not at a reference type: the read's UNREACHED question), the SKIP
+(`RepackSkipped A st₁ c`: the read's `RepackSkipG` with `plain_mem`), the FULL test (`RepackPassed A st₁ c`: the read's
+`RepackFullG`). -/
+def RepackEndM : Prop :=
+  ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st₁ : MState) (s : SState) (n l : Nat) (p : Pos)
+    (c rest : Value),
+    ModeR st₁ → 0 < st₁.env.size → Pre K ρ st₁ → Rel K ρ φ π st₁ s → Strict.SGood K.dm K.Γ φ s →
+    st₁.typing = true →
+    findBorrow st₁.env l = some p → (valAt st₁.env p).takeBorrow l = some (c, rest) → c.hasHole = false →
+    EndRetest n st₁ p c →
+    (∀ ψ, TypedFut K φ s ψ → SealedReadOk K ρ (fun l => ψ (π l)) st₁ (.plain (s.heldTy (π l))) c) →
+      EndOk K φ s (π l)
+
 /-- `readPlace` of a structure update of the context at `Δ` is `readPlace` at the context (it reads the data model,
 the declarations and the decisions only). -/
 theorem readPlace_withΔ (K : RunCtx) (Δ : Nat → TyS) (φ : Future) (p : Place) (c : Bool) :
