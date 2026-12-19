@@ -111,4 +111,31 @@ theorem VOk_valsP (hc : FundCtx K) : ∀ {v : Value}, VOk K ρ φ true v → Lab
 
 end
 
+/-! ### A closed-sound value is open-sound (lead140, 19 December: lead139's link L1) -/
+
+section
+variable {K : RunCtx} {ρ : Assignment} {φ : Future}
+
+mutual
+/-- **The closed reading asks more than the open one** (lead140; PROVED): the two readings differ only at a successor
+(closed: its meaning a number), at a constructor value (closed: its fields closed and `IndOk`), and through a borrow or a
+static loan (the content at the same reading); no other kind's clause reads `cl`. Wherever a TEMPORARY (sound at the
+closed reading, `Rel.vok`) moves into a BINDING or a place (asked the open reading): lead139's class 1 (`LetPushG` and
+its variants, `LetLazyPushG`, `AssignWriteG`, `AssignLentProofC`, `DropValueG`'s write-back). -/
+theorem vok_open : ∀ {v : Value}, VOk K ρ φ true v → VOk K ρ φ false v
+  | .succ _, h => by simp only [VOk] at h ⊢; exact ⟨vok_open h.1, fun e => by cases e⟩
+  | .borrow _ _, h => by simp only [VOk] at h ⊢; exact vok_open h
+  | .gloan _ _, h => by simp only [VOk] at h ⊢; exact vok_open h
+  | .ind _ _ _ _ _, h => by simp only [VOk] at h ⊢; exact ⟨h.1, vokL_open h.2.1, fun e => by cases e⟩
+  | .zero, h | .unit, h | .tNat, h | .tUnit, h | .sort _, h | .bot, h | .proof, h | .loan _, h | .gfn _, h => h
+  | .abs _, h | .tRef _, h | .tEq _ _ _, h | .tInd _ _, h | .tPi _ _ _, h | .clo _ _ _, h | .sealed _, h => h
+
+/-- `vok_open` on every value of a list. -/
+theorem vokL_open : ∀ {vs : List Value}, VOkL K ρ φ true vs → VOkL K ρ φ false vs
+  | [], _ => trivial
+  | _ :: _, h => ⟨vok_open h.1, vokL_open h.2⟩
+end
+
+end
+
 end Ochr.Meaning.Strict
