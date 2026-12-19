@@ -2,6 +2,7 @@ import Ochr.Meaning.Strict.VOkCongrE
 import Ochr.Meaning.Strict.Good
 import Ochr.Meaning.DataModel.ReadMember
 import Ochr.Meaning.BotWrite
+import Ochr.Meaning.Steps.Statements
 
 /-!
 # From the open reading to the closed one at a read (lead141; `vok_close`, L3) and a sub-value (L4)
@@ -264,4 +265,48 @@ theorem vok_follow {cl : Bool} : ∀ (ss : List Step) (v : Value) {u : Value}, V
 
 end
 
+/-! ### L5: the end transport (`vok_fresh`'s mirror) -/
+
+section
+variable {K : RunCtx} {ρ : Assignment}
+
+/-- **The end transport** (lead141, lead139's L5; PROVED): a reference label `m` ENDS (the renaming is unchanged). Every
+future `ψ'` of the new family, with `m` set to a value `x` (the ended label's record), is a future of the old family
+(`hfam`: `relFam_end` below, at the relation's family), and agrees with `ψ'` at every loan the value holds, since NONE
+IS A LOAN OF THE ENDED LABEL (`hnot`). A held value holding a loan of the ended label changes its MEANING at the end
+(the fill's end, lead139's class 5): excluded by `hnot`, not this lemma's. -/
+theorem vok_end (hK : ∀ n, (K.C.global n).2.label = none) {F F' : Future → Prop} {π : Nat → Nat} {m : Nat} {x : Sem}
+    {cl : Bool} {v : Value} (h : ∀ ψ, F ψ → VOk K ρ (fun l => ψ (π l)) cl v)
+    (hfam : ∀ ψ', F' ψ' → F (ψ'.upd m x)) (hnot : ∀ l, v.hasLoanM l = true → π l ≠ m) :
+    ∀ ψ', F' ψ' → VOk K ρ (fun l => ψ' (π l)) cl v :=
+  vok_transport hK h fun ψ' hψ' => ⟨ψ'.upd m x, hfam ψ' hψ', fun l hl => by
+    simp only [Future.upd, if_neg (hnot l hl)]⟩
+
+end
+
 end Ochr.Meaning.Strict
+
+namespace Ochr.Meaning.Steps
+
+open Ochr Ochr.Meaning
+
+/-- **The relation's family across an end** (lead141, L5's `hfam` at `RelF ∧ TypedLive`; PROVED from what the end does
+to the live labels, taken as hypotheses: `endLabel`'s effect, not unfolded here): if every label live after (`s₂`) was
+live before (`s₁`), every label live before other than the ended `m` stays live with the same holder content type,
+`m` was live before, and `x` is a whole member of `m`'s holder content type before (the label's record: `Rel.records`), then a future of the
+new family with `m` set to `x` is a future of the old one. -/
+theorem relFam_end {K : RunCtx} {φ : Future} {s₁ s₂ : SState} {m : Nat} {x : Sem}
+    (hlive : ∀ l, s₂.Live l → s₁.Live l) (hkeep : ∀ l, s₁.Live l → l ≠ m → s₂.Live l ∧ holderTy s₂ l = holderTy s₁ l)
+    (hmL : s₁.Live m) (hx : x.whole ∧ x ∈ₛ[K.dm.read] holderTy s₁ m) {ψ' : Future} (h : RelF φ s₂ ψ' ∧ TypedLive K s₂ ψ') :
+    RelF φ s₁ (ψ'.upd m x) ∧ TypedLive K s₁ (ψ'.upd m x) := by
+  refine ⟨fun l hl => ?_, fun l hl => ?_⟩
+  · by_cases e : l = m
+    · exact absurd (e ▸ hmL) hl
+    · simp only [Future.upd, if_neg e]; exact h.1 l fun h₂ => hl (hlive l h₂)
+  · by_cases e : l = m
+    · subst e; simp only [Future.upd]; exact hx
+    · simp only [Future.upd, if_neg e]
+      obtain ⟨h₂, hty⟩ := hkeep l hl e
+      rw [← hty]; exact h.2 l h₂
+
+end Ochr.Meaning.Steps
