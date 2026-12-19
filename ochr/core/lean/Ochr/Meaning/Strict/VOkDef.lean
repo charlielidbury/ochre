@@ -34,6 +34,11 @@ def BlockHead (cs : List Value) (t : Term) : Prop :=
   cs = [] ∧ ∃ self hs ds c dec body, t = .fix self hs ds c dec body ∧
     (c = .prim "uncheckedBlockType" [] ∨ c.refBody = .prim "uncheckedBlockType" [] ∨ ∃ B, c = .val B)
 
+/-- **An embedded value that is a block head** (lead140, 19 December): a closure whose captures and code are a
+`BlockHead`. The step at an embedded value at a type-checking run (`stepVal_of3`) is restricted, openly, to values that
+are NOT this (the orchestrator's ruling: the reference never means a block head well, row 238). -/
+def BlockHeadV (w : Value) : Prop := ∃ cs t rd, w = .clo cs t rd ∧ BlockHead cs t
+
 /-- **A closure's code runs, in its captures' frame, to a member of its own type** (lead117; the reference's own
 strictness at [Close], `closureAt`): the captures are members of their recorded types and the run succeeds with a value
 that is not `err`, a member of the run's type. EXCLUDES lead109's closure (a capture no member of its recorded type:

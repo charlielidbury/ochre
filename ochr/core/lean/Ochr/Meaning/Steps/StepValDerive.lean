@@ -268,18 +268,26 @@ def ValKindsG : Prop :=
   ValKindG (fun w => ∃ t, w = .sealed t) ∧
   -- the token (1,966): the hint on both sides
   ValKindG (fun w => w = .proof) ∧
-  -- a closure (14) and a global function (3)
-  ValKindG (fun w => ∃ cs t rd, w = .clo cs t rd) ∧ ValKindG (fun w => ∃ g, w = .gfn g) ∧
+  -- a closure (14) and a global function (3); lead140: a closure that is NOT a block head (the step's class,
+  -- `StepValNB`; the orchestrator's ruling of 19 December)
+  ValKindG (fun w => (∃ cs t rd, w = .clo cs t rd) ∧ ¬ Strict.BlockHeadV w) ∧ ValKindG (fun w => ∃ g, w = .gfn g) ∧
   -- the rest, met at no gated run: `S` of a value that is no numeral, `⊥` (a label is refused by `EmbOk`:
   -- `evalAt_val_label`, PROVED)
   ValKindG (fun w => (∃ u, w = .succ u ∧ ¬ u.Num) ∨ w = .bot)
 
+/-- **The step at an embedded value that is NOT A BLOCK HEAD** (lead140, 19 December; the orchestrator's ruling):
+`StepVal` restricted, openly, to the class of runs whose embedded value is not a block head (`Strict.BlockHeadV`): the
+class `stepVal_of3` covers (row 238: the reference never means a block head well). -/
+def StepValNB (K : RunCtx) (φ : Future) : Prop :=
+  ∀ n, IH K φ n → ∀ Δ ρ w, ¬ Strict.BlockHeadV w →
+    EvalAt { K with Δ := Δ } ρ φ n (.val w) ∧ EvalAtO { K with Δ := Δ } ρ φ n (.val w)
+
 /-- **`StepVal` split into kinds** (lead78, docs/31 D399): PROVED from the checker's inversion (`ValInvG`) alone at a
 numeral, `()` and an unknown (`evalAt_val_num`, `evalAt_val_unit`, `evalAt_val_abs`; the unknown with `EmbTyped`, an
 entry condition) and outright at a label (`evalAt_val_label`); ASSUMED at each other kind (`ValKindsG`). -/
-theorem stepVal_of (hVI : ValInvG) (hK : ValKindsG) (K : RunCtx) (φ : Future) : StepVal K φ := by
+theorem stepVal_of (hVI : ValInvG) (hK : ValKindsG) (K : RunCtx) (φ : Future) : StepValNB K φ := by
   obtain ⟨hI, hT, hS, hP, hC, hG, hR⟩ := hK
-  intro n _ Δ ρ w
+  intro n _ Δ ρ w hnb
   cases w with
   | zero => exact ⟨evalAt_val_num hVI .zero, .of_hintEq (evalAt_val_num hVI .zero) (runT_val_hintEq_num .zero)⟩
   | succ u =>
@@ -291,7 +299,7 @@ theorem stepVal_of (hVI : ValInvG) (hK : ValKindsG) (K : RunCtx) (φ : Future) :
   | ind ty c h ps fs => exact hI _ _ _ _ _ ⟨ty, c, h, ps, fs, rfl⟩
   | sealed t => exact hS _ _ _ _ _ ⟨t, rfl⟩
   | proof => exact hP _ _ _ _ _ rfl
-  | clo cs t rd => exact hC _ _ _ _ _ ⟨cs, t, rd, rfl⟩
+  | clo cs t rd => exact hC _ _ _ _ _ ⟨⟨cs, t, rd, rfl⟩, hnb⟩
   | gfn g => exact hG _ _ _ _ _ ⟨g, rfl⟩
   | bot => exact hR _ _ _ _ _ (.inr rfl)
   | borrow l u => exact ⟨evalAt_val_label (.inl ⟨l, u, rfl⟩), evalAtO_val_label (.inl ⟨l, u, rfl⟩)⟩

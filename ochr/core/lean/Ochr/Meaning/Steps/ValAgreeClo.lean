@@ -144,6 +144,9 @@ def ValAgreeRestG : Prop :=
     (strictVal K.dm.read w (meanV K ρ φ H w, { valT K ρ φ H w with label := none }) s).isSome →
     AgreeOwed K w →
     (∀ g, w = .gfn g → K.cur.map (·.1) ≠ some g) →
+    -- lead140 (the orchestrator's ruling, 19 December): at a type-checking run not a block head (`ValAgreeG`'s class
+    -- premise): the block-head kind of this residue is left at UNTYPED runs only (`stepVal_untyped`'s)
+    (typed = true → ¬ Strict.BlockHeadV w) →
     (Value.tyS K.dm K.M K.Γ ρ T).m = (valT K ρ φ H w).m
 
 /-- **`ValAgreeG` DERIVED** (lead118) from `ValInvG` (CHECKER, swept V07/V08: the type returned is `valType?`'s, or
@@ -151,9 +154,9 @@ the hint at `⋆`, a loan or an untyped value) and the residue `ValAgreeRestG`: 
 checker's type is its Π-type (`valType?_cloFix`), which means the reference's type of the closure where its meaning is
 in that Π (`valAgree_vok_clo`, from `VOk`) or its code is not erased (`valAgree_model_clo`). -/
 theorem valAgreeG_of (hVI : ValInvG) (hRest : ValAgreeRestG) : ValAgreeG := by
-  intro K ρ φ π n typed w hint given st st' bh T s H hk hue hm hp hr hS het hec hvok h hH hsv hag hcur
+  intro K ρ φ π n typed w hint given st st' bh T s H hk hue hm hp hr hS het hec hvok h hH hsv hag hcur hnb
   have rest : ValAgreeRestKind K ρ φ w → _ := fun hk' =>
-    hRest K ρ φ π n typed w hint given st st' bh T s H hk' hk hue hm hp hr hS het hec hvok h hH hsv hag hcur
+    hRest K ρ φ π n typed w hint given st st' bh T s H hk' hk hue hm hp hr hS het hec hvok h hH hsv hag hcur hnb
   by_cases hclo : ∃ cs self hs ds c dec body rd, w = .clo cs (.fix self hs ds c dec body) rd
   · obtain ⟨cs, self, hs, ds, c, dec, body, rd, rfl⟩ := hclo
     -- the checker half: the type returned is the Π-type

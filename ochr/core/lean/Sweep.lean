@@ -2819,6 +2819,17 @@ def former : Term → String
 def ownStr : Option Bool → String
   | some true => "checked" | some false => "unchecked" | none => "tail"
 
+/-- lead140: the checker-side shape test mirroring `Strict.BlockHeadV` (Meaning/Strict/VOkDef.lean): a closure of no
+captures whose code is a `fix` with the codomain `uncheckedBlockType` (or `&` of it: `Term.refBody`) or an embedded
+`.val B`. -/
+def isBlockHeadV : Value → Bool
+  | .clo [] (.fix _ _ _ c _ _) _ => match c with
+    | .prim "uncheckedBlockType" [] => true
+    | .ref (.prim "uncheckedBlockType" []) => true
+    | .val _ => true
+    | _ => false
+  | _ => false
+
 /-- What `.val w` embeds (the census for `StepVal`), with the type the run returned where it succeeded. -/
 def valKind (w : Value) (T? : Option (Option Value)) : String :=
   match w with
@@ -3595,6 +3606,11 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
           let deferredH : Bool := match T with | .sealed (.prim "⋄hint" (.val _ :: _)) => true | _ => false
           tab := noteC tab s!"VK05h (report) ⋆ at an unchecked run returning a type: not the hint it was handed, or a deferred hint | erased depth {decide (a.erasedDepth > 0)}{gS}"
             (some T != o.hg.1 || deferredH) cls w (exs s!"{clip T.pp 60} (hint {o.hg.1.map (clip ·.pp 60)})")
+      -- lead140: VK06 (REPORT) an embedded value that IS A BLOCK HEAD (`isBlockHeadV`, mirroring `Strict.BlockHeadV`): the
+      -- class `stepVal_of3` excludes (the orchestrator's ruling, 19 December: `ValRefG` is false there, row 238), by run
+      -- kind; is the class empty at type-checking runs?
+      tab := noteC tab s!"VK06 (report) .val of a block head (outside stepVal_of3's class) | {typedS}{gS}" (isBlockHeadV w0) cls w
+        (exs s!"{clip w0.pp 80}")
       -- VK02 (GATING) `ValRefG`'s checker half: at a CHECKED run the reference's test at the value can pass at the hint:
       -- `⋆` at no hint or a proposition's; a sealed program or a closure the checker can type. VK02b (report): the kinds a
       -- checked run meets.
@@ -4340,7 +4356,9 @@ def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
   -- lead125: the class of `stepAssign_plain` (`asgPlainClassAt`), which the map credits; the rest of the direct writes
   -- (the `lentProofAssign` class) keep `stepAssign_direct`
   let ap := if asgPlainClassAt st t own then " | assign plain class" else ""
-  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}{blk}{tl}{ap}"
+  -- lead140: an embedded block head, outside `stepVal_of3`'s class (the map excludes it from that step)
+  let vbh := match t with | .val w => if isBlockHeadV w then " | val block head" else "" | _ => ""
+  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}{blk}{tl}{ap}{vbh}"
 
 /-! ### lead85, job 1 (a): the hint at an unchecked run (rows HO00 to HO02)
 
