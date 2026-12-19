@@ -147,11 +147,17 @@ end
 /-- **The read's CHECKER half** (lead94, split from `ReadOutG`, which is now its MODEL half; CHECKER): the value a read
 returns holds no `⊥` in its DATA, at a copy as at a move (RO01, gating: the checker reads a copy-type value whole
 whatever it holds, D68, but a `⊥` it then holds is inside a type or a sealed program, never in its data), and the
-checker's invariant holds after the read with the value in flight (X08, gating, at the exit). -/
+checker's invariant holds after the read with the value in flight (X08, gating, at the exit).
+lead141 (19 December): and the value read holds NO LOAN AND NO MARK anywhere (`hasLoanOrMark = false`: sealed programs,
+closures and captures included) and NO BORROW BELOW ITS ROOT (`borrowBelowRoot = false`): what a temporary may hold
+(`TempOk`, `Rel.tempBorrow`) and what makes its soundness future-free (`Strict.vok_close_noLoan`). Why the checker
+gives it: the read's access ends every loan lent from the place (`accessInside`) and its tests D156/D175 fail the run on
+a loan or mark it would still copy; no borrow inside data (D48, `StClean`) leaves none below the root of a sub-value.
+OWED: the two new conjuncts need their own gating row in the test tool (the orchestrator adds it with the next sweep). -/
 def ReadOutC : Prop :=
   ∀ (D : Decisions) (Γ : List IndDecl) (n : Nat) (p : Place) (st st' : MState) (bh : Nat) (v : Value),
     ModeR st → Inv D Γ st.norm → Runs (Ochr.readPlace n p) st bh v st' →
-    dataHole v = false ∧ Inv D Γ (st'.withTempT v none).norm
+    dataHole v = false ∧ Inv D Γ (st'.withTempT v none).norm ∧ v.hasLoanOrMark = false ∧ v.borrowBelowRoot = false
 
 /-- **The read after its access** (MODEL since lead94: its checker half is `ReadOutC`, whose conclusion it takes, the
 value's data whole (`dataHole`) and the invariant after; before, mixed; STATED; the model's half of the read): at the
@@ -162,7 +168,16 @@ and gives the value the checker's content means, carrying its borrow's label; th
 value in flight: the place unchanged where the checker copies, `⊥` against the reference's `moved` where it moves (a
 whole borrow parked in a temporary on both sides, `rel_moveOut`'s case; a field path through `Sem.updAt`,
 `botWrite_rel`'s). A borrow read is whole (`hbw`, from `BorrowReadWhole`): as first stated, without it, FALSE at a
-borrow whose content is partly moved (`PlaceGuards.MB2`, D181). -/
+borrow whose content is partly moved (`PlaceGuards.MB2`, D181).
+lead141 (19 December): the relation's two new clauses at the pushed temporary. `Rel.tempBorrow` (`TempOk v`): GIVEN by
+the premises `v.hasLoanOrMark = false`, `v.borrowBelowRoot = false` (NEW: `ReadOutC`'s new conjuncts, which
+`readPlace_sim` holds) and, at a borrow, its content not `⊥` (`hasHole = false`, `BorrowReadWhole`). `Rel.vok` at the
+CLOSED reading: the binding's content is open-sound at every future of the old family (`Rel.vok`, `HeldAt.bind`), so
+the value read is (`Strict.vok_follow`, L4); it holds no loan, so its soundness and meaning read no future
+(`vok_of_noLoan`, `meanV_congrE`); the reference's acceptance (typed: the premise `ReadGood`; untyped: `readPlace`
+succeeds, whose test is `ReadGood`) is `MeanClosed` of `r.1 = meanV … v` (`meanClosed_of_readGood`); then
+`Strict.vok_close_noLoan` gives closed soundness at every future, GIVEN `CloseOk` of `v` (its constructor values'
+written parameters well-typed, none `Prop`-sorted), WHICH NO PREMISE SUPPLIES: UNSETTLED there (OPEN.md row 80). -/
 def ReadOutG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stR : MState) (s : SState) (p : Place)
     (pos : Pos) (v : Value) (c : Bool),
@@ -177,6 +192,7 @@ def ReadOutG : Prop :=
       ∃ E', ckSetBot stA.env pos p.steps.2 = some E' ∧ stR = { stA with env := E' }) →
     (∀ l w, v = .borrow l w → w.hasHole = false) →
     dataHole v = false → Inv K.D K.Γ (stR.withTempT v none).norm →
+    v.hasLoanOrMark = false → v.borrowBelowRoot = false →
     (stA.typing = true → ∀ x s'', contentOf K φ p s = some (x, s'') → ReadGood K.dm.read x.2.1.m x.1) →
     ∃ (r : Res) (s' : SState), readPlace K φ p c s = some (r, s') ∧
       meanV K ρ (fun l => φ (π l)) r.2 v = r.1 ∧ r.2.label = (Value.heldLabel v).map π ∧
@@ -558,7 +574,8 @@ theorem readPlace_sim (hRI : ReadInvD) (hBW : BorrowReadWhole) (hA : AccessG) (h
     (fun e => by
       have := hok (by rw [← htyp]; exact e)
       rw [hguard] at this; exact this)
-    hR₁ hR₂ (hBW (n + 1) p st st' bh v h) hROC'.1 (by rw [(hkR.withTempT v none).norm]; exact hROC'.2)
+    hR₁ hR₂ (hBW (n + 1) p st st' bh v h) hROC'.1 (by rw [(hkR.withTempT v none).norm]; exact hROC'.2.1)
+    hROC'.2.2.1 hROC'.2.2.2
     (fun e => hcl (by rw [← htyp]; exact e) (by unfold ContentOk; rw [hres]; exact hAok))
   refine ⟨ρ', Δ', π', r, s', ?_, by rw [hguard]; exact hrd, hmean, hlab,
     Pre.of_kern (hkR.withTempT v none) hpR, Rel.of_kern (hkR.withTempT v none) hrR, ?_, ?_, ?_, ?_⟩

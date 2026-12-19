@@ -41,7 +41,12 @@ pop of that same borrow: the value is `borrow_l w` at the place's type made a bo
 place's type is no borrow type at its top: for free from a successful run). From a state whose labels
 are below the counter (`Inv`'s (WF6)): as first written, from ANY state, it was false in a private copy (where ending a
 borrow held by a value in flight is allowed, D106) at a state already holding `loan_l` in an invalidated leaf: `openWrite`
-would end the pushed borrow and the pop would not return it (read, lead83). -/
+would end the pushed borrow and the pop would not return it (read, lead83).
+lead141 (19 December): the content borrowed holds NO LOAN AND NO MARK anywhere (`hasLoanOrMark = false`) and NO BORROW
+(`hasBorrow = false`): what the borrow pushed into a temporary may hold (`TempOk.borrow`) and what makes its soundness
+future-free (`Strict.vok_close_noLoan`). NOT by unfolding (unlike the rest): the access ends every loan lent from the
+place (`accessInside`, as for the read, `ReadOutC`), and no borrow inside data (D48) with the top tested (`∀ l c`) leaves
+none. OWED: its own gating row in the test tool (the orchestrator adds it with the next sweep). -/
 def BorrowInvD : Prop :=
   ∀ (m : Nat) (typed : Bool) (p : Place) (hint : Option Value) {given : Option Value} (st st' : MState) (bh : Nat)
     (v : Value) (T? : Option Value),
@@ -52,6 +57,7 @@ def BorrowInvD : Prop :=
       ckVarPos st₁.env p.steps.1 = some pos ∧ ckVarPos stA.env p.steps.1 = some pos ∧
       (valAt stA.env pos).follow p.steps.2 = some w ∧
       w ≠ .bot ∧ (∀ l c, w ≠ .borrow l c) ∧ w.hasHole = false ∧
+      w.hasLoanOrMark = false ∧ w.hasBorrow = false ∧
       (valAt stA.env pos).updAt (fun _ => .loan stA.nextLoan) p.steps.2 = some E ∧
       Kern { stA with env := Env.setAtE stA.env pos E, nextLoan := stA.nextLoan + 1 } stB ∧ stB.typing = stA.typing ∧
       Kept stA (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) ∧
@@ -74,7 +80,15 @@ AS STATED at a typed borrow of a binding holding an open value (lead135, OPEN.md
 run, what its strict test asks: the content the reference finds is a member of its type, supplied by `borrow_coreT`
 from [Repack] "borrowed whole" (`RepackC` on the type part `BorrowInvD` hands over, `RepackSoundM` and `SealedReadG`
 at the access, `AccessWhole`) and `BorrowZeroG` (the `err` corner of `ReadGood`). In an untyped run the premise before
-it (the reference's own success) gives it. -/
+it (the reference's own success) gives it.
+lead141 (19 December): the relation's two new clauses at the pushed temporary `borrow_l w`. `Rel.tempBorrow`
+(`TempOk`, `TempOk.borrow`): GIVEN by `w ≠ ⊥` and the premises `w.hasLoanOrMark = false`, `w.hasBorrow = false` (NEW:
+`BorrowInvD`'s new conjuncts, which `borrow_coreT` holds). `Rel.vok` at the CLOSED reading (`VOk true (borrow_l w)` is
+`VOk true w`): `w` is open-sound at every future of the old family (`Rel.vok` at the binding, `Strict.vok_follow`);
+it holds no loan (`vok_of_noLoan`); the reference's strict test makes its meaning a MEMBER (typed: the premise;
+untyped: `strictS` succeeds), so `MeanClosed` (`meanClosed_of_mem`); then `Strict.vok_close_noLoan`, GIVEN `CloseOk w`,
+WHICH NO PREMISE SUPPLIES: UNSETTLED there (OPEN.md row 163). The lender's new content `loan_l` is sound (a loan:
+nothing asked) and the rest of the place is kept by `vok_updAt`. -/
 def BorrowLendG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stB : MState) (s : SState) (p : Place) (pos : Pos)
     (w E : Value),
@@ -83,6 +97,7 @@ def BorrowLendG : Prop :=
     Pre K ρ stA → Rel K ρ φ π stA (s.access pos (dataHit p.steps.2)) →
     ckVarPos stA.env p.steps.1 = some pos → (valAt stA.env pos).follow p.steps.2 = some w →
     w ≠ .bot → (∀ l c, w ≠ .borrow l c) → w.hasHole = false →
+    w.hasLoanOrMark = false → w.hasBorrow = false →
     (valAt stA.env pos).updAt (fun _ => .loan stA.nextLoan) p.steps.2 = some E →
     Kern { stA with env := Env.setAtE stA.env pos E, nextLoan := stA.nextLoan + 1 } stB →
     (stA.typing = false → (SM.strictS K.dm.read (borrowPlace K φ p) s).isSome) →
@@ -219,7 +234,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
       (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false)) := by
   intro st st' typed hint v T? s π hue hP hty hm _ _ _ _ hp _ hr hS _ _ _ _ hec _ hfl hok hD _ _ bh h
   have hDst : DecTab K.D st := DecTab.back hD (Machine.grows_evalCore _ _ _ _ st bh _ st' h)
-  obtain ⟨n, T, st₁, stA, stB, stO, pos, w, E, b₁, b₂, b₃, rfl, hT, hacc, hpos₁, hposA, hfol, hnb, hnbr, hhole, hE,
+  obtain ⟨n, T, st₁, stA, stB, stO, pos, w, E, b₁, b₂, b₃, rfl, hT, hacc, hpos₁, hposA, hfol, hnb, hnbr, hhole, hlm, hhb, hE,
     hkB, htyB, hKP, hopen, rfl, rfl, hkO, hKO, hgA, -⟩ := hBI m typed p hint st st' bh v T? hdir hp.labels h
   have hflP : K.D.flags (scopeOf s) (.place p) = (false, false) := by rw [scopeOf_rel hr]; exact hP.2
   obtain ⟨hTs, ρ₁, Δ₁, π₁, he₁, hK₁, hty₁, hg₁, hp₁, hr₁, hb₁, hag₁, -, hTP⟩ :=
@@ -252,7 +267,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
     SM.guarded_of (by unfold ContentOk; rw [hres]; exact hAok)
   have hsA : 0 < stA.env.size := by rw [hK₂.size, hK₁.size]; exact hP.1
   obtain ⟨πL, r, s₁, hbor, hπL, hmeanL, hlabL, hpL, hrL, hstruct⟩ :=
-    hBL { K with Δ := Δ₂ } ρ₂ φ π₂ stA stB s p pos w E hsA hres hS hAok hp₂ hr₂ hposA hfol hnb hnbr hhole hE hkB
+    hBL { K with Δ := Δ₂ } ρ₂ φ π₂ stA stB s p pos w E hsA hres hS hAok hp₂ hr₂ hposA hfol hnb hnbr hhole hlm hhb hE hkB
       (fun e => by
         obtain ⟨r, s₁, hs, -⟩ := hokU (by rw [← hty, ← hty₁, ← hty₂]; exact e)
         show (SM.strictS K.dm.read (borrowPlace K φ p) s).isSome
