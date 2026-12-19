@@ -361,6 +361,7 @@ import Ochr.Meaning.Steps.DeepFitChecker
 import Ochr.Meaning.Steps.StepValFacts
 import Ochr.Meaning.Steps.StepValDerive
 import Ochr.Meaning.Steps.StepValKinds
+import Ochr.Meaning.Steps.SealedTypeAgree
 import Ochr.Meaning.Steps.ValAgreeClo
 import Ochr.Meaning.Steps.MergeFacts
 import Ochr.Meaning.Steps.TrustBridges
