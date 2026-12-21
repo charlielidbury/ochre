@@ -44,12 +44,14 @@ theorem ctxOk_contains_fix_member (K : RunCtx) (ρ : Assignment) (φ : Future) (
 /-- **The knot cut** (docs/31 D73, D79): with the definition being checked named in the context at the
 bound `0`, `CtxOk` asks of its global only `MemBelow 0`: that it be the stage-`0` closure at the
 weakened function type (`Unit`/`True`-valued everywhere), of a function asked nothing (no argument
-has a rank below `0`). Nothing of the conclusion is assumed (`Steps.memBelow_zero`). -/
+has a rank below `0`). Nothing of the conclusion is assumed (`Steps.memBelow_zero`) but that the true Π is the
+declared type's meaning (`hpi`, lead149). -/
 theorem memBelow_zero' (K : RunCtx) (g : GDef) (l : Nat) (φ : Future) (ds : List PiDom) (out : PiCod)
-    (fn : List Sem → Option BodyOut) (hl : l ≤ 3) (h0 : l = 0 → out.isRef = false) :
+    (fn : List Sem → Option BodyOut) (hl : l ≤ 3) (h0 : l = 0 → out.isRef = false)
+    (hpi : ∀ ρ, piTyAt K.dm.read l ds out = (meanV K ρ noFuture (.plain .err) g.ty).asTy) :
     MemBelow K (closureAt K.dm.read l φ ds (weakCod l (decRank K g) 0 out) (stageFn l ds (decRank K g) 0 fn),
       .plain (piTyAt K.dm.read l ds (weakCod l (decRank K g) 0 out))) g 0 :=
-  memBelow_zero K g l φ ds out fn hl h0
+  memBelow_zero K g l φ ds out fn hl h0 hpi
 
 /-! ## `Double` through the knot's induction (kernel-checked)
 

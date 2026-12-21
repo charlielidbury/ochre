@@ -51,10 +51,13 @@ noncomputable def KNot (dm : DataModel) (D : Decisions) (φ : Future) (Δ : Nat 
 
 /-- **What the column assumes of the data model** (one named hypothesis): it covers `B` and is faithful to the
 declarations `[B]` (`CtxFaithful`: `B`'s field and parameter types, of which there are none, and the records at
-parameter lists, which for a declaration without parameters constrain only junk lists). An instance:
-`dataModelB_triv`. -/
+parameter lists, which for a declaration without parameters constrain only junk lists); and (lead149, `MemBelow`'s
+last conjunct at `Not`) `Not`'s declared type `Π(b : B). B` means the Π of `psN` and `outN`: TAKEN, not proved: it reads
+the table's declaration of `B` and the Π's sort at the empty scope, of which the column holds no kernel-evaluated
+decision (`DecNot` holds the place readings only). An instance: `dataModelB_triv`, given that last part. -/
 def DataModelB (dm : DataModel) (D : Decisions) (rest : List IndDecl := []) : Prop :=
-  dm.covers declB ∧ (∀ d ∈ rest, dm.covers d) ∧ ∀ φ Δ, DeclsFaithful (KNot dm D φ Δ rest) [declB]
+  dm.covers declB ∧ (∀ d ∈ rest, dm.covers d) ∧ (∀ φ Δ, DeclsFaithful (KNot dm D φ Δ rest) [declB]) ∧
+    ∀ φ Δ ρ, piTyAt dm.read 1 (psN dm) (outN dm) = (meanV (KNot dm D φ Δ rest) ρ noFuture (.plain .err) piB).asTy
 
 section
 variable {dm : DataModel} {D : Decisions} {φ : Future} {rest : List IndDecl}
@@ -74,7 +77,7 @@ theorem ctxS_Not (hdm : DataModelB dm D rest) (Δ : Nat → TyS) {st : MState} (
     rcases h with rfl | h
     · exact hdm.1
     · exact hdm.2.1 d h
-  faithful := hi ▸ hdm.2.2 φ Δ
+  faithful := hi ▸ hdm.2.2.1 φ Δ
   noRefField := fun d h c j => by
     rw [hi, List.mem_singleton] at h; subst h
     unfold fieldTermRef fieldTerm
@@ -102,7 +105,8 @@ theorem ctxS_Not (hdm : DataModelB dm D rest) (Δ : Nat → TyS) {st : MState} (
       subst hcur
       refine ⟨1, φ, psN dm, outN dm, fun _ => none,
         ⟨Nat.le_succ_of_le (Nat.le_succ 1), fun _ _ h => absurd h (Nat.not_lt_zero _)⟩,
-        fun _ _ _ h => absurd h (Nat.not_lt_zero _), ?_, ?_, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
+        fun _ _ _ h => absurd h (Nat.not_lt_zero _), ?_, ?_, fun _ _ h => absurd h (Nat.not_lt_zero _),
+        hdm.2.2.2 φ Δ⟩
       · simp only [KNot, CN]; rfl
       · simp only [KNot, CN]; rfl }
 

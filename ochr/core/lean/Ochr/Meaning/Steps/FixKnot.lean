@@ -36,7 +36,7 @@ open Ochr Ochr.Meaning
 an honest element, so `MemBelow` is consistent with membership. -/
 theorem memBelow_mem (K : RunCtx) (G : Sem × TyS) (g : GDef) (b : Nat) (h : MemBelow K G g b) :
     G.1 ∈ₛ[K.dm.read] G.2.m := by
-  obtain ⟨l, φ, ds, out, fn, hfit, -, h1, h2, hgood⟩ := h
+  obtain ⟨l, φ, ds, out, fn, hfit, -, h1, h2, hgood, -⟩ := h
   rw [h1, h2]
   cases l with
   | zero =>
@@ -61,13 +61,15 @@ theorem memBelow_mem (K : RunCtx) (G : Sem × TyS) (g : GDef) (b : Nat) (h : Mem
 
 /-- **`MemBelow` at bound `0` holds of any function** at a sort `l ≤ 3` (borrow-free at sort `0`):
 nothing is asked below `0` (the induction's base; the stage-`0` closure is `()`/`True`-valued
-everywhere). -/
+everywhere), given that the true Π of `ds` and `out` is the declared type's meaning (`hpi`, `MemBelow`'s last
+conjunct, lead149: not free at bound `0`). -/
 theorem memBelow_zero (K : RunCtx) (g : GDef) (l : Nat) (φ : Future) (ds : List PiDom) (out : PiCod)
-    (fn : List Sem → Option BodyOut) (hl : l ≤ 3) (h0 : l = 0 → out.isRef = false) :
+    (fn : List Sem → Option BodyOut) (hl : l ≤ 3) (h0 : l = 0 → out.isRef = false)
+    (hpi : ∀ ρ, piTyAt K.dm.read l ds out = (meanV K ρ noFuture (.plain .err) g.ty).asTy) :
     MemBelow K (closureAt K.dm.read l φ ds (weakCod l (decRank K g) 0 out) (stageFn l ds (decRank K g) 0 fn),
       .plain (piTyAt K.dm.read l ds (weakCod l (decRank K g) 0 out))) g 0 := by
   refine ⟨l, φ, ds, out, fn, ?_, fun _ _ _ h => absurd h (Nat.not_lt_zero _), rfl, rfl,
-    fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
+    fun _ _ h => absurd h (Nat.not_lt_zero _), hpi⟩
   cases l with
   | zero => exact ⟨h0 rfl, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
   | succ n => exact ⟨hl, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
@@ -86,7 +88,7 @@ theorem memBelow_apply (K : RunCtx) (G : Sem × TyS) (g : GDef) (b : Nat) (h : M
           ∃ (lab : Option Nat) (s' : SState),
             callOf K.dm.read G args s = some ((o.result, ⟨out.cod (args.map (·.1)), lab⟩), s') ∧
             (out.isRef = false → lab = none)) := by
-  obtain ⟨l, φ, ds, out, fn, hfit, hcall, h1, h2, hgood⟩ := h
+  obtain ⟨l, φ, ds, out, fn, hfit, hcall, h1, h2, hgood, -⟩ := h
   refine ⟨l, ds, out, fn, hgood, fun hl1 args s hm hlt => ?_⟩
   have hc : callOf K.dm.read G args s = callOf K.dm.read (G.1, .plain G.2.m) args s := rfl
   rw [hc, h1, h2]

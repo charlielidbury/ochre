@@ -394,11 +394,12 @@ theorem inv_stRI (D : Decisions) (Γ : List IndDecl) (I : List IndDecl) (u : Nat
 /-! ## `R`'s own clause: `memBelow` from the knot's induction hypothesis -/
 
 /-- **The stage closure under `MemBelow`** at any context reading the model `R`, where `fn` is good below `b`
-(`ColumnRSplit.memBelow_GR` at every context). -/
+(`ColumnRSplit.memBelow_GR` at every context), at a table reading `R`'s declared type as `PiNatDec` says (the true Π
+is the declared type's meaning, `ColumnR.meanV_piNat`; lead149). -/
 theorem memBelow_GRK (K : RunCtx) {φ : Future} {b : Nat} {fn : List Sem → Option BodyOut}
-    (hgb : GoodBelow K.dm.read b fn) : MemBelow K (GR K.dm.read φ b fn) gR b := by
+    (hgb : GoodBelow K.dm.read b fn) (hpn : ColumnR.PiNatDec K.D) : MemBelow K (GR K.dm.read φ b fn) gR b := by
   refine ⟨1, φ, psI, outI, fn, ⟨Nat.le_succ_of_le (Nat.le_succ 1), fun _ _ _ => Nat.le_refl 1⟩,
-    fun _ args _ _ => ⟨trivial, fun i d hi => ?_⟩, ?_, ?_, fun args ha hlt => ?_⟩
+    fun _ args _ _ => ⟨trivial, fun i d hi => ?_⟩, ?_, ?_, fun args ha hlt => ?_, fun ρ => ColumnR.meanV_piNat K hpn ρ⟩
   · rcases i with _ | i
     · simp [psI] at hi; subst hi; exact Nat.le_refl 1
     · simp [psI] at hi
@@ -474,7 +475,7 @@ theorem globalsOk_B (P : ProgState) (st : MState) (hd : DecR (KS dm Γ P st).D) 
       simp only [Option.some.injEq, Prod.mk.injEq, true_and] at this; exact this.symm
     subst hb
     rw [KB_R, stageClo_GR P st hd ρ φ b']
-    exact memBelow_GRK _ hgb
+    exact memBelow_GRK _ hgb ⟨hd.2.1, hd.2.2.2.1⟩
 
 /-- **The assignment at `R`'s generic state** in the check's context with `Δa = ΔP` (`σ0 : Nat` read at its number). -/
 theorem asg_B (P : ProgState) (st : MState) (ρ : Assignment) (φ : Future) (b : Nat) (I : List IndDecl) (u : Nat) (ρa : Assignment)

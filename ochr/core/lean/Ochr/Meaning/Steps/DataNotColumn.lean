@@ -87,9 +87,14 @@ theorem fieldTerm_B (c i : Nat) : fieldTerm declB c i = none := by
   unfold fieldTerm
   rcases c with _ | _ | c <;> simp [declB]
 
-/-- **`DataModelB` has an instance**: `dmTriv`, at every table and every list after `B`. -/
-theorem dataModelB_triv (D : Decisions) (rest : List IndDecl := []) : DataModelB dmTriv D rest := by
-  refine ⟨trivial, fun _ _ => trivial, fun φ Δ d hd Δ' ρ => ?_⟩
+/-- The part of `DataModelB` the column TAKES (lead149): `Not`'s declared type means the Π of `psN` and `outN`. -/
+def PiBMeans (dm : DataModel) (D : Decisions) (rest : List IndDecl) : Prop :=
+  ∀ φ Δ ρ, piTyAt dm.read 1 (psN dm) (outN dm) = (meanV (KNot dm D φ Δ rest) ρ noFuture (.plain .err) piB).asTy
+
+/-- **`DataModelB` has an instance**: `dmTriv`, at every table and every list after `B`, given `PiBMeans` there. -/
+theorem dataModelB_triv (D : Decisions) (rest : List IndDecl := []) (hpi : PiBMeans dmTriv D rest) :
+    DataModelB dmTriv D rest := by
+  refine ⟨trivial, fun _ _ => trivial, fun φ Δ d hd Δ' ρ => ?_, hpi⟩
   simp only [List.mem_singleton] at hd; subst hd
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
   · intro ps c i e FT _ _ _ _ hft
@@ -306,10 +311,10 @@ theorem body_outNot_triv (hSp : SplitNotInv) {D : Decisions} (hD : DecTab D stNo
     (htd : st.tailDecl = none) {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') (ρ : Assignment)
     (hρ : ρ 0 ∈ₛ[dmTriv.read] tyBM dmTriv)
     (hvB : ∀ (c : Nat) (x : Hint) (ψ : Future), Strict.VOk (KNot dmTriv D φ (ΔN dmTriv)) ρ ψ true (.ind "B" c x [] []))
-    (hint : TyS) :
+    (hint : TyS) (hpi : PiBMeans dmTriv D []) :
     TailOut (KNot dmTriv D φ (ΔN dmTriv)) ρ φ id st (SM' (KNot dmTriv D φ (ΔN dmTriv)) ρ stNot)
       (runT (KNot dmTriv D φ (ΔN dmTriv)) ρ φ true hint bodyNot) k :=
-  body_outNot hSp (dataModelB_triv D) hD hk hkern hm htd hrun ρ hρ hvB hint
+  body_outNot hSp (dataModelB_triv D [] hpi) hD hk hkern hm htd hrun ρ hρ hvB hint
 
 /-- One declaration, `inductive X := MkX`, declared AFTER `B`. -/
 def declX : IndDecl := { name := "X", ctors := [("MkX", [])] }
@@ -325,10 +330,11 @@ theorem body_outNot_oneMore (hSp : SplitNotInv) {D : Decisions} (hD : DecTab D s
     (htd : st.tailDecl = none) {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') (ρ : Assignment)
     (hρ : ρ 0 ∈ₛ[dmTriv.read] tyBM dmTriv)
     (hvB : ∀ (c : Nat) (x : Hint) (ψ : Future),
-      Strict.VOk (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ ψ true (.ind "B" c x [] [])) (hint : TyS) :
+      Strict.VOk (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ ψ true (.ind "B" c x [] [])) (hint : TyS)
+    (hpi : PiBMeans dmTriv D [declX]) :
     TailOut (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ φ id st (SM' (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ stNot)
       (runT (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ φ true hint bodyNot) k :=
-  body_outNot hSp (dataModelB_triv D [declX]) hD hk hkern hm htd hrun ρ hρ hvB hint
+  body_outNot hSp (dataModelB_triv D [declX] hpi) hD hk hkern hm htd hrun ρ hρ hvB hint
 
 /-- The checker's state at `Not`'s start declares `[B]`, a strict prefix of the context's `[B, X]`. -/
 example (D : Decisions) : stNot.inds <+: (KNot dmTriv D (fun _ => .err) (ΔN dmTriv) [declX]).Γ := ⟨[declX], rfl⟩

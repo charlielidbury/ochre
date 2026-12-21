@@ -478,7 +478,7 @@ theorem column_R_ff (hSp : SplitRInv) (dm : DataModel) (ρ : Assignment) (φ : F
     decTab_ff st _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st)
   have hDR : DecTab (checkerDecisionsFF st) stR := DecTab.of_kern hkern.symm hD
   refine ⟨column_R_run ρ hDR tl hint, fun b Δ ρ' hab hvR => ?_⟩
-  exact split_simR hSp (goodBelow_stg hDR ρ b) (parDecR hDR) hk hkern hm htd ρ' hab hvR
+  exact split_simR hSp (goodBelow_stg hDR ρ b) (parDecR hDR) ⟨(fixDecR hDR).1, (fixDecR hDR).2.2.1⟩ hk hkern hm htd ρ' hab hvR
 
 /-- **The column `R` from the checker's acceptance of `def R`**: where `checkDef defR` succeeds from the empty state,
 there is a state of the check (the body's start) and a run of the body's check from it, such that, under the fuel-free

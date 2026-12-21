@@ -180,15 +180,23 @@ arguments whose decreasing component has rank below `b`, typed at the WEAKENED f
 (`FixKnot.memBelow_mem`); below the bound, the function type meets what membership and (at a data
 sort) a call consume. What `CtxOk` asks of the definition being checked (`RunCtx.cur`): in the
 induction's step the global is the run's own `self` at stage `b + 1` (`RunCongr.fixStage`, with
-`fn` the stage `b`). A call reads it through `FixKnot.memBelow_apply`. -/
+`fn` the stage `b`). A call reads it through `FixKnot.memBelow_apply`.
+
+The last conjunct (lead149, 21 December; lead146's report, section 2, "common to all three"): the stage's TRUE
+function type, the Π of `ds` and `out` before weakening, is what the definition's DECLARED type `g.ty` means. Every type
+agreement at a call of the definition under check reads it (the checker types such a call by the declared codomain, the
+reference, below the bound, by `out`); nothing else carries it (`ds`, `out` are existential here, and `GlobalsOk.ty`
+excludes the definition under check because its context type is the weakened one). PROVED at `R`'s context at every
+bound (`ColumnRSplit.memBelow_GR`, `TopRStart.memBelow_GRK`, from the decisions' reading of `Nat` and the Π's sort). -/
 def MemBelow (K : RunCtx) (G : Sem × TyS) (g : GDef) (b : Nat) : Prop :=
   ∃ (l : Nat) (φ : Future) (ds : List PiDom) (out : PiCod) (fn : List Sem → Option BodyOut),
     PiFits K.dm.read l ds out (decRank K g · < b) ∧
     (1 ≤ l → PiCallable K.dm.read l ds out (decRank K g · < b)) ∧
     G.1 = closureAt K.dm.read l φ ds (weakCod l (decRank K g) b out) (stageFn l ds (decRank K g) b fn) ∧
     G.2.m = piTyAt K.dm.read l ds (weakCod l (decRank K g) b out) ∧
-    ∀ args, DomMembers K.dm.read ds args → decRank K g args < b →
-      ∃ o, fn args = some o ∧ OutGood' K.dm.read ds out args o
+    (∀ args, DomMembers K.dm.read ds args → decRank K g args < b →
+      ∃ o, fn args = some o ∧ OutGood' K.dm.read ds out args o) ∧
+    ∀ ρ, piTyAt K.dm.read l ds out = (meanV K ρ noFuture (.plain .err) g.ty).asTy
 
 /-! ## The globals' own clauses, which `GlobalsOk` carries (moved here by lead43, docs/31 D253)
 

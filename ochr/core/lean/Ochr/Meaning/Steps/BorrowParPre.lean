@@ -218,7 +218,44 @@ theorem find_gW {n : String} {g : GDef} (h : stW.globals.find? (·.name == n) = 
 
 theorem decRank_gW (K : RunCtx) : decRank K gW = fixRank none := rfl
 
-theorem ctxS_stW : CtxS (KB "W" outW dm D φ) stW where
+/-- **What the meaning of `W`'s declared type `Π(r : &Nat). Nat` reads of a decision table** (lead149): the borrow
+domain read `.ref .other` at the empty scope, the Π at sort `1` (`fixDecW`'s first and third parts, at a table aligned
+with the checker at `stW`). -/
+def PiWDec (D : Decisions) : Prop :=
+  D.typeDecl [] (.ref .nat) = .ref .other ∧ D.piSort [] (.pi [⟨"r"⟩] [.ref .nat] .nat) = 1
+
+/-- **`W`'s declared type means the Π of `psW` and `outW`** (lead149: `MemBelow`'s last conjunct at `W`). -/
+theorem meanV_piW (K : RunCtx) (hd : PiWDec K.D) (ρ : Assignment) :
+    piTyAt K.dm.read 1 psW outW = (meanV K ρ noFuture (.plain .err) piW).asTy := by
+  have hpd : K.D.paramDecls (scopeOf formG) [.ref .nat] = [.ref .other] := by
+    show K.D.paramDecls [] [.ref .nat] = [.ref .other]
+    simp [Decisions.paramDecls, Decisions.teleDecls, hd.1]
+  have hps : psG K ρ noFuture [.ref .nat] = psW := runDoms_ref K ρ noFuture formG hpd
+  have hout : outG K ρ noFuture [.ref .nat] .nat = outW := codOf_natW K ρ noFuture formG _ _
+  have h1 : meanV K ρ noFuture (.plain .err) piW =
+      (match run K ρ noFuture (.plain .err) (.pi [⟨"r"⟩] [.ref .nat] .nat) (stateOf 0 []) with
+        | some ((v, _), _) => Sem.ty v.asTy
+        | none => .ty TyM.err) := by
+    classical
+    rw [piW, meanV]
+    show (if CapsOk K.dm.read (capsVals K ρ noFuture []) (capsTys K ρ noFuture []) then
+        match run K ρ noFuture (.plain .err) (.pi [⟨"r"⟩] [.ref .nat] .nat)
+          (stateOf 0 (capsState (capsVals K ρ noFuture []) (capsTys K ρ noFuture []))) with
+        | some ((v, _), _) => Sem.ty v.asTy
+        | none => .ty TyM.err
+      else .ty TyM.err) = _
+    rw [capsVals, capsTys, if_pos (show CapsOk K.dm.read [] [] from trivial)]
+    rfl
+  have hok' : PiOk K.dm.read (runDoms K ρ noFuture (stateOf 0 []) [.ref .nat]) []
+      (codOf K ρ noFuture (stateOf 0 []) (bindsOf K ρ noFuture (stateOf 0 []) [.ref .nat])
+        ([Term.ref .nat].map Term.isRefTy) .nat) := by
+    show PiOk K.dm.read (psG K ρ noFuture [.ref .nat]) [] (outG K ρ noFuture [.ref .nat] .nat)
+    rw [hps, hout]; exact ⟨rfl, fun _ _ => rfl⟩
+  rw [h1, run, run_pi_def, if_pos hok']
+  show _ = piTyAt K.dm.read (lG K [⟨"r"⟩] [.ref .nat] .nat) (psG K ρ noFuture [.ref .nat]) (outG K ρ noFuture [.ref .nat] .nat)
+  rw [hps, hout, show lG K [⟨"r"⟩] [.ref .nat] .nat = 1 from hd.2]
+
+theorem ctxS_stW (hpw : PiWDec D) : CtxS (KB "W" outW dm D φ) stW where
   inds := List.prefix_refl _
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => absurd h List.not_mem_nil
@@ -244,7 +281,8 @@ theorem ctxS_stW : CtxS (KB "W" outW dm D φ) stW where
       simp only [KB, Option.some.injEq, Prod.mk.injEq, true_and] at hcur
       subst hcur
       refine ⟨1, φ, psW, outW, fun _ => none, ⟨Nat.le_succ_of_le (Nat.le_succ 1), fun _ _ h => absurd h (Nat.not_lt_zero _)⟩,
-        fun _ _ _ h => absurd h (Nat.not_lt_zero _), ?_, ?_, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
+        fun _ _ _ h => absurd h (Nat.not_lt_zero _), ?_, ?_, fun _ _ h => absurd h (Nat.not_lt_zero _),
+        fun ρ => meanV_piW _ hpw ρ⟩
       · simp only [KB, CB, decRank_gW]; rfl
       · simp only [KB, CB, decRank_gW]; rfl }
 
@@ -266,10 +304,11 @@ theorem asg_stW (hρ : ∃ m, ρ 0 = .el0 Nat m) : Asg (KB "W" outW dm D φ) ρ 
     have : σ = 0 := by simp [stW] at h; omega
     subst this; rfl
 
-/-- **`Pre` at `W`'s body start**, for an assignment giving `σ0` a number. No assumed fact. -/
-theorem pre_stW (hρ : ∃ m, ρ 0 = .el0 Nat m) : Pre (KB "W" outW dm D φ) ρ stW := by
+/-- **`Pre` at `W`'s body start**, for an assignment giving `σ0` a number, at a table reading `W`'s declared type as
+`PiWDec` says (`body_outW` gives it from `DecTab D stW`). No assumed fact. -/
+theorem pre_stW (hρ : ∃ m, ρ 0 = .el0 Nat m) (hpw : PiWDec D) : Pre (KB "W" outW dm D φ) ρ stW := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stW]
-  · exact ctxS_stW dm D φ
+  · exact ctxS_stW dm D φ hpw
   · exact inv_stW D
   · exact asg_stW dm D ρ φ hρ
 
@@ -355,7 +394,7 @@ theorem body_outW (hB : BodyWInv) (hN : InvNumA) (dm : DataModel) {D : Decisions
     rw [hR]; exact (fixDecW hDW).2.2.2.2
   have hS : Strict.SGood dm [] φ (startS fb (selfS dm.read φ outW fb.2.2) ⟨true, fun _ => TyM.nat⟩ (.el0 Nat m)) := by
     rw [startS_eq fb h1, h2]; exact sgood_SBW dm φ φ m
-  exact body_simW hB hN hk hm htd hfl h _ id ((pre_stW dm D (ColumnI.ρAt ρ m) φ ⟨m, rfl⟩).of_kern hk)
+  exact body_simW hB hN hk hm htd hfl h _ id ((pre_stW dm D (ColumnI.ρAt ρ m) φ ⟨m, rfl⟩ ⟨(fixDecW hDW).1, (fixDecW hDW).2.2.1⟩).of_kern hk)
     ((rel_startW dm D ρ φ φ fb h1 h2 m).of_kern hk) hS
 
 end Ochr.Meaning.Steps.Form.ColumnW

@@ -63,13 +63,51 @@ theorem domMembers_nat (R : DataRead) (m : Nat) : DomMembers R psI [.el0 Nat m] 
 theorem rkR_nat (m : Nat) : rkR [.el0 Nat m] = m := by
   show semHeight (.el0 Nat m) = m; simp [semHeight, Sem.asNat_el0]
 
+/-- **What the meaning of `R`'s declared type `Π(n : Nat). Nat` reads of a decision table** (lead149): `Nat` read as a
+plain type at the empty scope (the parameter's declaration), the Π at sort `1`. `KnotR.DecR` holds both (its second and
+fourth parts), and so does every table aligned with the checker at `R`'s start (`ColumnR.fixDecR`). -/
+def PiNatDec (D : Decisions) : Prop :=
+  D.typeDecl [] .nat = .other ∧ D.piSort [] (.pi [⟨"n"⟩] [.nat] .nat) = 1
+
+/-- **`R`'s declared type means the Π of `psI` and `outI`** at every context whose table reads it as `PiNatDec` says
+and at every assignment (lead149: `MemBelow`'s last conjunct at `R`). -/
+theorem meanV_piNat (K : RunCtx) (hd : PiNatDec K.D) (ρ : Assignment) :
+    piTyAt K.dm.read 1 psI outI = (meanV K ρ noFuture (.plain .err) piNat).asTy := by
+  have hpd : K.D.paramDecls (scopeOf formG) [.nat] = [.other] := by
+    show K.D.paramDecls [] [.nat] = [.other]
+    simp [Decisions.paramDecls, Decisions.teleDecls, hd.1]
+  have hps : psG K ρ noFuture [.nat] = psI := ColumnI.runDoms_nat K ρ noFuture formG hpd
+  have hout : outG K ρ noFuture [.nat] .nat = outI := ColumnI.codOf_nat K ρ noFuture formG _ _
+  have h1 : meanV K ρ noFuture (.plain .err) piNat =
+      (match run K ρ noFuture (.plain .err) (.pi [⟨"n"⟩] [.nat] .nat) (stateOf 0 []) with
+        | some ((v, _), _) => Sem.ty v.asTy
+        | none => .ty TyM.err) := by
+    classical
+    rw [piNat, meanV]
+    show (if CapsOk K.dm.read (capsVals K ρ noFuture []) (capsTys K ρ noFuture []) then
+        match run K ρ noFuture (.plain .err) (.pi [⟨"n"⟩] [.nat] .nat)
+          (stateOf 0 (capsState (capsVals K ρ noFuture []) (capsTys K ρ noFuture []))) with
+        | some ((v, _), _) => Sem.ty v.asTy
+        | none => .ty TyM.err
+      else .ty TyM.err) = _
+    rw [capsVals, capsTys, if_pos (show CapsOk K.dm.read [] [] from trivial)]
+    rfl
+  have hok' : PiOk K.dm.read (runDoms K ρ noFuture (stateOf 0 []) [.nat]) []
+      (codOf K ρ noFuture (stateOf 0 []) (bindsOf K ρ noFuture (stateOf 0 []) [.nat]) ([Term.nat].map Term.isRefTy) .nat) := by
+    show PiOk K.dm.read (psG K ρ noFuture [.nat]) [] (outG K ρ noFuture [.nat] .nat)
+    rw [hps, hout]; exact ⟨rfl, fun _ _ => rfl⟩
+  rw [h1, run, run_pi_def, if_pos hok']
+  show _ = piTyAt K.dm.read (lG K [⟨"n"⟩] [.nat] .nat) (psG K ρ noFuture [.nat]) (outG K ρ noFuture [.nat] .nat)
+  rw [hps, hout, show lG K [⟨"n"⟩] [.nat] .nat = 1 from hd.2]
+
 /-- **The context's `R` is under `MemBelow` at `b`** where `fn` is good below `b` (`GlobalsOk.memBelow`'s
-content: the outer induction hypothesis). -/
+content: the outer induction hypothesis), at a table reading `R`'s declared type as `PiNatDec` says (its last
+conjunct, the true Π the declared type's meaning: `meanV_piNat`; lead149). -/
 theorem memBelow_GR {dm : DataModel} {D : Decisions} {φ : Future} {Δ : Nat → TyS} {b : Nat}
-    {fn : List Sem → Option BodyOut} (hgb : GoodBelow dm.read b fn) :
+    {fn : List Sem → Option BodyOut} (hgb : GoodBelow dm.read b fn) (hpn : PiNatDec D) :
     MemBelow (KR dm D Δ (GR dm.read φ b fn) b) (GR dm.read φ b fn) gR b := by
   refine ⟨1, φ, psI, outI, fn, ⟨Nat.le_succ_of_le (Nat.le_succ 1), fun _ _ _ => Nat.le_refl 1⟩, fun _ args _ _ => ⟨trivial, fun i d hi => ?_⟩,
-    ?_, ?_, fun args ha hlt => ?_⟩
+    ?_, ?_, fun args ha hlt => ?_, fun ρ => meanV_piNat _ hpn ρ⟩
   · rcases i with _ | i
     · simp [psI] at hi; subst hi; exact Nat.le_refl 1
     · simp [psI] at hi
@@ -753,7 +791,7 @@ body in tail position succeeds, and at the leaf of the world the assignment sele
 called at `a = ρ σ0 - 1 < b`: the same `callOf` (`callGR`, `mean_vR`). Assumes the checker fact `SplitRInv` and the
 decisions `ParDecR` (`parDecR` gives them at the table aligned with the checker at `stR`); no model fact. -/
 theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem → Option BodyOut}
-    (hgb : GoodBelow dm.read b fn) (hd : ParDecR D) {fuel : Nat} {k : Value → Value → M Unit}
+    (hgb : GoodBelow dm.read b fn) (hd : ParDecR D) (hpn : PiNatDec D) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtZR k) {st st' : MState} {bh : Nat} (hkern : Kern stR st) (hm : Mode st) (htd : st.tailDecl = none)
     {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyR k) st bh pt_hrun st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
     (hab : ∀ m, ρ 0 = .el0 Nat m → m ≤ b)
@@ -776,7 +814,7 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
     rw [norm_stR] at h; exact h
   have hP := refR_of_rel hr0
   have hts := tySelf_of_rel hr0
-  have hMB : ∀ Δ', MemBelow (KR dm D Δ' (GR dm.read φ b fn) b) (GR dm.read φ b fn) gR b := fun _ => memBelow_GR hgb
+  have hMB : ∀ Δ', MemBelow (KR dm D Δ' (GR dm.read φ b fn) b) (GR dm.read φ b fn) gR b := fun _ => memBelow_GR hgb hpn
   obtain ⟨hZ, hS⟩ := runR (K := KR dm D Δ (GR dm.read φ b fn) b) hd hP (movedIn_GR dm.read φ b fn) hts
     (GR_whole dm.read φ b fn hgb) (.inl (GR_mem hgb)) hint
   have hsz : st.absTy.size = 1 := by rw [← hkern.absTy]; rfl
@@ -819,12 +857,12 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
 /-- **`R`'s body at stage `b + 1`, simulated in the tail form** (`TailSim` from every assignment whose entry is at most
 `b`): assumes the checker fact `SplitRInv`. -/
 theorem split_simR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem → Option BodyOut}
-    (hgb : GoodBelow dm.read b fn) (hd : ParDecR D) {fuel : Nat} {k : Value → Value → M Unit}
+    (hgb : GoodBelow dm.read b fn) (hd : ParDecR D) (hpn : PiNatDec D) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtZR k) {st : MState} (hkern : Kern stR st) (hm : Mode st) (htd : st.tailDecl = none) (ρ : Assignment)
     (hab : ∀ m, ρ 0 = .el0 Nat m → m ≤ b)
     (hvR : ∀ (a : Nat) (ψ : Future), Strict.VOk (KR dm D ΔPS (GR dm.read φ b fn) b) (ρS ρ a) ψ true vR) :
     TailSim (KR dm D Δ (GR dm.read φ b fn) b) ρ φ fuel st bodyR k :=
-  fun _ _ _ _ _ hpre hr _ hrun => split_outR hSp hgb hd hk hkern hm htd hrun hab hpre hr hvR _
+  fun _ _ _ _ _ hpre hr _ hrun => split_outR hSp hgb hd hpn hk hkern hm htd hrun hab hpre hr hvR _
 
 end
 
