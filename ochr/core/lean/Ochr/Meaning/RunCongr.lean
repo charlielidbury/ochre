@@ -1109,14 +1109,31 @@ theorem valT_tyUniv {K : RunCtx} {ρ : Assignment} {φ : Future} {hint : TyS} (v
     valT K ρ φ hint v = tyUniv (meanV K ρ φ hint v) := by
   cases v <;> first | rfl | (simp [Value.isTyVal] at hv)
 
+/-- The `.val` clause (lead155: undefined at the function under check, `RunCtx.curVal`; `RunCtx.headRun`). -/
 theorem runT_val_def (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (v : Value) (s : SState) {tl : Bool} :
-    runT K ρ φ tl hint (.val v) s = strictVal K.dm.read v (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none }) s := by
+    runT K ρ φ tl hint (.val v) s = if K.curVal v = true then none else
+      strictVal K.dm.read v (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none }) s := by
   rw [runT]
-  cases v <;> rfl
+  show (if K.curVal v = true then none else _) = _
+  split
+  · rfl
+  · cases v <;> rfl
+
+/-- lead155: the `.val` clause away from the function under check. -/
+theorem runT_val_def' (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (v : Value) (s : SState) {tl : Bool}
+    (hv : K.curVal v = false := by rfl) :
+    runT K ρ φ tl hint (.val v) s = strictVal K.dm.read v (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none }) s := by
+  rw [runT_val_def, if_neg (by rw [hv]; decide)]
 
 theorem run_val_def (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (v : Value) (s : SState) :
-    run K ρ φ hint (.val v) s = strictVal K.dm.read v (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none }) s :=
+    run K ρ φ hint (.val v) s = if K.curVal v = true then none else
+      strictVal K.dm.read v (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none }) s :=
   runT_val_def K ρ φ hint v s
+
+theorem run_val_def' (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (v : Value) (s : SState)
+    (hv : K.curVal v = false := by rfl) :
+    run K ρ φ hint (.val v) s = strictVal K.dm.read v (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none }) s :=
+  runT_val_def' K ρ φ hint v s hv
 
 /-- A strict `.val` decides from its result alone: the state is passed through. -/
 theorem strictVal_state (R : DataRead) (v : Value) (x : Res) (s s' : SState) :
@@ -1397,16 +1414,20 @@ theorem runT_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool
           exact runT_congrE hK true body _ s₄ L hφ (fun l h => hfl l ((blockHead?_anyAtom hbh _).1 h)) hi₄)
         (fun s₄ r s₅ hi₄ h5 => (runT_rinv K ρ φ L hK true body _ s₄ s₅ r hi₄ h5).1)
     -- the head: a place in place, anything else by its run
-    have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain .err) f) s
-        = SM.headOf f (fun p => SM.guarded (ContentOk K φ' p) (readPlace K φ' p true)) (runT K ρ φ' false (.plain .err) f) s :=
+    have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
+          (K.headRun f (runT K ρ φ false (.plain .err) f)) s
+        = SM.headOf f (fun p => SM.guarded (ContentOk K φ' p) (readPlace K φ' p true))
+          (K.headRun f (runT K ρ φ' false (.plain .err) f)) s :=
       SM.headOf_congr (fun p => SM.guarded_congr (contentOk_congr K hφ hi p) (readPlace_congr K hφ hi p true))
-        (runT_congrE hK false f _ s L hφ (fun l h => ht l (by simp [Term.anyAtom, h])) hi)
+        (RunCtx.headRun_congr rfl rfl (runT_congrE hK false f _ s L hφ (fun l h => ht l (by simp [Term.anyAtom, h])) hi))
     apply SM.bind_congr hhead
     intro fv s₁ h1
     have hi₁ : RInv L s₁ := by
       rcases SM.headOf_some h1 with ⟨p, h1⟩ | h1
       · exact (readPlace_rinv K φ L (SM.guarded_some h1).2 hi).1
-      · exact (runT_rinv K ρ φ L hK false f _ s s₁ fv hi h1).1
+      · rcases RunCtx.headRun_some h1 with h1 | ⟨e, -⟩
+        · exact (runT_rinv K ρ φ L hK false f _ s s₁ fv hi h1).1
+        · rw [e]; exact hi
     apply SM.bind_congr (runArgs_congrE hK _ _ args [] s₁ L hφ (fun l h => ht l (by simp [Term.anyAtom, h])) hi₁)
     intro _ _ _; rfl
   | tl, .matchNat p z u, hint, s, L, hφ, ht, hi => by

@@ -504,7 +504,7 @@ theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) 
   have he : EmbOk K.Γ v := hec.vals.1
   obtain ⟨⟨r, s'⟩, hx⟩ := Option.isSome_iff_exists.mp hok
   have hx' := hx
-  rw [runT_val_def] at hx'
+  rw [runT_val_def' (hv := curVal_of_runT_val (by rw [hx']; rfl))] at hx'
   have hsome : (strictVal K.dm.read v (meanV K ρ φ H v, { valT K ρ φ H v with label := none }) s).isSome := by
     rw [hx']; rfl
   obtain ⟨rfl, hs⟩ := strictVal_some hx'

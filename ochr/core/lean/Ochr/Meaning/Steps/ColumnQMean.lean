@@ -75,7 +75,7 @@ variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
 theorem runT_valNat (tl : Bool) (h : TyS) (s : SState) :
     runT K ρ φ tl h (.val .tNat) s = some ((.ty TyM.nat, { tyUniv (.ty TyM.nat) with label := none }), s) := by
-  rw [runT_val_def, valT, meanV]  -- REFOUND (lead99): valT and meanV by their equations
+  rw [runT_val_def' (v := .tNat), valT, meanV]  -- REFOUND (lead99): valT and meanV by their equations
   exact if_pos (.inl ⟨⟨Nat, Code0.nat, rfl⟩, rfl⟩)
 
 theorem bindsOf_valNat (s : SState) (hd : K.D.paramDecls (scopeOf s) [.val .tNat] = [.other]) :

@@ -153,9 +153,13 @@ def CallFnG (K : RunCtx) (φ : Future) : Prop :=
     RecTie { K with Δ := Δ } ρ stc → CallPtClean stc tys → ModeR stc → stc.tailNext = false → 0 < stc.env.size →
     CallPt { K with Δ := Δ } ρ φ π stc sc g ws tys (K.C.global g) asR →
     fT = (stc.globals.find? (·.name == g)).map (·.ty) →
-    (typed = false → (refCall { K with Δ := Δ } (K.C.global g) asR sc).isSome) →
+    -- lead155: at a run that is not type-checking the reference's success at the call carries its test at the bound
+    (typed = false → (refCall { K with Δ := Δ } (K.C.global g) asR sc).isSome ∧ CurCallOk K (.const g) (asR.map (·.1))) →
     DecTab K.D st₁ →
     Runs (Ochr.callFn n typed fT ws.size tys hd none none cf.res cf.fills cf.want cf.defer none) stc bh (v, T?) st₁ →
+    -- lead155: the reference's test at the bound passes (a call of the function under check: its rank below the bound,
+    -- by [Rec] at a type-checking run, `recCheck_rank_lt`; given at any other; vacuous at any other global)
+    CurCallOk K (.const g) (asR.map (·.1)) ∧
     (∃ (ρ' : Assignment) (Δ' : Nat → TyS) (π' : Nat → Nat) (r : Res) (s' : SState),
       Ext { K with Δ := Δ } ρ π stc st₁ ρ' Δ' π' ∧ refCall { K with Δ := Δ } (K.C.global g) asR sc = some (r, s') ∧
       meanV { K with Δ := Δ' } ρ' (fun l => φ (π' l)) r.2 v = r.1 ∧
@@ -249,18 +253,20 @@ borrow arguments ended, `⋆`). The first branch is where the context is consume
 
 /-! ## The composition, at the class of states the other steps use -/
 
+open Classical in
 /-- **The reference's run of a call of a global the table does not erase** is its arguments' run followed by
 `refCall` (`runT`'s `.call` clause: `SM.erasedIf (false, false)` is the run itself, and a global's head is
 `pure (K.C.global g)`, `SM.headOf` of a non-place). -/
 theorem runT_callConst (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (hint : TyS) (g : String)
     (as : List Term) (hd : Bool) (s : SState) (hfl : K.D.flags (scopeOf s) (.call (.const g) as hd) = (false, false)) :
     runT K ρ φ tl hint (.call (.const g) as hd) s =
-      (runArgs K ρ φ false (K.C.global g).2.m [] as >>= fun asR => refCall K (K.C.global g) asR) s := by
+      (runArgs K ρ φ false (K.C.global g).2.m [] as >>= fun asR =>
+        fun s => if BorrowArgsTyped K.dm.read (K.C.global g) asR s ∧ CurCallOk K (.const g) (asR.map (·.1))
+          then callOf K.dm.read (K.C.global g) asR s else none) s := by
   rw [runT]
-  simp only [hfl, SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false, SM.headOf]
-  rw [runT]
-  -- lead147: the reference's test at the bound is vacuous at a constant head
-  open Classical in simp only [blockHead?, and_iff_left (curCallOk_of_not_gfn (K := K) (f := Term.const g) (fun _ => rfl))]
+  -- lead155: the head reads the global's pair (`RunCtx.headRun_const_run`); the test at the bound reads a constant
+  -- head too (`Term.callsGfn`), so it stays in the statement
+  simp only [hfl, SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false, SM.headOf, RunCtx.headRun_const_run, blockHead?]
   rfl
 
 theorem IH.mono {K : RunCtx} {φ : Future} {n m : Nat} (h : IH K φ n) (hmn : m ≤ n) : IH K φ m :=
@@ -291,25 +297,41 @@ theorem stepCallG_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (hH : 
     hH (m + 1) (ih.mono (by omega)) Δ ρ g as hd st₀ st₁ typed hint v T? s π bh'
       (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
       (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
-  have hrunT : ∀ tl h', runT { K with Δ := Δ } ρ φ tl h' (.call (.const g) as hd) s =
-      refCall { K with Δ := Δc } (K.C.global g) asR sc := by
+  have hrunT' : ∀ tl h', runT { K with Δ := Δ } ρ φ tl h' (.call (.const g) as hd) s =
+      (open Classical in if CurCallOk K (.const g) (asR.map (·.1)) then refCall { K with Δ := Δc } (K.C.global g) asR sc
+        else none) := by
     intro tl h'
     rw [runT_callConst _ ρ φ tl h' g as hd s hfl]
     simp only [Bind.bind, hargs]
-    rfl
+    show _ = (open Classical in if CurCallOk K (.const g) (asR.map (·.1)) then refCall { K with Δ := Δc } (K.C.global g) asR sc else none)
+    unfold refCall
+    by_cases hc : CurCallOk K (.const g) (asR.map (·.1))
+    · rw [if_pos hc]
+      by_cases hb : BorrowArgsTyped K.dm.read (K.C.global g) asR sc
+      · rw [if_pos ⟨hb, hc⟩, if_pos hb]
+      · rw [if_neg (fun h => hb h.1), if_neg hb]
+    · rw [if_neg hc, if_neg (fun h => hc h.2)]
+  have hrunT : CurCallOk K (.const g) (asR.map (·.1)) → ∀ tl h', runT { K with Δ := Δ } ρ φ tl h' (.call (.const g) as hd) s =
+      refCall { K with Δ := Δc } (K.C.global g) asR sc := fun hc tl h' => by rw [hrunT', if_pos hc]
   have hsz : 0 < stc.env.size := by
     rw [hkc.size, ← ColumnC.size_of_erase hk₀.env]; exact hP.1
   have hD₂ : DecTab K.D st₂ := DecTab.of_kern hk₂.symm hD₁
-  have hok' : typed = false → (refCall { K with Δ := Δc } (K.C.global g) asR sc).isSome := by
-    intro e; rw [← hrunT st.tailNext (hintM { K with Δ := Δ } ρ hint)]; exact hok e
-  obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg', htmF⟩, hkept, hkind⟩ :=
+  have hok' : typed = false → (refCall { K with Δ := Δc } (K.C.global g) asR sc).isSome ∧
+      CurCallOk K (.const g) (asR.map (·.1)) := by
+    intro e
+    have h1 := hok e
+    rw [hrunT' st.tailNext (hintM { K with Δ := Δ } ρ hint)] at h1
+    by_cases hc : CurCallOk K (.const g) (asR.map (·.1))
+    · rw [if_pos hc] at h1; exact ⟨h1, hc⟩
+    · rw [if_neg hc] at h1; cases h1
+  obtain ⟨hcc, ⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg', htmF⟩, hkept, hkind⟩ :=
     hF m' (ih.mono (by omega)) Δc ρc πc g hd typed fT ws tys cf stc st₂ sc asR v T? bh''
       ((hrt.of_kern hk₀).move hkc.stack hext.abs fun σ hσ => (hext.agree σ hσ).1) hcpc
       ((hm.of_modeEq hm₀).of_modeEq hkc.mode) htnc hsz hpt hfT hok' hD₂
       (by rw [← hlen]; exact hrun)
   have hO : OutG { K with Δ := Δ } ρ φ π st₀ st₂ s
       (runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.call (.const g) as hd)) v T? :=
-    ⟨ρ', Δ', π', r, s', hext.trans hext', by rw [hrunT]; exact hx, hm', (fun T e _ => ha T e), hl, hp', hr', hg'.trans hgc,
+    ⟨ρ', Δ', π', r, s', hext.trans hext', by rw [hrunT hcc]; exact hx, hm', (fun T e _ => ha T e), hl, hp', hr', hg'.trans hgc,
       -- the twelfth change, DERIVED (lead90; `CallTempsG` deleted): the head's and the arguments' clause to the call point
       -- (`CallHeadArgsG`), then the call's below its exit's profile (`CallFnG`), which covers the entry's positions (an
       -- evaluation keeps the profile, `machineTemps`)

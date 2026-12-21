@@ -429,7 +429,10 @@ theorem runT_hintIndep : ∀ (tl : Bool) (t : Term), Term.tailHintFree K.Γ t = 
     simp only [Term.tailHintFree, Bool.and_eq_true, Bool.not_eq_true'] at ht
     obtain ⟨ht, hnt⟩ := ht
     have e := meanV_hintIndep v ht h h'
-    rw [runT_val_def, runT_val_def, e]
+    by_cases hc : K.curVal v = true
+    · rw [runT_val_cur _ _ _ _ _ _ hc, runT_val_cur _ _ _ _ _ _ hc]
+    replace hc : K.curVal v = false := by simpa using hc
+    rw [runT_val_def' (hv := hc), runT_val_def' (hv := hc), e]
     cases v with
     | ind ty c hd ps fs =>
       -- the strict test reads the type, which the hint reaches only at a bare constructor of a

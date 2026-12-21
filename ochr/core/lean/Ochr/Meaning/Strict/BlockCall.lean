@@ -458,12 +458,14 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
   | tl, .place p, hint, s, s', r, h => runT_place_heldKeep h
   | tl, .borrow p, hint, s, s', r, h => runT_borrow_heldKeep h
   | tl, .val v, hint, s, s', r, h => by
-    obtain ⟨T, e, -⟩ := run_val_eq K ρ φ hint v s
+    obtain ⟨T, e, -⟩ := run_val_eq K ρ φ hint v s (curVal_of_runT_val (by rw [h]; rfl))
     rw [e] at h
     obtain ⟨-, rfl⟩ := strictVal_some h
     exact .refl _
   | tl, .const n, hint, s, s', r, h => by
-    rw [runT] at h; obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h); exact .refl _
+    rw [runT] at h; split at h
+    · cases h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h); exact .refl _
   | tl, .sort l, hint, s, s', r, h => by
     rw [runT] at h; obtain ⟨-, rfl⟩ := Prod.mk.inj (SM.pure_some h); exact .refl _
   | tl, .nat, hint, s, s', r, h => by
@@ -642,7 +644,9 @@ theorem runT_heldKeepG : ∀ (tl : Bool) (t : Term) (hint : TyS) (s s' : SState)
     have k₁ : HeldKeep s s₁ := by
       rcases SM.headOf_some h1 with ⟨p, h1⟩ | h1
       · exact readPlace_heldKeep (SM.guarded_some h1).2
-      · exact runT_heldKeepG false f _ s s₁ fv h1
+      · rcases RunCtx.headRun_some h1 with h1 | ⟨e, -⟩
+        · exact runT_heldKeepG false f _ s s₁ fv h1
+        · rw [e]; exact .refl _
     have k₂ := runArgs_heldKeepG _ _ args [] s₁ s₂ as h3
     obtain ⟨-, h4⟩ := open Classical in ite_none_some h4
     unfold callOf at h4
@@ -1272,7 +1276,9 @@ theorem fund_call (_hc : FundCtx K) {f : Term} {args : List Term} {hd : Bool} (h
   have hfv : GoodRes K.dm.read fv ∧ SGood K.dm K.Γ φ s₁ := by
     rcases headOf_some' h1 with ⟨p, -, h1⟩ | h1
     · obtain ⟨hg, -, -, hs'⟩ := readPlace_fund_all p true s₀ s₁ fv hs₀ h1; exact ⟨hg, hs'⟩
-    · obtain ⟨hg, -, -, hs'⟩ := hf false _ s₀ s₁ fv hs₀ h1; exact ⟨hg, hs'⟩
+    · rcases RunCtx.headRun_some h1 with h1 | ⟨e, n, -, -, hr⟩
+      · obtain ⟨hg, -, -, hs'⟩ := hf false _ s₀ s₁ fv hs₀ h1; exact ⟨hg, hs'⟩
+      · subst e; rcases hr with rfl | rfl <;> exact ⟨(_hc.globals n).1, hs₀⟩
   obtain ⟨as, s₂, h3, h4⟩ := SM.bind_some h2
   have hs₂ := runArgsS_pres _ _ args hargs [] s₁ s₂ as hfv.2 h3
   obtain ⟨ht, h5⟩ := open Classical in ite_none_some h4

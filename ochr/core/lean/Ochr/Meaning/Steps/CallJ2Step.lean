@@ -64,7 +64,7 @@ theorem runT_callJ2_J2 (hd : DecTab D FrameJ2.Guards.stJ2) {ρ : Assignment} {φ
       some ((.el0 Nat 2, .plain TyM.nat), moveX (KJ dm D (GlobalsLocal.fJ dm D)) s) := by
   obtain ⟨hlive, hsh, hsc, hres, hval, hty, -⟩ := caller_of_rel hr
   obtain ⟨hfl, hfa, hcp, -⟩ := callDecJ2 hd
-  rw [runT_callJ2 tl h hlive hsh hsc hres hval hty hfl hfa hcp]
+  rw [runT_callJ2 tl h hlive hsh hsc hres hval hty hfl hfa hcp rfl]
   exact callOf_fJ_J2 hd 1 _
 
 /-- **What the sealed call `⌈I(S(Z))⌉` means in `J2`'s context**: `callOf` of `J2`'s closure of `I` at `1`, `2`. -/

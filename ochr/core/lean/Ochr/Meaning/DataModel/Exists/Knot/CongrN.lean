@@ -112,6 +112,9 @@ theorem nok_callsGfn {N : NameOk} {f : Term} {n : String} (hf : Term.nok N f = t
   | .val (.gfn m), h =>
     have hm : m = n := by simpa [Term.callsGfn] using h
     subst hm; simpa [Term.nok, Value.nok] using hf
+  | .const m, h =>
+    have hm : m = n := by simpa [Term.callsGfn] using h
+    subst hm; simpa [Term.nok] using hf
 
 /-- lead147: the reference's test at the bound agrees across `KN` at a head whose names pass `N`. -/
 theorem curCallOk_N (K : RunCtx) (dm' : DataModel) (C' : CodeMeaning) {cur' : Option (String × Nat)} {cd' : Option Nat}
@@ -128,6 +131,19 @@ theorem curCallOk_N (K : RunCtx) (dm' : DataModel) (C' : CodeMeaning) {cur' : Op
   · intro h n b hc hn
     have hn' := nok_callsGfn hf hn
     rw [hr n b hn' hc]; exact h n b (((hcur n b hn').1).1 hc) hn
+
+/-- lead155: whether a name passing `N` is under check is the same at both contexts. -/
+theorem isCur_N (K : RunCtx) (dm' : DataModel) (C' : CodeMeaning) {cur' : Option (String × Nat)} {cd' : Option Nat}
+    {N : NameOk} (hcur : CurAgreeN K cur' cd' N) {n : String} (hn : N.gl n = true) :
+    (KN K dm' C' cur' cd').isCur n = K.isCur n := by
+  have h := fun b => (hcur n b hn).1
+  cases e1 : K.isCur n <;> cases e2 : (KN K dm' C' cur' cd').isCur n
+  · rfl
+  · obtain ⟨b, hb⟩ := RunCtx.isCur_iff.1 e2
+    have := RunCtx.isCur_iff.2 ⟨b, (h b).2 hb⟩; rw [e1] at this; cases this
+  · obtain ⟨b, hb⟩ := RunCtx.isCur_iff.1 e1
+    have := (RunCtx.isCur_iff (K := KN K dm' C' cur' cd')).2 ⟨b, (h b).1 hb⟩; rw [e2] at this; cases this
+  · rfl
 
 /-- **What the two contexts must agree on**, at the declarations the names find in `K.Γ`. -/
 structure AgreeN (K : RunCtx) (dm' : DataModel) (C' : CodeMeaning) (N : NameOk) : Prop where
@@ -328,7 +344,12 @@ theorem runT_congrN : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Term
     intro a s₁ _; rfl
   | tl, .const n, hint, s, ha => by
     rw [runT, runT]
-    have hg := hA.gl n (by simpa [Term.nok] using ha)
+    have hgl : N.gl n = true := by simpa [Term.nok] using ha
+    have hg := hA.gl n hgl
+    -- lead155: undefined at the function under check, on both sides alike (`CurAgreeN`)
+    rw [isCur_N K dm' C' hcur hgl]
+    split
+    · rfl
     show some (K.C.global n, s) = some (C'.global n, s)
     rw [hg]
   | tl, .sort l, hint, s, ha => by rw [runT, runT]
@@ -343,7 +364,9 @@ theorem runT_congrN : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Term
     exact SM.onCopy_congr (premises_congr_all [g] (fun y hy => by rw [List.mem_singleton.mp hy]; exact hg) s)
   | tl, .val v, hint, s, ha => by
     have hv : Value.nok N v = true := by simpa [Term.nok] using ha
-    rw [runT_val_def, runT_val_def, meanV_congrN v hint hv]
+    have hcv : (KN K dm' C' cur' cd').curVal v = K.curVal v := by
+      cases v <;> first | rfl | exact isCur_N K dm' C' hcur (by simpa [Value.nok] using hv)
+    rw [runT_val_def, runT_val_def, meanV_congrN v hint hv, hcv]
     cases v with
     | clo caps t rd =>
       simp only [valT]
@@ -428,10 +451,29 @@ theorem runT_congrN : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Term
       sorry
     | none =>
     dsimp only
-    have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain .err) f) s
+    have hfn : Term.nok N f = true := by simp only [Term.nok, Bool.and_eq_true] at ha; exact ha.1
+    -- lead155: the head's read (`RunCtx.headRun`) agrees: a name it reads directly passes `N`
+    have hhr : K.headRun f (runT K ρ φ false (.plain .err) f) s =
+        (KN K dm' C' cur' cd').headRun f (runT (KN K dm' C' cur' cd') ρ φ false (.plain .err) f) s := by
+      have hr := runT_congrN false f (.plain .err) s (by nk)
+      unfold RunCtx.headRun
+      split
+      · rename_i n
+        have hgl : N.gl n = true := nok_callsGfn hfn (by simp [Term.callsGfn])
+        rw [isCur_N K dm' C' hcur hgl, hA.gl n hgl]; split
+        · rfl
+        · exact hr
+      · rename_i n
+        have hgl : N.gl n = true := nok_callsGfn hfn (by simp [Term.callsGfn])
+        rw [isCur_N K dm' C' hcur hgl, hA.gl n hgl]; split
+        · rfl
+        · exact hr
+      · exact hr
+    have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
+          (K.headRun f (runT K ρ φ false (.plain .err) f)) s
         = SM.headOf f (fun p => SM.guarded (ContentOk (KN K dm' C' cur' cd') φ p) (readPlace (KN K dm' C' cur' cd') φ p true))
-          (runT (KN K dm' C' cur' cd') ρ φ false (.plain .err) f) s :=
-      SM.headOf_congr (fun p => by rw [readPlace_N K dm' C' φ]; rfl) (runT_congrN false f _ s (by nk))
+          ((KN K dm' C' cur' cd').headRun f (runT (KN K dm' C' cur' cd') ρ φ false (.plain .err) f)) s :=
+      SM.headOf_congr (fun p => by rw [readPlace_N K dm' C' φ]; rfl) hhr
     apply SM.bind_congr hhead
     intro fv s₁ _
     apply SM.bind_congr (runArgs_congrN _ _ args [] s₁

@@ -149,7 +149,10 @@ theorem absFill_shape (hK : ∀ n, (K.C.global n).2.label = none) (st : MState) 
     (hmem : ∀ hint, meanV K ρ ψ hint r ∈ₛ[K.dm.read] (K.Δ σ).m) :
     ∀ hint s, (run K ρ ψ hint (.val r) s).map (·.1.2) = (run K ρ ψ hint (.val (.abs σ)) s).map (·.1.2) := by
   intro hint s
-  rw [run_val_def, run_val_def]
+  -- lead155: the filler is a number or a constructor value, not the function under check
+  have hrc : K.curVal r = false := by
+    rcases hr with ⟨-, rfl | ⟨v, rfl⟩⟩ | ⟨_, _, _, _, _, _, -, rfl, -⟩ <;> rfl
+  rw [run_val_def' (hv := hrc), run_val_def' K ρ ψ hint (.abs σ) s]
   simp only [Option.map_some, Option.some.injEq]
   have hvσ : valT K ρ ψ hint (.abs σ) = deltaOf K ρ st σ := hΔ
   rw [hvσ]

@@ -81,6 +81,10 @@ def CallUnderCheckG (K : RunCtx) (φ : Future) : Prop :=
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
     (sc : SState) (asR : List Res) (v : Value) (T? : Option Value) (bh : Nat),
     K.cur = some (g, b) → stc.recStack.any (·.fn == .gfn g) = true → (typed = true → RecRankG K ρ stc) →
+    -- lead155 (lead146's report §3; row 298): at a run that is not type-checking, the decreasing argument's rank is below
+    -- the bound: the reference's test at the bound (`CurCallOk`, which reads a `.const g` head since lead155), carried by
+    -- `CallFnGW`'s untyped premise
+    (typed = false → K.curRank (asR.map (·.1)) < b) →
     ModeR stc → stc.tailNext = false → 0 < stc.env.size →
     CallPt { K with Δ := Δ } ρ φ π stc sc g ws tys (K.C.global g) asR →
     fT = (stc.globals.find? (·.name == g)).map (·.ty) →

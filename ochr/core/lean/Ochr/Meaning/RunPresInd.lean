@@ -27,9 +27,10 @@ theorem SM.onCopy_state {α : Type 3} {x : SM α} {s s' : SState} {a : α} (h : 
   | none => rw [hx] at h; cases h
   | some p => rw [hx] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h; exact h.2.symm
 
-theorem run_val_eq (hint : TyS) (v : Value) (s : SState) {tl : Bool} :
+theorem run_val_eq (hint : TyS) (v : Value) (s : SState) {tl : Bool} (hv : K.curVal v = false := by rfl) :
     ∃ T : TyS, runT K ρ φ tl hint (.val v) s = strictVal K.dm.read v (meanV K ρ φ hint v, T) s ∧ T.label = none := by
   rw [runT]
+  simp only [hv, Bool.false_eq_true, if_false]
   cases v <;> exact ⟨_, rfl, rfl⟩
 
 /-- A strict `.val`'s run: the value and the state unchanged, or a failure. -/
@@ -891,12 +892,14 @@ theorem runT_rinvG (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool)
         (borrowPlace_ordKeep K φ hb' hi).trans (borrowPlace_envLe K φ hb') o₂⟩
       exact lou_invalidate K φ L p hi₁ (hy₁ l hl)
   | tl, .val v, hint, s, s', r, L, hi, h => by
-    obtain ⟨T, e, hT⟩ := run_val_eq K ρ φ hint v s
+    obtain ⟨T, e, hT⟩ := run_val_eq K ρ φ hint v s (curVal_of_runT_val (by rw [h]; rfl))
     rw [e] at h
     obtain ⟨rfl, rfl⟩ := strictVal_some h
     exact rinv_pure L hi hT
   | tl, .const n, hint, s, s', r, L, hi, h => by
     rw [runT] at h
+    split at h
+    · cases h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (SM.pure_some h)
     exact rinv_pure L hi (hK n)
   | tl, .sort l, hint, s, s', r, L, hi, h => by
@@ -1156,8 +1159,10 @@ theorem runT_rinvG (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (tl : Bool)
       rcases SM.headOf_some h1 with ⟨p, h1⟩ | h1
       · have h1 := (SM.guarded_some h1).2
         exact ⟨(readPlace_rinv K φ L h1 hi).1, readPlace_envLe K φ h1, readPlace_ordKeep K φ h1 hi⟩
-      · obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinvG hK false f _ s s₁ fv hi h1
-        exact ⟨hi₁, e₁, o₁⟩
+      · rcases RunCtx.headRun_some h1 with h1 | ⟨e, -⟩
+        · obtain ⟨hi₁, _, e₁, o₁⟩ := runT_rinvG hK false f _ s s₁ fv hi h1
+          exact ⟨hi₁, e₁, o₁⟩
+        · rw [e]; exact ⟨hi, EnvLe.refl _, OrdKeep.refl _⟩
     obtain ⟨hi₁, e₁, o₁⟩ := hf
     obtain ⟨hi₂, e₂, o₂, -⟩ := runArgs_rinvG hK _ _ args [] s₁ s₂ as hi₁ h3
     obtain ⟨-, h4⟩ := open Classical in ite_none_some h4

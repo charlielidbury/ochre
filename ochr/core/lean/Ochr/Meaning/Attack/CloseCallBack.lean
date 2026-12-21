@@ -35,13 +35,13 @@ theorem fill_means_back (dm : DataModel) (C : CodeMeaning) (n : Nat) (F : GCar) 
   unfold meanV
   simp only [fillA, Ochr.Term.loans, Ochr.Term.loansList, Ochr.Value.loans]
   rw [run_letIn (hfl := fun _ _ => rfl), run_ascribe (hfl := fun _ _ => rfl)]
-  simp only [run, SM.erasedIf, SM.stmtIf, SM.headOf, SM.onCopy, meanV_abs, meanV_tNat, meanV_loan, K₀, D₀, ρ₀, Δ₀, bind, Option.bind, Option.map,
+  simp only [run, RunCtx.headRun, RunCtx.curVal, RunCtx.isCur, SM.erasedIf, SM.stmtIf, SM.headOf, SM.onCopy, meanV_abs, meanV_tNat, meanV_loan, K₀, D₀, ρ₀, Δ₀, bind, Option.bind, Option.map,
     pure, Sem.asTy, TyS.plain, Bool.false_eq_true, if_false, runT]
   -- the strict ascription `σ0 : Nat`: `n` is a `Nat`, and the unknown's run carries no label
   simp only [SM.strictS, strictVal, valGood_ty_nat, pure, labTyOk, reduceCtorEq, false_implies, implies_true, if_true, mem_nat]
   rw [pushBindShaped_noLabel _ _ rfl, pushBind_emptyState]
   simp only [runArgs, bind, pure]
-  simp only [run, SM.erasedIf, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, runT, blockHead?]
+  simp only [run, RunCtx.headRun, RunCtx.curVal, RunCtx.isCur, SM.erasedIf, SM.stmtIf, Bool.false_and, Bool.false_eq_true, if_false, runT, blockHead?]
   simp only [SM.strictS]
   erw [SM.guarded_of (contentOk_one _ _ _ _)]
   rw [borrowPlace_var0_one _ _ _ _ (by simp [Sem.whole])]

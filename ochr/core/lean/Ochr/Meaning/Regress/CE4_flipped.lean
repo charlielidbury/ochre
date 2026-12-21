@@ -192,7 +192,8 @@ theorem noStmt_KF : NoStmt KF := fun _ _ => rfl
 -- `SM.blockCall` (D183, D187), not the closure's meaning, so the statement was false there
 theorem run_call_KF (f : Term) (args : List Term) (hd : Bool) (hint : TyS) (s : SState) (hb : blockHead? f = none) :
     run KF ρ φ hint (.call f args hd) s
-      = (SM.headOf f (fun p => SM.guarded (ContentOk KF φ p) (readPlace KF φ p true)) (run KF ρ φ (.plain .err) f) >>= fun fv =>
+      = (SM.headOf f (fun p => SM.guarded (ContentOk KF φ p) (readPlace KF φ p true))
+          (KF.headRun f (run KF ρ φ (.plain .err) f)) >>= fun fv =>
           runArgs KF ρ φ false fv.2.m [] args >>= fun as =>
             fun s => if BorrowArgsTyped KF.dm.read fv as s ∧ CurCallOk KF f (as.map (·.1)) then callOf KF.dm.read fv as s
               else none) s := by
@@ -220,7 +221,7 @@ theorem call_a1 (n : Nat) :
     run KF ρ φ (.plain .err) (.call (.const "f") [.borrow (.var 0)] false) (a1 KF n)
       = some ((.el0 Nat 0, .plain TyM.nat), a4 n) := by
   rw [run_call_KF (f := .const "f") (hb := rfl), SM.bind_apply]
-  rw [run, runT]
+  rw [run, RunCtx.headRun_const_run]
   show (runArgs KF ρ φ false (.t0 FCar (.pi FCar telF)) [] [.borrow (.var 0)] >>= fun as =>
     fun s => if BorrowArgsTyped KF.dm.read _ as s ∧ CurCallOk KF (.const "f") (as.map (·.1)) then callOf KF.dm.read _ as s
       else none) (a1 KF n) = _
@@ -234,7 +235,7 @@ theorem call_a1 (n : Nat) :
     simp [refLabelsOf, refsOf, TyS.plain, hr0] at h
   rw [show KF.C.global "f" = (.fn0 FCar telF Fid, .plain (.t0 FCar (.pi FCar telF))) from rfl]
   dsimp only
-  rw [if_pos ⟨hb, curCallOk_of_not_gfn (fun _ => rfl)⟩]
+  rw [if_pos ⟨hb, curCallOk_of_cur_none rfl⟩]
   show callOfL (lvl0 KF.dm.read) telF (.fn0 FCar telF Fid)
     [(.el0 Nat 0, { TyS.plain TyM.nat with label := some n })] (a2 KF n) = _
   have hr : telRefsL (lvl0 KF.dm.read) telF [Sem.el0 Nat 0] = [false] := by

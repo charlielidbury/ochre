@@ -245,17 +245,19 @@ theorem Adm.afterStmt (hK : ∀ n, (K.C.global n).2.label = none) {Q : Pos → P
 theorem Adm.afterHead (hK : ∀ n, (K.C.global n).2.label = none) {Q : Pos → Prop} {β β' : Pos → SBinding}
     {s s₁ : SState} {hint : TyS} {f : Term} {a : Sem × TyS} (hA : Adm K Q β β' s)
     (hR : RInv (fun _ => True) s)
-    (hu : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false hint f) s =
-      some (a, s₁))
+    (hu : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
+      (K.headRun f (runT K ρ φ false hint f)) s = some (a, s₁))
     (hc : Comm Q β (SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
-      (runT K ρ φ false hint f)) s) :
+      (K.headRun f (runT K ρ φ false hint f))) s) :
     Adm K Q β β' s₁ ∧ RInv (fun _ => True) s₁ ∧ EnvLe s s₁ := by
   have hx : RInv (fun _ => True) s₁ ∧ EnvLe s s₁ := by
     rcases SM.headOf_some hu with ⟨p, h1⟩ | h1
     · have h1 := (SM.guarded_some h1).2
       exact ⟨(readPlace_rinv K φ _ h1 hR).1, readPlace_envLe K φ h1⟩
-    · obtain ⟨hR₁, -, e₁, -⟩ := runT_rinv K ρ φ _ hK false f _ s s₁ a hR h1
-      exact ⟨hR₁, e₁⟩
+    · rcases RunCtx.headRun_some h1 with h1 | ⟨e, -⟩
+      · obtain ⟨hR₁, -, e₁, -⟩ := runT_rinv K ρ φ _ hK false f _ s s₁ a hR h1
+        exact ⟨hR₁, e₁⟩
+      · rw [e]; exact ⟨hR, EnvLe.refl _⟩
   exact ⟨hA.next hx.2 (fix_of_comm hc hA.twin.fix hu), hx.1, hx.2⟩
 
 /-- After a call's arguments: as `Adm.after`. -/
@@ -343,7 +345,7 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
     unfold Comm; rw [runT]; dsimp only; rw [hA.scope]
     exact comm_erasedIf (comm_guarded (contentOk_qset K φ hA.twin.pre' p)
       (fun _ => readPlace_qset K φ hA.twin.pre' (rAvoid_of_vars hV (root_mem_place p)) _))
-  | tl, .const n, hint, s, Q, β, β', _, _, _ => by unfold Comm; rw [runT]; rfl
+  | tl, .const n, hint, s, Q, β, β', _, _, _ => by unfold Comm; rw [runT]; split <;> rfl
   | tl, .sort l, hint, s, Q, β, β', _, _, _ => by unfold Comm; rw [runT]; rfl
   | tl, .nat, hint, s, Q, β, β', _, _, _ => by unfold Comm; rw [runT]; rfl
   | tl, .unit, hint, s, Q, β, β', _, _, _ => by unfold Comm; rw [runT]; rfl
@@ -351,6 +353,8 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
   | tl, .tt, hint, s, Q, β, β', _, _, _ => by unfold Comm; rw [runT]; rfl
   | tl, .val v, hint, s, Q, β, β', _, _, _ => by
     unfold Comm; rw [runT_val_def, runT_val_def]
+    split
+    · rfl
     cases v <;> first
       | rfl
       | (simp only [strictVal, SM.strictS, pure]; split <;> (try split) <;> rfl)
@@ -723,12 +727,12 @@ theorem runT_qset (hK : ∀ n, (K.C.global n).2.label = none) (hD : DecLocal K.D
       simp only [Term.placeOccs, List.mem_append]; exact .inr (mem_placeOccsList ha hx)
     have chead := fun (β₁ : Pos → SBinding) (hA₁ : Adm K Q β β₁ s) =>
       comm_headOf (f := f) (rd := fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
-        (rn := runT K ρ φ false (.plain TyM.err) f) (s := s)
+        (rn := K.headRun f (runT K ρ φ false (.plain TyM.err) f)) (s := s)
         (fun p hp => by
           subst hp
           exact comm_guarded (contentOk_qset K φ hA₁.twin.pre' p) fun _ =>
             readPlace_qset K φ hA₁.twin.pre' (rAvoid_of_vars hVf (root_mem_place p)) true)
-        (fun _ => runT_qset hK hD false f _ s Q β β₁ hA₁ hVf hR)
+        (fun _ => comm_headRun (runT_qset hK hD false f _ s Q β β₁ hA₁ hVf hR))
     refine comm_bind (chead β' hA) fun fv s₁ h1 => ?_
     obtain ⟨hA₁, hR₁, e₁⟩ := Adm.afterHead K ρ φ hK hA hR h1 (chead β hA.self)
     refine comm_bind (runArgs_qset hK hD _ _ args [] s₁ Q β β' hA₁ (fun a ha => (hVa a ha).of_envLe e₁) hR₁)

@@ -290,6 +290,9 @@ noncomputable def RunCtx.curRank (K : RunCtx) (args : List Sem) : Nat :=
 at a `Unit`-returning global whose meaning equals the stage's (lead146's report, §2 C3, finding (e)). -/
 def _root_.Ochr.Term.callsGfn : Term → String → Bool
   | .val (.gfn m), n => m == n
+  -- lead155: the other term that names a global, `.const n`, is the same head (the reference reads `K.C.global n` at
+  -- both, and nowhere else: `runT`'s `.const` and `.val` clauses)
+  | .const m, n => m == n
   | _, _ => false
 
 /-- lead147 (lead146's report, recommendation C3, ruled 19 December): THE REFERENCE'S CALL OF THE FUNCTION UNDER CHECK
@@ -309,6 +312,70 @@ theorem curCallOk_of_not_gfn {K : RunCtx} {f : Term} {args : List Sem} (h : ∀ 
 /-- The test is vacuous where no function is under check. -/
 theorem curCallOk_of_cur_none {K : RunCtx} {f : Term} {args : List Sem} (h : K.cur = none) : CurCallOk K f args :=
   fun _ _ hc => by rw [h] at hc; cases hc
+
+/-- lead155: `n` is the function under check. -/
+@[reducible] def RunCtx.isCur (K : RunCtx) (n : String) : Bool :=
+  match K.cur with
+  | some (m, _) => m == n
+  | none => false
+
+theorem RunCtx.isCur_iff {K : RunCtx} {n : String} : K.isCur n = true ↔ ∃ b, K.cur = some (n, b) := by
+  unfold RunCtx.isCur
+  rcases hc : K.cur with _ | ⟨m, b⟩
+  · simp
+  · simp only [beq_iff_eq, Option.some.injEq, Prod.mk.injEq]
+    exact ⟨fun h => ⟨b, h ▸ rfl, rfl⟩, fun ⟨_, h, _⟩ => h ▸ rfl⟩
+
+/-- lead155: the value is the function under check. -/
+@[reducible] def RunCtx.curVal (K : RunCtx) : Value → Bool
+  | .gfn n => K.isCur n
+  | _ => false
+
+/-- **A call's head that names the function under check is READ, not run** (lead155, the reference's half of the
+checker's rule that the function under check occurs in code only as a call's head: fix L1's `headOnly`, D139's
+`capture`, D189's `closeBlock`). The two terms that name a global (`.val (.gfn n)`, `.const n`) are UNDEFINED AS VALUES
+where `n` is under check (`runT`'s `.val` and `.const` clauses), so the stage closure's WEAKENED type enters a run only
+here, at the head of a call that `CurCallOk` tests at the bound; a place head is read in place (`SM.headOf`), and so is
+this one. The pair read is the one the `.val` clause (unlabelled) and the `.const` clause (as it is) gave before. -/
+def RunCtx.headRun (K : RunCtx) (f : Term) (rn : SM (Sem × TyS)) : SM (Sem × TyS) :=
+  match f with
+  | .val (.gfn n) => if K.isCur n then pure ((K.C.global n).1, { (K.C.global n).2 with label := none }) else rn
+  | .const n => if K.isCur n then pure (K.C.global n) else rn
+  | _ => rn
+
+theorem RunCtx.headRun_of_not {K : RunCtx} {f : Term} {rn : SM (Sem × TyS)}
+    (h : ∀ n, f.callsGfn n = true → K.isCur n = false) : K.headRun f rn = rn := by
+  unfold RunCtx.headRun
+  split
+  · rw [if_neg (by rw [h _ (by simp [Term.callsGfn])]; decide)]
+  · rw [if_neg (by rw [h _ (by simp [Term.callsGfn])]; decide)]
+  · rfl
+
+/-- lead155: a head's read is the head's run, or (at the function under check) the global's pair with the state
+unchanged. -/
+theorem RunCtx.headRun_some {K : RunCtx} {f : Term} {rn : SM (Sem × TyS)} {s s' : SState} {r : Sem × TyS}
+    (h : K.headRun f rn s = some (r, s')) : rn s = some (r, s') ∨ (s' = s ∧ ∃ n, f.callsGfn n = true ∧
+      K.isCur n = true ∧ (r = ((K.C.global n).1, { (K.C.global n).2 with label := none }) ∨ r = K.C.global n)) := by
+  unfold RunCtx.headRun at h
+  split at h
+  · rename_i n
+    by_cases hc : K.isCur n = true
+    · rw [if_pos hc] at h; cases h; exact .inr ⟨rfl, n, by simp [Term.callsGfn], hc, .inl rfl⟩
+    · rw [if_neg hc] at h; exact .inl h
+  · rename_i n
+    by_cases hc : K.isCur n = true
+    · rw [if_pos hc] at h; cases h; exact .inr ⟨rfl, n, by simp [Term.callsGfn], hc, .inr rfl⟩
+    · rw [if_neg hc] at h; exact .inl h
+  · exact .inl h
+
+theorem RunCtx.headRun_congr {K K' : RunCtx} {f : Term} {rn rn' : SM (Sem × TyS)} {s : SState}
+    (hc : K.cur = K'.cur) (hg : K.C.global = K'.C.global) (h : rn s = rn' s) : K.headRun f rn s = K'.headRun f rn' s := by
+  have hi : ∀ n, K.isCur n = K'.isCur n := fun n => by simp only [RunCtx.isCur, hc]
+  unfold RunCtx.headRun
+  split
+  · rw [hi, hg]; split <;> first | rfl | exact h
+  · rw [hi, hg]; split <;> first | rfl | exact h
+  · exact h
 
 /-- A result: the meaning at the run's future, with its type. -/
 abbrev Res : Type 3 := Sem × TyS
@@ -1736,8 +1803,10 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
         SM.strictS K.dm.read (ctorOut K.dm d c fs (rh <|> (if sol.all (·.isSome) then some (K.dm.recOf d (solved sol)) else none))) s
       else none
     | none => SM.fail) s
-  | .const n => pure (K.C.global n)
-  | .val v => fun s =>
+  -- lead155: the function under check is not a value (`RunCtx.headRun`): a call's head reads it
+  | .const n => if K.isCur n then SM.fail else pure (K.C.global n)
+  -- lead155: nor here: undefined at `.gfn n`, `n` under check (`RunCtx.curVal`), anywhere but a call's head
+  | .val v => fun s => if K.curVal v then none else
     -- an embedded value at the type it is, as the checker types it (`valType?`): a number at
     -- `Nat`, `()` at `Unit`, a constructor value at the type its record names (the record its
     -- meaning carries: the written parameters', or the hint's for a bare one), a closure at its
@@ -1910,7 +1979,9 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
       -- a call reads its head in place: it does not consume the function it calls (D53 (e),
       -- `evalCall`'s `inPlace`; D19, R2: `run f` moved a function variable out, so `f(f(n))`
       -- failed)
-      let fv ← SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT false (.plain TyM.err) f)
+      -- lead155: a head naming the function under check is read, not run (`RunCtx.headRun`)
+      let fv ← SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
+        (K.headRun f (runT false (.plain TyM.err) f))
       -- a statement call's arguments are statement positions, each on its own copy (R4)
       let as ← runArgs fl.1 fv.2.m [] args
       -- STRICT: a borrow argument's label holds its parameter's content type; and (lead147, C3) a call of the function
@@ -2280,7 +2351,7 @@ theorem mean_sealed_at_future (K : RunCtx) (ρ : Assignment) (φ : Future) (hint
     (hw : (φ l).whole) :
     Value.mean K.dm K.M K.Γ ρ φ hint (.sealed (.val (.loan l))) = φ l := by
   show meanV K ρ φ hint (.sealed (.val (.loan l))) = φ l
-  simp [meanV, runT, strictVal, pure, hw]
+  simp [meanV, runT, strictVal, pure, hw, RunCtx.curVal]
 
 /-- The Π-closure clause of the knot: `meanV` of a Π-closure is already a type value. -/
 theorem meanV_tPi_ty (hint : TyS) (caps : List Value) (t : Term) (rd : List (DeclInfo × Value)) :
@@ -2402,5 +2473,44 @@ theorem meanV_eq_mean (hint : TyS) (v : Value) :
   meanV_eq_mean_aux K ρ φ hint v
 
 end
+
+/-- lead155: the `.val` clause at the function under check is undefined. -/
+theorem runT_val_cur (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (v : Value) (s : SState) {tl : Bool}
+    (hv : K.curVal v = true) : runT K ρ φ tl hint (.val v) s = none := by
+  rw [runT]
+  show (if K.curVal v = true then none else _) = _
+  rw [if_pos hv]
+
+/-- lead155: a `.val` run that succeeds is away from the function under check. -/
+theorem curVal_of_runT_val {K : RunCtx} {ρ : Assignment} {φ : Future} {hint : TyS} {v : Value} {s : SState} {tl : Bool}
+    (h : (runT K ρ φ tl hint (.val v) s).isSome) : K.curVal v = false := by
+  cases hv : K.curVal v
+  · rfl
+  · rw [runT_val_cur K ρ φ hint v s hv] at h; cases h
+
+/-- lead155: the `.const` clause at the function under check is undefined. -/
+theorem runT_const_cur (K : RunCtx) (ρ : Assignment) (φ : Future) (hint : TyS) (n : String) (s : SState) {tl : Bool}
+    (hn : K.isCur n = true) : runT K ρ φ tl hint (.const n) s = none := by
+  rw [runT]
+  show (if K.isCur n = true then SM.fail else _) s = _
+  rw [if_pos hn]; rfl
+
+/-- lead155: a constant head reads the global's pair, under check or not (the `.const` clause, or `RunCtx.headRun`). -/
+theorem RunCtx.headRun_const_run (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (hint : TyS) (g : String) :
+    K.headRun (.const g) (runT K ρ φ tl hint (.const g)) = pure (K.C.global g) := by
+  show (if K.isCur g = true then pure (K.C.global g) else runT K ρ φ tl hint (.const g)) = _
+  split
+  · rfl
+  · rename_i h; funext s; rw [runT]; show (if K.isCur g = true then SM.fail else pure _) s = _; rw [if_neg h]
+
+/-- lead155: an embedded global head reads the global's pair, unlabelled, under check or not. -/
+theorem RunCtx.headRun_gfn_run (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (hint : TyS) (g : String) :
+    K.headRun (.val (.gfn g)) (runT K ρ φ tl hint (.val (.gfn g))) =
+      pure ((K.C.global g).1, { (K.C.global g).2 with label := none }) := by
+  show (if K.isCur g = true then pure _ else runT K ρ φ tl hint (.val (.gfn g))) = _
+  split
+  · rfl
+  · rename_i h; funext s; rw [runT]; show (if K.isCur g = true then none else _) = _; rw [if_neg h]
+    first | rfl | (simp only [meanV, strictVal]; done) | (simp only [meanV, strictVal]; rfl)
 
 end Ochr.Meaning

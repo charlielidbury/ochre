@@ -182,15 +182,16 @@ theorem runT_sealR (hfl : K.D.flags [] sealR = (false, false))
     runT K ρ φ tl h sealR (emptyState 0) =
       callOf K.dm.read ((K.C.global "R").1, { (K.C.global "R").2 with label := none })
         [(ρ 1, { K.Δ 1 with label := none })] (emptyState 0) := by
-  have h1 : runT K ρ φ false (TyS.plain TyM.err) (Term.val (.gfn "R")) (emptyState 0) =
+  -- lead155: the head is read (`RunCtx.headRun`), under check or not
+  have h1 : K.headRun (Term.val (.gfn "R")) (runT K ρ φ false (TyS.plain TyM.err) (Term.val (.gfn "R"))) (emptyState 0) =
       some (((K.C.global "R").1, { (K.C.global "R").2 with label := none }), emptyState 0) := by
-    rw [runT]; simp only [meanV]; all_goals rfl
+    rw [RunCtx.headRun_gfn_run]; rfl
   have h2 : ∀ T, runArgs K ρ φ false T [] [Term.val (.abs 1)] (emptyState 0) =
       some ([(ρ 1, { K.Δ 1 with label := none })], emptyState 0) := by
     intro T
     rw [runArgs]
     simp only [Bool.false_and, SM.stmtIf, Bool.false_eq_true, if_false, Bind.bind]
-    rw [runT]; simp only [meanV, runArgs]; all_goals rfl
+    rw [runT]; simp only [meanV, runArgs, RunCtx.curVal, Bool.false_eq_true, if_false]; all_goals rfl
   unfold sealR
   rw [runT]
   simp only [show K.D.flags (scopeOf (emptyState 0)) (.call (.val (.gfn "R")) [.val (.abs 1)] true) = (false, false)

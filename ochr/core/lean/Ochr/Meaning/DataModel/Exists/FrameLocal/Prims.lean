@@ -109,6 +109,19 @@ theorem comm_headOf {f : Term} {rd : Place → SM (Sem × TyS)} {rn : SM (Sem ×
   case place p => exact h1 p rfl
   all_goals exact h2 (fun p h => by cases h)
 
+/-- lead155: a call's head read (`RunCtx.headRun`) commutes where its run does. -/
+theorem comm_headRun {K : RunCtx} {f : Term} {rn : SM (Sem × TyS)} {s : SState} (h : Comm Q β rn s) :
+    Comm Q β (K.headRun f rn) s := by
+  unfold RunCtx.headRun
+  split
+  · split
+    · exact comm_pure _ s
+    · exact h
+  · split
+    · exact comm_pure _ s
+    · exact h
+  · exact h
+
 /-- A test of the state that is the same at both. -/
 theorem comm_ite {α : Type 3} {P : SState → Prop} {x y : SM α} {s : SState} (hP : P (qset Q β s) ↔ P s)
     (hx : P s → Comm Q β x s) (hy : ¬ P s → Comm Q β y s) :

@@ -280,6 +280,29 @@ end SubstAbsPrim
 section SubstAbsMut
 variable (K : RunCtx) (ρ : Assignment) (ψ : Future) (σ : Nat) (w : Value)
 
+/-- lead155: an unknown's filler is not the function under check (as `curVal_fill`). -/
+theorem curVal_absFill (hF : AbsFillOK K ρ ψ σ w) : K.curVal w = false := by
+  have h := hF.shape (.plain .err) (emptyState 0)
+  cases hc : K.curVal w
+  · rfl
+  · rw [run, runT_val_cur K ρ ψ _ w _ hc, run_val_def' K ρ ψ _ (.abs σ) _] at h
+    exact absurd h (fun e => by cases e)
+
+/-- lead155: substituting an unknown keeps how a call reads its head. -/
+theorem headRun_substAbs (hw : K.curVal w = false) (u : Term) (rn : SM (Sem × TyS)) :
+    K.headRun (Term.substAbs σ w u) rn = K.headRun u rn := by
+  cases u with
+  | val v =>
+    cases v with
+    | abs σ' =>
+      show K.headRun (.val (Value.substAbs σ w (.abs σ'))) rn = _
+      simp only [Value.substAbs]
+      split
+      · cases w <;> simp_all [RunCtx.headRun, RunCtx.curVal]
+      · rfl
+    | _ => rfl
+  | _ => rfl
+
 mutual
 /-- **Replacing an unknown by what it means keeps the run**: where the filler means the unknown
 (`AbsFillOK`), the run of the substituted term is the run of the term. -/
@@ -290,7 +313,14 @@ theorem runT_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (tl : Bool) (t : T
     | val v =>
       funext s
       show runT K ρ ψ tl hint (.val (Value.substAbs σ w v)) s = _
-      rw [runT_val_def, runT_val_def, meanV_substAbsSame hF v hint]
+      -- lead155: the filler is not the function under check (`curVal_absFill`), so substituting keeps `curVal`
+      have hwc := curVal_absFill K ρ ψ σ w hF
+      have hsc : K.curVal (Value.substAbs σ w v) = K.curVal v := by
+        cases v <;> simp only [Value.substAbs] <;> (try split) <;> simp_all
+      by_cases hc : K.curVal v = true
+      · rw [runT_val_cur _ _ _ _ _ _ hc, runT_val_cur _ _ _ _ _ _ (hsc.trans hc)]
+      replace hc : K.curVal v = false := by simpa using hc
+      rw [runT_val_def' (hv := hsc.trans hc), runT_val_def' (hv := hc), meanV_substAbsSame hF v hint]
       cases v with
       | abs σ' =>
         by_cases e : σ' = σ
@@ -298,7 +328,7 @@ theorem runT_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (tl : Bool) (t : T
           -- the filler's strict `.val` succeeds where the unknown's does (`AbsFillOK.shape`
           -- compares the two runs, success included), at the same type, with the same meaning
           have h := hF.shape hint s
-          rw [run_val_def, run_val_def] at h
+          rw [run_val_def' (hv := hwc), run_val_def' K ρ ψ hint (Value.abs σ') s] at h
           simp only [Value.substAbs, if_true]
           have hR : strictVal K.dm.read (Value.abs σ') (meanV K ρ ψ hint (Value.abs σ'),
               { valT K ρ ψ hint (Value.abs σ') with label := none }) s =
@@ -433,7 +463,7 @@ theorem runT_substAbsSame (hF : AbsFillOK K ρ ψ σ w) : ∀ (tl : Bool) (t : T
           = K.D.flags sc (.call f args hd) := fun sc => hF.dec.1 sc (.call f args hd)
       funext s
       show runT K ρ ψ tl hint (.call (Term.substAbs σ w f) (Term.substAbsList σ w args) hd) s = _
-      rw [runT, runT]; simp only [hf, ha, hfl, headOf_substAbs]
+      rw [runT, runT]; simp only [hf, ha, hfl, headOf_substAbs, headRun_substAbs K σ w (curVal_absFill K ρ ψ σ w hF)]
       -- BLOCK(D187): what the simp leaves is the block's branch: a sealed block's call commutes with the substitution (its
       -- captures and split by `DecInvariant`, its body by the substitution commuting with the checker's renaming and
       -- arm selection, `blockBody`; its arguments and body by the IH at `blockArg` and `blockBodyOf`: the measure)

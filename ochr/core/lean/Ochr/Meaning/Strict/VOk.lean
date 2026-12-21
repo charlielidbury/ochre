@@ -40,7 +40,7 @@ import): the `.val` clause is strict there. -/
 theorem valsP_ind_local {K : RunCtx} {ρ : Assignment} {φ : Future} (ty : String) (c : Nat) (hd : Hint)
     (ps fs : List Value) : ValsP K ρ φ (.ind ty c hd ps fs) := by
   intro tl hint s s' r hs h
-  rw [runT_val_def] at h
+  rw [runT_val_def' (v := .ind ty c hd ps fs)] at h
   have hr := strictVal_some h
   simp only [strictVal] at h
   split at h
@@ -65,7 +65,7 @@ private theorem valsP_of_good {v : Value} (hg : ∀ hint s s' r, strictVal K.dm.
     (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none }) s = some (r, s') →
     GoodRes K.dm.read (meanV K ρ φ hint v, { valT K ρ φ hint v with label := none })) : ValsP K ρ φ v := by
   intro tl hint s s' r hs h
-  rw [runT_val_def] at h
+  rw [runT_val_def' (hv := curVal_of_runT_val (by rw [h]; rfl))] at h
   have hg' := hg hint s s' r h
   obtain ⟨rfl, rfl⟩ := strictVal_some h
   exact ⟨hg', (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩

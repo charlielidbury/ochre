@@ -111,15 +111,18 @@ context's global, `Z` to `0` (no hint read), the borrow test is vacuous, then `c
 whose decision for the call is "neither a statement nor a proof", at any tail flag and hint. -/
 theorem runT_bodyJ (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h : TyS) (s : SState) (r : Res) (s' : SState)
     (hfl : K.D.flags (scopeOf s) bodyJ = (false, false))
-    (hc : callOf K.dm.read (K.C.global "I") [(.el0 Nat 0, .plain TyM.nat)] s = some (r, s')) :
+    (hc : callOf K.dm.read (K.C.global "I") [(.el0 Nat 0, .plain TyM.nat)] s = some (r, s'))
+    -- lead155: `I` is not the function under check (the reference tests a constant head at the bound since lead155)
+    (hI : K.isCur "I" = false) :
     runT K ρ φ tl h bodyJ s = some (r, s') := by
   unfold bodyJ
   rw [runT]
   unfold bodyJ at hfl
   simp only [hfl]
   simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
-  have h1 : runT K ρ φ false (TyS.plain TyM.err) (Term.const "I") s = some (K.C.global "I", s) := by
-    rw [runT]; rfl
+  have h1 : K.headRun (Term.const "I") (runT K ρ φ false (TyS.plain TyM.err) (Term.const "I")) s =
+      some (K.C.global "I", s) := by
+    rw [RunCtx.headRun_const_run]; rfl
   have h2 : runArgs K ρ φ false (K.C.global "I").2.m [] [Term.zero] s = some ([(.el0 Nat 0, .plain TyM.nat)], s) := by
     rw [runArgs]
     simp only [Bool.false_and]
@@ -130,7 +133,9 @@ theorem runT_bodyJ (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h :
   rw [h2]
   dsimp only
   rw [if_pos ⟨borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl),
-    curCallOk_of_not_gfn (fun _ => rfl)⟩, hc]
+    fun n b hcur hn => by
+      have e : "I" = n := by simpa [Term.callsGfn] using hn
+      subst e; rw [RunCtx.isCur_iff.2 ⟨b, hcur⟩] at hI; cases hI⟩, hc]
 
 /-! ## `I`'s meaning: the closure column `I` forms, applied at `0` -/
 
@@ -319,7 +324,7 @@ meaning), and whose decisions are the checker's at `stJ`. Each conclusion's sour
 - `Pre` and `Rel` after: the kernel is `stJ`'s again and the value in flight a number. -/
 theorem callJ_sim (hC : CallJInv) (hI : InvSteps) (K : RunCtx) (ρ : Assignment) (φ : Future)
     (hcall : ∀ s, callOf K.dm.read (K.C.global "I") [(.el0 Nat 0, .plain TyM.nat)] s = some ((.el0 Nat 1, .plain TyM.nat), s))
-    (hDJ : DecTab K.D stJ) {n : Nat} {hint given : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
+    (hDJ : DecTab K.D stJ) (hIc : K.isCur "I" = false) {n : Nat} {hint given : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stJ st) (hm : Mode st) (htl : st.tailNext = false) (htd : st.tailDecl = none) (hpd : st.privateDepth = 0)
     (h : Runs (Ochr.eval n true bodyJ hint given) st bh (v, T?) st') :
     Sim K ρ φ st st' (runT K ρ φ st.tailNext (hintM K ρ hint) bodyJ) v T? := by
@@ -331,7 +336,7 @@ theorem callJ_sim (hC : CallJInv) (hI : InvSteps) (K : RunCtx) (ρ : Assignment)
   have hinv : Inv K.D K.Γ (st'.withTempT (.succ .zero) (some .tNat)).norm :=
     hI.pushInert K.D K.Γ st' _ _ (.inl (.succ .zero)) (by rw [← hkk.norm]; exact hp.inv)
   refine ⟨ρ, K.Δ, π, (.el0 Nat 1, .plain TyM.nat), s, ⟨?_, ?_, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩,
-    runT_bodyJ K ρ φ _ _ s _ s hfl (hcall s), ?_, fun T hT _ => ?_, rfl, ?_, ?_⟩
+    runT_bodyJ K ρ φ _ _ s _ s hfl (hcall s) hIc, ?_, fun T hT _ => ?_, rfl, ?_, ?_⟩
   · rw [hkk.absTy]; exact Nat.le_refl _
   · rw [hkk.nextLoan]; exact Nat.le_refl _
   · rw [meanV, meanV]; show Sem.succ (.el0 Nat 0) = _
@@ -374,7 +379,7 @@ theorem column_J_ff (hC : CallJInv) (hV : VarNumAInv) (hN : InvNumA) (dm : DataM
   have hsc : scopeOf (SM' (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ stJ) = [] := by
     rw [scopeOf_sstate']; rfl
   refine ⟨_, _, runT_bodyJ _ ρ φ _ _ _ _ _ (by rw [hsc]; exact flags_bodyJ hDJ)
-    (callOf_fI Machine.evalInvR succInv Machine.invSteps hV hN Machine.evalLow hDI hkI hmI htdI hDI' hrI _),
+    (callOf_fI Machine.evalInvR succInv Machine.invSteps hV hN Machine.evalLow hDI hkI hmI htdI hDI' hrI _) rfl,
     rfl, ⟨1, rfl⟩, rfl, rfl, rfl, ?_⟩
   rw [meanV, meanV]; show Sem.succ (.el0 Nat 0) = _
   rw [Sem.succ, Sem.asNat_el0]

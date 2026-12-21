@@ -29,7 +29,11 @@ theorem fund_sort (l : Nat) : Fund K ρ φ (.sort l) := fun tl hint => by
   rw [runT]; exact show FundAt _ _ _ (pure (.ty (TyM.univ l), .plain (TyM.univ (sortSucc l)))) from fund_pure (goodRes_sort l) rfl
 
 theorem fund_const (hc : FundCtx K) (n : String) : Fund K ρ φ (.const n) := fun tl hint => by
-  rw [runT]; exact show FundAt _ _ _ (pure (K.C.global n)) from fund_pure (hc.globals n).1 (hc.globals n).2
+  rw [runT]
+  -- lead155: undefined at the function under check
+  split
+  · exact fun _ _ _ _ h => by cases h
+  · exact show FundAt _ _ _ (pure (K.C.global n)) from fund_pure (hc.globals n).1 (hc.globals n).2
 
 /-- `Eq(A, a, b)`: a proposition, on a copy. -/
 theorem fund_eq (A a b : Term) : Fund K ρ φ (.eq A a b) := fun tl hint => by

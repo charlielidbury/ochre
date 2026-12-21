@@ -461,7 +461,8 @@ def CallFnGW (K : RunCtx) (φ : Future) : Prop :=
     ModeR stc → stc.tailNext = false → 0 < stc.env.size →
     CallPt { K with Δ := Δ } ρ φ π stc sc g ws tys (K.C.global g) asR →
     fT = (stc.globals.find? (·.name == g)).map (·.ty) →
-    (typed = false → (refCall { K with Δ := Δ } (K.C.global g) asR sc).isSome) →
+    -- lead155: with the reference's test at the bound, as `CallFnG`'s
+    (typed = false → (refCall { K with Δ := Δ } (K.C.global g) asR sc).isSome ∧ CurCallOk K (.const g) (asR.map (·.1))) →
     DecTab K.D st₁ →
     Runs (Ochr.callFn n typed fT ws.size tys hd none none cf.res cf.fills cf.want cf.defer none) stc bh (v, T?) st₁ →
     CallConcl K φ Δ ρ π stc st₁ (refCall { K with Δ := Δ } (K.C.global g) asR) sc v T? cf typed ∧ Kept stc st₁
@@ -481,13 +482,14 @@ theorem callFnGW_of {K : RunCtx} {φ : Future} (hU : CallUnderCheckG K φ) (hA :
     obtain ⟨⟨g', b⟩, hcur, hg'⟩ := Option.map_eq_some_iff.1 (hrc g hst)
     have hcur' : K.cur = some (g, b) := by rw [hcur]; simp only at hg'; rw [hg']
     -- lead90 (RULING-90-1 (2)): the closed-off fact's checker form, the rename's premise from `Pre` at the call point
-    obtain ⟨hc, hts, hkept⟩ := hU n ih Δ ρ π g b hd typed fT ws tys cf stc st₁ sc asR v T? bh hcur' hst hrr hm htn hsz
-      hcp hfT hok hD (labelsOwned_of_pre hcp.pre _) hrun
+    obtain ⟨hc, hts, hkept⟩ := hU n ih Δ ρ π g b hd typed fT ws tys cf stc st₁ sc asR v T? bh hcur' hst hrr
+      (fun e => (hok e).2 g b hcur' (by simp [Term.callsGfn])) hm htn hsz
+      hcp hfT (fun e => (hok e).1) hD (labelsOwned_of_pre hcp.pre _) hrun
     exact ⟨CallConcl.of_same hc hcp.pre (callFn_floor hcpc hrun) hts, hkept⟩
   | false =>
     have hcur : K.cur.map (·.1) ≠ some g := fun e => by rw [hrt.on g e] at hst; cases hst
     obtain ⟨gd, self, hs, ds, c, dec, body, hfind, hfn, hl0⟩ := hF Δ ρ π g ws tys stc sc asR hcp
     exact hA n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur hst hG hfind hfn
-      hl0 (hff gd self hs ds c dec body hfind hfn hcur) hrt hcpc hm htn hsz hcp hfT hok hD hrun
+      hl0 (hff gd self hs ds c dec body hfind hfn hcur) hrt hcpc hm htn hsz hcp hfT (fun e => (hok e).1) hD hrun
 
 end Ochr.Meaning.Steps.Form.Master

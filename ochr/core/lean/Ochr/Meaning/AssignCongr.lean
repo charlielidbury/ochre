@@ -132,7 +132,10 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     exact SM.onCopy_congr (premises_congr_all [g] (fun y hy => by rw [List.mem_singleton.mp hy]; exact hg) s)
   | tl, .val v, hint, s, ha => by
     have hv : ∀ σ, v.anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ := fun σ h => ha σ h
-    rw [runT_val_def, runT_val_def, meanV_congrA v hint hv]
+    by_cases hc : K.curVal v = true
+    · rw [runT_val_cur _ _ _ _ _ _ hc, runT_val_cur (KA K Δ') _ _ _ _ _ hc]
+    replace hc : K.curVal v = false := by simpa using hc
+    rw [runT_val_def' (hv := hc), runT_val_def' (K := KA K Δ') (hv := hc), meanV_congrA v hint hv]
     cases v with
     | clo caps t rd =>
       simp only [valT]
@@ -208,10 +211,12 @@ theorem runT_congrA : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
       have hb : ∀ hint s, runT K ρ φ true hint body s = runT (KA K Δ') ρ' φ true hint body s :=
         fun hint s => runT_congrA true body hint s (fun σ h => hfa σ ((blockHead?_anyAtom hbh _).1 h))
       simp only [hA, hc, hb, blockCall_KA]
-    have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain .err) f) s
+    have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
+          (K.headRun f (runT K ρ φ false (.plain .err) f)) s
         = SM.headOf f (fun p => SM.guarded (ContentOk (KA K Δ') φ p) (readPlace (KA K Δ') φ p true))
-          (runT (KA K Δ') ρ' φ false (.plain .err) f) s :=
-      SM.headOf_congr (fun p => rfl) (runT_congrA false f _ s fun σ h => ha σ (by simp [Term.anyAtom, h]))
+          ((KA K Δ').headRun f (runT (KA K Δ') ρ' φ false (.plain .err) f)) s :=
+      SM.headOf_congr (fun p => rfl) (RunCtx.headRun_congr rfl rfl
+        (runT_congrA false f _ s fun σ h => ha σ (by simp [Term.anyAtom, h])))
     apply SM.bind_congr hhead
     intro fv s₁ _
     apply SM.bind_congr (runArgs_congrA _ _ args [] s₁ fun σ h => ha σ (by simp [Term.anyAtom, h]))

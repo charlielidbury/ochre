@@ -571,7 +571,9 @@ theorem runT_callJ2 (tl : Bool) (h : TyS) {s : SState} {a : Nat}
     (hres : resolve s (.var 0) = some (.bind 0 0, [])) (hval : s.valAt (.bind 0 0) φ = .el0 Nat a)
     (hty : (s.tyAt (.bind 0 0)).m = TyM.nat)
     (hfl : K.D.flags [.other] callJ2 = (false, false)) (hfa : K.D.flags [.other] (.place (.var 0)) = (false, false))
-    (hcp : K.D.copy (K.D.placeDecl [.other] (.var 0)) = false) :
+    (hcp : K.D.copy (K.D.placeDecl [.other] (.var 0)) = false)
+    -- lead155: `I` is not the function under check (the reference tests a constant head at the bound)
+    (hI : K.isCur "I" = false) :
     runT K ρ φ tl h callJ2 s = callOf K.dm.read (K.C.global "I") [(.el0 Nat a, .plain TyM.nat)] (moveX K s) := by
   have hns : ∀ pos, ∀ l ∈ s.liveLabels, ∀ x ∈ s.lent l, x.pos ≠ pos := fun pos => by
     rw [hlive]; intro l hl; cases hl
@@ -597,7 +599,8 @@ theorem runT_callJ2 (tl : Bool) (h : TyS) {s : SState} {a : Nat}
     rw [hsc, hfa, hcp]
     simp only [SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false]
     rw [SM.guarded_of (by unfold ContentOk; rw [hres]; exact accessOk_noSites (hns _)), hrd]
-  have h1 : runT K ρ φ false (TyS.plain TyM.err) (Term.const "I") s = some (K.C.global "I", s) := by rw [runT]; rfl
+  have h1 : K.headRun (Term.const "I") (runT K ρ φ false (TyS.plain TyM.err) (Term.const "I")) s =
+      some (K.C.global "I", s) := by rw [RunCtx.headRun_const_run]; rfl
   have h2 : runArgs K ρ φ false (K.C.global "I").2.m [] [.place (.var 0)] s =
       some ([(.el0 Nat a, .plain TyM.nat)], moveX K s) := by
     rw [runArgs]
@@ -612,7 +615,9 @@ theorem runT_callJ2 (tl : Bool) (h : TyS) {s : SState} {a : Nat}
   rw [h2]
   dsimp only
   rw [if_pos ⟨ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl),
-    curCallOk_of_not_gfn (fun _ => rfl)⟩]
+    fun n b hcur hn => by
+      have e : "I" = n := by simpa [Term.callsGfn] using hn
+      subst e; rw [RunCtx.isCur_iff.2 ⟨b, hcur⟩] at hI; cases hI⟩]
 end
 
 /-! ## The caller's side of the call: what the reference reads, and the relation after the argument's read -/

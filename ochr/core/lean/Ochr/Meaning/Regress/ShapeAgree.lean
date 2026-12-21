@@ -117,7 +117,8 @@ theorem call_cod (hint : TyS) (f : Term) (args : List Term) (hd : Bool) (s s' : 
   | none =>
   simp only [hbh] at h
   have key : ∀ r₀ s₀, (do
-      let fv ← SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain TyM.err) f)
+      let fv ← SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
+        (K.headRun f (runT K ρ φ false (.plain TyM.err) f))
       let as ← runArgs K ρ φ (K.D.flags (scopeOf s) (.call f args hd)).1 fv.2.m [] args
       fun s => if BorrowArgsTyped K.dm.read fv as s ∧ CurCallOk K f (List.map (fun x : Res => x.1) as) then callOf K.dm.read fv as s else none) s
         = some (r₀, s₀) →

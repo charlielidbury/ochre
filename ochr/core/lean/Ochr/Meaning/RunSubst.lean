@@ -348,6 +348,30 @@ end SubstPrim
 section SubstMut
 variable (K : RunCtx) (ρ : Assignment) (ψ : Future) (l : Nat) (w : Value)
 
+/-- lead155: a loan's filler is not the function under check: the loan's `.val` always succeeds, and `FillShape`
+makes the filler's succeed with it. -/
+theorem curVal_fill (hF : FillOK K ρ ψ l w) : K.curVal w = false := by
+  have h := hF.shape (.plain .err) (emptyState 0)
+  cases hc : K.curVal w
+  · rfl
+  · rw [run, runT_val_cur K ρ ψ _ w _ hc, run_val_def' K ρ ψ _ (.loan l) _] at h
+    exact absurd h (fun e => by cases e)
+
+/-- lead155: filling a loan keeps how a call reads its head (the filler is not the function under check). -/
+theorem headRun_substLoan (hw : K.curVal w = false) (u : Term) (rn : SM (Sem × TyS)) :
+    K.headRun (Term.substLoan l w u) rn = K.headRun u rn := by
+  cases u with
+  | val v =>
+    cases v with
+    | loan l' =>
+      show K.headRun (.val (Value.substLoan l w (.loan l'))) rn = _
+      simp only [Value.substLoan]
+      split
+      · cases w <;> simp_all [RunCtx.headRun, RunCtx.curVal]
+      · rfl
+    | _ => rfl
+  | _ => rfl
+
 mutual
 /-- **Filling a loan at a fixed future**: where the filler means the loan (`FillOK`), the run of
 the filled term is the run of the term. -/
@@ -358,7 +382,14 @@ theorem runT_substSame (hF : FillOK K ρ ψ l w) : ∀ (tl : Bool) (t : Term) (h
     | val v =>
       funext s
       show runT K ρ ψ tl hint (.val (Value.substLoan l w v)) s = _
-      rw [runT_val_def, runT_val_def, meanV_substSame hF v hint]
+      -- lead155: the filler is not the function under check (`curVal_fill`), so filling keeps `curVal`
+      have hwc := curVal_fill K ρ ψ l w hF
+      have hsc : K.curVal (Value.substLoan l w v) = K.curVal v := by
+        cases v <;> simp only [Value.substLoan] <;> (try split) <;> simp_all
+      by_cases hc : K.curVal v = true
+      · rw [runT_val_cur _ _ _ _ _ _ hc, runT_val_cur _ _ _ _ _ _ (hsc.trans hc)]
+      replace hc : K.curVal v = false := by simpa using hc
+      rw [runT_val_def' (hv := hsc.trans hc), runT_val_def' (hv := hc), meanV_substSame hF v hint]
       cases v with
       | loan l' =>
         by_cases e : l' = l
@@ -366,7 +397,7 @@ theorem runT_substSame (hF : FillOK K ρ ψ l w) : ∀ (tl : Bool) (t : Term) (h
           -- the filler's strict `.val` succeeds where the loan's does (`FillShape` compares the two
           -- runs, success included), at the same type, with the same meaning (`FillOK.mean`)
           have h := hF.shape hint s
-          rw [run_val_def, run_val_def] at h
+          rw [run_val_def' (hv := hwc), run_val_def' K ρ ψ hint (Value.loan l') s] at h
           simp only [Value.substLoan, if_true]
           have hR : strictVal K.dm.read (Value.loan l') (meanV K ρ ψ hint (Value.loan l'),
               { valT K ρ ψ hint (Value.loan l') with label := none }) s =
@@ -501,7 +532,7 @@ theorem runT_substSame (hF : FillOK K ρ ψ l w) : ∀ (tl : Bool) (t : Term) (h
           = K.D.flags sc (.call f args hd) := fun sc => hF.dec.1 sc (.call f args hd)
       funext s
       show runT K ρ ψ tl hint (.call (Term.substLoan l w f) (Term.substLoanList l w args) hd) s = _
-      rw [runT, runT]; simp only [hf, ha, hfl, headOf_substLoan]
+      rw [runT, runT]; simp only [hf, ha, hfl, headOf_substLoan, headRun_substLoan K l w (curVal_fill K ρ ψ l w hF)]
       -- BLOCK(D187): what the simp leaves is the block's branch: a sealed block's call commutes with the substitution (its
       -- captures and split by `DecInvariant`, its body by the substitution commuting with the checker's renaming and
       -- arm selection, `blockBody`; its arguments and body by the IH at `blockArg` and `blockBodyOf`: the measure)

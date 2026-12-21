@@ -181,10 +181,12 @@ theorem runT_congrU : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState),
     rotate_left
     · -- BLOCK(D187): a sealed block's call, as the match's block (its arguments by `runArgs_congrU`)
       sorry
-    have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain .err) f) s
+    have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
+          (K.headRun f (runT K ρ φ false (.plain .err) f)) s
         = SM.headOf f (fun p => SM.guarded (ContentOk (KU K bnd) φ p) (readPlace (KU K bnd) φ p true))
-          (runT (KU K bnd) ρ φ false (.plain .err) f) s :=
-      SM.headOf_congr (fun p => rfl) (runT_congrU false f _ s fun σ h => ha σ (by simp [Term.anyAtom, h]))
+          ((KU K bnd).headRun f (runT (KU K bnd) ρ φ false (.plain .err) f)) s :=
+      SM.headOf_congr (fun p => rfl) (RunCtx.headRun_congr rfl rfl
+        (runT_congrU false f _ s fun σ h => ha σ (by simp [Term.anyAtom, h])))
     apply SM.bind_congr hhead
     intro fv s₁ _
     apply SM.bind_congr (runArgs_congrU _ _ args [] s₁ fun σ h => ha σ (by simp [Term.anyAtom, h]))

@@ -92,7 +92,12 @@ theorem fillOK_upd (φ : Future) (l : Nat) (w : Value) (hK : ∀ n, (K.C.global 
     have h0 := hc hint s
     have hr := run_congrE K ρ φ (φ.upd l (meanV K ρ φ (.plain .err) w)) hK (.val w) hint (emptyState 0)
       (fun y => y ≠ l) (fun y hy => (hagree y hy).symm) (fun y hy => hw' y hy) (rinv_emptyState _)
-    rw [run_val_def, run_val_def] at h0 hr ⊢
+    -- lead155: the filler is not the function under check (its `.val` would fail where the loan's succeeds)
+    by_cases hcw : K.curVal w = true
+    · rw [run, runT_val_cur K ρ φ _ w s hcw, run_val_def' K ρ φ hint (.loan l) s] at h0
+      exact absurd h0 (fun e => by cases e)
+    replace hcw : K.curVal w = false := by simpa using hcw
+    simp only [run_val_def, hcw, RunCtx.curVal, Bool.false_eq_true, if_false] at h0 hr ⊢
     rw [strictVal_state _ _ _ s (emptyState 0), ← hr, ← strictVal_state]
     exact h0
 

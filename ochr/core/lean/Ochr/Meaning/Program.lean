@@ -293,8 +293,12 @@ namespace ProgSanity
 `Z`, docs/31 D258). -/
 def oneDef : Def := { name := "one", hs := [], doms := [], cod := .nat, body := .succ .zero }
 
-theorem run_const (K : RunCtx) (ρ : Assignment) (φ : Future) (h : TyS) (n : String) (s : SState) :
-    run K ρ φ h (.const n) s = some (K.C.global n, s) := by rw [run, runT]; rfl
+/-- lead155: away from the function under check (where `.const` is undefined: `RunCtx.headRun`). -/
+theorem run_const (K : RunCtx) (ρ : Assignment) (φ : Future) (h : TyS) (n : String) (s : SState)
+    (hn : K.isCur n = false := by first | rfl | assumption) :
+    run K ρ φ h (.const n) s = some (K.C.global n, s) := by
+  rw [run, runT]; show (if K.isCur n = true then SM.fail else pure (K.C.global n)) s = _
+  rw [if_neg (by rw [hn]; decide)]; rfl
 
 theorem run_succ_zero (K : RunCtx) (ρ : Assignment) (φ : Future) (h : TyS) (s : SState)
     (hne : (K.D.flags (scopeOf s) (.succ .zero)).2 = false) :
@@ -366,7 +370,7 @@ theorem run_const_one (dm : DataModel) (D : MState → Decisions) (Γ : List Ind
     (φ : Future) (h : TyS) (s : SState) (hD : ∀ st sc, ((D st).flags sc (.succ .zero)).2 = false) :
     run ((progMeaning dm D Γ ρ {} 2000000 [.defn oneDef]).ctx dm D Γ st) ρ φ h (.const "one") s =
       some ((.el0 Nat 1, .plain TyM.nat), s) := by
-  rw [run_const]
+  rw [run_const (K := (progMeaning dm D Γ ρ {} 2000000 [.defn oneDef]).ctx dm D Γ st)]
   simp only [ProgState.ctx, ProgState.baseC, ProgState.globalMean, ProgState.globalTy, progMeaning_one (hD := hD)]
   rfl
 

@@ -93,7 +93,7 @@ a global, an unknown, a closure, `⊥` (good at every type) and a label (refused
 strict already (`valsP_ind`). -/
 theorem valsP_of_tested {v : Value} (hv : (v.hintTested || v.isTyVal) = true) : ValsP K ρ φ v := by
   intro tl hint s s' r hs h
-  rw [runT_val_def] at h
+  rw [runT_val_def' (hv := curVal_of_runT_val (by rw [h]; rfl))] at h
   have hg := strictVal_good hv h
   obtain ⟨rfl, rfl⟩ := strictVal_some h
   exact ⟨hg, (fun l h' => by cases h'), (fun l h' => by cases h'), hs⟩

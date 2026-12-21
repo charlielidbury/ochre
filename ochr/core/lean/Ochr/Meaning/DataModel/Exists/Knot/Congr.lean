@@ -392,10 +392,12 @@ theorem runT_congrR : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Avoi
       sorry
     | none =>
     dsimp only
-    have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain .err) f) s
+    have hhead : SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
+          (K.headRun f (runT K ρ φ false (.plain .err) f)) s
         = SM.headOf f (fun p => SM.guarded (ContentOk (KR K d R) φ p) (readPlace (KR K d R) φ p true))
-          (runT (KR K d R) ρ φ false (.plain .err) f) s :=
-      SM.headOf_congr (fun p => by rw [readPlace_R]; rfl) (runT_congrR false f _ s (by avd))
+          ((KR K d R).headRun f (runT (KR K d R) ρ φ false (.plain .err) f)) s :=
+      SM.headOf_congr (fun p => by rw [readPlace_R]; rfl)
+        (RunCtx.headRun_congr rfl rfl (runT_congrR false f _ s (by avd)))
     apply SM.bind_congr hhead
     intro fv s₁ _
     apply SM.bind_congr (runArgs_congrR _ _ args [] s₁
