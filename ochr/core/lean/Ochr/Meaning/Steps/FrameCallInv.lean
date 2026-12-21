@@ -929,21 +929,40 @@ theorem args_obind {o o' : Option (List Res × SState)} (h : ArgsAgree K φ σ s
   | none, none, _ => trivial
   | some (rs, t), some (rs', t'), ⟨e, hI⟩ => subst e; exact hg rs' t t' hI
 
+/-- lead156: a pure unlabelled result, the state unchanged on both sides (a head naming the function under check). -/
+theorem agreeI_pure0 {r : Res} (hl : r.2.label = none) (h : FrameInv K φ σ s₀ ks s s') :
+    FrameAgreeI K φ σ s₀ ks (some (r, s)) (some (r, s')) := by
+  obtain ⟨v, m, lab⟩ := r
+  simp only at hl; subst hl
+  exact ⟨rfl, rfl, h, ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩⟩
+
 /-- **A call's head**: a place of the callee's frame read in place (`readCopy_agree`), or any other term, by the frame
 property at it. -/
-theorem head_agree (hs₀ : FrameStart s₀ ks) (f : Term) (ihf : TermFrame K ρ φ σ s₀ ks f)
-    (h : FrameInv K φ σ s₀ ks s s') :
+theorem head_agree (hK : ∀ n, (K.C.global n).2.label = none) (hs₀ : FrameStart s₀ ks) (f : Term)
+    (ihf : TermFrame K ρ φ σ s₀ ks f) (h : FrameInv K φ σ s₀ ks s s') :
     FrameAgreeI K φ σ s₀ ks
-      (SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain TyM.err) f) s)
-      (SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT K ρ φ false (.plain TyM.err) f)
-        s') := by
-  cases f <;> first | exact readCopy_agree hs₀ h _ | exact ihf false (.plain TyM.err) s s' h
+      (SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
+        (K.headRun f (runT K ρ φ false (.plain TyM.err) f)) s)
+      (SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true))
+        (K.headRun f (runT K ρ φ false (.plain TyM.err) f)) s') := by
+  cases f with
+  | val v =>
+    -- lead156: at the function under check the head is the global's pair, unlabelled, the state unchanged
+    cases v <;> first | exact ihf false (.plain TyM.err) s s' h | skip
+    rename_i n
+    show FrameAgreeI K φ σ s₀ ks (K.headRun (.val (.gfn n)) _ s) (K.headRun (.val (.gfn n)) _ s')
+    rw [RunCtx.headRun_gfn_run]; exact agreeI_pure0 rfl h
+  | const n =>
+    show FrameAgreeI K φ σ s₀ ks (K.headRun (.const n) _ s) (K.headRun (.const n) _ s')
+    rw [RunCtx.headRun_const_run]; exact agreeI_pure0 (hK n) h
+  | _ => first | exact readCopy_agree hs₀ h _ | exact ihf false (.plain TyM.err) s s' h
 
 /-- **The frame property's clause for a call inside the body** (the paper's row "A call inside the body",
 `<sec-frame-proof>`; docs/31 D202, D220, D221): the head (`head_agree`), the arguments (`runArgs_agree`, a statement
 argument on a copy), the strict test on both sides or neither (`borrowArgsTyped_corr`), and the application
 (`callOf_agree`: the takes and fixes, and for a returned borrow the fresh label parked and lent). -/
-theorem runFrameI_call (hs₀ : FrameStart s₀ ks) {f : Term} {args : List Term} {hd : Bool}
+theorem runFrameI_call (hK : ∀ n, (K.C.global n).2.label = none) (hs₀ : FrameStart s₀ ks) {f : Term}
+    {args : List Term} {hd : Bool}
     (ihf : TermFrame K ρ φ σ s₀ ks f) (ihargs : ∀ a ∈ args, TermFrame K ρ φ σ s₀ ks a) :
     TermFrame K ρ φ σ s₀ ks (.call f args hd) := by
   intro tl hint s s' hI
@@ -959,7 +978,7 @@ theorem runFrameI_call (hs₀ : FrameStart s₀ ks) {f : Term} {args : List Term
   | none =>
   simp only [hbh]
   rw [sm_bind_eq, sm_bind_eq]
-  refine agreeI_obind (head_agree hs₀ f ihf hI) fun fv t t' ht => ?_
+  refine agreeI_obind (head_agree hK hs₀ f ihf hI) fun fv t t' ht => ?_
   dsimp only
   rw [sm_bind_eq, sm_bind_eq]
   refine args_obind (runArgs_agree ρ args ihargs _ _ [] t t' ht) fun as u u' hu => ?_

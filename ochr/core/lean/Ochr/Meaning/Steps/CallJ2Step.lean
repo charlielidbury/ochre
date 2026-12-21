@@ -71,8 +71,11 @@ theorem runT_callJ2_J2 (hd : DecTab D FrameJ2.Guards.stJ2) {ρ : Assignment} {φ
 theorem mean_sealJ2 (hd : DecTab D FrameJ2.Guards.stJ2) (ρ : Assignment) (φ : Future) (Δ : Nat → TyS) (hint : TyS) :
     meanV { KJ dm D (GlobalsLocal.fJ dm D) with Δ := Δ } ρ φ hint sealJ2 = .el0 Nat 2 := by
   have hfl := (callDecJ2 (D := D) hd).2.2.2
-  have h1 : runT { KJ dm D (GlobalsLocal.fJ dm D) with Δ := Δ } ρ φ false (TyS.plain TyM.err) (Term.val (.gfn "I"))
+  -- lead156: the head is read through `RunCtx.headRun`; `KJ` has no function under check, so it is the run
+  have h1 : RunCtx.headRun { KJ dm D (GlobalsLocal.fJ dm D) with Δ := Δ } (Term.val (.gfn "I"))
+      (runT { KJ dm D (GlobalsLocal.fJ dm D) with Δ := Δ } ρ φ false (TyS.plain TyM.err) (Term.val (.gfn "I")))
       (emptyState 0) = some ((GlobalsLocal.fJ dm D, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) := by
+    rw [RunCtx.headRun_of_not (fun _ _ => rfl)]
     rw [runT, meanV]; rfl  -- REFOUND (lead99): meanV at the global by its equation
   have h2 : ∀ T, runArgs { KJ dm D (GlobalsLocal.fJ dm D) with Δ := Δ } ρ φ false T [] [Term.val (.succ .zero)]
       (emptyState 0) = some ([((Sem.el0 Nat 0).succ, .plain TyM.nat)], emptyState 0) := by

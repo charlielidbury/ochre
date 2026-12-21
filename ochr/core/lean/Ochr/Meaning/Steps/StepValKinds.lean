@@ -33,11 +33,29 @@ def ValOpenKind (w : Value) : Prop :=
 maker (a read of the function under check inlined into a closure's code, allowed only at a call's head), and there the
 run is unchecked with its type unread: after D179 such a run returns none. Its truth leans on where the term came from
 (D139's closures): the uniform form is a second exclusion among the thirteenth change's entry conditions (a type-checking
-run's term embeds no reference to the function under check). Row VK04 (gating). -/
+run's term embeds no reference to the function under check). Row VK04 (gating).
+RESTATED (lead156, 21 December): the result `T?` ranges over `Option Value` and the run is excluded where it returns a
+type OR is a type-checking run. The added case (a type-checking run returning none) is not a new claim: the checker's
+`.val` clause at a type-checking run always returns `some` (Machine.lean, `eval`'s `.val` arm: `pure (v, some …)` in each
+of its three cases), so the restated fact is true exactly where the original is. It is what `valKindG_of` needs since
+the reference's `.val (.gfn n)` is undefined where `n` is under check (lead155, `RunCtx.curVal`). -/
 def CurRefUntypedG : Prop :=
-  ∀ (n : Nat) (typed : Bool) (g : String) (hint given : Option Value) (st st' : MState) (bh : Nat) (T : Value),
-    st.recStack.any (·.fn == .gfn g) = true →
-    ¬ Runs (Ochr.eval n typed (.val (.gfn g)) hint given) st bh (.gfn g, some T) st'
+  ∀ (n : Nat) (typed : Bool) (g : String) (hint given : Option Value) (st st' : MState) (bh : Nat) (T? : Option Value),
+    st.recStack.any (·.fn == .gfn g) = true → (typed = true ∨ T?.isSome) →
+    ¬ Runs (Ochr.eval n typed (.val (.gfn g)) hint given) st bh (.gfn g, T?) st'
+
+/-- lead156: at a type-checking run of an embedded value, the value is not the function under check (`CurRefUntypedG`
+through `RecTie.on`), so the reference's `.val` clause is defined there. -/
+theorem curVal_false_of_typed (hCR : CurRefUntypedG) {K : RunCtx} {ρ : Assignment} {st st' : MState}
+    (hrt : RecTie K ρ st) {n : Nat} {w : Value} {hint given T? : Option Value} {bh : Nat}
+    (h : Runs (Ochr.eval n true (.val w) hint given) st bh (w, T?) st') : K.curVal w = false := by
+  cases w with
+  | gfn g =>
+    cases hc : K.isCur g
+    · exact hc
+    · obtain ⟨b, hb⟩ := RunCtx.isCur_iff.1 hc
+      exact absurd h (hCR n true g hint given st st' bh T? (hrt.on g (by simp [hb])) (.inl rfl))
+  | _ => rfl
 
 /-- (UCH) **At a run that checks nothing, the function under check is reached only as an embedded head** (CHECKER;
 lead149, 21 December; STATED; lead146's report §3 item 5): the head term's evaluation returns `.gfn g`, `g` under check
@@ -523,7 +541,7 @@ theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) 
   · intro T hT hag
     cases hT
     exact hA K ρ φ π n typed v hint given st st' bh T s H hw hue hm hp hr hS het hec hvok h hH hsome hag
-      (fun g hw' hc => by subst hw'; exact absurd h (hCR n typed g hint given st st' bh T (hrt.on g hc))) hnb
+      (fun g hw' hc => by subst hw'; exact absurd h (hCR n typed g hint given st st' bh (some T) (hrt.on g hc) (.inr rfl))) hnb
   · show none = (Value.heldLabel v).map π
     rw [heldLabel_of_emb he]; rfl
 
@@ -548,7 +566,8 @@ theorem valKindG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG)
       | false => exact hok rfl
       | true =>
         obtain ⟨rfl, -⟩ := hVI n true w hint given st st' bh v T? hm h
-        rw [runT_val_def]
+        -- lead156: the value is not the function under check (the restated `CurRefUntypedG`)
+        rw [runT_val_def' (hv := curVal_false_of_typed hCR hrt h)]
         rcases Classical.em (ValRefKind v) with hk | hk
         · exact hR K ρ φ π n v hint given st st' bh T? s hk (hNB v hw) (uc_none_of_typed hue) hm hp hr hS (valsP_of_E hv)
             (vok_of_E hv) het hhb hec h

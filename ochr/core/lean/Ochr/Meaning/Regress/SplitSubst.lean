@@ -140,7 +140,9 @@ theorem run_pred2 (v : Value) (k : Nat) (hv : ∀ T, meanV (Kp dm Γ (gPred2 dm.
       | sealed | proof => simp [Value.hintTested] at hvt
       | tNat | tUnit | tEq | tRef | tPi | sort | tInd => simp [Value.isTyVal] at hvt2
       | _ => rfl
-    simp only [bind, run_val_def, hv]
+    -- lead156: `Kp` has no function under check, so the `.val` clause is defined
+    have hcv : (Kp dm Γ (gPred2 dm.read)).curVal v = false := by cases v <;> rfl
+    simp only [bind, run_val_def' (hv := hcv), hv]
     erw [hsv]
     rfl
   rw [ha]

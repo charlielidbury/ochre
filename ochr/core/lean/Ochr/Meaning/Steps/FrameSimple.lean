@@ -93,7 +93,11 @@ theorem agreeI_pure {r : Res} (hl : r.2.label = none) {s s' : SState} (hI : Fram
 
 theorem runFrameI_const (hK : ∀ n, (K.C.global n).2.label = none) (n : String) :
     TermFrame K ρ φ σ s₀ ks (.const n) := fun tl hint s s' hI => by
-  rw [runT]; exact agreeI_pure (hK n) hI
+  -- lead155/lead156: undefined on both sides at the function under check
+  rw [runT]
+  by_cases hn : K.isCur n = true
+  · rw [if_pos hn]; exact trivial
+  · rw [if_neg hn]; exact agreeI_pure (hK n) hI
 
 theorem runFrameI_sort {l} : TermFrame K ρ φ σ s₀ ks (.sort l) := fun tl hint s s' hI => by
   rw [runT]; exact agreeI_pure rfl hI
@@ -114,6 +118,10 @@ theorem runFrameI_tt : TermFrame K ρ φ σ s₀ ks .tt := fun tl hint s s' hI =
 the same. -/
 theorem runFrameI_val (v : Value) : TermFrame K ρ φ σ s₀ ks (.val v) := fun tl hint s s' hI => by
   rw [runT_val_def, runT_val_def]
+  -- lead156: at the function under check both sides are undefined
+  by_cases hc : K.curVal v = true
+  · rw [if_pos hc, if_pos hc]; exact trivial
+  rw [if_neg hc, if_neg hc]
   refine agreeI_of_vagree ?_
   have hl : (meanV K ρ φ hint v, ({ valT K ρ φ hint v with label := none } : TyS)).2.label = none := rfl
   generalize (meanV K ρ φ hint v, ({ valT K ρ φ hint v with label := none } : TyS)) = r at hl ⊢
