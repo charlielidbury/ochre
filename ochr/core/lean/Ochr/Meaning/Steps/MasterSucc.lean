@@ -111,7 +111,9 @@ borrow, the hypothesis the first form lacked; WF1 at the premise already exclude
 lead120 (17 December; `OPEN.md` row 73, lead119's attack): `v₀` holds no loan and no mark (`Machine.LF`), so no site:
 without it the conclusion's `Rel.sites` failed at an argument holding a site of a live borrow (a sealed program holding
 `loan_l`), since `S` moves the site inside the temporary (`.proj 0` prepended) while the reference's `lent` is unchanged.
-`succ_coreG` supplies it from `EvalRetLFG` at the argument's run. -/
+`succ_coreG` supplies it from `EvalRetLFG` at the argument's run. RESTATED by lead153 (21 December; row 73, lead152's
+attack): an untyped run keeps the argument's kernel (`typed = false → Kern st₁ st'`, from `SuccInvD`: the untyped `S`
+runs nothing after its argument); without it `st'` was tied to `st₁` only by `Quiet`, which leaves `nextAbs` free. -/
 def SuccFlightG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (typed : Bool) (st₁ st' : MState)
     (v₀ : Value) (T₀ : Option Value) (s₁ : SState),
@@ -123,6 +125,9 @@ def SuccFlightG : Prop :=
     Quiet st₁ st' →
     (typed = true → ∃ (st₂ : MState) (bh₂ : Nat),
       Runs (Ochr.expectTy n "the argument of S" T₀ .tNat) st₁ bh₂ () st₂ ∧ Kern st₂ st') →
+    -- lead153 (row 73, lead152's attack): untyped, the final state keeps `st₁`'s kernel (without it `st'` was tied to
+    -- `st₁` only by `Quiet`, which leaves `nextAbs` free: (WF6) failed); `succ_coreG` holds it from `SuccInvD`
+    (typed = false → Kern st₁ st') →
     Pre K ρ (st'.withTempT (.succ v₀) (some .tNat)) ∧ Rel K ρ φ π (st'.withTempT (.succ v₀) (some .tNat)) s₁
 
 /-- **A typed `S`'s argument is not a borrow** (checker, NEW, lead27, docs/31 D185; UNREAD): a typed run of the
@@ -338,7 +343,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
   intro st st' typed hint v T? s π hue hne hTY hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
   -- `S(u)` does not read the given type (D157)
   rw [GivenFree.succ] at h
-  obtain ⟨st₀, st₁, v₀, T₀, bh₁, hk₀, hm₀, htn₀, htd₀, hu₀, rfl, rfl, hq, hme, hDb, hty⟩ :=
+  obtain ⟨st₀, st₁, v₀, T₀, bh₁, hk₀, hm₀, htn₀, htd₀, hu₀, rfl, rfl, hq, hme, hDb, hty, hkU⟩ :=
     Machine.succInvD m typed u hint st st' bh v T? htn htd h
   -- D150: the hint `u` ran at (`argTakesHint`), and the reference's clause's (`Term.succHint`) give one run of `u` up to
   -- its result's type: equal hints (typed; untyped at a handed hint or a term that is no argument form), or a tail
@@ -487,7 +492,7 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
     have hvU : u.valsOk (EmbOk K.Γ) := by simpa [Term.valsOk] using hec.vals
     exact (eval_waitOk hRet (hec.clean.of_kern hk₀)
       ⟨hab', valsOk_mono (fun _ hv => EmbOk.refOk hv) u hvU, embOk_bbr hvU⟩ hHC hu₀).1
-  obtain ⟨hpF, hrF⟩ := hSF { K with Δ := Δ₁ } ρ₁ φ π₁ m typed st₁ st' v₀ T₀ s₁ hnb hLF (by rw [hmv0]; exact hmem) hp₁ hr₁ hS₁ hq hty
+  obtain ⟨hpF, hrF⟩ := hSF { K with Δ := Δ₁ } ρ₁ φ π₁ m typed st₁ st' v₀ T₀ s₁ hnb hLF (by rw [hmv0]; exact hmem) hp₁ hr₁ hS₁ hq hty hkU
   have hkept : Kept st st' := by
     refine ⟨hm₀.trans (hK₁.mode.trans hme), ?_, ?_, ?_⟩
     · rw [← ColumnC.size_of_erase hq.env, hK₁.size, hsz₀]

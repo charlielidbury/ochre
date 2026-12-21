@@ -179,7 +179,10 @@ def SuccInvD : Prop :=
       st₀.tailNext = false ∧ st₀.tailDecl = none ∧ SuccArg n typed u st₀ bh₁ (v₀, T₀) st₁ ∧
       v = .succ v₀ ∧ T? = some .tNat ∧ Quiet st₁ st' ∧ Form.ModeEq st₁ st' ∧ (∀ D, DecTab D st' → DecTab D st₁) ∧
       (typed = true → ∃ (st₂ : MState) (bh₂ : Nat),
-        Runs (Ochr.expectTy n "the argument of S" T₀ .tNat) st₁ bh₂ () st₂ ∧ Kern st₂ st')
+        Runs (Ochr.expectTy n "the argument of S" T₀ .tNat) st₁ bh₂ () st₂ ∧ Kern st₂ st') ∧
+      -- lead153 (row 73, lead152's attack on `SuccFlightG`): the untyped `S` runs nothing after its argument, so the
+      -- final state keeps the argument's kernel (`Quiet` alone leaves the unknowns' counter free)
+      (typed = false → Kern st₁ st')
 
 set_option maxHeartbeats 4000000 in
 /-- **`SuccInvD`, PROVED**: `succInvR`'s proof with the mode free (`evalCore`'s `S` reads no depth). -/
@@ -220,7 +223,7 @@ theorem succInvD : SuccInvD := by
     simp only [Prod.mk.injEq] at hvt
     obtain ⟨rfl, rfl⟩ := hvt
     exact ⟨_, _, v₀, T₀, _, Kern.rfl' _, Form.ModeEq.rfl' _, htn, htd, he, rfl, rfl, Quiet.refl _,
-      ⟨rfl, rfl, rfl, rfl⟩, fun _ hd => hd, fun e => by cases e⟩
+      ⟨rfl, rfl, rfl, rfl⟩, fun _ hd => hd, (fun e => by cases e), fun _ => Kern.rfl' _⟩
   | true =>
     simp only [if_true] at h₂
     obtain ⟨_, s₃, b₄, hx, h₃⟩ := Runs.bind_inv h₂
@@ -231,6 +234,7 @@ theorem succInvD : SuccInvD := by
     obtain ⟨rfl, rfl⟩ := hvt
     obtain ⟨hq, hme⟩ := expectTy_inv hx
     exact ⟨_, _, v₀, T₀, _, Kern.rfl' _, Form.ModeEq.rfl' _, htn, htd, he, rfl, rfl, hq, modeEq_form hme,
-      fun _ hd => DecTab.back hd (Runs.grows (grows_expectTy _ _ _ _) hx), fun _ => ⟨_, _, hx, Kern.rfl' _⟩⟩
+      fun _ hd => DecTab.back hd (Runs.grows (grows_expectTy _ _ _ _) hx), fun _ => ⟨_, _, hx, Kern.rfl' _⟩,
+      fun e => by cases e⟩
 
 end Ochr.Meaning.Steps.Machine

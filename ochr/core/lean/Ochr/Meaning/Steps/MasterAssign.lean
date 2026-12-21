@@ -155,6 +155,9 @@ def AssignMemG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (p : Place) (u : Term)
     (st st₀ st₁ stK : MState) (s s₁ : SState) (b₀ b₁ b₂ : Nat) (hu Tp0 Td0 : Option Value) (strong storable : Bool)
     (v₀ : Value) (T₀ : Option Value) (r : Res) (ρ₁ : Assignment) (Δ₁ : Nat → TyS) (π₁ : Nat → Nat),
+    -- lead153 (row 168, lead152's attack): a type-checking run above every erasure boundary (`K.uc = none`): without it
+    -- an erased binding below the boundary broke `ReadGood`; the consumer holds it from its `UcEntry K true st`
+    K.uc = none →
     p.Direct → ModeR st → 0 < st.env.size → Pre K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     Runs (asgPrefix n true p u) st b₀ (none, hu, Tp0, strong, storable, Td0) st₀ → Quiet st st₀ →
     Runs (Ochr.eval n true u hu) st₀ b₁ (v₀, T₀) st₁ →
@@ -408,7 +411,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
         ReadGood K.dm.read (placeTy K φ p s₂).m r.1 ∧ labTyOk s₁ r.2.label (placeTy K φ p s₂).m := by
     cases typed with
     | true =>
-      exact hMm K ρ φ π (n + 1) p u st st₀ st₁ stK s s₁ b₀ b₁ b₂ hu Tp0 Td0 strong storable v₀ T₀ r ρ₁ Δ₁ π₁ hdir hm hP hp
+      exact hMm K ρ φ π (n + 1) p u st st₀ st₁ stK s s₁ b₀ b₁ b₂ hu Tp0 Td0 strong storable v₀ T₀ r ρ₁ Δ₁ π₁ hue.none_of_typed hdir hm hP hp
         hr hS hpre hq₀ hu₀ he₁ (hxT rfl) hmean (fun T e => hagr T e hue.agree) hlab hkind₁ hgu hp₁ hr₁ hS₁ hchk
     | false =>
       obtain ⟨r₀, s₂, hl, hg, hmm, -⟩ := hU rfl

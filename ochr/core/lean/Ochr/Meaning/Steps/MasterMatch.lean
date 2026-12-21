@@ -872,7 +872,9 @@ row 69, lead144's attack): the strict end `JoinDropOk` it concludes is, in a run
 (`st₁.typing = false`, where the checker's drops re-test nothing), an ENTRY condition: the premise `st₁.typing = false →
 JoinDropOk …`, which both consumers (untyped, in tail position) hold from the reference's run of the whole match (`hok`,
 through `jok_of_runT_matchSev` / `jok_of_runT_matchNatTail`); in a type-checking run it is concluded, argued GIVEN
-[Repack]'s model half at an end (`RepackEndM`, row 295), which no statement takes. -/
+[Repack]'s model half at an end (`RepackEndM`, row 295), which no statement takes. RESTATED (lead153, 21 December; row
+69, lead152's attack): `JoinDropOk` is taken in every run (typed, the end rested on `RepackEndM`, false at a holder with a
+deferred type); both consumers are untyped and hold it from `hok` as before. -/
 def JoinDropG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (stA stA' st₁ st₂ : MState) (sE s₁ : SState) (t : Term)
     (v v₂ : Value) (T? T₂ : Option Value) (r : Res) (m b bS : Nat) (drops net : List Place),
@@ -889,7 +891,9 @@ def JoinDropG : Prop :=
     Runs (joinAfter m drops v T?) st₁ b (v₂, T₂) st₂ →
     -- lead145 (row 69, lead144's attack): in a run that is not type-checking the checker's drops re-test nothing, so the
     -- strict end is an ENTRY condition (the untyped consumers hold it from the reference's run of the whole match, `hok`)
-    (st₁.typing = false → JoinDropOk K φ (movedPlaces φ sE) t s₁) →
+    -- lead153 (row 69, lead152's attack): taken in EVERY run: typed, the concluded end rested on the end-of-borrow fact
+    -- (`RepackEndM`, row 295), false at a holder with a deferred type; both consumers are untyped and hold it from `hok`
+    JoinDropOk K φ (movedPlaces φ sE) t s₁ →
     T₂ = T? ∧ v₂.KindOf T? ∧ JoinDropOk K φ (movedPlaces φ sE) t s₁ ∧
     ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
       Ext K ρ π st₁ st₂ ρ₂ Δ₂ π₂ ∧ Kept st₁ st₂ ∧
@@ -913,7 +917,7 @@ theorem JoinDropG.val (h : JoinDropG) {K : RunCtx} {ρ : Assignment} {φ : Futur
     (hm : meanV K ρ (fun l => φ (π l)) r.2 v = r.1) (ha : ∀ T, T? = some T → AgreeOwed K v → StrAgree K ρ T r.2)
     (hl : r.2.label = (Value.heldLabel v).map π) (hk : v.KindOf T?) (hg : Strict.GoodRes K.dm.read r)
     (hwo : WaitOk v) (hj : Runs (joinAfter m drops v T?) st₁ b (v₂, T₂) st₂)
-    (hjU : st₁.typing = false → JoinDropOk K φ (movedPlaces φ sE) t s₁) :
+    (hjU : JoinDropOk K φ (movedPlaces φ sE) t s₁) :
     T₂ = T? ∧ v₂.KindOf T? ∧ JoinDropOk K φ (movedPlaces φ sE) t s₁ ∧
     ∃ (ρ₂ : Assignment) (Δ₂ : Nat → TyS) (π₂ : Nat → Nat),
       Ext K ρ π st₁ st₂ ρ₂ Δ₂ π₂ ∧ Kept st₁ st₂ ∧

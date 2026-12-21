@@ -290,7 +290,7 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
         ⟨absBelow_mono habA habS, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA, embOk_bbr hecA⟩
         (hec.hintC.mono habS) (optTyClean_none _) harm) hja
       -- lead145: the join's strict end where the run is not type-checking, from the reference's run (`hok`)
-      (fun _ => jok_of_runT_matchSev (K := K) (ρ := ρ) hone hfl hTok htag hnp hcT (by rw [runArm_get arms c h' a hget]; exact hx')
+      (jok_of_runT_matchSev (K := K) (ρ := ρ) hone hfl hTok htag hnp hcT (by rw [runArm_get arms c h' a hget]; exact hx')
         (by have h1 := hok rfl; rwa [htl] at h1))
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ sA) (.matchInd p ty arms) s₁,
@@ -535,7 +535,7 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
         ⟨absBelow_mono habA habS, valsOk_mono (fun _ hv => EmbOk.refOk hv) a hecA, embOk_bbr hecA⟩
         (hec.hintC.mono habS) (optTyClean_none _) harm) hja
       -- lead145: the join's strict end where the run is not type-checking, from the reference's run (`hok`)
-      (fun _ => jok_of_runT_matchNatTail (K := K) (ρ := ρ) (hintM K ρ hint) p z u hfl hTok htag hcT hca hx'
+      (jok_of_runT_matchNatTail (K := K) (ρ := ρ) (hintM K ρ hint) p z u hfl hTok htag hcT hca hx'
         (by have h1 := hok rfl; rwa [htl] at h1))
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ sA) (.matchNat p z u) s₁,

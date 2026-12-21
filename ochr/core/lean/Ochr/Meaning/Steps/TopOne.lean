@@ -173,7 +173,7 @@ theorem eval_one_inv {n : Nat} {typed : Bool} {hint given : Option Value} {st st
     _ hm hD (fun w e => by cases e) (fun f as h e => by cases e) (by rw [hd1]; exact fun e => by cases e)
     (by rw [hd1]; rfl) (Or.inl htd) h
   rw [GivenFree.succ] at hcore
-  obtain ⟨s₀, s₁, v₀, T₀, bh₁, -, hme₀, -, htd₁, hev, rfl, hT, -, -, -, -⟩ :=
+  obtain ⟨s₀, s₁, v₀, T₀, bh₁, -, hme₀, -, htd₁, hev, rfl, hT, -, -, -, -, -⟩ :=
     Machine.succInvD m typed .zero hint st₀ st₁ bh' v T? htn₀ htd₀ hcore
   replace hev := hev.plain rfl
   refine ⟨?_, hT⟩
