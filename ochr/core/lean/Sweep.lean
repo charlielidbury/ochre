@@ -3736,15 +3736,29 @@ def topBind? (st : MState) : Option Binding :=
 def topBinds (st : MState) : Nat := match st.env[st.env.size - 1]? with | some fr => fr.binds.size | none => 0
 def topTempsN (st : MState) : Nat := match st.env[st.env.size - 1]? with | some fr => fr.temps.size | none => 0
 
-/-- lead92 (RO01): a `⊥` in a value's DATA: the value itself, a constructor's field, a borrow's or a mark's content (the
-model's `whole` reads those; a type's or a sealed program's `⊥` is no data). -/
+/-- lead92 (RO01): a `⊥` in a value's DATA: the value itself, a constructor's field, a successor's predecessor, a borrow's
+or a mark's content (the model's `whole` reads those; a type's or a sealed program's `⊥` is no data). lead153: the
+successor's clause, as the proof's `dataHole` (`S(⊥)`, a split on `S`'s leftover, is not whole). -/
 def dataHole : Nat → Value → Bool
   | 0, _ => false
   | _ + 1, .bot => true
+  | k + 1, .succ w => dataHole k w
   | k + 1, .ind _ _ _ _ fs => fs.any (dataHole k)
   | k + 1, .borrow _ c => dataHole k c
   | k + 1, .gloan _ c => dataHole k c
   | _ + 1, _ => false
+
+/-- lead153 (ET01, report; row 43, `EtaTailG`): at an in-place refinement of the unknown `σ` by a match, the declaration
+`scrutType` read off the scrutinee PLACE's type (`d`, `ps`) against the unknown's OWN recorded type (`absTy[σ]`): the
+class (agree; the same declaration, other parameters; another declaration or no data type) and the detail. -/
+def etaAgreeE (st : MState) (σ : Nat) (d : IndDecl) (ps : List Value) : String × String :=
+  let own := st.absTy[σ]?
+  let cls := match own with
+    | some (.tInd n qs) => if n == d.name then (if qs == ps then "agree" else "the same declaration, other parameters")
+        else "another declaration"
+    | some _ => "the unknown's own type is no data type"
+    | none => "no recorded type"
+  (cls, s!"σ{σ}: own {own.map (clip ·.pp 80)}; place's {d.name} {clip (ps.map (·.pp)).toString 80}")
 
 /-- `Kept` between two states (mode, frames, the top frame's readings, the [Rec] stack). -/
 def keptE (a b : MState) : List String :=
@@ -3988,6 +4002,8 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (Term × MState × Option
             -- only): an unknown whose declaration (`scrutType`'s, the uniform form) has one constructor, refined in place
             if let some (.abs σ) := ((runT' (matchContent p) stS).map (·.1) : Option Value) then
               if d.ctors.length == 1 then
+                let (ec, ed) := etaAgreeE stS σ d ps
+                out := out ++ [(s!"ET01 (report) an in-place refinement of an unknown by a match: the place's declaration against the unknown's own type | {ec}", ec != "agree", ed)]
                 if let some (_, stE) := runT' (etaInPlace 1000 σ d ps) stS then
                   let fe := fragViols inv stS stE
                   out := out ++ [("M13e EtaTailG (checker side) at a match not at tail: a one-constructor unknown refined in place",
@@ -4066,6 +4082,8 @@ def matchMirror (inv : Bool) (o : OpenE) (armsX : List (Term × MState × Option
       | some (.ind ..) => if d.ctors.length > 1 then out := out ++ joinTest o.t stS arms "known"
       | some (.abs σ) =>
         if d.ctors.length == 1 then
+          let (ec, ed) := etaAgreeE stS σ d ps
+          out := out ++ [(s!"ET01 (report) an in-place refinement of an unknown by a match: the place's declaration against the unknown's own type | {ec}", ec != "agree", ed)]
           if let some (_, stE) := runT' (etaInPlace 1000 σ d ps) stS then
             let fe := fragViols inv stS stE
             let (_, _, un) := oldEntries stS stE
@@ -4686,6 +4704,65 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     let pvS := if p.st.privateDepth > 0 then "private" else "public"
     let clsOf (g : Bool) (r : String) := s!"{former p.t} | {ownStr p.own} | {r} | {pvS}{if g then " | GATED" else ""}"
     let exs (d : String) := s!"{w}: {former p.t} [{ownStr p.own}, {pvS}, depth {p.st.depth}] called from {p.caller}: {clip d 300}; term {clip (p.t.pp []) 160}"
+    -- lead153 (RE01, report; rows 295 and 164): the holder of a live borrow at a TYPE-CHECKING run's states, by the kind
+    -- the checker's end reads (`endBorrow`: the re-test `repackCheck … "a borrow of it ends"` runs only at a holder whose
+    -- root is the borrow and whose STORED type (`tyAt`, the `ty` field) is `&A`): a temporary; a binding with a stored
+    -- borrow type (the re-test runs); a binding with no stored type (deferred `lazyTy`, or none) or another, or holding the
+    -- borrow below its root (the re-test does not run). RE01: every live borrow at the point's entry and exit (a census,
+    -- an end's holder is among them); RE01e: those live at the entry and ended by the exit (once per enclosing point).
+    if p.own == some true then
+      let holderCls (st : MState) (l : Nat) : String × String :=
+        match findBorrow st.env l with
+        | none => ("no holder", "")
+        | some (.temp _ _) => ("a temporary", "")
+        | some (.bind f i) =>
+          match st.env[f]? >>= (·.binds[i]?) with
+          | none => ("no holder", "")
+          | some bd =>
+            let atRoot := (valAt st.env (.bind f i)) matches .borrow ..
+            let ex := s!"{bd.hint.name} ↦ {clip (valAt st.env (.bind f i)).pp 80}, ty {bd.ty.map (clip ·.pp 60)}, deferred {bd.lazyTy.isSome}"
+            if !atRoot then ("a binding holding it below its root (no re-test)", ex)
+            else match bd.ty with
+              | some (.tRef _) => ("a binding with a stored borrow type (the re-test runs)", ex)
+              | some _ => ("a binding with a stored type that is no borrow type (no re-test)", ex)
+              | none => (if bd.lazyTy.isSome then "a binding with NO stored type, deferred (no re-test)"
+                  else "a binding with NO stored type, none (no re-test)", ex)
+      let sts : List MState := p.st :: (match pex? with | some (_, b) => [b] | none => [])
+      for st in sts do
+        for l in liveLabels st.env do
+          let (c, ex) := holderCls st l
+          tab := noteC tab s!"RE01 (report) a live borrow's holder at a type-checking run's state | {c}" true
+            (clsOf pg "own") w (exs s!"label {l}: {ex}")
+      if let some (_, b) := pex? then
+        let live := liveLabels b.env
+        for l in (liveLabels p.st.env).filter (!live.contains ·) do
+          let (c, ex) := holderCls p.st l
+          tab := noteC tab s!"RE01e (report) a borrow live at a type-checking point's entry and ended by its exit, its holder | {c}" true
+            (clsOf pg "own") w (exs s!"label {l}: {ex}")
+    -- lead153 (TY01, report; row 9): an evaluation's exit keeps the entry's `typing` flag (`eval`'s wrapper restores it).
+    -- The recorded exit cannot tell: the recorder (`located`) sets the exit's flag to the run's own (`ownTyping`), so the
+    -- evaluation is RE-RUN from the recorded entry (deterministic) and the real exit's flag compared
+    if let some typed := p.own then
+      if let some (_, b) := pex? then
+        match runT' (eval 1000 typed p.t p.hg.1 p.hg.2) p.st with
+        | some (_, s') =>
+          tab := noteC tab s!"TY01 (report) the typing flag at an evaluation's exit (re-run) differs from its entry | {ownStr p.own}"
+            (p.st.typing != s'.typing) (clsOf pg "own") w (exs s!"entry {p.st.typing}, exit {s'.typing}, recorded exit {b.typing}")
+        | none =>
+          tab := noteC tab s!"TY01b (report) the re-run from the recorded entry fails where the recorded run succeeded | {ownStr p.own}"
+            true (clsOf pg "own") w (exs "")
+    -- lead153 (LZ01, report; row 8): a recorded deferred call type (`callTyLater`, and a binding's `lazyTy` it becomes):
+    -- does a recorded argument hold a loan?
+    let loanIn (v : Value) : Bool := v.anyAtom fun a => (a matches .loan _) || (a matches .gloan ..)
+    for st in p.st :: (match pex? with | some (_, b) => [b] | none => []) do
+      if let some (_, ws) := st.callTyLater then
+        tab := noteC tab s!"LZ01 (report) a recorded deferred call type (callTyLater) whose arguments hold a loan | {ownStr p.own}"
+          (ws.any loanIn) (clsOf pg "own") w (exs s!"args {clip (ws.map (·.pp)).toString 160}")
+      for fr in st.env.toList do
+        for bd in fr.binds.toList do
+          if let some (_, ws, _) := bd.lazyTy then
+            tab := noteC tab s!"LZ01b (report) a binding's deferred type (lazyTy) whose recorded arguments hold a loan | {ownStr p.own}"
+              (ws.any loanIn) (clsOf pg "own") w (exs s!"{bd.hint.name}: args {clip (ws.map (·.pp)).toString 160}")
     -- lead106: the block's call (BK00 to BK03)
     if (p.t matches .matchInd ..) || (p.t matches .matchNat ..) then
       tab := blockRows tab inv w p pex? (ks.filterMap (byId.get? ·)) (clsOf pg "the block's call") exs

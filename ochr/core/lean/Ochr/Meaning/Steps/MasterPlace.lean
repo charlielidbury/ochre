@@ -127,10 +127,13 @@ def BorrowReadWhole : Prop :=
 
 mutual
 /-- **A `⊥` in a value's DATA** (lead94; the sweep's `dataHole` (RO01) without its fuel): the value itself, a
-constructor's field, a borrow's or a mark's content. The model's `Sem.whole` reads those; a `⊥` inside a type or a sealed
-program is no data (D68). -/
+constructor's field, a successor's predecessor, a borrow's or a mark's content. The model's `Sem.whole` reads those; a `⊥`
+inside a type or a sealed program is no data (D68). The successor's clause (lead153, 21 December; lead151's attack on
+rows 282 and 234): without it `S(⊥)`, the state a split on `S` leaves, counted as whole, while its meaning
+`Sem.succ .moved` is a tuple number holding a moved field, not whole. -/
 def dataHole : Value → Bool
   | .bot => true
+  | .succ w => dataHole w
   | .ind _ _ _ _ fs => dataHoleList fs
   | .borrow _ c => dataHole c
   | .gloan _ c => dataHole c
@@ -229,7 +232,9 @@ theorem anyAtom_bot_of_dataHole : (v : Value) → dataHole v = true → v.anyAto
     unfold Value.anyAtom; rw [dataHole] at h; simp only [anyAtom_bot_of_dataHole c h, Bool.or_true]
   | .gloan _ c, h => by
     unfold Value.anyAtom; rw [dataHole] at h; simp only [anyAtom_bot_of_dataHole c h, Bool.or_true]
-  | .zero, h | .succ _, h | .unit, h | .gfn _, h | .clo _ _ _, h | .loan _, h | .abs _, h | .sealed _, h
+  | .succ w, h => by
+    unfold Value.anyAtom; rw [dataHole] at h; simp only [anyAtom_bot_of_dataHole w h, Bool.or_true]
+  | .zero, h | .unit, h | .gfn _, h | .clo _ _ _, h | .loan _, h | .abs _, h | .sealed _, h
   | .proof, h | .tNat, h | .tUnit, h | .tEq _ _ _, h | .tRef _, h | .tPi _ _ _, h | .sort _, h | .tInd _ _, h => by
     simp [dataHole] at h
 termination_by structural v => v
