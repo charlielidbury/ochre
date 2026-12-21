@@ -109,7 +109,7 @@ theorem vok_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (cl : Bool)
         rw [← meanParams_congrE K ρ φ φ' hK d ps 0 [] (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl]))]
         exact h.2.2.2 d hd hw⟩
   | _, .tRef A, hv, h => by
-    simp only [VOk, MeansTy] at h ⊢
+    simp only [VOk, MeansTy, RefOk] at h ⊢
     have hA : ∀ l, A.hasLoanM l = true → φ l = φ' l :=
       fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom] at hl ⊢; simp [hl])
     refine ⟨vok_congrE hK true A hA h.1, ?_⟩
@@ -139,7 +139,7 @@ theorem vok_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (cl : Bool)
     exact ⟨vokL_congrE hK true cs (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl])) h.1,
       vokRd_congrE hK rd (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl])) h.2.1,
       tok_congrE hK t (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl])) h.2.2.1,
-      cloOk_congrE hK hv h.2.2.2⟩
+      h.2.2.2.1, cloOk_congrE hK hv h.2.2.2.2⟩
   | _, .sealed t, hv, h => by
     simp only [VOk] at h ⊢
     have ht : ∀ l, t.anyAtom (· == .loan l) = true → φ l = φ' l :=

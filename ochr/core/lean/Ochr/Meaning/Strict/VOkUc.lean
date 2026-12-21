@@ -55,7 +55,8 @@ theorem vok_uc (ρ : Assignment) (ψ : Future) : ∀ (cl : Bool) (v : Value), VO
   | cl, .ind ty c h ps fs => by
     simp only [VOk]
     rw [vokL_uc ρ ψ true ps, vokL_uc ρ ψ _ fs, (vokParts_uc K u ρ ψ).2.2.2.2.1, psOk_uc K u ρ ψ]; try rfl
-  | _, .tRef A => by simp only [VOk]; rw [vok_uc ρ ψ true A, (vokParts_uc K u ρ ψ).1]; try rfl
+  | _, .tRef A => by
+    simp only [VOk, RefOk]; rw [vok_uc ρ ψ true A, (vokParts_uc K u ρ ψ).1, meanV_uc]; try rfl
   | _, .tEq A a b => by
     simp only [VOk]; rw [vok_uc ρ ψ true A, vok_uc ρ ψ true a, vok_uc ρ ψ true b, (vokParts_uc K u ρ ψ).1]; try rfl
   | _, .tInd n ps => by simp only [VOk]; rw [vokL_uc ρ ψ true ps, (vokParts_uc K u ρ ψ).1]; try rfl

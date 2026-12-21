@@ -104,7 +104,7 @@ theorem VOk_valsP (hc : FundCtx K) : ∀ {v : Value}, VOk K ρ φ true v → Lab
       have hm : meanV K ρ φ hint (.clo cs t rd) = v := by rw [meanV_clo', if_pos hcap, hrun]
       have hT : valT K ρ φ hint (.clo cs t rd) = R := by simp only [valT, hrun]
       rw [hm, hT]
-      rcases hv.2.2.2 with ⟨-, hgood⟩ | ⟨⟨-, v', R', s₁, hrun', -, hmem⟩, -⟩
+      rcases hv.2.2.2.2 with ⟨-, hgood⟩ | ⟨⟨-, v', R', s₁, hrun', -, hmem⟩, -⟩
       · exact hgood v R s₀ hrun
       · rw [hrun] at hrun'; cases hrun'; exact .inl hmem
   | .borrow .., _, hl | .loan _, _, hl | .gloan .., _, hl => hl.elim

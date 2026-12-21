@@ -121,7 +121,7 @@ theorem vok_congrA : ∀ (cl : Bool) (v : Value), (∀ σ, v.anyAtom (· == .abs
         rw [← meanParams_congrA K Δ' ρ ρ' ψ d ps 0 [] (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ]))]
         exact h.2.2.2 d hd hw⟩
   | _, .tRef A, ha, h => by
-    simp only [VOk, MeansTy] at h ⊢
+    simp only [VOk, MeansTy, RefOk] at h ⊢
     refine ⟨vok_congrA true A (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1, ?_⟩
     rw [← meanV_congrA K Δ' ρ ρ' ψ A _ (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ]))]; exact h.2
   | _, .tEq A a b, ha, h => by
@@ -148,7 +148,7 @@ theorem vok_congrA : ∀ (cl : Bool) (v : Value), (∀ σ, v.anyAtom (· == .abs
     simp only [VOk] at h ⊢
     exact ⟨vokL_congrA true cs (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1,
       vokRd_congrA rd (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.1,
-      tok_congrA t (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.2.1, cloOk_congrA ha h.2.2.2⟩
+      tok_congrA t (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.2.1, h.2.2.2.1, cloOk_congrA ha h.2.2.2.2⟩
   | _, .sealed t, ha, h => by
     simp only [VOk] at h ⊢
     have ht : ∀ σ, t.anyAtom (· == .abs σ) = true → AgreeA K Δ' ρ ρ' σ :=

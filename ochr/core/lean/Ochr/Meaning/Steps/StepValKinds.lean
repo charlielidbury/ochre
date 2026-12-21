@@ -230,7 +230,7 @@ theorem valRef_clo {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)}
     (hv : Strict.VOk K ρ φ true (.clo cs t rd)) (hh : ¬ Strict.BlockHead cs t) (H : TyS) (s : SState) :
     (strictVal K.dm.read (.clo cs t rd) (meanV K ρ φ H (.clo cs t rd),
       { valT K ρ φ H (.clo cs t rd) with label := none }) s).isSome := by
-  rcases hv.2.2.2 with ⟨hu, -⟩ | ⟨⟨hcap, v, R, s', hrun, hne, -⟩, -⟩
+  rcases hv.2.2.2.2 with ⟨hu, -⟩ | ⟨⟨hcap, v, R, s', hrun, hne, -⟩, -⟩
   · exact absurd hu hh
   have hm : meanV K ρ φ H (.clo cs t rd) = v := by rw [Strict.meanV_clo', if_pos hcap, hrun]
   rw [hm]
@@ -261,7 +261,7 @@ theorem valRef_tRef {A : Value} (hv : Strict.VOk K ρ φ true (.tRef A)) (H : Ty
     (strictVal K.dm.read (.tRef A) (meanV K ρ φ H (.tRef A),
       { valT K ρ φ H (.tRef A) with label := none }) s).isSome := by
   have hx : ∃ T, meanV K ρ φ H (.tRef A) = .ty T ∧ T.Canon := by
-    obtain ⟨T, hT, hc, -⟩ := hv.2; rw [meanV]; exact ⟨T, hT, hc⟩
+    obtain ⟨T, hT, hc, -⟩ := hv.2.1; rw [meanV]; exact ⟨T, hT, hc⟩
   rw [valT_tyUniv _ rfl]
   simp only [strictVal]
   split

@@ -130,7 +130,7 @@ theorem tip_of_vok (K : RunCtx) (ρ : Assignment) (ψ : Future) : ∀ (w : Value
     exact tip_of_vok K ρ ψ w hv (by simpa [Value.hasLoanOrMark, Value.anyAtom] using hl) hb hg
   | .tRef A, hv, _, _, _ => by
     simp only [Strict.VOk] at hv
-    obtain ⟨T, hT, -⟩ := hv.2
+    obtain ⟨T, hT, -⟩ := hv.2.1
     rw [meanV]; exact tip_of_ty hT
   | .tEq A a b, hv, _, _, _ => by
     simp only [Strict.VOk] at hv
@@ -153,7 +153,7 @@ theorem tip_of_vok (K : RunCtx) (ρ : Assignment) (ψ : Future) : ∀ (w : Value
     exact .inr ⟨_, hm⟩
   | .clo cs t rd, hv, _, _, _ => by
     simp only [Strict.VOk] at hv
-    obtain ⟨-, -, -, hok⟩ := hv
+    obtain ⟨-, -, -, -, hok⟩ := hv
     have key : ∀ v R s', runT K ρ ψ false (.plain TyM.err) t
         (stateOf 0 (capsState (capsVals K ρ ψ cs) (capsTys K ρ ψ rd))) = some ((v, R), s') →
         ClosedTip K.dm.read v := by

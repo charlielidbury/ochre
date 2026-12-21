@@ -65,6 +65,14 @@ def CloGood (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop 
     runT K ρ ψ false (.plain TyM.err) t (stateOf 0 (capsState (capsVals K ρ ψ cs) (capsTys K ρ ψ rd))) =
       some ((v, R), s') → ValGood K.dm.read (v, R)
 
+/-- **A closure's code is a function** (lead158; the orchestrator's ruling (D) of 22 December): a `fix` term. Asked of
+EVERY closure, at the `.clo` clause, beside its meaning (`CloOk`), so that the block heads (whose `BlockHead` already
+names a `fix`) and the ordinary closures (whose `CloPiOk` read the code only where it was a `fix`) meet the same test.
+EXCLUDES lead157's state (D): `.clo [] (.val 0) []`, a "closure" whose code is not a function: the checker gives it no
+type (`valType?` reads a closure's type off its `fix` code) and the reference gives it its code's run type. Every
+closure the checker builds is made by [Close] from a `fix` term (or by `closeBlock`, from one). -/
+def FixCode (t : Term) : Prop := ∃ self hs ds c dec body, t = .fix self hs ds c dec body
+
 /-- **A closure is sound** (its meaning): a block head (untyped or typed) whose code's run is good where it succeeds, or its code
 runs to a member of its own type and its meaning is a member of its recorded Π. -/
 def CloOk (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop :=
@@ -115,6 +123,14 @@ builds only canonical codes, and no counterexample). -/
 def PiCanon (cs : List Value) (t : Term) (rd : List (DeclInfo × Value)) : Prop :=
   ∃ T : TyM, meanV K ρ ψ (.plain TyM.err) (.tPi cs t rd) = .ty T ∧ T.Canon
 
+/-- **A borrow type's content is a type of data** (lead158; the orchestrator's ruling (A) of 22 December): the test the
+reference's own STRICT formation of a borrow type makes (`Run.lean`'s `| .ref A` clause: `SM.strictS` at the result
+`(TA, univ 1)`: `A`'s meaning `TA` a member of `Type₀`, whose carrier holds exactly the data codes of level 1), asked of
+the value `A`'s meaning. EXCLUDES lead157's state (A): `&(0 = 0)`, whose content is a proposition (level 0): the checker
+gives every `&A` sort 1, the reference `A`'s own universe (`Prop`); and `&Prop`, `&Type` (level 2). Every borrow type
+the checker builds is formed where `sortOf? A = some 1` (`isBorrowable`). -/
+def RefOk (A : Value) : Prop := meanV K ρ ψ (.plain TyM.err) A ∈ₛ[K.dm.read] TyM.univ 1
+
 /-- **A type value means a type** (the orchestrator's ruling of 18 December, lead126; `OPEN.md` row 101): its meaning
 is a canonical type that is NOT THE ERROR TYPE (`TyM.isErr`). At `D(ps)` that is: the declaration exists and the
 parameters are members of their declared types (`paramsOk`, the reference's strict `.tind`); at `a = b : A`: `EqOk`
@@ -140,12 +156,14 @@ mutual
   declaration (there `IndOk` is its proposition's truth, which reads neither the fields nor the reading, and which the
   meaning `⋆` never gives back: lead142's (R2'), the same principle). The closed reading asks, beyond the open one, only
   what membership of the meaning gives back (`vok_close`).
-- `&A`: `A` sound and meaning a type (`MeansTy`: canonical, not the error type; excludes lead109's `&0`).
+- `&A`: `A` sound and meaning a type (`MeansTy`: canonical, not the error type; excludes lead109's `&0`), and a type
+  of data (`RefOk`, lead158: the reference's strict `.ref` test; excludes lead157's `&(0 = 0)`).
 - `a = b : A`, `D(ā)`: their values sound, and the value means a type (`MeansTy`, lead126: excludes an ill-formed type
   value whose meaning is the error type: `EqOk` or `paramsOk` failing).
 - a Π-type value: captures and recorded types sound, code sound, captures members of their recorded types, and its
   meaning a canonical code (`PiCanon`, unsettled).
-- a closure: captures, recorded types and code sound, and `CloOk` (a block head, or the code runs to a member of
+- a closure: captures, recorded types and code sound, the code a `fix` (`FixCode`, lead158: excludes lead157's
+  `.clo [] (.val 0) []`), and `CloOk` (a block head, or the code runs to a member of
   its type and the meaning is in the recorded Π).
 - a sealed program: its text sound, its tails hint-free, and `SealedOk` (its run succeeds whole in its own type). -/
 def VOk (cl : Bool) : Value → Prop
@@ -156,12 +174,12 @@ def VOk (cl : Bool) : Value → Prop
   | .gloan _ w => VOk cl w
   | .ind ty c h ps fs => VOkL true ps ∧ VOkL (cl && !propInd K ty) fs ∧
       ((cl || propInd K ty) = true → IndOk K ρ ψ ty c h ps fs) ∧ PsOk K ρ ψ ty ps
-  | .tRef A => VOk true A ∧ MeansTy K ρ ψ A
+  | .tRef A => VOk true A ∧ MeansTy K ρ ψ A ∧ RefOk K ρ ψ A
   | .tEq A a b => VOk true A ∧ VOk true a ∧ VOk true b ∧ MeansTy K ρ ψ (.tEq A a b)
   | .tInd n ps => VOkL true ps ∧ MeansTy K ρ ψ (.tInd n ps)
   | .tPi cs t rd => VOkL true cs ∧ VOkRd rd ∧ TOk t ∧
       CapsOk K.dm.read (capsVals K ρ ψ cs) (capsTys K ρ ψ rd) ∧ PiCanon K ρ ψ cs t rd
-  | .clo cs t rd => VOkL true cs ∧ VOkRd rd ∧ TOk t ∧ CloOk K ρ ψ cs t rd
+  | .clo cs t rd => VOkL true cs ∧ VOkRd rd ∧ TOk t ∧ FixCode t ∧ CloOk K ρ ψ cs t rd
   | .sealed t => TOk t ∧ t.tailHintFree K.Γ = true ∧ SealedOk K ρ ψ t
 termination_by structural v => v
 

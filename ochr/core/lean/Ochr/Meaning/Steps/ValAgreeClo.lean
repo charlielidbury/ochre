@@ -178,7 +178,7 @@ theorem valAgreeG_of (hVI : ValInvG) (hSTA : SealedTypeAgreeG) (hRest : ValAgree
         (.fix self hs ds c dec body)).2 = false
     · exact valAgree_model_clo hp.ctx.noLabel hec.vals.1 hfl hsv
     have hv : Strict.VOk K ρ φ true (.clo cs (.fix self hs ds c dec body) rd) := hvok.1
-    rcases hv.2.2.2 with ⟨hu, -⟩ | ⟨-, hpi'⟩
+    rcases hv.2.2.2.2 with ⟨hu, -⟩ | ⟨-, hpi'⟩
     · exact rest (.inr (.inr ⟨cs, self, hs, ds, c, dec, body, rd, rfl, hu, hpi, by simpa using hfl⟩))
     · exact absurd hpi' hpi
   · by_cases hc : ∃ cs t rd, w = .clo cs t rd
