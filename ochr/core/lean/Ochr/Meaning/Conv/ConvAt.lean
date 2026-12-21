@@ -428,9 +428,14 @@ theorem premFnFO_of {K : RunCtx} {φ : Future} (hF : CallFnG K φ) (hR : GenRunG
   obtain ⟨bf, hcallf⟩ := hD.callf
   have tief : RecTie { K with Δ := Δ₁ } ρ₁ D.stf :=
     he.tie.move (hD.ptf.stack.trans hk.recStack) (Nat.le_trans abs₁ hD.ptf.abs) fun σ hσ => (hgood.agree σ hσ).1
-  obtain ⟨⟨ρf, Δf, πf', rF, sF, hextf, hreff, hmf, -, -, hpref, hrelf, -, -⟩, -⟩ :=
+  -- lead156: the reference's test at the bound is vacuous at both calls: neither global is under check (`CurApartG`)
+  have hcok : ∀ x, (∀ bd, K.cur ≠ some (x, bd)) → ∀ l, CurCallOk K (.const x) l := fun x hx _ n bd hc hn => by
+    have e : x = n := by simpa [Term.callsGfn] using hn
+    subst e; exact absurd hc (hx bd)
+  obtain ⟨-, ⟨ρf, Δf, πf', rF, sF, hextf, hreff, hmf, -, -, hpref, hrelf, -, -⟩, -⟩ :=
     hF k ihk Δ₁ ρ₁ πf a false false (fTOf D.stf a) D.ws D.tys D.cf D.stf D.stf₃ scf asf D.rf D.Rf bf tief hclf
-      (hD.ptf.mode mode₁) (hD.ptf.tail.trans tail₁) hD.ptf.size hcpf rfl (fun _ => hokf) hdf hcallf
+      (hD.ptf.mode mode₁) (hD.ptf.tail.trans tail₁) hD.ptf.size hcpf rfl
+      (fun _ => ⟨hokf, hcok a (fun bd => (hcur bd).1) _⟩) hdf hcallf
   -- `g`'s call: at the extension `f`'s call produced
   have hextf0 : Steps.Form.Ext { K with Δ := Δ₁ } ρ₁ πf D.stf D.stf ρf Δf πf' :=
     ⟨Nat.le_refl _, Nat.le_refl _, hextf.agree, hextf.ren⟩
@@ -440,9 +445,10 @@ theorem premFnFO_of {K : RunCtx} {φ : Future} (hF : CallFnG K φ) (hR : GenRunG
     ((hextf.agree σ (Nat.lt_of_lt_of_le hσ (Nat.le_trans abs₁ hD.ptf.abs))).1).trans (hgood.agree σ hσ).1
   have tieg : RecTie { K with Δ := Δf } ρf D.stg :=
     he.tie.move (hD.ptg.stack.trans hk.recStack) (Nat.le_trans abs₁ hD.ptg.abs) agf
-  obtain ⟨⟨ρg, Δg, πg, rG, sG, hextg, hrefg, hmg, -, -, hpreg, hrelg, -, -⟩, -⟩ :=
+  obtain ⟨-, ⟨ρg, Δg, πg, rG, sG, hextg, hrefg, hmg, -, -, hpreg, hrelg, -, -⟩, -⟩ :=
     hF k ihk Δf ρf πf' b false false (fTOf D.stg b) D.ws D.tys D.cf D.stg D.stg₃ scg asg D.rg D.Rg bg tieg hclg
-      (hD.ptg.mode mode₁) (hD.ptg.tail.trans tail₁) hD.ptg.size hcpg rfl (fun _ => hokg) hdg hcallg
+      (hD.ptg.mode mode₁) (hD.ptg.tail.trans tail₁) hD.ptg.size hcpg rfl
+      (fun _ => ⟨hokg, hcok b (fun bd => (hcur bd).2) _⟩) hdg hcallg
   -- the comparison of the observations: N3 below `N`, at the final extension
   have hextg0 : Steps.Form.Ext { K with Δ := Δf } ρf πf' D.stg D.stg ρg Δg πg :=
     ⟨Nat.le_refl _, Nat.le_refl _, hextg.agree, hextg.ren⟩

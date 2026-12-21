@@ -175,11 +175,19 @@ theorem ownTy_hints (s : SState) (hs hs' : List Hint) (ds : List Term) (c : Term
 /-- **A call through a global reads the global only through its meaning and its type's meaning** (PROVED). -/
 theorem run_call_global_congr (tl : Bool) (hint : TyS) (n n' : String) (args : List Term) (hd : Bool) (s : SState)
     (h1 : (K.C.global n).1 = (K.C.global n').1) (h2 : (K.C.global n).2.m = (K.C.global n').2.m)
-    (hfl : K.D.flags (scopeOf s) (.call (.const n) args hd) = K.D.flags (scopeOf s) (.call (.const n') args hd)) :
+    (hfl : K.D.flags (scopeOf s) (.call (.const n) args hd) = K.D.flags (scopeOf s) (.call (.const n') args hd))
+    -- lead156: neither global is the function under check (the reference tests a constant head at the bound, lead155)
+    (hc : K.cur.map (·.1) ≠ some n) (hc' : K.cur.map (·.1) ≠ some n') :
     runT K ρ φ tl hint (.call (.const n) args hd) s = runT K ρ φ tl hint (.call (.const n') args hd) s := by
-  rw [runT, runT]
-  conv => rhs; rw [runT, runT]
-  dsimp only
+  have hok : ∀ m, K.cur.map (·.1) ≠ some m → ∀ l, CurCallOk K (.const m) l := fun m hm _ x b hx hn => by
+    have e : m = x := by simpa [Term.callsGfn] using hn
+    subst e; exact absurd (by rw [hx]; rfl) hm
+  have hcn := hok n hc
+  have hcn' := hok n' hc'
+  rw [runT]
+  conv => rhs; rw [runT]
+  rw [RunCtx.headRun_const_run, RunCtx.headRun_const_run]
+  simp only [hcn, hcn', and_true]
   rw [hfl]
   generalize K.C.global n = fv at h1 h2 ⊢
   generalize K.C.global n' = fv' at h1 h2 ⊢
@@ -223,7 +231,8 @@ theorem ownTy_cod_global (s : SState) (hs hs' : List Hint) (ds : List Term) (n n
     (h1 : (K.C.global n).1 = (K.C.global n').1) (h2 : (K.C.global n).2.m = (K.C.global n').2.m)
     (hfl : ∀ acc : List Sem, acc.length = ds.length →
       K.D.flags (scopeOf (extendBy s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) acc)) (.call (.const n) args hd) =
-      K.D.flags (scopeOf (extendBy s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) acc)) (.call (.const n') args hd)) :
+      K.D.flags (scopeOf (extendBy s (bindsOf K ρ φ s ds) (ds.map Term.isRefTy) acc)) (.call (.const n') args hd))
+    (hc : K.cur.map (·.1) ≠ some n) (hc' : K.cur.map (·.1) ≠ some n') :
     ownTy K ρ φ s hs ds (.call (.const n) args hd) = ownTy K ρ φ s hs' ds (.call (.const n') args hd) := by
   unfold ownTy
   rw [hsrt]
@@ -234,7 +243,7 @@ theorem ownTy_cod_global (s : SState) (hs hs' : List Hint) (ds : List Term) (n n
   rw [codOf_data K ρ φ (fun _ h => by cases h), codOf_data K ρ φ (fun _ h => by cases h)]
   show (match run K ρ φ (.plain .err) _ _ with | some ((v, _), _) => v.asTy | none => TyM.err) =
     (match run K ρ φ (.plain .err) _ _ with | some ((v, _), _) => v.asTy | none => TyM.err)
-  rw [run, run, run_call_global_congr K ρ φ false _ n n' args hd _ h1 h2 (hfl acc (by rw [ha, hlen]))]
+  rw [run, run, run_call_global_congr K ρ φ false _ n n' args hd _ h1 h2 (hfl acc (by rw [ha, hlen])) hc hc']
 
 /-- `Π(x : Nat). Nat` read in any state whose scope reads the parameter `other` (`N1`, `N2`, `N4`, `UseMk`, `E1`): its
 meaning is fixed but for the sort decision. -/
@@ -311,7 +320,7 @@ theorem n3_mean_eq {st : MState} (hG : GlobalsOk K st) (gF gG : GDef) (selfF sel
     ownTy K ρ φ s hs ds (.call (.const "TF") args hd) = ownTy K ρ φ s hs' ds (.call (.const "TG") args hd) := by
   obtain ⟨h1, h2⟩ := globals_self_alike K hG "TF" "TG" gF gG selfF selfG hsT dsT cT decT bodyT hfF hfG htF htG hcF hcG
     hty hflT
-  exact ownTy_cod_global K ρ φ s hs hs' ds "TF" "TG" args hd hsrt h1 h2 hfl
+  exact ownTy_cod_global K ρ φ s hs hs' ds "TF" "TG" args hd hsrt h1 h2 hfl hcF hcG
 
 end
 
