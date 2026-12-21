@@ -39,6 +39,19 @@ def CurRefUntypedG : Prop :=
     st.recStack.any (·.fn == .gfn g) = true →
     ¬ Runs (Ochr.eval n typed (.val (.gfn g)) hint given) st bh (.gfn g, some T) st'
 
+/-- (UCH) **At a run that checks nothing, the function under check is reached only as an embedded head** (CHECKER;
+lead149, 21 December; STATED; lead146's report §3 item 5): the head term's evaluation returns `.gfn g`, `g` under check
+(on the [Rec] stack), only when the term is that value: no place, `.const` or call holds or returns it at such a run.
+The reference's test at the bound (`Run.lean`'s `CurCallOk`) recognises the function under check by the head's SYNTAX,
+`.val (.gfn g)`, so an untyped call of it through any other head would go untested. FALSE TODAY (row 298, sweep row
+UH01): a sealed block's parameter holds the function at the block's untyped re-run (D187 K1(i)); the ruled repair is
+D232 (ii) (a block names the function by its global, never as a parameter). -/
+def UcCurHeadG : Prop :=
+  ∀ (n : Nat) (f : Term) (hint given : Option Value) (g : String) (st st' : MState) (bh : Nat) (fv : Value)
+    (fT : Option Value),
+    st.recStack.any (·.fn == .gfn g) = true → (∀ v, f ≠ .val v) →
+    Runs (Ochr.eval n false f hint given) st bh (fv, fT) st' → fv ≠ .gfn g
+
 /-- (VA) **The type the checker returns at an embedded value means the reference's own type of it** (MIXED; lead92,
 docs/31 D437): at a successful run of `.val w` returning `w` at `T`, against the reference's run at the checker's hint
 (or, at an unchecked run handed none, at any hint where the reference succeeds), where the agreement is owed. The

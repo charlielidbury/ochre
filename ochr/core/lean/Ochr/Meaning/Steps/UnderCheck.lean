@@ -1,4 +1,5 @@
 import Ochr.Meaning.Steps.FrameEnd
+import Ochr.Meaning.Steps.FixKnot
 
 /-!
 # The call of the function under check, the closed-off call and the re-run of a sealed program (lead31; docs/31 D205, D206)
@@ -193,5 +194,55 @@ def RecDescG (K : RunCtx) (st : MState) : Prop :=
         fixBodyAt K ρ φ (fbG K ρ φ ds c) formG (psG K ρ φ ds) (outG K ρ φ ds c)
           (piTyAt K.dm.read (lG K hs ds c) (psG K ρ φ ds) outY) 0 body
           (closureAt K.dm.read (lG K hs ds c) φ (psG K ρ φ ds) outY gY) args
+
+/-! ## [Rec]'s passing test bounds the decreasing argument below the stage bound (lead149; lead146's report §2(e)) -/
+
+/-- The argument [Rec] tests at a position: one borrow stripped (`Machine.recCheck`'s `match w with | .borrow _ u => u`). -/
+def recArg : Value → Value
+  | .borrow _ u => u
+  | u => u
+
+/-- (RCP) **A passing [Rec] test leaves, at each frame it tests, a candidate whose argument passed** (CHECKER; lead149,
+21 December; STATED, the inversion of `Machine.recCheck`'s loop): where `recCheck fv ws uid?` succeeds from `st`, every
+entry of the stack the test selects (its function `fv`, `recFrameOf`) has a candidate position `i` (in `ctx.cands`) with
+an entry unknown `σ` and an argument `w` at `i` whose stripped content lies among the strict subterms of `σ`'s
+expansion by `st`'s refinements, run from `st` (the loop reads `st` and writes the stack only at its end). Its proof is
+the loop's inversion (`filterM`'s survivors are a non-empty sublist, else `err`) and `List.contains` read as membership
+(a `BEq Value` that is equality on the values the test compares). -/
+def RecCheckPassG : Prop :=
+  ∀ (fv : Value) (ws : Array Value) (uid? : Option Nat) (st st' : MState) (bh : Nat),
+    Runs (Ochr.recCheck fv ws uid?) st bh () st' →
+    ∀ ctx ∈ st.recStack, (ctx.fn == fv) = true →
+      ∃ i ∈ ctx.cands, ∃ (σ : Nat) (w e : Value) (st₁ : MState) (b₁ : Nat),
+        ctx.entries[i]? = some (some σ) ∧ ws[i]? = some w ∧
+        Runs (Ochr.expandRefs st.refs (.abs σ)) st b₁ e st₁ ∧ recArg w ∈ Ochr.strictSubterms e
+
+/-- **The key lemma** (lead149, 21 December; lead146's report §2(e)): at a call of the function under check whose
+[Rec] test passed, the argument at the context's decreasing position has rank below the stage bound. DERIVED from
+`RecCheckPassG` (CHECKER, the loop's inversion), `recDecreases` (`FixKnot`, the semantic [Rec]: a strict subterm of an
+entry's expansion means a part of the entry's value; STATED with `sorry`), `semRank_part` (PROVED: a part has a
+smaller rank), and the tie (`RecTie`: `on`, the stack holds the function under check's frame; `glob`, its frames are
+globals'; `cands`, its candidates are the context's position; `rank`, the entry's value has rank at most the bound).
+What the untyped clause of `CallUnderCheckG` and the closure-formation fact need at a typed call (C3's test). -/
+theorem recCheck_rank_lt (hRCP : RecCheckPassG) {K : RunCtx} {ρ : Assignment} {ψ : Future} {st st' : MState}
+    {ws : Array Value} {uid? : Option Nat} {bh b j : Nat} {g : String} {H : TyS}
+    (hgood : Good K.dm K.M K.Γ ρ st) (hctx : CtxOk K ρ st) (htie : RecTie K ρ st)
+    (hcur : K.cur = some (g, b)) (hdec : K.curDec = some j)
+    (h : Runs (Ochr.recCheck (.gfn g) ws uid?) st bh () st') :
+    ∃ w, ws[j]? = some w ∧ semRank (meanV K ρ ψ H (recArg w)) < b := by
+  obtain ⟨ctx, hmem, hfn⟩ := List.any_eq_true.mp (htie.on g (by rw [hcur]; rfl))
+  obtain ⟨i, hi, σ, w, e, st₁, b₁, hent, hw, hexp, hsub⟩ := hRCP _ ws uid? st st' bh h ctx hmem hfn
+  have hij : i = j := by
+    have := htie.cands ctx hmem i hi
+    rw [hdec] at this; exact (Option.some.inj this).symm
+  subst hij
+  obtain ⟨g', hg'⟩ := htie.glob ctx hmem
+  have hgg : g' = g := by
+    rw [hg'] at hfn
+    simpa [BEq.beq, Value.beq] using hfn
+  subst hgg
+  refine ⟨w, hw, Nat.lt_of_lt_of_le
+    (semRank_part K.dm K.Γ (recDecreases K ρ ψ st st₁ σ e (recArg w) b₁ H hgood hctx hexp hsub)) ?_⟩
+  exact htie.rank g' b hcur ctx hmem hg' i σ hi hent
 
 end Ochr.Meaning.Steps.Form.Master
