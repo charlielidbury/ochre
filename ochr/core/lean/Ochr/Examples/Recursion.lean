@@ -1738,9 +1738,9 @@ def stuckBlocks (_ : Unit) : List (String × String) :=
     | .line s => if (s.splitOn "[Stuck block]").length > 1 then some (row.name, s) else none
     | _ => none
 
--- a block that takes a lemma's own-name slot declares it a proof, as it declares every binding read
--- as one (before D162: `(LBlk : Π(n : Nat). Eq(Nat, n, n))`, the slot's flag unset)
-#guard (stuckBlocks ()).contains ("LBlk", "[Stuck block] fix _ (LBlk : (Π(n : Nat). Eq(Nat, n, n) : Prop)) (n : Nat) : Unit := match n { Z => (), S _ => let h = LBlk(n.0); () }(#1, #0)")
+-- D232 (ii): a block never takes the lemma's own-name slot; its arm names the lemma by its global (before:
+-- `fix _ (LBlk : (Π(n : Nat). Eq(Nat, n, n) : Prop)) (n : Nat) … (#1, #0)`, the slot a proof parameter)
+#guard (stuckBlocks ()).contains ("LBlk", "[Stuck block] fix _ (n : Nat) : Unit := match n { Z => (), S _ => let h = LBlk(n.0); () }(#0)")
 
 end Ochr.Examples.LemmaSlot
 

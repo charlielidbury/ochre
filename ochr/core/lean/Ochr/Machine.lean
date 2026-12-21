@@ -4998,6 +4998,24 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
   -- parameters as the direct path reads the places, copy or not, whatever a refinement makes of `T`
   let f ← topIdx
   let nb := (← get).env[f]!.binds.size
+  -- D232 (ii): a stuck block names the function under check by its GLOBAL, as a closure's code does (D139): the
+  -- function's binding of itself is never a parameter of a block. Recognised as `capture` recognises it (the content,
+  -- or for a lemma's slot holding `⋆` its mark, `recHead`, then `underCheck`); it was accessed with the other captures
+  -- above, and its reads in the match's text (call heads, fix L1) become `.val (.gfn f)` before anything reads the text
+  let mut selfs : Array (Nat × Value × Nat) := #[]
+  let mut keep : Array (Place × Nat) := #[]
+  for (q, mode) in capsS do
+    if let .var o := q then
+      let b := (← get).env[f]!.binds[nb - 1 - o]!
+      let fv ← recHead (← content q) b.recUid
+      if ← underCheck fv then
+        selfs := selfs.push (o, fv, mode)
+        continue
+    keep := keep.push (q, mode)
+  let capsS := keep
+  let mt := selfs.foldl (fun u (o, fv, _) => u.inlineReads o (.val fv) 0) mt
+  if let some (o, fv, _) := selfs.find? (fun (o, _, _) => mt.freeVars.contains o) then
+    err s!"INTERNAL [D232] {fv} occurs in a stuck match's text other than as a read (fix L1 allows only the head of a call; variable {o}; please report)"
   let n := capsS.size
   let capsL := capsS.toList
   let mut hints := #[]
@@ -5253,6 +5271,10 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
       if isRef then
         err s!"[D172] the match is a borrow (its type {B}), but its declared type does not read as one: {hiddenBorrowWhy}, called in an arm; annotate each arm with its type: (… : {B})"
       err s!"INTERNAL [static ends] the match's declared type and its type {B} disagree on whether it is a borrow (please report)"
+  -- D232 (ii): the block's call took the function's binding by move when a closure in an arm mentions it: moved here, as
+  -- that argument was evaluated, so the state after the block is the same
+  for (o, _, mode) in selfs do
+    if mode == 2 then discard (eval fuel' false (.place (.var o)) none)
   -- the block's type is `B`; its call's is not read (D82), nor deferred (D130: the copy is the
   -- evaluation's that `evalAt` started, not this call's)
   modify fun s => { s with wantHere := false, deferHere := false }
