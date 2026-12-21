@@ -164,7 +164,7 @@ theorem pre_uc (ρ : Assignment) (st : MState) : Pre (KU K u) ρ st ↔ Pre K ρ
   · rintro ⟨h1, h2, h3⟩; exact ⟨(ctxS_uc K u _).2 h1, h2, (asg_uc K u ρ _).2 h3⟩
 
 theorem recTie_uc (ρ : Assignment) (st : MState) : RecTie (KU K u) ρ st ↔ RecTie K ρ st :=
-  ⟨fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, d, e⟩, fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, d, e⟩⟩
+  ⟨fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f⟩, fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f⟩⟩
 
 theorem ext_uc {ρ ρ' : Assignment} {π π' : Nat → Nat} {st st' : MState} {Δ' : Nat → TyS} :
     Ext (KU K u) ρ π st st' ρ' Δ' π' ↔ Ext K ρ π st st' ρ' Δ' π' :=

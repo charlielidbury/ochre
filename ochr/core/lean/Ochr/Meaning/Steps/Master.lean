@@ -180,6 +180,10 @@ structure RecTie (K : RunCtx) (ρ : Assignment) (st : MState) : Prop where
   on : ∀ g, K.cur.map (·.1) = some g → st.recStack.any (·.fn == .gfn g) = true
   rank : RecRankG K ρ st
   below : ∀ ctx ∈ st.recStack, ∀ (j σ : Nat), ctx.entries[j]? = some (some σ) → σ < st.absTy.size
+  /-- every candidate decreasing position on the stack is the context's (lead149; lead146's report §3 item 3): `checkFix`
+  pushes `[j]` for the `by` position `j` (`Machine.lean`'s `cands := [j]`), which the context names (`RunCtx.curDec`), and
+  `recCheck` only filters. What `recCheck_rank_lt` reads to bound the decreasing argument by the stage bound. -/
+  cands : ∀ ctx ∈ st.recStack, ∀ i ∈ ctx.cands, K.curDec = some i
 
 /-- **The tie moves to a later state of the same check**: the stack the same, the unknowns only grown, the assignment
 the same on the old ones; any `Δ` (no clause reads it). -/
@@ -195,6 +199,7 @@ theorem RecTie.move {K : RunCtx} {ρ ρ' : Assignment} {Δ' : Nat → TyS} {st s
     exact h.rank n b hc ctx hctx hfn j σ hj he
   below := fun ctx hctx j σ he => by
     rw [hs] at hctx; exact Nat.lt_of_lt_of_le (h.below ctx hctx j σ he) ha
+  cands := fun ctx hctx => by rw [hs] at hctx; exact h.cands ctx hctx
 
 /-- The tie across bookkeeping (one kernel). -/
 theorem RecTie.of_kern {K : RunCtx} {ρ : Assignment} {st st' : MState} (h : RecTie K ρ st) (hk : Kern st st') :
@@ -215,6 +220,7 @@ theorem RecTie.nil {K : RunCtx} {ρ : Assignment} {st : MState} (hc : K.cur = no
   on := fun g hg => by rw [hc] at hg; cases hg
   rank := fun n b hcur => by rw [hc] at hcur; cases hcur
   below := by rw [hs]; intro _ h; cases h
+  cands := by rw [hs]; intro _ h; cases h
 
 /-- The tie gives the call phase's two entry conditions (`CallFnGW`): `RecCurG`, and `RecRankG` at every site. -/
 theorem RecTie.recCur {K : RunCtx} {ρ : Assignment} {st : MState} (h : RecTie K ρ st) : RecCurG K st := h.cur

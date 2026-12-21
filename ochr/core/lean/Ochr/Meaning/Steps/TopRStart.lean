@@ -729,6 +729,14 @@ theorem recTie_B {dm : DataModel} {Γ : List IndDecl} (P : ProgState) (st : MSta
       show 0 < (st0R I u).absTy.size
       simp [st0R, stR]
     · simp [rcR] at he
+  cands := by
+    -- lead149: the stack's one entry is `R`'s, with candidates `[0]`; the context names position `0` (`ctxB`'s `curDec`)
+    intro ctx hctx i hi
+    simp only [st0R, List.mem_singleton] at hctx
+    subst hctx
+    simp only [rcR, List.mem_singleton] at hi
+    subst hi
+    rfl
 
 /-- **`FixStartAt` at `R`** (PROVED at every witness whose generic state is `st0R` of the stage's declarations and whose
 end state's tables grow to the item's end state; the inversion of `R`'s check gives such a witness, `TopRCheck`). At each
