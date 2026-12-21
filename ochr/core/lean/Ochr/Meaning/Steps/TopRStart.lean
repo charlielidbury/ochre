@@ -192,10 +192,10 @@ theorem declFaithful_C {K : RunCtx} {d : IndDecl} (hd : declNok d = true) (C' : 
   refine ⟨fun ps ci i e FT hl hpt hft he hFT r s' hrun => ?_, fun ps j hn PT hpt hj hPT r s' hrun => ?_,
     ⟨hrec.types, hrec.values, hrec.smallOnly, hrec.leafOk⟩⟩
   · refine hf ps ci i e FT hl hpt hft he hFT r s' ?_
-    rw [DataModel.Exists.Knot.run_congrN { K with Δ := Δ } K.dm C' NG ρ noFuture (cur' := c) hA FT _ _ (nok_field hd hFT)]
+    rw [DataModel.Exists.Knot.run_congrN { K with Δ := Δ } K.dm C' NG ρ noFuture (cur' := c) hA (fun _ _ h => by cases h) FT _ _ (nok_field hd hFT)]
     exact hrun
   · refine hp ps j hn PT hpt hj hPT r s' ?_
-    rw [DataModel.Exists.Knot.run_congrN { K with Δ := Δ } K.dm C' NG ρ noFuture (cur' := c) hA PT _ _ (nok_param hd hPT)]
+    rw [DataModel.Exists.Knot.run_congrN { K with Δ := Δ } K.dm C' NG ρ noFuture (cur' := c) hA (fun _ _ h => by cases h) PT _ _ (nok_param hd hPT)]
     exact hrun
 
 

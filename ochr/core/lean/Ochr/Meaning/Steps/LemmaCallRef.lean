@@ -67,9 +67,11 @@ theorem runT_lemmaCall (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) 
     fun asR s' => callOf_prop _ (K.C.global g).1 (K.C.global g).2 P hP asR s'
   have hbt : ∀ asR s', BorrowArgsTyped K.dm.read (K.C.global g) asR s' := fun asR s' =>
     borrowArgsTyped_prop _ (K.C.global g).1 (K.C.global g).2 P hP asR s'
+  -- lead147: the reference's test at the bound is vacuous at a constant head
+  have hcc : ∀ l, CurCallOk K (Term.const g) l := fun _ => curCallOk_of_not_gfn (fun _ => rfl)
   rcases r with _ | ⟨asR, s'⟩
   · rfl
-  · simp [hco, hbt]
+  · simp [hco, hbt, hcc]
 
 /-- **At `L`**: at every context whose state has `L` among its accepted globals (`GlobalsOk.ty`, which `Pre` carries in
 `CtxS.globals`) and whose table meets `DecL`, the reference's run of a call `L(ā)` the table erases is the token at

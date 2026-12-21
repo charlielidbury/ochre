@@ -312,7 +312,12 @@ theorem bodyCongr_R (D : MState → Decisions) (P : ProgState) (st : MState) :
     ⟨fun _ _ _ _ => ⟨rfl, fun _ _ => rfl⟩, fun _ _ _ _ => ⟨rfl, rfl⟩, fun n hn => by
       have hn' : n ≠ "R" := by simpa [NR] using hn
       show (if n = "R" then _ else _) = _
-      rw [if_neg hn']; rfl⟩ true bodyR h s rfl
+      rw [if_neg hn']; rfl⟩
+    (fun m b' hm => by
+      have hm' : m ≠ "R" := by simpa [NR] using hm
+      constructor
+      · intro h; cases h
+      · intro h; cases h; exact absurd rfl hm') true bodyR h s rfl
   exact hN.symm
 
 end

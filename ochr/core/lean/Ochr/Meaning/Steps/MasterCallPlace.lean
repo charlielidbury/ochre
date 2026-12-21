@@ -261,6 +261,8 @@ theorem runT_callPlace (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) 
         runArgs K ρ φ false fvR.2.m [] as >>= fun asR => refCall K fvR asR) s := by
   rw [runT]
   simp only [hfl, SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false, SM.headOf]
+  -- lead147: the reference's test at the bound is vacuous at a place head
+  open Classical in simp only [blockHead?, and_iff_left (curCallOk_of_not_gfn (K := K) (f := Term.place p) (fun _ => rfl))]
   rfl
 
 /-- **The unerased call through a place, from the two phases** (DERIVED FROM 3 NAMED FACTS: `EvalInvDCall` (checker),

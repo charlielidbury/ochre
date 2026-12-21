@@ -95,6 +95,28 @@ only the simulation's hypotheses read; lead46 added it so that a check's context
 noncomputable abbrev KN (K : RunCtx) (dm' : DataModel) (C' : CodeMeaning) (cur' : Option (String × Nat)) : RunCtx :=
   { K with dm := dm', C := C', cur := cur' }
 
+/-- lead147: the two contexts name the same function under check at every global the names pass (`N.gl`): the run's
+`.call` clause reads `K.cur` at a head that names a global as an embedded value (`CurCallOk`, the reference undefined at
+the bound), and such a head's global passes `N.gl` (`nok_callsGfn`). Trivial where `cur' = K.cur`; where the function
+under check changes, the names exclude it (or name no global). -/
+def CurAgreeN (K : RunCtx) (cur' : Option (String × Nat)) (N : NameOk) : Prop :=
+  ∀ m b, N.gl m = true → (K.cur = some (m, b) ↔ cur' = some (m, b))
+
+theorem nok_callsGfn {N : NameOk} {f : Term} {n : String} (hf : Term.nok N f = true) (h : f.callsGfn n = true) :
+    N.gl n = true := by
+  match f, h with
+  | .val (.gfn m), h =>
+    have hm : m = n := by simpa [Term.callsGfn] using h
+    subst hm; simpa [Term.nok, Value.nok] using hf
+
+/-- lead147: the reference's test at the bound agrees across `KN` at a head whose names pass `N`. -/
+theorem curCallOk_N (K : RunCtx) (dm' : DataModel) (C' : CodeMeaning) {cur' : Option (String × Nat)} {N : NameOk}
+    (hcur : CurAgreeN K cur' N) {f : Term} (hf : Term.nok N f = true) (args : List Sem) :
+    CurCallOk K f args ↔ CurCallOk (KN K dm' C' cur') f args := by
+  constructor
+  · intro h n b hc hn; exact h n b ((hcur n b (nok_callsGfn hf hn)).2 hc) hn
+  · intro h n b hc hn; exact h n b ((hcur n b (nok_callsGfn hf hn)).1 hc) hn
+
 /-- **What the two contexts must agree on**, at the declarations the names find in `K.Γ`. -/
 structure AgreeN (K : RunCtx) (dm' : DataModel) (C' : CodeMeaning) (N : NameOk) : Prop where
   ty : ∀ n M, N.ty n = true → K.Γ.find? (·.name == n) = some M →
@@ -260,8 +282,8 @@ macro "nkv" : tactic => `(tactic| (simp only [Term.nok, Term.nokList, Term.nokAr
 section
 variable (K : RunCtx) (dm' : DataModel) (C' : CodeMeaning) {cur' : Option (String × Nat)} (N : NameOk) (ρ : Assignment) (φ : Future)
 set_option linter.unusedSectionVars false
-variable (hA : AgreeN K dm' C' N)
-include hA
+variable (hA : AgreeN K dm' C' N) (hcur : CurAgreeN K cur' N)
+include hA hcur
 
 mutual
 /-- **The run's congruence at the names a term mentions**: a term whose names pass `N` runs the same
@@ -402,7 +424,12 @@ theorem runT_congrN : ∀ (tl : Bool) (t : Term) (hint : TyS) (s : SState), Term
     intro fv s₁ _
     apply SM.bind_congr (runArgs_congrN _ _ args [] s₁
       (nok_of_list (by simp only [Term.nok, Bool.and_eq_true] at ha; exact ha.2)))
-    intro _ _ _; rfl
+    intro as _ _
+    -- lead147: the reference's test at the bound (`CurCallOk`) agrees at a head whose names pass `N` (`CurAgreeN`)
+    have hc := curCallOk_N K dm' C' hcur (f := f) (by simp only [Term.nok, Bool.and_eq_true] at ha; exact ha.1)
+      (as.map (·.1))
+    simp only [hc]
+    rfl
   | tl, .matchNat p z u, hint, s, ha => by
     rw [runT, runT, tagOf_N K dm' C' φ, joinDrop_N K dm' C' φ, JoinDropOk_N K dm' C' φ]
     refine SM.erasedIf_congr ?_
@@ -767,7 +794,7 @@ end
 /-- `runT_congrN` at a position that is not a tail. -/
 theorem run_congrN (t : Term) (hint : TyS) (s : SState) (ht : Term.nok N t = true) :
     run K ρ φ hint t s = run (KN K dm' C' cur') ρ φ hint t s :=
-  runT_congrN K dm' C' N ρ φ hA false t hint s ht
+  runT_congrN K dm' C' N ρ φ hA hcur false t hint s ht
 
 end
 

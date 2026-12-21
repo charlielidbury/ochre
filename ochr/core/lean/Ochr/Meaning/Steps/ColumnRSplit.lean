@@ -801,7 +801,12 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
     · rw [hsz] at hσ
       obtain rfl : σ = 0 := by omega
       exact ⟨rfl, by show ΔPS 0 = Δ 0; rw [hΔ0]; rfl⟩
-    · refine mean_vR (K := { KR dm D Δ (GR dm.read φ b fn) b with Δ := ΔPS }) hd.2.2.2.2.2.2 _ (s' := emptyState 0) ?_ ?_
+    · -- lead147: the reference's test at the bound, from `a < b` (`KR` names no decreasing position: the rank read is 0)
+      refine mean_vR (K := { KR dm D Δ (GR dm.read φ b fn) b with Δ := ΔPS }) hd.2.2.2.2.2.2
+        (fun n b' hc _ => by
+          simp only [KR, Option.some.injEq, Prod.mk.injEq] at hc
+          obtain ⟨-, rfl⟩ := hc
+          show 0 < b; omega) _ (s' := emptyState 0) ?_ ?_
       have e1 : ({ KR dm D Δ (GR dm.read φ b fn) b with Δ := ΔPS } : RunCtx).C.global "R" = GR dm.read φ b fn := by
         simp [KR, CR]
       rw [e1]

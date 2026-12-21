@@ -120,7 +120,8 @@ theorem runCallR (hd : ParDecR K.D) (h : RefP ρ₀ φ g s) {T : TyM} (hts : (s.
   simp only [blockHead?, SM.headOf, Bind.bind, h1]
   rw [show (TyS.plain T).m = T from rfl, h2]
   dsimp only
-  rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl))]
+  rw [if_pos ⟨ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl),
+    curCallOk_of_not_gfn (fun _ => rfl)⟩]
 
 /-- **The match, at both tags**: on `0` the arm `Z` and the join's drop; on `a + 1` the call (whose result and state
 are given) and the join's drop. In tail position, at any hint. -/
@@ -174,7 +175,10 @@ variable {K : RunCtx} {ρ : Assignment} {φ : Future}
 
 /-- **The run of the sealed call `R(σ1)` from the empty state**: the head `.val (.gfn "R")` runs to the context's
 `R`, the argument `.val σ1` to `ρ 1` at `K.Δ 1`, the borrow test is vacuous, then `callOf`. -/
-theorem runT_sealR (hfl : K.D.flags [] sealR = (false, false)) (tl : Bool) (h : TyS) :
+theorem runT_sealR (hfl : K.D.flags [] sealR = (false, false))
+    -- lead147: the reference's test at the bound (`CurCallOk`): the head names `R` as an embedded value, so where `R`
+    -- is the function under check its run is undefined at or above the bound; the caller owes the test
+    (hcc : CurCallOk K (.val (.gfn "R")) [ρ 1]) (tl : Bool) (h : TyS) :
     runT K ρ φ tl h sealR (emptyState 0) =
       callOf K.dm.read ((K.C.global "R").1, { (K.C.global "R").2 with label := none })
         [(ρ 1, { K.Δ 1 with label := none })] (emptyState 0) := by
@@ -195,10 +199,12 @@ theorem runT_sealR (hfl : K.D.flags [] sealR = (false, false)) (tl : Bool) (h : 
   simp only [blockHead?, SM.headOf, Bind.bind, h1]
   rw [h2]
   dsimp only
-  rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl))]
+  rw [if_pos ⟨ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl),
+    (show CurCallOk K (.val (.gfn "R")) (List.map (fun x : Res => x.1) [(ρ 1, { K.Δ 1 with label := none })]) from hcc)⟩]
 
 /-- **The meaning of `⌈R(σ1)⌉`**: the result of `callOf` of the context's `R` at `ρ 1`, where that call succeeds. -/
-theorem mean_vR (hfl : K.D.flags [] sealR = (false, false)) (hint : TyS) {r : Res} {s' : SState}
+theorem mean_vR (hfl : K.D.flags [] sealR = (false, false)) (hcc : CurCallOk K (.val (.gfn "R")) [ρ 1]) (hint : TyS)
+    {r : Res} {s' : SState}
     (hc : callOf K.dm.read ((K.C.global "R").1, { (K.C.global "R").2 with label := none })
         [(ρ 1, { K.Δ 1 with label := none })] (emptyState 0) = some (r, s'))
     -- lead94 (the sealed meaning measured: a sealed program means its run's value where WHOLE): the call's result whole
@@ -207,7 +213,7 @@ theorem mean_vR (hfl : K.D.flags [] sealR = (false, false)) (hint : TyS) {r : Re
   unfold vR; rw [meanV]
   show (match runT K ρ φ false hint sealR (emptyState 0) with
     | some ((v, _), _) => (open Classical in if v.whole then v else .err) | none => .err) = r.1
-  rw [runT_sealR hfl, hc]
+  rw [runT_sealR hfl hcc, hc]
   exact if_pos hw
 
 end

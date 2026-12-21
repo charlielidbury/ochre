@@ -123,7 +123,8 @@ open Ochr Ochr.Meaning Ochr.Meaning.DataLib Ochr.Meaning.Canonical Ochr.Meaning.
 open Ochr.Meaning.DataModel.Exists.Params
 
 theorem ctx_ext {K K' : RunCtx} (h1 : K.dm = K'.dm) (h2 : K.Γ = K'.Γ) (h3 : K.C = K'.C) (h4 : K.D = K'.D)
-    (h5 : K.Δ = K'.Δ) (h6 : K.Λ = K'.Λ) (h7 : K.cur = K'.cur) (h8 : K.uc = K'.uc) : K = K' := by
+    (h5 : K.Δ = K'.Δ) (h6 : K.Λ = K'.Λ) (h7 : K.cur = K'.cur) (h8 : K.uc = K'.uc) (h9 : K.curDec = K'.curDec) :
+    K = K' := by
   cases K; cases K'; simp_all
 
 theorem teleFrame_congr {dm dm' : DataModel} {d : IndDecl} {ps : List Sem} (h1 : dm.recOf d ps = dm'.recOf d ps)
@@ -147,6 +148,7 @@ theorem field_transfer {D : MState → Decisions} {st st' : MState} {d : IndDecl
       run { K with D := D st } ρ noFuture (.plain (TyM.univ 1)) FT (teleFrame K.dm (D st) d ps c e) =
         run { K with D := D st' } ρ noFuture (.plain (TyM.univ 1)) FT (teleFrame K.dm (D st') d ps c e))
     (K Kb : RunCtx) (hKD : K.D = D st) (hKbD : Kb.D = D st') (hΓ : K.Γ = Kb.Γ) (hΛ : K.Λ = Kb.Λ) (hcur : K.cur = Kb.cur) (huc : K.uc = Kb.uc)
+    (hcd : K.curDec = Kb.curDec)
     (N : NameOk) (hA : AgreeN { K with Δ := Kb.Δ, D := D st' } Kb.dm Kb.C N)
     (hnv : FT.anyAtom (fun _ => true) = false) (hnok : Term.nok N FT = true)
     (ρ ρb : Assignment) (ps e : List Sem) (hrec : K.dm.recOf d ps = Kb.dm.recOf d ps)
@@ -157,10 +159,10 @@ theorem field_transfer {D : MState → Decisions} {st st' : MState} {d : IndDecl
   have e1 : KA K Kb.Δ = { KA K Kb.Δ with D := D st } := by
     apply ctx_ext <;> simp [hKD]
   rw [e1, hKD, hDS (KA K Kb.Δ) ρb ps e]
-  rw [run_congrN (cur' := Kb.cur) _ Kb.dm Kb.C N ρb noFuture hA FT _ _ hnok]
+  rw [run_congrN (cur' := Kb.cur) _ Kb.dm Kb.C N ρb noFuture hA (fun _ _ _ => by show K.cur = _ ↔ _; rw [hcur]) FT _ _ hnok]
   rw [teleFrame_congr hrec hpt, hKbD]
   congr 1
-  apply ctx_ext <;> simp [hΓ, hKbD, hΛ, hcur, huc]
+  apply ctx_ext <;> simp [hΓ, hKbD, hΛ, hcur, huc, hcd]
 
 /-- **The transfer of a parameter type's run**, the same way (`DecStable`'s second part). -/
 theorem param_transfer {D : MState → Decisions} {st st' : MState} {d : IndDecl} {j : Nat} {PT : Term}
@@ -169,6 +171,7 @@ theorem param_transfer {D : MState → Decisions} {st st' : MState} {d : IndDecl
       run { K with D := D st } ρ noFuture (.plain (TyM.univ 2)) (paramTerm d j) (frameP d (K.dm.paramTy d) (D st) mask ps) =
         run { K with D := D st' } ρ noFuture (.plain (TyM.univ 2)) (paramTerm d j) (frameP d (K.dm.paramTy d) (D st') mask ps))
     (K Kb : RunCtx) (hKD : K.D = D st) (hKbD : Kb.D = D st') (hΓ : K.Γ = Kb.Γ) (hΛ : K.Λ = Kb.Λ) (hcur : K.cur = Kb.cur) (huc : K.uc = Kb.uc)
+    (hcd : K.curDec = Kb.curDec)
     (N : NameOk) (hA : AgreeN { K with Δ := Kb.Δ, D := D st' } Kb.dm Kb.C N)
     (hnv : PT.anyAtom (fun _ => true) = false) (hnok : Term.nok N PT = true)
     (ρ ρb : Assignment) (ps : List Sem) (P : Nat → List Sem → TyM) (hpt : K.dm.paramTy d = P) :
@@ -178,11 +181,11 @@ theorem param_transfer {D : MState → Decisions} {st st' : MState} {d : IndDecl
   have e1 : KA K Kb.Δ = { KA K Kb.Δ with D := D st } := by
     apply ctx_ext <;> simp [hKD]
   rw [e1, hKD, ← hPT, hDS (KA K Kb.Δ) ρb ps false, hPT]
-  rw [run_congrN (cur' := Kb.cur) _ Kb.dm Kb.C N ρb noFuture hA PT _ _ hnok]
+  rw [run_congrN (cur' := Kb.cur) _ Kb.dm Kb.C N ρb noFuture hA (fun _ _ _ => by show K.cur = _ ↔ _; rw [hcur]) PT _ _ hnok]
   rw [hKbD]
   have e2 : (KA K Kb.Δ).dm.paramTy d = P := hpt
   rw [e2]
   congr 1
-  apply ctx_ext <;> simp [hΓ, hKbD, hΛ, hcur, huc]
+  apply ctx_ext <;> simp [hΓ, hKbD, hΛ, hcur, huc, hcd]
 
 end Ochr.Meaning.DataModel.Exists.DeclStep

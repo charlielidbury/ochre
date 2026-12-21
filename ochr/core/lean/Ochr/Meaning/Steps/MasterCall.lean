@@ -259,6 +259,8 @@ theorem runT_callConst (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) 
   rw [runT]
   simp only [hfl, SM.erasedIf, SM.stmtIf, Bool.false_eq_true, if_false, SM.headOf]
   rw [runT]
+  -- lead147: the reference's test at the bound is vacuous at a constant head
+  open Classical in simp only [blockHead?, and_iff_left (curCallOk_of_not_gfn (K := K) (f := Term.const g) (fun _ => rfl))]
   rfl
 
 theorem IH.mono {K : RunCtx} {φ : Future} {n m : Nat} (h : IH K φ n) (hmn : m ≤ n) : IH K φ m :=

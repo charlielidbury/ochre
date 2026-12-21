@@ -134,11 +134,11 @@ theorem defMeaning_congrN (K : RunCtx) (dm' : DataModel) (N : Knot.NameOk) (hA :
   have hT : globalTyS ρ { K with dm := dm' } T = globalTyS ρ K T := by
     unfold globalTyS Value.tyS
     rw [meanV_eq_mean, meanV_eq_mean]
-    exact congrArg (fun v => TyS.plain v.asTy) (Knot.meanV_congrN (cur' := K.cur) K dm' K.C N ρ _ hA T _ h3).symm
+    exact congrArg (fun v => TyS.plain v.asTy) (Knot.meanV_congrN (cur' := K.cur) K dm' K.C N ρ _ hA (fun _ _ _ => Iff.rfl) T _ h3).symm
   unfold defMeaning
   rw [hT]
   dsimp only
-  rw [Knot.run_congrN (cur' := K.cur) K dm' K.C N ρ noFuture hA _ _ _ h1, Knot.run_congrN (cur' := K.cur) K dm' K.C N ρ noFuture hA _ _ _ h2]
+  rw [Knot.run_congrN (cur' := K.cur) K dm' K.C N ρ noFuture hA (fun _ _ _ => Iff.rfl) _ _ _ h1, Knot.run_congrN (cur' := K.cur) K dm' K.C N ρ noFuture hA (fun _ _ _ => Iff.rfl) _ _ _ h2]
 
 /-- `Assembly.DataFaithful` (`Consistency.lean`), unfolded: this file sits below `Consistency.lean`,
 which proves `exists_dataModel` from `exists_dataModel'` (docs/31 D174's one-list statement). -/
@@ -177,6 +177,8 @@ structure Extends (dm : DataModel) (P : ProgState) (K : RunCtx) : Prop where
   dec : ∃ st : MState, P.inds <+: st.inds ∧ st.inds <+: indsOf {} fuel items ∧ P.globals <+: st.globals ∧ K.D = D st
   lam : K.Λ = fun _ => .plain .err
   cur : K.cur = none
+  /-- lead147: no decreasing parameter either (`RunCtx.curDec`, read with `cur` by the reference's test at the bound) -/
+  curDec : K.curDec = none
   /-- the top-level chain of definitions is checked: no boundary of an unchecked suffix (lead64, the general
   statement's sixth change) -/
   uc : K.uc = none
@@ -293,7 +295,7 @@ theorem exists_of_inv {dm : DataModel} (h : Inv D fuel items items.length dm)
   have hd' : d ∈ indsOf {} fuel (items.take k) := by rw [← stage_inds D fuel items dm k]; exact hd
   have hp : (stage D fuel items dm k).inds <+: indsOf {} fuel items := by
     rw [stage_inds]; exact hpre k hk
-  refine h.faithful k hk d hd' _ ⟨rfl, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl, ⟨st, ?_, ?_, hgl, rfl⟩, rfl, rfl, rfl⟩
+  refine h.faithful k hk d hd' _ ⟨rfl, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl, ⟨st, ?_, ?_, hgl, rfl⟩, rfl, rfl, rfl, rfl⟩
   · show (stage D fuel items dm k).inds <+: st.inds
     rw [hst]; exact List.prefix_refl _
   · show st.inds <+: indsOf {} fuel items
@@ -869,7 +871,7 @@ theorem inv_carry (hIF : ItemFacts) {k : Nat} (hk : k ≤ items.length) {dm dm' 
   · rw [hst k' hk', h.congr k' hk' dm'' fun d hd =>
       ⟨(h'' d hd).1.trans (hag d (hsub k' hk' d hd)).1, (h'' d hd).2.trans (hag d (hsub k' hk' d hd)).2⟩]
   · rw [hst k' hk'] at hK
-    refine h.faithful k' hk' d hd K ⟨hK.gamma, fun d' hd' => ?_, hK.globals, hK.dec, hK.lam, hK.cur, hK.uc⟩
+    refine h.faithful k' hk' d hd K ⟨hK.gamma, fun d' hd' => ?_, hK.globals, hK.dec, hK.lam, hK.cur, hK.curDec, hK.uc⟩
     have hd'' : d' ∈ indsOf {} fuel (items.take k') := by rwa [stage_inds] at hd'
     rw [(hK.agree d' hd').1, (hK.agree d' hd').2, (hag d' (hsub k' hk' d' hd'')).1, (hag d' (hsub k' hk' d' hd'')).2]
     exact ⟨rfl, rfl⟩
@@ -919,7 +921,7 @@ theorem extends_of_more {dm : DataModel} {P P' : ProgState} {K : RunCtx} (hK : E
     (hi : P.inds <+: P'.inds) (hg : P.globals <+: P'.globals) (hm : ∃ xs, P'.means = P.means ++ xs) :
     Extends D fuel items dm P K := by
   obtain ⟨xs, hxs⟩ := hm
-  refine ⟨hK.gamma, fun d hd => hK.agree d (hi.subset hd), fun n hn => ?_, ?_, hK.lam, hK.cur, hK.uc⟩
+  refine ⟨hK.gamma, fun d hd => hK.agree d (hi.subset hd), fun n hn => ?_, ?_, hK.lam, hK.cur, hK.curDec, hK.uc⟩
   · obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 hn
     have e : P'.means.find? (·.1 == n) = some y := by rw [hxs, List.find?_append, hy]; rfl
     rw [hK.globals n (by rw [e]; rfl)]
@@ -1061,7 +1063,7 @@ theorem inv_ind_faithful (hN : NamesFact D fuel items)
     have hjl : j < d'.params.length := (List.getElem?_eq_some_iff.1 hj).1
     have hQ : Knot.paramTerm d' j = Q := by simp [Knot.paramTerm, hj]
     exact DeclStep.param_transfer (st := st') (st' := st') hQ (fun K' ρ' ps' mask => hDSp' K' ρ' ps' j mask hjl)
-      Kb (ctx0 D fuel items dm k st') rfl rfl rfl rfl rfl rfl (stageNames (indsOf {} fuel items) (stage D fuel items dm k))
+      Kb (ctx0 D fuel items dm k st') rfl rfl rfl rfl rfl rfl rfl (stageNames (indsOf {} fuel items) (stage D fuel items dm k))
       (agreeN_stage (K := { Kb with Δ := (ctx0 D fuel items dm k st').Δ, D := D st' }) _ rfl hpP
         (fun M hM => ⟨(hKbM M hM).1.symm, (hKbM M hM).2.symm⟩) (fun _ _ => rfl))
       (hQ ▸ hpnv j) (hQ ▸ hnames.2 j) _ _ ps _ hKbd.2
@@ -1075,6 +1077,7 @@ theorem inv_ind_faithful (hN : NamesFact D fuel items)
     · intro ps c i e FT hl hps he hei hFT
       refine DeclStep.field_transfer (st := st) (st' := st') (i := i) (fun K' ρ' ps' e' => hDSf K' ρ' ps' c i e' FT hFT)
         { K with Δ := Δ } Kb hKD rfl hK.gamma hK.lam hK.cur (by rw [show ({ K with Δ := Δ } : RunCtx).uc = K.uc from rfl, hK.uc]; rfl)
+        (by rw [show ({ K with Δ := Δ } : RunCtx).curDec = K.curDec from rfl, hK.curDec]; rfl)
         (fieldNames (indsOf {} fuel items) (stage D fuel items dm k) d') ?_ (hnv c i FT hFT) (hnames.1 c i FT hFT)
         ρ _ ps e ?_ ?_
       · exact agreeN_field (K := { { K with Δ := Δ } with Δ := Kb.Δ, D := D st' }) _ hK.gamma hΓp
@@ -1095,6 +1098,7 @@ theorem inv_ind_faithful (hN : NamesFact D fuel items)
     have hQ : Knot.paramTerm d' j = Q := by simp [Knot.paramTerm, hj]
     exact DeclStep.param_transfer (st := st) (st' := st') hQ (fun K' ρ' ps' mask => hDSp K' ρ' ps' j mask hjl)
       { K with Δ := Δ } (ctx0 D fuel items dm k st') hKD rfl hK.gamma hK.lam hK.cur (by rw [show ({ K with Δ := Δ } : RunCtx).uc = K.uc from rfl, hK.uc]; rfl)
+        (by rw [show ({ K with Δ := Δ } : RunCtx).curDec = K.curDec from rfl, hK.curDec]; rfl)
       (stageNames (indsOf {} fuel items) (stage D fuel items dm k))
       (agreeN_stage (K := { { K with Δ := Δ } with Δ := (ctx0 D fuel items dm k st').Δ, D := D st' }) _ hK.gamma hpP
         (fun M hM => ⟨(hKM M hM).1.symm, (hKM M hM).2.symm⟩) (fun n hn => (hKgl n hn).symm))

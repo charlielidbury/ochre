@@ -46,7 +46,7 @@ theorem clo_I_ctx (dm : DataModel) (D : Decisions) (f g : Sem) (ρ : Assignment)
   -- (`Knot.meanV_congrN`), `I`'s code naming no global
   DataModel.Exists.Knot.meanV_congrN (cur' := (KJ dm D f).cur) (KJ dm D f) dm (CJ dm.read g)
     ⟨fun _ => true, fun _ => true, fun _ => false⟩ ρ φ
-    ⟨fun _ _ _ _ => ⟨rfl, fun _ _ => rfl⟩, fun _ _ _ _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩ _ _ (by decide)
+    ⟨fun _ _ _ _ => ⟨rfl, fun _ _ => rfl⟩, fun _ _ _ _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩ (fun _ _ h => by cases h) _ _ (by decide)
 
 /-- **`I`'s entry in `J`'s context is its closure at every assignment and future.** -/
 theorem fn_I (dm : DataModel) (D : Decisions) (ρ : Assignment) (φ : Future) :
@@ -230,7 +230,7 @@ theorem fJ_eq_fI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv)
     rw [DataModel.Exists.Knot.fixG_congrN (cur' := none) (KJ dm D .err) dm (CI dm.read φ) ρ φ
       (fun hint s₂ => DataModel.Exists.Knot.runT_congrN (cur' := none) (KJ dm D .err) dm (CI dm.read φ)
         ⟨fun _ => true, fun _ => true, fun _ => false⟩ ρ φ
-        ⟨fun _ _ _ _ => ⟨rfl, fun _ _ => rfl⟩, fun _ _ _ _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩ true bodyI hint s₂
+        ⟨fun _ _ _ _ => ⟨rfl, fun _ _ => rfl⟩, fun _ _ _ _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩ (fun _ _ h => by cases h) true bodyI hint s₂
         (by decide))]
     rw [fixG_congrA _ ΔI ρ ρ φ (fun hint s₂ => runT_congrA _ ΔI ρ ρ φ true bodyI hint s₂ (fun _ h => by cases h))]
     rfl

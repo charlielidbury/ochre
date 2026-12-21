@@ -1277,7 +1277,7 @@ theorem fund_call (_hc : FundCtx K) {f : Term} {args : List Term} {hd : Bool} (h
   have hs₂ := runArgsS_pres _ _ args hargs [] s₁ s₂ as hfv.2 h3
   obtain ⟨ht, h5⟩ := open Classical in ite_none_some h4
   obtain ⟨s₄, h6⟩ := callOfS_res h5
-  obtain ⟨hlab, hs₃⟩ := callOfS_sgood hs₂ hfv.1 ht h5
+  obtain ⟨hlab, hs₃⟩ := callOfS_sgood hs₂ hfv.1 ht.1 h5
   exact ⟨.inl (callOf_res_mem hfv.1 h6), hlab, callOfS_lou hs₂.acyc.2.2 h5, hs₃⟩
 
 end

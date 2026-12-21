@@ -50,12 +50,14 @@ variable (dm : DataModel) (Γ : List IndDecl) (G : String → Sem × TyS) (ρ : 
 code, and the application. -/
 -- lead100 (R4): a head that is not a sealed block (`blockHead? f = none`); a sealed block's call is `SM.blockCall` (D183,
 -- D187), so the statement was false there. Uses name the head (`(f := …)`), whose test is then `rfl`.
-theorem run_call (f : Term) (args : List Term) (hd : Bool) (hint : TyS) (s : SState) (hb : blockHead? f = none) :
+theorem run_call (f : Term) (args : List Term) (hd : Bool) (hint : TyS) (s : SState) (hb : blockHead? f = none)
+    (hf : ∀ n, f.callsGfn n = false := by intro; rfl) :
     run (Kp dm Γ G) ρ φ hint (.call f args hd) s =
       (SM.headOf f (fun p => SM.guarded (ContentOk (Kp dm Γ G) φ p) (readPlace (Kp dm Γ G) φ p true)) (run (Kp dm Γ G) ρ φ (.plain TyM.err) f) >>= fun fv =>
         runArgs (Kp dm Γ G) ρ φ false fv.2.m [] args >>= fun as =>
           fun s => if BorrowArgsTyped dm.read fv as s then callOf dm.read fv as s else none) s := by
-  rw [run, runT]; simp only [hb]; rfl
+  -- lead147: the reference's test at the bound is vacuous at a head naming no global as an embedded value (`hf`)
+  rw [run, runT]; simp only [hb, and_iff_left (curCallOk_of_not_gfn hf)]; rfl
 
 theorem run_const (n : String) (hint : TyS) (s : SState) : run (Kp dm Γ G) ρ φ hint (.const n) s = some (G n, s) := by rw [run, runT] <;> rfl
 

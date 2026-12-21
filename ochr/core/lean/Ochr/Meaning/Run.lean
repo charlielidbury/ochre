@@ -266,6 +266,10 @@ structure RunCtx : Type 3 where
   is checked, `CtxOk` asks of its global only membership at arguments whose decreasing component
   has rank below the bound (`Steps.MemBelow`), which the induction on the bound supplies -/
   cur : Option (String × Nat) := none
+  /-- lead147 (lead146's report, recommendation C3): the decreasing parameter of the definition being checked, as its
+  `fix` code's `dec` names it (`GlobalsOk.curDec` ties it to the global's code). Read by the `.call` clause's test
+  `CurCallOk`, with `cur`'s bound. -/
+  curDec : Option Nat := none
   /-- **The first frame of the UNCHECKED SUFFIX** (lead63, RULING-63-SHAPE/RULING-63-PORT, docs/31 D358): `none` at a
   checked run; `some k` in a run that checks nothing (a body run in place, `Machine.runBody`), `k` the frame count at the
   outermost such body's entry. No checked run starts inside an unchecked one (`evalCore`'s `.fix`: `if typed then
@@ -273,6 +277,38 @@ structure RunCtx : Type 3 where
   suffix; the simulation's relation compares a proof binding's type with the reference's only in the prefix
   (`Steps.skelAt`). The reference run never reads it. -/
   uc : Option Nat := none
+
+/-- lead147: the rank of the decreasing argument among `args`, at the decreasing position `K.curDec` (`decRank`'s body,
+`Steps/Statements.lean`, read off the context rather than the global's code). -/
+noncomputable def RunCtx.curRank (K : RunCtx) (args : List Sem) : Nat :=
+  match K.curDec with
+  | some j => ((args[j]?).map semRank).getD 0
+  | none => 0
+
+/-- lead147: the head term names the global `n` as an EMBEDDED VALUE (`.val (.gfn n)`: a sealed program's head call,
+`Machine.closeCall`; a closure's code, D139's inlining). By syntax only: a head recognised by its MEANING could misfire
+at a `Unit`-returning global whose meaning equals the stage's (lead146's report, §2 C3, finding (e)). -/
+def _root_.Ochr.Term.callsGfn : Term → String → Bool
+  | .val (.gfn m), n => m == n
+  | _, _ => false
+
+/-- lead147 (lead146's report, recommendation C3, ruled 19 December): THE REFERENCE'S CALL OF THE FUNCTION UNDER CHECK
+IS UNDEFINED AT OR ABOVE THE BOUND. The stage function is partial (undefined at and above its bound); the weakened type
+of `K.C.global cur` is only a device for the carrier, which holds total functions; the partiality shows at the one place
+it can, the application, named by the head's syntax. Then "the run succeeds" (a sealed program's `SealedOk`, a
+closure's `CloRunOk`, a block call's `SealedOk`, every untyped step's premise) carries "code inside a value calls the
+function under check only below the bound", with no clause added to `VOk`. -/
+def CurCallOk (K : RunCtx) (f : Term) (args : List Sem) : Prop :=
+  ∀ n b, K.cur = some (n, b) → f.callsGfn n = true → K.curRank args < b
+
+/-- The test is vacuous at a head that names no global as an embedded value (a place, a constant, …). -/
+theorem curCallOk_of_not_gfn {K : RunCtx} {f : Term} {args : List Sem} (h : ∀ n, f.callsGfn n = false) :
+    CurCallOk K f args :=
+  fun n _ _ hn => by rw [h n] at hn; cases hn
+
+/-- The test is vacuous where no function is under check. -/
+theorem curCallOk_of_cur_none {K : RunCtx} {f : Term} {args : List Sem} (h : K.cur = none) : CurCallOk K f args :=
+  fun _ _ hc => by rw [h] at hc; cases hc
 
 /-- A result: the meaning at the run's future, with its type. -/
 abbrev Res : Type 3 := Sem × TyS
@@ -1877,8 +1913,10 @@ noncomputable def runT (tl : Bool) (hint : TyS) : Term → SM Res
       let fv ← SM.headOf f (fun p => SM.guarded (ContentOk K φ p) (readPlace K φ p true)) (runT false (.plain TyM.err) f)
       -- a statement call's arguments are statement positions, each on its own copy (R4)
       let as ← runArgs fl.1 fv.2.m [] args
-      -- STRICT: a borrow argument's label holds its parameter's content type
-      fun s => if BorrowArgsTyped K.dm.read fv as s then callOf K.dm.read fv as s else none) s
+      -- STRICT: a borrow argument's label holds its parameter's content type; and (lead147, C3) a call of the function
+      -- under check named as an embedded head is undefined at or above the bound (`CurCallOk`)
+      fun s => if BorrowArgsTyped K.dm.read fv as s ∧ CurCallOk K f (as.map (·.1)) then callOf K.dm.read fv as s
+        else none) s
   | .nat => pure (.ty TyM.nat, .plain (TyM.univ 1))
   | .unit => pure (.ty TyM.unit, .plain (TyM.univ 1))
   | .zero => pure (.el0 Nat 0, .plain TyM.nat)

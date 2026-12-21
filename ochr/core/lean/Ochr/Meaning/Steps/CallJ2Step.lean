@@ -93,7 +93,9 @@ theorem mean_sealJ2 (hd : DecTab D FrameJ2.Guards.stJ2) (ρ : Assignment) (φ : 
     simp only [blockHead?, SM.headOf, Bind.bind, h1]
     rw [h2]
     dsimp only
-    rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl)), Sem.succ_el0]
+    -- lead147: the reference's test at the bound is vacuous: `KJ` has no function under check
+    rw [if_pos ⟨ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl),
+      curCallOk_of_cur_none (K := { KJ dm D (GlobalsLocal.fJ dm D) with Δ := Δ }) rfl⟩, Sem.succ_el0]
     exact callOf_fJ_J2 (dm := dm) hd 1 _
   rw [hr]
   -- lead94 (the sealed meaning measured): the run's value is a number, whole

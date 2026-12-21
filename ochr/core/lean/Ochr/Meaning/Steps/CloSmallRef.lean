@@ -367,7 +367,8 @@ theorem runT_callA (K : RunCtx) (hd : DecA K.D) (dF : DeclInfo) (hc : DecCallA K
         f [(.el0 Nat a, .plain TyM.nat)] (s.setAt (.bind 1 1) fun _ => .moved) := fun f => by
     simp only [bind, hra]
   rw [show (TyS.plain (piTyAt K.dm.read 1 psI outI)).m = piTyAt K.dm.read 1 psI outI from rfl, hb2]
-  rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun x hx => by simp at hx; subst hx; rfl))]
+  rw [if_pos ⟨ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun x hx => by simp at hx; subst hx; rfl),
+    curCallOk_of_not_gfn (fun _ => rfl)⟩]
   obtain ⟨s', hs'⟩ := closure_apply' K.dm.read 1 φ psI outI (gLam K ρ φ a) ⟨Nat.le_refl 1, by omega⟩ rfl
     (fun _ _ => Nat.le_refl 1) (gLam_tot K hd ρ φ a) [(.el0 Nat a, .plain TyM.nat)] (s.setAt (.bind 1 1) fun _ => .moved)
     ⟨.el0 Nat a, [], none⟩ (ColumnR.domMembers_nat K.dm.read a)

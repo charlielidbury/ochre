@@ -611,7 +611,8 @@ theorem runT_callJ2 (tl : Bool) (h : TyS) {s : SState} {a : Nat}
   simp only [blockHead?, SM.headOf, Bind.bind, h1]
   rw [h2]
   dsimp only
-  rw [if_pos (ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl))]
+  rw [if_pos ⟨ColumnJ.borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl),
+    curCallOk_of_not_gfn (fun _ => rfl)⟩]
 end
 
 /-! ## The caller's side of the call: what the reference reads, and the relation after the argument's read -/

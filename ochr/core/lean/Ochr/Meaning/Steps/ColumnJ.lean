@@ -129,7 +129,8 @@ theorem runT_bodyJ (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (h :
   simp only [blockHead?, SM.headOf, Bind.bind, h1]
   rw [h2]
   dsimp only
-  rw [if_pos (borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl)), hc]
+  rw [if_pos ⟨borrowArgsTyped_unlabelled _ _ _ _ (fun a ha => by simp at ha; subst ha; rfl),
+    curCallOk_of_not_gfn (fun _ => rfl)⟩, hc]
 
 /-! ## `I`'s meaning: the closure column `I` forms, applied at `0` -/
 

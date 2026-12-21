@@ -965,10 +965,17 @@ theorem runFrameI_call (hs₀ : FrameStart s₀ ks) {f : Term} {args : List Term
   refine args_obind (runArgs_agree ρ args ihargs _ _ [] t t' ht) fun as u u' hu => ?_
   dsimp only
   have hiff := borrowArgsTyped_corr hu hs₀ K.dm.read fv as
-  by_cases hb : BorrowArgsTyped K.dm.read fv as u'
-  · rw [if_pos (hiff.2 hb), if_pos hb]
-    exact callOf_agree hu hs₀ fv as hb
-  · rw [if_neg (fun h' => hb (hiff.1 h')), if_neg hb]; trivial
+  -- lead147: the reference's test at the bound reads the arguments' meanings, which the renaming keeps
+  have hmap : List.map (fun x => x.fst) (List.map (renRes σ) as) = List.map (fun x => x.fst) as := by
+    simp only [List.map_map]; rfl
+  have hiff' : (BorrowArgsTyped K.dm.read (renRes σ fv) (List.map (renRes σ) as) u ∧
+        CurCallOk K f (List.map (fun x => x.fst) (List.map (renRes σ) as))) ↔
+      (BorrowArgsTyped K.dm.read fv as u' ∧ CurCallOk K f (List.map (fun x => x.fst) as)) := by
+    rw [hmap]; exact ⟨fun h => ⟨hiff.1 h.1, h.2⟩, fun h => ⟨hiff.2 h.1, h.2⟩⟩
+  by_cases hb : BorrowArgsTyped K.dm.read fv as u' ∧ CurCallOk K f (List.map (fun x => x.fst) as)
+  · rw [if_pos (hiff'.2 hb), if_pos hb]
+    exact callOf_agree hu hs₀ fv as hb.1
+  · rw [if_neg (fun h' => hb (hiff'.1 h')), if_neg hb]; trivial
 
 end
 
