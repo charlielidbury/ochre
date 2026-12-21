@@ -16,7 +16,9 @@ checked (`R` is `ColumnR`'s; `AH`, recursing on its second argument while the fi
   type (`MB0 : Π(m : Nat) (n : Nat). Nat`), calls it at a part of another parameter (`MB0(m.0, n.0)`), and is applied to
   the global itself. So the leaf depends on the definition through a sealed block's ARGUMENT, not only through sealed
   programs headed by it (docs/31 D213's model fact (b) is too narrow), and the block's function ranges over every value
-  of its captures.
+  of its captures. SINCE D232 (ii) (lead150, `exp-block-global`) the block takes no such parameter: its text names the
+  definition by its GLOBAL at the call heads (`MB0(m.0, n.0)` is `.val (.gfn MB0)` applied), as a closure's code does
+  (D139); the three guards below pin the new texts.
 
 THE OBSTRUCTION (docs/31 D232): under the knot's context `K_b` (`MemBelow`: the definition means its stage-`b` closure at
 the WEAKENED type) the reference reads `MB0`'s leaf `r` by applying the block's closure, whose first parameter has the
@@ -70,21 +72,20 @@ def valOf (Ω : List (String × Option Value × Value)) (x : String) : String :=
 -- a returned borrow: the result and the lender's fill are headed by the definition, the fill holding the result's hole
 #guard (holes "TB").map (valOf · "r") == ["borrow_2 ⌈let c1 = σ1; let r = TB(&c1); *r⌉"]
 #guard (holes "TB").map (valOf · "x") == ["borrow_0 S(⌈let c1 = σ1; let r = TB(&c1); *r := loan_2; c1⌉)"]
--- a non-tail match on another argument: a stuck block taking the definition's own binding as a parameter at its
--- declared type, calling it at a part of another parameter, applied to the global. Main's D139 as landed (merged by
--- exists13) changed closures and Π-types only and left stuck blocks to a later decision ("Left to the decision on
--- blocks", D139 in DECISIONS.md), so these three guards still hold; they flip when a block's text names the function
--- under check by its global (D232's ruling, the experiment `exp-block-text`)
+-- a non-tail match on another argument: a stuck block calling the definition at a part of another parameter. FLIPPED
+-- by D232 (ii) (lead150, `exp-block-global`): the block's text names the function under check by its GLOBAL, as a
+-- closure's code does (D139); before, the block took the definition's own binding as a parameter at its declared type
+-- and was applied to the global (`(fix _ (MB0 : Π(m : Nat) (n : Nat). Nat) (m : Nat) … )(MB0, σ0, σ1)`)
 #guard (holes "MB0").map (valOf · "r") ==
-  ["⌈(fix _ (MB0 : Π(m : Nat) (n : Nat). Nat) (m : Nat) (n : Nat) : Nat := match m { Z => 0, S _ => match n { Z => 0, S _ => MB0(m.0, n.0) } })(MB0, σ0, σ1)⌉"]
+  ["⌈(fix _ (m : Nat) (n : Nat) : Nat := match m { Z => 0, S _ => match n { Z => 0, S _ => MB0(m.0, n.0) } })(σ0, σ1)⌉"]
 -- (main's D150 flipped `MB`'s: the program's `S(0)` is the numeral `1`, where it was a call of the closure `succFn`)
 #guard (holes "MB").map (valOf · "r") ==
-  ["⌈(fix _ (MB : Π(m : Nat) (n : Nat). Nat) (m : Nat) (n : Nat) : Nat := match m { Z => MB(0, n.0), S _ => MB(1, n.0) })(MB, σ0, S(σ2))⌉"]
--- the same with a returned borrow: the lender's fill applies the block, the global passed at its declared type
+  ["⌈(fix _ (m : Nat) (n : Nat) : Nat := match m { Z => MB(0, n.0), S _ => MB(1, n.0) })(σ0, S(σ2))⌉"]
+-- the same with a returned borrow: the lender's fill applies the block, which names the global (D232 (ii))
 -- RE-RECORDED by merge2 against D188's checker (switched off at D187 under MERGE(D183/D187)): a borrow parameter is named after its place, marked `&`
 -- (D187); the lender's fill's loan label moved with D187/D188's labels
 #guard (holes "TBB").map (valOf · "x") ==
-  ["borrow_0 S(⌈let c1 = σ2; let r = (fix _ (TBB : Π(b : BB) (x : &Nat). &Nat) (b : BB) (&x_0 : &Nat) : &Nat := match b { TT => TBB(TT, &x_0), FF => TBB(FF, &x_0) })(TBB, σ0, &c1); *r := loan_10; c1⌉)"]
+  ["borrow_0 S(⌈let c1 = σ2; let r = (fix _ (b : BB) (&x_0 : &Nat) : &Nat := match b { TT => TBB(TT, &x_0), FF => TBB(FF, &x_0) })(σ0, &c1); *r := loan_10; c1⌉)"]
 
 -- a block is checked only at its captured values (not a recursion matter): `NT`'s block takes `n` WHOLE and reads its
 -- predecessor, which the captured `S(σ2)` has and `0` has not (`StageBlock.step_pred_zero`, `closureL_err_of_none`:
