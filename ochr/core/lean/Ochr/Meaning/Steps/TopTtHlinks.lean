@@ -217,7 +217,7 @@ theorem globGrow_tt (dm : DataModel) (hr : ResolvesTo pq F items) :
     · simp only [ctxAt, Option.map_some, Option.some.injEq] at e
       exact hRnot (f, b, G) rfl e
   refine ⟨fun n g hf _ ρ => ?_, fun n g hf hn ρ φ => ?_, fun n g t hf ht _ ρ φ => ?_, fun n g hf _ => ?_,
-    fun n g b hf hc => ?_, fun n gd self hs ds c dec body hf hc hfn ρ φ args ha => ?_,
+    fun n g b hf hc => ?_, fun n g b hf hc => ?_, fun n gd self hs ds c dec body hf hc hfn ρ φ args ha => ?_,
     fun n gd self hs ds c dec body hf hc hfn Δ ρ φ => ?_, fun n gd self hs ds c dec body hf hc hfn => ?_,
     fun n g t hf ht => ?_, fun n g hf => ?_⟩
   · obtain ⟨rfl, rfl⟩ := find_gT hf
@@ -233,6 +233,8 @@ theorem globGrow_tt (dm : DataModel) (hr : ResolvesTo pq F items) :
   · obtain ⟨rfl, rfl⟩ := find_gT hf
     rw [hglob]
     exact hMM "tt" _ _ (List.mem_singleton.2 rfl)
+  · obtain ⟨rfl, rfl⟩ := find_gT hf
+    exact absurd (by rw [hc]; rfl) (hcur "tt" rfl)
   · obtain ⟨rfl, rfl⟩ := find_gT hf
     exact absurd (by rw [hc]; rfl) (hcur "tt" rfl)
   · obtain ⟨rfl, rfl⟩ := find_gT hf; cases hfn

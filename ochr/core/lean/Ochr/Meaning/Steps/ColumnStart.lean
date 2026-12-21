@@ -87,7 +87,7 @@ theorem ctxS_stC : CtxS (KC dm D) stC where
   noLabel := fun _ => rfl
   closed := fun _ => closedTip_el0
   globals := ⟨fun _ _ h => by simp [stC] at h, fun _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h,
-    fun _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h,
+    fun _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h,
     fun _ _ _ _ _ _ _ _ h => by simp [stC] at h, fun _ _ _ _ _ _ _ _ h => by simp [stC] at h,
     fun _ _ _ _ _ _ _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h, fun _ _ h => by simp [stC] at h⟩
 

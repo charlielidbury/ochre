@@ -256,7 +256,8 @@ theorem ctxS_stI : CtxS (KI dm D φ) stI where
     retKind := fun n _ _ _ _ _ _ _ hf _ _ => (find_none hf).elim
     codeValFree := fun n g t hf _ => (find_none hf).elim
     written := fun n g hf => (find_none hf).elim
-    memBelow := fun n g b hf _ => (find_none hf).elim }
+    memBelow := fun n g b hf _ => (find_none hf).elim
+    curDec := fun n g b hf _ => (find_none hf).elim }
 
 theorem absTyM_stI (K : RunCtx) : MState.absTyM K.dm K.M K.Γ ρ stI 0 = TyM.nat := by
   unfold MState.absTyM; rfl

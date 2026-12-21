@@ -284,7 +284,8 @@ theorem ctxS_stW (hpw : PiWDec D) : CtxS (KB "W" outW dm D φ) stW where
         fun _ _ _ h => absurd h (Nat.not_lt_zero _), ?_, ?_, fun _ _ h => absurd h (Nat.not_lt_zero _),
         fun ρ => meanV_piW _ hpw ρ⟩
       · simp only [KB, CB, decRank_gW]; rfl
-      · simp only [KB, CB, decRank_gW]; rfl }
+      · simp only [KB, CB, decRank_gW]; rfl
+    curDec := fun n g b hf _ => by obtain ⟨rfl, rfl⟩ := find_gW hf; rfl }
 
 theorem asg_stW (hρ : ∃ m, ρ 0 = .el0 Nat m) : Asg (KB "W" outW dm D φ) ρ stW := by
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩

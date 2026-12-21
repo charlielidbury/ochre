@@ -108,7 +108,8 @@ theorem ctxS_Not (hdm : DataModelB dm D rest) (Δ : Nat → TyS) {st : MState} (
         fun _ _ _ h => absurd h (Nat.not_lt_zero _), ?_, ?_, fun _ _ h => absurd h (Nat.not_lt_zero _),
         hdm.2.2.2 φ Δ⟩
       · simp only [KNot, CN]; rfl
-      · simp only [KNot, CN]; rfl }
+      · simp only [KNot, CN]; rfl
+    curDec := fun n g b hf _ => by rw [hg] at hf; obtain ⟨rfl, rfl⟩ := find_gNot hf; rfl }
 
 /-- The meaning of `B` as the checker's type value. -/
 theorem meanV_tyB (K : RunCtx) (hΓ : K.Γ.find? (·.name == "B") = some declB) (ρ : Assignment) (ψ : Future)

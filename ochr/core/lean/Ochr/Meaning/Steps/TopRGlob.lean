@@ -254,7 +254,7 @@ theorem globGrow_R (hret : RetKindR) (dm : DataModel) (hr : ResolvesTo pq F item
   have hty : (globalTyS (fun _ => .err) (KS dm (indsOf {} F items) P st') (.tPi [] (.pi [⟨"n"⟩] [.nat] .nat) [])).m =
       piTyAt dm.read 1 psI outI := globalTyS_R _ hd0 _
   refine ⟨fun n g hf _ ρ => ?_, fun n g hf hn => ?_, fun n g t hf ht _ ρ φ => ?_, fun n g hf _ => ?_,
-    fun n g b hf hc => ?_, fun n gd self hs ds c dec body hf hc hfn ρ φ args ha => ?_,
+    fun n g b hf hc => ?_, fun n g b hf hc => ?_, fun n gd self hs ds c dec body hf hc hfn ρ φ args ha => ?_,
     fun n gd self hs ds c dec body hf hc hfn Δ ρ φ => ?_, fun n gd self hs ds c dec body hf hc hfn => ?_,
     fun n g t hf ht => ?_, fun n g hf => ?_⟩
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
@@ -278,6 +278,8 @@ theorem globGrow_R (hret : RetKindR) (dm : DataModel) (hr : ResolvesTo pq F item
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
     rw [hglob]
     exact hMM "R" _ _ (List.mem_singleton.2 rfl)
+  · obtain ⟨rfl, rfl⟩ := hfind n g hf
+    exact absurd (by rw [hc]; rfl) (hcur "R" rfl)
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
     exact absurd (by rw [hc]; rfl) (hcur "R" rfl)
   · obtain ⟨rfl, rfl⟩ := hfind n gd hf

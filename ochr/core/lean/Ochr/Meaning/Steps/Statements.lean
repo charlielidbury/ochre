@@ -331,6 +331,13 @@ end Master
 
 end Form
 
+/-- lead147: the decreasing position a global's code names (`dec` of its `fix` code; `none` off a `fix` code), as
+`decRank` reads it. -/
+def decOfG (g : GDef) : Option Nat :=
+  match g.fn? with
+  | some (.fix _ _ _ _ dec _) => dec
+  | _ => none
+
 /-- `K.C.global` is Σ: each global of the state has its stored type, a constant means its stored
 value read at that type (`⋆` at a proposition, as `evalCore`'s `.const` reads it), a function means
 the closure of its `fix` term formed in the empty frame, whose run gives the stored type's code,
@@ -356,6 +363,10 @@ structure GlobalsOk (K : RunCtx) (st : MState) : Prop where
     (K.C.global n).1 ∈ₛ[K.dm.read] (K.C.global n).2.m
   /-- the definition being checked (docs/31 D73): only membership below the bound -/
   memBelow : ∀ n g b, st.globals.find? (·.name == n) = some g → K.cur = some (n, b) → MemBelow K (K.C.global n) g b
+  /-- lead147 (lead146's report §3 item 2): the context's decreasing position is the one the code of the global under
+  check names (`decOfG`), so the reference's test at the bound (`CurCallOk`, `RunCtx.curRank`) reads the rank
+  `MemBelow` speaks of (`decRank_eq_curRank`) -/
+  curDec : ∀ n g b, st.globals.find? (·.name == n) = some g → K.cur = some (n, b) → K.curDec = decOfG g
   /-- every global with a `fix` code but the one under check satisfies its fixpoint equation (docs/31 D253) -/
   fixEq : Form.FixEqG K st
   /-- every global with a `fix` code but the one under check means its own closure, a member (docs/31 D253) -/
@@ -379,10 +390,23 @@ theorem GlobalsOk.of_globals {K : RunCtx} {st st' : MState} (h : GlobalsOk K st)
     GlobalsOk K st' :=
   ⟨fun n g hf => h.ty n g (hg ▸ hf), fun n g hf => h.const n g (hg ▸ hf), fun n g t hf => h.fn n g t (hg ▸ hf),
     fun n g hf => h.mem n g (hg ▸ hf), fun n g b hf => h.memBelow n g b (hg ▸ hf),
+    fun n g b hf => h.curDec n g b (hg ▸ hf),
     fun n gd self hs ds c dec body hf => h.fixEq n gd self hs ds c dec body (hg ▸ hf),
     fun g gd self hs ds c dec body hf => h.accepted g gd self hs ds c dec body (hg ▸ hf),
     fun n gd self hs ds c dec body hf => h.retKind n gd self hs ds c dec body (hg ▸ hf),
     fun n g t hf => h.codeValFree n g t (hg ▸ hf), fun n g hf => h.written n g (hg ▸ hf)⟩
+
+/-- lead147: at the global under check, `decRank` is the context's rank (`RunCtx.curRank`), which the reference's test
+at the bound reads. -/
+theorem decRank_eq_curRank {K : RunCtx} {st : MState} {n : String} {g : GDef} {b : Nat} (h : GlobalsOk K st)
+    (hf : st.globals.find? (·.name == n) = some g) (hc : K.cur = some (n, b)) : decRank K g = K.curRank := by
+  funext args
+  have e := h.curDec n g b hf hc
+  unfold RunCtx.curRank decRank
+  rw [e]; unfold decOfG
+  cases g.fn? with
+  | none => rfl
+  | some t => (cases t <;> try rfl) <;> (rename_i dec _; cases dec <;> rfl)
 
 /-- The run context knows the types of the unknowns the state names: `K.Δ` is `deltaOf` at every
 referenced unknown (`MState.Refd`). Elsewhere `K.Δ` is free, so a step that names new unknowns

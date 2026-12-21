@@ -82,7 +82,8 @@ theorem closedTip_ctxAt (P : ProgState) (hP : StageOk dm D Γ P) (Dd : Decisions
 /-- At the empty stage `GlobalsOk` asks nothing. -/
 theorem globalsOk_nil (K : RunCtx) : GlobalsOk K { globals := [] } :=
   ⟨fun _ _ h => (by simp at h), fun _ _ h => (by simp at h), fun _ _ _ h => (by simp at h),
-    fun _ _ h => (by simp at h), fun _ _ _ h => (by simp at h), fun _ _ _ _ _ _ _ _ h => (by simp at h),
+    fun _ _ h => (by simp at h), fun _ _ _ h => (by simp at h), fun _ _ _ h => (by simp at h),
+    fun _ _ _ _ _ _ _ _ h => (by simp at h),
     fun _ _ _ _ _ _ _ _ h => (by simp at h), fun _ _ _ _ _ _ _ _ h => (by simp at h), fun _ _ _ h => (by simp at h),
     fun _ _ h => (by simp at h)⟩
 

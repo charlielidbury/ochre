@@ -44,7 +44,7 @@ theorem clo_I_ctx (dm : DataModel) (D : Decisions) (f g : Sem) (ρ : Assignment)
     meanV (KJ dm D f) ρ φ (.plain .err) (.clo [] fixI []) = meanV (KJ dm D g) ρ φ (.plain .err) (.clo [] fixI []) :=
   -- REFOUND (lead97): by computation before the re-foundation; now by the run's congruence in the globals
   -- (`Knot.meanV_congrN`), `I`'s code naming no global
-  DataModel.Exists.Knot.meanV_congrN (cur' := (KJ dm D f).cur) (KJ dm D f) dm (CJ dm.read g)
+  DataModel.Exists.Knot.meanV_congrN (cur' := (KJ dm D f).cur) (cd' := (KJ dm D f).curDec) (KJ dm D f) dm (CJ dm.read g)
     ⟨fun _ => true, fun _ => true, fun _ => false⟩ ρ φ
     ⟨fun _ _ _ _ => ⟨rfl, fun _ _ => rfl⟩, fun _ _ _ _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩ (fun _ _ h => by cases h) _ _ (by decide)
 
@@ -227,8 +227,8 @@ theorem fJ_eq_fI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv)
     unfold fixClo fixTy fixCod
     simp only [runDoms_nat (KJ dm D .err) ρ φ (stateOf 0 []) hpJ, runDoms_nat (KI dm D φ) ρ φ (emptyState 0) hpI,
       codOf_nat, bindsOf_nat (KJ dm D .err) ρ φ (stateOf 0 []) hpJ, bindsOf_nat (KI dm D φ) ρ φ (emptyState 0) hpI]
-    rw [DataModel.Exists.Knot.fixG_congrN (cur' := none) (KJ dm D .err) dm (CI dm.read φ) ρ φ
-      (fun hint s₂ => DataModel.Exists.Knot.runT_congrN (cur' := none) (KJ dm D .err) dm (CI dm.read φ)
+    rw [DataModel.Exists.Knot.fixG_congrN (cur' := none) (cd' := none) (KJ dm D .err) dm (CI dm.read φ) ρ φ
+      (fun hint s₂ => DataModel.Exists.Knot.runT_congrN (cur' := none) (cd' := none) (KJ dm D .err) dm (CI dm.read φ)
         ⟨fun _ => true, fun _ => true, fun _ => false⟩ ρ φ
         ⟨fun _ _ _ _ => ⟨rfl, fun _ _ => rfl⟩, fun _ _ _ _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩ (fun _ _ h => by cases h) true bodyI hint s₂
         (by decide))]

@@ -654,7 +654,7 @@ theorem globGrow_one (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F 
       exact ⟨hn.symm, h.symm⟩
     · cases h
   refine ⟨fun n g hf _ ρ => ?_, fun n g hf _ ρ φ => ?_, fun n g t hf ht => ?_, fun n g hf _ => ?_,
-    fun n g b hf hc => ?_, fun n gd _ _ _ _ _ _ hf _ ht => ?_, fun n gd _ _ _ _ _ _ hf _ ht => ?_,
+    fun n g b hf hc => ?_, fun n g b hf hc => ?_, fun n gd _ _ _ _ _ _ hf _ ht => ?_, fun n gd _ _ _ _ _ _ hf _ ht => ?_,
     fun n gd _ _ _ _ _ _ hf _ ht => ?_, fun n g t hf ht => ?_, fun n g hf => ?_⟩
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
     rw [hglob _ rfl, meanV]; rfl  -- REFOUND (lead99): meanV at `Nat` by its equation
@@ -666,6 +666,8 @@ theorem globGrow_one (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F 
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
     rw [hglob _ rfl]
     exact ⟨1, rfl⟩
+  · obtain ⟨rfl, rfl⟩ := hfind n g hf
+    exact absurd (by rw [hc]; rfl) (hcur _ rfl)
   · obtain ⟨rfl, rfl⟩ := hfind n g hf
     exact absurd (by rw [hc]; rfl) (hcur _ rfl)
   · obtain ⟨rfl, rfl⟩ := hfind n gd hf; cases ht

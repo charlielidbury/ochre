@@ -29,7 +29,7 @@ noncomputable def CR (G : Sem × TyS) : CodeMeaning :=
 /-- **The run's context while `R`'s body is checked at stage `b + 1`**: `R` means `G`, the definition being checked
 at bound `b`. -/
 noncomputable def KR (dm : DataModel) (D : Decisions) (Δ : Nat → TyS) (G : Sem × TyS) (b : Nat) : RunCtx :=
-  { dm := dm, Γ := [], C := CR G, D := D, Δ := Δ, cur := some ("R", b) }
+  { dm := dm, Γ := [], C := CR G, D := D, Δ := Δ, cur := some ("R", b), curDec := some 0 }
 
 /-- The rank `R` decreases on: its parameter's. -/
 noncomputable def rkR : List Sem → Nat := fixRank (some 0)
@@ -701,7 +701,8 @@ theorem ctxS_R (Δ : Nat → TyS) (hGl : G.2.label = none) (hGc : ClosedTip dm.r
       simp only [KR, Option.some.injEq, Prod.mk.injEq, true_and] at hcur
       subst hcur
       show MemBelow (KR dm D Δ G b) ((CR G).global "R") gR b
-      simp only [CR, if_true]; exact hMB Δ }
+      simp only [CR, if_true]; exact hMB Δ
+    curDec := fun n g b' hf _ => by rw [hg] at hf; obtain ⟨rfl, rfl⟩ := find_gR hf; rfl }
 
 /-- **`Pre` at world `Z`'s leaf**, `Z` in flight, under `ρ` with `σ0 = 0`. -/
 theorem pre_lzTR (hGl : G.2.label = none) (hGc : ClosedTip dm.read G.1) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) (Δ : Nat → TyS) (ρ : Assignment)
@@ -839,12 +840,12 @@ theorem split_outR (hSp : SplitRInv) {Δ : Nat → TyS} {b : Nat} {fn : List Sem
     · rw [hsz] at hσ
       obtain rfl : σ = 0 := by omega
       exact ⟨rfl, by show ΔPS 0 = Δ 0; rw [hΔ0]; rfl⟩
-    · -- lead147: the reference's test at the bound, from `a < b` (`KR` names no decreasing position: the rank read is 0)
+    · -- lead147: the reference's test at the bound, from `a < b` (the argument `σ1 ↦ a`, at `KR`'s decreasing position 0)
       refine mean_vR (K := { KR dm D Δ (GR dm.read φ b fn) b with Δ := ΔPS }) hd.2.2.2.2.2.2
         (fun n b' hc _ => by
           simp only [KR, Option.some.injEq, Prod.mk.injEq] at hc
           obtain ⟨-, rfl⟩ := hc
-          show 0 < b; omega) _ (s' := emptyState 0) ?_ ?_
+          simp [RunCtx.curRank, KR, ρS, semRank, semHeight, Sem.asNat, Sem.as] <;> omega) _ (s' := emptyState 0) ?_ ?_
       have e1 : ({ KR dm D Δ (GR dm.read φ b fn) b with Δ := ΔPS } : RunCtx).C.global "R" = GR dm.read φ b fn := by
         simp [KR, CR]
       rw [e1]

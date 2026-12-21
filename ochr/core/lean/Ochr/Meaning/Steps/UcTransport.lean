@@ -108,13 +108,13 @@ theorem memBelow_uc (G : Sem × TyS) (g : GDef) (b : Nat) : MemBelow (KU K u) G 
 
 theorem globalsOk_uc (st : MState) : GlobalsOk (KU K u) st ↔ GlobalsOk K st := by
   constructor
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩
-    refine ⟨?_, ?_, ?_, h4, fun n g b e1 e2 => (memBelow_uc K u _ g b).1 (h5 n g b e1 e2), (fixEqG_uc K u st).1 h6, (acceptedMeanG_uc K u st).1 h7, (retKindG_uc K u st).1 h8, h9, h10⟩
+  · rintro ⟨h1, h2, h3, h4, h5, hcd, h6, h7, h8, h9, h10⟩
+    refine ⟨?_, ?_, ?_, h4, fun n g b e1 e2 => (memBelow_uc K u _ g b).1 (h5 n g b e1 e2), hcd, (fixEqG_uc K u st).1 h6, (acceptedMeanG_uc K u st).1 h7, (retKindG_uc K u st).1 h8, h9, h10⟩
     · simpa only [meanV_uc] using h1
     · simpa only [meanV_uc] using h2
     · intro n g t e1 e2 e3 ρ φ; have := h3 n g t e1 e2 e3 ρ φ; rw [meanV_uc, run_uc] at this; exact this
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩
-    refine ⟨?_, ?_, ?_, h4, fun n g b e1 e2 => (memBelow_uc K u _ g b).2 (h5 n g b e1 e2), (fixEqG_uc K u st).2 h6, (acceptedMeanG_uc K u st).2 h7, (retKindG_uc K u st).2 h8, h9, h10⟩
+  · rintro ⟨h1, h2, h3, h4, h5, hcd, h6, h7, h8, h9, h10⟩
+    refine ⟨?_, ?_, ?_, h4, fun n g b e1 e2 => (memBelow_uc K u _ g b).2 (h5 n g b e1 e2), hcd, (fixEqG_uc K u st).2 h6, (acceptedMeanG_uc K u st).2 h7, (retKindG_uc K u st).2 h8, h9, h10⟩
     · simpa only [meanV_uc] using h1
     · simpa only [meanV_uc] using h2
     · intro n g t e1 e2 e3 ρ φ; rw [meanV_uc, run_uc]; exact h3 n g t e1 e2 e3 ρ φ

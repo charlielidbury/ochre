@@ -108,7 +108,9 @@ def FixCheckAt (P : ProgState) (d : Def) (st' : MState) (w : FixWit) : Prop :=
 /-- **The context of the check at bound `b`**: the item's context with the definition under check at `b`, meaning its
 stage-`b` closure (formed at the stage's context, at the knot's assignment and future). -/
 noncomputable def ctxB (P : ProgState) (d : Def) (st' : MState) (ρ : Assignment) (φ : Future) (b : Nat) : RunCtx :=
-  ctxAt dm Γ P (D st') (some (d.name, b, stageClo (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b))
+  -- lead147: the context names the definition's decreasing position (`RunCtx.curDec`, the reference's test at the bound)
+  { ctxAt dm Γ P (D st') (some (d.name, b, stageClo (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b)) with
+    curDec := d.dec }
 
 /-- The knot's induction hypothesis at `b`: stage `b` is good at member arguments of rank below `b`. -/
 def GoodBelowB (K : RunCtx) (ρ : Assignment) (φ : Future) (d : Def) (b : Nat) : Prop :=
@@ -387,8 +389,9 @@ theorem knot_step
   obtain ⟨hm, htn, hsz, htd, -, ⟨_, hrt⟩, hgr, hkt, hkc, hcl0, hrb, -, -⟩ := hck
   obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, het, hhole, hdt, hhint⟩ := hstart ρ φ b a hIH ha hlt
   have hGmem := stageClo_mem (P.ctx dm D Γ st') ρ φ d b (hfits ρ φ) hIH
-  have hfc0 : Strict.FundCtx (ctxB dm D Γ P d st' ρ φ b) :=
-    fundCtx_ctxAt dm Γ P (D st') d.name b _ hP.mem hP.lab (.inl hGmem) rfl hsorts
+  have hfcA := fundCtx_ctxAt dm Γ P (D st') d.name b _ hP.mem hP.lab (.inl hGmem) rfl hsorts
+  -- lead147: `ctxB` is `ctxAt` with the decreasing position (`curDec`), which `FundCtx` does not read
+  have hfc0 : Strict.FundCtx (ctxB dm D Γ P d st' ρ φ b) := ⟨hfcA.globals, hfcA.sorts⟩
   have hfc : Strict.FundCtx (ctxBΔ dm D Γ P d st' ρ φ b Δa) := ⟨hfc0.globals, hfc0.sorts⟩
   have hall := fun u => hsteps (KU (ctxBΔ dm D Γ P d st' ρ φ b Δa) u) φ ⟨_, rfl⟩ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ rfl hm htn hsz htd hgr hkt hkc hcl0 hrb hpre htie

@@ -184,7 +184,8 @@ theorem nok_param {d : IndDecl} (h : declNok d = true) {j : Nat} {hn : Hint} {PT
 /-- **Faithfulness carries to a context with other globals and another function under check** where the declarations'
 types name no global (their runs read neither, `Knot.runT_congrN`). -/
 theorem declFaithful_C {K : RunCtx} {d : IndDecl} (hd : declNok d = true) (C' : CodeMeaning) (c : Option (String × Nat))
-    (Δ' : Nat → TyS) (h : DeclFaithful K d) : DeclFaithful { K with C := C', cur := c, Δ := Δ' } d := by
+    (cd : Option Nat) (Δ' : Nat → TyS) (h : DeclFaithful K d) :
+    DeclFaithful { K with C := C', cur := c, curDec := cd, Δ := Δ' } d := by
   intro Δ ρ
   obtain ⟨hf, hp, hrec⟩ := h Δ ρ
   have hA : AgreeN { K with Δ := Δ } K.dm C' NG :=
@@ -192,10 +193,10 @@ theorem declFaithful_C {K : RunCtx} {d : IndDecl} (hd : declNok d = true) (C' : 
   refine ⟨fun ps ci i e FT hl hpt hft he hFT r s' hrun => ?_, fun ps j hn PT hpt hj hPT r s' hrun => ?_,
     ⟨hrec.types, hrec.values, hrec.smallOnly, hrec.leafOk⟩⟩
   · refine hf ps ci i e FT hl hpt hft he hFT r s' ?_
-    rw [DataModel.Exists.Knot.run_congrN { K with Δ := Δ } K.dm C' NG ρ noFuture (cur' := c) hA (fun _ _ h => by cases h) FT _ _ (nok_field hd hFT)]
+    rw [DataModel.Exists.Knot.run_congrN { K with Δ := Δ } K.dm C' NG ρ noFuture (cur' := c) (cd' := cd) hA (fun _ _ h => by cases h) FT _ _ (nok_field hd hFT)]
     exact hrun
   · refine hp ps j hn PT hpt hj hPT r s' ?_
-    rw [DataModel.Exists.Knot.run_congrN { K with Δ := Δ } K.dm C' NG ρ noFuture (cur' := c) hA (fun _ _ h => by cases h) PT _ _ (nok_param hd hPT)]
+    rw [DataModel.Exists.Knot.run_congrN { K with Δ := Δ } K.dm C' NG ρ noFuture (cur' := c) (cd' := cd) hA (fun _ _ h => by cases h) PT _ _ (nok_param hd hPT)]
     exact hrun
 
 
@@ -476,6 +477,7 @@ theorem globalsOk_B (P : ProgState) (st : MState) (hd : DecR (KS dm Γ P st).D) 
     subst hb
     rw [KB_R, stageClo_GR P st hd ρ φ b']
     exact memBelow_GRK _ hgb ⟨hd.2.1, hd.2.2.2.1⟩
+  curDec := fun n g b' hf _ => by rw [hg] at hf; obtain ⟨rfl, rfl⟩ := find_gR hf; rfl
 
 /-- **The assignment at `R`'s generic state** in the check's context with `Δa = ΔP` (`σ0 : Nat` read at its number). -/
 theorem asg_B (P : ProgState) (st : MState) (ρ : Assignment) (φ : Future) (b : Nat) (I : List IndDecl) (u : Nat) (ρa : Assignment)
@@ -506,7 +508,7 @@ theorem pre_B (P : ProgState) (st : MState) (hd : DecR (KS dm Γ P st).D)
     (hρ : ∃ m, ρa 0 = .el0 Nat m) :
     Pre (KB (dm := dm) (Γ := Γ) P st ρ φ b ColumnP.ΔP) ρa (st0R P.inds u) := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_st0R]
-  · refine ⟨hΓP, hcov, fun d hdm => declFaithful_C (K := KS dm Γ P st) (hnok d hdm) (ctxB dm (chainDecisions F) Γ P defR st ρ φ b).C (some ("R", b)) ColumnP.ΔP (hfaith d hdm), fun n => ?_,
+  · refine ⟨hΓP, hcov, fun d hdm => declFaithful_C (K := KS dm Γ P st) (hnok d hdm) (ctxB dm (chainDecisions F) Γ P defR st ρ φ b).C (some ("R", b)) (some 0) ColumnP.ΔP (hfaith d hdm), fun n => ?_,
       globalsOk_B P st hd ρ φ b _ hgb rfl, fun d hd c j => fieldTermRef_of_declNoRef (hnr d hd) c j, fun n => ?_⟩
     · show (if n = "R" then _ else P.baseC.global n).2.label = none
       split
