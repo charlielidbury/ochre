@@ -1,6 +1,7 @@
 import Ochr.Meaning.Steps.Master
 import Ochr.Meaning.Steps.Machine.StepInv
 import Ochr.Meaning.Steps.Machine.EvalInvF
+import Ochr.Meaning.Steps.Machine.EvalTyping
 
 /-!
 # The checker's facts the master's steps use, at any erased depth (lead23, 2026-11-22; docs/31 D155)
@@ -71,7 +72,10 @@ def LetInvD : Prop :=
       Kern st₃ (st'.withTempT v T?) ∧ Form.ModeEq st₃ st' ∧
       DecTab D st₁ ∧ DecTab D st₂ ∧
       (∀ T', T₀ = some T' → ∃ (s : MState) (b : Nat), Kern st₁ s ∧ Runs (Ochr.readingAgrees n true h (some T') du v₀) s b () s) ∧
-      T₀.isSome = true
+      T₀.isSome = true ∧
+      -- lead154 (row 9): the body's exit has the `let`'s entry flag (the two runs restore it, `eval_typing`; the
+      -- bookkeeping between them does not write it)
+      st₂.typing = st.typing
 
 set_option maxHeartbeats 4000000 in
 /-- **`LetInvD`, PROVED**: `letInvR`'s proof; the mode at `u`'s entry is the `let`'s state with `wantTy` set. -/
@@ -151,7 +155,7 @@ theorem letInvD : LetInvD := by
     refine ⟨du', { s₂ with wantTy := true }, s₃,
       { s₃ with env := Env.pushBindE s₃.env x (some T') v₀ (s₃.lastProof || du'.isProof) du', callTyLater := none, tailDecl := s₂.curDecl, wantTy := s₂.wantHere, tailNext := s₂.curTail },
       s₈, s₁₀, v₀, r, (some T'), s₃.lastProof || du'.isProof, _, _, _, ?_, ?_, htn, htd, rfl, hu, ?_, ?_, ?_, rfl, hw',
-      hdr, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      hdr, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · exact ⟨rfl, rfl, rfl, rfl⟩
     · exact decTab_declOf_at hDst hdu
@@ -167,6 +171,9 @@ theorem letInvD : LetInvD := by
       refine ⟨_, _, ?_, hra⟩
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rfl
+    · have e1 := eval_typing hw'
+      have e2 := eval_typing hu
+      exact e1.trans (Eq.trans (by rfl) (e2.trans (by rfl)))
 
 /-- **`evalCore` of `S(u)`, at any erased depth** (lead24): the machine lane's `SuccInvR` with `ModeR` for `Mode` and
 the mode at `u`'s entry the entry's (`ModeEq`) where `SuccInvR` concludes `Mode`. -/

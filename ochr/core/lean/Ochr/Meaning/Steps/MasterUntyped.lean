@@ -1240,7 +1240,14 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop
   obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
-    (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂ hrd
+    (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂
+    -- lead154 (row 9): untyped, the reference's drop is an entry condition: its run of the whole `let` succeeds
+    (fun _ hl => by
+      have hok'' := hok rfl
+      rw [runT_letIn _ _ x u w s hfl, hxu'] at hok''
+      simp only [bind, Option.bind] at hok''
+      rw [hpb, hth, hxw'] at hok''
+      exact letDrop_of_isSome (x := rw') hok'' hl) hrd
   obtain rfl : v = r := popped_of_topTemps hne₂ htt hk₃
   have hext : Ext K ρ π st st' ρ₂ Δ₂ π₂ :=
     (he₁.congr hk₀.absTy hk₀.nextLoan hkB.absTy hkB.nextLoan).trans
@@ -1451,7 +1458,14 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop
   obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
-    (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂ hrd
+    (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂
+    -- lead154 (row 9): untyped, the reference's drop is an entry condition: its run of the whole `let` succeeds
+    (fun _ hl => by
+      have hok'' := hok rfl
+      rw [runT_letIn _ _ x _ w s hfl, hxu'] at hok''
+      simp only [bind, Option.bind] at hok''
+      rw [hpb, hth, hxw'] at hok''
+      exact letDrop_of_isSome (x := rw') hok'' hl) hrd
   obtain rfl : v = r := popped_of_topTemps hne₂ htt hk₃
   have hext : Ext K ρ π st st' ρ₂ Δ₂ π₂ :=
     (he₁.congr hk₀.absTy hk₀.nextLoan hkB.absTy hkB.nextLoan).trans

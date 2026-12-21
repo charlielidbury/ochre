@@ -2,6 +2,7 @@ import Ochr.Meaning.Steps.MasterTail
 import Ochr.Meaning.Steps.FragLet
 import Ochr.Meaning.Steps.MachineClean
 import Ochr.Meaning.Steps.TempsUniform
+import Ochr.Meaning.Steps.EvalCoreTyping
 
 /-!
 # The master induction's `let` step, typed and unerased, in general (lead22, 2026-11-22; docs/31 D152)
@@ -198,6 +199,32 @@ theorem letPush_old_breaks_fits {D : Decisions} {Γ : List IndDecl} {sc : List D
   have := (h (.var 0) rfl).1 .zero n args rfl hD hΓ
   simp [Value.fitsInd] at this
 
+open Classical in
+/-- **The reference's drop succeeds only as `LetDrop` says** (PROVED, by unfolding; the converse of `letDrop_eval`,
+lead154): where the state has a frame, a drop of the top binding that returns something is a `LetDrop`. -/
+theorem letDrop_of_isSome {K : RunCtx} {φ : Future} {s₂ : SState} {x : Res}
+    (h : (let held : Option Nat := match s₂.env.getLast? with
+        | some fr => s₂.shape (.bind s₂.topIdx (fr.binds.length - 1))
+        | none => none
+      if (match held with | some l => EndOk K φ s₂ l | none => LetLendersOk K φ s₂) then
+        let s := match held with | some l => s₂.endLabel l | none => letLenders s₂
+        some (x, s.dropLast)
+      else none).isSome)
+    (hl : s₂.env.getLast?.isSome) : ∃ s₃, LetDrop K φ s₂ s₃ := by
+  obtain ⟨frs, hfr⟩ := Option.isSome_iff_exists.1 hl
+  simp only [hfr] at h
+  cases hsh : s₂.shape (.bind s₂.topIdx (frs.binds.length - 1)) with
+  | none =>
+    simp only [hsh] at h
+    split at h
+    · exact ⟨_, frs, hfr, .inl ⟨hsh, ‹_›, rfl⟩⟩
+    · simp at h
+  | some L =>
+    simp only [hsh] at h
+    split at h
+    · exact ⟨_, frs, hfr, .inr ⟨L, hsh, ‹_›, rfl⟩⟩
+    · simp at h
+
 /-- **The drop of a `let`'s binding, on both sides** (NEW; the fragment's `drop_frag` for every value): the
 checker's successful `dropTopBind` from a state meeting `Pre`, related to a good reference state, is matched by
 the reference's drop of its top binding (`LetDrop`), keeping the temporaries, only growing the tables, with
@@ -208,6 +235,10 @@ programs, each re-run restoring the stack it saved) and the goal (the goal claus
 def LetDropG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (W st₃ : MState) (s₂ : SState) (n bh : Nat),
     0 < W.env.size → Pre K ρ W → Rel K ρ φ π W s₂ → Strict.SGood K.dm K.Γ φ s₂ →
+    -- lead154 (row 9, lead144's attack): in a run that is not type-checking the checker's drop ends a borrow without
+    -- re-testing its content, so the reference's strict end is an ENTRY condition there (the untyped consumers hold it
+    -- from the reference's run of the whole `let`); in a type-checking run it is concluded
+    (W.typing = false → s₂.env.getLast?.isSome → ∃ s₃, LetDrop K φ s₂ s₃) →
     Runs (Ochr.dropTopBind n) W bh () st₃ →
     ∃ s₃, LetDrop K φ s₂ s₃ ∧ topTemps st₃.env = topTemps W.env ∧
       (W.absTy.size ≤ st₃.absTy.size ∧ W.nextLoan ≤ st₃.nextLoan) ∧ Pre K ρ st₃ ∧ Rel K ρ φ π st₃ s₃ ∧
@@ -321,14 +352,14 @@ variable {K : RunCtx} {φ : Future}
 theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
     (hTK : TypedKeptG) (hVC : ValsCongrA) (hFT : EvalFitsT) (hcl : MachineClean) (hQB : QuietDropTopBindG)
     (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term} (ih : IH K φ (m + 3)) :
-    CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size) (· = true) := by
-  intro st st' typed hint v T? s π hue hne hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl _ hD given hgc bh h
+    CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size ∧ st.typing = true) (· = true) := by
+  intro st st' typed hint v T? s π hue ⟨hne, hflag⟩ hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl _ hD given hgc bh h
   subst hty
   have huc : K.uc = none := hue.none_of_typed
   -- D158: the right-hand side returned a type (a typed run defers none), so the promised type's clause of its step is
   -- not consumed here
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
-    hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hRA, hT₀s⟩ := Machine.letInvD m x u w hint st st' bh v T? K.D htn htd hD h
+    hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hRA, hT₀s, hty₂⟩ := Machine.letInvD m x u w hint st st' bh v T? K.D htn htd hD h
   obtain ⟨habu, habw⟩ := absBelow_letIn hab
   have hnhu : u.hasHolePrim = false := by simp [Term.hasHolePrim] at hnh; exact hnh.1
   have hnhw : w.hasHolePrim = false := by simp [Term.hasHolePrim] at hnh; exact hnh.2
@@ -417,7 +448,12 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop
   obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
-    (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂ hrd
+    (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂
+    -- lead154 (row 9): the run is type-checking, and the body's exit has the `let`'s flag (`LetInvD`)
+    (fun hf _ => by
+      have h1 : st₂.typing = false := hf
+      rw [hty₂, hflag] at h1
+      cases h1) hrd
   obtain rfl : v = r := popped_of_topTemps hne₂ htt hk₃
   have hext : Ext K ρ π st st' ρ₂ Δ₂ π₂ :=
     (he₁.congr hk₀.absTy hk₀.nextLoan hkB.absTy hkB.nextLoan).trans
@@ -480,13 +516,16 @@ theorem stepLetIn_typed (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.letIn x u w)
-      (fun st => (0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
-        (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) (· = true) :=
+      (fun st => ((0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
+        (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) ∧ st.typing = true) (· = true) :=
     fun st st' typed hint v T? s π hue hP => letIn_core (K := { K with Δ := Δ }) hDS hPu hDr hTK hVC hFT hcl hQB ⟨hc.globals, hc.sorts⟩ ih
-      st st' typed hint v T? s π hue hP.1.1
-  exact eval_of_coreK (K := { K with Δ := Δ }) Machine.evalInvD
-    (fun a b hk hf ha => ⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
-      by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩)
+      st st' typed hint v T? s π hue ⟨hP.1.1.1, hP.2⟩
+  -- lead154 (row 9): the core is handed the run's typing flag (`eval_of_coreK_typing`)
+  exact Machine.eval_of_coreK_typing (K := { K with Δ := Δ })
+    (Pc := fun st => ((0 < st.env.size ∧ st.deferCallTy = false) ∧ K.D.declOf (DecideScope.topReadings st) (.letIn x u w) ≠ .any ∧
+        (K.D.declOf (DecideScope.topReadings st) (.letIn x u w)).isProof = false) ∧ st.typing = true)
+    (fun a b typed hT hk hf htyb ha => ⟨⟨⟨by rw [← ColumnC.size_of_erase hk.env]; exact ha.1.1, hf⟩,
+      by rw [← ColumnC.topReadings_kern hk]; exact ha.2⟩, htyb.trans hT⟩)
     (fun w e => by cases e) (fun f as h e => by cases e) (fun st hst => hst.2) hc'
 
 end
