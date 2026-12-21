@@ -274,7 +274,7 @@ theorem lemmaCallStep_of {K : RunCtx} {φ : Future} (hR : LemmaCallRunG K φ) (h
       if out.isRef then False else (out.cod acc).true) := hty
   have hrun : runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.call (.const g) as hd) s =
       some ((.proof, .plain (TyM.prop True)), s) := by
-    rw [runT_lemmaCall { K with Δ := Δ } ρ φ _ _ g as hd s hQ _ hP, hargs]; rfl
+    rw [runT_lemmaCall { K with Δ := Δ } ρ φ _ _ g as hd s hQ _ hP hcur, hargs]; rfl
   -- the head's membership
   have hmem : (K.C.global g).1 ∈ₛ[K.dm.read] piTyAt K.dm.read 0 ds out := by
     rw [← hty]; exact hp.ctx.globals.mem g gd hfind hcur

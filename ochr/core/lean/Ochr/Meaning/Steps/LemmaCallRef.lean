@@ -53,14 +53,19 @@ proof** (MODEL; PROVED; the positive form of what was `runT_lemmaCall_none`): th
 it started from, exactly when its arguments' runs (on copies at a statement call) succeed. -/
 theorem runT_lemmaCall (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) (hint : TyS) (g : String)
     (as : List Term) (hd : Bool) (s : SState) (hfl : (K.D.flags (scopeOf s) (.call (.const g) as hd)).2 = true)
-    (P : Prop) (hP : (K.C.global g).2.m = TyM.prop P) :
+    (P : Prop) (hP : (K.C.global g).2.m = TyM.prop P)
+    -- lead156: `g` is not the function under check (the reference tests a constant head at the bound, lead155)
+    (hcur : K.cur.map (·.1) ≠ some g) :
     runT K ρ φ tl hint (.call (.const g) as hd) s =
       (runArgs K ρ φ (K.D.flags (scopeOf s) (.call (.const g) as hd)).1 (K.C.global g).2.m [] as s).map
         fun _ => ((.proof, .plain (TyM.prop True)), s) := by
+  have hng : K.isCur g = false := by
+    cases h : K.isCur g
+    · rfl
+    · obtain ⟨b, hb⟩ := RunCtx.isCur_iff.1 h; exact absurd (by rw [hb]; rfl) hcur
   rw [runT]
   simp only [SM.erasedIf, hfl, if_true, SM.headOf, blockHead?]
-  have hc : runT K ρ φ false (.plain TyM.err) (.const g) = pure (K.C.global g) := by rw [runT]
-  rw [hc]
+  rw [RunCtx.headRun_const_run]
   simp only [bind, pure]
   generalize runArgs K ρ φ (K.D.flags (scopeOf s) (.call (.const g) as hd)).1 (K.C.global g).2.m [] as s = r
   have hco : ∀ asR s', callOf K.dm.read (K.C.global g) asR s' = some ((.proof, .plain (TyM.prop True)), s') :=
@@ -68,7 +73,9 @@ theorem runT_lemmaCall (K : RunCtx) (ρ : Assignment) (φ : Future) (tl : Bool) 
   have hbt : ∀ asR s', BorrowArgsTyped K.dm.read (K.C.global g) asR s' := fun asR s' =>
     borrowArgsTyped_prop _ (K.C.global g).1 (K.C.global g).2 P hP asR s'
   -- lead147: the reference's test at the bound is vacuous at a constant head
-  have hcc : ∀ l, CurCallOk K (Term.const g) l := fun _ => curCallOk_of_not_gfn (fun _ => rfl)
+  have hcc : ∀ l, CurCallOk K (Term.const g) l := fun _ n b hc' hn => by
+    have e : g = n := by simpa [Term.callsGfn] using hn
+    subst e; rw [RunCtx.isCur_iff.2 ⟨b, hc'⟩] at hng; cases hng
   rcases r with _ | ⟨asR, s'⟩
   · rfl
   · simp [hco, hbt, hcc]
@@ -86,7 +93,7 @@ theorem runT_callL {K : RunCtx} {st : MState} (hgl : GlobalsOk K st) (hdec : Top
   have hty : (K.C.global "L").2.m = TyM.prop True := by
     rw [hgl.ty "L" Top.LT.gL hfind hcur ρ]
     exact Top.LT.meanV_tPi_L K ρ hdec
-  exact runT_lemmaCall K ρ φ tl hint "L" as hd s hfl True hty
+  exact runT_lemmaCall K ρ φ tl hint "L" as hd s hfl True hty hcur
 
 /-- The smallest instance, `L(Z)`: its argument's run succeeds, so the call's run is the token at `prop True`, the
 state unchanged (the right-hand side of `runT_callL` is not vacuous). -/
