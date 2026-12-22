@@ -191,6 +191,7 @@ def LemmaCallRunG (K : RunCtx) (φ : Future) : Prop :=
     Rel { K with Δ := Δ } ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
     (Term.call (.const g) as hd).valsOk (Strict.ValsE { K with Δ := Δ } ρ φ) →
     (Term.call (.const g) as hd).absBelow st.absTy.size → (Term.call (.const g) as hd).EmbTyped { K with Δ := Δ } ρ st →
+    (Term.call (.const g) as hd).CurHeadOnly { K with Δ := Δ } →
     HintBelow hint st.absTy.size →
     EvalClean K.Γ st (.call (.const g) as hd) hint → (Term.call (.const g) as hd).hasHolePrim = false →
     DecTab K.D st' → OptTyClean st.absTy.size given →

@@ -383,7 +383,7 @@ ASSUMED is now stated: the borrow case (a field holding a label) is excluded by 
 /-- What every term of the fields satisfies at the constructor's entry (the parts of `EvalAt`'s entry conditions the
 constructor's own give each field). -/
 def FieldsOk (K : RunCtx) (ρ : Assignment) (φ : Future) (st : MState) (as : List Term) : Prop :=
-  ∀ a ∈ as, a.valsOk (Strict.ValsE K ρ φ) ∧ a.absBelow st.absTy.size ∧ a.EmbTyped K ρ st ∧
+  ∀ a ∈ as, a.valsOk (Strict.ValsE K ρ φ) ∧ a.absBelow st.absTy.size ∧ a.EmbTyped K ρ st ∧ a.CurHeadOnly K ∧
     a.valsOk (EmbOk K.Γ) ∧ a.hasHolePrim = false
 
 /-- A field of a data constructor is no statement position: `stmtArgIf` at `false` is the run itself. -/
@@ -758,7 +758,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
   | @cons i sol sol' solF ws0 wsF tys tysF a as st sH s₁ s₂ stF fh w T FT bH b₁ b₂ hFT hHr hE hS hrest ihL =>
     intro Δ ρ π s rh msol mres ts0 hw ht hue hD he hseam htn htd hal heb hstk hkind htyT hfo het hok hnoB hlf
     -- the field's entry conditions at the constructor's entry context, narrowed from `FieldsOk`
-    obtain ⟨hvA, habA, -, hembA, hnhA⟩ := hfo a (List.mem_cons_self ..)
+    obtain ⟨hvA, habA, -, hchoA, hembA, hnhA⟩ := hfo a (List.mem_cons_self ..)
     have hfoR : FieldsOk K ρ₀ φ st₀ as := fun a' ha' => hfo a' (List.mem_cons_of_mem _ ha')
     have hK : ∀ n, (K.C.global n).2.label = none := fun n => (hc.globals n).2
     -- (1) the hint, `CtorHintG`: under an extension, the entry conditions, the alignment, a clean hint
@@ -812,7 +812,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
           (hue.mono (Nat.le_of_eq hkeptH.size.symm)) (hseamH.2.2.2.2.2.1.of_modeEq ⟨rfl, rfl, rfl, rfl⟩)
           hseamH.2.2.2.2.2.2 (.inl (htdH.trans htd)) (hseamH.1.of_kern hk₀) (hseamH.2.1.of_kern hk₀)
           (hseamH.2.2.1.of_kern hk₀) hseamH.2.2.2.1 hvH
-          (absBelow_mono habA heAll.abs) hembA' ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, .of_optTyClean hgcH⟩ hnhA (hokA rfl) hDs₁ none
+          (absBelow_mono habA heAll.abs) hembA' (hchoA.of_cur rfl) ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, .of_optTyClean hgcH⟩ hnhA (hokA rfl) hDs₁ none
           (optTyClean_none _) b₁ hE'
       · have hH : Hf = hintM { K with Δ := ΔH } ρH fh := by rw [hHf, if_neg hO]
         rw [hH] at hokA ⊢
@@ -821,7 +821,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
           (fun _ => htnH.trans htn)
           hseamH.2.2.2.2.2.2 (.inl (htdH.trans htd)) (hseamH.1.of_kern hk₀) (hseamH.2.1.of_kern hk₀)
           (hseamH.2.2.1.of_kern hk₀) hseamH.2.2.2.1 hvH
-          (absBelow_mono habA heAll.abs) hembA' hhbH ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, .of_optTyClean hgcH⟩ hnhA hokA hDs₁ none
+          (absBelow_mono habA heAll.abs) hembA' (hchoA.of_cur rfl) hhbH ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, .of_optTyClean hgcH⟩ hnhA hokA hDs₁ none
           (optTyClean_none _) b₁ hE'
     obtain ⟨hOut, hKeptA, hKindA⟩ := hOutA
     obtain ⟨ρ'', Δ'', π'', r, s', heO, hx, hmean, hagr, hlab, hpre, hrel, -, hgoalO, hTO⟩ := hOut
@@ -1023,7 +1023,8 @@ theorem hasHolePrim_of_mem : ∀ {as : List Term} {a : Term}, a ∈ as → Term.
 theorem fieldsOk_of_ctor {K : RunCtx} {ρ : Assignment} {φ : Future} {st : MState} {ty : String} {c : Nat} {h : Hint}
     {pts as : List Term} {hint : Option Value}
     (hv : (Term.ctor ty c h pts as).valsOk (Strict.ValsE K ρ φ)) (hab : (Term.ctor ty c h pts as).absBelow st.absTy.size)
-    (het : (Term.ctor ty c h pts as).EmbTyped K ρ st) (hec : EvalClean K.Γ st (.ctor ty c h pts as) hint)
+    (het : (Term.ctor ty c h pts as).EmbTyped K ρ st)
+    (hcho : (Term.ctor ty c h pts as).CurHeadOnly K) (hec : EvalClean K.Γ st (.ctor ty c h pts as) hint)
     (hnh : (Term.ctor ty c h pts as).hasHolePrim = false) : FieldsOk K ρ φ st as := by
   intro a ha
   have hsub : ∀ σ, a.anyAtom (· == .abs σ) = true → (Term.ctor ty c h pts as).anyAtom (· == .abs σ) = true :=
@@ -1032,7 +1033,9 @@ theorem fieldsOk_of_ctor {K : RunCtx} {ρ : Assignment} {φ : Future} {st : MSta
   have he' : Term.valsOkList (EmbOk K.Γ) as := by have := hec.vals; simp only [Term.valsOk] at this; exact this.2
   have hn' : Term.hasHolePrimList as = false := by
     simp only [Term.hasHolePrim, Bool.or_eq_false_iff] at hnh; exact hnh.2
-  exact ⟨Term.valsOkList_mem hv' a ha, fun σ hσ => hab σ (hsub σ hσ), het.sub hsub, Term.valsOkList_mem he' a ha,
+  exact ⟨Term.valsOkList_mem hv' a ha, fun σ hσ => hab σ (hsub σ hσ), het.sub hsub,
+    hcho.of_imp (fun _ h => Ochr.Term.headOnlyNL_of_mem ha (by simp only [Ochr.Term.headOnlyN, Bool.and_eq_true] at h; exact h.2)),
+    Term.valsOkList_mem he' a ha,
     hasHolePrim_of_mem ha hn'⟩
 
 
@@ -1261,7 +1264,7 @@ theorem stepCtor_unerased (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hS
   have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
   intro n ih Δ ρ ty c h pts as
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh hr
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh hr
     exact absurd hr (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.ctor ty c h pts as)

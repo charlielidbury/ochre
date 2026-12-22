@@ -234,6 +234,9 @@ def ProofMatchArmsAt (K₀ : RunCtx) (φ : Future) (Δ : Nat → TyS) (ρ : Assi
         (∀ P, a.valsOk P → arm'.valsOk P) ∧
         (∀ σ, arm'.anyAtom (· == .abs σ) = true → a.anyAtom (· == .abs σ) = true) ∧
         (a.hasHolePrim = false → arm'.hasHolePrim = false) ∧
+        -- lead163: the entry condition's syntax (`Term.CurHeadOnly`) is the written arm's too (`bindDataFields` rewrites
+        -- free places only, `mapFreePlace`: a call's head, a global, an embedded value unchanged)
+        (∀ nm, a.headOnlyN nm = true → arm'.headOnlyN nm = true) ∧
         ∀ (stB stB' : MState) (mB bB : Nat) (vB AB : Value), Kern { stc with env := pushArmE stc.env ls } stB →
           Runs (Ochr.eval mB true arm' none (some E)) stB bB (vB, some AB) stB' →
           (K₀.D.flags (DecideScope.topReadings stB) arm').2 = true ∧
@@ -309,6 +312,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
     (hv : (Term.matchInd p ty arms).valsOk (Strict.ValsE { K₀ with Δ := Δ } ρ φ))
     (hab : (Term.matchInd p ty arms).absBelow st.absTy.size) (hvc : (Term.matchInd p ty arms).valsOk (EmbOk K₀.Γ))
     (het : (Term.matchInd p ty arms).EmbTyped { K₀ with Δ := Δ } ρ st)
+    (hcho : (Term.matchInd p ty arms).CurHeadOnly { K₀ with Δ := Δ })
     (hnh : (Term.matchInd p ty arms).hasHolePrim = false) (hgc : OptTyClean st.absTy.size (some E))
     (hA : ProofMatchArmsAt K₀ φ Δ ρ n p arms st s sA π E EndP) :
     ∃ (ρa : Assignment) (Δa : Nat → TyS), (∀ σ, σ < st.absTy.size → ρa σ = ρ σ ∧ Δa σ = Δ σ) ∧
@@ -382,7 +386,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
   have hvA : Term.valsOkArms (Strict.ValsE { K₀ with Δ := Δ } ρ φ) arms := by simpa [Term.valsOk] using hv
   have hva : a.valsOk (Strict.ValsE { K₀ with Δ := Δ } ρ φ) := arms_get_valsOk hget hvA
   have haba : a.absBelow st.absTy.size := fun σ hσ => hab σ (by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
-  obtain ⟨hvt, hat, hht, hbody⟩ := harm' ls arm' rfl
+  obtain ⟨hvt, hat, hht, hho, hbody⟩ := harm' ls arm' rfl
   have hagreeA : ∀ σ, arm'.anyAtom (· == .abs σ) = true → AgreeA { K₀ with Δ := Δ } Δc ρ ρc σ := fun σ hσ =>
     have h := hagreec σ (haba σ (hat σ hσ))
     ⟨h.1.symm, h.2.symm⟩
@@ -410,7 +414,8 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
   -- THE INDUCTION HYPOTHESIS at the witness's arm, as written, after its prefix
   obtain ⟨hO, -⟩ := (ih mB (Nat.lt_trans hmB hmn) Δc ρc).1 K₀.uc arm' stB stB' true none vB (some A) sB π (UcEntry.of_none huc) hmB'
     (fun _ => htnB) hneB htdB hpB hrtB hrelB hSB hvarm habB
-    hetArm (hintBelow_none _) hecB hnhB (fun e => by cases e) hDB (some E) (hgc.mono hszB) bB hrunB
+    hetArm (hcho.of_imp (fun _ h => hho _ (Ochr.Term.arms_get_headOnlyN hget (by simpa [Ochr.Term.headOnlyN] using h))))
+    (hintBelow_none _) hecB hnhB (fun e => by cases e) hDB (some E) (hgc.mono hszB) bB hrunB
   obtain ⟨ρa, Δa, πa, ra, sa, hea, hxa, -, haga, -, hpa, -, -, -⟩ := hO
   -- the arm's type is TRUE at the induction hypothesis's assignment
   obtain ⟨hflB, hend⟩ := hbody stB stB' mB bB vB A hkB hrunB
@@ -463,7 +468,7 @@ theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG 
   -- TYPED: at the given type `E`, the shared callee's content
   obtain ⟨E, rfl, rfl, hA⟩ := hT rfl
   obtain ⟨ρa, Δa, hagree_a, hB_true, hpE, hrE⟩ :=
-    proofMatchCore hFT hPfx hPush hConv hRes hVC hAB ih hue.none_of_typed hp hrt hr hv hab hec.vals het hnh hgc hA
+    proofMatchCore hFT hPfx hPush hConv hRes hVC hAB ih hue.none_of_typed hp hrt hr hv hab hec.vals het hcho hnh hgc hA
   have hExt : Ext { K₀ with Δ := Δ } ρ π st st' ρa Δa π := ⟨habs, hlab, hagree_a, fun _ _ => rfl⟩
   refine ⟨⟨ρa, Δa, π, (.proof, .plain (TyM.prop True)), s, hExt,
     runT_matchInd_proofErased _ _ p ty arms hfl2 hTok htag hns, by rw [meanV], ?_, rfl, hpE, hrE,
@@ -592,7 +597,8 @@ theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeP
     simp only [Term.hasHolePrim, Bool.or_eq_false_iff] at hnh; exact hnh.1
   obtain ⟨ρa, Δa, hagree_a, hB_true, hpE, hrE⟩ :=
     proofMatchCore hFT hPfx hPush hConv hRes hVC hAB ih hue.none_of_typed hp hrt hr hvm habm hvcm
-    (het.sub fun σ h => by simp only [Term.anyAtom] at h ⊢; simp [h]) hnhm hEc hA
+    (het.sub fun σ h => by simp only [Term.anyAtom] at h ⊢; simp [h])
+    (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN])) hnhm hEc hA
   -- `E` is TRUE at the entry's assignment too: it names only unknowns below the entry counter
   have hE0 : StrAgree { K₀ with Δ := Δ } ρ E (.plain (TyM.prop True)) :=
     strAgree_congrA (K := { K₀ with Δ := Δa }) (ρ := ρa) (n := st.absTy.size)

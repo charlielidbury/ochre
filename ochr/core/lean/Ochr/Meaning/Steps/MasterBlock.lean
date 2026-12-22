@@ -201,7 +201,7 @@ def BlockCallPtG (K : RunCtx) (φ : Future) : Prop :=
     (st.curDecl = some (K.D.declOf (DecideScope.topReadings st) mt) ∧ ReadsAt st mt) →
     Pre { K with Δ := Δ } ρ st → RecTie { K with Δ := Δ } ρ st → Rel { K with Δ := Δ } ρ φ π st s →
     Strict.SGood K.dm K.Γ φ s → mt.valsOk (Strict.ValsE { K with Δ := Δ } ρ φ) → mt.absBelow st.absTy.size →
-    mt.EmbTyped { K with Δ := Δ } ρ st → HintBelow hint st.absTy.size → EvalClean K.Γ st mt hint →
+    mt.EmbTyped { K with Δ := Δ } ρ st → mt.CurHeadOnly { K with Δ := Δ } → HintBelow hint st.absTy.size → EvalClean K.Γ st mt hint →
     mt.hasHolePrim = false → K.D.flags (scopeOf s) mt = (false, false) → DecTab K.D st' →
     OptTyClean st.absTy.size given →
     Runs (Ochr.evalCore n false mt hint given) st bh (v, T?) st' →

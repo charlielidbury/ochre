@@ -167,6 +167,28 @@ theorem _root_.Ochr.Term.CurHeadOnly.of_imp {K : RunCtx} {t u : Term} (h : t.Cur
 theorem _root_.Ochr.Term.CurHeadOnly.of_cur {K K' : RunCtx} {t : Term} (hc : K'.cur = K.cur) (h : t.CurHeadOnly K) :
     t.CurHeadOnly K' := fun n b h' => h n b (hc ▸ h')
 
+/-- **Membership, at an arm** (lead163): the arm a match selects (`arms[c]? = some (x, a)`) names `n` only as a call's
+head if the arms do (`Term.headOnlyNArms`); with `CurHeadOnly.of_imp`, the descent to a match's arm. -/
+theorem _root_.Ochr.Term.arms_get_headOnlyN {n : String} : ∀ {arms : List (Hint × Term)} {c : Nat} {x : Hint} {a : Term},
+    arms[c]? = some (x, a) → Ochr.Term.headOnlyNArms n arms = true → a.headOnlyN n = true
+  | [], _, _, _, e, _ => by simp at e
+  | (x', a') :: rest, c, x, a, e, h => by
+    simp only [Ochr.Term.headOnlyNArms, Bool.and_eq_true] at h
+    cases c with
+    | zero => simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at e; obtain ⟨-, rfl⟩ := e; exact h.1
+    | succ c => simp only [List.getElem?_cons_succ] at e; exact Ochr.Term.arms_get_headOnlyN e h.2
+
+/-- **Membership, at a list element** (lead163): an element of a list of terms (a call's argument, a constructor's
+field) names `n` only as a call's head if the list does (`Term.headOnlyNL`). -/
+theorem _root_.Ochr.Term.headOnlyNL_of_mem {n : String} : ∀ {ts : List Term} {t : Term},
+    t ∈ ts → Ochr.Term.headOnlyNL n ts = true → t.headOnlyN n = true
+  | [], _, hm, _ => by simp at hm
+  | t' :: ts, t, hm, h => by
+    simp only [Ochr.Term.headOnlyNL, Bool.and_eq_true] at h
+    rcases List.mem_cons.1 hm with rfl | hm'
+    · exact h.1
+    · exact Ochr.Term.headOnlyNL_of_mem hm' h.2
+
 /-- **`valsOk` reads `blockHead?`'s recognition** (so the two cannot drift): at a sealed block's head it gives `valsOk`
 of the body and codomain `blockHead?` returns. -/
 theorem _root_.Ochr.Term.valsOk_blockHead {P : Value → Prop} {f : Term} {x}

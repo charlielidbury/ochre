@@ -354,6 +354,19 @@ def CallOfOkG (K : RunCtx) (φ : Future) : Prop :=
     BorrowArgsTyped K.dm.read (K.C.global g) asR sc →
     (callOf K.dm.read (K.C.global g) asR sc).isSome
 
+/-- **An accepted global's body names the function under check only as a call's head** (CHECKER; lead163, the entry
+condition `Term.CurHeadOnly`'s source at a call run in place, OPEN.md row 307). The body of a global `g` the table
+holds (`g` not itself the function under check) is code NOT inside the call's term, so the call's own entry condition
+does not reach it. What would establish it: the global table's order (an accepted global was checked before the
+function under check was declared, so its body names it only if a name is declared twice), or the held-code clause of the
+value invariant (lead158 §4: not built). Tested by Sweep's CH01 (row 303) at every recorded evaluation with a function
+under check, an in-place body's among them. -/
+def GlobalBodyHeadOnlyG (K : RunCtx) : Prop :=
+  ∀ (st : MState) (g : String) (gd : GDef) (self : Hint) (hs : List Hint) (ds : List Term) (c : Term) (dec : Option Nat)
+    (body : Term),
+    K.cur.map (·.1) ≠ some g → GlobalsOk K st → st.globals.find? (·.name == g) = some gd →
+    gd.fn? = some (.fix self hs ds c dec body) → body.CurHeadOnly K
+
 /-! ## The reference's run in place, taken apart at the body -/
 
 /-- **The body's run in place succeeds where the call in place does** (`runCallRef` at a global's code: the reservation
@@ -466,13 +479,13 @@ off half passes through `CallEnterG`. In the in-place half: the reference's star
 `callStartG`, PROVED); (E4), the reference's body run in place succeeding, comes from `callOf`'s success (`CallOfOkG`)
 through C1 (`callInPlace_of`), not from the call's hypotheses (which give it only for an untyped call); the body's hint
 is the reference's codomain (`hint_run`); the induction hypothesis (`EvalAt` untyped, at the push's context) gives the
-body's simulation; the decision table at the body's end from the call's end (`exitM` only extends the tables,
+body's simulation (its entry condition `Term.CurHeadOnly` from `GlobalBodyHeadOnlyG`, lead163: the body is code not inside the call's term); the decision table at the body's end from the call's end (`exitM` only extends the tables,
 `grows_exitM`); the pop and the tail are `CallExitG`. -/
 theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex : CallExitG K φ)
     (hhn : HintNoneG K φ) (hhd : HintDeferredG K φ) (hhc : HintComputedG K φ) (hco : CallOfOkG K φ)
     (hpt : CallPtLocalG K φ) (hBC : ArgsHeldU.BorrowDomsCanonG K φ)
     (hpop : ∀ Δ ρ, CallPopG { K with Δ := Δ } ρ φ) (hfc : ∀ Δ, Strict.FundCtx { K with Δ := Δ })
-    (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) :
+    (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) (hGB : GlobalBodyHeadOnlyG K) :
     CallRanSimG K φ := by
   intro n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh gd self hs ds c dec body hcur hns hG hfind hfn hl0
     hff hrt hcpc hm htn hsz hcp hfT hok hD hrun
@@ -529,6 +542,7 @@ theorem callRanSimG_of {K : RunCtx} {φ : Future} (hen : CallEnterG K φ) (hex :
       (hE.rel.widen (bodyUc K.uc (stP.env.size - 1)) (bodyUc_widen _ _)) hSG
       (valsOk_of_valFree _ body hvf.2)
       (fun σ hσ => by rw [noAbs_of_noVal hnv σ] at hσ; cases hσ) (.of_noAbs (noAbs_of_noVal hnv))
+      ((hGB stc g gd self hs ds c dec body hcur hG hfind hfn).of_cur rfl)
       (hE.hintBelow.mono hE.ext.abs) ⟨hE.clean, hbodyR, .of_optTyClean hE.hintClean⟩ hE.hole
       (fun _ => by rw [hK₁, runT_uc, hintM_uc, hE.tail, hH]; exact hbR)
       (DecTab.of_rest hD (grows_exitM e v₀) hexit) none (optTyClean_none _) b hbody
@@ -559,10 +573,10 @@ theorem callFnGW_of_facts {K : RunCtx} {φ : Future} (hU : CallUnderCheckG K φ)
     (hhn : HintNoneG K φ) (hhd : HintDeferredG K φ) (hhc : HintComputedG K φ) (hco : CallOfOkG K φ)
     (hpt : CallPtLocalG K φ) (hBC : ArgsHeldU.BorrowDomsCanonG K φ)
     (hpop : ∀ Δ ρ, CallPopG { K with Δ := Δ } ρ φ) (hfc : ∀ Δ, Strict.FundCtx { K with Δ := Δ })
-    (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) :
+    (hGΔ : ∀ Δ st, GlobalsOk K st → GlobalsOk { K with Δ := Δ } st) (hGB : GlobalBodyHeadOnlyG K) :
     CallFnGW K φ :=
   callFnGW_of hU
-    (callAcceptedFF_of (callRanSimG_of hen hex hhn hhd hhc hco hpt hBC hpop hfc hGΔ) hpt hBC hpop hfc hGΔ)
+    (callAcceptedFF_of (callRanSimG_of hen hex hhn hhd hhc hco hpt hBC hpop hfc hGΔ hGB) hpt hBC hpop hfc hGΔ)
     hF
 
 end Ochr.Meaning.Steps.Form.Master

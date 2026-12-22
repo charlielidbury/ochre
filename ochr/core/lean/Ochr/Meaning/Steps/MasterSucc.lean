@@ -411,14 +411,14 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
       subst hn'
       exact (ih m (by omega) K.Δ ρ).2.2 K.uc u (hopen rfl rfl ha) st₀ st₁ Hs v₀ T₀ s π (hue.mono (by simp [hsz₀]))
         (hm.of_modeEq hm₀) (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS
-        (by simpa [Term.valsOk] using hv) hab' ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm)
+        (by simpa [Term.valsOk] using hv) hab' ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm) (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN]))
         ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hHC⟩ hnh' (hokU rfl)
         (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
     · have hH : Hs = hintM K ρ hu := by rw [hHs, if_neg hO]
       rw [hH] at hokU ⊢
       exact (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (by simp [hsz₀])) (hm.of_modeEq hm₀) (fun _ => htn₀)
         (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS (by simpa [Term.valsOk] using hv) hab'
-        ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm) hHB
+        ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm) (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN])) hHB
         ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hHC⟩ hnh' hokU
         (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
   replace hOu := outGK_of_outLK hOu
@@ -525,7 +525,7 @@ theorem stepSucc (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hNT 
           (K.D.declOf (DecideScope.topReadings st) (.succ u)).isProof = false) := by
   intro n ih Δ ρ u
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.succ u)

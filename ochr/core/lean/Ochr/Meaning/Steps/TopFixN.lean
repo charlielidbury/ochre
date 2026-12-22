@@ -141,7 +141,7 @@ theorem fixN_good
   have hfc : Strict.FundCtx (ctxN dm D Γ P w Δa) := ⟨hfc0.globals, hfc0.sorts⟩
   have hall := fun u => hsteps (KU (ctxN dm D Γ P w Δa) u) φ ⟨_, rfl⟩ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ rfl hm htn hsz htd hgr hkt hkc hcl0 hrb
-    hpre htie hrel hsg hvals hab het hcho hhole hdt hrt
+    hpre htie hrel hsg hvals hab het (fun _ _ hc => by cases hc) hhole hdt hrt
   have heq := (congrArg (fun h => runT (ctxN dm D Γ P w Δa) ρa φ true h d.body
       (startU (P.ctx dm D Γ w.st₁) ρ φ d.doms d.cod a)) hhint).trans (hcongr ρ ρa Δa φ _ _)
   refine hleaf ρ ρa Δa φ π a ha hpre hrel hhint hT heq (fun r s' hx => ?_)

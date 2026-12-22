@@ -367,7 +367,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
       have hH : Hv = asgHintM K φ p u s := by rw [hHv, if_pos ⟨rfl, hn, ho⟩]
       exact (ih (n + 1) (by omega) K.Δ ρ).2.2 K.uc u ho st₀ st₁ Hv v₀ T₀ s π (hue.mono (Nat.le_of_eq hsz₀.symm))
         (hm.of_modeEq hm₀) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
-        (by simpa [Term.valsOk] using hv) (fun σ hσ => Nat.lt_of_lt_of_le (hab' σ hσ) hq₀.absSize) het₀
+        (by simpa [Term.valsOk] using hv) (fun σ hσ => Nat.lt_of_lt_of_le (hab' σ hσ) hq₀.absSize) het₀ (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN]))
         ⟨hcl₀, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hhc₀⟩ (by simpa [Term.hasHolePrim] using hnh)
         (by rw [htn₀, htn, hH]; exact hokA rfl) hDb₁ none (optTyClean_none _) b₁ hu₀
     · have hH : Hv = hintM K ρ hu := by rw [hHv, if_neg hO]
@@ -377,7 +377,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
       rw [hH]
       exact (ih (n + 1) (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (Nat.le_of_eq hsz₀.symm))
         (hm.of_modeEq hm₀) (fun _ => htn₀.trans htn) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
-        (by simpa [Term.valsOk] using hv) (fun σ hσ => Nat.lt_of_lt_of_le (hab' σ hσ) hq₀.absSize) het₀ hhb₀
+        (by simpa [Term.valsOk] using hv) (fun σ hσ => Nat.lt_of_lt_of_le (hab' σ hσ) hq₀.absSize) het₀ (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN])) hhb₀
         ⟨hcl₀, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hhc₀⟩ (by simpa [Term.hasHolePrim] using hnh) hokU hDb₁ none
         (optTyClean_none _) b₁ hu₀
   replace hOu := outGK_of_outLK hOu
@@ -532,7 +532,7 @@ theorem stepAssign_direct (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMe
   have hQO : QuietOpenWriteG := quietOpenWriteG
   intro n ih Δ ρ p u hdir
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h

@@ -377,6 +377,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
     (hclW : StClean stW) (hrM : (Term.matchNat p z u).valsOk (EmbOk K.Γ)) (hSA : Strict.SGood K.dm K.Γ φ sA)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsE K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hetW : (Term.matchNat p z u).EmbTyped { K with Δ := ΔW } ρW stW)
+    (hcho : (Term.matchNat p z u).CurHeadOnly K)
     (hnh : (Term.matchNat p z u).hasHolePrim = false)
     (heW : Ext K ρ π st stW ρW ΔW πW) (hKW : Kept st stW) (htnW : stW.tailNext = false) (htdW : stW.tailDecl = none)
     (hgW : hintM { K with Δ := ΔW } ρW stW.goal = hintM K ρ st.goal) (hTW : TempsMean K ρ φ π st stW ρW ΔW πW)
@@ -411,7 +412,7 @@ theorem matchArm_leaf (hJI : JoinContInv) (hJ : JoinContG) (hVC : ValsCongrA) (h
       fun σ hσ => (heW.agree σ hσ).1) (hrW.of_kern hkJ) hSA (hVC K ΔW ρ ρW φ _ hagree hva)
     (absBelow_mono haba (by rw [← hkJ.absTy]; exact heW.abs))
     ((hetW.sub (fun σ hσ => by split at hσ <;> simp [Term.anyAtom, hσ])).of_absTy
-      (show stJ.absTy = stW.absTy from hkJ.absTy.symm)) hnha hD₁ harm
+      (show stJ.absTy = stW.absTy from hkJ.absTy.symm)) (hcho.of_imp (fun _ h => by split <;> simp_all [Ochr.Term.headOnlyN])) hnha hD₁ harm
   obtain ⟨stl, v, T, ⟨bk, stk, hkr⟩, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁, hT₁⟩, hK₁⟩ := hO.1 harmfl
   -- the arm's reference run at the start's context and hint
   have hgJ : hintM { K with Δ := ΔW } ρW stJ.goal = hintM K ρ st.goal := by rw [← hkJ.goal]; exact hgW
@@ -453,6 +454,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
     (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsE K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (het : (Term.matchNat p z u).EmbTyped K ρ st)
+    (hcho : (Term.matchNat p z u).CurHeadOnly K)
     (hnh : (Term.matchNat p z u).hasHolePrim = false) (hD : DecTab K.D st')
     {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail n (.matchNat p z u) k) st bh pt_hrun st') (hdir : p.Direct)
     (hfl2 : (K.D.flags (scopeOf s) (.matchNat p z u)).2 = false) :
@@ -480,7 +482,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
   have hgA : hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal := by rw [hgA₀, hk₀.goal]
   have hetA : (Term.matchNat p z u).EmbTyped { K with Δ := ΔA } ρA stA :=
     hTK.2.2.1 m p K ρ π st₀ stA bA () ρA ΔA πA _ none none (hp.of_kern hk₀) hacc heA₀ hpA
-      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm)) hcho
+      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm))
   have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
   have hsc : scopeOf sA = scopeOf s := by
     rw [scopeOf_rel hr, scopeOf_rel hrA, hKA.top]
@@ -497,7 +499,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
       rcases hcon with ⟨h0, rfl⟩ | ⟨⟨w, h1⟩, rfl⟩
       · exact hZ h0
       · exact hSu w h1
-    exact matchArm_leaf hJI hJ hVC hc hcl ih (by omega) hfl (harmfl c) hTok htag hcn huc hm hne hk hkt hkc hclA hrM hSA hv hab hetA hnh
+    exact matchArm_leaf hJI hJ hVC hc hcl ih (by omega) hfl (harmfl c) hTok htag hcn huc hm hne hk hkt hkc hclA hrM hSA hv hab hetA hcho hnh
       heA hKA
       (htnA.trans htn) (htdA.trans htd) hgA hTA' hrt hpA hrA hjc hD₁ harm
   · -- an unknown: the world of the constructor the assignment gives it
@@ -511,7 +513,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
     have hclW := ((refineNat_clean hcl m σ hσA c stB hAB.le).run hclB href).1.clean
     obtain ⟨ρW, ΔW, heW, hKW, htnW, htdW, hgW, hpW, hrW, hTWr, hetW⟩ :=
       hW { K with Δ := ΔA } ρA φ πA stA stB stW s sA p σ c m bw tg (ih.lower (by omega) ΔA) hneA hpA hrA hSA htag hσ hcn hbase hDW href
-    exact matchArm_leaf hJI hJ hVC hc hcl ih (by omega) hfl (harmfl c) hTok htag hcn huc hm hne hk hkt hkc hclW hrM hSA hv hab (hetW _ hetA) hnh
+    exact matchArm_leaf hJI hJ hVC hc hcl ih (by omega) hfl (harmfl c) hTok htag hcn huc hm hne hk hkt hkc hclW hrM hSA hv hab (hetW _ hetA) hcho hnh
       (heA.trans heW) (hKA.trans hKW) ((htnW.trans htnA).trans htn) ((htdW.trans htdA).trans htd) (hgW.trans hgA)
       (hTA'.trans' hTWr) hrt hpW hrW hjc hD₁ harm
   · -- a sealed scrutinee: generalised, then the match checked again at less fuel
@@ -526,7 +528,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
       ((htdG.trans htdA).trans htd) hk hkt (hkc.mono habG) ((hcl.generalizeNeutral m p v stA (hclA.content hcv)).run hclA hgen).1.clean hrM hpG
       (hrt.move (hKA.trans hKG).stack habG fun σ hσ => ((heA.trans heG).agree σ hσ).1)
       hrG hSA (hVC K ΔG ρ ρG φ _ hagree hv) (absBelow_mono hab habG)
-      (hTK.2.2.2.2.1 m p v { K with Δ := ΔA } ρA πA stA stG bg σ ρG ΔG πA _ none none hpA hgen heG hpG hetA) hnh hD₁ hre
+      (hTK.2.2.2.2.1 m p v { K with Δ := ΔA } ρA πA stA stG bg σ ρG ΔG πA _ none none hpA hgen heG hpG hetA) hcho hnh hD₁ hre
     obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hl₁, hp₁, hr₁, hg₁, hT₁⟩, hK₁⟩ :=
       hO.1 (by rw [hsc]; exact hfl2)
     rw [hgG.trans hgA] at hx₁
@@ -628,6 +630,7 @@ theorem matchArm_leafE (hJI : JoinContInv) (hPJ : ProofJoinG K.D) (hPA : ProofAr
     (hclW : StClean stW) (hrM : (Term.matchNat p z u).valsOk (EmbOk K.Γ)) (hSA : Strict.SGood K.dm K.Γ φ sA)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsE K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (hetW : (Term.matchNat p z u).EmbTyped { K with Δ := ΔW } ρW stW)
+    (hcho : (Term.matchNat p z u).CurHeadOnly K)
     (hnh : (Term.matchNat p z u).hasHolePrim = false)
     (heW : Ext K ρ π st stW ρW ΔW πW) (hKW : Kept st stW) (htnW : stW.tailNext = false) (htdW : stW.tailDecl = none)
     (hgW : hintM { K with Δ := ΔW } ρW stW.goal = hintM K ρ st.goal) (hrt : RecTie K ρ st)
@@ -662,7 +665,7 @@ theorem matchArm_leafE (hJI : JoinContInv) (hPJ : ProofJoinG K.D) (hPA : ProofAr
       fun σ hσ => (heW.agree σ hσ).1) (hrW.of_kern hkJ) hSA (hVC K ΔW ρ ρW φ _ hagree hva)
     (absBelow_mono haba (by rw [← hkJ.absTy]; exact heW.abs))
     ((hetW.sub (fun σ hσ => by split at hσ <;> simp [Term.anyAtom, hσ])).of_absTy
-      (show stJ.absTy = stW.absTy from hkJ.absTy.symm)) hnha hD₁ harm
+      (show stJ.absTy = stW.absTy from hkJ.absTy.symm)) (hcho.of_imp (fun _ h => by split <;> simp_all [Ochr.Term.headOnlyN])) hnha hD₁ harm
   obtain ⟨stl, v, T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hp₁, hg₁⟩, hK₁⟩ := hO.2
   have hgJ : hintM { K with Δ := ΔW } ρW stJ.goal = hintM K ρ st.goal := by rw [← hkJ.goal]; exact hgW
   rw [hgJ] at hx₁
@@ -693,6 +696,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
     (hr : Rel K ρ φ π st s) (hS : Strict.SGood K.dm K.Γ φ s)
     (hv : (Term.matchNat p z u).valsOk (Strict.ValsE K ρ φ)) (hab : (Term.matchNat p z u).absBelow st.absTy.size)
     (het : (Term.matchNat p z u).EmbTyped K ρ st)
+    (hcho : (Term.matchNat p z u).CurHeadOnly K)
     (hnh : (Term.matchNat p z u).hasHolePrim = false) (hD : DecTab K.D st')
     {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail n (.matchNat p z u) k) st bh pt_hrun st') (hdir : p.Direct)
     (hfl2 : (K.D.flags (scopeOf s) (.matchNat p z u)).2 = true) :
@@ -714,7 +718,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
   have hgA : hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal := by rw [hgA₀, hk₀.goal]
   have hetA : (Term.matchNat p z u).EmbTyped { K with Δ := ΔA } ρA stA :=
     hTK.2.2.1 m p K ρ π st₀ stA bA () ρA ΔA πA _ none none (hp.of_kern hk₀) hacc heA₀ hpA
-      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm)) hcho
+      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm))
   have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
   have hsc : scopeOf sA = scopeOf s := by rw [scopeOf_rel hr, scopeOf_rel hrA, hKA.top]
   have hneA : 0 < stA.env.size := by rw [hKA.size]; exact hne
@@ -725,7 +729,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
       · exact hZ h0
       · exact hSu w h1
     exact matchArm_leafE hJI hPJ hPA hVC hcl ih (by omega) hfl2 hr hTok htag hcn hsc huc hm hne hk hkt hkc hclA hrM hSA hv hab
-      hetA hnh heA hKA
+      hetA hcho hnh heA hKA
       (htnA.trans htn) (htdA.trans htd) hgA hrt hpA hrA hDA hjc hD₁ harm
   · obtain ⟨c, hcn, hc2⟩ := hAb σ hσ
     obtain ⟨stB, stW, stJ, st₁, kc, bw, bj, b₁, _, hreach, href, hDW, hjc, harm, hD₁⟩ := hworlds c hc2
@@ -737,7 +741,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
     have hclW := ((refineNat_clean hcl m σ hσA c stB hAB.le).run hclB href).1.clean
     obtain ⟨ρW, ΔW, heW, hKW, htnW, htdW, hgW, hpW, hrW, -, hetW⟩ :=
       hW { K with Δ := ΔA } ρA φ πA stA stB stW s sA p σ c m bw tg (ih.lower (by omega) ΔA) hneA hpA hrA hSA htag hσ hcn hbase hDW href
-    exact matchArm_leafE hJI hPJ hPA hVC hcl ih (by omega) hfl2 hr hTok htag hcn hsc huc hm hne hk hkt hkc hclW hrM hSA hv hab (hetW _ hetA) hnh
+    exact matchArm_leafE hJI hPJ hPA hVC hcl ih (by omega) hfl2 hr hTok htag hcn hsc huc hm hne hk hkt hkc hclW hrM hSA hv hab (hetW _ hetA) hcho hnh
       (heA.trans heW) (hKA.trans hKW) ((htnW.trans htnA).trans htn) ((htdW.trans htdA).trans htd) (hgW.trans hgA)
       hrt hpW hrW hDW hjc hD₁ harm
   · obtain ⟨ρG, ΔG, heG, hKG, htnG, htdG, hgG, hpG, hrG, -⟩ :=
@@ -751,7 +755,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
       ((htdG.trans htdA).trans htd) hk hkt (hkc.mono habG) ((hcl.generalizeNeutral m p v stA (hclA.content hcv)).run hclA hgen).1.clean hrM hpG
       (hrt.move (hKA.trans hKG).stack habG fun σ hσ => ((heA.trans heG).agree σ hσ).1)
       hrG hSA (hVC K ΔG ρ ρG φ _ hagree hv) (absBelow_mono hab habG)
-      (hTK.2.2.2.2.1 m p v { K with Δ := ΔA } ρA πA stA stG bg σ ρG ΔG πA _ none none hpA hgen heG hpG hetA) hnh hD₁ hre
+      (hTK.2.2.2.2.1 m p v { K with Δ := ΔA } ρA πA stA stG bg σ ρG ΔG πA _ none none hpA hgen heG hpG hetA) hcho hnh hD₁ hre
     obtain ⟨stl, v', T, hkr, ⟨ρ₁, Δ₁, π₁, r, s₁, he₁, hx₁, hm₁, ha₁, hp₁, hg₁⟩, hK₁⟩ := hO.2
     rw [hgG.trans hgA, ← runT_congrA K ΔG ρ ρG φ true _ _ sA hagree] at hx₁
     have hmap := hRe K ρ φ true (hintM K ρ st.goal) p z u s sA tg hTok htag

@@ -276,7 +276,7 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
     (hpA.of_kern hk₀) (hrt.move hK₀.stack habS fun σ hσ => (heA.agree σ hσ).1) (hrA.of_kern hk₀) hSA
     (hVC K ΔA ρ ρA φ a hagree hvA) (absBelow_mono habA habS)
     (Term.EmbTyped.of_absTy (st := stA) (st₀ := { stA with wantTy := stA.wantHere, tailNext := true }) rfl hetArm)
-    (hhb.mono habS) ⟨hclA.of_kern hk₀, hecA, hec.hintC.mono habS⟩ hnhA hokA hD₁ none (optTyClean_none _) b₂ harm
+    (hcho.of_imp (fun _ h => Ochr.Term.arms_get_headOnlyN hget (by simpa [Ochr.Term.headOnlyN] using h))) (hhb.mono habS) ⟨hclA.of_kern hk₀, hecA, hec.hintC.mono habS⟩ hnhA hokA hD₁ none (optTyClean_none _) b₂ harm
   obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₁, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hT₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
   have hx' : runT K ρ φ true (hintM K ρ hint) a sA = some (r, s₁) := by
     rw [← hhA, runT_congrA K ΔA ρ ρA φ _ a _ _ hagree]; exact hx₂
@@ -521,7 +521,7 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
     (hpA.of_kern hk₀) (hrt.move hK₀.stack habS fun σ hσ => (heA.agree σ hσ).1) (hrA.of_kern hk₀) hSA
     (hVC K ΔA ρ ρA φ a hagree hvA) (absBelow_mono habA habS)
     (Term.EmbTyped.of_absTy (st := stA) (st₀ := { stA with wantTy := stA.wantHere, tailNext := true }) rfl hetArm)
-    (hhb.mono habS) ⟨hclA.of_kern hk₀, hecA, hec.hintC.mono habS⟩ hnhA hokA hD₁ none (optTyClean_none _) b₂ harm
+    (hcho.of_imp (fun _ h => by simp only [Ochr.Term.headOnlyN, Bool.and_eq_true] at h; rcases hsub with rfl | rfl; exact h.1; exact h.2)) (hhb.mono habS) ⟨hclA.of_kern hk₀, hecA, hec.hintC.mono habS⟩ hnhA hokA hD₁ none (optTyClean_none _) b₂ harm
   obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₁, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hT₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
   have hx' : runT K ρ φ true (hintM K ρ hint) a sA = some (r, s₁) := by
     rw [← hhA, runT_congrA K ΔA ρ ρA φ _ a _ _ hagree]; exact hx₂

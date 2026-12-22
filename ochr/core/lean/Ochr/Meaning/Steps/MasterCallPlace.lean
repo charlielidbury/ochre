@@ -203,6 +203,7 @@ def CallHeadArgsPlaceG (K : RunCtx) (φ : Future) : Prop :=
     Strict.SGood K.dm K.Γ φ s →
     (Term.call (.place p) as hd).valsOk (Strict.ValsE { K with Δ := Δ } ρ φ) →
     (Term.call (.place p) as hd).absBelow st.absTy.size → (Term.call (.place p) as hd).EmbTyped { K with Δ := Δ } ρ st →
+    (Term.call (.place p) as hd).CurHeadOnly { K with Δ := Δ } →
     HintBelow hint st.absTy.size →
     EvalClean K.Γ st (.call (.place p) as hd) hint → (Term.call (.place p) as hd).hasHolePrim = false →
     K.D.flags (scopeOf s) (.call (.place p) as hd) = (false, false) → DecTab K.D st' →

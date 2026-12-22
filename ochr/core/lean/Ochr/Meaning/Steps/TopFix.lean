@@ -132,6 +132,16 @@ noncomputable abbrev ctxBΔ (P : ProgState) (d : Def) (st' : MState) (ρ : Assig
     (Δa : Nat → TyS) : RunCtx :=
   { ctxB dm D Γ P d st' ρ φ b with Δ := Δa }
 
+/-- **The body the checker checks names the function under check only as a call's head** (CHECKER; lead163, OPEN.md
+row 308): `Term.headOnlyN` at the definition's own name, the source of the entry condition `Term.CurHeadOnly` at the
+top, where the check's context names the definition itself as the function under check (`ctxB`: `K.cur = some (d.name,
+b)`). The checker's rule (lead158 §4): a recursive function's own name occurs in the code it evaluates only as a call's
+head (its self binding, `[Rec]`, is a place, `Term.headOnlyN`'s `_` case). Carried as a conjunct of `FixStartAt` (the
+route that changes no theorem's statement: `knot_step` reads it there; at `R` it is decided, `Top.RT.fixStart_R`).
+Tested by Sweep's CH01 (row 303: every recorded evaluation with a function under check, the body's check among them;
+0 of 4,894 on ten programs). -/
+def BodyHeadOnlyG (d : Def) : Prop := d.body.headOnlyN d.name = true
+
 /-- **The start of the check at bound `b`** (MIXED; read true by parts; PROVED at `R`, `Top.RT.fixStart_R`, docs/31 D259). At member arguments `a` of rank below
 `b + 1`, given the induction hypothesis, there is an assignment of the generic state's unknowns (each parameter's its
 argument) AND a reading `Δa` of their types under which: `Pre` at the generic state in `K_b` with `Δa` (its `GlobalsOk`:
@@ -158,7 +168,7 @@ def FixStartAt (P : ProgState) (d : Def) (st' : MState) (w : FixWit) : Prop :=
         (startAt (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b a) ∧
       Strict.SGood dm Γ φ (startAt (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b a) ∧
       d.body.valsOk (Strict.ValsE (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa φ) ∧ d.body.absBelow w.st₀.absTy.size ∧
-      d.body.EmbTyped (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa w.st₀ ∧
+      d.body.EmbTyped (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa w.st₀ ∧ BodyHeadOnlyG d ∧
       d.body.hasHolePrim = false ∧ DecTab (D st') w.st₁ ∧
       hintM (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa w.st₀.goal = (fbG (P.ctx dm D Γ st') ρ φ d.doms d.cod).2.1 a
 
@@ -387,7 +397,7 @@ theorem knot_step
         OutGood' dm.read (psG (P.ctx dm D Γ st') ρ φ d.doms) (outG (P.ctx dm D Γ st') ρ φ d.doms d.cod) a o := by
   intro a ha hlt
   obtain ⟨hm, htn, hsz, htd, -, ⟨_, hrt⟩, hgr, hkt, hkc, hcl0, hrb, -, -⟩ := hck
-  obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, het, hhole, hdt, hhint⟩ := hstart ρ φ b a hIH ha hlt
+  obtain ⟨ρa, Δa, π, hpre, htie, hrel, hsg, hvals, hab, het, hbho, hhole, hdt, hhint⟩ := hstart ρ φ b a hIH ha hlt
   have hGmem := stageClo_mem (P.ctx dm D Γ st') ρ φ d b (hfits ρ φ) hIH
   have hfcA := fundCtx_ctxAt dm Γ P (D st') d.name b _ hP.mem hP.lab (.inl hGmem) rfl hsorts
   -- lead147: `ctxB` is `ctxAt` with the decreasing position (`curDec`), which `FundCtx` does not read
@@ -395,7 +405,7 @@ theorem knot_step
   have hfc : Strict.FundCtx (ctxBΔ dm D Γ P d st' ρ φ b Δa) := ⟨hfc0.globals, hfc0.sorts⟩
   have hall := fun u => hsteps (KU (ctxBΔ dm D Γ P d st' ρ φ b Δa) u) φ ⟨_, rfl⟩ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ rfl hm htn hsz htd hgr hkt hkc hcl0 hrb hpre htie
-    hrel hsg hvals hab het hcho hhole hdt hrt
+    hrel hsg hvals hab het (fun _ _ hc => by cases Option.some.inj hc; exact hbho) hhole hdt hrt
   have heq := (congrArg (fun h => runT (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa φ true h d.body
       (startAt (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b a)) hhint).trans
     (hcongr ρ ρa Δa φ b _ _)

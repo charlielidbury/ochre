@@ -162,7 +162,7 @@ theorem const_member
   have hall := fun u => hsteps (KU (P.ctx dm D Γ w.st₂) u) noFuture ⟨_, rfl⟩ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   obtain ⟨⟨ρ', Δ', π', r, s', -, hx, hmv, hstr, -, hpre', -, -, -⟩, -⟩ :=
     eval_all hall (fun _ => .err) w.n d.body w.st₁ w.st₂ true (some w.goal) w.v (some w.T) _ id (UcEntry.of_none rfl) hm (fun _ => htn) hsz
-      (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab het hcho hhb hec hhole (fun h => by cases h) hdt (some w.goal)
+      (Or.inl htd) hpre (RecTie.nil rfl hrs) hrel hsg hvals hab het (fun _ _ hc => by cases hc) hhb hec hhole (fun h => by cases h) hdt (some w.goal)
       hgc w.bh hev
   rw [htn] at hx
   have hgood := (Strict.fund_all hfc d.body (valsP_of_E hvals) false _ _ s' r hsg hx).1

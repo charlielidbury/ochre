@@ -201,7 +201,7 @@ theorem matchOneUnk_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hE : EtaTail
       (fun m' bA' stA' h' => hER (n' + 1) m' p ty σ d ps r stS stE stA' bE bA' hdir hσS hlen heta h')
       hneE (hue.mono (Nat.le_of_eq hKSE.size.symm)) (hm.of_modeEq hKSE.mode) hctl
       (by rw [htdE, htdS, htdA, htd]) hpE (hrt.move hKSE.stack habE fun σ hσ => (heT.agree σ hσ).1) hrE hSA
-      (hVC K ΔE ρ ρE φ _ hagree hv) (absBelow_mono hab habE) hetE (hhb.mono habE)
+      (hVC K ΔE ρ ρE φ _ hagree hv) (absBelow_mono hab habE) hetE (hcho.of_cur rfl) (hhb.mono habE)
       ⟨hclE, hec.vals, hec.hintC.mono habE⟩ hnh (by rw [scopeOf_tagOf htag]; exact hfl) (fun e => by cases e) hD hre
   rw [hintM_congrA hhb (fun σ' hσ' => heT.agree σ' hσ')] at hx₂
   refine ⟨⟨ρ₂, Δ₂, π₂, r', s₂, heT.trans he₂, ?_, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂.trans ((hgE.trans hgS).trans hgA),
@@ -228,7 +228,7 @@ theorem stepMatchOne_unk (hTag : MatchIndTagG) (hST : ScrutTypeG) (hE : EtaTailG
           (K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms)).isProof = false) := by
   intro n ih Δ ρ p ty arms hdir hone hty
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.matchInd p ty arms)

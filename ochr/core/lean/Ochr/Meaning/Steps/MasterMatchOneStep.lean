@@ -112,6 +112,7 @@ theorem matchOneVal_mi (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKept
     (htd : st.tailDecl = none) (hp : Pre K ρ st) (hrt : RecTie K ρ st) (hr : Rel K ρ φ π st s)
     (hS : Strict.SGood K.dm K.Γ φ s) (hv : (Term.matchInd p ty arms).valsOk (Strict.ValsE K ρ φ))
     (hab : (Term.matchInd p ty arms).absBelow st.absTy.size) (het : (Term.matchInd p ty arms).EmbTyped K ρ st)
+    (hcho : (Term.matchInd p ty arms).CurHeadOnly K)
     (hhb : HintBelow hint st.absTy.size) (hec : EvalClean K.Γ st (.matchInd p ty arms) hint)
     (hnh : (Term.matchInd p ty arms).hasHolePrim = false)
     (hfl : K.D.flags (scopeOf s) (.matchInd p ty arms) = (false, false))
@@ -224,7 +225,7 @@ theorem matchOneVal_mi (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKept
     (.inl (show stS.tailDecl = none by rw [htdS, htdA, htd]))
     (hpS.of_kern hk₀) (hrt.move hK₀.stack habS fun σ hσ => (heT.agree σ hσ).1) (hrS.of_kern hk₀) hSA
     (hVC K ΔS ρ ρS φ a hagree hvA) (absBelow_mono habA habS)
-    (Term.EmbTyped.of_absTy (st := stS) (st₀ := { stS with wantTy := stS.wantHere, tailNext := tl }) rfl hetArm) hhbA
+    (Term.EmbTyped.of_absTy (st := stS) (st₀ := { stS with wantTy := stS.wantHere, tailNext := tl }) rfl hetArm) (hcho.of_imp (fun _ h => Ochr.Term.arms_get_headOnlyN hget (by simpa [Ochr.Term.headOnlyN] using h))) hhbA
     ⟨hclS.of_kern hk₀, hecA, hcA⟩ hnhA hokA hD none (optTyClean_none _) b₁ harm'
   obtain ⟨⟨ρ₂, Δ₂, π₂, r, s₂, he₂, hx₂, hm₂, ha₂, hl₂, hp₂, hr₂, hg₂, hT₂⟩, hK₂, hkind⟩ := outGK_of_outLK hO
   refine ⟨⟨ρ₂, Δ₂, π₂, r, s₂, heT.trans (Ext.of_kern_left hk₀ he₂), ?_, hm₂, ha₂, hl₂, hp₂, hr₂,
@@ -268,7 +269,7 @@ theorem stepMatchOne_val (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKe
           (K.D.declOf (DecideScope.topReadings st) (.matchInd p ty arms)).isProof = false) := by
   intro n ih Δ ρ p ty arms hdir hone
   by_cases hn : n < 3
-  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
+  · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hc' : CoreSimK { K with Δ := Δ } ρ φ (m + 1) (.matchInd p ty arms)
