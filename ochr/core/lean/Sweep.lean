@@ -1,6 +1,7 @@
 import Ochr.Examples.Registry
 import Ochr.Meaning.Invalidated
 import Ochr.Meaning.DecideScope
+import Ochr.Meaning.Strict.Comb  -- lead162: `Term.headOnlyN` (CH01, CH02, CH03)
 -- merge1 (R8, D183): `import Ochr.Meaning.Steps.JoinSegs` removed with the file (joinEnds' segments)
 import SweepProbes
 
@@ -4773,65 +4774,6 @@ def blockRows (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (p : O
       tab := noteC tab "BK02 BlockCallFnG (checker half): over the block's call (a) no temporary in the block frame at popBody, (b) Kept, (c') the result a borrow exactly when declared one, (e) waiting temporaries kept or ended, (f) the exit clean and Inv with the result in flight"
         true cls w (exs "the body or the match has no successful exit")
   return tab
-
-/-- lead162 (CH01, CH02): a call's head naming a global by itself (`.val (.gfn _)`, `.const _`): the design's (lead158
-§4) head case of `Term.headOnlyN`, where the head is read and not evaluated as a value. -/
-def _root_.Ochr.Term.isGlobalHead : Term → Bool
-  | .val (.gfn _) | .const _ => true
-  | _ => false
-
-mutual
-/-- lead162 (lead158 §4): `n` occurs in the term, and in the code of every value embedded in it, only as the head of a
-call (`.call (.val (.gfn n)) …`, `.call (.const n) …`); the traversal of `Term.valsOk`. -/
-def _root_.Ochr.Term.headOnlyN (n : String) : Term → Bool
-  | .val v => v.headOnlyN n
-  | .const m => m != n
-  | .call f as _ => (f.isGlobalHead || f.headOnlyN n) && Ochr.Term.headOnlyNL n as
-  | .assign _ t | .succ t | .ref t => t.headOnlyN n
-  | .letIn _ t u | .seq t u | .cong t u | .ascribe t u => t.headOnlyN n && u.headOnlyN n
-  | .matchNat _ z s => z.headOnlyN n && s.headOnlyN n
-  | .pi _ ds c => Ochr.Term.headOnlyNL n ds && c.headOnlyN n
-  | .fix _ _ ds c _ b => Ochr.Term.headOnlyNL n ds && c.headOnlyN n && b.headOnlyN n
-  | .eq a b c | .id a b c => a.headOnlyN n && b.headOnlyN n && c.headOnlyN n
-  | .prim _ as | .tind _ as => Ochr.Term.headOnlyNL n as
-  | .ctor _ _ _ ps as => Ochr.Term.headOnlyNL n ps && Ochr.Term.headOnlyNL n as
-  | .matchInd _ _ arms => Ochr.Term.headOnlyNArms n arms
-  | _ => true
-termination_by structural t => t
-
-/-- The value's half: a global names `n` only if it is another; held code (a closure's, a function-type value's, a
-sealed program's) by `Term.headOnlyN`; every other former its parts. -/
-def _root_.Ochr.Value.headOnlyN (n : String) : Value → Bool
-  | .gfn m => m != n
-  | .clo cs t rd | .tPi cs t rd => Ochr.Value.headOnlyNL n cs && t.headOnlyN n && Ochr.Value.headOnlyNRd n rd
-  | .sealed t => t.headOnlyN n
-  | .ind _ _ _ ps fs => Ochr.Value.headOnlyNL n ps && Ochr.Value.headOnlyNL n fs
-  | .tInd _ ps => Ochr.Value.headOnlyNL n ps
-  | .succ w | .borrow _ w | .gloan _ w | .tRef w => w.headOnlyN n
-  | .tEq A a b => A.headOnlyN n && a.headOnlyN n && b.headOnlyN n
-  | _ => true
-termination_by structural v => v
-
-def _root_.Ochr.Term.headOnlyNL (n : String) : List Term → Bool
-  | [] => true
-  | t :: ts => t.headOnlyN n && Ochr.Term.headOnlyNL n ts
-termination_by structural ts => ts
-
-def _root_.Ochr.Term.headOnlyNArms (n : String) : List (Hint × Term) → Bool
-  | [] => true
-  | (_, t) :: ts => t.headOnlyN n && Ochr.Term.headOnlyNArms n ts
-termination_by structural ts => ts
-
-def _root_.Ochr.Value.headOnlyNL (n : String) : List Value → Bool
-  | [] => true
-  | v :: vs => v.headOnlyN n && Ochr.Value.headOnlyNL n vs
-termination_by structural vs => vs
-
-def _root_.Ochr.Value.headOnlyNRd (n : String) : List (DeclInfo × Value) → Bool
-  | [] => true
-  | (_, v) :: vs => v.headOnlyN n && Ochr.Value.headOnlyNRd n vs
-termination_by structural vs => vs
-end
 
 /-- lead162 (CH02): every value the state holds (each binding's and each temporary's), with where it is. -/
 def heldValues (st : MState) : List (String × Bool × Value) := Id.run do

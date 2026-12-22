@@ -67,6 +67,100 @@ def _root_.Ochr.Term.valsOkArms (P : Value → Prop) : List (Hint × Term) → P
 termination_by structural ts => ts
 end
 
+/-- lead162: a call's head naming a global by itself (`.val (.gfn _)`, `.const _`): the head case of `Term.headOnlyN`
+(lead158 §4), where the call step reads the head and does not run it as a value (`RunCtx.headRun`). -/
+def _root_.Ochr.Term.isGlobalHead : Term → Bool
+  | .val (.gfn _) | .const _ => true
+  | _ => false
+
+mutual
+/-- lead162 (lead158 §4): `n` occurs in the term, and in the code of every value embedded in it, only as the head of a
+call (`.call (.val (.gfn n)) …`, `.call (.const n) …`); the traversal of `Term.valsOk`. -/
+def _root_.Ochr.Term.headOnlyN (n : String) : Term → Bool
+  | .val v => v.headOnlyN n
+  | .const m => m != n
+  | .call f as _ => (f.isGlobalHead || f.headOnlyN n) && Ochr.Term.headOnlyNL n as
+  | .assign _ t | .succ t | .ref t => t.headOnlyN n
+  | .letIn _ t u | .seq t u | .cong t u | .ascribe t u => t.headOnlyN n && u.headOnlyN n
+  | .matchNat _ z s => z.headOnlyN n && s.headOnlyN n
+  | .pi _ ds c => Ochr.Term.headOnlyNL n ds && c.headOnlyN n
+  | .fix _ _ ds c _ b => Ochr.Term.headOnlyNL n ds && c.headOnlyN n && b.headOnlyN n
+  | .eq a b c | .id a b c => a.headOnlyN n && b.headOnlyN n && c.headOnlyN n
+  | .prim _ as | .tind _ as => Ochr.Term.headOnlyNL n as
+  | .ctor _ _ _ ps as => Ochr.Term.headOnlyNL n ps && Ochr.Term.headOnlyNL n as
+  | .matchInd _ _ arms => Ochr.Term.headOnlyNArms n arms
+  | _ => true
+termination_by structural t => t
+
+/-- The value's half: a global names `n` only if it is another; held code (a closure's, a function-type value's, a
+sealed program's) by `Term.headOnlyN`; every other former its parts. -/
+def _root_.Ochr.Value.headOnlyN (n : String) : Value → Bool
+  | .gfn m => m != n
+  | .clo cs t rd | .tPi cs t rd => Ochr.Value.headOnlyNL n cs && t.headOnlyN n && Ochr.Value.headOnlyNRd n rd
+  | .sealed t => t.headOnlyN n
+  | .ind _ _ _ ps fs => Ochr.Value.headOnlyNL n ps && Ochr.Value.headOnlyNL n fs
+  | .tInd _ ps => Ochr.Value.headOnlyNL n ps
+  | .succ w | .borrow _ w | .gloan _ w | .tRef w => w.headOnlyN n
+  | .tEq A a b => A.headOnlyN n && a.headOnlyN n && b.headOnlyN n
+  | _ => true
+termination_by structural v => v
+
+def _root_.Ochr.Term.headOnlyNL (n : String) : List Term → Bool
+  | [] => true
+  | t :: ts => t.headOnlyN n && Ochr.Term.headOnlyNL n ts
+termination_by structural ts => ts
+
+def _root_.Ochr.Term.headOnlyNArms (n : String) : List (Hint × Term) → Bool
+  | [] => true
+  | (_, t) :: ts => t.headOnlyN n && Ochr.Term.headOnlyNArms n ts
+termination_by structural ts => ts
+
+def _root_.Ochr.Value.headOnlyNL (n : String) : List Value → Bool
+  | [] => true
+  | v :: vs => v.headOnlyN n && Ochr.Value.headOnlyNL n vs
+termination_by structural vs => vs
+
+def _root_.Ochr.Value.headOnlyNRd (n : String) : List (DeclInfo × Value) → Bool
+  | [] => true
+  | (_, v) :: vs => v.headOnlyN n && Ochr.Value.headOnlyNRd n vs
+termination_by structural vs => vs
+end
+
+
+/-- **The function under check occurs only as a call's head** (lead162; lead158 §4; the reference's half of fix L1): the
+entry condition `Steps.EntryC` carries it for the term under evaluation. Syntactic; tested by Sweep's CH01 (OPEN.md row
+303) at every recorded evaluation with a function under check. -/
+def _root_.Ochr.Term.CurHeadOnly (K : RunCtx) (t : Term) : Prop :=
+  ∀ n b, K.cur = some (n, b) → t.headOnlyN n = true
+
+/-- At an embedded value the entry condition says the value is not the function under check (lead162: what fact 205,
+`CurRefUntypedG`, was asked to give). -/
+theorem _root_.Ochr.Term.CurHeadOnly.curVal_val {K : RunCtx} {w : Value} (h : (Term.val w).CurHeadOnly K) :
+    K.curVal w = false := by
+  cases w with
+  | gfn g =>
+    cases hc : K.isCur g
+    · exact hc
+    · obtain ⟨b, hb⟩ := RunCtx.isCur_iff.1 hc
+      have := h g b hb
+      simp [Ochr.Term.headOnlyN, Ochr.Value.headOnlyN] at this
+  | _ => rfl
+
+/-- The same, as `ValAgreeG`'s premise reads it. -/
+theorem _root_.Ochr.Term.CurHeadOnly.val_ne {K : RunCtx} {w : Value} (h : (Term.val w).CurHeadOnly K) :
+    ∀ g, w = .gfn g → K.cur.map (·.1) ≠ some g := by
+  intro g hw hc
+  subst hw
+  obtain ⟨⟨n, b⟩, hcur, hn⟩ := Option.map_eq_some_iff.1 hc
+  simp only at hn
+  subst hn
+  have := h n b hcur
+  simp [Ochr.Term.headOnlyN, Ochr.Value.headOnlyN] at this
+
+/-- `K` changed in a field other than `cur` keeps it (the composite steps' `{ K with Δ := Δ' }`). -/
+theorem _root_.Ochr.Term.CurHeadOnly.of_cur {K K' : RunCtx} {t : Term} (hc : K'.cur = K.cur) (h : t.CurHeadOnly K) :
+    t.CurHeadOnly K' := fun n b h' => h n b (hc ▸ h')
+
 /-- **`valsOk` reads `blockHead?`'s recognition** (so the two cannot drift): at a sealed block's head it gives `valsOk`
 of the body and codomain `blockHead?` returns. -/
 theorem _root_.Ochr.Term.valsOk_blockHead {P : Value → Prop} {f : Term} {x}
