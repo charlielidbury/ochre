@@ -4875,14 +4875,26 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     -- recognised as the parent's head where the parent is a call of that head satisfying the predicate (so no
     -- argument is the same term)
     let parT? : Option Term := p.par >>= fun q => (byId.get? q).map (·.1.t)
-    let ancTs : List Term := Id.run do
-      let mut acc : List Term := []
+    -- the runs around this one, nearest first
+    let ancs : List OpenE := Id.run do
+      let mut acc : Array OpenE := #[]
       let mut cur := p.par
       for _ in [0:200] do
         match cur >>= byId.get? with
-        | some (q, _) => acc := q.t :: acc; cur := q.par
+        | some (q, _) => acc := acc.push q; cur := q.par
         | none => break
-      return acc
+      return acc.toList
+    let ancTs : List Term := ancs.map (·.t)
+    -- CH04: the untyped run's origin: the outermost untyped run around it (nearest-first walk) and the run that started it
+    let (uT, uPar) : Term × String := Id.run do
+      let mut u := p.t
+      let mut parS := "the top"
+      for q in ancs do
+        if q.own == some false then u := q.t
+        else
+          parS := s!"{former q.t} ({ownStr q.own})"
+          break
+      return (u, parS)
     for g in curNs do
       -- CH03 (report, lead162): the narrowed state clause, at EVERY run kind: no binding other than the self slot holds
       -- the function under check (anywhere inside), and a temporary holds it only under a pending call (an enclosing
@@ -4897,6 +4909,22 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         tab := noteC tab "CH03 (report) narrowed state clause: only the self slot, and a pending call's head temporary, hold the function under check"
           bad s!"{former p.t} | {ownStr p.own} | {if selfSlot then "the self slot" else if b then "another binding" else s!"a temporary {under}"} | {if v == .gfn g then "at the root" else "inside"} | {pvS}{if pg then " | GATED" else ""}"
           w (exs s!"under check {g}; {d} = {clip v.pp 80}")
+      -- CH04 (report, lead162, the orchestrator's ruling on CH02): at an evaluation that is not type-checking whose top
+      -- frame (the frame its places read) holds the function's self slot (the binding named as the function), does the
+      -- term mention the self place (its root, `.var` index `size - 1 - slot`, shifted under the term's binders)?
+      if p.own == some false then
+        if let some top := p.st.env.back? then
+          if let some s := top.binds.toList.findIdx? (·.hint.name == g) then
+            let r := top.binds.size - 1 - s
+            let occs := p.t.freeOccs.filter (·.1 == r)
+            let mention := if occs.isEmpty then "no mention" else
+              if headOnly (fun d q => q.root == d + r) 0 p.t then "only as a call's head" else "elsewhere (not only a call's head)"
+            let kindS := s!"started by {former uT} under {uPar}"
+            tab := noteC tab "CH04 (report) a run that is not type-checking, the self slot in its top frame: the term mentions the self place"
+              (!occs.isEmpty) s!"{kindS} | {mention} | typing flag {p.st.typing} | {w} | {pvS}{if pg then " | GATED" else ""}" w
+              (exs s!"under check {g}, self place #{r}; mentions {occs.length}: {occs.take 2 |>.map fun (_, q, _) => q.pp []}; top frame {top.binds.toList.map (·.hint.name)}; around it {ancTs.take 3 |>.map fun t => clip (t.pp []) 200}")
+            tab := noteC tab "CH04k (report) CH04's tested runs by the construct that started the untyped run" true
+              s!"{kindS} | {mention} | typing flag {p.st.typing}{if pg then " | GATED" else ""}" w (exs s!"under check {g}")
       let ok := p.t.headOnlyN g
       let headRead : Bool := match parT? with
         | some (.call f _ _) => f.isGlobalHead && f == p.t && (parT?.map (·.headOnlyN g)) == some true
