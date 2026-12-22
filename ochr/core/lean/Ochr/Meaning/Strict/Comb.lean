@@ -86,6 +86,11 @@ def _root_.Ochr.Term.headOnlyN (n : String) : Term → Bool
   | .pi _ ds c => Ochr.Term.headOnlyNL n ds && c.headOnlyN n
   | .fix _ _ ds c _ b => Ochr.Term.headOnlyNL n ds && c.headOnlyN n && b.headOnlyN n
   | .eq a b c | .id a b c => a.headOnlyN n && b.headOnlyN n && c.headOnlyN n
+  -- lead165 (the orchestrator's ruling (B), 23 December; lead164 on row 308): the built-in `split f in u` is resolved
+  -- to `.prim "split" [.const f, u]` whatever the scope (`Surface.lean`), and its first argument is a NAME, never
+  -- evaluated: the reference's clause runs only `u` (`Run.lean`'s `.prim "split" [.const f, u]`), the checker's
+  -- `splitTarget` reads only the name. So the name is read as a name: the predicate constrains only `u`.
+  | .prim "split" [.const _, u] => u.headOnlyN n
   | .prim _ as | .tind _ as => Ochr.Term.headOnlyNL n as
   | .ctor _ _ _ ps as => Ochr.Term.headOnlyNL n ps && Ochr.Term.headOnlyNL n as
   | .matchInd _ _ arms => Ochr.Term.headOnlyNArms n arms
