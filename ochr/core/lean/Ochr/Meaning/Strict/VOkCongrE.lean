@@ -126,7 +126,7 @@ theorem vok_congrE (hK : ∀ n, (K.C.global n).2.label = none) : ∀ (cl : Bool)
     refine ⟨vokL_congrE hK true ps (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl])) h.1, ?_⟩
     rw [← meanV_congrE K ρ φ φ' hK (.tInd n ps) _ hv]; exact h.2
   | _, .tPi cs t rd, hv, h => by
-    simp only [VOk, PiCanon] at h ⊢
+    simp only [VOk, MeansTy] at h ⊢
     refine ⟨vokL_congrE hK true cs (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl])) h.1,
       vokRd_congrE hK rd (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl])) h.2.1,
       tok_congrE hK t (fun l hl => hv l (by simp [Value.hasLoanM, Value.anyAtom, hl])) h.2.2.1, ?_, ?_⟩

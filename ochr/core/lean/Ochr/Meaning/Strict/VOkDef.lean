@@ -139,6 +139,11 @@ parameters are members of their declared types (`paramsOk`, the reference's stri
 def MeansTy (v : Value) : Prop :=
   ∃ T : TyM, meanV K ρ ψ (.plain TyM.err) v = .ty T ∧ T.Canon ∧ T.isErr = false
 
+/-- A Π-type value that means a type means a canonical code (`VOk`'s `.tPi` clause asked `PiCanon` until lead161). -/
+theorem MeansTy.piCanon {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)} (h : MeansTy K ρ ψ (.tPi cs t rd)) :
+    PiCanon K ρ ψ cs t rd :=
+  let ⟨T, h1, h2, _⟩ := h; ⟨T, h1, h2⟩
+
 mutual
 /-- **A sound value** (lead116 §1.2; lead117). By kind:
 - `0`, `()`, the type formers `Nat`/`Unit`, a universe, `⊥`, `⋆`, a loan, a global: nothing (`⋆`'s soundness is where it
@@ -160,8 +165,10 @@ mutual
   of data (`RefOk`, lead158: the reference's strict `.ref` test; excludes lead157's `&(0 = 0)`).
 - `a = b : A`, `D(ā)`: their values sound, and the value means a type (`MeansTy`, lead126: excludes an ill-formed type
   value whose meaning is the error type: `EqOk` or `paramsOk` failing).
-- a Π-type value: captures and recorded types sound, code sound, captures members of their recorded types, and its
-  meaning a canonical code (`PiCanon`, unsettled).
+- a Π-type value: captures and recorded types sound, code sound, captures members of their recorded types, and the
+  value means a type (`MeansTy`, as the other type formers' clauses ask: canonical and NOT the error type; lead161, the
+  orchestrator's ruling R3 of 22 December; was `PiCanon`, which admits the error type: lead160's state (P) at level 4,
+  where `piTyAt` is `err`). `PiCanon` follows (`MeansTy.piCanon`).
 - a closure: captures, recorded types and code sound, the code a `fix` (`FixCode`, lead158: excludes lead157's
   `.clo [] (.val 0) []`), and `CloOk` (a block head, or the code runs to a member of
   its type and the meaning is in the recorded Π).
@@ -178,7 +185,7 @@ def VOk (cl : Bool) : Value → Prop
   | .tEq A a b => VOk true A ∧ VOk true a ∧ VOk true b ∧ MeansTy K ρ ψ (.tEq A a b)
   | .tInd n ps => VOkL true ps ∧ MeansTy K ρ ψ (.tInd n ps)
   | .tPi cs t rd => VOkL true cs ∧ VOkRd rd ∧ TOk t ∧
-      CapsOk K.dm.read (capsVals K ρ ψ cs) (capsTys K ρ ψ rd) ∧ PiCanon K ρ ψ cs t rd
+      CapsOk K.dm.read (capsVals K ρ ψ cs) (capsTys K ρ ψ rd) ∧ MeansTy K ρ ψ (.tPi cs t rd)
   | .clo cs t rd => VOkL true cs ∧ VOkRd rd ∧ TOk t ∧ FixCode t ∧ CloOk K ρ ψ cs t rd
   | .sealed t => TOk t ∧ t.tailHintFree K.Γ = true ∧ SealedOk K ρ ψ t
 termination_by structural v => v

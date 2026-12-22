@@ -187,7 +187,7 @@ theorem valAgreeG_of (hVI : ValInvG) (hSTA : SealedTypeAgreeG) (hRest : ValAgree
       exact absurd ⟨cs, self, hs, ds, c, dec, body, rd, rfl⟩ hclo
     · by_cases hs : ∃ t, w = .sealed t
       · obtain ⟨t, rfl⟩ := hs
-        exact valAgree_sealed hVI hSTA hm hp het hvok h
+        exact valAgree_sealed hVI hSTA hm hp het hvok hec.vals.1 h
       · exact rest ⟨fun cs t rd e => hc ⟨cs, t, rd, e⟩, fun t e => hs ⟨t, e⟩⟩
 
 end Ochr.Meaning.Steps.Form.Master

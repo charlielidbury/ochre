@@ -53,6 +53,10 @@ refinement, which ρ satisfies; an unchecked block's codomain gives no type (`ev
 def SealedTypeAgreeG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (st st' : MState) (k b : Nat) (t : Term) (S : Value),
     Pre K ρ st → (Term.val (.sealed t)).EmbTyped K ρ st → Strict.VOk K ρ φ true (.sealed t) →
+    -- lead161 (the orchestrator's ruling R4, 22 December): the sealed text is a sound embedded value (`EmbOk`: no label
+    -- atom, `anyAtom` entering the text): EXCLUDES lead160's loan in the text, whose meaning the checker reads at the
+    -- constant future and the reference at the real one. Its one consumer (`valAgree_sealed`) has it (`EvalClean.vals`).
+    EmbOk K.Γ (.sealed t) →
     Runs (Ochr.valType? k (.sealed t)) st b (some S) st' →
     ∀ H : TyS, (Value.tyS K.dm K.M K.Γ ρ S).m = (valT K ρ φ H (.sealed t)).m
 
@@ -75,12 +79,12 @@ theorem valAgree_sealed (hVI : ValInvG) (hSTA : SealedTypeAgreeG) {K : RunCtx} {
     {n : Nat} {typed : Bool} {t : Term} {hint given : Option Value} {st st' : MState} {bh : Nat} {T : Value}
     {H : TyS} (hm : ModeR st) (hp : Pre K ρ st)
     (het : (Term.val (.sealed t)).EmbTyped K ρ st) (hvok : (Term.val (.sealed t)).valsOk (Strict.VOk K ρ φ true))
-    (h : Runs (Ochr.eval n typed (.val (.sealed t)) hint given) st bh (.sealed t, some T) st') :
+    (he : EmbOk K.Γ (.sealed t)) (h : Runs (Ochr.eval n typed (.val (.sealed t)) hint given) st bh (.sealed t, some T) st') :
     (Value.tyS K.dm K.M K.Γ ρ T).m = (valT K ρ φ H (.sealed t)).m := by
   obtain ⟨-, -, -, -, hform⟩ := hVI n typed _ hint given st st' bh _ (some T) hm h
   rcases hform with e | ⟨T', e, ⟨k, b, st'', hr⟩ | ⟨-, hw⟩⟩
   · cases e
-  · cases e; exact hSTA K ρ φ st st'' k b t _ hp het hvok.1 hr H
+  · cases e; exact hSTA K ρ φ st st'' k b t _ hp het hvok.1 he hr H
   · rcases hw with e | ⟨l, e⟩ | ⟨k, b, st'', hr⟩
     · cases e
     · cases e

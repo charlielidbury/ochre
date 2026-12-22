@@ -269,13 +269,14 @@ theorem valRef_tRef {A : Value} (hv : Strict.VOk K ρ φ true (.tRef A)) (H : Ty
   · rfl
   · exact absurd (valGood_ty_canon _ _ hx) ‹_›
 
-/-- **A sound Π-type value passes the test** (PROVED, from `VOk`'s `PiCanon` clause, which is UNSETTLED: lead116). -/
+/-- **A sound Π-type value passes the test** (PROVED, from `VOk`'s `.tPi` clause: the value means a type, `MeansTy`,
+lead161's R3; was `PiCanon`, lead116). -/
 theorem valRef_tPi {cs : List Value} {t : Term} {rd : List (DeclInfo × Value)}
     (hv : Strict.VOk K ρ φ true (.tPi cs t rd)) (H : TyS) (s : SState) :
     (strictVal K.dm.read (.tPi cs t rd) (meanV K ρ φ H (.tPi cs t rd),
       { valT K ρ φ H (.tPi cs t rd) with label := none }) s).isSome := by
   have hx : ∃ T, meanV K ρ φ H (.tPi cs t rd) = .ty T ∧ T.Canon := by
-    obtain ⟨T, hT, hc⟩ := hv.2.2.2.2
+    obtain ⟨T, hT, hc, -⟩ := hv.2.2.2.2
     refine ⟨T, ?_, hc⟩
     rw [Strict.meanV_tPi']; rw [Strict.meanV_tPi'] at hT; exact hT
   rw [valT_tyUniv _ rfl]

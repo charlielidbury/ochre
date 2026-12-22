@@ -136,7 +136,7 @@ theorem vok_congrA : ∀ (cl : Bool) (v : Value), (∀ σ, v.anyAtom (· == .abs
     refine ⟨vokL_congrA true ps (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1, ?_⟩
     rw [← meanV_congrA K Δ' ρ ρ' ψ (.tInd n ps) _ ha]; exact h.2
   | _, .tPi cs t rd, ha, h => by
-    simp only [VOk, PiCanon] at h ⊢
+    simp only [VOk, MeansTy] at h ⊢
     refine ⟨vokL_congrA true cs (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.1,
       vokRd_congrA rd (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.1,
       tok_congrA t (fun σ hσ => ha σ (by simp [Value.anyAtom, hσ])) h.2.2.1, ?_, ?_⟩

@@ -62,7 +62,7 @@ theorem vok_uc (ρ : Assignment) (ψ : Future) : ∀ (cl : Bool) (v : Value), VO
   | _, .tInd n ps => by simp only [VOk]; rw [vokL_uc ρ ψ true ps, (vokParts_uc K u ρ ψ).1]; try rfl
   | _, .tPi cs t rd => by
     simp only [VOk]
-    rw [vokL_uc ρ ψ true cs, vokRd_uc ρ ψ rd, tok_uc ρ ψ t, (vokParts_uc K u ρ ψ).2.2.2.2.2, (vokParts_uc K u ρ ψ).2.1]; try rfl
+    rw [vokL_uc ρ ψ true cs, vokRd_uc ρ ψ rd, tok_uc ρ ψ t, (vokParts_uc K u ρ ψ).2.2.2.2.2, (vokParts_uc K u ρ ψ).1 (.tPi cs t rd)]; try rfl
   | _, .clo cs t rd => by
     simp only [VOk]; rw [vokL_uc ρ ψ true cs, vokRd_uc ρ ψ rd, tok_uc ρ ψ t, (vokParts_uc K u ρ ψ).2.2.1]; try rfl
   | _, .sealed t => by simp only [VOk]; rw [tok_uc ρ ψ t, (vokParts_uc K u ρ ψ).2.2.2.1]; try rfl
