@@ -4774,6 +4774,77 @@ def blockRows (tab0 : Std.HashMap String CStat) (inv : Bool) (w : String) (p : O
         true cls w (exs "the body or the match has no successful exit")
   return tab
 
+/-- lead162 (CH01, CH02): a call's head naming a global by itself (`.val (.gfn _)`, `.const _`): the design's (lead158
+§4) head case of `Term.headOnlyN`, where the head is read and not evaluated as a value. -/
+def _root_.Ochr.Term.isGlobalHead : Term → Bool
+  | .val (.gfn _) | .const _ => true
+  | _ => false
+
+mutual
+/-- lead162 (lead158 §4): `n` occurs in the term, and in the code of every value embedded in it, only as the head of a
+call (`.call (.val (.gfn n)) …`, `.call (.const n) …`); the traversal of `Term.valsOk`. -/
+def _root_.Ochr.Term.headOnlyN (n : String) : Term → Bool
+  | .val v => v.headOnlyN n
+  | .const m => m != n
+  | .call f as _ => (f.isGlobalHead || f.headOnlyN n) && Ochr.Term.headOnlyNL n as
+  | .assign _ t | .succ t | .ref t => t.headOnlyN n
+  | .letIn _ t u | .seq t u | .cong t u | .ascribe t u => t.headOnlyN n && u.headOnlyN n
+  | .matchNat _ z s => z.headOnlyN n && s.headOnlyN n
+  | .pi _ ds c => Ochr.Term.headOnlyNL n ds && c.headOnlyN n
+  | .fix _ _ ds c _ b => Ochr.Term.headOnlyNL n ds && c.headOnlyN n && b.headOnlyN n
+  | .eq a b c | .id a b c => a.headOnlyN n && b.headOnlyN n && c.headOnlyN n
+  | .prim _ as | .tind _ as => Ochr.Term.headOnlyNL n as
+  | .ctor _ _ _ ps as => Ochr.Term.headOnlyNL n ps && Ochr.Term.headOnlyNL n as
+  | .matchInd _ _ arms => Ochr.Term.headOnlyNArms n arms
+  | _ => true
+termination_by structural t => t
+
+/-- The value's half: a global names `n` only if it is another; held code (a closure's, a function-type value's, a
+sealed program's) by `Term.headOnlyN`; every other former its parts. -/
+def _root_.Ochr.Value.headOnlyN (n : String) : Value → Bool
+  | .gfn m => m != n
+  | .clo cs t rd | .tPi cs t rd => Ochr.Value.headOnlyNL n cs && t.headOnlyN n && Ochr.Value.headOnlyNRd n rd
+  | .sealed t => t.headOnlyN n
+  | .ind _ _ _ ps fs => Ochr.Value.headOnlyNL n ps && Ochr.Value.headOnlyNL n fs
+  | .tInd _ ps => Ochr.Value.headOnlyNL n ps
+  | .succ w | .borrow _ w | .gloan _ w | .tRef w => w.headOnlyN n
+  | .tEq A a b => A.headOnlyN n && a.headOnlyN n && b.headOnlyN n
+  | _ => true
+termination_by structural v => v
+
+def _root_.Ochr.Term.headOnlyNL (n : String) : List Term → Bool
+  | [] => true
+  | t :: ts => t.headOnlyN n && Ochr.Term.headOnlyNL n ts
+termination_by structural ts => ts
+
+def _root_.Ochr.Term.headOnlyNArms (n : String) : List (Hint × Term) → Bool
+  | [] => true
+  | (_, t) :: ts => t.headOnlyN n && Ochr.Term.headOnlyNArms n ts
+termination_by structural ts => ts
+
+def _root_.Ochr.Value.headOnlyNL (n : String) : List Value → Bool
+  | [] => true
+  | v :: vs => v.headOnlyN n && Ochr.Value.headOnlyNL n vs
+termination_by structural vs => vs
+
+def _root_.Ochr.Value.headOnlyNRd (n : String) : List (DeclInfo × Value) → Bool
+  | [] => true
+  | (_, v) :: vs => v.headOnlyN n && Ochr.Value.headOnlyNRd n vs
+termination_by structural vs => vs
+end
+
+/-- lead162 (CH02): every value the state holds (each binding's and each temporary's), with where it is. -/
+def heldValues (st : MState) : List (String × Bool × Value) := Id.run do
+  let mut acc : List (String × Bool × Value) := []
+  for fi in [0:st.env.size] do
+    let fr := st.env[fi]!
+    for bi in [0:fr.binds.size] do
+      let bd := fr.binds[bi]!
+      acc := (s!"binding {bd.hint.name} (frame {fi}, slot {bi})", true, bd.val) :: acc
+    for ti in [0:fr.temps.size] do
+      acc := (s!"temporary {ti} (frame {fi})", false, fr.temps[ti]!) :: acc
+  return acc.reverse
+
 /-- The seams of every run of one verdict's trace, and the named facts tested at them (lead79). -/
 def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List String) (w : String)
     (closed : Array (OpenE × Option (Option (Value × Option Value) × MState)))
@@ -4793,6 +4864,74 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     let pvS := if p.st.privateDepth > 0 then "private" else "public"
     let clsOf (g : Bool) (r : String) := s!"{former p.t} | {ownStr p.own} | {r} | {pvS}{if g then " | GATED" else ""}"
     let exs (d : String) := s!"{w}: {former p.t} [{ownStr p.own}, {pvS}, depth {p.st.depth}] called from {p.caller}: {clip d 300}; term {clip (p.t.pp []) 160}"
+    -- lead162 (CH01, CH02; lead158 §4): the function under check (a frame on the [Rec] stack) as a call's head only.
+    -- CH01: the term under evaluation satisfies `Term.headOnlyN` for it (the entry condition `Term.CurHeadOnly`).
+    -- CH02: at a run that is not type-checking, no binding and no temporary holds it (the state clause replacing
+    -- `UcCurHeadG`); CH02t (report): at a type-checking run, which do (the design: only the self slot).
+    let curNs : List String := (p.st.recStack.filterMap fun ctx => match ctx.fn with
+      | .gfn g => some g | _ => none).eraseDups
+    -- the run that reads a call's global head (`.val (.gfn _)`, `.const _`): the design's call step reads it without
+    -- the induction hypothesis (two inversions of `eval`), so it is not a run the entry condition is owed at; it is
+    -- recognised as the parent's head where the parent is a call of that head satisfying the predicate (so no
+    -- argument is the same term)
+    let parT? : Option Term := p.par >>= fun q => (byId.get? q).map (·.1.t)
+    let ancTs : List Term := Id.run do
+      let mut acc : List Term := []
+      let mut cur := p.par
+      for _ in [0:200] do
+        match cur >>= byId.get? with
+        | some (q, _) => acc := q.t :: acc; cur := q.par
+        | none => break
+      return acc
+    for g in curNs do
+      -- CH03 (report, lead162): the narrowed state clause, at EVERY run kind: no binding other than the self slot holds
+      -- the function under check (anywhere inside), and a temporary holds it only under a pending call (an enclosing
+      -- run is a call: of a global head naming it, or of a place head)
+      for (d, b, v) in (heldValues p.st).filter fun (_, _, v) => !v.headOnlyN g do
+        let selfSlot := b && d.startsWith s!"binding {g} "
+        let under : String :=
+          if ancTs.any fun t => match t with | .call h _ _ => h == .val (.gfn g) || h == .const g | _ => false then "under a call of a global head naming it"
+          else if ancTs.any fun t => t matches .call (.place _) _ _ then "under a call of a place head"
+          else "under no call"
+        let bad := !selfSlot && (b || under == "under no call")
+        tab := noteC tab "CH03 (report) narrowed state clause: only the self slot, and a pending call's head temporary, hold the function under check"
+          bad s!"{former p.t} | {ownStr p.own} | {if selfSlot then "the self slot" else if b then "another binding" else s!"a temporary {under}"} | {if v == .gfn g then "at the root" else "inside"} | {pvS}{if pg then " | GATED" else ""}"
+          w (exs s!"under check {g}; {d} = {clip v.pp 80}")
+      let ok := p.t.headOnlyN g
+      let headRead : Bool := match parT? with
+        | some (.call f _ _) => f.isGlobalHead && f == p.t && (parT?.map (·.headOnlyN g)) == some true
+        | _ => false
+      if headRead then
+        tab := noteC tab "CH01h (report) a call's global head, read by the call step (not owed the entry condition)"
+          (!ok) (clsOf pg "own") w (exs s!"under check {g}")
+      else
+        tab := noteC tab "CH01 (gat·ing) the term under evaluation names the function under check only as a call's head (Term.headOnlyN)"
+          (!ok) (if ok then clsOf pg "own" else s!"{clsOf false "own"} | {w} | under check {g}{if pg then " | GATED" else ""}") w (exs s!"under check {g}")
+      let held := (heldValues p.st).filter fun (_, _, v) => !v.headOnlyN g
+      let rootS (v : Value) : String := if v == .gfn g then "at the root" else "inside"
+      if p.own == some false then
+        let whoS (d : String) (b : Bool) : String :=
+          if !b then "a temporary" else if d.startsWith s!"binding {g} " then "the self slot (named as the function)" else "another binding"
+        let cls := match held.head? with
+          | some (d, b, v) => s!"{clsOf false "own"} | {whoS d b} {rootS v} | typing flag {p.st.typing} | {w} | under check {g}{if pg then " | GATED" else ""}"
+          | none => clsOf pg "own"
+        tab := noteC tab "CH02 (report) (was gat·ing: FALSE AS STATED, OPEN.md row 304) at a run that is not type-checking no binding and no temporary holds the function under check"
+          (!held.isEmpty) cls w (exs s!"under check {g}; {held.take 2 |>.map fun (d, _, v) => s!"{d} = {clip v.pp 80}"}")
+        let k := p.st.env.size - 1
+        let heldTop := held.filter fun (d, _, _) => (d.splitOn s!"(frame {k}, ").length > 1 || d.endsWith s!"(frame {k})"
+        tab := noteC tab "CH02n (report) CH02 narrowed to the TOP frame (the bindings and temporaries the run's places read)"
+          (!heldTop.isEmpty) (match heldTop.head? with
+            | some (d, b, v) => s!"{former p.t} | {whoS d b} {rootS v} | typing flag {p.st.typing} | {pvS} | {w} | under check {g}{if pg then " | GATED" else ""}"
+            | none => clsOf pg "own") w (exs s!"under check {g}; {heldTop.take 2 |>.map fun (d, _, v) => s!"{d} = {clip v.pp 80}"}")
+        for (d, b, v) in held do
+          tab := noteC tab "CH02k (report) CH02's holders by kind (every holder at every violating run)" true
+            s!"{former p.t} | {ownStr p.own} | {whoS d b} {rootS v} | typing flag {p.st.typing} | {pvS}{if pg then " | GATED" else ""}" w
+            (exs s!"under check {g}; {d} = {clip v.pp 80}")
+      else
+        for (d, b, v) in held do
+          let who := if !b then "a temporary" else if d.startsWith s!"binding {g} " then "the self slot (named as the function)" else "another binding"
+          tab := noteC tab "CH02t (report) at a type-checking run, the holders of the function under check" true
+            s!"{who} {rootS v} | {pvS}{if pg then " | GATED" else ""}" w (exs s!"under check {g}; {d} = {clip v.pp 80}")
     -- lead153 (RE01, report; rows 295 and 164): the holder of a live borrow at a TYPE-CHECKING run's states, by the kind
     -- the checker's end reads (`endBorrow`: the re-test `repackCheck … "a borrow of it ends"` runs only at a holder whose
     -- root is the borrow and whose STORED type (`tyAt`, the `ty` field) is `&A`): a temporary; a binding with a stored
