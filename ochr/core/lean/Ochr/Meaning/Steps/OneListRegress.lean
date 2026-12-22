@@ -29,13 +29,14 @@ variable (dm : DataModel) (D : Decisions) (Γ : List IndDecl) (ρ : Assignment) 
 
 /-- The context's part at the start: the checker's declarations `[]` are a prefix of `Γ`; faithfulness
 is asked of none of them. -/
-theorem ctxS_stCw (hcov : ∀ d ∈ Γ, dm.covers d) : CtxS (KCw dm D Γ) stC where
+theorem ctxS_stCw (hcov : ∀ d ∈ Γ, dm.covers d) (hpt : ProgDec D) : CtxS (KCw dm D Γ) stC where
   inds := List.nil_prefix
   covers := hcov
   faithful := fun _ h => absurd h List.not_mem_nil
   noRefField := fun _ h => absurd h List.not_mem_nil
   noLabel := fun _ => rfl
   closed := fun _ => closedTip_el0
+  progTable := hpt
   globals := ⟨fun _ _ h => by simp [stC] at h, fun _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h,
     fun _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h,
     fun _ _ _ _ _ _ _ _ h => by simp [stC] at h, fun _ _ _ _ _ _ _ _ h => by simp [stC] at h,
@@ -51,9 +52,9 @@ theorem asg_stCw : Asg (KCw dm D Γ) ρ stC := by
   · intro G h; simp [MState.goalM, stC] at h
   · intro σ _ h; simp [stC] at h
 
-theorem pre_stCw (hcov : ∀ d ∈ Γ, dm.covers d) : Pre (KCw dm D Γ) ρ stC := by
+theorem pre_stCw (hpt : ProgDec D) (hcov : ∀ d ∈ Γ, dm.covers d) : Pre (KCw dm D Γ) ρ stC := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stC]
-  · exact ctxS_stCw dm D Γ hcov
+  · exact ctxS_stCw dm D Γ hcov hpt
   · exact Ochr.Meaning.Steps.Form.ColumnC.Aux.inv_stC D
   · exact asg_stCw dm D Γ ρ
 
@@ -97,7 +98,7 @@ end
 /-- **The fragment's run theorem at a context whose list is `Γ`** (`frag_run` at `KCw`): the checker's
 state declares nothing, the context any list the model covers with no declaration at `Type₁`. Assumes
 `FragFacts`, as `frag_run` does. -/
-theorem frag_run_wide {D : Decisions} (hf : FragFacts D) (dm : DataModel) (Γ : List IndDecl)
+theorem frag_run_wide {D : Decisions} (hpt : ProgDec D) (hf : FragFacts D) (dm : DataModel) (Γ : List IndDecl)
     (hcov : ∀ d ∈ Γ, dm.covers d) (hsort : ∀ d ∈ Γ, d.sort ≠ 2) (ρ : Assignment) (φ : Future) {t : Term}
     {A : FT} (hty : FTy [] t A) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value}
     {T? : Option Value} (hk : Kern stC st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
@@ -106,12 +107,12 @@ theorem frag_run_wide {D : Decisions} (hf : FragFacts D) (dm : DataModel) (Γ : 
       T? = some A.ty ∧ r.2.m = A.tyM ∧ r.1 ∈ₛ[dm.read] r.2.m := by
   have hP : FSt [] st := fst_stC.kern hk
   obtain ⟨hT, hv, -⟩ := hf.run [] t A n hint st st' bh v T? hty hP
-    ((pre_stCw dm D Γ ρ hcov).of_kern hk).inv.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hm (.inl htd) hD h
+    ((pre_stCw (hpt := hpt) dm D Γ ρ hcov).of_kern hk).inv.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hm (.inl htd) hD h
   have hfl : D.flags (scopeOf (SM' (KCw dm D Γ) ρ stC)) t = (false, false) := by
     rw [scopeOf_sstate']; exact (hf.dec [] t A stC hty fst_stC).1
   obtain ⟨ρ', Δ', π', r, s', -, hx, hmean, hagree, -, -, -⟩ :=
     frag_sim (K := KCw dm D Γ) (φ := φ) hf (fundCtx_KCw dm D Γ hsort) [] t A hty n (KCw dm D Γ).Δ ρ
-      st st' true hint v T? (SM' (KCw dm D Γ) ρ stC) id hP rfl hm (.inl htd) ((pre_stCw dm D Γ ρ hcov).of_kern hk)
+      st st' true hint v T? (SM' (KCw dm D Γ) ρ stC) id hP rfl hm (.inl htd) ((pre_stCw (hpt := hpt) dm D Γ ρ hcov).of_kern hk)
       ((rel_stCw dm D Γ ρ φ).of_kern hk) (sgood_stCw dm D Γ ρ φ) (hty.valsOk _) (fun σ hσ => hty.absBelow _ σ hσ)
       hty.noHole hfl (fun e => by cases e) hD bh h
   have hm2 : r.2.m = A.tyM := by rw [← hagree A.ty hT (.inl rfl)]; cases A <;> rfl
@@ -132,15 +133,15 @@ def declX : IndDecl := { name := "X", ctors := [("MkX", [])] }
 /-- **The regression** (docs/31 D174): the fragment theorem with no assumed fact (`frag_run_free`'s
 statement), at a context whose list is `[X]` while the checker's state declares nothing, for every data
 model covering `X`, at the checker's fuel-free table. -/
-theorem oneMore (dm : DataModel) (hX : dm.covers declX) (ρ : Assignment) (φ : Future) {t : Term} {A : FT}
+theorem oneMore {F : Nat} (dm : DataModel) (hX : dm.covers declX) (ρ : Assignment) (φ : Future) {t : Term} {A : FT}
     (hty : FTy [] t A) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stC st) (hm : Mode st) (htd : st.tailDecl = none)
     (h : Runs (Ochr.eval n true t hint) st bh (v, T?) st') :
-    ∃ r s', runT (KCw dm (checkerDecisionsFF st') [declX]) ρ φ st.tailNext
-        (hintM (KCw dm (checkerDecisionsFF st') [declX]) ρ hint) t (SM' (KCw dm (checkerDecisionsFF st') [declX]) ρ stC)
+    ∃ r s', runT (KCw dm (chainDecisions F st') [declX]) ρ φ st.tailNext
+        (hintM (KCw dm (chainDecisions F st') [declX]) ρ hint) t (SM' (KCw dm (chainDecisions F st') [declX]) ρ stC)
           = some (r, s') ∧
       T? = some A.ty ∧ r.2.m = A.tyM ∧ r.1 ∈ₛ[dm.read] r.2.m :=
-  frag_run_wide ((Machine.fragOpen_ff st').facts (Machine.placeLocal_ff st' _) (fun _ _ hp => checkerDecisionsFF_invalidated_nil _ _ hp)) dm [declX]
+  frag_run_wide (hpt := ⟨F, _, rfl⟩) ((Machine.fragOpen_ff st' _).facts (Machine.placeLocal_ff st' _) (fun _ _ hp => checkerDecisionsFF_invalidated_nil _ _ hp)) dm [declX]
     (fun d hd => by simp only [List.mem_singleton] at hd; subst hd; exact hX)
     (fun d hd => by simp only [List.mem_singleton] at hd; subst hd; decide) ρ φ hty hk hm htd
     (decTab_ff st' _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st')) h

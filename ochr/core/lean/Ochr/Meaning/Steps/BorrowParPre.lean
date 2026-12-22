@@ -255,13 +255,14 @@ theorem meanV_piW (K : RunCtx) (hd : PiWDec K.D) (ρ : Assignment) :
   show _ = piTyAt K.dm.read (lG K [⟨"r"⟩] [.ref .nat] .nat) (psG K ρ noFuture [.ref .nat]) (outG K ρ noFuture [.ref .nat] .nat)
   rw [hps, hout, show lG K [⟨"r"⟩] [.ref .nat] .nat = 1 from hd.2]
 
-theorem ctxS_stW (hpw : PiWDec D) : CtxS (KB "W" outW dm D φ) stW where
+theorem ctxS_stW (hpw : PiWDec D) (hpt : ProgDec D) : CtxS (KB "W" outW dm D φ) stW where
   inds := List.prefix_refl _
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => absurd h List.not_mem_nil
   noRefField := fun _ h => absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KB, CB]; split <;> rfl
   closed := fun n => by simp only [KB, CB]; split; exact closedTip_closureAt1; exact closedTip_el0
+  progTable := hpt
   globals := {
     ty := fun n g hf hc => absurd (by rw [(find_gW hf).1]; rfl) hc
     const := fun n g hf hn => by rw [(find_gW hf).2] at hn; cases hn
@@ -307,9 +308,9 @@ theorem asg_stW (hρ : ∃ m, ρ 0 = .el0 Nat m) : Asg (KB "W" outW dm D φ) ρ 
 
 /-- **`Pre` at `W`'s body start**, for an assignment giving `σ0` a number, at a table reading `W`'s declared type as
 `PiWDec` says (`body_outW` gives it from `DecTab D stW`). No assumed fact. -/
-theorem pre_stW (hρ : ∃ m, ρ 0 = .el0 Nat m) (hpw : PiWDec D) : Pre (KB "W" outW dm D φ) ρ stW := by
+theorem pre_stW (hpt : ProgDec D) (hρ : ∃ m, ρ 0 = .el0 Nat m) (hpw : PiWDec D) : Pre (KB "W" outW dm D φ) ρ stW := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stW]
-  · exact ctxS_stW dm D φ hpw
+  · exact ctxS_stW dm D φ hpw hpt
   · exact inv_stW D
   · exact asg_stW dm D ρ φ hρ
 
@@ -381,7 +382,7 @@ end
 table aligned with the checker at `stW`, the reference's body state `fixBodyAt` builds at the number `m` (which every
 `fb` reading the parameter at `Nat`, `.ref .other`, the codomain `.other` gives) meets `Pre`, `Rel` and `SGood`, and
 `body_simW`'s conclusion holds there. ASSUMES 2 facts about the checker, `BodyWInv` and `InvNumA`; no model fact. -/
-theorem body_outW (hB : BodyWInv) (hN : InvNumA) (dm : DataModel) {D : Decisions} (ρ : Assignment) (φ : Future) (m : Nat)
+theorem body_outW (hB : BodyWInv) (hN : InvNumA) (dm : DataModel) {D : Decisions} (hpt : ProgDec D) (ρ : Assignment) (φ : Future) (m : Nat)
     (hDW : DecTab D stW) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stW st) (hm : Mode st) (htd : st.tailDecl = none)
     (h : Runs (Ochr.eval n true bodyW hint) st bh (v, T?) st')
@@ -395,7 +396,7 @@ theorem body_outW (hB : BodyWInv) (hN : InvNumA) (dm : DataModel) {D : Decisions
     rw [hR]; exact (fixDecW hDW).2.2.2.2
   have hS : Strict.SGood dm [] φ (startS fb (selfS dm.read φ outW fb.2.2) ⟨true, fun _ => TyM.nat⟩ (.el0 Nat m)) := by
     rw [startS_eq fb h1, h2]; exact sgood_SBW dm φ φ m
-  exact body_simW hB hN hk hm htd hfl h _ id ((pre_stW dm D (ColumnI.ρAt ρ m) φ ⟨m, rfl⟩ ⟨(fixDecW hDW).1, (fixDecW hDW).2.2.1⟩).of_kern hk)
+  exact body_simW hB hN hk hm htd hfl h _ id ((pre_stW (hpt := hpt) dm D (ColumnI.ρAt ρ m) φ ⟨m, rfl⟩ ⟨(fixDecW hDW).1, (fixDecW hDW).2.2.1⟩).of_kern hk)
     ((rel_startW dm D ρ φ φ fb h1 h2 m).of_kern hk) hS
 
 end Ochr.Meaning.Steps.Form.ColumnW

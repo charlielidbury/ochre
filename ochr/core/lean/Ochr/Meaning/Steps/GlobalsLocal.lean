@@ -161,15 +161,15 @@ variable {dm : DataModel} {D : Decisions} {ρ : Assignment} {φ : Future}
 at `0`, generalised; for `J2`'s call at `1`, docs/31 D128's step (2)). Assumes what `callOf_fI` does: the
 checker's typed run of `I`'s body at its generic call and the checker facts `VarNumAInv`, `InvNumA` (the
 others are proved: `EvalInv`, `SuccInv`, `InvSteps`, `EvalLow` are the machine lane's). -/
-theorem callOf_fI_at (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
+theorem callOf_fI_at (hpt : ProgDec D) (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
     (hDI : DecTab D stI) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true bodyI hint) st bh (v, T?) st') (a : Nat) (s : SState) :
     callOf dm.read (fI dm D ρ φ, .plain (piTyAt dm.read 1 psI outI)) [(.el0 Nat a, .plain TyM.nat)] s =
       some ((.el0 Nat (a + 1), .plain TyM.nat), s) := by
-  obtain ⟨o, ho, hr, -⟩ := gIf_run (dm := dm) (ρ := ρ) (φ := φ) hE hS hI hV hN hlow hDI hk hm htd hD h a
+  obtain ⟨o, ho, hr, -⟩ := gIf_run (hpt := hpt) (dm := dm) (ρ := ρ) (φ := φ) hE hS hI hV hN hlow hDI hk hm htd hD h a
   obtain ⟨s', hs'⟩ := closure_apply' dm.read 1 φ psI outI (gIf dm D ρ φ) ⟨Nat.le_refl 1, by omega⟩ rfl
-    (fun _ _ => Nat.le_refl 1) (gIf_tot hE hS hI hV hN hlow hDI hk hm htd hD h) [(.el0 Nat a, .plain TyM.nat)] s o
+    (fun _ _ => Nat.le_refl 1) (gIf_tot (hpt := hpt) hE hS hI hV hN hlow hDI hk hm htd hD h) [(.el0 Nat a, .plain TyM.nat)] s o
     ⟨rfl, fun i x d hx hd => by
       rcases i with _ | i
       · simp [psI] at hx hd; subst hx; subst hd; exact ⟨a, rfl⟩
@@ -206,7 +206,7 @@ ran `I`'s body: the closure `J`'s context gives `I` is the one column `I`'s memb
 assignment and future. So `GlobalsOk.mem` for `I` in `KJ dm D (fJ dm D)` is `ColumnJ.fI_mem` at such a
 table. Assumes what `fI_mem` does (checker facts `VarNumAInv`, `InvNumA`; the others are the machine
 lane's). -/
-theorem fJ_eq_fI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
+theorem fJ_eq_fI (hpt : ProgDec D) (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
     (hDI : DecTab D stI) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true bodyI hint) st bh (v, T?) st') :
@@ -244,7 +244,7 @@ theorem fJ_eq_fI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv)
     rw [hps]
   have hrun := run_fix_of_mem (K := KJ dm D .err) (ρ := ρ) (φ := φ) false (.plain .err) ⟨"I"⟩ [⟨"n"⟩] [.nat] .nat none
     bodyI (stateOf 0 []) hfl (by show FoldOk _ _ [] _; trivial)
-    (by rw [hfix, hty]; exact fI_mem hE hS hI hV hN hlow hDI hk hm htd hD h)
+    (by rw [hfix, hty]; exact fI_mem (hpt := hpt) hE hS hI hV hN hlow hDI hk hm htd hD h)
   rw [e1, meanV]; simp only [capsVals, capsTys]
   show (if CapsOk dm.read [] [] then
       (match runT (KJ dm D .err) ρ φ false (.plain .err) fixI (stateOf 0 (capsState [] [])) with
@@ -257,13 +257,13 @@ theorem fJ_eq_fI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv)
 
 /-- **`GlobalsOk.mem`'s content for `I` in `J`'s context**: `fJ` is a member of `Π(n : Nat). Nat`, at a
 table aligned with the checker at `stI`, from the checker's run of `I`'s body (`fJ_eq_fI`, `fI_mem`). -/
-theorem fJ_mem (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
+theorem fJ_mem (hpt : ProgDec D) (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
     (hDI : DecTab D stI) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true bodyI hint) st bh (v, T?) st') :
     fJ dm D ∈ₛ[dm.read] piTyAt dm.read 1 psI outI := by
-  rw [fJ_eq_fI (ρ := fun _ => .err) (φ := noFuture) hE hS hI hV hN hlow hDI hk hm htd hD h]
-  exact fI_mem hE hS hI hV hN hlow hDI hk hm htd hD h
+  rw [fJ_eq_fI (hpt := hpt) (ρ := fun _ => .err) (φ := noFuture) hE hS hI hV hN hlow hDI hk hm htd hD h]
+  exact fI_mem (hpt := hpt) hE hS hI hV hN hlow hDI hk hm htd hD h
 
 end
 

@@ -142,7 +142,7 @@ def ρAt (ρ : Assignment) (a : Nat) : Assignment := fun σ => if σ = 0 then .e
 /-- **The body's reference run** from the checker's start state read as a reference state, under the
 assignment giving `σ0` any number `a`: it succeeds with `S(a)` at `Nat` and leaves no live label. -/
 theorem body_runI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
-    (dm : DataModel) (D : Decisions) (ρ : Assignment) (φ : Future) (a : Nat) (hDI : DecTab D stI)
+    (dm : DataModel) (D : Decisions) (hpt : ProgDec D) (ρ : Assignment) (φ : Future) (a : Nat) (hDI : DecTab D stI)
     {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true bodyI hint) st bh (v, T?) st') :
@@ -158,7 +158,7 @@ theorem body_runI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv
     body_simI (K := KI dm D φ) (ρ := ρAt ρ a) (φ := φ) hE hS hI hV hN hlow hpd n st st' true hint _ _
       (SM' (KI dm D φ) (ρAt ρ a) stI) id
       ⟨absVar_stI.of_kern hk, by rw [← ColumnC.topReadings_kern hk]; rfl⟩ rfl hm (.inl htd)
-      ((pre_stI dm D (ρAt ρ a) φ hρ).of_kern hk) ((rel_stI dm D (ρAt ρ a) φ φ hρ).of_kern hk)
+      ((pre_stI (hpt := hpt) dm D (ρAt ρ a) φ hρ).of_kern hk) ((rel_stI dm D (ρAt ρ a) φ φ hρ).of_kern hk)
       (sgood_stI dm D (ρAt ρ a) φ φ hρ) (by simp [bodyI, Term.valsOk])
       (fun σ hσ => by simp [bodyI, Term.anyAtom] at hσ) (by decide)
       (by rw [hsc]; exact flags_bodyI hDI) (fun e => by cases e) hD bh h

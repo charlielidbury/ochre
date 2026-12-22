@@ -239,13 +239,14 @@ theorem inv_stI : Inv D [] stI := by
 theorem find_none {n : String} {g : GDef} (h : stI.globals.find? (·.name == n) = some g) : False := by
   simp [stI] at h
 
-theorem ctxS_stI : CtxS (KI dm D φ) stI where
+theorem ctxS_stI (hpt : ProgDec D) : CtxS (KI dm D φ) stI where
   inds := List.prefix_refl _
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => absurd h List.not_mem_nil
   noRefField := fun _ h => absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KI, CI]; split <;> rfl
   closed := fun n => by simp only [KI, CI]; split; exact closedTip_closureAt1; exact closedTip_el0
+  progTable := hpt
   globals := {
     ty := fun n g hf _ => (find_none hf).elim
     const := fun n g hf _ => (find_none hf).elim
@@ -282,9 +283,9 @@ end Aux
 
 open Aux
 
-theorem pre_stI (hρ : ∃ m, ρ 0 = .el0 Nat m) : Pre (KI dm D φ) ρ stI := by
+theorem pre_stI (hpt : ProgDec D) (hρ : ∃ m, ρ 0 = .el0 Nat m) : Pre (KI dm D φ) ρ stI := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stI]
-  · exact ctxS_stI dm D φ
+  · exact ctxS_stI dm D φ hpt
   · exact inv_stI D
   · exact asg_stI dm D ρ φ hρ
 

@@ -1310,8 +1310,7 @@ for the procedure's tables (`OfTables`) and instantiated at `K.D` from it. -/
 /-- The context's decision table is `D` at some checker state. -/
 def TableOf (D : MState → Decisions) (K : RunCtx) : Prop := ∃ st, K.D = D st
 
-/-- The context's decision table is the decision procedure's, read fuel-free (`chainDecisions`) at some state. -/
-def ProgTable (K : RunCtx) : Prop := ∃ fuel st, K.D = chainDecisions fuel st
+-- `ProgTable K` (the table is the procedure's at some state) moved to `Steps/Form.lean` (lead161), a field of `CtxS`.
 
 /-- A property of decision tables, at every table the decision procedure gives. -/
 def OfTables (P : Decisions → Prop) : Prop := ∀ fuel st, P (chainDecisions fuel st)

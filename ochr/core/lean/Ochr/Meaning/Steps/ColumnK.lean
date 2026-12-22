@@ -54,14 +54,14 @@ end
 body from a state with `stK`'s kernel (`checkFix`'s body state), under the fuel-free table at the run's end, the
 reference's `.fix` clause forms `K`'s closure from the empty state, a member of `Π(r : &Nat). &Nat`; for every data
 model, assignment, future, tail flag and hint. Assumes NO fact about the checker or the model. -/
-theorem column_K_ff (dm : DataModel) (ρ : Assignment) (φ : Future)
+theorem column_K_ff {F : Nat} (dm : DataModel) (ρ : Assignment) (φ : Future)
     {n : Nat} {hc : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stK st) (h : Runs (Ochr.eval n true bodyK hc) st bh (v, T?) st') (tl : Bool) (hint : TyS) :
-    ∃ f, runT (KB "K" outK dm (checkerDecisionsFF st') φ) ρ φ tl hint fixK (emptyState 0)
+    ∃ f, runT (KB "K" outK dm (chainDecisions F st') φ) ρ φ tl hint fixK (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psW outK)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psW outK := by
-  have hD : DecTab (checkerDecisionsFF st') st' :=
+  have hD : DecTab (chainDecisions F st') st' :=
     decTab_ff st' _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st')
-  have hDK : DecTab (checkerDecisionsFF st') stK :=
+  have hDK : DecTab (chainDecisions F st') stK :=
     DecTab.of_kern hk.symm (Machine.decBack _ st st' hD (grows_eval _ _ _ _ st bh _ st' h))
   exact column_K_run ρ hDK tl hint
 

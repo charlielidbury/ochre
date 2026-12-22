@@ -236,9 +236,9 @@ theorem asg_stP (ρ : Assignment) (hρ : ∃ m, ρ 0 = .el0 Nat m) : Asg (KP dm 
     obtain rfl : σ = 0 := by have := refd_stP h; omega
     rfl
 
-theorem pre_stP (ρ : Assignment) (hρ : ∃ m, ρ 0 = .el0 Nat m) : Pre (KP dm D φ ΔP) ρ stP := by
+theorem pre_stP (hpt : ProgDec D) (ρ : Assignment) (hρ : ∃ m, ρ 0 = .el0 Nat m) : Pre (KP dm D φ ΔP) ρ stP := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stP]
-  · exact ctxS_P ΔP rfl rfl
+  · exact ctxS_P hpt ΔP rfl rfl
   · exact inv_stP D
   · exact asg_stP ρ hρ
 
@@ -272,16 +272,16 @@ state with `stP`'s kernel (in which `σ0` is an unknown), through the split's st
 reference state under `σ0 ↦ a` (`split_outP`, the world `a` falls in): the run succeeds; its result is `a - 1` at
 `Nat` and it leaves no live label (the result and state identified by computing the reference run, `runP`).
 ASSUMES the checker fact `SplitPInv`. -/
-theorem body_runP (hSp : SplitPInv) (ρ : Assignment) (a : Nat) (hDP : DecTab D stP) {fuel : Nat}
+theorem body_runP (hpt : ProgDec D) (hSp : SplitPInv) (ρ : Assignment) (a : Nat) (hDP : DecTab D stP) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtZ k) {st st' : MState} {bh : Nat} (hkern : Kern stP st) (hm : Mode st)
     (htd : st.tailDecl = none) {pt_h : List (Value × Bool)} (h : Runs (Ochr.checkTail fuel bodyP k) st bh pt_h st') (hint : TyS) :
     ∃ r s', runT (KP dm D φ ΔP) (ρAt ρ a) φ true hint bodyP (SM' (KP dm D φ ΔP) (ρAt ρ a) stP) = some (r, s') ∧
       r.1 = .el0 Nat (a - 1) ∧ r.2.m = TyM.nat ∧ s'.liveLabels = [] := by
   have hpd := parDecP hDP
-  have hpre : Pre (KP dm D φ ΔP) (ρAt ρ a) st := (pre_stP (ρAt ρ a) ⟨a, rfl⟩).of_kern hkern
+  have hpre : Pre (KP dm D φ ΔP) (ρAt ρ a) st := (pre_stP (hpt := hpt) (ρAt ρ a) ⟨a, rfl⟩).of_kern hkern
   have hrel0 := rel_stP (dm := dm) (D := D) (φ := φ) (ρAt ρ a) φ ⟨a, rfl⟩
   obtain ⟨stl, v, T, -, ρ', Δ', π', r, s', -, hx, -⟩ :=
-    split_outP hSp hpd hk hkern hm htd h hpre (hrel0.of_kern hkern) hint
+    split_outP (hpt := hpt) hSp hpd hk hkern hm htd h hpre (hrel0.of_kern hkern) hint
   obtain ⟨hZ, hS⟩ := runP (K := KP dm D φ ΔP) hpd (refP_of_rel hrel0) (fun _ => rfl) hint
   have hl : ∀ x : SState, x.liveLabels = [] → (dropN (KP dm D φ ΔP) x).liveLabels = [] := fun x hx => by
     unfold dropN; rw [Strict.liveLabels_setAt]; exact hx
@@ -353,13 +353,13 @@ theorem start_P (ρ : Assignment) (fb : List PBind × PBind) (h1 : fb.1 = [(fun 
 
 /-- **`P`'s body run inside the `.fix` clause**, at every number `a`: `fixBodyU` returns `a - 1` and no final,
 from the checker's one run of the body. ASSUMES `SplitPInv`. -/
-theorem fixBodyAt_P (hSp : SplitPInv) (ρ : Assignment) (fb : List PBind × PBind)
+theorem fixBodyAt_P (hpt : ProgDec D) (hSp : SplitPInv) (ρ : Assignment) (fb : List PBind × PBind)
     (h1 : fb.1 = [(fun _ => .plain TyM.nat, .other)]) (h2 : fb.2.2 = .other) (hDP : DecTab D stP) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtZ k) {st st' : MState} {bh : Nat} (hkern : Kern stP st) (hm : Mode st)
     (htd : st.tailDecl = none) {pt_h : List (Value × Bool)} (h : Runs (Ochr.checkTail fuel bodyP k) st bh pt_h st') (a : Nat) :
     ∃ o, fixBodyU (KP dm D φ ΔP) ρ φ fb (emptyState 0) psI outI 0 bodyP
         [.el0 Nat a] = some o ∧ o.result = .el0 Nat (a - 1) ∧ o.finals = [] := by
-  obtain ⟨r, s', hr, hr1, -, hl⟩ := body_runP (dm := dm) (φ := φ) hSp ρ a hDP hk hkern hm htd h (fb.2.1 [.el0 Nat a])
+  obtain ⟨r, s', hr, hr1, -, hl⟩ := body_runP (hpt := hpt) (dm := dm) (φ := φ) hSp ρ a hDP hk hkern hm htd h (fb.2.1 [.el0 Nat a])
   refine ⟨⟨r.1, [], r.2.label⟩, ?_, hr1, rfl⟩
   unfold fixBodyU fixBodyWith
   dsimp only
@@ -376,7 +376,7 @@ theorem capOrder_fixP : capOrder fixP = [] := rfl
 /-- **`P`'s closure, as the reference's `.fix` clause forms it from the empty state**: the run succeeds at
 `Π(n : Nat). Nat`, leaves the state as it was, and the closure is a member of that type. From the checker's one
 successful run of the body, at a table aligned with the checker at `stP`. ASSUMES `SplitPInv`. -/
-theorem column_P_run (hSp : SplitPInv) (ρ : Assignment) (hDP : DecTab D stP) {fuel : Nat} {k : Value → Value → M Unit}
+theorem column_P_run (hpt : ProgDec D) (hSp : SplitPInv) (ρ : Assignment) (hDP : DecTab D stP) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtZ k) {st st' : MState} {bh : Nat} (hkern : Kern stP st) (hm : Mode st) (htd : st.tailDecl = none)
     {pt_h : List (Value × Bool)} (h : Runs (Ochr.checkTail fuel bodyP k) st bh pt_h st') (tl : Bool) (hint' : TyS) :
     ∃ f, runT (KP dm D φ ΔP) ρ φ tl hint' fixP (emptyState 0) =
@@ -404,7 +404,7 @@ theorem column_P_run (hSp : SplitPInv) (ρ : Assignment) (hDP : DecTab D stP) {f
     | [x], _ =>
       obtain ⟨m, hx⟩ := hargs 0 x _ rfl rfl
       subst hx
-      obtain ⟨o, ho, hr, hf⟩ := fixBodyAt_P (dm := dm) (D := D) (φ := φ) hSp ρ
+      obtain ⟨o, ho, hr, hf⟩ := fixBodyAt_P (hpt := hpt) (dm := dm) (D := D) (φ := φ) hSp ρ
         (bindsOf (KP dm D φ ΔP) ρ φ (emptyState 0) [.nat],
           fixCod (KP dm D φ ΔP) ρ φ (emptyState 0) (bindsOf (KP dm D φ ΔP) ρ φ (emptyState 0) [.nat]) ([.nat].map Term.isRefTy) .nat,
           (KP dm D φ ΔP).D.typeDecl ((KP dm D φ ΔP).D.teleDecls (scopeOf (emptyState 0)) [.nat]) .nat) h1 h2 hDP hk
@@ -430,14 +430,14 @@ the counters in world `Z`, the reference's `.fix` clause, under the fuel-free ta
 check), forms `P`'s closure from the empty state: the run succeeds at `Π(n : Nat). Nat` and the closure is a member of
 it; for every data model, assignment, future, tail flag and hint. ASSUMES 1 fact about the checker, `SplitPInv`
 (stated, guarded, unproved); no model fact. -/
-theorem column_P_ff (hSp : SplitPInv) (dm : DataModel) (ρ : Assignment) (φ : Future) {fuel : Nat}
+theorem column_P_ff {F : Nat} (hSp : SplitPInv) (dm : DataModel) (ρ : Assignment) (φ : Future) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtZ k) {st st' : MState} {bh : Nat} (hkern : Kern stP st) (hm : Mode st)
     (htd : st.tailDecl = none) {pt_h : List (Value × Bool)} (h : Runs (Ochr.checkTail fuel bodyP k) st bh pt_h st') (tl : Bool) (hint : TyS) :
-    ∃ f, runT (KP dm (checkerDecisionsFF st) φ ΔP) ρ φ tl hint fixP (emptyState 0)
+    ∃ f, runT (KP dm (chainDecisions F st) φ ΔP) ρ φ tl hint fixP (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI := by
-  have hD : DecTab (checkerDecisionsFF st) st :=
+  have hD : DecTab (chainDecisions F st) st :=
     decTab_ff st _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st)
-  exact column_P_run hSp ρ (DecTab.of_kern hkern.symm hD) hk hkern hm htd h tl hint
+  exact column_P_run (hpt := ⟨F, _, rfl⟩) hSp ρ (DecTab.of_kern hkern.symm hD) hk hkern hm htd h tl hint
 
 /-- **The checker's acceptance of `P`, inverted down to its body's check** (a fact about the checker, assumed; the
 machine lane's to prove): where `checkDef defP` succeeds from the empty state, `checkFix` ran `checkTail` of the body
@@ -473,9 +473,9 @@ end Guards
 there is a state of the check (the body's start, `st`) such that, under the fuel-free table there, the reference forms
 `P`'s closure from the empty state, a member of `Π(n : Nat). Nat`. ASSUMES 2 facts about the checker: `FixRunP`,
 `SplitPInv`; no model fact. -/
-theorem column_P_def (hF : FixRunP) (hSp : SplitPInv) (dm : DataModel) (ρ : Assignment) (φ : Future)
+theorem column_P_def {F : Nat} (hF : FixRunP) (hSp : SplitPInv) (dm : DataModel) (ρ : Assignment) (φ : Future)
     {fuel : Nat} {st₁ : MState} (hacc : Runs (checkDef ParGuards.defP) {} fuel () st₁) (tl : Bool) (hint : TyS) :
-    ∃ st : MState, ∃ f, runT (KP dm (checkerDecisionsFF st) φ ΔP) ρ φ tl hint fixP (emptyState 0)
+    ∃ st : MState, ∃ f, runT (KP dm (chainDecisions F st) φ ΔP) ρ φ tl hint fixP (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI := by
   obtain ⟨n, k, st, st', bh, _, hk, hm, htd, hkz, h⟩ := hF fuel st₁ hacc
   exact ⟨st, column_P_ff hSp dm ρ φ hkz hk hm htd h tl hint⟩

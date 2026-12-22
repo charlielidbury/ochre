@@ -541,13 +541,14 @@ theorem find_gP {n : String} {g : GDef} (h : [gP].find? (·.name == n) = some g)
 
 /-- **The context's part at every state of `P`'s body** (any `Δ`): no declarations, no global (`P` enters Σ after its
 check, main's D147), no function under check. -/
-theorem ctxS_P (Δ : Nat → TyS) {st : MState} (hg : st.globals = []) (hi : st.inds = []) : CtxS (KP dm D φ Δ) st where
+theorem ctxS_P (hpt : ProgDec D) (Δ : Nat → TyS) {st : MState} (hg : st.globals = []) (hi : st.inds = []) : CtxS (KP dm D φ Δ) st where
   inds := hi ▸ List.nil_prefix
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noRefField := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KP, CP]; split <;> rfl
   closed := fun n => by simp only [KP, CP]; split; exact closedTip_closureAt1; exact closedTip_el0
+  progTable := hpt
   globals := {
     ty := fun n g hf _ => by rw [hg] at hf; cases hf
     const := fun n g hf _ => by rw [hg] at hf; cases hf
@@ -566,7 +567,7 @@ theorem absTyM_nat (K : RunCtx) (ρ : Assignment) {st : MState} {σ : Nat} (h : 
   unfold MState.absTyM; rw [h]; rfl
 
 /-- **`Pre` at world `Z`'s leaf**, `Z` in flight, under `ρ` with `σ0 = 0`. -/
-theorem pre_lzT (Δ : Nat → TyS) (ρ : Assignment) (h0 : ρ 0 = .el0 Nat 0) : Pre (KP dm D φ Δ) ρ lzT := by
+theorem pre_lzT (hpt : ProgDec D) (Δ : Nat → TyS) (ρ : Assignment) (h0 : ρ 0 = .el0 Nat 0) : Pre (KP dm D φ Δ) ρ lzT := by
   have hz : Value.zero ∈ TVals := by simp [TVals]
   have hnr : ∀ σ, ¬ lzT.Refd σ := fun σ h => by
     have h2 := MState.refd_lt lzT 0 ?_ ?_ ?_ ?_ ?_ ?_ ?_ σ h
@@ -586,7 +587,7 @@ theorem pre_lzT (Δ : Nat → TyS) (ρ : Assignment) (h0 : ρ 0 = .el0 Nat 0) : 
       · simp [lzT] at h; subst h; exact (Bool.false_ne_true hσ).elim
       · simp [lzT] at h
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_lzT]
-  · exact ctxS_P Δ rfl rfl
+  · exact ctxS_P hpt Δ rfl rfl
   · exact inv_envT hz rfl (by simp [lzT]) (.inr rfl) rfl
       (fun σ r h => by simp [lzT] at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨by decide, fun τ hτ => by cases hτ⟩)
       rfl rfl rfl (fun σ l => by rcases σ with _ | σ <;> simp [lzT]) rfl
@@ -598,7 +599,7 @@ theorem pre_lzT (Δ : Nat → TyS) (ρ : Assignment) (h0 : ρ 0 = .el0 Nat 0) : 
 
 /-- **`Pre` at world `S`'s leaf**, `σ1` in flight, under `ρ` extended by `σ1 ↦ a` and `Δ` by `σ1 : Nat`, where
 `σ0 = a + 1`. -/
-theorem pre_lsT (ρ : Assignment) {a : Nat} (h0 : ρ 0 = .el0 Nat (a + 1)) :
+theorem pre_lsT (hpt : ProgDec D) (ρ : Assignment) {a : Nat} (h0 : ρ 0 = .el0 Nat (a + 1)) :
     Pre (KP dm D φ ΔPS) (ρS ρ a) lsT := by
   have hs : Value.abs 1 ∈ TVals := by simp [TVals]
   have hlt : ∀ σ, lsT.Refd σ → σ < 2 := refd_envT (st := lsT) hs rfl (by simp [lsT]) (.inl (by decide)) rfl rfl rfl
@@ -613,7 +614,7 @@ theorem pre_lsT (ρ : Assignment) {a : Nat} (h0 : ρ 0 = .el0 Nat (a + 1)) :
     · exact ⟨a, by simp [ρS]⟩
     · omega
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_lsT]
-  · exact ctxS_P ΔPS rfl rfl
+  · exact ctxS_P hpt ΔPS rfl rfl
   · exact inv_envT hs rfl (by simp [lsT]) (.inl (by decide)) rfl
       (fun σ r h => by
         simp [lsT] at h; obtain ⟨rfl, rfl⟩ := h
@@ -655,7 +656,7 @@ counters in world `Z`, every assignment meeting `Pre` and every reference state 
 the body in tail position succeeds, and at the leaf of the world the assignment selects `k` ran on the checker's value
 and `Out` holds. Assumes the checker fact `SplitPInv` and the decisions `ParDecP` (`parDecP` gives them at the table
 aligned with the checker at `stP`). -/
-theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fuel : Nat} {k : Value → Value → M Unit}
+theorem split_outP (hpt : ProgDec D) (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtZ k) {st st' : MState} {bh : Nat} (hkern : Kern stP st) (hm : Mode st) (htd : st.tailDecl = none)
     {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyP k) st bh pt_hrun st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
     (hpre : Pre (KP dm D φ Δ) ρ st) (hr : Rel (KP dm D φ Δ) ρ φ π st s) (hint : TyS) :
@@ -681,7 +682,7 @@ theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fu
       ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hZ hm0, by rw [meanV], fun T e _ => by cases e; rfl, rfl, ?_, ?_⟩
     · rw [hsz, ← hkZ.absTy]; decide
     · rw [← hkZ.nextLoan, ← hkern.nextLoan]; exact Nat.le_refl _
-    · exact (pre_lzT Δ ρ hm0).of_kern (kern_lzT.trans (hkZ.withTempT _ _))
+    · exact (pre_lzT (hpt := hpt) Δ ρ hm0).of_kern (kern_lzT.trans (hkZ.withTempT _ _))
     · exact rel_withTempT_num ((rel_leafZ hr0 hm0).of_kern hkZ) .zero _
   | succ a =>
     refine ⟨stlS, .abs 1, .tNat, ⟨bkS, stkS, hrS⟩, ρS ρ a, ΔPS, π, (.el0 Nat a, .plain TyM.nat),
@@ -693,15 +694,15 @@ theorem split_outP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fu
       obtain rfl : σ = 0 := by omega
       exact ⟨rfl, by show ΔPS 0 = Δ 0; rw [hΔ0]; rfl⟩
     · rw [meanV]; show ρS ρ a 1 = _; simp [ρS]
-    · exact (pre_lsT ρ hm0).of_kern (kern_lsT.trans (hkS.withTempT _ _))
+    · exact (pre_lsT (hpt := hpt) ρ hm0).of_kern (kern_lsT.trans (hkS.withTempT _ _))
     · exact rel_withTempT_inertA ((rel_leafS hr0 hm0).of_kern hkS) (abs_inertA 1) _
         (VokAt.of_all fun _ => by show Sem.el0 Nat a ∈ₛ[_] (TyS.plain TyM.nat).m; exact ⟨a, rfl⟩)
 
 /-- **`P`'s body, simulated in the tail form** (`TailSim`): assumes the checker fact `SplitPInv`. -/
-theorem split_simP (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fuel : Nat} {k : Value → Value → M Unit}
+theorem split_simP (hpt : ProgDec D) (hSp : SplitPInv) {Δ : Nat → TyS} (hd : ParDecP D RIu) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtZ k) {st : MState} (hkern : Kern stP st) (hm : Mode st) (htd : st.tailDecl = none) (ρ : Assignment) :
     TailSim (KP dm D φ Δ) ρ φ fuel st bodyP k :=
-  fun _ _ _ _ _ hpre hr _ hrun => split_outP hSp hd hk hkern hm htd hrun hpre hr _
+  fun _ _ _ _ _ hpre hr _ hrun => split_outP (hpt := hpt) hSp hd hk hkern hm htd hrun hpre hr _
 
 end
 

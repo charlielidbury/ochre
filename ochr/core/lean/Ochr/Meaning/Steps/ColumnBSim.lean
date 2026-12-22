@@ -192,7 +192,7 @@ type `Nat`. Assumed: facts about the checker alone (`FormMachine.lean`), the tab
 `DecTab.back`. -/
 theorem column_B (hE : EvalInv) (hZ : ZeroInv) (hS : SuccInv) (hB : BorrowNumInv) (hA : AssignDerefInv)
     (hVE : VarEndInv) (hSq : SeqInv) (hL : LetInv) (hDN : DropNoopInv) (hI : InvSteps) (hback : DecBack)
-    {g : Nat} (hgrow : GrowsM (Ochr.eval (g + 15) true bodyB (some .tNat))) (dm : DataModel) (D : Decisions)
+    {g : Nat} (hgrow : GrowsM (Ochr.eval (g + 15) true bodyB (some .tNat))) (dm : DataModel) (D : Decisions) (hpt : ProgDec D)
     (hPL : PlaceLocal D) (hInv : ∀ sc p, p.fieldPrefixes = [] → D.invalidated sc p = []) (ρ : Assignment) (φ : Future)
     {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value} (hk : Kern stC st) (hm : Mode st)
     (htd : st.tailDecl = none) (hD : DecTab D st')
@@ -205,7 +205,7 @@ theorem column_B (hE : EvalInv) (hZ : ZeroInv) (hS : SuccInv) (hB : BorrowNumInv
   have hsc : scopeOf (SM' (KC dm D) ρ stC) = [] := by rw [scopeOf_sstate']; exact topReadings_stC
   obtain ⟨ρ', Δ', π', r, s', -, hx, hmean, hagree, -, -, -⟩ :=
     sim_bodyB (K := KC dm D) (ρ := ρ) (φ := φ) hE hZ hS hB hA hVE hSq hL hDN hI hPL (fundCtx_KC dm D) hd hInv g
-      st st' true (some .tNat) _ _ (SM' (KC dm D) ρ stC) id hP rfl hm (.inl htd) ((pre_stC dm D ρ).of_kern hk)
+      st st' true (some .tNat) _ _ (SM' (KC dm D) ρ stC) id hP rfl hm (.inl htd) ((pre_stC (hpt := hpt) dm D ρ).of_kern hk)
       ((rel_stC dm D ρ φ).of_kern hk) (sgood_stC dm D ρ φ) (by simp [bodyB, Term.valsOk])
       (fun σ h => by simp [bodyB, Term.anyAtom] at h) (by decide)
       (by rw [hsc]; exact flags_bodyB hd) (fun e => by cases e) hD bh h

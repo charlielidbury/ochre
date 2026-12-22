@@ -363,7 +363,7 @@ and its value is `1`, a member of `Nat`, at the type `Nat`. Assumed: facts about
 (the module docstring). -/
 theorem column_C (hE : EvalInv) (hZ : ZeroInv) (hS : SuccInv) (hV : VarNumInv) (hL : LetInv) (hDN : DropNoopInv)
     (hI : InvSteps) (hback : DecBack) {g : Nat} (hgrow : GrowsM (Ochr.eval (g + 9) true bodyC (some .tNat)))
-    (dm : DataModel) (D : Decisions) (hPL : PlaceLocal D) (ρ : Assignment) (φ : Future) {st st' : MState} {bh : Nat} {v : Value}
+    (dm : DataModel) (D : Decisions) (hpt : ProgDec D) (hPL : PlaceLocal D) (ρ : Assignment) (φ : Future) {st st' : MState} {bh : Nat} {v : Value}
     {T? : Option Value} (hk : Kern stC st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval (g + 9) true bodyC (some .tNat)) st bh (v, T?) st') :
     ∃ r s', runT (KC dm D) ρ φ st.tailNext (hintM (KC dm D) ρ (some .tNat)) bodyC (SM' (KC dm D) ρ stC) = some (r, s') ∧
@@ -374,7 +374,7 @@ theorem column_C (hE : EvalInv) (hZ : ZeroInv) (hS : SuccInv) (hV : VarNumInv) (
   have hsc : scopeOf (SM' (KC dm D) ρ stC) = [] := by rw [scopeOf_sstate']; exact topReadings_stC
   obtain ⟨ρ', Δ', π', r, s', -, hx, hmean, hagree, -, -, -⟩ :=
     sim_bodyC (K := KC dm D) (ρ := ρ) (φ := φ) hE hZ hS hV hL hDN hI hPL (fundCtx_KC dm D) hd g st st' true (some .tNat)
-      _ _ (SM' (KC dm D) ρ stC) id hT rfl hm (.inl htd) ((pre_stC dm D ρ).of_kern hk) ((rel_stC dm D ρ φ).of_kern hk)
+      _ _ (SM' (KC dm D) ρ stC) id hT rfl hm (.inl htd) ((pre_stC (hpt := hpt) dm D ρ).of_kern hk) ((rel_stC dm D ρ φ).of_kern hk)
       (sgood_stC dm D ρ φ) (valsOk_bodyC ρ φ _) (absBelow_bodyC _) hasHolePrim_bodyC
       (by rw [hsc]; exact flags_bodyC hd) (fun e => by cases e) hD bh h
   have h1 : r.1 = .el0 Nat 1 := by

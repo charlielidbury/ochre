@@ -1,5 +1,6 @@
 import Ochr.Meaning.Steps.StrictSim
 import Ochr.Meaning.Strict.Fund
+import Ochr.Meaning.DecisionsFF
 
 /-!
 # The form of the simulation's step statements (lead7, 2026-11-21; docs/31 D107)
@@ -71,6 +72,14 @@ theorem _root_.Ochr.Meaning.Steps.closedTip_closureAt {R R' : DataRead} {l : Nat
     | exact .inl ⟨fun h => (by cases h), fun _ _ _ _ h => (by cases h)⟩
     | (simp only [closureL]; split <;> exact .inl ⟨fun h => (by cases h), fun _ _ _ _ h => (by cases h)⟩)
 
+/-- The context's decision table is the decision procedure's, read fuel-free (`chainDecisions`) at some state (lead79,
+RULING-79-B1; moved here from `Steps/Master.lean` by lead161, 22 December, to be a field of `CtxS`). -/
+def ProgTable (K : RunCtx) : Prop := ∃ fuel st, K.D = chainDecisions fuel st
+
+/-- A decision table is the decision procedure's at some state: what a worked example's column, stated at a free table
+`D`, takes so that its context meets `CtxS.progTable` (`ProgTable K` is `ProgDec K.D` by definition). -/
+def ProgDec (D : Decisions) : Prop := ∃ fuel st, D = chainDecisions fuel st
+
 /-- What the run context owes the checker state and a check does not change: its declarations, a
 data model covering and faithful to them, globals with no label, and Σ (`CtxOk` without the
 per-state parts).
@@ -101,6 +110,14 @@ structure CtxS (K : RunCtx) (st : MState) : Prop where
   no definition has means `dfltGlobal`'s `⋆`, the function under check its stage closure (a member of its weakened
   type, `stageClo_mem`; the lemma takes its closedness as a hypothesis). It reads neither the state nor `Δ`. -/
   closed : ∀ n, ClosedTip K.dm.read (K.C.global n).1
+  /-- (lead161, 22 December, the orchestrator's ruling R1) **the decision table is the program's own**: the decision
+  procedure's (`chainDecisions`) at some checker state. The reference reads syntactic decisions (a function type's sort,
+  erasure, a place's declaration) from `K.D`; a fact quantified over a FREE table is false wherever the reference's
+  reading differs from the checker's (lead160: `ValAgreeG` at a function-type value, `AssignMemG` at a conversion of two
+  function types). It mentions no `Δ`, boundary or function under check, so every sub-context of a run keeps it. PROVED
+  at every context the top builds: the top's table is `chainDecisions fuel` at the check's state (`ctxAt`'s `Dd := D st`
+  with `D := chainDecisions F`), so `⟨F, st, rfl⟩`. -/
+  progTable : ProgTable K
 
 /-- A function type written as one: a Π-type value whose code is a `pi` term. What `callType` and `declCallType` take
 apart, and what the `let` of a deferred call takes as its record (`if let .tPi _ (.pi …) _`). -/

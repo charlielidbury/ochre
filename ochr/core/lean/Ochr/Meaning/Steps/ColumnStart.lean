@@ -79,13 +79,14 @@ theorem not_refd_stC (σ : Nat) : ¬ stC.Refd σ := by
 theorem occurs_stC (l : Nat) : ¬ stC.Occurs l := by
   rintro ⟨v, hv, -⟩; simp [values_stC] at hv
 
-theorem ctxS_stC : CtxS (KC dm D) stC where
+theorem ctxS_stC (hpt : ProgDec D) : CtxS (KC dm D) stC where
   inds := List.prefix_refl _
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => absurd h List.not_mem_nil
   noRefField := fun _ h => absurd h List.not_mem_nil
   noLabel := fun _ => rfl
   closed := fun _ => closedTip_el0
+  progTable := hpt
   globals := ⟨fun _ _ h => by simp [stC] at h, fun _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h,
     fun _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h, fun _ _ _ h => by simp [stC] at h,
     fun _ _ _ _ _ _ _ _ h => by simp [stC] at h, fun _ _ _ _ _ _ _ _ h => by simp [stC] at h,
@@ -165,9 +166,9 @@ theorem mode_stC : Mode stC := ⟨rfl, rfl, rfl, rfl⟩
 
 theorem topReadings_stC : DecideScope.topReadings stC = [] := rfl
 
-theorem pre_stC : Pre (KC dm D) ρ stC := by
+theorem pre_stC (hpt : ProgDec D) : Pre (KC dm D) ρ stC := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stC]
-  · exact ctxS_stC dm D
+  · exact ctxS_stC dm D hpt
   · exact inv_stC D
   · exact asg_stC dm D ρ
 

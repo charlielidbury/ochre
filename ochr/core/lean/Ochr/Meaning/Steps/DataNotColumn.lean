@@ -264,10 +264,10 @@ theorem asg_stNot (ρ : Assignment) (hρ : ρ 0 ∈ₛ[dm.read] tyBM dm) : Asg (
     rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
 
 /-- **`Pre` at `Not`'s start**, under `DataModelB`, at an assignment giving `σ0` a member of `B`. -/
-theorem pre_stNot (hdm : DataModelB dm D rest) (hdec : DecNot D) (ρ : Assignment)
+theorem pre_stNot (hpt : ProgDec D) (hdm : DataModelB dm D rest) (hdec : DecNot D) (ρ : Assignment)
     (hρ : ρ 0 ∈ₛ[dm.read] tyBM dm) : Pre (KNot dm D φ (ΔN dm) rest) ρ stNot := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stNot]
-  · exact ctxS_Not hdm (ΔN dm) rfl rfl
+  · exact ctxS_Not hdm hpt (ΔN dm) rfl rfl
   · exact inv_stNot hdec
   · exact asg_stNot ρ hρ
 
@@ -293,20 +293,20 @@ giving `σ0` a member of `B`, at the checker's table there. From the checker's s
 with a continuation keeping the counters in world `T`, the reference's run of the body succeeds with the other
 constructor, and `Out` holds at that world's leaf. Assumes the checker fact `SplitNotInv`; of the data model,
 `DataModelB` (an instance: `dataModelB_triv`). -/
-theorem body_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) (hD : DecTab D stNot) {fuel : Nat}
+theorem body_outNot (hpt : ProgDec D) (hSp : SplitNotInv) (hdm : DataModelB dm D rest) (hD : DecTab D stNot) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtT k) {st st' : MState} {bh : Nat} (hkern : Kern stNot st) (hm : Mode st)
     (htd : st.tailDecl = none) {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') (ρ : Assignment)
     (hρ : ρ 0 ∈ₛ[dm.read] tyBM dm) (hvB : ∀ (c : Nat) (x : Hint) (ψ : Future), Strict.VOk (KNot dm D φ (ΔN dm) rest) ρ ψ true (.ind "B" c x [] [])) (hint : TyS) :
     TailOut (KNot dm D φ (ΔN dm) rest) ρ φ id st (SM' (KNot dm D φ (ΔN dm) rest) ρ stNot)
       (runT (KNot dm D φ (ΔN dm) rest) ρ φ true hint bodyNot) k :=
   have hd := parDecNot hD
-  split_outNot hSp hdm hd.1 hd.2 hk hkern hm htd hrun ((pre_stNot hdm hd.2 ρ hρ).of_kern hkern)
+  split_outNot (hpt := hpt) hSp hdm hd.1 hd.2 hk hkern hm htd hrun ((pre_stNot (hpt := hpt) hdm hd.2 ρ hρ).of_kern hkern)
     ((rel_stNot ρ φ hρ).of_kern hkern) hvB hint
 
 end
 
 /-- The same at the instance `dmTriv`, for every table aligned at `stNot`: the bundles are inhabited. -/
-theorem body_outNot_triv (hSp : SplitNotInv) {D : Decisions} (hD : DecTab D stNot) (φ : Future) {fuel : Nat}
+theorem body_outNot_triv (hSp : SplitNotInv) {D : Decisions} (hpt : ProgDec D) (hD : DecTab D stNot) (φ : Future) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtT k) {st st' : MState} {bh : Nat} (hkern : Kern stNot st) (hm : Mode st)
     (htd : st.tailDecl = none) {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') (ρ : Assignment)
     (hρ : ρ 0 ∈ₛ[dmTriv.read] tyBM dmTriv)
@@ -314,7 +314,7 @@ theorem body_outNot_triv (hSp : SplitNotInv) {D : Decisions} (hD : DecTab D stNo
     (hint : TyS) (hpi : PiBMeans dmTriv D []) :
     TailOut (KNot dmTriv D φ (ΔN dmTriv)) ρ φ id st (SM' (KNot dmTriv D φ (ΔN dmTriv)) ρ stNot)
       (runT (KNot dmTriv D φ (ΔN dmTriv)) ρ φ true hint bodyNot) k :=
-  body_outNot hSp (dataModelB_triv D [] hpi) hD hk hkern hm htd hrun ρ hρ hvB hint
+  body_outNot (hpt := hpt) hSp (dataModelB_triv D [] hpi) hD hk hkern hm htd hrun ρ hρ hvB hint
 
 /-- One declaration, `inductive X := MkX`, declared AFTER `B`. -/
 def declX : IndDecl := { name := "X", ctors := [("MkX", [])] }
@@ -325,7 +325,7 @@ applied at the column's own start, at a context whose declaration list is `[B, X
 discharged at the longer list at the start (`inv_stNot`) and at both leaves (`DataNotSplit.inv_envBT`): its clause
 (V) (`ShapeFacts.fits`) reads the scrutinee's declared reading from the table (`DecNot`), no longer from the list
 having one name. Assumes the checker fact `SplitNotInv`. -/
-theorem body_outNot_oneMore (hSp : SplitNotInv) {D : Decisions} (hD : DecTab D stNot) (φ : Future) {fuel : Nat}
+theorem body_outNot_oneMore (hSp : SplitNotInv) {D : Decisions} (hpt : ProgDec D) (hD : DecTab D stNot) (φ : Future) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtT k) {st st' : MState} {bh : Nat} (hkern : Kern stNot st) (hm : Mode st)
     (htd : st.tailDecl = none) {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') (ρ : Assignment)
     (hρ : ρ 0 ∈ₛ[dmTriv.read] tyBM dmTriv)
@@ -334,7 +334,7 @@ theorem body_outNot_oneMore (hSp : SplitNotInv) {D : Decisions} (hD : DecTab D s
     (hpi : PiBMeans dmTriv D [declX]) :
     TailOut (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ φ id st (SM' (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ stNot)
       (runT (KNot dmTriv D φ (ΔN dmTriv) [declX]) ρ φ true hint bodyNot) k :=
-  body_outNot hSp (dataModelB_triv D [declX] hpi) hD hk hkern hm htd hrun ρ hρ hvB hint
+  body_outNot (hpt := hpt) hSp (dataModelB_triv D [declX] hpi) hD hk hkern hm htd hrun ρ hρ hvB hint
 
 /-- The checker's state at `Not`'s start declares `[B]`, a strict prefix of the context's `[B, X]`. -/
 example (D : Decisions) : stNot.inds <+: (KNot dmTriv D (fun _ => .err) (ΔN dmTriv) [declX]).Γ := ⟨[declX], rfl⟩

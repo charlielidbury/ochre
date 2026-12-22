@@ -21,11 +21,11 @@ starting kernel, in the plain mode and with no handed-down reading, the referenc
 strict run of the body, under the checker's own decisions (the fuel-free table at the run's end),
 succeeds from the reference state, and its value is `1`, a member of `Nat`, read at the type `Nat`;
 for every data model, assignment and future. -/
-theorem column_C_free {g : Nat} (dm : DataModel) (ρ : Assignment) (φ : Future) {st st' : MState} {bh : Nat}
+theorem column_C_free {F : Nat} {g : Nat} (dm : DataModel) (ρ : Assignment) (φ : Future) {st st' : MState} {bh : Nat}
     {v : Value} {T? : Option Value} (hk : Kern stC st) (hm : Mode st) (htd : st.tailDecl = none)
     (h : Runs (Ochr.eval (g + 9) true bodyC (some .tNat)) st bh (v, T?) st') :
-    ∃ r s', runT (KC dm (checkerDecisionsFF st')) ρ φ st.tailNext (hintM (KC dm (checkerDecisionsFF st')) ρ (some .tNat))
-        bodyC (SM' (KC dm (checkerDecisionsFF st')) ρ stC) = some (r, s') ∧
+    ∃ r s', runT (KC dm (chainDecisions F st')) ρ φ st.tailNext (hintM (KC dm (chainDecisions F st')) ρ (some .tNat))
+        bodyC (SM' (KC dm (chainDecisions F st')) ρ stC) = some (r, s') ∧
       r.1 = .el0 Nat 1 ∧ r.1 ∈ₛ[dm.read] TyM.nat ∧ r.2.m = TyM.nat :=
   column_C_ff Machine.invSteps dm ρ φ hk hm htd h (Machine.placeLocal_ff st' _)
 

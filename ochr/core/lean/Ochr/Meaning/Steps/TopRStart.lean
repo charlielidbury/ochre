@@ -509,7 +509,7 @@ theorem pre_B (P : ProgState) (st : MState) (hd : DecR (KS dm Γ P st).D)
     Pre (KB (dm := dm) (Γ := Γ) P st ρ φ b ColumnP.ΔP) ρa (st0R P.inds u) := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_st0R]
   · refine ⟨hΓP, hcov, fun d hdm => declFaithful_C (K := KS dm Γ P st) (hnok d hdm) (ctxB dm (chainDecisions F) Γ P defR st ρ φ b).C (some ("R", b)) (some 0) ColumnP.ΔP (hfaith d hdm), fun n => ?_,
-      globalsOk_B P st hd ρ φ b _ hgb rfl, fun d hd c j => fieldTermRef_of_declNoRef (hnr d hd) c j, fun n => ?_⟩
+      globalsOk_B P st hd ρ φ b _ hgb rfl, fun d hd c j => fieldTermRef_of_declNoRef (hnr d hd) c j, fun n => ?_, ⟨F, _, rfl⟩⟩
     · show (if n = "R" then _ else P.baseC.global n).2.label = none
       split
       · rfl

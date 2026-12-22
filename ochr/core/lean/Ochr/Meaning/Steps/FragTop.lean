@@ -48,19 +48,19 @@ reading handed down) makes the strict run of `t` from the reference start state 
 member of its type, the type the checker gives (`StrAgree`: `FT.tyM`). Assumes the facts of
 `FragFacts` (about the checker alone and its table); every other hypothesis of `frag_sim` is
 discharged here. -/
-theorem frag_run {D : Decisions} (hf : FragFacts D) (dm : DataModel) (ρ : Assignment) (φ : Future) {t : Term}
+theorem frag_run {D : Decisions} (hpt : ProgDec D) (hf : FragFacts D) (dm : DataModel) (ρ : Assignment) (φ : Future) {t : Term}
     {A : FT} (hty : FTy [] t A) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value}
     {T? : Option Value} (hk : Kern stC st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true t hint) st bh (v, T?) st') :
     ∃ r s', runT (KC dm D) ρ φ st.tailNext (hintM (KC dm D) ρ hint) t (SM' (KC dm D) ρ stC) = some (r, s') ∧
       T? = some A.ty ∧ r.2.m = A.tyM ∧ r.1 ∈ₛ[dm.read] r.2.m := by
   have hP : FSt [] st := fst_stC.kern hk
-  obtain ⟨hT, hv, -⟩ := hf.run [] t A n hint st st' bh v T? hty hP ((pre_stC dm D ρ).of_kern hk).inv.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hm (.inl htd) hD h
+  obtain ⟨hT, hv, -⟩ := hf.run [] t A n hint st st' bh v T? hty hP ((pre_stC (hpt := hpt) dm D ρ).of_kern hk).inv.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hm (.inl htd) hD h
   have hfl : D.flags (scopeOf (SM' (KC dm D) ρ stC)) t = (false, false) := by
     rw [scopeOf_sstate']; exact (hf.dec [] t A stC hty fst_stC).1
   obtain ⟨ρ', Δ', π', r, s', -, hx, hmean, hagree, -, -, -⟩ :=
     frag_sim (K := KC dm D) (φ := φ) hf (fundCtx_KC dm D) [] t A hty n (KC dm D).Δ ρ
-      st st' true hint v T? (SM' (KC dm D) ρ stC) id hP rfl hm (.inl htd) ((pre_stC dm D ρ).of_kern hk)
+      st st' true hint v T? (SM' (KC dm D) ρ stC) id hP rfl hm (.inl htd) ((pre_stC (hpt := hpt) dm D ρ).of_kern hk)
       ((rel_stC dm D ρ φ).of_kern hk) (sgood_stC dm D ρ φ) (hty.valsOk _) (fun σ hσ => hty.absBelow _ σ hσ)
       hty.noHole hfl (fun e => by cases e) hD bh h
   have hm2 : r.2.m = A.tyM := by rw [← hagree A.ty hT (.inl rfl)]; cases A <;> rfl
@@ -112,14 +112,14 @@ theorem FragOpen.facts {D : Decisions} (ho : FragOpen D) (hPL : PlaceLocal D)
 /-- **The fragment's run theorem at the checker's fuel-free table**: `frag_run` with the table's facts
 (`Machine.placeLocal_ff`, the empty invalidation, `decTab_ff`) and the machine lane's theorems
 discharged; it assumes exactly the facts not yet proved (`FragOpen`). -/
-theorem frag_run_ff (dm : DataModel) (ρ : Assignment) (φ : Future) {t : Term} {A : FT} (hty : FTy [] t A) {n : Nat}
+theorem frag_run_ff {F : Nat} (dm : DataModel) (ρ : Assignment) (φ : Future) {t : Term} {A : FT} (hty : FTy [] t A) {n : Nat}
     {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stC st) (hm : Mode st) (htd : st.tailDecl = none)
-    (h : Runs (Ochr.eval n true t hint) st bh (v, T?) st') (ho : FragOpen (checkerDecisionsFF st')) :
-    ∃ r s', runT (KC dm (checkerDecisionsFF st')) ρ φ st.tailNext (hintM (KC dm (checkerDecisionsFF st')) ρ hint) t
-        (SM' (KC dm (checkerDecisionsFF st')) ρ stC) = some (r, s') ∧
+    (h : Runs (Ochr.eval n true t hint) st bh (v, T?) st') (ho : FragOpen (chainDecisions F st')) :
+    ∃ r s', runT (KC dm (chainDecisions F st')) ρ φ st.tailNext (hintM (KC dm (chainDecisions F st')) ρ hint) t
+        (SM' (KC dm (chainDecisions F st')) ρ stC) = some (r, s') ∧
       T? = some A.ty ∧ r.2.m = A.tyM ∧ r.1 ∈ₛ[dm.read] r.2.m :=
-  frag_run (ho.facts (Machine.placeLocal_ff st' _) (fun _ _ hp => checkerDecisionsFF_invalidated_nil _ _ hp)) dm ρ φ hty hk hm htd
+  frag_run (hpt := ⟨F, _, rfl⟩) (ho.facts (Machine.placeLocal_ff st' _) (fun _ _ hp => checkerDecisionsFF_invalidated_nil _ _ hp)) dm ρ φ hty hk hm htd
     (decTab_ff st' _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st')) h
 
 /-! ## The two columns' programs are fragment terms -/
@@ -135,11 +135,11 @@ theorem fty_bodyB : FTy [] bodyB .nat :=
 
 /-- `B` as an instance of the fragment's run theorem (`column_B_free` proves more of `B`, its value
 `0`, with no assumed fact; this is the same program under the fragment's assumptions). -/
-theorem bodyB_frag_run_ff (dm : DataModel) (ρ : Assignment) (φ : Future) {n : Nat} {st st' : MState} {bh : Nat}
+theorem bodyB_frag_run_ff {F : Nat} (dm : DataModel) (ρ : Assignment) (φ : Future) {n : Nat} {st st' : MState} {bh : Nat}
     {v : Value} {T? : Option Value} (hk : Kern stC st) (hm : Mode st) (htd : st.tailDecl = none)
-    (h : Runs (Ochr.eval n true bodyB (some .tNat)) st bh (v, T?) st') (ho : FragOpen (checkerDecisionsFF st')) :
-    ∃ r s', runT (KC dm (checkerDecisionsFF st')) ρ φ st.tailNext
-        (hintM (KC dm (checkerDecisionsFF st')) ρ (some .tNat)) bodyB (SM' (KC dm (checkerDecisionsFF st')) ρ stC) =
+    (h : Runs (Ochr.eval n true bodyB (some .tNat)) st bh (v, T?) st') (ho : FragOpen (chainDecisions F st')) :
+    ∃ r s', runT (KC dm (chainDecisions F st')) ρ φ st.tailNext
+        (hintM (KC dm (chainDecisions F st')) ρ (some .tNat)) bodyB (SM' (KC dm (chainDecisions F st')) ρ stC) =
         some (r, s') ∧ r.2.m = TyM.nat ∧ r.1 ∈ₛ[dm.read] TyM.nat := by
   obtain ⟨r, s', hx, -, hm2, hmem⟩ := frag_run_ff dm ρ φ fty_bodyB hk hm htd h ho
   rw [hm2] at hmem

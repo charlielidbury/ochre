@@ -35,11 +35,11 @@ the checker's `eval` on the body of `B` from a state with `B`'s starting kernel,
 with no handed-down reading, the strict run of the body under the checker's fuel-free decisions
 succeeds from the reference state with `0`, a member of `Nat`, read at `Nat`; for every data model,
 assignment and future. -/
-theorem column_B_free {g : Nat} (dm : DataModel) (ρ : Assignment) (φ : Future) {st st' : MState} {bh : Nat}
+theorem column_B_free {F : Nat} {g : Nat} (dm : DataModel) (ρ : Assignment) (φ : Future) {st st' : MState} {bh : Nat}
     {v : Value} {T? : Option Value} (hk : Kern stC st) (hm : Mode st) (htd : st.tailDecl = none)
     (h : Runs (Ochr.eval (g + 15) true bodyB (some .tNat)) st bh (v, T?) st') :
-    ∃ r s', runT (KC dm (checkerDecisionsFF st')) ρ φ st.tailNext (hintM (KC dm (checkerDecisionsFF st')) ρ (some .tNat))
-        bodyB (SM' (KC dm (checkerDecisionsFF st')) ρ stC) = some (r, s') ∧
+    ∃ r s', runT (KC dm (chainDecisions F st')) ρ φ st.tailNext (hintM (KC dm (chainDecisions F st')) ρ (some .tNat))
+        bodyB (SM' (KC dm (chainDecisions F st')) ρ stC) = some (r, s') ∧
       r.1 = .el0 Nat 0 ∧ r.1 ∈ₛ[dm.read] TyM.nat ∧ r.2.m = TyM.nat :=
   column_B_ff Machine.assignDerefInv Machine.varEndInv Machine.seqInv Machine.invSteps dm ρ φ hk hm htd h
     (Machine.placeLocal_ff st' _)

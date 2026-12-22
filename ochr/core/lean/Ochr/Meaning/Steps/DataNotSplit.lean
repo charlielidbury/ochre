@@ -69,7 +69,7 @@ theorem find_gNot {n : String} {g : GDef} (h : [gNot].find? (·.name == n) = som
   · cases h
 
 /-- **The context's part at every state of `Not`'s body** (any `Δ`), under `DataModelB`. -/
-theorem ctxS_Not (hdm : DataModelB dm D rest) (Δ : Nat → TyS) {st : MState} (hg : st.globals = [gNot])
+theorem ctxS_Not (hdm : DataModelB dm D rest) (hpt : ProgDec D) (Δ : Nat → TyS) {st : MState} (hg : st.globals = [gNot])
     (hi : st.inds = [declB]) : CtxS (KNot dm D φ Δ rest) st where
   inds := hi ▸ ⟨rest, rfl⟩
   covers := fun d h => by
@@ -84,6 +84,7 @@ theorem ctxS_Not (hdm : DataModelB dm D rest) (Δ : Nat → TyS) {st : MState} (
     rcases c with _ | _ | c <;> simp [declB]
   noLabel := fun n => by simp only [KNot, CN]; split <;> rfl
   closed := fun n => by simp only [KNot, CN]; split; exact closedTip_closureAt1; exact closedTip_el0
+  progTable := hpt
   globals := {
     ty := fun n g hf hc => by rw [hg] at hf; exact absurd (by rw [(find_gNot hf).1]; rfl) hc
     const := fun n g hf hn => by rw [hg] at hf; rw [(find_gNot hf).2] at hn; cases hn
@@ -544,7 +545,7 @@ theorem tyBM_level (dm : DataModel) : (tyBM dm).level.isSome = true := by
   simp [tyBM, DataModel.tyR, declB, TyM.level]; rfl
 
 /-- **`Pre` at a leaf with its value in flight**, under `ρ` with `σ0` the leaf's constructor. -/
-theorem pre_leafB (hdm : DataModelB dm D rest) (hdec : DecNot D) (Δ : Nat → TyS)
+theorem pre_leafB (hpt : ProgDec D) (hdm : DataModelB dm D rest) (hdec : DecNot D) (Δ : Nat → TyS)
     (ρ : Assignment) {st : MState} {v t : Value} {c : Nat} {x : Hint} (hvc : v = .ind "B" c x [] [])
     (hv : v ∈ CVals) (ht : t ∈ CVals) (h0 : ρ 0 = datB dm c) (he : st.env = envBT v t) (hA : st.absTy = #[tyB])
     (hn : st.nextAbs = 1) (hrefs : st.refs = [(0, v)]) (hg : st.goal = some tyB) (hneu : st.neutrals = [])
@@ -575,7 +576,7 @@ theorem pre_leafB (hdm : DataModelB dm D rest) (hdec : DecNot D) (Δ : Nat → T
       · simp at h; subst h; exact (Bool.false_ne_true hσ).elim
       · simp at h
   refine ⟨?_, ?_, ?_⟩ <;> rw [hnorm]
-  · exact ctxS_Not hdm Δ hgl hi
+  · exact ctxS_Not hdm hpt Δ hgl hi
   · exact inv_envBT hdec hv ht he hA hn hrefs hg hneu heta hd hgl
   · refine ⟨⟨fun σ h => absurd h (hnr σ), ?_, ?_, ?_⟩, fun σ h => absurd h (hnr σ), ?_, fun σ h => absurd h (hnr σ)⟩
     · intro n σ h; rw [hneu] at h; cases h
@@ -589,13 +590,13 @@ theorem pre_leafB (hdm : DataModelB dm D rest) (hdec : DecNot D) (Δ : Nat → T
       show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy.level.isSome = true
       rw [meanV_eq_mean, meanV_tyB _ rfl]; exact tyBM_level dm
 
-theorem pre_ltT (hdm : DataModelB dm D rest) (hdec : DecNot D) (Δ : Nat → TyS)
+theorem pre_ltT (hpt : ProgDec D) (hdm : DataModelB dm D rest) (hdec : DecNot D) (Δ : Nat → TyS)
     (ρ : Assignment) (h0 : ρ 0 = datB dm 0) : Pre (KNot dm D φ Δ rest) ρ ltT :=
-  pre_leafB hdm hdec Δ ρ rfl (by simp only [CVals, List.mem_cons]; exact .inl rfl) (by simp [CVals]) h0 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl norm_ltT
+  pre_leafB (hpt := hpt) hdm hdec Δ ρ rfl (by simp only [CVals, List.mem_cons]; exact .inl rfl) (by simp [CVals]) h0 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl norm_ltT
 
-theorem pre_lfT (hdm : DataModelB dm D rest) (hdec : DecNot D) (Δ : Nat → TyS)
+theorem pre_lfT (hpt : ProgDec D) (hdm : DataModelB dm D rest) (hdec : DecNot D) (Δ : Nat → TyS)
     (ρ : Assignment) (h0 : ρ 0 = datB dm 1) : Pre (KNot dm D φ Δ rest) ρ lfT :=
-  pre_leafB hdm hdec Δ ρ rfl (by simp only [CVals, List.mem_cons]; exact .inr (.inl rfl)) (by simp [CVals]) h0 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  pre_leafB (hpt := hpt) hdm hdec Δ ρ rfl (by simp only [CVals, List.mem_cons]; exact .inr (.inl rfl)) (by simp [CVals]) h0 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     norm_lfT
 
 end
@@ -625,7 +626,7 @@ keeps the counters in world `T`, every assignment meeting `Pre` and every refere
 reference's run of the body in tail position succeeds, and at the leaf of the world the assignment selects `k` ran
 on the checker's value and `Out` holds. Assumes the checker fact `SplitNotInv` and the decisions `ParDecNot` and the
 function's own binding's reading (`hdec`), which the table aligned with the checker at `stNot` gives. -/
-theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat → TyS} (hd : ParDecNot D)
+theorem split_outNot (hpt : ProgDec D) (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat → TyS} (hd : ParDecNot D)
     (hdec : DecNot D) {fuel : Nat} {k : Value → Value → M Unit}
     (hk : KeepsAtT k) {st st' : MState} {bh : Nat} (hkern : Kern stNot st) (hm : Mode st) (htd : st.tailDecl = none)
     {pt_hrun : List (Value × Bool)} (hrun : Runs (Ochr.checkTail fuel bodyNot k) st bh pt_hrun st') {ρ : Assignment} {π : Nat → Nat} {s : SState}
@@ -657,7 +658,7 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
     · intro T e _; cases e
       show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
       rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
-    · exact (pre_ltT hdm hdec Δ ρ h0).of_kern (kern_ltT.trans (hkT.withTempT _ _))
+    · exact (pre_ltT (hpt := hpt) hdm hdec Δ ρ h0).of_kern (kern_ltT.trans (hkT.withTempT _ _))
     · exact rel_withTempT_inertO ((rel_leafT hr0 h0).of_kern hkT) (inertO_ctorB 1 _) _ (VokAt.of_all (hvB 1 _)) rfl rfl
   · refine ⟨stlF, vT, tyB, ⟨bkF, stkF, hrF⟩, ρ, Δ, π, (datB dm 0, .plain (tyBM dm)), s,
       ⟨?_, ?_, fun σ hσ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩, hrun', meanV_ctorB _ rfl _ _ _ 0 _, ?_, rfl, ?_, ?_⟩
@@ -666,18 +667,18 @@ theorem split_outNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat 
     · intro T e _; cases e
       show (Value.mean (KNot dm D φ Δ rest).dm (KNot dm D φ Δ rest).M (KNot dm D φ Δ rest).Γ ρ (fun _ => .err) (.plain TyM.err) tyB).asTy = tyBM dm
       rw [meanV_eq_mean, meanV_tyB _ rfl]; rfl
-    · exact (pre_lfT hdm hdec Δ ρ h0).of_kern (kern_lfT.trans (hkF.withTempT _ _))
+    · exact (pre_lfT (hpt := hpt) hdm hdec Δ ρ h0).of_kern (kern_lfT.trans (hkF.withTempT _ _))
     · exact rel_withTempT_inertO ((rel_leafF hr0 h0).of_kern hkF) (inertO_ctorB 0 _) _ (VokAt.of_all (hvB 0 _)) rfl rfl
   · omega
 
 /-- **`Not`'s body, simulated in the tail form** (`TailSim`): assumes the checker fact `SplitNotInv`; of the data
 model, `DataModelB`. -/
-theorem split_simNot (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat → TyS} (hd : ParDecNot D)
+theorem split_simNot (hpt : ProgDec D) (hSp : SplitNotInv) (hdm : DataModelB dm D rest) {Δ : Nat → TyS} (hd : ParDecNot D)
     (hdec : DecNot D) {fuel : Nat} {k : Value → Value → M Unit} (hk : KeepsAtT k)
     {st : MState} (hkern : Kern stNot st) (hm : Mode st) (htd : st.tailDecl = none) (ρ : Assignment)
     (hvB : ∀ (c : Nat) (x : Hint) (ψ : Future), Strict.VOk (KNot dm D φ Δ rest) ρ ψ true (.ind "B" c x [] [])) :
     TailSim (KNot dm D φ Δ rest) ρ φ fuel st bodyNot k :=
-  fun _ _ _ _ _ hpre hr _ hrun => split_outNot hSp hdm hd hdec hk hkern hm htd hrun hpre hr hvB _
+  fun _ _ _ _ _ hpre hr _ hrun => split_outNot (hpt := hpt) hSp hdm hd hdec hk hkern hm htd hrun hpre hr hvB _
 
 end
 

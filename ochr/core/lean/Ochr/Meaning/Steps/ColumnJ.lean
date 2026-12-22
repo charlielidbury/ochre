@@ -173,7 +173,7 @@ theorem fixClo_I (hDI : DecTab D stI) :
 
 /-- **`I`'s function at each number** (column `I`'s body run inside the `.fix` clause, `fixBodyAt_I`):
 `S(a)` at `a`, no final. From the checker's successful typed run of `I`'s body at its generic call. -/
-theorem gIf_run (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
+theorem gIf_run (hpt : ProgDec D) (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
     (hDI : DecTab D stI) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true bodyI hint) st bh (v, T?) st') (a : Nat) :
@@ -187,11 +187,11 @@ theorem gIf_run (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) 
   have h2 : (KI dm D φ).D.typeDecl ((KI dm D φ).D.teleDecls (scopeOf (emptyState 0)) [.nat]) .nat = .other := by
     show D.typeDecl (D.teleDecls [] [.nat]) .nat = .other
     simp [Decisions.teleDecls, hd1, hd2]
-  exact fixBodyAt_I (dm := dm) (D := D) (ρ := ρ) (φ := φ) hE hS hI hV hN hlow (fbI dm D ρ φ) h1 h2 hDI hk hm htd hD h a
+  exact fixBodyAt_I (hpt := hpt) (dm := dm) (D := D) (ρ := ρ) (φ := φ) hE hS hI hV hN hlow (fbI dm D ρ φ) h1 h2 hDI hk hm htd hD h a
 
 /-- **`I`'s function is total and good at member arguments** (what the closure lemmas ask; the same
 argument as `column_I_run`'s membership). -/
-theorem gIf_tot (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
+theorem gIf_tot (hpt : ProgDec D) (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
     (hDI : DecTab D stI) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true bodyI hint) st bh (v, T?) st') :
@@ -203,7 +203,7 @@ theorem gIf_tot (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) 
   | [x], _ =>
     obtain ⟨m, hx⟩ := hargs 0 x _ rfl rfl
     subst hx
-    obtain ⟨o, ho, hr, hf⟩ := gIf_run (dm := dm) (ρ := ρ) (φ := φ) hE hS hI hV hN hlow hDI hk hm htd hD h m
+    obtain ⟨o, ho, hr, hf⟩ := gIf_run (hpt := hpt) (dm := dm) (ρ := ρ) (φ := φ) hE hS hI hV hN hlow hDI hk hm htd hD h m
     refine ⟨o, ho, ⟨?_, fun i d hi hd => ?_⟩, by rw [hf]; rfl⟩
     · rw [hr]; exact ⟨m + 1, rfl⟩
     · rcases i with _ | i
@@ -211,26 +211,26 @@ theorem gIf_tot (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) 
       · simp [psI] at hi
 
 /-- **`I`'s meaning is a member of `Π(n : Nat). Nat`** (half (I)'s supply for the call's success). -/
-theorem fI_mem (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
+theorem fI_mem (hpt : ProgDec D) (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
     (hDI : DecTab D stI) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true bodyI hint) st bh (v, T?) st') :
     fI dm D ρ φ ∈ₛ[dm.read] piTyAt dm.read 1 psI outI :=
   closure_mem_of_total' dm.read 1 φ psI outI _ ⟨Nat.le_refl 1, by omega⟩ rfl (fun _ _ => Nat.le_refl 1)
-    (gIf_tot hE hS hI hV hN hlow hDI hk hm htd hD h)
+    (gIf_tot (hpt := hpt) hE hS hI hV hN hlow hDI hk hm htd hD h)
 
 /-- **The call of `I`'s meaning at `Z`**: `1` at `Nat`, the state as it was (no argument is labelled,
 the codomain is data). By the closure lemma's application half (`closure_apply'`), whose hypotheses
 are those of `I`'s membership (`gIf_tot`), and the body's run at `0` (`gIf_run`). -/
-theorem callOf_fI (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
+theorem callOf_fI (hpt : ProgDec D) (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
     (hDI : DecTab D stI) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true bodyI hint) st bh (v, T?) st') (s : SState) :
     callOf dm.read (fI dm D ρ φ, .plain (piTyAt dm.read 1 psI outI)) [(.el0 Nat 0, .plain TyM.nat)] s =
       some ((.el0 Nat 1, .plain TyM.nat), s) := by
-  obtain ⟨o, ho, hr, -⟩ := gIf_run (dm := dm) (ρ := ρ) (φ := φ) hE hS hI hV hN hlow hDI hk hm htd hD h 0
+  obtain ⟨o, ho, hr, -⟩ := gIf_run (hpt := hpt) (dm := dm) (ρ := ρ) (φ := φ) hE hS hI hV hN hlow hDI hk hm htd hD h 0
   obtain ⟨s', hs'⟩ := closure_apply' dm.read 1 φ psI outI (gIf dm D ρ φ) ⟨Nat.le_refl 1, by omega⟩ rfl
-    (fun _ _ => Nat.le_refl 1) (gIf_tot hE hS hI hV hN hlow hDI hk hm htd hD h) [(.el0 Nat 0, .plain TyM.nat)] s o
+    (fun _ _ => Nat.le_refl 1) (gIf_tot (hpt := hpt) hE hS hI hV hN hlow hDI hk hm htd hD h) [(.el0 Nat 0, .plain TyM.nat)] s o
     ⟨rfl, fun i a d ha hd => by
       rcases i with _ | i
       · simp [psI] at ha hd; subst ha; subst hd; exact ⟨0, rfl⟩
@@ -355,31 +355,31 @@ meaning the closure the reference forms for it under the table at the end of `I`
 `1`, a member of `Nat`, at `Nat`; and the checker's value `S(Z)` at `Nat` means it. For every data
 model, assignment and future. Assumes 3 facts about the checker: `CallJInv` (stated here), `VarNumAInv`,
 `InvNumA` (read and judged true, unproved). -/
-theorem column_J_ff (hC : CallJInv) (hV : VarNumAInv) (hN : InvNumA) (dm : DataModel) (ρ : Assignment) (φ : Future)
+theorem column_J_ff {F : Nat} (hC : CallJInv) (hV : VarNumAInv) (hN : InvNumA) (dm : DataModel) (ρ : Assignment) (φ : Future)
     {nI : Nat} {cI : Option Value} {sI sI' : MState} {bhI : Nat} {vI : Value} {TI : Option Value}
     (hkI : Kern stI sI) (hmI : Mode sI) (htdI : sI.tailDecl = none)
     (hrI : Runs (Ochr.eval nI true bodyI cI) sI bhI (vI, TI) sI')
     {n : Nat} {hint given : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stJ st) (hm : Mode st) (htl : st.tailNext = false) (htd : st.tailDecl = none) (hpd : st.privateDepth = 0)
     (h : Runs (Ochr.eval n true bodyJ hint given) st bh (v, T?) st') :
-    ∃ r s', runT (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ φ st.tailNext
-        (hintM (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ hint) bodyJ
-        (SM' (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ stJ) = some (r, s') ∧
+    ∃ r s', runT (KJ dm (chainDecisions F st') (fI dm (chainDecisions F sI') ρ φ)) ρ φ st.tailNext
+        (hintM (KJ dm (chainDecisions F st') (fI dm (chainDecisions F sI') ρ φ)) ρ hint) bodyJ
+        (SM' (KJ dm (chainDecisions F st') (fI dm (chainDecisions F sI') ρ φ)) ρ stJ) = some (r, s') ∧
       r.1 = .el0 Nat 1 ∧ r.1 ∈ₛ[dm.read] TyM.nat ∧ r.2.m = TyM.nat ∧ v = .succ .zero ∧ T? = some .tNat ∧
-      meanV (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ φ (.plain TyM.nat) v = r.1 := by
-  have hDI' : DecTab (checkerDecisionsFF sI') sI' :=
+      meanV (KJ dm (chainDecisions F st') (fI dm (chainDecisions F sI') ρ φ)) ρ φ (.plain TyM.nat) v = r.1 := by
+  have hDI' : DecTab (chainDecisions F sI') sI' :=
     decTab_ff sI' _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' sI')
-  have hDI : DecTab (checkerDecisionsFF sI') stI :=
+  have hDI : DecTab (chainDecisions F sI') stI :=
     DecTab.of_kern hkI.symm (Machine.decBack _ sI sI' hDI' (grows_eval _ _ _ _ sI bhI _ sI' hrI))
-  have hD : DecTab (checkerDecisionsFF st') st' :=
+  have hD : DecTab (chainDecisions F st') st' :=
     decTab_ff st' _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st')
-  have hDJ : DecTab (checkerDecisionsFF st') stJ :=
+  have hDJ : DecTab (chainDecisions F st') stJ :=
     DecTab.of_kern hk.symm (Machine.decBack _ st st' hD (grows_eval _ _ _ _ st bh _ st' h))
   obtain ⟨rfl, rfl, -⟩ := hC n hint st st' bh v T? hk hm htl htd hpd h
-  have hsc : scopeOf (SM' (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ stJ) = [] := by
+  have hsc : scopeOf (SM' (KJ dm (chainDecisions F st') (fI dm (chainDecisions F sI') ρ φ)) ρ stJ) = [] := by
     rw [scopeOf_sstate']; rfl
   refine ⟨_, _, runT_bodyJ _ ρ φ _ _ _ _ _ (by rw [hsc]; exact flags_bodyJ hDJ)
-    (callOf_fI Machine.evalInvR succInv Machine.invSteps hV hN Machine.evalLow hDI hkI hmI htdI hDI' hrI _) rfl,
+    (callOf_fI (hpt := ⟨F, _, rfl⟩) Machine.evalInvR succInv Machine.invSteps hV hN Machine.evalLow hDI hkI hmI htdI hDI' hrI _) rfl,
     rfl, ⟨1, rfl⟩, rfl, rfl, rfl, ?_⟩
   rw [meanV, meanV]; show Sem.succ (.el0 Nat 0) = _
   rw [Sem.succ, Sem.asNat_el0]
@@ -401,15 +401,15 @@ from the empty state and `checkDef defJ` from the state holding `I`'s global, th
 bodies such that the strict run of `J`'s body succeeds with `1`, a member of `Nat`, and the checker's
 value means it. Assumes 5 facts about the checker: `FixRunI`, `ConstRunJ`, `CallJInv`, `VarNumAInv`,
 `InvNumA`. -/
-theorem column_J_def (hFI : FixRunI) (hFJ : ConstRunJ) (hC : CallJInv) (hV : VarNumAInv) (hN : InvNumA)
+theorem column_J_def {F : Nat} (hFI : FixRunI) (hFJ : ConstRunJ) (hC : CallJInv) (hV : VarNumAInv) (hN : InvNumA)
     (dm : DataModel) (ρ : Assignment) (φ : Future) {fuelI fuelJ : Nat} {st₁ st₂ : MState}
     (haccI : Runs (checkDef ParGuards.defI) {} fuelI () st₁) (haccJ : Runs (checkDef CallGuards.defJ) { globals := [ColumnI.gI] } fuelJ () st₂) :
     ∃ (sI' st' : MState) (v : Value) (r : Res) (s' : SState),
-      runT (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ φ false
-        (hintM (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ (some .tNat)) bodyJ
-        (SM' (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ stJ) = some (r, s') ∧
+      runT (KJ dm (chainDecisions F st') (fI dm (chainDecisions F sI') ρ φ)) ρ φ false
+        (hintM (KJ dm (chainDecisions F st') (fI dm (chainDecisions F sI') ρ φ)) ρ (some .tNat)) bodyJ
+        (SM' (KJ dm (chainDecisions F st') (fI dm (chainDecisions F sI') ρ φ)) ρ stJ) = some (r, s') ∧
       r.1 = .el0 Nat 1 ∧ r.1 ∈ₛ[dm.read] TyM.nat ∧ r.2.m = TyM.nat ∧ v = .succ .zero ∧
-      meanV (KJ dm (checkerDecisionsFF st') (fI dm (checkerDecisionsFF sI') ρ φ)) ρ φ (.plain TyM.nat) v = r.1 := by
+      meanV (KJ dm (chainDecisions F st') (fI dm (chainDecisions F sI') ρ φ)) ρ φ (.plain TyM.nat) v = r.1 := by
   obtain ⟨nI, sI, sI', bhI, vI, TI, hkI, hmI, htdI, hrI⟩ := hFI fuelI st₁ haccI
   obtain ⟨n, st, st', bh, v, T?, hk, hm, htl, htd, hpd, h⟩ := hFJ fuelJ st₂ haccJ
   obtain ⟨r, s', hx, h1, h2, h3, h4, -, h6⟩ := column_J_ff hC hV hN dm ρ φ hkI hmI htdI hrI hk hm htl htd hpd h

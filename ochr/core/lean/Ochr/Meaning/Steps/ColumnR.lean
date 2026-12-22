@@ -245,10 +245,10 @@ theorem asg_stR (ρ : Assignment) (hρ : ∃ m, ρ 0 = .el0 Nat m) : Asg (KR dm 
     obtain rfl : σ = 0 := by have := refd_stR h; omega
     rfl
 
-theorem pre_stR (hGl : G.2.label = none) (hGc : ClosedTip dm.read G.1) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) (ρ : Assignment)
+theorem pre_stR (hpt : ProgDec D) (hGl : G.2.label = none) (hGc : ClosedTip dm.read G.1) (hMB : ∀ Δ, MemBelow (KR dm D Δ G b) G gR b) (ρ : Assignment)
     (hρ : ∃ m, ρ 0 = .el0 Nat m) : Pre (KR dm D ΔP G b) ρ stR := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_stR]
-  · exact ctxS_R ΔP hGl hGc hMB rfl rfl
+  · exact ctxS_R hpt ΔP hGl hGc hMB rfl rfl
   · exact inv_stR D
   · exact asg_stR ρ hρ
 
@@ -463,37 +463,37 @@ reference's own stage-`b` closure (`fixStage`'s `self` at stage `b + 1`), from e
 `b`: the outer induction hypothesis the step assumed (`GoodBelow`) is discharged by the knot (`goodBelow_stg`).
 For every data model, assignment, future, tail flag and hint. ASSUMES 1 fact about the checker, `SplitRInv` (for (2);
 stated, guarded, unproved); no model fact. -/
-theorem column_R_ff (hSp : SplitRInv) (dm : DataModel) (ρ : Assignment) (φ : Future) {fuel : Nat}
+theorem column_R_ff {F : Nat} (hSp : SplitRInv) (dm : DataModel) (ρ : Assignment) (φ : Future) {fuel : Nat}
     {k : Value → Value → M Unit} (hk : KeepsAtZR k) {st st' : MState} {bh : Nat} (hkern : Kern stR st) (hm : Mode st)
     (htd : st.tailDecl = none) {pt_h : List (Value × Bool)} (h : Runs (Ochr.checkTail fuel bodyR k) st bh pt_h st') (tl : Bool) (hint : TyS) :
-    (∃ f, runT (K0R dm (checkerDecisionsFF st) φ) ρ φ tl hint fixR (emptyState 0)
+    (∃ f, runT (K0R dm (chainDecisions F st) φ) ρ φ tl hint fixR (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI) ∧
     ∀ (b : Nat) (Δ : Nat → TyS) (ρ' : Assignment), (∀ m, ρ' 0 = .el0 Nat m → m ≤ b) →
       -- lead127 (`Rel.vok`): the recursive call's result (a sealed program) sound when pushed
-      (∀ (a : Nat) (ψ : Future), Strict.VOk (KR dm (checkerDecisionsFF st) ΔPS
-        (GR dm.read φ b (stgR dm (checkerDecisionsFF st) ρ φ b)) b) (ρS ρ' a) ψ true vR) →
-      TailSim (KR dm (checkerDecisionsFF st) Δ (GR dm.read φ b (stgR dm (checkerDecisionsFF st) ρ φ b)) b) ρ' φ fuel st
+      (∀ (a : Nat) (ψ : Future), Strict.VOk (KR dm (chainDecisions F st) ΔPS
+        (GR dm.read φ b (stgR dm (chainDecisions F st) ρ φ b)) b) (ρS ρ' a) ψ true vR) →
+      TailSim (KR dm (chainDecisions F st) Δ (GR dm.read φ b (stgR dm (chainDecisions F st) ρ φ b)) b) ρ' φ fuel st
         bodyR k := by
-  have hD : DecTab (checkerDecisionsFF st) st :=
+  have hD : DecTab (chainDecisions F st) st :=
     decTab_ff st _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st)
-  have hDR : DecTab (checkerDecisionsFF st) stR := DecTab.of_kern hkern.symm hD
+  have hDR : DecTab (chainDecisions F st) stR := DecTab.of_kern hkern.symm hD
   refine ⟨column_R_run ρ hDR tl hint, fun b Δ ρ' hab hvR => ?_⟩
-  exact split_simR hSp (goodBelow_stg hDR ρ b) (parDecR hDR) ⟨(fixDecR hDR).1, (fixDecR hDR).2.2.1⟩ hk hkern hm htd ρ' hab hvR
+  exact split_simR (hpt := ⟨F, _, rfl⟩) hSp (goodBelow_stg hDR ρ b) (parDecR hDR) ⟨(fixDecR hDR).1, (fixDecR hDR).2.2.1⟩ hk hkern hm htd ρ' hab hvR
 
 /-- **The column `R` from the checker's acceptance of `def R`**: where `checkDef defR` succeeds from the empty state,
 there is a state of the check (the body's start) and a run of the body's check from it, such that, under the fuel-free
 table there, both halves of `column_R_ff` hold. ASSUMES 2 facts about the checker: `FixRunR`, `SplitRInv`; no model
 fact; the second half takes, as `column_R_ff` does, the sealed `vR`'s soundness at world `S` (lead127, `Rel.vok`). -/
-theorem column_R_def (hF : FixRunR) (hSp : SplitRInv) (dm : DataModel) (ρ : Assignment) (φ : Future)
+theorem column_R_def {F : Nat} (hF : FixRunR) (hSp : SplitRInv) (dm : DataModel) (ρ : Assignment) (φ : Future)
     {fuel : Nat} {st₁ : MState} (hacc : Runs (checkDef defR) {} fuel () st₁) (tl : Bool) (hint : TyS) :
     ∃ (st : MState) (n : Nat) (k : Value → Value → M Unit),
-      (∃ f, runT (K0R dm (checkerDecisionsFF st) φ) ρ φ tl hint fixR (emptyState 0)
+      (∃ f, runT (K0R dm (chainDecisions F st) φ) ρ φ tl hint fixR (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI) ∧
       ∀ (b : Nat) (Δ : Nat → TyS) (ρ' : Assignment), (∀ m, ρ' 0 = .el0 Nat m → m ≤ b) →
         -- lead127/lead130 (`Rel.vok`): the sealed `vR` sound at world `S`, as `column_R_ff` takes it
-        (∀ (a : Nat) (ψ : Future), Strict.VOk (KR dm (checkerDecisionsFF st) ΔPS
-          (GR dm.read φ b (stgR dm (checkerDecisionsFF st) ρ φ b)) b) (ρS ρ' a) ψ true vR) →
-        TailSim (KR dm (checkerDecisionsFF st) Δ (GR dm.read φ b (stgR dm (checkerDecisionsFF st) ρ φ b)) b) ρ' φ n st
+        (∀ (a : Nat) (ψ : Future), Strict.VOk (KR dm (chainDecisions F st) ΔPS
+          (GR dm.read φ b (stgR dm (chainDecisions F st) ρ φ b)) b) (ρS ρ' a) ψ true vR) →
+        TailSim (KR dm (chainDecisions F st) Δ (GR dm.read φ b (stgR dm (chainDecisions F st) ρ φ b)) b) ρ' φ n st
           bodyR k := by
   obtain ⟨n, k, st, st', bh, _, hk, hm, htd, hkz, h⟩ := hF fuel st₁ hacc
   exact ⟨st, n, k, column_R_ff hSp dm ρ φ hkz hk hm htd h tl hint⟩

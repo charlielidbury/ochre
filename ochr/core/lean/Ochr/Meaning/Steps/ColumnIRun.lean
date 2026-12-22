@@ -92,14 +92,14 @@ theorem start_I (fb : List PBind × PBind) (h1 : fb.1 = [(fun _ => .plain TyM.na
 returns `S(a)` and no final (no borrow parameter), from the checker's successful run of the body
 (`body_runI`; the run reads neither the assignment, the tail flag nor the hint, `runT_bodyI`, and leaves
 no live label, so the pop's ends are `EndsOk []`). -/
-theorem fixBodyAt_I (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
+theorem fixBodyAt_I (hpt : ProgDec D) (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
     (fb : List PBind × PBind) (h1 : fb.1 = [(fun _ => .plain TyM.nat, .other)]) (h2 : fb.2.2 = .other)
     (hDI : DecTab D stI) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true bodyI hint) st bh (v, T?) st') (a : Nat) :
     ∃ o, fixBodyU (KI dm D φ) ρ φ fb (emptyState 0) psI outI 0 bodyI [.el0 Nat a]
         = some o ∧ o.result = .el0 Nat (a + 1) ∧ o.finals = [] := by
-  obtain ⟨r, s', hr, hr1, -, hl⟩ := body_runI hE hS hI hV hN hlow dm D ρ φ a hDI hk hm htd hD h
+  obtain ⟨r, s', hr, hr1, -, hl⟩ := body_runI (hpt := hpt) hE hS hI hV hN hlow dm D ρ φ a hDI hk hm htd hD h
   refine ⟨⟨r.1, [], r.2.label⟩, ?_, hr1, rfl⟩
   unfold fixBodyU fixBodyWith
   dsimp only
@@ -125,7 +125,7 @@ From the checker's successful run of the body from a state with `stI`'s kernel, 
 the checker at `stI` and at the run's end. The checker facts are hypotheses: `EvalInv`, `SuccInv`,
 `InvSteps`, `EvalLow` (proved by the machine lane; discharged in `column_I_ff`), `VarNumAInv`, `InvNumA`
 (read against the checker and judged true, unproved). -/
-theorem column_I_run (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
+theorem column_I_run (hpt : ProgDec D) (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumAInv) (hN : InvNumA) (hlow : EvalLow)
     (hDI : DecTab D stI) {n : Nat} {hint : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none) (hD : DecTab D st')
     (h : Runs (Ochr.eval n true bodyI hint) st bh (v, T?) st') (tl : Bool) (hint' : TyS) :
@@ -154,7 +154,7 @@ theorem column_I_run (hE : EvalInv) (hS : SuccInv) (hI : InvSteps) (hV : VarNumA
     | [x], _ =>
       obtain ⟨m, hx⟩ := hargs 0 x _ rfl rfl
       subst hx
-      obtain ⟨o, ho, hr, hf⟩ := fixBodyAt_I (dm := dm) (D := D) (ρ := ρ) (φ := φ) hE hS hI hV hN hlow
+      obtain ⟨o, ho, hr, hf⟩ := fixBodyAt_I (hpt := hpt) (dm := dm) (D := D) (ρ := ρ) (φ := φ) hE hS hI hV hN hlow
         (bindsOf (KI dm D φ) ρ φ (emptyState 0) [.nat],
           fixCod (KI dm D φ) ρ φ (emptyState 0) (bindsOf (KI dm D φ) ρ φ (emptyState 0) [.nat]) ([.nat].map Term.isRefTy) .nat,
           (KI dm D φ).D.typeDecl ((KI dm D φ).D.teleDecls (scopeOf (emptyState 0)) [.nat]) .nat) h1 h2 hDI hk hm htd hD h m
@@ -177,17 +177,17 @@ handed-down reading, the reference's `.fix` clause, under the fuel-free table at
 it; for every data model, assignment, future, tail flag and hint. Assumes 2 facts about the checker:
 `VarNumAInv`, `InvNumA` (read and judged true, unproved). `EvalInv`, `SuccInv`, `InvSteps`, `EvalLow`,
 `DecBack` and the tables' growth are the machine lane's proofs. -/
-theorem column_I_ff (hV : VarNumAInv) (hN : InvNumA) (dm : DataModel) (ρ : Assignment) (φ : Future)
+theorem column_I_ff {F : Nat} (hV : VarNumAInv) (hN : InvNumA) (dm : DataModel) (ρ : Assignment) (φ : Future)
     {n : Nat} {hc : Option Value} {st st' : MState} {bh : Nat} {v : Value} {T? : Option Value}
     (hk : Kern stI st) (hm : Mode st) (htd : st.tailDecl = none)
     (h : Runs (Ochr.eval n true bodyI hc) st bh (v, T?) st') (tl : Bool) (hint : TyS) :
-    ∃ f, runT (KI dm (checkerDecisionsFF st') φ) ρ φ tl hint fixI (emptyState 0)
+    ∃ f, runT (KI dm (chainDecisions F st') φ) ρ φ tl hint fixI (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI := by
-  have hD : DecTab (checkerDecisionsFF st') st' :=
+  have hD : DecTab (chainDecisions F st') st' :=
     decTab_ff st' _ (fun _ => Machine.decide_fuel_agree' _) (Machine.decide_fuel_agree' st')
-  have hDI : DecTab (checkerDecisionsFF st') stI :=
+  have hDI : DecTab (chainDecisions F st') stI :=
     DecTab.of_kern hk.symm (Machine.decBack _ st st' hD (grows_eval _ _ _ _ st bh _ st' h))
-  exact column_I_run Machine.evalInvR succInv Machine.invSteps hV hN Machine.evalLow hDI hk hm htd hD h tl hint
+  exact column_I_run (hpt := ⟨F, _, rfl⟩) Machine.evalInvR succInv Machine.invSteps hV hN Machine.evalLow hDI hk hm htd hD h tl hint
 
 /-- **The checker's acceptance of `I`, inverted down to its body's run** (a fact about the checker,
 assumed; the machine lane's to prove): where `checkDef defI` succeeds from the empty state, `checkFix`
@@ -223,9 +223,9 @@ end Guards
 empty state, there is a run of the checker's body (its end state `st'`) such that, under the fuel-free
 table at its end, the reference forms `I`'s closure from the empty state, a member of `Π(n : Nat). Nat`.
 Assumes 3 facts about the checker: `FixRunI`, `VarNumAInv`, `InvNumA`. -/
-theorem column_I_def (hF : FixRunI) (hV : VarNumAInv) (hN : InvNumA) (dm : DataModel) (ρ : Assignment) (φ : Future)
+theorem column_I_def {F : Nat} (hF : FixRunI) (hV : VarNumAInv) (hN : InvNumA) (dm : DataModel) (ρ : Assignment) (φ : Future)
     {fuel : Nat} {st₁ : MState} (hacc : Runs (checkDef ParGuards.defI) {} fuel () st₁) (tl : Bool) (hint : TyS) :
-    ∃ st' : MState, ∃ f, runT (KI dm (checkerDecisionsFF st') φ) ρ φ tl hint fixI (emptyState 0)
+    ∃ st' : MState, ∃ f, runT (KI dm (chainDecisions F st') φ) ρ φ tl hint fixI (emptyState 0)
         = some ((f, .plain (piTyAt dm.read 1 psI outI)), emptyState 0) ∧ f ∈ₛ[dm.read] piTyAt dm.read 1 psI outI := by
   obtain ⟨n, st, st', bh, v, T?, hk, hm, htd, h⟩ := hF fuel st₁ hacc
   exact ⟨st', column_I_ff hV hN dm ρ φ hk hm htd h tl hint⟩
