@@ -3698,7 +3698,10 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
           | .gfn g => if (runT' (lookupGlobal g) a).map (·.1.ty) == some T then none else some "a global not typed by its declaration"
           | .succ _ | .zero => if T == .tNat then none else some "a number not typed Nat"
           | .unit => if T == .tUnit then none else some "() not typed Unit"
-          | .proof | .bot => if some T == o.hg.1 && !deferred T then none else some "⋆ or ⊥ not typed by the hint, or at a deferred hint"
+          -- lead165 (ruling (V)): `ValInvG`'s type half is the FORCED hint (`forceHint`: a deferred hint's codomain at its
+          -- arguments, any other hint itself), computed at the entry state
+          | .proof | .bot => if (runT' (forceHint 1000 o.hg.1) a).map (·.1) == some (some T) && !deferred T then none
+              else some "⋆ or ⊥ not typed by the forced hint"
           | u0 => if u0.isTyValS then
                 match (runT' (sortOf 1000 u0) a).map (·.1), (runT' (isPropV 1000 u0) a).map (·.1) with
                 | some l, some p => if T == .sort l && (l == 0) == p then none
@@ -3709,6 +3712,9 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
           -- RULING-92-1 (1): a REPORT row until the checker's repair (an unwanted unchecked `.val` returns no type) was
           -- merged; it failed at 4 covered runs (HashMapLookupTests.SlotGetMutRead, .SlotGetFind), where `ValInvG` was
           -- FALSE. GATING since lead94 (D179 merged: main 900da8327, through spine-mc14 dcb32fe9e)
+          -- lead165: VK01d (REPORT) `⋆`/`⊥` at a DEFERRED hint (lead164's (H) class: where `ValAgreeG` needs the hint's premise)
+          if (w0 matches .proof | .bot) && (o.hg.1.map deferred == some true) then
+            tab := noteC tab s!"VK01d (report) ⋆ or ⊥ at a deferred hint | {k} | {typedS}{gS}" false cls w ""
           tab := noteC tab s!"VK01 ValAgreeG (checker half) and ValInvG (type half): the type returned is the kind's own form | {k} | {typedS}{gS}"
             vk.isSome cls w (exs s!"{vk.getD ""}: {clip w0.pp 60} : {clip T.pp 60} (hint {o.hg.1.map (clip ·.pp 60)}; wantTy {a.wantTy})")
         -- VK01c (report): an unchecked run whose context does not want the type (`wantHere` false) returns the hint
@@ -4787,6 +4793,18 @@ def heldValues (st : MState) : List (String × Bool × Value) := Id.run do
       acc := (s!"temporary {ti} (frame {fi})", false, fr.temps[ti]!) :: acc
   return acc.reverse
 
+/-- lead165 (PS01): every function-type value inside a value: itself, its parts, and the values in its code, at any depth. -/
+partial def piValsDeep (v : Value) : List Value :=
+  let here : List Value := match v with | .tPi .. => [v] | _ => []
+  let kids : List Value := match v with
+    | .succ w | .tRef w | .borrow _ w | .gloan _ w => [w]
+    | .tEq A a b => [A, a, b]
+    | .ind _ _ _ ps fs => ps ++ fs
+    | .tInd _ fs => fs
+    | .clo cs _ rd | .tPi cs _ rd => cs ++ rd.map (·.2)
+    | _ => []
+  here ++ (kids ++ codeVals v).flatMap piValsDeep
+
 /-- The seams of every run of one verdict's trace, and the named facts tested at them (lead79). -/
 def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List String) (w : String)
     (closed : Array (OpenE × Option (Option (Value × Option Value) × MState)))
@@ -4806,6 +4824,25 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
     let pvS := if p.st.privateDepth > 0 then "private" else "public"
     let clsOf (g : Bool) (r : String) := s!"{former p.t} | {ownStr p.own} | {r} | {pvS}{if g then " | GATED" else ""}"
     let exs (d : String) := s!"{w}: {former p.t} [{ownStr p.own}, {pvS}, depth {p.st.depth}] called from {p.caller}: {clip d 300}; term {clip (p.t.pp []) 160}"
+    -- lead165 (the orchestrator's ruling (L), 23 December): LS01, the reading mode at every recorded evaluation's entry
+    -- (`ModeR.liveScope`: the checker's procedure reads beyond a scope from the top frame only with the flag set)
+    tab := noteC tab "LS01 (gat·ing) the reading mode is off at an evaluation's entry (liveScope = false, ModeR.liveScope)"
+      p.st.liveScope (clsOf pg "own") w (exs "liveScope set at the entry")
+    -- lead165: PS01, `PiSortTableG` (row 302): at every function-type value the term embeds or the entry state holds, the
+    -- decision table's `piSort` (as `DecTab` ties it: `checkerDecisions₀`'s field, the procedure on the uncaptured term at
+    -- `scopeState st sc`, `sc` the captures' recorded readings) against the checker's `sortOf` of the captured value
+    let pis : List Value := ((termCodeVals p.t) ++ (heldValues p.st).map (·.2.2)).flatMap piValsDeep |>.eraseDups
+    for pv in pis do
+      if let .tPi cs t rd := pv then
+        let sc := ((rd.take cs.length).map (·.1)).reverse
+        match (runT' (sortOf 1000 pv) p.st).map (·.1) with
+        | some l =>
+          let lt := (Ochr.Meaning.checkerDecisions₀ p.st 1000).piSort sc t
+          tab := noteC tab "PS01 (gat·ing) the table's piSort of a function-type value is the checker's sortOf (PiSortTableG)"
+            (lt != l) (clsOf pg "own") w (exs s!"checker {l}, table {lt}: {clip pv.pp 160}")
+        | none =>
+          tab := noteC tab "PS01n (report) a function-type value whose sort the checker does not compute at the entry"
+            true (clsOf pg "own") w (exs s!"{clip pv.pp 160}")
     -- lead162 (CH01, CH02; lead158 §4): the function under check (a frame on the [Rec] stack) as a call's head only.
     -- CH01: the term under evaluation satisfies `Term.headOnlyN` for it (the entry condition `Term.CurHeadOnly`).
     -- CH02: at a run that is not type-checking, no binding and no temporary holds it (the state clause replacing

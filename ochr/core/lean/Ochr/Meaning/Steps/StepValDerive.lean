@@ -20,7 +20,18 @@ open Ochr Ochr.Meaning Ochr.Meaning.Steps Ochr.Meaning.Steps.Form Ochr.Meaning.S
 /-- (VI) **The checker's inversion at `.val`** (a fact about the CHECKER alone; SWEPT: rows V07/V08 at every successful
 plain-mode `.val` run, 1 + 14 + 7,286 + 3 + 799 + 2,654 + 3,795 + 13,170 + 1,966 gated, the value returned is `w` and
 the end kernel is the start's; the mode and frames: rows X01-X04 at every run; the type: `evalCore`'s `.val` clause
-read). -/
+read).
+RESTATED (lead165, the orchestrator's ruling (V), 23 December; lead164's attack): the type returned where the value has
+none of its own is the FORCED hint, not the hint: `evalCore`'s `.val` arm runs `forceHint` first (Machine.lean, D124),
+which at a deferred hint `⋄hint(P, ws)` (`hintLater`, made by an in-place call's body run, `runBodyCore`) computes the
+codomain of `P` at `ws` (`declCallType`, on a private copy); at every other hint it is the hint itself at the same state
+(`forceHint_plain`, PROVED). As first stated (`hint = some T`) it was false at every deferred hint (`⋆` at
+`⋄hint(Π(n : Nat). n = n, [0])` returns `0 = 0`). Its consumers read only the shape of the type, not the hint's equation.
+THE KERNEL CONJUNCT (lead164 doubted it): `forceHint` at a deferred hint runs `privately`, whose `restoreKeep` keeps the
+private run's new unknowns, loans and records; so `Kern st st'` fails at a deferred hint whose codomain's evaluation makes
+one (argued possible; NOT constructed; never observed: sweep row V07b, no `.val` run of the whole suite leaves any). Kept
+as stated, its standing in `OPEN.md` row 98; if a state is found, the repair is structural: the step at a deferred hint
+evaluates the codomain, so it needs the induction hypothesis at that run (an extension for the new unknowns). -/
 def ValInvG : Prop :=
   ∀ (n : Nat) (typed : Bool) (w : Value) (hint given : Option Value) (st st' : MState) (bh : Nat) (v : Value)
     (T? : Option Value),
@@ -28,7 +39,22 @@ def ValInvG : Prop :=
     v = w ∧ Kern st st' ∧ ModeEq st st' ∧ st'.env.size = st.env.size ∧
     (T? = none ∨ ∃ T, T? = some T ∧
       ((∃ k b st'', Runs (Ochr.valType? k w) st b (some T) st'') ∨
-       (hint = some T ∧ (w = .proof ∨ (∃ l, w = .loan l) ∨ ∃ k b st'', Runs (Ochr.valType? k w) st b none st''))))
+       ((∃ k₀ b₀ s₀, Runs (Ochr.forceHint k₀ hint) st b₀ (some T) s₀) ∧
+        (w = .proof ∨ (∃ l, w = .loan l) ∨ ∃ k b st'', Runs (Ochr.valType? k w) st b none st''))))
+
+/-- **`forceHint` at a hint that is not deferred is the hint itself, at the same state** (PROVED; Machine.lean's
+`forceHint`: only `⋄hint(P, ws)` is computed). -/
+theorem forceHint_plain {k b : Nat} {hint H : Option Value} {st s₀ : MState}
+    (hd : ∀ P as, hint ≠ some (.sealed (.prim "⋄hint" (.val P :: as))))
+    (h : Runs (Ochr.forceHint k hint) st b H s₀) : H = hint ∧ s₀ = st := by
+  cases k with
+  | zero => unfold Ochr.forceHint at h; exact (runs_exhausted_iff.mp h).elim
+  | succ k =>
+    unfold Ochr.forceHint at h
+    split at h
+    · exact absurd rfl (hd _ _)
+    · obtain ⟨e1, e2⟩ := runs_pure_inv h
+      exact ⟨e1, e2⟩
 
 /-- The checker types a number `Nat`. -/
 theorem valType?_num {w : Value} (hw : w.Num) {k b : Nat} {st st'' : MState} {r : Option Value}
@@ -53,7 +79,8 @@ theorem valInv_type_of {w U : Value} {hint : Option Value} {st : MState} {T? : O
     (hU : ∀ k b st'' r, Runs (Ochr.valType? k w) st b r st'' → r = some U) (hp : w ≠ .proof) (hl : ∀ l, w ≠ .loan l)
     (h : T? = none ∨ ∃ T, T? = some T ∧
       ((∃ k b st'', Runs (Ochr.valType? k w) st b (some T) st'') ∨
-       (hint = some T ∧ (w = .proof ∨ (∃ l, w = .loan l) ∨ ∃ k b st'', Runs (Ochr.valType? k w) st b none st'')))) :
+       ((∃ k₀ b₀ s₀, Runs (Ochr.forceHint k₀ hint) st b₀ (some T) s₀) ∧
+        (w = .proof ∨ (∃ l, w = .loan l) ∨ ∃ k b st'', Runs (Ochr.valType? k w) st b none st'')))) :
     T? = none ∨ T? = some U := by
   rcases h with h | ⟨T, rfl, ⟨k, b, st'', hr⟩ | ⟨-, hw⟩⟩
   · exact .inl h
