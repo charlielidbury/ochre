@@ -324,7 +324,7 @@ theorem fixNG_L (hcl : MachineClean) (hgoal : GoalLG) (dm : DataModel) (hr : Res
   refine ⟨⟨n, st0L P.inds u, st₁, bh, false, some (st0L P.inds u).env⟩, ?_, fixFits_L P st',
     fixNStart_L hPg hPm hPi hfaith hcov hΓP _ u rfl hi1, fixNCongr_L P _, fixNLeaf_L P _ (hi1.trans hPi),
     fixNStable_L P st' _ (hi1.trans hPi) (hi'.trans hPi), fixParts_L P st', fixClosed_L, fixFlag_L P st'⟩
-  exact ⟨⟨rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, rfl, ⟨pt, hct⟩,
+  exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, rfl, ⟨pt, hct⟩,
     fun v T => RT.grows_fixCont n "L" _ v T, fun v T => keepsTab_fixCont n "L" _ v T,
     keepsCleanFixFrom hcl (stClean_st0L P.inds u) (.inr rfl) n "L", stClean_st0L P.inds u,
     valsOk_of_valFree _ _ (by decide), by rw [hg', hPg]; rfl, by rw [hg']; rfl⟩

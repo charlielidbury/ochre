@@ -75,7 +75,7 @@ theorem fixG_R (hkt : KeepsTabFixR) (hkc : KeepsCleanFix) (dm : DataModel) {item
   have hg2 : st'.globals = gE false :: [] := hg'
   refine ⟨⟨n, st0R P.inds u, st₁, bh, false, none⟩, ?_, fixFits_R P st' hg2, ?_, bodyCongr_R _ P st',
     fixLeaf_R P st' hg2 _, fixParts_R P st' hg2, fixClosed_R, fixFlag_R P st' hg2⟩
-  · refine ⟨⟨rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, ⟨pt, hct⟩, fun v T => grows_fixCont n "R" none v T,
+  · refine ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, ⟨pt, hct⟩, fun v T => grows_fixCont n "R" none v T,
       fun v T => hkt n v T, (hkc n "R").from _, stClean_st0R P.inds u, valsOk_of_valFree _ _ (by decide),
       by rw [hg', hPg]; rfl, by rw [hg']; rfl⟩
   · exact fixStart_R hr hin hPg hPm hg' hi' hfaith hcov hΓP (fun d hd => Ochr.Meaning.Steps.Form.Top.sortLe_indsOf {} F items d (hΓP.subset hd)) _ u rfl hgr

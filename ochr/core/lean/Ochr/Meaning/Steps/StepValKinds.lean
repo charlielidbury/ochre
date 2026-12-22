@@ -57,11 +57,15 @@ of the checker alone (`DecisionsInst.lean`'s "piSort mismatch" obligation): the 
 unknown's reading, an inductive's sort and a global's type at the same state `st`. NOT ENOUGH with `ProgTable` alone
 (the table is the procedure's at SOME state: a domain naming an unknown is read at another state's unknowns). What
 `ValAgreeG`'s case at a function-type value needs (lead160's state (P)); `ValAgreeG` takes `DecTab K.D st'`, which
-its consumers hold (`EvalAt`). -/
+its consumers hold (`EvalAt`). The READING MODE (lead164's (L), the orchestrator's ruling of 23 December; lead165):
+FALSE without `st.liveScope = false`: with the flag set the checker's procedure reads a variable beyond the explicit
+scope from the state's top frame (`Decide.placeDecl`'s `liveDecl`), where the table's form at `scopeState st sc` reads
+`.other` (`t = Π(e : 0 = 1). var 1` at a state whose top frame's last binding reads `.sort 0`: the checker's sort 0,
+the table's none). Its consumers hold the flag from `ModeR.liveScope`. -/
 def PiSortTableG : Prop :=
   ∀ (D : Decisions) (st : MState) (fuel b l : Nat) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value))
     (st' : MState),
-    DecTab D st → Runs (Ochr.sortOf fuel (.tPi cs t rd)) st b l st' →
+    DecTab D st → st.liveScope = false → Runs (Ochr.sortOf fuel (.tPi cs t rd)) st b l st' →
     D.piSort ((rd.take cs.length).map (·.1)).reverse t = l
 
 /-- (VA) **The type the checker returns at an embedded value means the reference's own type of it** (MIXED; lead92,

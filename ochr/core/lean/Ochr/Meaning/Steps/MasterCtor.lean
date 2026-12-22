@@ -809,7 +809,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
         obtain ⟨rfl, hn, ho⟩ := hO
         obtain rfl : fh = none := Option.isNone_iff_eq_none.mp hn
         exact (ih m (by omega) ΔH ρH).2.2 K.uc a ho { sH with wantTy := wantFields } s₁ Hf w T s πH
-          (hue.mono (Nat.le_of_eq hkeptH.size.symm)) (hseamH.2.2.2.2.2.1.of_modeEq ⟨rfl, rfl, rfl, rfl⟩)
+          (hue.mono (Nat.le_of_eq hkeptH.size.symm)) (hseamH.2.2.2.2.2.1.of_modeEq ⟨rfl, rfl, rfl, rfl⟩ rfl)
           hseamH.2.2.2.2.2.2 (.inl (htdH.trans htd)) (hseamH.1.of_kern hk₀) (hseamH.2.1.of_kern hk₀)
           (hseamH.2.2.1.of_kern hk₀) hseamH.2.2.2.1 hvH
           (absBelow_mono habA heAll.abs) hembA' (hchoA.of_cur rfl) ⟨hseamH.2.2.2.2.1.of_kern hk₀, hembA, .of_optTyClean hgcH⟩ hnhA (hokA rfl) hDs₁ none
@@ -817,7 +817,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       · have hH : Hf = hintM { K with Δ := ΔH } ρH fh := by rw [hHf, if_neg hO]
         rw [hH] at hokA ⊢
         exact (ih m (by omega) ΔH ρH).1 K.uc a { sH with wantTy := wantFields } s₁ typed fh
-          w T s πH (hue.mono (Nat.le_of_eq hkeptH.size.symm)) (hseamH.2.2.2.2.2.1.of_modeEq ⟨rfl, rfl, rfl, rfl⟩)
+          w T s πH (hue.mono (Nat.le_of_eq hkeptH.size.symm)) (hseamH.2.2.2.2.2.1.of_modeEq ⟨rfl, rfl, rfl, rfl⟩ rfl)
           (fun _ => htnH.trans htn)
           hseamH.2.2.2.2.2.2 (.inl (htdH.trans htd)) (hseamH.1.of_kern hk₀) (hseamH.2.1.of_kern hk₀)
           (hseamH.2.2.1.of_kern hk₀) hseamH.2.2.2.1 hvH
@@ -884,8 +884,8 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
       (hseamH.2.1.of_kern hk₀).move hKeptA.stack heO.abs fun σ hσ => (heO.agree σ hσ).1
     have hseamN : SeamAt { K with Δ := Δ'' } ρ'' φ π'' (s₁.withTempT w T) s' :=
       ⟨hpre, hrtN, hrel, hS', hcl₁.withTempT hcv hcvr,
-        ((hseamH.2.2.2.2.2.1.of_modeEq (⟨rfl, rfl, rfl, rfl⟩ : ModeEq sH { sH with wantTy := wantFields })).of_modeEq
-          hKeptA.mode).of_modeEq (⟨rfl, rfl, rfl, rfl⟩ : ModeEq s₁ (s₁.withTempT w T)),
+        ((hseamH.2.2.2.2.2.1.of_modeEq (⟨rfl, rfl, rfl, rfl⟩ : ModeEq sH { sH with wantTy := wantFields }) rfl).of_kept
+          hKeptA).of_modeEq (⟨rfl, rfl, rfl, rfl⟩ : ModeEq s₁ (s₁.withTempT w T)) rfl,
         by rw [hszN]; exact hseam.2.2.2.2.2.2⟩
     have heN₁ : Ext K ρ₀ π₀ st₀ s₁ ρ'' Δ'' π'' := heAll.trans heO'
     have heN : Ext K ρ₀ π₀ st₀ (s₁.withTempT w T) ρ'' Δ'' π'' := ⟨heN₁.abs, heN₁.lab, heN₁.agree, heN₁.ren⟩
@@ -949,7 +949,7 @@ theorem ctorLoop_sim (hH : CtorHintG) (hSo : CtorSolG) (hEF : EvalExitFlagsG) (h
         hfoR hetN hokR hnoB hlfN
     have hkeptN : Kept st (s₁.withTempT w T) :=
       hkeptH.trans ((Kept.of_kern hk₀ ⟨rfl, rfl, rfl, rfl⟩).trans (hKeptA.trans
-        ⟨⟨rfl, rfl, rfl, rfl⟩, by simp [MState.withTempT], topReadings_withTempT _ _ _, rfl⟩))
+        ⟨⟨rfl, rfl, rfl, rfl⟩, by simp [MState.withTempT], topReadings_withTempT _ _ _, rfl, rfl⟩))
     refine ⟨ΔF, ρF, πF, r :: rs, msolF, sF, tsF, .cons hFT hx' (by simpa [List.map_append] using hrefR), heF,
       hseamF, htnF, htdF, ?_, ?_, hkeptN.trans hkeptF, hgoalF.trans (hgoalO.trans hgoalH), hkindF, htyF, hlenT,
       by rw [hlenW, List.length_cons]; omega, by simp [hlenR], ?_, ?_⟩

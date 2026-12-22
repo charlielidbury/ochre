@@ -82,7 +82,7 @@ theorem valType?_abs {σ : Nat} {k b : Nat} {st st'' : MState} {r : Option Value
 /-- `Kept` from the inversion's kernel, mode and frames. -/
 theorem kept_of_valInv {st st' : MState} (hk : Kern st st') (hme : ModeEq st st') (hsz : st'.env.size = st.env.size) :
     Kept st st' :=
-  ⟨hme, hsz, (ColumnC.topReadings_kern hk).symm, hk.recStack.symm⟩
+  ⟨hme, hsz, (ColumnC.topReadings_kern hk).symm, hk.recStack.symm, hk.liveScope.symm⟩
 
 /-- A number's meaning reads neither the hint nor the future. -/
 theorem meanV_num {K : RunCtx} {ρ : Assignment} {w : Value} (hw : w.Num) :

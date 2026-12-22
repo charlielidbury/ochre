@@ -271,7 +271,7 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
   -- the arm, by the induction hypothesis
   have hO := (ih (j + 1) (by omega) ΔA ρA).1 K.uc a { stA with wantTy := stA.wantHere, tailNext := true } st₁
     false hint v₀ T₀ sA πA
-    (hue.mono (Nat.le_of_eq hK₀.size.symm)) (hm.of_modeEq hK₀.mode) (fun e => by cases e) (by rw [hK₀.size]; exact hne)
+    (hue.mono (Nat.le_of_eq hK₀.size.symm)) (hm.of_kept hK₀) (fun e => by cases e) (by rw [hK₀.size]; exact hne)
     (.inl (show stA.tailDecl = none by rw [htdA, htd]))
     (hpA.of_kern hk₀) (hrt.move hK₀.stack habS fun σ hσ => (heA.agree σ hσ).1) (hrA.of_kern hk₀) hSA
     (hVC K ΔA ρ ρA φ a hagree hvA) (absBelow_mono habA habS)
@@ -516,7 +516,7 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
   -- the arm, by the induction hypothesis
   have hO := (ih (j + 1) (by omega) ΔA ρA).1 K.uc a { stA with wantTy := stA.wantHere, tailNext := true } st₁
     false hint v₀ T₀ sA πA
-    (hue.mono (Nat.le_of_eq hK₀.size.symm)) (hm.of_modeEq hK₀.mode) (fun e => by cases e) (by rw [hK₀.size]; exact hne)
+    (hue.mono (Nat.le_of_eq hK₀.size.symm)) (hm.of_kept hK₀) (fun e => by cases e) (by rw [hK₀.size]; exact hne)
     (.inl (show stA.tailDecl = none by rw [htdA, htd]))
     (hpA.of_kern hk₀) (hrt.move hK₀.stack habS fun σ hσ => (heA.agree σ hσ).1) (hrA.of_kern hk₀) hSA
     (hVC K ΔA ρ ρA φ a hagree hvA) (absBelow_mono habA habS)

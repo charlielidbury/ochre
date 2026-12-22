@@ -231,7 +231,9 @@ the reference's drop of its top binding (`LetDrop`), keeping the temporaries, on
 `Pre` and `Rel` after; on the checker's side it keeps the mode and the frames and pops the top binding's
 reading, and keeps the [Rec] stack (R1, lead47, docs/31 D284: read true, `dropTopBind` ends borrows and re-runs sealed
 programs, each re-run restoring the stack it saved) and the goal (the goal clause, lead48, docs/31 D290: read true, an
-[End] substitutes with `types := false`, so neither the drop nor its ends write the goal, D288). -/
+[End] substitutes with `types := false`, so neither the drop nor its ends write the goal, D288), and the reading mode
+(`liveScope`, lead165: `ModeR.liveScope` is carried across a run by `Kept.live`; the checker writes the flag only in
+`withLive`, which restores it). -/
 def LetDropG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (W st₃ : MState) (s₂ : SState) (n bh : Nat),
     0 < W.env.size → Pre K ρ W → Rel K ρ φ π W s₂ → Strict.SGood K.dm K.Γ φ s₂ →
@@ -243,7 +245,8 @@ def LetDropG : Prop :=
     ∃ s₃, LetDrop K φ s₂ s₃ ∧ topTemps st₃.env = topTemps W.env ∧
       (W.absTy.size ≤ st₃.absTy.size ∧ W.nextLoan ≤ st₃.nextLoan) ∧ Pre K ρ st₃ ∧ Rel K ρ φ π st₃ s₃ ∧
       ModeEq W st₃ ∧ st₃.env.size = W.env.size ∧
-      DecideScope.topReadings st₃ = (DecideScope.topReadings W).tail ∧ st₃.recStack = W.recStack ∧ st₃.goal = W.goal
+      DecideScope.topReadings st₃ = (DecideScope.topReadings W).tail ∧ st₃.recStack = W.recStack ∧ st₃.goal = W.goal ∧
+      st₃.liveScope = W.liveScope
 
 /-- **The embedded values' condition moves to an extension that agrees at the term's unknowns** (a fact about
 the model, NEW; at each embedded value by `runT_congrA`, whose run reads only the unknowns it holds). The
@@ -371,7 +374,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have hetw₀ : w.EmbTyped K ρ st₀ := (het.sub (fun σ hσ => by simp [Term.anyAtom, hσ])).of_absTy hk₀.absTy.symm
   obtain ⟨hcl₁, hcv₀, hcT₀, -, hvr₀⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1, embOk_bbr hec.vals.1⟩ (optTyClean_none _) hru
   -- the step for `u`
-  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ true none v₀ T₀ s π (UcEntry.of_none huc) (hm.of_modeEq hm₀) (fun _ => htn₀) (by omega) (.inl htd₀)
+  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ true none v₀ T₀ s π (UcEntry.of_none huc) (hm.of_kern hk₀ hm₀) (fun _ => htn₀) (by omega) (.inl htd₀)
     (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀ hetu₀
     (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN])) (hintBelow_none _)
     ⟨hec₀.clean, hec.vals.1, HintClean.none _⟩ hnhu (fun e => by cases e) hD₁ none (optTyClean_none _) bh₁ hru
@@ -379,13 +382,13 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, -, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   have hxu' : runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁) := hxu
   obtain ⟨hgu, hlabu, hlouu, hS₁⟩ := Strict.fund_all hc u (valsP_of_E hv.1) false (.plain TyM.err) s s₁ ru hS hxu'
-  have hm₁ : ModeR st₁ := (hm.of_modeEq hm₀).of_modeEq hK₁.mode
+  have hm₁ : ModeR st₁ := (hm.of_kern hk₀ hm₀).of_kept hK₁
   have hsz₁ := hK₁.size
   have htop₁ := hK₁.top
   have hne₁ : 0 < st₁.env.size := by omega
   -- the value fits its reading at the new binding (the checker's fact, at the typed run of `u`)
   have hfit := fitsAt_of_eval hk₀ htop₁ hdu
-    (hFT K.D K.Γ m x u st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀).inv hD₁ (hm.of_modeEq hm₀) htn₀ htd₀ hru
+    (hFT K.D K.Γ m x u st₀ st₁ bh₁ v₀ T₀ (hp.of_kern hk₀).inv hD₁ (hm.of_kern hk₀ hm₀) htn₀ htd₀ hru
       (by rw [← ColumnC.topReadings_kern hk₀, hdu]; exact hRA))
   -- the push, on both sides
   obtain ⟨hpB, hrB⟩ := hPu { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stB v₀ T₀ x p du ru s₁ hne₁ (UcBelow.of_none huc) hp₁ hr₁ hS₁ hmu hau (fun hn => absurd hT₀s (by rw [hn]; decide)) hlu
@@ -428,7 +431,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have hrtB : RecTie { K with Δ := Δ₁ } ρ₁ stB :=
     (hrt.of_kern hk₀).move (by rw [← hkB.recStack]; exact hK₁.stack) (by rw [← hkB.absTy]; exact he₁.abs)
       fun σ hσ => (he₁.agree σ hσ).1
-  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ true none r T? _ π₁ (UcEntry.of_none huc) (hm₁.of_modeEq hmeB)
+  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ true none r T? _ π₁ (UcEntry.of_none huc) (hm₁.of_modeEq hmeB hkB.liveScope)
     (fun _ => htnB.trans (hctl rfl)) (by omega) htdB'
     hpB hrtB hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB)
     ((hTK.1 m true u none none { K with Δ := K.Δ } ρ π st₀ st₁ bh₁ (v₀, T₀) ρ₁ Δ₁ π₁ w none (some (v₀, T₀))
@@ -449,7 +452,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have hsz₂ := hK₂.size
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop
-  obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
+  obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃, hls₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
     (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂
     -- lead154 (row 9): the run is type-checking, and the body's exit has the `let`'s flag (`LetInvD`)
     (fun hf _ => by
@@ -463,7 +466,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have hW : ModeEq st₂ (st₂.withTempT v T?) := ⟨rfl, rfl, rfl, rfl⟩
   have hkept : Kept st st' := by
     refine ⟨hm₀.trans (hK₁.mode.trans (hmeB.trans (hK₂.mode.trans
-      (hW.trans (hme₃.trans hme₃'))))), ?_, ?_, ?_⟩
+      (hW.trans (hme₃.trans hme₃'))))), ?_, ?_, ?_, ?_⟩
     · have e1 := ColumnC.size_of_erase hk₃.env
       rw [size_withTempT] at e1 hsz₃
       omega
@@ -473,6 +476,10 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
     · show (st'.withTempT v T?).recStack = st.recStack
       rw [← hk₃.recStack, hrs₃]; show st₂.recStack = st.recStack
       rw [hK₂.stack, ← hkB.recStack, hK₁.stack, ← hk₀.recStack]
+    · show (st'.withTempT v T?).liveScope = st.liveScope
+      rw [← hk₃.liveScope, hls₃]; show st₂.liveScope = st.liveScope
+      rw [hK₂.live, ← hkB.liveScope]; show st₁.liveScope = st.liveScope
+      rw [hK₁.live, ← hk₀.liveScope]
   -- the goal's meaning: kept by the drop and the push (equal goals), carried by the two sub-runs' clauses
   have hgoal : hintM { K with Δ := Δ₂ } ρ₂ st'.goal = hintM K ρ st.goal := by
     have e1 : st'.goal = st₂.goal := by

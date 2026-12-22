@@ -86,7 +86,7 @@ theorem constG_tt (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F ite
   replace hQ : dm.tyM trueD [] = TyM.prop Q := hQ
   have hm : Sem.proof ∈ₛ[dm.read] dm.tyR trueD (dm.recOf trueD []) := trueD_proof_mem hfT
   refine ⟨⟨n, stT libInds, s₂, s₃, s₄, bh, .tInd "True" [], .proof, .tInd "True" []⟩, ?_, ?_, ?_, ?_⟩
-  · exact ⟨⟨rfl, rfl, rfl⟩, rfl, by show 0 < 1; omega, rfl, hPg.symm, rfl, hev, ⟨s₀, fc, bc, hl0, hcv⟩,
+  · exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, by show 0 < 1; omega, rfl, hPg.symm, rfl, hev, ⟨s₀, fc, bc, hl0, hcv⟩,
       ⟨s₃', fb, bb, hl3, hbr⟩, ⟨_, by rw [hst', hPg]; rfl, rfl, rfl⟩, by rw [hst']; rfl⟩
   · intro ρ φ
     rw [hPi] at hf hΓP

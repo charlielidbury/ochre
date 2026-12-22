@@ -221,7 +221,7 @@ theorem matchOneVal_mi (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedKept
   -- the arm, by the induction hypothesis
   have hO := (ih n (by omega) ΔS ρS).1 K.uc a { stS with wantTy := stS.wantHere, tailNext := tl } st' typed
     (if typed then none else if tl then hint else none) v T? sA πA
-    (hue.mono (Nat.le_of_eq hK₀.size.symm)) (hm.of_modeEq hK₀.mode) hctl (by rw [hK₀.size]; exact hne)
+    (hue.mono (Nat.le_of_eq hK₀.size.symm)) (hm.of_kept hK₀) hctl (by rw [hK₀.size]; exact hne)
     (.inl (show stS.tailDecl = none by rw [htdS, htdA, htd]))
     (hpS.of_kern hk₀) (hrt.move hK₀.stack habS fun σ hσ => (heT.agree σ hσ).1) (hrS.of_kern hk₀) hSA
     (hVC K ΔS ρ ρS φ a hagree hvA) (absBelow_mono habA habS)

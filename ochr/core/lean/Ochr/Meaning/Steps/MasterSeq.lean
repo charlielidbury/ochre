@@ -192,7 +192,7 @@ theorem seq_coreK (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG) 
     obtain ⟨a, d⟩ := he₁₄.agree σ (habw σ hσ)
     exact ⟨a.symm, d.symm⟩
   have hOw := (ih m (by omega) Δ₄ ρ₄).1 K.uc w stW st' true none v T? (discardEnd ru.2 s₁) π₄
-    (hue.mono (by simp [hKW.size])) (hm.of_modeEq hKW.mode) (fun _ => htnW.trans (hctl rfl)) (by rw [hKW.size]; exact hne) htdW'
+    (hue.mono (by simp [hKW.size])) (hm.of_kept hKW) (fun _ => htnW.trans (hctl rfl)) (by rw [hKW.size]; exact hne) htdW'
     (hP₄.of_kern hkW) (hrt.move hKW.stack habW fun σ hσ => (he₁₄.agree σ hσ).1) (hR₄.of_kern hkW) hS₂
     (hVC K Δ₄ ρ ρ₄ φ w hagree hv.2) (absBelow_mono habw habW)
     ((hTK.2.1 m v₀ T₀ { K with Δ := Δ₁ } ρ₁ π₁ st₁ s₄ bh₃ () ρ₄ Δ₄ π₄ w (some (v₀, T₀)) none hp₁ hdv

@@ -333,7 +333,7 @@ theorem stepBlockMatch {K : RunCtx} {φ : Future} (hH : BlockCallPtG K φ) (hF :
     · exact fun ⟨h₁, h₂⟩ => ⟨h₁, by rw [hkc.size]; exact h₂⟩
   obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', hg', htmF⟩, hkept, hkind⟩ :=
     hF m (ih.mono (by omega)) Δ ρ π st Δc ρc πc mt s₁ hint fT f ws tys cls rec res fills want defer w resTy stc st₁ sc
-      asR v T? bh' hue' (hrt.move hkc.stack hext.abs fun σ hσ => (hext.agree σ hσ).1) hcpc (hm.of_modeEq hkc.mode) htnc
+      asR v T? bh' hue' (hrt.move hkc.stack hext.abs fun σ hσ => (hext.agree σ hσ).1) hcpc (hm.of_kept hkc) htnc
       hsz hpt hext hhb hab (by rw [← hrunT]; exact hok rfl) hD₁ hrun
   have hO : OutG { K with Δ := Δ } ρ φ π st st₁ s
       (runT { K with Δ := Δ } ρ φ st.curTail (hintM { K with Δ := Δ } ρ hint) mt) v T? :=

@@ -410,13 +410,13 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
       have hn' : hu = none := Option.isNone_iff_eq_none.mp hn
       subst hn'
       exact (ih m (by omega) K.Δ ρ).2.2 K.uc u (hopen rfl rfl ha) st₀ st₁ Hs v₀ T₀ s π (hue.mono (by simp [hsz₀]))
-        (hm.of_modeEq hm₀) (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS
+        (hm.of_kern hk₀ hm₀) (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS
         (by simpa [Term.valsOk] using hv) hab' ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm) (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN]))
         ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hHC⟩ hnh' (hokU rfl)
         (hDb K.D hD) none (optTyClean_none _) bh₁ hu₀
     · have hH : Hs = hintM K ρ hu := by rw [hHs, if_neg hO]
       rw [hH] at hokU ⊢
-      exact (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (by simp [hsz₀])) (hm.of_modeEq hm₀) (fun _ => htn₀)
+      exact (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (by simp [hsz₀])) (hm.of_kern hk₀ hm₀) (fun _ => htn₀)
         (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS (by simpa [Term.valsOk] using hv) hab'
         ((het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)).of_absTy hk₀.absTy.symm) (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN])) hHB
         ⟨(hec.of_kern hk₀).clean, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hHC⟩ hnh' hokU
@@ -494,10 +494,11 @@ theorem succ_coreG (hST : SuccStrictG) (hSM : SuccMeanG) (hSF : SuccFlightG) (hN
       ⟨hab', valsOk_mono (fun _ hv => EmbOk.refOk hv) u hvU, embOk_bbr hvU⟩ hHC hu₀).1
   obtain ⟨hpF, hrF⟩ := hSF { K with Δ := Δ₁ } ρ₁ φ π₁ m typed st₁ st' v₀ T₀ s₁ hnb hLF (by rw [hmv0]; exact hmem) hp₁ hr₁ hS₁ hq hty hkU
   have hkept : Kept st st' := by
-    refine ⟨hm₀.trans (hK₁.mode.trans hme), ?_, ?_, ?_⟩
+    refine ⟨hm₀.trans (hK₁.mode.trans hme), ?_, ?_, ?_, ?_⟩
     · rw [← ColumnC.size_of_erase hq.env, hK₁.size, hsz₀]
     · rw [← ColumnC.topReadings_of_erase hq.env, hK₁.top, ColumnC.topReadings_kern hk₀.symm]
     · rw [← hq.recStack, hK₁.stack, ← hk₀.recStack]
+    · rw [← hq.liveScope, hK₁.live, ← hk₀.liveScope]
   refine ⟨⟨ρ₁, Δ₁, π₁, (r.1.succ, .plain TyM.nat), s₁, ⟨?_, ?_, ?_, ?_⟩, hrun, hmv, fun T hT _ => ?_,
     by rw [heldLabel_succ]; rfl, hpF, hrF, by rw [← hq.goal, hglu, ← hk₀.goal],
     -- the twelfth change: the argument's clause, then `S`'s wrap (a quiet stretch: Ω as it was)

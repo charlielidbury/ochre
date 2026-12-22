@@ -65,7 +65,7 @@ theorem eval_of_coreK_typing {K : RunCtx} {ρ : Assignment} {φ : Future} {n : N
     · exact readsAt_of_eval hm.headEval ht h' h
     · exact h'.2)
   obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env)))
-    (hP st st₀ typed hty hk₀ hdf₀ hty₀ hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ ⟨hcd₀, hrd⟩
+    (hP st st₀ typed hty hk₀ hdf₀ hty₀ hPs) hty (hm.of_kern hk₀ hm₀) (fun e => hct.trans (htl e)) htn htd₀ ⟨hcd₀, hrd⟩
     (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
     (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) hcho (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀)
     hnh hfl (by rw [hct]; exact hok) (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀

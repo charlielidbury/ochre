@@ -1068,7 +1068,7 @@ theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
     obtain ⟨a, d⟩ := he₁₄.agree σ (habw σ hσ)
     exact ⟨a.symm, d.symm⟩
   have hOw := (ih m (by omega) Δ₄ ρ₄).1 K.uc w stW st' false _ v T? (discardEnd ru.2 s₁) π₄
-    (hue.mono (by simp [hKW.size])) (hm.of_modeEq hKW.mode) (fun e => by cases e) (by rw [hKW.size]; exact hne) htdW'
+    (hue.mono (by simp [hKW.size])) (hm.of_kept hKW) (fun e => by cases e) (by rw [hKW.size]; exact hne) htdW'
     (hP₄.of_kern hkW) (hrt.move hKW.stack habW fun σ hσ => (he₁₄.agree σ hσ).1) (hR₄.of_kern hkW) hS₂
     (hVC K Δ₄ ρ ρ₄ φ w hagree hv.2) (absBelow_mono habw habW)
     ((hTK.2.1 m v₀ T₀ { K with Δ := Δ₁ } ρ₁ π₁ st₁ s₄ bh₃ () ρ₄ Δ₄ π₄ w (some (v₀, T₀)) none hp₁ hdv
@@ -1155,7 +1155,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
   have habu₀ : u.absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
   obtain ⟨hcl₁, hcv₀, hcT₀, -, hvr₀⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1, embOk_bbr hec.vals.1⟩ (optTyClean_none _) hru
   -- the step for `u`
-  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
+  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc u st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_kern hk₀ hm₀) (fun e => by cases e)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀
     ((het.sub (fun σ hσ => by rw [Term.anyAtom, hσ, Bool.true_or])).of_absTy hk₀.absTy.symm) (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN])) (hintBelow_none _)
     ⟨hec₀.clean, hec.vals.1, HintClean.none _⟩ hnhu
@@ -1164,7 +1164,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, -, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   have hxu' : runT K ρ φ false (.plain TyM.err) u s = some (ru, s₁) := hxu
   obtain ⟨hgu, hlabu, hlouu, hS₁⟩ := Strict.fund_all hc u (valsP_of_E hv.1) false (.plain TyM.err) s s₁ ru hS hxu'
-  have hm₁ : ModeR st₁ := (hm.of_modeEq hm₀).of_modeEq hK₁.mode
+  have hm₁ : ModeR st₁ := (hm.of_kern hk₀ hm₀).of_kept hK₁
   have hsz₁ := hK₁.size
   have htop₁ := hK₁.top
   have hne₁ : 0 < st₁.env.size := by omega
@@ -1217,7 +1217,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
     have hσ' : σ < st₀.absTy.size := by rw [← hk₀.absTy]; exact habw σ hσ
     obtain ⟨a, d⟩ := he₁.agree σ hσ'
     exact ⟨a.symm, d.symm⟩
-  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ false _ r T? _ π₁ (hue.mono (by omega)) (hm₁.of_modeEq hmeB)
+  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ false _ r T? _ π₁ (hue.mono (by omega)) (hm₁.of_modeEq hmeB hkB.liveScope)
     (fun e => by cases e) (by omega) htdB'
     hpB ((hrt.of_kern hk₀).move (by rw [← hkB.recStack]; exact hK₁.stack) (by rw [← hkB.absTy]; exact he₁.abs)
       fun σ hσ => (he₁.agree σ hσ).1) hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB)
@@ -1239,7 +1239,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
   have hsz₂ := hK₂.size
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop
-  obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
+  obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃, hls₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
     (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂
     -- lead154 (row 9): untyped, the reference's drop is an entry condition: its run of the whole `let` succeeds
     (fun _ hl => by
@@ -1255,7 +1255,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
   have hW : ModeEq st₂ (st₂.withTempT v T?) := ⟨rfl, rfl, rfl, rfl⟩
   have hkept : Kept st st' := by
     refine ⟨hm₀.trans (hK₁.mode.trans (hmeB.trans (hK₂.mode.trans
-      (hW.trans (hme₃.trans hme₃'))))), ?_, ?_, ?_⟩
+      (hW.trans (hme₃.trans hme₃'))))), ?_, ?_, ?_, ?_⟩
     · have e1 := ColumnC.size_of_erase hk₃.env
       rw [size_withTempT] at e1 hsz₃
       omega
@@ -1266,6 +1266,10 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
       rw [← hk₃.recStack, hrs₃]; show st₂.recStack = st.recStack
       rw [hK₂.stack, ← hkB.recStack]; show st₁.recStack = st.recStack
       rw [hK₁.stack, ← hk₀.recStack]
+    · show (st'.withTempT v T?).liveScope = st.liveScope
+      rw [← hk₃.liveScope, hls₃]; show st₂.liveScope = st.liveScope
+      rw [hK₂.live, ← hkB.liveScope]; show st₁.liveScope = st.liveScope
+      rw [hK₁.live, ← hk₀.liveScope]
   -- the goal's meaning: kept by the drop and the push (equal goals), carried by the two sub-runs' clauses
   have hgoal : hintM { K with Δ := Δ₂ } ρ₂ st'.goal = hintM K ρ st.goal := by
     have e1 : st'.goal = st₂.goal := by
@@ -1347,7 +1351,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   have habu₀ : (Term.call f as hd).absBelow st₀.absTy.size := by rw [← hk₀.absTy]; exact habu
   obtain ⟨hcl₁, hcv₀, hcT₀, hcz, hvr₀⟩ := eval_clean hcl hec₀.clean ⟨habu₀, hec.refOk.1, embOk_bbr hec.vals.1⟩ (optTyClean_none _) hru
   -- the step for `u`
-  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc (.call f as hd) st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_modeEq hm₀) (fun e => by cases e)
+  have hOu := (ih m (by omega) K.Δ ρ).1 K.uc (.call f as hd) st₀ st₁ false none v₀ T₀ s π (hue.mono (by omega)) (hm.of_kern hk₀ hm₀) (fun e => by cases e)
     (by omega) (.inl htd₀) (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv.1 habu₀
     ((het.sub (fun σ hσ => by rw [Term.anyAtom, hσ, Bool.true_or])).of_absTy hk₀.absTy.symm) (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN])) (hintBelow_none _)
     ⟨hec₀.clean, hec.vals.1, HintClean.none _⟩ hnhu
@@ -1356,7 +1360,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   obtain ⟨⟨ρ₁, Δ₁, π₁, ru, s₁, he₁, hxu, hmu, hau, hlu, hp₁, hr₁, hlat, hglu, hTu⟩, hK₁, hkind₁⟩ := hOu
   have hxu' : runT K ρ φ false (.plain TyM.err) (.call f as hd) s = some (ru, s₁) := hxu
   obtain ⟨hgu, hlabu, hlouu, hS₁⟩ := Strict.fund_all hc _ (valsP_of_E hv.1) false (.plain TyM.err) s s₁ ru hS hxu'
-  have hm₁ : ModeR st₁ := (hm.of_modeEq hm₀).of_modeEq hK₁.mode
+  have hm₁ : ModeR st₁ := (hm.of_kern hk₀ hm₀).of_kept hK₁
   have hsz₁ := hK₁.size
   have htop₁ := hK₁.top
   have hne₁ : 0 < st₁.env.size := by omega
@@ -1435,7 +1439,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
     have hσ' : σ < st₀.absTy.size := by rw [← hk₀.absTy]; exact habw σ hσ
     obtain ⟨a, d⟩ := he₁.agree σ hσ'
     exact ⟨a.symm, d.symm⟩
-  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ false _ r T? _ π₁ (hue.mono (by omega)) (hm₁.of_modeEq hmeB)
+  have hOw := (ih m (by omega) Δ₁ ρ₁).1 K.uc w stB st₂ false _ r T? _ π₁ (hue.mono (by omega)) (hm₁.of_modeEq hmeB hkB.liveScope)
     (fun e => by cases e) (by omega) htdB'
     hpB ((hrt.of_kern hk₀).move (by rw [← hkB.recStack]; exact hK₁.stack) (by rw [← hkB.absTy]; exact he₁.abs)
       fun σ hσ => (he₁.agree σ hσ).1) hrB hSB (hVC K Δ₁ ρ ρ₁ φ w hagree hv.2) (absBelow_mono habw habB)
@@ -1457,7 +1461,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   have hsz₂ := hK₂.size
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop
-  obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
+  obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃, hls₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
     (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂
     -- lead154 (row 9): untyped, the reference's drop is an entry condition: its run of the whole `let` succeeds
     (fun _ hl => by
@@ -1473,7 +1477,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   have hW : ModeEq st₂ (st₂.withTempT v T?) := ⟨rfl, rfl, rfl, rfl⟩
   have hkept : Kept st st' := by
     refine ⟨hm₀.trans (hK₁.mode.trans (hmeB.trans (hK₂.mode.trans
-      (hW.trans (hme₃.trans hme₃'))))), ?_, ?_, ?_⟩
+      (hW.trans (hme₃.trans hme₃'))))), ?_, ?_, ?_, ?_⟩
     · have e1 := ColumnC.size_of_erase hk₃.env
       rw [size_withTempT] at e1 hsz₃
       omega
@@ -1484,6 +1488,10 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
       rw [← hk₃.recStack, hrs₃]; show st₂.recStack = st.recStack
       rw [hK₂.stack, ← hkB.recStack]; show st₁.recStack = st.recStack
       rw [hK₁.stack, ← hk₀.recStack]
+    · show (st'.withTempT v T?).liveScope = st.liveScope
+      rw [← hk₃.liveScope, hls₃]; show st₂.liveScope = st.liveScope
+      rw [hK₂.live, ← hkB.liveScope]; show st₁.liveScope = st.liveScope
+      rw [hK₁.live, ← hk₀.liveScope]
   -- the goal's meaning: kept by the drop and the push (equal goals), carried by the two sub-runs' clauses
   have hgoal : hintM { K with Δ := Δ₂ } ρ₂ st'.goal = hintM K ρ st.goal := by
     have e1 : st'.goal = st₂.goal := by

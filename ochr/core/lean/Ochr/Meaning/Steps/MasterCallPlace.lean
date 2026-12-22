@@ -287,7 +287,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
   obtain ⟨m', stc, st₂, fv, fT, ru, ws, tys, cf, bh'', hlt, -, -, hkc, htnc, hlen, hrun, hk₂, hm₂, hcpc,
       ρc, Δc, πc, fvR, asR, sh, sc, hext, hgc, hhead, hargs, hpt, htmH⟩ :=
     hH (m + 1) (ih.mono (by omega)) Δ ρ p as hd st₀ st₁ typed hint v T? s π bh'
-      (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
+      (hm.of_kern hk₀ hm₀) (fun e => hct.trans (htl e)) htn htd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
       (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) hcho (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
   have hrunT : ∀ tl h', runT { K with Δ := Δ } ρ φ tl h' (.call (.place p) as hd) s =
       refCall { K with Δ := Δc } fvR asR sc := by
@@ -303,7 +303,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
   obtain ⟨⟨ρ', Δ', π', r, s', hext', hx, hm', ha, hl, hp', hr', -, hg', htmF⟩, hkept, hkind⟩ :=
     hF m' (ih.mono (by omega)) Δc ρc πc fv hd typed ru fT ws tys cf stc st₂ sc fvR asR v T? bh''
       ((hrt.of_kern hk₀).move hkc.stack hext.abs fun σ hσ => (hext.agree σ hσ).1) hcpc
-      ((hm.of_modeEq hm₀).of_modeEq hkc.mode) htnc hsz hpt hok' hD₂
+      ((hm.of_kern hk₀ hm₀).of_kept hkc) htnc hsz hpt hok' hD₂
       (by rw [← hlen]; exact hrun)
   have hO : OutG { K with Δ := Δ } ρ φ π st₀ st₂ s
       (runT { K with Δ := Δ } ρ φ st.tailNext (hintM { K with Δ := Δ } ρ hint) (.call (.place p) as hd)) v T? :=

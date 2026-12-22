@@ -686,7 +686,7 @@ theorem eval_of_coreKT {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalIn
   intro st st' typed hint v T? s π hue hPs _ hm htl htd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, hty₀, h₀, hk₁, hm₁⟩ :=
     hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 (htd.imp id And.left) h
-  obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hPs) hty₀ (hm.of_modeEq hm₀)
+  obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hPs) hty₀ (hm.of_kern hk₀ hm₀)
     (fun e => hct.trans (htl e)) htn htd₀ hcd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
     (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) hcho (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
     (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀
@@ -815,7 +815,7 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
       hr hS hT
   have hx := runT_place K ρ φ st.curTail (hintM K ρ hint) p s hfl
   obtain ⟨ρ', Δ', π', r, s', he', hrd, hmean, hlab, hp', hr', hK', hty', hg', hTR⟩ :=
-    readPlace_sim (K := { K with Δ := Δ₁ }) hRI hBW hA hROC hRO (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS
+    readPlace_sim (K := { K with Δ := Δ₁ }) hRI hBW hA hROC hRO (hm.of_kept hK₁) (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS
       (fun m' hm' Δ' ρ' => hih m' (by omega) Δ' ρ')
       (fun e => by
         have := hok (by rw [← hty, ← hty₁]; exact e)
@@ -824,10 +824,10 @@ theorem place_coreT (hPI : PlaceInvD) (hPT : PlaceTypeG) (hRI : ReadInvD) (hBW :
         have ht : typed = true := by rw [← hty, ← hty₁]; exact e
         subst ht
         obtain ⟨T, -, hold⟩ := hRC (n + 1) st.wantHere p st st₁ b₁ T? hm hT
-        have haw : AccessWhole p st₁ v := accessWhole_of_read hRI hROC (hm.of_modeEq hK₁.mode) hp₁.inv hD hR
-        exact hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p (n + 1) T v (hm.of_modeEq hK₁.mode)
+        have haw : AccessWhole p st₁ v := accessWhole_of_read hRI hROC (hm.of_kept hK₁) hp₁.inv hD hR
+        exact hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p (n + 1) T v (hm.of_kept hK₁)
           (by rw [hK₁.size]; exact hne) hp₁ hr₁ hS e hco hfl hold haw x s'' hx'
-          (hSR { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p v (hm.of_modeEq hK₁.mode) hp₁ hr₁ e haw x s'' hx'))
+          (hSR { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p v (hm.of_kept hK₁) hp₁ hr₁ e haw x s'' hx'))
       hD hR
   refine ⟨⟨ρ', Δ', π', r, s', he₁.trans he', by rw [hx]; exact hrd, hmean, ?_, hlab,
     Pre.of_kern (kern_withTempT_none st' v T?) hp', Rel.of_kern (kern_withTempT_none st' v T?) hr',

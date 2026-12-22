@@ -285,7 +285,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
   have hDA : DecTab K.D stA := DecTab.back hD hgA
   obtain ⟨hAok, ρ₂, Δ₂, π₂, he₂, hK₂, hty₂, hp₂, hr₂, hg₂, hTA⟩ :=
     hA { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ stA s p pos n b₂ (fun m' hm' Δ' ρ' => hih m' (by omega) Δ' ρ')
-      (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1) hp₁ hr₁ hS hres hokA hDA hacc
+      (hm.of_kept hK₁) (by rw [hK₁.size]; exact hP.1) hp₁ hr₁ hS hres hokA hDA hacc
   have hguard : SM.guarded (ContentOk K φ p) (borrowPlace K φ p) s = borrowPlace K φ p s :=
     SM.guarded_of (by unfold ContentOk; rw [hres]; exact hAok)
   have hsA : 0 < stA.env.size := by rw [hK₂.size, hK₁.size]; exact hP.1
@@ -305,9 +305,9 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
         have haw : AccessWhole p st₁ w := ⟨n, b₂, stA, pos, hacc, hpos₁, hfol, hnb, dataHole_false_of_hasHole hhole⟩
         have hco : ContentOk { K with Δ := Δ₁ } φ p s := by unfold ContentOk; rw [hres]; exact hAok
         exact hBZ K ρ φ π st st' s p (n + 1) bh hint _ _ _ hm hp hr hS h x s' hx
-          (hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p (n + 1) T' w (hm.of_modeEq hK₁.mode) (by rw [hK₁.size]; exact hP.1)
+          (hRS { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p (n + 1) T' w (hm.of_kept hK₁) (by rw [hK₁.size]; exact hP.1)
             hp₁ hr₁ hS e₁ hco hflP hold haw x s' hx
-            (hSR { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p w (hm.of_modeEq hK₁.mode) hp₁ hr₁ e₁ haw x s' hx)))
+            (hSR { K with Δ := Δ₁ } ρ₁ φ π₁ st₁ s p w (hm.of_kept hK₁) hp₁ hr₁ e₁ haw x s' hx)))
   rw [borrowPlace_withΔ] at hbor
   -- the open
   have hkP : Kern (stB.withTempT (.borrow stA.nextLoan w) none) (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) :=
@@ -322,7 +322,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
   have hKPs : Kept st (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) := (hK₁.trans hK₂).trans hKP
   obtain ⟨hIO, ρ₄, Δ₄, π₄, he₄, hK₄, hty₄, hg₄, hp₄, hr₄⟩ :=
     hOS { K with Δ := Δ₂ } ρ₂ φ πL (stB.withTempT (.borrow stA.nextLoan w) (T.map .tRef)) stO s₁ p n b₃
-      (hm.of_modeEq hKPs.mode) (by rw [hKPs.size]; exact hP.1)
+      (hm.of_kept hKPs) (by rw [hKPs.size]; exact hP.1)
       (Pre.of_kern hkP hpL) (Rel.of_kern hkP hrL) hstruct hDO (.inl ⟨s, r, strictS_inv hbor⟩) hIOu hopen
   rw [invalidateOk_withΔ] at hIO
   rw [invalidate_withΔ] at hr₄

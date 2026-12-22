@@ -169,15 +169,15 @@ theorem eval_one_inv {n : Nat} {typed : Bool} {hint given : Option Value} {st st
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
   have hD := decTab_chain F st'
   obtain ⟨hd1, -⟩ := decTab_one hD
-  obtain ⟨st₀, st₁, bh', -, hme, -, htn₀, htd₀, -, hcore, -, -⟩ := Machine.evalInvD (m + 1) typed (.succ .zero) hint st st' bh v T?
+  obtain ⟨st₀, st₁, bh', hkE, hme, -, htn₀, htd₀, -, hcore, -, -⟩ := Machine.evalInvD (m + 1) typed (.succ .zero) hint st st' bh v T?
     _ hm hD (fun w e => by cases e) (fun f as h e => by cases e) (by rw [hd1]; exact fun e => by cases e)
     (by rw [hd1]; rfl) (Or.inl htd) h
   rw [GivenFree.succ] at hcore
-  obtain ⟨s₀, s₁, v₀, T₀, bh₁, -, hme₀, -, htd₁, hev, rfl, hT, -, -, -, -, -⟩ :=
+  obtain ⟨s₀, s₁, v₀, T₀, bh₁, hkS, hme₀, -, htd₁, hev, rfl, hT, -, -, -, -, -⟩ :=
     Machine.succInvD m typed .zero hint st₀ st₁ bh' v T? htn₀ htd₀ hcore
   replace hev := hev.plain rfl
   refine ⟨?_, hT⟩
-  have hm₀ : ModeR s₀ := (hm.of_modeEq hme).of_modeEq hme₀
+  have hm₀ : ModeR s₀ := (hm.of_kern hkE hme).of_kern hkS hme₀
   by_cases hk : m < 3
   · exact absurd hev (Machine.evalLow m typed _ none s₀ s₁ bh₁ _ hk (fun w e => by cases e))
   obtain ⟨k, rfl⟩ : ∃ k, m = k + 1 + 2 := ⟨m - 3, by omega⟩
@@ -259,7 +259,7 @@ theorem one_check_inv {I : List IndDecl} {fuel : Nat} {st' : MState}
   have := runs_keep Machine.keep_fuelLeft hfl3; subst this
   obtain ⟨⟨v, T⟩, s₈, b₈, hev, h₈⟩ := Runs.bind_inv h₇
   clear h₇
-  obtain ⟨rfl, rfl⟩ := eval_one_inv ⟨rfl, rfl, rfl⟩ rfl hev
+  obtain ⟨rfl, rfl⟩ := eval_one_inv ⟨rfl, rfl, rfl, rfl⟩ rfl hev
   have hg8 : TablesGrow _ s₈ := Runs.grows (grows_eval _ _ _ _) hev
   obtain ⟨_, s₉, b₉, hloc, h₉⟩ := Runs.bind_inv h₈
   clear h₈
@@ -540,7 +540,7 @@ theorem constG_one (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F it
   obtain ⟨r, s₂, s₀, s₃, s₃', s₄, n, bh, at', ad, hev, hg2, hi2, hl0, ⟨fc, bc, hcv⟩, hl3, ⟨fb, bb, hbr⟩, hst'⟩ :=
     one_check_inv hrun
   refine ⟨⟨n, stB P.inds r, s₂, s₃, s₄, bh, .tNat, .succ .zero, .tNat⟩, ?_, ?_, ?_, ?_⟩
-  · refine ⟨⟨rfl, rfl, rfl⟩, rfl, by show 0 < 1; omega, rfl, hPg.symm, rfl, hev, ⟨s₀, fc, bc, hl0, hcv⟩,
+  · refine ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, by show 0 < 1; omega, rfl, hPg.symm, rfl, hev, ⟨s₀, fc, bc, hl0, hcv⟩,
       ⟨s₃', fb, bb, hl3, hbr⟩, ⟨_, by rw [hst', hPg]; rfl, rfl, rfl⟩, by rw [hst']; rfl⟩
   · intro ρ φ
     have hf : DeclsFaithful (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) P.inds :=

@@ -222,7 +222,7 @@ variable {K : RunCtx} {φ : Future}
 
 /-- A quiet stretch keeps what the general statement says a run keeps (with the mode). -/
 theorem Kept.of_quiet {a b : MState} (hq : Quiet a b) (hm : ModeEq a b) : Kept a b :=
-  ⟨hm, Machine.quiet_size hq, (ColumnC.topReadings_of_erase hq.env).symm, hq.recStack.symm⟩
+  ⟨hm, Machine.quiet_size hq, (ColumnC.topReadings_of_erase hq.env).symm, hq.recStack.symm, hq.liveScope.symm⟩
 
 /-- A quiet stretch is an extension that changes nothing of the assignment. -/
 theorem Ext.of_quiet {ρ : Assignment} {π : Nat → Nat} {a b : MState} (hq : Quiet a b) :
@@ -366,7 +366,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
       obtain rfl : hu = none := Option.isNone_iff_eq_none.mp hn
       have hH : Hv = asgHintM K φ p u s := by rw [hHv, if_pos ⟨rfl, hn, ho⟩]
       exact (ih (n + 1) (by omega) K.Δ ρ).2.2 K.uc u ho st₀ st₁ Hv v₀ T₀ s π (hue.mono (Nat.le_of_eq hsz₀.symm))
-        (hm.of_modeEq hm₀) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
+        (hm.of_modeEq hm₀ hq₀.liveScope) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
         (by simpa [Term.valsOk] using hv) (fun σ hσ => Nat.lt_of_lt_of_le (hab' σ hσ) hq₀.absSize) het₀ (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN]))
         ⟨hcl₀, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hhc₀⟩ (by simpa [Term.hasHolePrim] using hnh)
         (by rw [htn₀, htn, hH]; exact hokA rfl) hDb₁ none (optTyClean_none _) b₁ hu₀
@@ -376,7 +376,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
         exact hokH e (fun ⟨hn, ho⟩ => hO ⟨e, by rw [hn]; rfl, ho⟩) ⟨b₁, _, st₁, hu₀⟩ (hokA e)
       rw [hH]
       exact (ih (n + 1) (by omega) K.Δ ρ).1 K.uc u st₀ st₁ typed hu v₀ T₀ s π (hue.mono (Nat.le_of_eq hsz₀.symm))
-        (hm.of_modeEq hm₀) (fun _ => htn₀.trans htn) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
+        (hm.of_modeEq hm₀ hq₀.liveScope) (fun _ => htn₀.trans htn) (by rw [hsz₀]; exact hP) (.inl (htd₀.trans htd)) hp₀ hrt₀ hr₀ hS
         (by simpa [Term.valsOk] using hv) (fun σ hσ => Nat.lt_of_lt_of_le (hab' σ hσ) hq₀.absSize) het₀ (hcho.of_imp (fun _ h => by simp_all [Ochr.Term.headOnlyN])) hhb₀
         ⟨hcl₀, by simpa [Term.valsOk] using hec.vals, .of_optTyClean hhc₀⟩ (by simpa [Term.hasHolePrim] using hnh) hokU hDb₁ none
         (optTyClean_none _) b₁ hu₀
@@ -420,8 +420,8 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj hg')
       exact hmm
   -- the check: a quiet stretch keeping the invariant
-  have hmK' : ModeR stK := ((hm.of_modeEq hm₀).of_modeEq hK₁.mode).of_modeEq
-    ((show ModeEq st₁ (st₁.withTempT v₀ T₀) from ⟨rfl, rfl, rfl, rfl⟩).trans hmK)
+  have hmK' : ModeR stK := ((hm.of_modeEq hm₀ hq₀.liveScope).of_kept hK₁).of_modeEq
+    ((show ModeEq st₁ (st₁.withTempT v₀ T₀) from ⟨rfl, rfl, rfl, rfl⟩).trans hmK) hqK.liveScope
   have hpK : Pre { K with Δ := Δ₁ } ρ₁ stK := Pre.of_quiet hqK hKI hp₁
   have hrK : Rel { K with Δ := Δ₁ } ρ₁ φ π₁ stK s₁ := Rel.of_quiet hqK hp₁.labels hr₁
   have hsz₁ : 0 < st₁.env.size := by rw [hK₁.size, hsz₀]; exact hP
@@ -438,7 +438,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
   have hmem := hLM.2 _ _ hg
   -- D112's open
   obtain ⟨hIO, ρ₄, Δ₄, π₄, he₄, hK₄, hty₄, hg₄, hp₄, hr₄⟩ :=
-    hOS { K with Δ := Δ₂ } ρ₂ φ π₂ stT st' s₂ p n b₄ (hmK'.of_modeEq hK₂.mode)
+    hOS { K with Δ := Δ₂ } ρ₂ φ π₂ stT st' s₂ p n b₄ (hmK'.of_kept hK₂)
       (by rw [hK₂.size, Machine.quiet_size hqK, size_withTempT]; exact hsz₁) hp₂ hr₂ hst₂ hD
       (.inr ⟨s₁, _, _, _, hat⟩)
       (fun e => by
@@ -462,7 +462,7 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
     ⟨hqK.absSize, hqK.nextLoan, fun _ _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
   have heT : Ext K ρ π st st' ρ₄ Δ₄ π₄ :=
     ((((Ext.of_quiet hq₀).trans he₁).trans heK₁).trans he₂).trans he₄
-  have hKw : Kept st₁ (st₁.withTempT v₀ T₀) := ⟨⟨rfl, rfl, rfl, rfl⟩, size_withTempT _ _ _, topReadings_withTempT _ _ _, rfl⟩
+  have hKw : Kept st₁ (st₁.withTempT v₀ T₀) := ⟨⟨rfl, rfl, rfl, rfl⟩, size_withTempT _ _ _, topReadings_withTempT _ _ _, rfl, rfl⟩
   refine ⟨⟨ρ₄, Δ₄, π₄, (.el0 Unit (), .plain TyM.unit), invalidate K φ p s₂, heT, hrun, by rw [meanV],  -- REFOUND (lead99): meanV at () by its equation
     fun T hT _ => by cases hT; rfl, rfl,
     ⟨hp₄.ctx.of_eq rfl rfl, Machine.invSteps.pushInert K.D K.Γ st' .unit _ (.inr rfl) hp₄.inv,

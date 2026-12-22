@@ -119,11 +119,24 @@ structure ModeR (st : MState) : Prop where
   headEval : st.headEval = false
   copying : st.copying = false
   inPlace : st.inPlace = false
+  /-- The reading mode (lead164's (L), the orchestrator's ruling of 23 December): the checker's decision procedure
+  reads a variable beyond its explicit scope from the top frame only when `liveScope` is set (`Decide.placeDecl`),
+  and the checker sets it only inside `withLive`, which restores it, also on failure. With it set, `sortOf` of a
+  Π-type value whose term reads a variable beyond its captures reads the state's top frame, where the decision
+  table's `piSort` reads `.other` (`PiSortTableG`'s counterexample). Kept across a run by `Kept.live`, across a
+  bookkeeping stretch by `Kern.liveScope`. -/
+  liveScope : st.liveScope = false
 
-theorem _root_.Ochr.Meaning.Steps.Form.Mode.toR {st : MState} (h : Mode st) : ModeR st := ⟨h.headEval, h.copying, h.inPlace⟩
+theorem _root_.Ochr.Meaning.Steps.Form.Mode.toR {st : MState} (h : Mode st) (hl : st.liveScope = false) : ModeR st :=
+  ⟨h.headEval, h.copying, h.inPlace, hl⟩
 
-theorem ModeR.of_modeEq {a b : MState} (hm : ModeR a) (h : ModeEq a b) : ModeR b :=
-  ⟨h.headEval ▸ hm.headEval, h.copying ▸ hm.copying, h.inPlace ▸ hm.inPlace⟩
+/-- The mode across a stretch whose reading mode is given. -/
+theorem ModeR.of_modeEq {a b : MState} (hm : ModeR a) (h : ModeEq a b) (hl : a.liveScope = b.liveScope) : ModeR b :=
+  ⟨h.headEval ▸ hm.headEval, h.copying ▸ hm.copying, h.inPlace ▸ hm.inPlace, hl ▸ hm.liveScope⟩
+
+/-- The mode across a bookkeeping stretch: the kernel carries the reading mode. -/
+theorem ModeR.of_kern {a b : MState} (hm : ModeR a) (hk : Kern a b) (h : ModeEq a b) : ModeR b :=
+  hm.of_modeEq h hk.liveScope
 
 /-- **What a successful run keeps** (docs/31 D154; ruling (e) of D150): the mode it started in, its frames
 (their number), and the top frame's readings. A conjunct of `EvalAt`'s conclusion beside `Out`, and of
@@ -137,15 +150,21 @@ structure Kept (a b : MState) : Prop where
   definition's check; `recCheck` keeps a singleton `cands` or fails; `restoreKeep` and `exitWorld` restore the saved
   stack; `sealedType?`'s `tests := false` is on its private copy. -/
   stack : b.recStack = a.recStack
+  /-- The reading mode (`ModeR.liveScope`): the checker writes `liveScope` only in `withLive`, which restores it. -/
+  live : b.liveScope = a.liveScope
 
-theorem Kept.rfl' (a : MState) : Kept a a := ⟨ModeEq.rfl' a, rfl, rfl, rfl⟩
+theorem Kept.rfl' (a : MState) : Kept a a := ⟨ModeEq.rfl' a, rfl, rfl, rfl, rfl⟩
 
 theorem Kept.trans {a b c : MState} (h₁ : Kept a b) (h₂ : Kept b c) : Kept a c :=
-  ⟨h₁.mode.trans h₂.mode, h₂.size.trans h₁.size, h₂.top.trans h₁.top, h₂.stack.trans h₁.stack⟩
+  ⟨h₁.mode.trans h₂.mode, h₂.size.trans h₁.size, h₂.top.trans h₁.top, h₂.stack.trans h₁.stack, h₂.live.trans h₁.live⟩
 
 /-- Bookkeeping that keeps the kernel and the mode keeps what `Kept` asks. -/
 theorem Kept.of_kern {a b : MState} (hk : Kern a b) (hm : ModeEq a b) : Kept a b :=
-  ⟨hm, (ColumnC.size_of_erase hk.env).symm, (ColumnC.topReadings_kern hk).symm, hk.recStack.symm⟩
+  ⟨hm, (ColumnC.size_of_erase hk.env).symm, (ColumnC.topReadings_kern hk).symm, hk.recStack.symm, hk.liveScope.symm⟩
+
+/-- The mode across a run that keeps what `Kept` asks. -/
+theorem ModeR.of_kept {a b : MState} (hm : ModeR a) (h : Kept a b) : ModeR b :=
+  hm.of_modeEq h.mode h.live.symm
 
 /-! ## R1: the [Rec] stack's tie to the function under check (docs/31 D284) -/
 
@@ -1142,7 +1161,7 @@ theorem eval_of_coreK {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInv
     rcases htd with h' | h'
     · exact readsAt_of_eval hm.headEval ht h' h
     · exact h'.2)
-  obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ ⟨hcd₀, hrd⟩ (hp.of_kern hk₀)
+  obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_kern hk₀ hm₀) (fun e => hct.trans (htl e)) htn htd₀ ⟨hcd₀, hrd⟩ (hp.of_kern hk₀)
     (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
     (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) hcho (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
     (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀

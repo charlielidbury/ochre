@@ -138,7 +138,7 @@ end
 theorem NamesKept.recStack {a b : MState} (h : NamesKept a b) : b.recStack = a.recStack := by rw [h.1]
 theorem NamesKept.tailNext {a b : MState} (h : NamesKept a b) : b.tailNext = a.tailNext := by rw [h.1]
 theorem NamesKept.modeR {a b : MState} (h : NamesKept a b) (hm : ModeR a) : ModeR b := by
-  rw [h.1]; exact ⟨hm.headEval, hm.copying, hm.inPlace⟩
+  rw [h.1]; exact ⟨hm.headEval, hm.copying, hm.inPlace, hm.liveScope⟩
 theorem NamesKept.absSize {a b : MState} (h : NamesKept a b) : a.absTy.size ≤ b.absTy.size := h.2.2.2.1
 theorem NamesKept.loan {a b : MState} (h : NamesKept a b) : a.nextLoan ≤ b.nextLoan := h.2.2.1
 

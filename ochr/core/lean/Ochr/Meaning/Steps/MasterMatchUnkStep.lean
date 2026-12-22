@@ -199,7 +199,7 @@ theorem matchOneUnk_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hE : EtaTail
       (tl := st.curTail) (s := sA) (π := πA)
       (byTypeMatch_false_of (by rw [hindsE]; exact hfind) hsort harms)
       (fun m' bA' stA' h' => hER (n' + 1) m' p ty σ d ps r stS stE stA' bE bA' hdir hσS hlen heta h')
-      hneE (hue.mono (Nat.le_of_eq hKSE.size.symm)) (hm.of_modeEq hKSE.mode) hctl
+      hneE (hue.mono (Nat.le_of_eq hKSE.size.symm)) (hm.of_kept hKSE) hctl
       (by rw [htdE, htdS, htdA, htd]) hpE (hrt.move hKSE.stack habE fun σ hσ => (heT.agree σ hσ).1) hrE hSA
       (hVC K ΔE ρ ρE φ _ hagree hv) (absBelow_mono hab habE) hetE (hcho.of_cur rfl) (hhb.mono habE)
       ⟨hclE, hec.vals, hec.hintC.mono habE⟩ hnh (by rw [scopeOf_tagOf htag]; exact hfl) (fun e => by cases e) hD hre
