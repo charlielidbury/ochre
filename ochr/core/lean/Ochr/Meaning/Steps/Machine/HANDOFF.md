@@ -2268,3 +2268,20 @@ type and site (`notePush`), `located`'s split (`locatedCore`, `noteStateAt`), ne
 `neutralLookup`, `ctorNeedsCtx`, `inferFrom`, `inferablePos`, `fieldIsLeaf`, `restoreNames`, `lentInFields`),
 a name clash (`paramDecls`), `evalCore`'s step now needs 4M heartbeats. D115 (to come on main) changes
 `evalCall`, `callFn`, `runBodyCore`, `closeCall`, `evalCtor`, `joinEnds`: re-run the generator then.
+
+### The orchestrator, 2026-12-22: the state of `Clean/` (the fifth induction, `MachineClean`'s proof): PARKED AND NOT BUILDING
+
+Found while landing a change to the value invariant: the 44 modules under `Steps/Machine/Clean/` are imported by nothing
+in the default target (`Ochr.Meaning` does not reach them), so NO acceptance run has built them. `MachineClean` is taken
+as a hypothesis wherever it is used (`evalRetLFG_of_machineClean (hcl : MachineClean)`), so nothing checked rests on them.
+Built on their own at the line's tip f2732ba62 (`lake build` of every module of the directory): 372 of 395 jobs reached;
+FOUR modules fail and 23 jobs behind them are not built; 33 `sorry` declarations in what built. The failures:
+- `Clean/JoinMark.lean`: imports `Ochr.Meaning.Steps.JoinSegs`, a file deleted on 2026-12-15 (e9e0cd103, the merge's
+  deletions for D183);
+- `Clean/Loops.lean` (386): `Ochr.sealedType?` no longer exists (D182 made it `sealedType`); two errors follow at 431;
+- `Clean/EvalType.lean` (56): two timeouts at the default heartbeats; (100) unknown constant `evalType_succ'`;
+- `Clean/Attack.lean` (943, 948, 973): three pinned expressions no longer evaluate to `true`; (960) a program now
+  rejected ("a borrow of a borrow-typed place").
+So this work has not built since the merge of 15 December at the latest; it was not broken by the changes of 19 to 22
+December alone. Nobody is working on it. Whoever resumes it: rebuild the directory first and repair these four before
+anything else; and put its top module under a target that an acceptance run builds, so that it cannot rot unseen again.
