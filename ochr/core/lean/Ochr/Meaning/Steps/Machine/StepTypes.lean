@@ -48,11 +48,15 @@ theorem sealedType_succ (n : Nat) (t : Term) : Ochr.sealedType (n + 1) t = priva
           | a => bad s!"the argument {a.pp []} is neither a value nor a borrow of a cell"
         pure (P, ws, as)
       let fill (c : Term) (v : Nat) : M Value := do
-        let (P, ws, as) ← call c
-        let some i := as.findIdx? (fun | .borrow (.var x) => x == v | _ => false) | bad s!"no argument borrows the cell it reads"
-        match (← paramTypes n P ws.toList [i])[i]? with
-        | some (some (.tRef D)) => pure D
-        | _ => bad s!"the parameter {i + 1} its cell is lent to is not declared a borrow"
+        let .call (.val _) as true := c | bad "its call is not a marked call of a value"
+        unless v < m && as.any (fun | .borrow (.var x) => x == v | _ => false) do
+          bad s!"no argument borrows the cell it reads"
+        match t.closeCellTys[m - 1 - v]? with
+        | some (some (.val T)) => pure T
+        | some (some A) => bad s!"its cell's ascription {A.pp []} is not a value"
+        | _ => match ← valType? n us[m - 1 - v]! with
+          | some T => pure T
+          | none => bad s!"its cell's initial content {us[m - 1 - v]!} has no type of its own"
       match rest with
       | c@(.call ..) => do let (P, ws, _) ← call c; declCallType n P ws
       | .letIn _ c (.prim "peek" [.place (.deref (.var 0))]) => do
