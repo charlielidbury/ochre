@@ -2491,7 +2491,8 @@ end Ochr.Units
 
 A sealed program's type is its head's function type at its arguments, read off the text [Close]
 wrote (`Machine.sealedType`): the codomain for a result, the codomain's content for a borrow
-result, the content of the borrowed parameter's domain for a fill. Before D182 a text with no hole
+result; a fill is its cell's own type, the type the cell was bound at (D190; D182 read the content
+of the borrowed parameter's domain). Before D182 a text with no hole
 was run in a checked run (`sealedType?`), which also compared each embedded argument's own type
 with its parameter's. That check is gone: an argument was checked where its call was made (a
 checked run) or the call was made in a run of checked code; the proof owes "a call closed off in a
@@ -2517,9 +2518,10 @@ def d182Ty (v : Value) : Option (Option Value) := (okAt (Ochr.valType? 1000 v) (
 -- `y : Nat` in `AddM`'s fill: typed by the declaration, `Nat` (before D182: refused at the read, by
 -- the typing run's argument check)
 #guard [d182Add .unit, d182Add .proof, N (.abs 0) .unit].all (d182Ty · == some (some .tNat))
--- a cell ascribed a type that is not its parameter's: the ascription is not read, the fill is `AddM`'s
--- `&Nat`'s content (before D182: refused, the typing run's check of the ascription)
-#guard d182Ty (d182Fill (.abs 0) .tUnit .zero) == some (some .tNat)
+-- a cell ascribed a type that is not its parameter's: D190: the fill is its cell's type, the ascription
+-- `Unit`, as the reference's `peek` reads it (D182 to D190: `AddM`'s `&Nat`'s content, the domain
+-- reading; before D182: refused, the typing run's check of the ascription)
+#guard d182Ty (d182Fill (.abs 0) .tUnit .zero) == some (some .tUnit)
 -- a text of no shape [Close] makes (no head call): an internal error (before D182: `Nat`, by its run)
 #guard (errAt (Ochr.valType? 1000 (.sealed (.succ (.val (.abs 0))))) (st Nats 1)).map
   (·.startsWith "INTERNAL [Sealed-type] the sealed program") == some true
