@@ -70,6 +70,25 @@ def UcCurHeadG : Prop :=
     st.recStack.any (·.fn == .gfn g) = true → (∀ v, f ≠ .val v) →
     Runs (Ochr.eval n false f hint given) st bh (fv, fT) st' → fv ≠ .gfn g
 
+/-- **The table's sort of a function-type value is the checker's** (CHECKER, NOT PROVED, argued true; lead161, the
+orchestrator's ruling R5, 22 December; `OPEN.md` row 302). Where the decision table agrees with the CURRENT state
+(`DecTab D st`, whose `piSort` clause reads the capture-free form `withLive true (sortOf (.tPi [] t []))` at
+`scopeState st sc`), the table's sort of the term `t` in the scope of the captures' recorded readings is the sort the
+checker computes for the captured value `.tPi cs t rd` at that state. The scope is the checker's `capReadings cs rd`
+(`Decide.lean`), which is also the reference's: `meanV`'s `.tPi` clause runs `t` from
+`stateOf 0 (capsState (capsVals cs) (capsTys rd))`, whose `scopeOf` lists the same readings. What it rests on, a fact
+of the checker alone (`DecisionsInst.lean`'s "piSort mismatch" obligation): the captured form reads a variable
+`var i < |cs|` from its explicit scope, the capture-free form from the one frame `scopeState` builds; both read an
+unknown's reading, an inductive's sort and a global's type at the same state `st`. NOT ENOUGH with `ProgTable` alone
+(the table is the procedure's at SOME state: a domain naming an unknown is read at another state's unknowns). What
+`ValAgreeG`'s case at a function-type value needs (lead160's state (P)); `ValAgreeG` takes `DecTab K.D st'`, which
+its consumers hold (`EvalAt`). -/
+def PiSortTableG : Prop :=
+  ∀ (D : Decisions) (st : MState) (fuel b l : Nat) (cs : List Value) (t : Term) (rd : List (DeclInfo × Value))
+    (st' : MState),
+    DecTab D st → Runs (Ochr.sortOf fuel (.tPi cs t rd)) st b l st' →
+    D.piSort ((rd.take cs.length).map (·.1)).reverse t = l
+
 /-- (VA) **The type the checker returns at an embedded value means the reference's own type of it** (MIXED; lead92,
 docs/31 D437): at a successful run of `.val w` returning `w` at `T`, against the reference's run at the checker's hint
 (or, at an unchecked run handed none, at any hint where the reference succeeds), where the agreement is owed. The
@@ -88,6 +107,10 @@ def ValAgreeG : Prop :=
     -- lead118: the embedded value is sound
     (Term.val w).valsOk (Strict.VOk K ρ φ true) →
     Runs (Ochr.eval n typed (.val w) hint given) st bh (w, some T) st' →
+    -- lead161 (the orchestrator's ruling R5, 22 December): the table agrees with the checker at the run's end (`DecTab`,
+    -- which every consumer holds through `EvalAt`/`EvalAtO`); with `ProgTable` alone the table is the procedure's at SOME
+    -- state, and lead160's state (P) (a function-type value, the table's `piSort` against the checker's `sortOf`) stands
+    DecTab K.D st' →
     (H = hintM K ρ hint ∨ (typed = false ∧ hint = none)) →
     (strictVal K.dm.read w (meanV K ρ φ H w, { valT K ρ φ H w with label := none }) s).isSome →
     AgreeOwed K w →
@@ -517,7 +540,7 @@ theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) 
     (hec : EvalClean K.Γ st (.val w) hint) (hvok : (Term.val w).valsOk (Strict.VOk K ρ φ true))
     (hH : H = hintM K ρ hint ∨ (typed = false ∧ hint = none))
     (hok : (runT K ρ φ st.tailNext H (.val w) s).isSome)
-    (h : Runs (Ochr.eval n typed (.val w) hint given) st bh (v, T?) st')
+    (h : Runs (Ochr.eval n typed (.val w) hint given) st bh (v, T?) st') (hD : DecTab K.D st')
     (hnb : ¬ Strict.BlockHeadV w) :
     OutL K ρ φ π st st' s (runT K ρ φ st.tailNext H (.val w)) v T? (.val w) ∧ Kept st st' ∧ v.KindOf T? := by
   obtain ⟨rfl, hk, hme, hsz, -⟩ := hVI n typed w hint given st st' bh v T? hm h
@@ -542,7 +565,7 @@ theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) 
       (meanV_hintIndep K ρ φ v (topHintFree_of K.Γ v (EmbOk.wf10 he) (EmbOk.wf16 he)) _ _)
   · intro T hT hag
     cases hT
-    exact hA K ρ φ π n typed v hint given st st' bh T s H hw hue hm hp hr hS het hec hvok h hH hsome hag
+    exact hA K ρ φ π n typed v hint given st st' bh T s H hw hue hm hp hr hS het hec hvok h hD hH hsome hag
       (fun g hw' hc => by subst hw'; exact absurd h (hCR n typed g hint given st st' bh (some T) (hrt.on g hc) (.inr rfl))) hnb
   · show none = (Value.heldLabel v).map π
     rw [heldLabel_of_emb he]; rfl
@@ -575,10 +598,10 @@ theorem valKindG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG)
             (vok_of_E hv) het hhb hec h
         · exact strictVal_isSome_of_not_refKind K ρ φ _ v s (hP v hw) hk
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec
-      (vok_of_E hv) (.inl rfl) hok' h (hNB w hw)
+      (vok_of_E hv) (.inl rfl) hok' h hD (hNB w hw)
   · intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec
-      (vok_of_E hv) (.inr ⟨rfl, rfl⟩) hok h (hNB w hw)
+      (vok_of_E hv) (.inr ⟨rfl, rfl⟩) hok h hD (hNB w hw)
 
 /-- **`ValKindsG` DERIVED** (lead92, docs/31 D437) from the inversion and the two narrow facts. -/
 theorem valKindsG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) 
@@ -643,10 +666,10 @@ theorem valKindGU_of (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) {P 
   refine ⟨?_, ?_⟩
   · intro st st' hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh h
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec
-      (vok_of_E hv) (.inl rfl) (hok rfl) h (hNB w hw)
+      (vok_of_E hv) (.inl rfl) (hok rfl) h hD (hNB w hw)
   · intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec
-      (vok_of_E hv) (.inr ⟨rfl, rfl⟩) hok h (hNB w hw)
+      (vok_of_E hv) (.inr ⟨rfl, rfl⟩) hok h hD (hNB w hw)
 
 /-- The step for an embedded value at an UNTYPED run: `StepVal` with `EvalAt` at the untyped flag, restricted, openly,
 to the class of runs whose embedded value is NOT A BLOCK HEAD (lead158; the orchestrator's ruling (C) of 22 December,

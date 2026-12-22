@@ -144,6 +144,8 @@ def ValAgreeRestG : Prop :=
     (Term.val w).EmbTyped K ρ st → EvalClean K.Γ st (.val w) hint →
     (Term.val w).valsOk (Strict.VOk K ρ φ true) →
     Runs (Ochr.eval n typed (.val w) hint given) st bh (w, some T) st' →
+    -- lead161 (R5): as `ValAgreeG`
+    DecTab K.D st' →
     (H = hintM K ρ hint ∨ (typed = false ∧ hint = none)) →
     (strictVal K.dm.read w (meanV K ρ φ H w, { valT K ρ φ H w with label := none }) s).isSome →
     AgreeOwed K w →
@@ -156,9 +158,9 @@ since lead149, `valAgree_sealed`) and the residue `ValAgreeRestG`: at a closure 
 checker's type is its Π-type (`valType?_cloFix`), which means the reference's type of the closure where its meaning is
 in that Π (`valAgree_vok_clo`, from `VOk`) or its code is not erased (`valAgree_model_clo`). -/
 theorem valAgreeG_of (hVI : ValInvG) (hSTA : SealedTypeAgreeG) (hRest : ValAgreeRestG) : ValAgreeG := by
-  intro K ρ φ π n typed w hint given st st' bh T s H hk hue hm hp hr hS het hec hvok h hH hsv hag hcur hnb
+  intro K ρ φ π n typed w hint given st st' bh T s H hk hue hm hp hr hS het hec hvok h hD hH hsv hag hcur hnb
   have rest : ValAgreeRestKind K ρ φ w → _ := fun hk' =>
-    hRest K ρ φ π n typed w hint given st st' bh T s H hk' hk hue hm hp hr hS het hec hvok h hH hsv hag hcur
+    hRest K ρ φ π n typed w hint given st st' bh T s H hk' hk hue hm hp hr hS het hec hvok h hD hH hsv hag hcur
   by_cases hclo : ∃ cs self hs ds c dec body rd, w = .clo cs (.fix self hs ds c dec body) rd
   · obtain ⟨cs, self, hs, ds, c, dec, body, rd, rfl⟩ := hclo
     -- the checker half: the type returned is the Π-type
