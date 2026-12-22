@@ -351,6 +351,11 @@ def classify(status, swept, kind=''):
     # the orchestrator, 18 December: a status that begins UNSETTLED is not in good standing, whatever its sweep cell says
     if s.startswith('UNSETTLED'):
         return 'untested'
+    # the orchestrator, 22 December: a status that begins RESTATED counts only if it also says STANDS ON A FULL ATTACK:
+    # a restatement is not in good standing until the whole fact has been attacked again (the reading counted the
+    # embedded value's step twice on restatements that the next attack refuted)
+    if s.startswith('RESTATED') and 'STANDS ON A FULL ATTACK' not in s:
+        return 'untested'
     if s.startswith('PROVED'):
         return 'proved'
     if s.startswith('DERIVED'):
