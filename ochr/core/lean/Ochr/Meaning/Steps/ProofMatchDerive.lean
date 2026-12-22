@@ -230,7 +230,14 @@ def ProofMatchArmsAt (K₀ : RunCtx) (φ : Future) (Δ : Nat → TyS) (ρ : Assi
       -- the comparison `conv A E` runs at the arm's exit `st₁` (RESTATED by lead61, docs/31 D347: it was asked at EVERY
       -- assignment agreeing below the entry, FALSE where the arm leaves an η record, `MP`, `Steps/ProofMatchAccept.lean`)
       ∃ (m' : Nat) (st₁ st₂ : MState) (b₁ : Nat), Runs (Ochr.conv m' A E) st₁ b₁ true st₂ ∧
+      -- RESTATED (lead165, the orchestrator's ruling (M), 23 December; lead164's attack): the clauses are asked at THE
+      -- split `bindDataFields` makes, the one whose body is the written arm with its free places rewritten
+      -- (`arm.mapFreePlace … 0`, Machine.lean): they quantified over EVERY split of `t`, the empty one included
+      -- (`armLets [] t = t`), where the whole let chain holds the fresh unknowns and the locals' types, and the
+      -- unknowns', values' and head-only clauses are false. At the pinned split every clause reads only the renamed
+      -- arm, which `mapFreePlace` leaves with the written arm's values, constants and unknowns (it rewrites places only).
       ∀ (ls : List ArmLocal) (arm' : Term), t = armLets ls arm' →
+        (∃ f : Nat → Place → Place, arm' = a.mapFreePlace f 0) →
         (∀ P, a.valsOk P → arm'.valsOk P) ∧
         (∀ σ, arm'.anyAtom (· == .abs σ) = true → a.anyAtom (· == .abs σ) = true) ∧
         (a.hasHolePrim = false → arm'.hasHolePrim = false) ∧
@@ -335,7 +342,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
     hstart ρ' Δ' hag h1 h2 h3
   -- the locals `bindDataFields` made, and their types' meanings
   have hp0 := (hstart' ρ Δ (fun _ _ => ⟨rfl, rfl⟩)).1
-  obtain ⟨ls, arm', is, rfl, hlen, hok, hdist, hfresh, hloc⟩ :=
+  obtain ⟨ls, arm', is, rfl, hren, hlen, hok, hdist, hfresh, hloc⟩ :=
     hFT { K₀ with Δ := Δ } ρ m p d ps c.val a stc₀ stc b t r hp0 hbind hscrTy
   -- the witness's assignment
   let ρc := extW ρ ls is fs
@@ -386,7 +393,7 @@ theorem proofMatchCore {K₀ : RunCtx} {φ : Future} (hFT : ArmFieldTyG) (hPfx :
   have hvA : Term.valsOkArms (Strict.ValsE { K₀ with Δ := Δ } ρ φ) arms := by simpa [Term.valsOk] using hv
   have hva : a.valsOk (Strict.ValsE { K₀ with Δ := Δ } ρ φ) := arms_get_valsOk hget hvA
   have haba : a.absBelow st.absTy.size := fun σ hσ => hab σ (by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
-  obtain ⟨hvt, hat, hht, hho, hbody⟩ := harm' ls arm' rfl
+  obtain ⟨hvt, hat, hht, hho, hbody⟩ := harm' ls arm' rfl hren
   have hagreeA : ∀ σ, arm'.anyAtom (· == .abs σ) = true → AgreeA { K₀ with Δ := Δ } Δc ρ ρc σ := fun σ hσ =>
     have h := hagreec σ (haba σ (hat σ hσ))
     ⟨h.1.symm, h.2.symm⟩

@@ -473,7 +473,10 @@ def ArmFieldTyG : Prop :=
     (st st₁ : MState) (b : Nat) (t : Term) (r : Rec),
     Pre K ρ st → Runs (Ochr.bindDataFields m p d ps c a) st b t st₁ →
     (Value.tyS K.dm K.M K.Γ ρ (.tInd d.name ps)).m = K.dm.tyR d r →
-    ∃ (ls : List ArmLocal) (arm' : Term) (is : List Nat), t = armLets ls arm' ∧ is.length = ls.length ∧
+    ∃ (ls : List ArmLocal) (arm' : Term) (is : List Nat), t = armLets ls arm' ∧
+      -- lead165 (ruling (M)): the split is THE one `bindDataFields` makes: its body is the written arm with its free
+      -- places rewritten (`arm.mapFreePlace … 0`; where nothing is bound, `t = a` and the rewrite is the identity)
+      (∃ f : Nat → Place → Place, arm' = a.mapFreePlace f 0) ∧ is.length = ls.length ∧
       (∀ l ∈ ls, l.Ok) ∧
       (∀ (j j' : Nat) (l l' : ArmLocal) (σ : Nat), ls[j]? = some l → ls[j']? = some l' → l.val = .abs σ →
         l'.val = .abs σ → j = j') ∧
