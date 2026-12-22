@@ -59,7 +59,8 @@ def CallConclT (Tc : Assignment → (Nat → TyS) → (Nat → Nat) → Prop) (K
 /-- **The step for a call of the global under check** (MIXED; main's D135, ruling (C) of D200; Task 1 (a)). `CallFnG`'s
 statement at a head `g` with `K.cur = some (g, b)`, with `g` on the [Rec] stack (so `callFn` closes the call off at once; since D136 that is every call of `K.cur` the check makes, a non-recursive one making none, D31) and, at a
 typed site, `RecRankG` (so the decreasing argument, a strict part of the entry by [Rec], has rank below `b`, where the
-stage closure is the true function at its true codomain). Its parts (named, not separately stated):
+stage closure is the true function at its true codomain); since lead158 the whole tie `RecTie` (row 49: `RecRankG`
+alone bounds the frame's candidates, which need not be the context's decreasing position; `RecTie.cands` ties them). Its parts (named, not separately stated):
 - CHECKER, by construction: at a head on the [Rec] stack `callFn` reaches `closeCall` (`closesOff ← underCheck fv`; as
   a [Seal] head call, `stuckNow`), after [Call-type], [Rec] (typed) and [Lend]'s marks; the body never runs.
 - MODEL, by definition: [Close]'s outputs are sealed programs whose head call is `.gfn g`, meaning `K.C.global g`, the
@@ -80,7 +81,13 @@ def CallUnderCheckG (K : RunCtx) (φ : Future) : Prop :=
   ∀ n, IH K φ (n + 1) → ∀ (Δ : Nat → TyS) (ρ : Assignment) (π : Nat → Nat) (g : String) (b : Nat) (hd typed : Bool)
     (fT : Option Value) (ws : Array Value) (tys : Array (Option Value)) (cf : CallFlags) (stc st₁ : MState)
     (sc : SState) (asR : List Res) (v : Value) (T? : Option Value) (bh : Nat),
-    K.cur = some (g, b) → stc.recStack.any (·.fn == .gfn g) = true → (typed = true → RecRankG K ρ stc) →
+    K.cur = some (g, b) → stc.recStack.any (·.fn == .gfn g) = true →
+    -- lead158 (the orchestrator's ruling (E) of 22 December; row 49): the WHOLE tie of the [Rec] stack to the context
+    -- (`RecTie`: its `rank`, and its `cands`, which ties each frame's candidate positions to the context's decreasing
+    -- position), where it took only `RecRankG` (a bound at the frame's candidates): FALSE so at lead157's state (a
+    -- function of two parameters whose frame's candidate is not the context's decreasing position); the consumer
+    -- `callFnGW_of` holds the tie at every run (at the call's context; no clause of the tie reads `Δ`)
+    RecTie { K with Δ := Δ } ρ stc →
     -- lead155 (lead146's report §3; row 298): at a run that is not type-checking, the decreasing argument's rank is below
     -- the bound: the reference's test at the bound (`CurCallOk`, which reads a `.const g` head since lead155), carried by
     -- `CallFnGW`'s untyped premise

@@ -94,9 +94,10 @@ def ValAgreeG : Prop :=
     -- RESTATED (lead93, RULING-93-4): not the function under check, which the checker types by its DECLARED Π and the
     -- model by the stage's WEAKENED Π (`GlobalsOk.memBelow`); as first stated FALSE there (owed at no run of the suite)
     (∀ g, w = .gfn g → K.cur.map (·.1) ≠ some g) →
-    -- lead140 (the orchestrator's ruling, 19 December): at a type-checking run, not a block head (the class
-    -- `stepVal_of3` covers; an untyped run, `stepVal_untyped`'s, is not restricted)
-    (typed = true → ¬ Strict.BlockHeadV w) →
+    -- lead140 (the orchestrator's ruling, 19 December): not a block head; at EVERY run since lead158 (the ruling (C)
+    -- of 22 December: lead157's state (C), an erased typed block head with a false Π at an untyped call's head: the
+    -- checker types it by its Π, the reference erases it); the class both `stepVal_of3` and `stepVal_untyped` cover
+    ¬ Strict.BlockHeadV w →
     (Value.tyS K.dm K.M K.Γ ρ T).m = (valT K ρ φ H w).m
 
 /-- **The kinds of embedded value at which the reference's `.val` test can FAIL** (lead109): `⋆` (good at the hint), a
@@ -516,7 +517,7 @@ theorem evalAt_val_core (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) 
     (hH : H = hintM K ρ hint ∨ (typed = false ∧ hint = none))
     (hok : (runT K ρ φ st.tailNext H (.val w) s).isSome)
     (h : Runs (Ochr.eval n typed (.val w) hint given) st bh (v, T?) st')
-    (hnb : typed = true → ¬ Strict.BlockHeadV w) :
+    (hnb : ¬ Strict.BlockHeadV w) :
     OutL K ρ φ π st st' s (runT K ρ φ st.tailNext H (.val w)) v T? (.val w) ∧ Kept st st' ∧ v.KindOf T? := by
   obtain ⟨rfl, hk, hme, hsz, -⟩ := hVI n typed w hint given st st' bh v T? hm h
   have he : EmbOk K.Γ v := hec.vals.1
@@ -573,10 +574,10 @@ theorem valKindG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG)
             (vok_of_E hv) het hhb hec h
         · exact strictVal_isSome_of_not_refKind K ρ φ _ v s (hP v hw) hk
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec
-      (vok_of_E hv) (.inl rfl) hok' h (fun _ => hNB w hw)
+      (vok_of_E hv) (.inl rfl) hok' h (hNB w hw)
   · intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec
-      (vok_of_E hv) (.inr ⟨rfl, rfl⟩) hok h (fun _ => hNB w hw)
+      (vok_of_E hv) (.inr ⟨rfl, rfl⟩) hok h (hNB w hw)
 
 /-- **`ValKindsG` DERIVED** (lead92, docs/31 D437) from the inversion and the two narrow facts. -/
 theorem valKindsG_of (hVI : ValInvG) (hA : ValAgreeG) (hR : ValRefG) 
@@ -632,36 +633,48 @@ theorem evalAt_untyped {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t
   fun st st' hint v T? s π => h st st' false hint v T? s π
 
 /-- The step at the embedded values of one open kind, at an UNTYPED run (both cases), from `ValInvG`, `ValAgreeG`
-and `CurRefUntypedG`: no `ValRefG`. -/
+and `CurRefUntypedG`: no `ValRefG`. Its class excludes a block head (lead158, the ruling (C)). -/
 theorem valKindGU_of (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) {P : Value → Prop}
-    (hP : ∀ w, P w → ValOpenKind w) :
+    (hP : ∀ w, P w → ValOpenKind w) (hNB : ∀ w, P w → ¬ Strict.BlockHeadV w) :
     ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (n : Nat) (w : Value), P w →
       EvalAtU K ρ φ n (.val w) ∧ EvalAtO K ρ φ n (.val w) := by
   intro K ρ φ n w hw
   refine ⟨?_, ?_⟩
   · intro st st' hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh h
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec
-      (vok_of_E hv) (.inl rfl) (hok rfl) h (fun e => by cases e)
+      (vok_of_E hv) (.inl rfl) (hok rfl) h (hNB w hw)
   · intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
     exact evalAt_val_core hVI hA hCR (hP w hw) hue hm hp hrt hr hS hab het hec
-      (vok_of_E hv) (.inr ⟨rfl, rfl⟩) hok h (fun e => by cases e)
+      (vok_of_E hv) (.inr ⟨rfl, rfl⟩) hok h (hNB w hw)
 
-/-- The step for an embedded value at an UNTYPED run: `StepVal` with `EvalAt` at the untyped flag. -/
+/-- The step for an embedded value at an UNTYPED run: `StepVal` with `EvalAt` at the untyped flag, restricted, openly,
+to the class of runs whose embedded value is NOT A BLOCK HEAD (lead158; the orchestrator's ruling (C) of 22 December,
+as `StepValNB` is at a type-checking run since lead140). -/
 def StepValU (K : RunCtx) (φ : Future) : Prop :=
-  ∀ n, IH K φ n → ∀ Δ ρ w, EvalAtU { K with Δ := Δ } ρ φ n (.val w) ∧ EvalAtO { K with Δ := Δ } ρ φ n (.val w)
+  ∀ n, IH K φ n → ∀ Δ ρ w, ¬ Strict.BlockHeadV w →
+    EvalAtU { K with Δ := Δ } ρ φ n (.val w) ∧ EvalAtO { K with Δ := Δ } ρ φ n (.val w)
 
 /-- **The step at an embedded value in a run that is NOT type-checking** (lead109), DERIVED from three facts, WITHOUT
 `ValRefG`: `ValInvG` (CHECKER, swept), `ValAgreeG` (MIXED; owed here only where the untyped run RETURNS a type, which
 it does where its context wants one, D179: at a value that is not `⋆`; never at `⋆`, where `UcEntry` gives the run a
 boundary and nothing is owed, `UcEntry.not_owed_tok`), `CurRefUntypedG`
 (CHECKER, swept). The type-checking run's step stays `stepVal_of3`. The embedded value's soundness, which the restated
-`ValAgreeG` reads, comes from the step's own entry (`EntryC`, lead123; before: the entry fact `ValSoundUG`). -/
+`ValAgreeG` reads, comes from the step's own entry (`EntryC`, lead123; before: the entry fact `ValSoundUG`).
+ITS CLASS (lead158, 22 December; the orchestrator's ruling (C)): embedded values that are NOT BLOCK HEADS
+(`¬ Strict.BlockHeadV w`, a premise of `StepValU`), as `stepVal_of3`'s since lead140. The statement CHANGED to take it
+(this step is not one of the twelve named theorems; nothing in the tree consumes it). Why: lead157's state (C), an
+erased typed block head whose recorded Π is false, evaluated untyped at the head of its sealed call: the checker types
+it by its Π (`False`), the reference erases it (`True`); `ValAgreeG` is false there. The reference reads a block call's
+head by its text (`SM.blockCall`, `RunCtx.headRun`), so that call's step needs no agreement at the head. The whole suite
+has no embedded value that is a block head (sweep row VK06: 0 of 39,417 covered evaluations); the map credits this step
+only off the sweep's tag `val block head`. -/
 theorem stepVal_untyped (hVI : ValInvG) (hA : ValAgreeG) (hCR : CurRefUntypedG) (K : RunCtx)
     (φ : Future) :
     StepValU K φ := by
-  intro n _ Δ ρ w
+  intro n _ Δ ρ w hnb
   rcases Classical.em (ValOpenKind w) with hw | hw
-  · exact valKindGU_of hVI hA hCR (fun _ h => h) _ _ _ _ _ hw
+  · exact valKindGU_of hVI hA hCR (P := fun w => ValOpenKind w ∧ ¬ Strict.BlockHeadV w) (fun _ h => h.1)
+      (fun _ h => h.2) _ _ _ _ _ ⟨hw, hnb⟩
   · have hfull : EvalAt { K with Δ := Δ } ρ φ n (.val w) ∧ EvalAtO { K with Δ := Δ } ρ φ n (.val w) := by
       cases w with
       | zero => exact ⟨evalAt_val_num hVI .zero, .of_hintEq (evalAt_val_num hVI .zero) (runT_val_hintEq_num .zero)⟩

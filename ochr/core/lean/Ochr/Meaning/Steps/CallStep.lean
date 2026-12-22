@@ -476,13 +476,12 @@ theorem callFnGW_of {K : RunCtx} {φ : Future} (hU : CallUnderCheckG K φ) (hA :
     (hF : GlobalFixG K φ) : CallFnGW K φ := by
   intro n ih Δ ρ π g hd typed fT ws tys cf stc st₁ sc asR v T? bh hrt hcpc hG hff hm htn hsz hcp hfT hok hD hrun
   have hrc : RecCurG K stc := hrt.cur
-  have hrr : typed = true → RecRankG K ρ stc := fun _ => hrt.rank
   cases hst : stc.recStack.any (·.fn == .gfn g) with
   | true =>
     obtain ⟨⟨g', b⟩, hcur, hg'⟩ := Option.map_eq_some_iff.1 (hrc g hst)
     have hcur' : K.cur = some (g, b) := by rw [hcur]; simp only at hg'; rw [hg']
     -- lead90 (RULING-90-1 (2)): the closed-off fact's checker form, the rename's premise from `Pre` at the call point
-    obtain ⟨hc, hts, hkept⟩ := hU n ih Δ ρ π g b hd typed fT ws tys cf stc st₁ sc asR v T? bh hcur' hst hrr
+    obtain ⟨hc, hts, hkept⟩ := hU n ih Δ ρ π g b hd typed fT ws tys cf stc st₁ sc asR v T? bh hcur' hst hrt
       (fun e => (hok e).2 g b hcur' (by simp [Term.callsGfn])) hm htn hsz
       hcp hfT (fun e => (hok e).1) hD (labelsOwned_of_pre hcp.pre _) hrun
     exact ⟨CallConcl.of_same hc hcp.pre (callFn_floor hcpc hrun) hts, hkept⟩

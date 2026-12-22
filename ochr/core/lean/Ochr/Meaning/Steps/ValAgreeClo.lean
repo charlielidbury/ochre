@@ -15,7 +15,10 @@ its Π-type) and PROVED on the model side at both readings of the code:
 - erased: the run is `⋆` at `prop True`; `⋆` is a member of the Π's meaning (`CloPiOk`), so that meaning is a TRUE
   proposition (only a level-0 code has `⋆` as a member, `proof_mem_level`; a Π-type's code at sort 0 is a proposition),
   equal to `prop True` by propositional extensionality.
-The kinds not reached are one named residue, `ValAgreeRestG` (`ValAgreeRestKind`).
+Every closure is reached since lead158 (22 December): a closure whose code is not a `fix` is no longer sound
+(`Strict.VOk`'s `FixCode` clause, the ruling (D)), and a block head is outside the fact's class at every run (the
+premise `¬ Strict.BlockHeadV w`, the ruling (C)): `valAgreeG_of` refutes both from its premises. The kinds not reached
+(neither a closure nor a sealed program) are one named residue, `ValAgreeRestG` (`ValAgreeRestKind`).
 -/
 
 namespace Ochr.Meaning.Steps.Form.Master
@@ -120,22 +123,19 @@ theorem valAgree_vok_clo {K : RunCtx} {ρ : Assignment} {φ : Future} {H : TyS} 
 among those closures, one whose meaning is NOT in its recorded Π (`CloPiOk` fails, so `VOk` makes it an untyped block
 head) and whose code is erased. NARROWED (lead143): a sealed program only where its text names the function under
 check; NARROWED again (lead149, 21 December): no sealed program (`valAgree_sealed` derives every one from
-`SealedTypeAgreeG`, restated without `CurFree`). -/
-def ValAgreeRestKind (K : RunCtx) (ρ : Assignment) (φ : Future) (w : Value) : Prop :=
-  ((∀ cs t rd, w ≠ .clo cs t rd) ∧ ∀ t, w ≠ .sealed t) ∨
-  (∃ cs t rd, w = .clo cs t rd ∧ ∀ self hs ds c dec body, t ≠ .fix self hs ds c dec body) ∨
-  (∃ cs self hs ds c dec body rd, w = .clo cs (.fix self hs ds c dec body) rd ∧
-    Strict.BlockHead cs (.fix self hs ds c dec body) ∧ ¬ Strict.CloPiOk K ρ φ cs (.fix self hs ds c dec body) rd ∧
-    (K.D.flags (scopeOf (stateOf 0 (capsState (capsVals K ρ φ cs) (capsTys K ρ φ rd))))
-      (.fix self hs ds c dec body)).2 = true)
+`SealedTypeAgreeG`, restated without `CurFree`). NARROWED again (lead158, 22 December): no closure. The two closure
+classes it held were lead157's states (D) (a closure whose code is not a `fix`: now not sound, `Strict.FixCode`) and
+(C) (an erased block head with a false Π: now outside `ValAgreeG`'s class at every run, `¬ Strict.BlockHeadV w`).
+`ρ` and `φ` are kept so that the statement's shape does not move. -/
+def ValAgreeRestKind (_K : RunCtx) (_ρ : Assignment) (_φ : Future) (w : Value) : Prop :=
+  (∀ cs t rd, w ≠ .clo cs t rd) ∧ ∀ t, w ≠ .sealed t
 
 /-- (VA, the rest) **`ValAgreeG` at the kinds not reached** (MIXED; lead118; STATED): `ValAgreeG`'s statement at
 `ValAgreeRestKind`. What each kind's model half leans on (`OPEN.md` row 202): `⋆`/`⊥` at the hint, `S u`, a constructor
 value and a global other than the function under check PROVED (lead109's lemmas, not yet assembled with their checker
 halves); a type value `SortLevelG`; no sealed program (lead149: every one derived from `SealedTypeAgreeG`, whose
-one false class, a sealed block taking the function under check as a parameter, moved there with it);
-an erased block head: its Π is not owed true (`VOk` asks only `CloGood` of it) and the reference types it
-`True`. -/
+one false class, a sealed block taking the function under check as a parameter, moved there with it); no closure
+(lead158). Its class premise `¬ Strict.BlockHeadV w` is gone with the closures (lead158: the kind holds no closure). -/
 def ValAgreeRestG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (n : Nat) (typed : Bool) (w : Value)
     (hint given : Option Value) (st st' : MState) (bh : Nat) (T : Value) (s : SState) (H : TyS),
@@ -148,9 +148,6 @@ def ValAgreeRestG : Prop :=
     (strictVal K.dm.read w (meanV K ρ φ H w, { valT K ρ φ H w with label := none }) s).isSome →
     AgreeOwed K w →
     (∀ g, w = .gfn g → K.cur.map (·.1) ≠ some g) →
-    -- lead140 (the orchestrator's ruling, 19 December): at a type-checking run not a block head (`ValAgreeG`'s class
-    -- premise): the block-head kind of this residue is left at UNTYPED runs only (`stepVal_untyped`'s)
-    (typed = true → ¬ Strict.BlockHeadV w) →
     (Value.tyS K.dm K.M K.Γ ρ T).m = (valT K ρ φ H w).m
 
 /-- **`ValAgreeG` DERIVED** (lead118) from `ValInvG` (CHECKER, swept V07/V08: the type returned is `valType?`'s, or
@@ -161,7 +158,7 @@ in that Π (`valAgree_vok_clo`, from `VOk`) or its code is not erased (`valAgree
 theorem valAgreeG_of (hVI : ValInvG) (hSTA : SealedTypeAgreeG) (hRest : ValAgreeRestG) : ValAgreeG := by
   intro K ρ φ π n typed w hint given st st' bh T s H hk hue hm hp hr hS het hec hvok h hH hsv hag hcur hnb
   have rest : ValAgreeRestKind K ρ φ w → _ := fun hk' =>
-    hRest K ρ φ π n typed w hint given st st' bh T s H hk' hk hue hm hp hr hS het hec hvok h hH hsv hag hcur hnb
+    hRest K ρ φ π n typed w hint given st st' bh T s H hk' hk hue hm hp hr hS het hec hvok h hH hsv hag hcur
   by_cases hclo : ∃ cs self hs ds c dec body rd, w = .clo cs (.fix self hs ds c dec body) rd
   · obtain ⟨cs, self, hs, ds, c, dec, body, rd, rfl⟩ := hclo
     -- the checker half: the type returned is the Π-type
@@ -179,15 +176,18 @@ theorem valAgreeG_of (hVI : ValInvG) (hSTA : SealedTypeAgreeG) (hRest : ValAgree
     · exact valAgree_model_clo hp.ctx.noLabel hec.vals.1 hfl hsv
     have hv : Strict.VOk K ρ φ true (.clo cs (.fix self hs ds c dec body) rd) := hvok.1
     rcases hv.2.2.2.2 with ⟨hu, -⟩ | ⟨-, hpi'⟩
-    · exact rest (.inr (.inr ⟨cs, self, hs, ds, c, dec, body, rd, rfl, hu, hpi, by simpa using hfl⟩))
+    · -- lead158, the ruling (C): a block head is outside the class at every run
+      exact absurd ⟨cs, _, rd, rfl, hu⟩ hnb
     · exact absurd hpi' hpi
   · by_cases hc : ∃ cs t rd, w = .clo cs t rd
-    · obtain ⟨cs, t, rd, rfl⟩ := hc
-      exact rest (.inr (.inl ⟨cs, t, rd, rfl, fun self hs ds c dec body e =>
-        hclo ⟨cs, self, hs, ds, c, dec, body, rd, by rw [e]⟩⟩))
+    · -- lead158, the ruling (D): a sound closure's code is a `fix` (`Strict.FixCode`)
+      obtain ⟨cs, t, rd, rfl⟩ := hc
+      have hv : Strict.VOk K ρ φ true (.clo cs t rd) := hvok.1
+      obtain ⟨self, hs, ds, c, dec, body, rfl⟩ := hv.2.2.2.1
+      exact absurd ⟨cs, self, hs, ds, c, dec, body, rd, rfl⟩ hclo
     · by_cases hs : ∃ t, w = .sealed t
       · obtain ⟨t, rfl⟩ := hs
         exact valAgree_sealed hVI hSTA hm hp het hvok h
-      · exact rest (.inl ⟨fun cs t rd e => hc ⟨cs, t, rd, e⟩, fun t e => hs ⟨t, e⟩⟩)
+      · exact rest ⟨fun cs t rd e => hc ⟨cs, t, rd, e⟩, fun t e => hs ⟨t, e⟩⟩
 
 end Ochr.Meaning.Steps.Form.Master
