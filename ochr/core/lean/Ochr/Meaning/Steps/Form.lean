@@ -118,6 +118,12 @@ structure CtxS (K : RunCtx) (st : MState) : Prop where
   at every context the top builds: the top's table is `chainDecisions fuel` at the check's state (`ctxAt`'s `Dd := D st`
   with `D := chainDecisions F`), so `⟨F, st, rfl⟩`. -/
   progTable : ProgTable K
+  /-- (lead161, 22 December, the orchestrator's ruling R2) **every declaration of the state is in `Prop` or `Type₀`**
+  (sort 0 or 1). The checker refuses a declaration above `Type₀` at [Ind] (`checkInd`: `if d.sort > 1 then err`), but
+  no premise said so, and lead160 found `ValAgreeG` false at `D()` for a declaration of sort 2 (the checker's `sortOf`
+  reads `d.sort = 2`, the reference's code `.data` sits at level 1). PROVED at the top as `noRefField` is
+  (`Top.sortLe_indsOf`, `Steps/TopSorts.lean`, from `runs_checkInd_sort`). -/
+  sortLe : ∀ d ∈ st.inds, d.sort ≤ 1
 
 /-- A function type written as one: a Π-type value whose code is a `pi` term. What `callType` and `declCallType` take
 apart, and what the `let` of a deferred call takes as its record (`if let .tPi _ (.pi …) _`). -/

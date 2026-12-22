@@ -120,9 +120,47 @@ theorem sigAfterFrom_noRef (cfg : Config) (fuel : Nat) :
       | defn d => rw [(hD d rfl).1]; exact h
     · exact h
 
+set_option maxHeartbeats 8000000 in
+/-- Along the items, every declaration added is in `Prop` or `Type₀` (`d.sort ≤ 1`; lead161, for `CtxS.sortLe`): as
+`sigAfterFrom_noRef`, from `checkInd`'s test (`runs_checkInd_sort`). -/
+theorem sigAfterFrom_sortLe (cfg : Config) (fuel : Nat) :
+    ∀ (items : List Item) (start : List GDef × List IndDecl), (∀ d ∈ start.2, d.sort ≤ 1) →
+      ∀ d ∈ (sigAfterFrom cfg fuel start items).2, d.sort ≤ 1
+  | [], _, h => h
+  | it :: items, start, h => by
+    unfold sigAfterFrom
+    rw [List.foldl_cons]
+    apply sigAfterFrom_sortLe cfg fuel items
+    split
+    · rename_i st' hst
+      obtain ⟨hI, hD⟩ := checkItem_tables it _ st' fuel hst
+      cases it with
+      | ind d =>
+        rw [(hI d rfl).1]
+        intro e he
+        rcases List.mem_append.1 he with he | he
+        · exact h e he
+        · rw [List.mem_singleton] at he
+          subst he
+          have hr := runs_of_runMachine_fst hst
+          unfold checkItem at hr
+          obtain ⟨_, s₁, b₁, _, h₂⟩ := Runs.bind_inv hr
+          have := runs_checkInd_sort h₂
+          show d.sort ≤ 1
+          exact this
+      | defn d => rw [(hD d rfl).1]; exact h
+    · exact h
+
 end Ochr.Meaning.Steps.Machine
 
 namespace Ochr.Meaning.Steps.Form.Top
+
+/-- **`CtxS.sortLe` at every program's declarations** (PROVED, standard axioms; lead161, the orchestrator's ruling R2): no
+list of items, at any fuel, has an accepted declaration above `Type₀`. The checker's bound is `checkInd`'s
+`if d.sort > 1 then err` (`Check.lean`, "an inductive type is in Prop or Type"): sort 0 is `Prop`, sort 1 is `Type₀`. -/
+theorem sortLe_indsOf (cfg : Config) (fuel : Nat) (items : List Item) :
+    ∀ d ∈ indsOf cfg fuel items, d.sort ≤ 1 :=
+  Steps.Machine.sigAfterFrom_sortLe cfg fuel items ([], []) (fun _ h => by cases h)
 
 /-- **`CtxS.noRefField` at every program's declarations** (PROVED, standard axioms; lead88, RULING-88-3): no list of
 items, at any fuel, has an accepted declaration with a field declared a borrow type. The top's start facts read their

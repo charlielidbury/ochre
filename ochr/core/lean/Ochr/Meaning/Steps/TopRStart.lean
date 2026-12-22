@@ -504,12 +504,12 @@ theorem pre_B (P : ProgState) (st : MState) (hd : DecR (KS dm Γ P st).D)
     (hpd1 : (KS dm Γ P st).D.placeDecl ColumnP.RI (.var 1) = .pi .other) (ρ : Assignment) (φ : Future) (b : Nat)
     (hgb : GoodBelow dm.read b (fnB (dm := dm) (Γ := Γ) P st ρ φ b)) (hPm : P.means = [])
     (hΓP : P.inds <+: Γ) (hcov : ∀ d ∈ Γ, dm.covers d) (hfaith : DeclsFaithful (KS dm Γ P st) P.inds)
-    (hnok : ∀ d ∈ P.inds, declNok d = true) (hnr : ∀ d ∈ P.inds, declNoRef d = true) (u : Nat) (ρa : Assignment)
+    (hnok : ∀ d ∈ P.inds, declNok d = true) (hnr : ∀ d ∈ P.inds, declNoRef d = true) (hsl : ∀ d ∈ P.inds, d.sort ≤ 1) (u : Nat) (ρa : Assignment)
     (hρ : ∃ m, ρa 0 = .el0 Nat m) :
     Pre (KB (dm := dm) (Γ := Γ) P st ρ φ b ColumnP.ΔP) ρa (st0R P.inds u) := by
   refine ⟨?_, ?_, ?_⟩ <;> rw [norm_st0R]
   · refine ⟨hΓP, hcov, fun d hdm => declFaithful_C (K := KS dm Γ P st) (hnok d hdm) (ctxB dm (chainDecisions F) Γ P defR st ρ φ b).C (some ("R", b)) (some 0) ColumnP.ΔP (hfaith d hdm), fun n => ?_,
-      globalsOk_B P st hd ρ φ b _ hgb rfl, fun d hd c j => fieldTermRef_of_declNoRef (hnr d hd) c j, fun n => ?_, ⟨F, _, rfl⟩⟩
+      globalsOk_B P st hd ρ φ b _ hgb rfl, fun d hd c j => fieldTermRef_of_declNoRef (hnr d hd) c j, fun n => ?_, ⟨F, _, rfl⟩, hsl⟩
     · show (if n = "R" then _ else P.baseC.global n).2.label = none
       split
       · rfl
@@ -745,7 +745,7 @@ the frame good (`sgood_B`), the body closed, the table aligned (`DecTab.back`), 
 theorem fixStart_R {dm : DataModel} {Γ : List IndDecl} {items : List Item} (hr : ResolvesTo pq F items) {P : ProgState}
     {st' : MState} (hin : AtStage dm (chainDecisions F) Γ F items P (.defn defR)) (hPg : P.globals = []) (hPm : P.means = [])
     (hg' : st'.globals = [gR]) (hi' : st'.inds = P.inds) (hfaith : DataFaithful dm (chainDecisions F) Γ P)
-    (hcov : ∀ d ∈ Γ, dm.covers d) (hΓP : P.inds <+: Γ) (w : FixWit) (u : Nat) (hw0 : w.st₀ = st0R P.inds u)
+    (hcov : ∀ d ∈ Γ, dm.covers d) (hΓP : P.inds <+: Γ) (hsl : ∀ d ∈ P.inds, d.sort ≤ 1) (w : FixWit) (u : Nat) (hw0 : w.st₀ = st0R P.inds u)
     (hw1 : TablesGrow w.st₁ st') : FixStartAt dm (chainDecisions F) Γ P defR st' w := by
   intro ρ φ b a hIH ha hlt
   have hd : DecR (KS dm Γ P st').D := decR_KS (m := false) (rest := []) P st' hg'
@@ -758,7 +758,7 @@ theorem fixStart_R {dm : DataModel} {Γ : List IndDecl} {items : List Item} (hr 
   refine ⟨ρAt ρ m, ColumnP.ΔP, id, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, ?_⟩
   · rw [hw0]
     exact pre_B P st' hd hpd1 ρ φ b hgb hPm hΓP hcov (hfaith st' hi' (by rw [hPg]; exact List.nil_prefix))
-      (stage_declNok hr hin) (stage_noRef hr hin) u (ρAt ρ m) hρ
+      (stage_declNok hr hin) (stage_noRef hr hin) hsl u (ρAt ρ m) hρ
   · rw [hw0]
     exact recTie_B P st' ρ φ b ColumnP.ΔP P.inds u m
       (by simpa [fixRank, defR, semRank, semHeight, Sem.asNat_el0] using hlt)

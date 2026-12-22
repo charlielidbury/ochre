@@ -260,6 +260,7 @@ theorem ctxS_stW (hpw : PiWDec D) (hpt : ProgDec D) : CtxS (KB "W" outW dm D φ)
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => absurd h List.not_mem_nil
   noRefField := fun _ h => absurd h List.not_mem_nil
+  sortLe := fun _ h => absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KB, CB]; split <;> rfl
   closed := fun n => by simp only [KB, CB]; split; exact closedTip_closureAt1; exact closedTip_el0
   progTable := hpt

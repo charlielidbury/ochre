@@ -78,6 +78,7 @@ theorem ctxS_Not (hdm : DataModelB dm D rest) (hpt : ProgDec D) (Δ : Nat → Ty
     · exact hdm.1
     · exact hdm.2.1 d h
   faithful := hi ▸ hdm.2.2.1 φ Δ
+  sortLe := fun d h => by rw [hi, List.mem_singleton] at h; subst h; decide
   noRefField := fun d h c j => by
     rw [hi, List.mem_singleton] at h; subst h
     unfold fieldTermRef fieldTerm

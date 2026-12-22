@@ -546,6 +546,7 @@ theorem ctxS_P (hpt : ProgDec D) (Δ : Nat → TyS) {st : MState} (hg : st.globa
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noRefField := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
+  sortLe := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KP, CP]; split <;> rfl
   closed := fun n => by simp only [KP, CP]; split; exact closedTip_closureAt1; exact closedTip_el0
   progTable := hpt

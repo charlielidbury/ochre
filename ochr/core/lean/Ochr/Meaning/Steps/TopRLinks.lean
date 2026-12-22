@@ -78,6 +78,6 @@ theorem fixG_R (hkt : KeepsTabFixR) (hkc : KeepsCleanFix) (dm : DataModel) {item
   · refine ⟨⟨rfl, rfl, rfl⟩, rfl, (by show 0 < 2; omega), rfl, by rw [hPg]; rfl, ⟨pt, hct⟩, fun v T => grows_fixCont n "R" none v T,
       fun v T => hkt n v T, (hkc n "R").from _, stClean_st0R P.inds u, valsOk_of_valFree _ _ (by decide),
       by rw [hg', hPg]; rfl, by rw [hg']; rfl⟩
-  · exact fixStart_R hr hin hPg hPm hg' hi' hfaith hcov hΓP _ u rfl hgr
+  · exact fixStart_R hr hin hPg hPm hg' hi' hfaith hcov hΓP (fun d hd => Ochr.Meaning.Steps.Form.Top.sortLe_indsOf {} F items d (hΓP.subset hd)) _ u rfl hgr
 
 end Ochr.Meaning.Steps.Form.Top.RT

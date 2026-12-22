@@ -84,6 +84,7 @@ theorem ctxS_stC (hpt : ProgDec D) : CtxS (KC dm D) stC where
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => absurd h List.not_mem_nil
   noRefField := fun _ h => absurd h List.not_mem_nil
+  sortLe := fun _ h => absurd h List.not_mem_nil
   noLabel := fun _ => rfl
   closed := fun _ => closedTip_el0
   progTable := hpt

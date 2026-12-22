@@ -244,6 +244,7 @@ theorem ctxS_stI (hpt : ProgDec D) : CtxS (KI dm D φ) stI where
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => absurd h List.not_mem_nil
   noRefField := fun _ h => absurd h List.not_mem_nil
+  sortLe := fun _ h => absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KI, CI]; split <;> rfl
   closed := fun n => by simp only [KI, CI]; split; exact closedTip_closureAt1; exact closedTip_el0
   progTable := hpt

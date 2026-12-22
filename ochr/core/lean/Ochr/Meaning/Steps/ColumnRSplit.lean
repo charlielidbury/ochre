@@ -679,6 +679,7 @@ theorem ctxS_R (hpt : ProgDec D) (Δ : Nat → TyS) (hGl : G.2.label = none) (hG
   covers := fun _ h => absurd h List.not_mem_nil
   faithful := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noRefField := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
+  sortLe := fun _ h => by rw [hi] at h; exact absurd h List.not_mem_nil
   noLabel := fun n => by simp only [KR, CR]; split; exact hGl; rfl
   closed := fun n => by simp only [KR, CR]; split; exact hGc; exact closedTip_el0
   progTable := hpt

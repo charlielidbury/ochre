@@ -34,6 +34,7 @@ theorem ctxS_stCw (hcov : ∀ d ∈ Γ, dm.covers d) (hpt : ProgDec D) : CtxS (K
   covers := hcov
   faithful := fun _ h => absurd h List.not_mem_nil
   noRefField := fun _ h => absurd h List.not_mem_nil
+  sortLe := fun _ h => absurd h List.not_mem_nil
   noLabel := fun _ => rfl
   closed := fun _ => closedTip_el0
   progTable := hpt

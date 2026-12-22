@@ -90,7 +90,7 @@ theorem constG_tt (dm : DataModel) {items : List Item} (hr : ResolvesTo pq F ite
       ⟨s₃', fb, bb, hl3, hbr⟩, ⟨_, by rw [hst', hPg]; rfl, rfl, rfl⟩, by rw [hst']; rfl⟩
   · intro ρ φ
     rw [hPi] at hf hΓP
-    refine ⟨One.pre_stB (hpt := ⟨F, _, rfl⟩) libInds {} ρ hΓP hcov hf (fun d hd => noRef_indsOf {} F items d (hΓP.subset hd)) hPm, One.rel_stB _ ρ φ libInds {},
+    refine ⟨One.pre_stB (hpt := ⟨F, _, rfl⟩) (hsl := fun d hd => sortLe_indsOf {} F items d (hΓP.subset hd)) libInds {} ρ hΓP hcov hf (fun d hd => noRef_indsOf {} F items d (hΓP.subset hd)) hPm, One.rel_stB _ ρ φ libInds {},
       One.sgood_stB (P.ctx dm (chainDecisions F) (indsOf {} F items) s₂) ρ φ libInds {}, ?_, ?_, ?_, ?_, ?_, ?_, rfl,
       One.decTab_chain F s₂⟩
     · simp [ttDef, Term.valsOk, Term.valsOkList]
