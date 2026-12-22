@@ -56,7 +56,7 @@ theorem eval_of_coreK_typing {K : RunCtx} {ρ : Assignment} {φ : Future} {n : N
     (hany : ∀ st, Pe st → K.D.declOf (DecideScope.topReadings st) t ≠ .any ∧
       (K.D.declOf (DecideScope.topReadings st) t).isProof = false) (hc : CoreSimK K ρ φ n t Pc TY) :
     EvalSimK K ρ φ (n + 2) t Pe TY := by
-  intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, h₀, hk₁, hm₁, hdf₀, hty₀⟩ :=
     evalInvD_typing n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2
       (htd.imp id And.left) h
@@ -67,7 +67,7 @@ theorem eval_of_coreK_typing {K : RunCtx} {ρ : Assignment} {φ : Future} {n : N
   obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env)))
     (hP st st₀ typed hty hk₀ hdf₀ hty₀ hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ ⟨hcd₀, hrd⟩
     (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
-    (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀)
+    (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) hcho (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀)
     hnh hfl (by rw [hct]; exact hok) (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀
   rw [hct] at hc'
   exact ⟨OutG.of_kern hk₀ hk₁ hc', ((Kept.of_kern hk₀ hm₀).trans hkp).trans (Kept.of_kern hk₁ hm₁), hkind⟩

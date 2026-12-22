@@ -98,7 +98,7 @@ theorem meanV_num {K : RunCtx} {ρ : Assignment} {w : Value} (hw : w.Num) :
 identity; the reference's `.val` is untested there and types it `Nat`, as the checker does. -/
 theorem evalAt_val_num (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {w : Value} (hw : w.Num) :
     EvalAt K ρ φ n (.val w) := by
-  intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hcho hhb hec hnh hok hD given hgc bh h
   obtain ⟨rfl, hk, hme, hsz, hT⟩ := hVI n typed w hint given st st' bh v T? hm h
   have hT' := valInv_type_of (fun k b st'' r hr => valType?_num hw hr) (by cases hw <;> simp) (fun l => by cases hw <;> simp) hT
   have hx : runT K ρ φ st.tailNext (hintM K ρ hint) (.val v) s =
@@ -118,7 +118,7 @@ theorem evalAt_val_num (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
 /-- **The step at an embedded `()`** (PROVED from the inversion alone). -/
 theorem evalAt_val_unit (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} :
     EvalAt K ρ φ n (.val .unit) := by
-  intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hcho hhb hec hnh hok hD given hgc bh h
   obtain ⟨rfl, hk, hme, hsz, hT⟩ := hVI n typed .unit hint given st st' bh v T? hm h
   have hT' := valInv_type_of (fun k b st'' r hr => valType?_unit hr) (by simp) (fun l => by simp) hT
   have hx : runT K ρ φ st.tailNext (hintM K ρ hint) (.val .unit) s =
@@ -138,7 +138,7 @@ theorem evalAt_val_unit (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Fut
 condition `EvalClean.vals` fails. -/
 theorem evalAt_val_label {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {w : Value}
     (hw : (∃ l u, w = .borrow l u) ∨ (∃ l, w = .loan l) ∨ (∃ l u, w = .gloan l u)) : EvalAt K ρ φ n (.val w) := by
-  intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hcho hhb hec hnh hok hD given hgc bh h
   have he : EmbOk K.Γ w := hec.vals.1
   exfalso
   rcases hw with ⟨l, u, rfl⟩ | ⟨l, rfl⟩ | ⟨l, u, rfl⟩ <;>
@@ -204,7 +204,7 @@ reference's `.val` is untested there and types it by `Δ`; the checker types it 
 `TypedAt` makes the two agree and gives `Pre`'s membership at the unknowns the value reaches. -/
 theorem evalAt_val_abs (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Future} {n σ : Nat} :
     EvalAt K ρ φ n (.val (.abs σ)) := by
-  intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hcho hhb hec hnh hok hD given hgc bh h
   obtain ⟨rfl, hk, hme, hsz, hT⟩ := hVI n typed (.abs σ) hint given st st' bh v T? hm h
   have hσ : TypedAt K ρ st σ := het σ (.base σ (by simp [Term.anyAtom, Value.anyAtom, BEq.beq, Value.beq]))
   have hT' : ∀ T, T? = some T → st.absTy[σ]? = some T := by
@@ -237,7 +237,7 @@ theorem evalAt_val_abs (hVI : ValInvG) {K : RunCtx} {ρ : Assignment} {φ : Futu
 /-- The open case at a label: refused by `EmbOk` at the entry, as the closed one (`evalAt_val_label`). PROVED. -/
 theorem evalAtO_val_label {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {w : Value}
     (hw : (∃ l u, w = .borrow l u) ∨ (∃ l, w = .loan l) ∨ (∃ l u, w = .gloan l u)) : EvalAtO K ρ φ n (.val w) := by
-  intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
+  intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hcho hec hnh hok hD given hgc bh h
   have he : EmbOk K.Γ w := hec.vals.1
   exfalso
   rcases hw with ⟨l, u, rfl⟩ | ⟨l, rfl⟩ | ⟨l, u, rfl⟩ <;>

@@ -274,7 +274,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
       EvalSimK { K with Δ := Δ } ρ φ n (.call (.place p) as hd)
         (fun st => 0 < st.env.size ∧
           (K.D.declOf (DecideScope.topReadings st) (.call (.place p) as hd)).isProof = false) := by
-  intro n ih Δ ρ p as hd st st' typed hint v T? s π hue hP _ hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  intro n ih Δ ρ p as hd st st' typed hint v T? s π hue hP _ hm htl htd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
   by_cases hn : n < 3
   · exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
@@ -287,7 +287,7 @@ theorem stepCallPlace_unerased {K : RunCtx} {φ : Future} (hE : EvalInvDCall) (h
       ρc, Δc, πc, fvR, asR, sh, sc, hext, hgc, hhead, hargs, hpt, htmH⟩ :=
     hH (m + 1) (ih.mono (by omega)) Δ ρ p as hd st₀ st₁ typed hint v T? s π bh'
       (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ (hp.of_kern hk₀) (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
-      (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
+      (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) hcho (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl hD₁ h₀
   have hrunT : ∀ tl h', runT { K with Δ := Δ } ρ φ tl h' (.call (.place p) as hd) s =
       refCall { K with Δ := Δc } fvR asR sc := by
     intro tl h'

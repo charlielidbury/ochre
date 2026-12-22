@@ -334,13 +334,13 @@ theorem assign_coreTQ {Q : MState → Prop} (hAI : AssignInvD) (hHt : AssignHint
       (fun st => 0 < st.env.size ∧ Q st ∧ st.typing = true ∧ LentProofFires m p u st))
     (hdir : p.Direct) (ih : IH K φ (m + 3)) :
     CoreSimKT K ρ φ (m + 1) (.assign p u) (fun st => 0 < st.env.size ∧ Q st) := by
-  intro st st' typed hint v T? s π hue hPQ hty hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hPQ hty hm hctl htn htd hcd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
   have hP : 0 < st.env.size := hPQ.1
   obtain ⟨rfl, rfl, hcase⟩ := hAI m typed p u hint st st' bh v T? hdir hp.labels h
   rcases hcase with ⟨rfl, b, r, st₀, hpl⟩ | ⟨n, st₀, st₁, stK, stT, hu, Tp0, Td0, strong, storable, v₀, T₀, b₀, b₁, b₂,
     b₃, b₄, rfl, hpre, hq₀, hm₀, htn₀, htd₀, hty₀, hct₀, hu₀, hchk, hty₁, hqK, hKI, hmK, htyK, hasg, hopen, hg₁, hgT⟩
   · exact hLP st st' true hint .unit (some .tUnit) s π hue ⟨hP, hPQ.2, hty, b, r, st₀, hpl⟩ hty hm hctl htn htd hcd hp hrt
-      hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+      hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
   -- the prefix: the value's run's entry conditions, and the hint
   have hab' : u.absBelow st.absTy.size := fun σ hσ => hab σ (by simpa [Term.anyAtom] using hσ)
   have het' : u.EmbTyped K ρ st := het.sub (fun σ hσ => by simpa [Term.anyAtom] using hσ)
@@ -535,14 +535,14 @@ theorem stepAssign_direct (hAI : AssignInvD) (hHt : AssignHintG) (hMm : AssignMe
   · intro st st' typed hint v T? s π hue _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ given _ bh h
     exact absurd h (Machine.evalLow n typed _ hint st st' bh _ hn (fun w e => by cases e))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 + 2 := ⟨n - 3, by omega⟩
-  intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨hdz, -⟩ := decTab_assign hD p u
   exact eval_of_coreKT (K := { K with Δ := Δ }) Machine.evalInvDT
     (fun a b hk ha => by rw [← ColumnC.size_of_erase hk.env]; exact ha)
     (fun w e => by cases e) (fun f as h e => by cases e)
     (fun st _ => by rw [hdz]; exact ⟨(fun e => by cases e), rfl⟩)
     (assign_coreT (K := { K with Δ := Δ }) hAI hHt hMm hW hOS hLO (hLP Δ) hQA hQO ⟨hc.globals, hc.sorts⟩ hdir ih)
-    st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+    st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
 
 /-- **The step for a write through a direct place that is NOT the `lentProofAssign` class** (lead125; split by class as
 `stepVal_untyped` is from `stepVal_of3`): at `evalCore` (as `stepMatchTailSev_val` is stated, its class a property of

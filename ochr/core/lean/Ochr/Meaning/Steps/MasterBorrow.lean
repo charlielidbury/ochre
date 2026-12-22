@@ -255,7 +255,7 @@ theorem borrow_coreT (hBI : BorrowInvD) (hPT : PlaceTypeG) (hA : AccessG) (hBL :
     {ρ : Assignment} {m : Nat} {p : Place} (hdir : p.Direct) (hih : IH K φ (m + 1)) :
     CoreSimKT K ρ φ (m + 1) (.borrow p)
       (fun st => 0 < st.env.size ∧ K.D.flags (DecideScope.topReadings st) (.place p) = (false, false)) := by
-  intro st st' typed hint v T? s π hue hP hty hm _ _ _ _ hp _ hr hS _ _ _ _ hec _ hfl hok hD _ _ bh h
+  intro st st' typed hint v T? s π hue hP hty hm _ _ _ _ hp _ hr hS _ _ _ _ _ hec _ hfl hok hD _ _ bh h
   have hDst : DecTab K.D st := DecTab.back hD (Machine.grows_evalCore _ _ _ _ st bh _ st' h)
   obtain ⟨n, T, st₁, stA, stB, stO, pos, w, E, b₁, b₂, b₃, rfl, hT, hacc, hpos₁, hposA, hfol, hnb, hnbr, hhole, hlm, hhb, hE,
     hkB, htyB, hKP, hopen, rfl, rfl, hkO, hKO, hgA, -⟩ := hBI K.D K.Γ m typed p hint st st' bh v T? hdir hm hp.inv hp.labels h

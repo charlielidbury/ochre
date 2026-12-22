@@ -1008,7 +1008,7 @@ extension by `runT_congrA` and `hintM_congrA` (the hint's unknowns are below the
 theorem seq_coreU (hST : SeqTailDecl K.D) (hDV : DropValueG) (hTK : TypedKeptG)
     (hVC : ValsCongrA) (hcl : MachineClean) (hQ : QuietDropValueG) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {u w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.seq u w) (fun st => 0 < st.env.size) (· = false) := by
-  intro st st' typed hint v T? s π hue hne hty hm _ htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hne hty hm _ htn htd hcd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨st₁, s₄, stW, v₀, T₀, bh₁, bh₃, bh₂, hru, hD₁, hdv, -, hkW, hmeW, htdW, htnW, hrw⟩ :=
     Machine.seqInvDU m u w hint st st' bh v T? K.D hD h
@@ -1134,7 +1134,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
     (hVC : ValsCongrA) (hDF : DeepFitG K) (hcl : MachineClean) (hQB : QuietDropTopBindG) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {u w : Term}
     (hnc : ∀ f as hd, u ≠ .call f as hd) (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x u w) (fun st => 0 < st.env.size ∧ st.deferCallTy = false) (· = false) := by
-  intro st st' typed hint v T? s π hue ⟨hne, hflag⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue ⟨hne, hflag⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
     hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hwtA, hdcA, hTs, hroot⟩ := Machine.letInvDUn m x u w hint st st' bh v T? K.D hnc htn htd hD h
@@ -1323,7 +1323,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
     (hVC : ValsCongrA) (hDF : DeepFitG K) (hcl : MachineClean) (hQB : QuietDropTopBindG) (hc : Strict.FundCtx K) {ρ : Assignment} {m : Nat} {x : Hint} {f : Term} {as : List Term}
     {hd : Bool} {w : Term} (ih : IH K φ (m + 3)) :
     CoreSimK K ρ φ (m + 1) (.letIn x (.call f as hd) w) (fun st => 0 < st.env.size ∧ st.deferCallTy = false) (· = false) := by
-  intro st st' typed hint v T? s π hue ⟨hne, hdfz⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue ⟨hne, hdfz⟩ hty hm _ htn htd hcd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
   subst hty
   obtain ⟨du, st₀, st₁, stB, st₂, st₃, v₀, r, T₀, p, lz, bh₁, bh₂, bh₃, hk₀, hm₀, htn₀, htd₀, htdB, hru, hdu,
     hlz, hkB, hmeB, htnB, hrw, hrd, hk₃, hme₃', hD₁, hD₂, hwt₀, hroot⟩ :=

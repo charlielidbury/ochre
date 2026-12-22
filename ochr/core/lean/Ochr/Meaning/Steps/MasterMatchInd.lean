@@ -592,7 +592,7 @@ theorem tStepMatchInd_data (hInv : TailMatchIndInv) (hJI : JoinContInv) (hMF : M
   have hgA : hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal := by rw [hgA₀, hk₀.goal]
   have hetA : (Term.matchInd p ty arms).EmbTyped { K with Δ := ΔA } ρA stA :=
     hTK.2.2.2.1 m p ty K ρ π st₀ stA bA () ρA ΔA πA _ none none (hp.of_kern hk₀) hacc heA₀ hpA
-      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm))
+      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm)) hcho
   have harmT : ∀ {c : Nat} {x : Hint} {a : Term} {K' : RunCtx} {ρ' : Assignment} {st'' : MState}, arms[c]? = some (x, a) →
       (Term.matchInd p ty arms).EmbTyped K' ρ' st'' → a.EmbTyped K' ρ' st'' := fun hget h =>
     h.sub (fun σ hσ => by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
@@ -816,7 +816,7 @@ theorem tStepMatchInd_proofRead (hInv : TailMatchIndInv) (hJI : JoinContInv) (hP
   have hgA : hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal := by rw [hgA₀, hk₀.goal]
   have hetA : (Term.matchInd p ty arms).EmbTyped { K with Δ := ΔA } ρA stA :=
     hTK.2.2.2.1 m p ty K ρ π st₀ stA bA () ρA ΔA πA _ none none (hp.of_kern hk₀) hacc heA₀ hpA
-      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm))
+      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm)) hcho
   have harmT : ∀ {c : Nat} {x : Hint} {a : Term} {K' : RunCtx} {ρ' : Assignment} {st'' : MState}, arms[c]? = some (x, a) →
       (Term.matchInd p ty arms).EmbTyped K' ρ' st'' → a.EmbTyped K' ρ' st'' := fun hget h =>
     h.sub (fun σ hσ => by simp only [Term.anyAtom]; exact arms_get_anyAtom hget hσ)
@@ -953,19 +953,19 @@ theorem tStepMatchInd_of {K : RunCtx} {φ : Future} (hInv : TailMatchIndInv) (hJ
     TStepMatchInd K φ := by
   intro n ih Δ ρ p ty arms
   refine (Classical.em p.Direct).elim (fun hdir => ?_) (fun hdir => hPj n ih Δ ρ p ty arms hdir)
-  intro st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD _ hrun
+  intro st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hcho hnh hD _ hrun
   have ih' : IH { K with Δ := Δ } φ n := ih
   have hc' : Strict.FundCtx { K with Δ := Δ } := ⟨hc.globals, hc.sorts⟩
   by_cases hb : ∃ b, Runs (Ochr.byTypeMatch ty arms) st b true st
   · obtain ⟨b, hb⟩ := hb
-    exact hPM n ih Δ ρ p ty arms st k s π bh st' b huc hb hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun
+    exact hPM n ih Δ ρ p ty arms st k s π bh st' b huc hb hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hcho hnh hD hrun
   · refine ⟨fun h2 => tStepMatchInd_data (K := { K with Δ := Δ }) hInv hJI hMF hTag hTagN hST hW hE hJ hG hTK valsCongrA hcl hc' ih'
-      ρ p ty arms st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun hb hdir h2, ?_⟩
+      ρ p ty arms st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hcho hnh hD hrun hb hdir h2, ?_⟩
     cases h2 : ({ K with Δ := Δ } : RunCtx).D.flags (scopeOf s) (.matchInd p ty arms) |>.2
     · exact (tStepMatchInd_data (K := { K with Δ := Δ }) hInv hJI hMF hTag hTagN hST hW hE hJ hG hTK valsCongrA hcl hc' ih'
-        ρ p ty arms st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun hb hdir h2).toE huc
+        ρ p ty arms st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hcho hnh hD hrun hb hdir h2).toE huc
     · exact tStepMatchInd_proofRead (K := { K with Δ := Δ }) hInv hJI hPJ hTag hTagN hST hW hE hG hTK hPA valsCongrA hcl ih'
-        ρ p ty arms st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun hb hdir h2
+        ρ p ty arms st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hcho hnh hD hrun hb hdir h2
 
 namespace MatchIndGuards
 

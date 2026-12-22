@@ -107,7 +107,7 @@ theorem matchOneUnk_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hE : EtaTail
     {arms : List (Hint × Term)} (ih : IH K φ (m + 3)) (hdir : p.Direct) (hone : oneCtor K.Γ ty = true)
     (hty : ty ≠ "") :
     CoreSimK K ρ φ (m + 1) (.matchInd p ty arms) (fun st => 0 < st.env.size ∧ MatchUnkAt p ty arms st) := by
-  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
+  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given _ bh h
   obtain ⟨hne, hcls⟩ := hP
   obtain ⟨hnb, hunk⟩ := hcls st (Kern.rfl' st)
   obtain ⟨b₀, h₀⟩ := Machine.runs_evalCore_matchInd hnb h

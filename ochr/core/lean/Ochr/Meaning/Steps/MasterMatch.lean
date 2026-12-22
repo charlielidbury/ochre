@@ -480,7 +480,7 @@ theorem tStepMatchNat_data (hInv : TailMatchNatInv) (hJI : JoinContInv) (hMF : M
   have hgA : hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal := by rw [hgA₀, hk₀.goal]
   have hetA : (Term.matchNat p z u).EmbTyped { K with Δ := ΔA } ρA stA :=
     hTK.2.2.1 m p K ρ π st₀ stA bA () ρA ΔA πA _ none none (hp.of_kern hk₀) hacc heA₀ hpA
-      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm))
+      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm)) hcho
   have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
   have hsc : scopeOf sA = scopeOf s := by
     rw [scopeOf_rel hr, scopeOf_rel hrA, hKA.top]
@@ -714,7 +714,7 @@ theorem tStepMatchNat_proof (hInv : TailMatchNatInv) (hJI : JoinContInv) (hPJ : 
   have hgA : hintM { K with Δ := ΔA } ρA stA.goal = hintM K ρ st.goal := by rw [hgA₀, hk₀.goal]
   have hetA : (Term.matchNat p z u).EmbTyped { K with Δ := ΔA } ρA stA :=
     hTK.2.2.1 m p K ρ π st₀ stA bA () ρA ΔA πA _ none none (hp.of_kern hk₀) hacc heA₀ hpA
-      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm))
+      (het.of_absTy (show st₀.absTy = st.absTy from hk₀.absTy.symm)) hcho
   have hSA : Strict.SGood K.dm K.Γ φ sA := Strict.sgood_tagOf hS hTok htag
   have hsc : scopeOf sA = scopeOf s := by rw [scopeOf_rel hr, scopeOf_rel hrA, hKA.top]
   have hneA : 0 < stA.env.size := by rw [hKA.size]; exact hne
@@ -789,16 +789,16 @@ theorem tStepMatchNat_of {K : RunCtx} {φ : Future} (hInv : TailMatchNatInv) (hJ
     (hPj : TailProjNatG K φ) (hc : Strict.FundCtx K) (hcl : MachineClean) (hTK : TypedKeptG) : TStepMatchNat K φ := by
   intro n ih Δ ρ p z u
   refine (Classical.em p.Direct).elim (fun hdir => ?_) (fun hdir => hPj n ih Δ ρ p z u hdir)
-  intro st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD _ hrun
+  intro st k s π bh st' huc hm htn hne htd hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hcho hnh hD _ hrun
   have ih' : IH { K with Δ := Δ } φ n := ih
   have hc' : Strict.FundCtx { K with Δ := Δ } := ⟨hc.globals, hc.sorts⟩
   refine ⟨fun h2 => tStepMatchNat_data (K := { K with Δ := Δ }) hInv hJI hMF hTag hW hJ hG hRe hTK hVC hcl hc' ih' ρ p z u st k s π bh st' huc hm htn hne htd
-    hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun hdir h2, ?_⟩
+    hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hcho hnh hD hrun hdir h2, ?_⟩
   cases h2 : ({ K with Δ := Δ } : RunCtx).D.flags (scopeOf s) (.matchNat p z u) |>.2
   · exact (tStepMatchNat_data (K := { K with Δ := Δ }) hInv hJI hMF hTag hW hJ hG hRe hTK hVC hcl hc' ih' ρ p z u st k s π bh st' huc hm htn hne htd
-      hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun hdir h2).toE huc
+      hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hcho hnh hD hrun hdir h2).toE huc
   · exact tStepMatchNat_proof (K := { K with Δ := Δ }) hInv hJI hPJ hTag hW hG hPA hRE hTK hVC hcl ih' ρ p z u st k s π bh st' huc hm htn hne htd
-      hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hnh hD hrun hdir h2
+      hk hkt hkc hcl0 hrM hp hrt hr hS hv hab het hcho hnh hD hrun hdir h2
 
 /-! ## A match on a known constructor, not at the end of a body (`StepMatchNat`'s known case): STATED, not proved
 

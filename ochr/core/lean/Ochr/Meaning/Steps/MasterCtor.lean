@@ -1137,7 +1137,7 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
       (fun st => 0 < st.env.size) := by
   -- mc14: `EvalRetLFG` is a projection of `MachineClean` (`evalRetLFG_of_machineClean`, Temps/Quiet/Discharge), no longer assumed
   have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
-  intro st st' typed hint v T? s π hue hP hTY hm hctl htn htd hcd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given
+  intro st st' typed hint v T? s π hue hP hTY hm hctl htn htd hcd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given
     hgc bh hrun
   obtain ⟨b, hctor⟩ := runs_evalCore_ctor hrun
   cases m with
@@ -1181,7 +1181,7 @@ theorem ctor_coreG (hR : CtorRunG) (hHd : CtorHeadG) (hH : CtorHintG) (hSo : Cto
     ctorLoop_sim hH hSo hEF hTT hTK hOT hMT hcl hc (fun k hk => ih k (by omega)) hnr hloop Δ₁ ρ₁ π₁ s₁ _ _ [] []
       rfl rfl (hue.mono (Nat.le_of_eq hkept₁.size.symm)) (decTab_ctorTail hD htail) he₁ hseam₁ (htn₁.trans htn)
       (htd₁.trans htd) halign₁ (fun w hw => by simp at hw) ⟨htt₁, rfl, fun j w x hj => by simp at hj⟩
-      (fun j w T hj => by simp at hj) (fun _ j T hj => by simp at hj) (fieldsOk_of_ctor hv hab het hec hnh)
+      (fun j w T hj => by simp at hj) (fun _ j T hj => by simp at hj) (fieldsOk_of_ctor hv hab het hcho hec hnh)
       (fun a ha => (ctorTypedKept_of hOT).1 m typed ty c h pts as hint K ρ π st stF b₀ _ ρ₁ Δ₁ π₁ a none none hp hhead
         he₁ hseam₁.1 (het.sub fun σ hσ => by
           simp only [Term.anyAtom, Bool.or_eq_true]; exact .inr (anyAtomList_of_mem ha hσ)))

@@ -241,7 +241,7 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
     (hcl : MachineClean) {ρ : Assignment} {m : Nat} {p : Place} {ty : String} {arms : List (Hint × Term)}
     (ih : IH K φ (m + 3)) (hdir : p.Direct) (hone : oneCtor K.Γ ty = true) :
     CoreSimK K ρ φ (m + 1) (.matchInd p ty arms) (fun st => 0 < st.env.size ∧ MatchValAt p ty arms st) := by
-  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
+  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given _ bh h
   obtain ⟨hne, hcls⟩ := hP
   obtain ⟨hnb, hval⟩ := hcls st (Kern.rfl' st)
   obtain ⟨b₀, h₀⟩ := Machine.runs_evalCore_matchInd hnb h
@@ -250,7 +250,7 @@ theorem matchOneVal_coreK (hTag : MatchIndTagG) (hST : ScrutTypeG) (hTK : TypedK
     cases m with
     | zero => unfold Ochr.evalMatchInd at h₀; simp only [Machine.runs_exhausted_iff] at h₀
     | succ n => exact ⟨n, rfl⟩
-  exact matchOneVal_mi hTag hST hTK hVC hcl ih (by omega) hdir hone hnb hval hne hue hm hctl htd hp hrt hr hS hv hab het
+  exact matchOneVal_mi hTag hST hTK hVC hcl ih (by omega) hdir hone hnb hval hne hue hm hctl htd hp hrt hr hS hv hab het hcho
     hhb hec hnh hfl hok hD h₀
 
 /-- **The step for a one-constructor match not at tail on a constructor value** (`EvalSimK`, the class `MatchValAt`

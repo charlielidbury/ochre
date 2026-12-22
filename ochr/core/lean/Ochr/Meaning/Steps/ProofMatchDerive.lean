@@ -443,7 +443,7 @@ ASSUMES 8 facts: `ProofMatchRunG` (MIXED, the run's bookkeeping, stated), `ArmFi
 theorem proofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : ProofMatchRunG K₀ φ) (hFT : ArmFieldTyG)
     (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA)
     (hAB : AgreeBelowG) : ProofMatchStepG K₀ φ := by
-  intro n ih Δ ρ p ty arms hns hprop st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh _ hD
+  intro n ih Δ ρ p ty arms hns hprop st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hcho hhb hec hnh _ hD
     given hgc bh hrun
   obtain ⟨hfl2, -⟩ := hQ
   obtain ⟨hvp, hK, hgoal, habs, hlab, hTok, sA, htag, hU, hT, hTM⟩ :=
@@ -560,7 +560,7 @@ facts: `AscribeProofMatchRunG` (MIXED, stated) and `proofMatchCore`'s 7. -/
 theorem ascribeProofMatchStepG_of {K₀ : RunCtx} {φ : Future} (hRun : AscribeProofMatchRunG K₀ φ) (hFT : ArmFieldTyG)
     (hPfx : ArmPrefixInvG) (hPush : ArmPushPreG) (hConv : ArmConvG) (hRes : ErasedResTrueG) (hVC : ValsCongrA)
     (hAB : AgreeBelowG) : AscribeProofMatchStepG K₀ φ := by
-  intro n ih Δ ρ p ty arms A hns hprop st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh
+  intro n ih Δ ρ p ty arms A hns hprop st st' typed hint v T? s π hue hQ hm htl hne htd hp hrt hr hS hv hab het hcho hhb hec hnh
     hsome hD given hgc bh hrun
   obtain ⟨hfl, -⟩ := hQ
   obtain ⟨hvp, hK, hgoal, habs, hlab, hfl2, hTok, sA, htag, hU, hT, hTM⟩ :=

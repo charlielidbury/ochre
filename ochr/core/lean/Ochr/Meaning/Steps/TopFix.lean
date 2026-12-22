@@ -395,7 +395,7 @@ theorem knot_step
   have hfc : Strict.FundCtx (ctxBΔ dm D Γ P d st' ρ φ b Δa) := ⟨hfc0.globals, hfc0.sorts⟩
   have hall := fun u => hsteps (KU (ctxBΔ dm D Γ P d st' ρ φ b Δa) u) φ ⟨_, rfl⟩ (fun _ => ⟨hfc.globals, hfc.sorts⟩)
   have hT := tail_all hall ρa w.n d.body w.st₀ (fixCont w.n d.name w.start) _ π w.bh w.st₁ rfl hm htn hsz htd hgr hkt hkc hcl0 hrb hpre htie
-    hrel hsg hvals hab het hhole hdt hrt
+    hrel hsg hvals hab het hcho hhole hdt hrt
   have heq := (congrArg (fun h => runT (ctxBΔ dm D Γ P d st' ρ φ b Δa) ρa φ true h d.body
       (startAt (P.ctx dm D Γ st') ρ φ d.hs d.doms d.cod d.dec d.body b a)) hhint).trans
     (hcongr ρ ρa Δa φ b _ _)

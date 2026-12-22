@@ -157,6 +157,12 @@ theorem _root_.Ochr.Term.CurHeadOnly.val_ne {K : RunCtx} {w : Value} (h : (Term.
   have := h n b hcur
   simp [Ochr.Term.headOnlyN, Ochr.Value.headOnlyN] at this
 
+/-- **Descent** (lead162): a sub-term whose predicate follows from the term's (at a congruence former, by unfolding:
+`fun _ h => by simp_all [Ochr.Term.headOnlyN]`). -/
+theorem _root_.Ochr.Term.CurHeadOnly.of_imp {K : RunCtx} {t u : Term} (h : t.CurHeadOnly K)
+    (himp : ∀ n, t.headOnlyN n = true → u.headOnlyN n = true) : u.CurHeadOnly K :=
+  fun n b hc => himp n (h n b hc)
+
 /-- `K` changed in a field other than `cur` keeps it (the composite steps' `{ K with Δ := Δ' }`). -/
 theorem _root_.Ochr.Term.CurHeadOnly.of_cur {K K' : RunCtx} {t : Term} (hc : K'.cur = K.cur) (h : t.CurHeadOnly K) :
     t.CurHeadOnly K' := fun n b h' => h n b (hc ▸ h')

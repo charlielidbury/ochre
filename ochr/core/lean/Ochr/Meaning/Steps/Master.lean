@@ -828,7 +828,7 @@ their derivations can hand it on. -/
 def EntryC (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (st : MState) (s : SState) (t : Term)
     (C : Prop) : Prop :=
   Pre K ρ st → RecTie K ρ st → Rel K ρ φ π st s → Strict.SGood K.dm K.Γ φ s →
-    t.valsOk (Strict.ValsE K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → C
+    t.valsOk (Strict.ValsE K ρ φ) → t.absBelow st.absTy.size → t.EmbTyped K ρ st → t.CurHeadOnly K → C
 
 /-- The entry condition's `ValsP` half (lead123). -/
 theorem valsP_of_E {K : RunCtx} {ρ : Assignment} {φ : Future} {t : Term} (h : t.valsOk (Strict.ValsE K ρ φ)) :
@@ -905,9 +905,9 @@ theorem EvalAtO.of_closed {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat}
 at every hint): the closed case at no hint (`hintM none`) is the open case at every `H`. -/
 theorem EvalAtO.of_hintEq {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : Term} (hE : EvalAt K ρ φ n t)
     (heq : ∀ (tl : Bool) (H : TyS), runT K ρ φ tl H t = runT K ρ φ tl (hintM K ρ none) t) : EvalAtO K ρ φ n t := by
-  intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh h
+  intro _ st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hcho hec hnh hok hD given hgc bh h
   rw [heq] at hok ⊢
-  exact hE st st' false none v T? s π hue hm (fun e => absurd e (by decide)) hne htd hp hrt hr hS hv hab het
+  exact hE st st' false none v T? s π hue hm (fun e => absurd e (by decide)) hne htd hp hrt hr hS hv hab het hcho
     (hintBelow_none _) hec hnh (fun _ => hok) hD given hgc bh h
 
 /-- **The general statement as ONE statement** (lead85, the eleventh change, D427): the evaluation step with the
@@ -935,14 +935,14 @@ theorem evalAtH_iff {K : RunCtx} {ρ : Assignment} {φ : Future} {n : Nat} {t : 
   constructor
   · intro h
     refine ⟨fun st st' typed hint v T? s π => h st st' typed hint _ v T? s π (.inl rfl), ?_⟩
-    intro ho st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh hok hD given hgc bh hx
+    intro ho st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hcho hec hnh hok hD given hgc bh hx
     exact h st st' false none H v T? s π (.inr ⟨rfl, rfl, ho⟩) hue hm (fun e => absurd e (by decide)) hne htd hp hrt hr
-      hS hv hab het (hintBelow_none _) hec hnh (fun _ => hok) hD given hgc bh hx
-  · rintro ⟨hE, hO⟩ st st' typed hint H v T? s π htie hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD
+      hS hv hab het hcho (hintBelow_none _) hec hnh (fun _ => hok) hD given hgc bh hx
+  · rintro ⟨hE, hO⟩ st st' typed hint H v T? s π htie hue hm htl hne htd hp hrt hr hS hv hab het hcho hhb hec hnh hok hD
       given hgc bh hx
     rcases htie with rfl | ⟨rfl, rfl, ho⟩
-    · exact hE st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hhb hec hnh hok hD given hgc bh hx
-    · exact hO ho st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hec hnh (hok rfl) hD given hgc bh hx
+    · exact hE st st' typed hint v T? s π hue hm htl hne htd hp hrt hr hS hv hab het hcho hhb hec hnh hok hD given hgc bh hx
+    · exact hO ho st st' H v T? s π hue hm hne htd hp hrt hr hS hv hab het hcho hec hnh (hok rfl) hD given hgc bh hx
 
 /-- **A tail step's conclusion, with what the run keeps**: `TailOut` (some leaf `stl` where the continuation
 ran, `Out` there) with `Kept` from the start to the leaf, and the goal's meaning kept at the leaf (`OutG`; the ruling on
@@ -1134,7 +1134,7 @@ theorem eval_of_coreK {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInv
     (hany : ∀ st, P st → K.D.declOf (DecideScope.topReadings st) t ≠ .any ∧
       (K.D.declOf (DecideScope.topReadings st) t).isProof = false) (hc : CoreSimK K ρ φ n t P TY) :
     EvalSimK K ρ φ (n + 2) t P TY := by
-  intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given hgc bh h
+  intro st st' typed hint v T? s π hue hPs hty hm htl htd hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given hgc bh h
   obtain ⟨st₀, st₁, bh', hk₀, hm₀, hct, htn, htd₀, hcd₀, h₀, hk₁, hm₁, hdf₀⟩ :=
     hE n typed t hint st st' bh v T? K.D hm hD ht hcall (hany st hPs).1 (hany st hPs).2 (htd.imp id And.left) h
   -- the procedure's reading succeeds at the start: computed by the pre-pass (`eval_reads`) or handed down (`EvalAt`)
@@ -1144,7 +1144,7 @@ theorem eval_of_coreK {K : RunCtx} {ρ : Assignment} {φ : Future} (hE : EvalInv
     · exact h'.2)
   obtain ⟨hc', hkp, hkind⟩ := hc st₀ st₁ typed hint v T? s π (hue.mono (Nat.le_of_eq (ColumnC.size_of_erase hk₀.env))) (hP st st₀ hk₀ hdf₀.1 hPs) hty (hm.of_modeEq hm₀) (fun e => hct.trans (htl e)) htn htd₀ ⟨hcd₀, hrd⟩ (hp.of_kern hk₀)
     (hrt.of_kern hk₀) (hr.of_kern hk₀) hS hv
-    (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
+    (by rw [← hk₀.absTy]; exact hab) (het.of_absTy hk₀.absTy.symm) hcho (by rw [← hk₀.absTy]; exact hhb) (hec.of_kern hk₀) hnh hfl (by rw [hct]; exact hok)
     (DecTab.of_kern hk₁.symm hD) given (by rw [← hk₀.absTy]; exact hgc) bh' h₀
   rw [hct] at hc'
   exact ⟨OutG.of_kern hk₀ hk₁ hc', ((Kept.of_kern hk₀ hm₀).trans hkp).trans (Kept.of_kern hk₁ hm₁), hkind⟩

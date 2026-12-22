@@ -193,7 +193,7 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
     CoreSimK K ρ φ n (.matchInd p ty arms)
       (fun st => 0 < st.env.size ∧ st.curTail = true ∧ NotByType st (.matchInd p ty arms)) := by
   have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
-  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
+  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given _ bh h
   obtain ⟨hne, htl, hNB⟩ := hP
   -- in tail position the run is not type-checking (`CoreSimK`'s own premise)
   obtain rfl : typed = false := by
@@ -437,7 +437,7 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
     (ih : IH K φ n) (hdir : p.Direct) :
     CoreSimK K ρ φ n (.matchNat p z u) (fun st => 0 < st.env.size ∧ st.curTail = true) := by
   have hRet : EvalRetLFG := evalRetLFG_of_machineClean hcl
-  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hhb hec hnh hfl hok hD given _ bh h
+  intro st st' typed hint v T? s π hue hP _ hm hctl htn htd _ hp hrt hr hS hv hab het hcho hhb hec hnh hfl hok hD given _ bh h
   obtain ⟨hne, htl⟩ := hP
   -- in tail position the run is not type-checking (`CoreSimK`'s own premise)
   obtain rfl : typed = false := by

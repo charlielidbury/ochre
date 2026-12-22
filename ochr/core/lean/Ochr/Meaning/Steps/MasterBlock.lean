@@ -314,12 +314,12 @@ theorem stepBlockMatch {K : RunCtx} {φ : Future} (hH : BlockCallPtG K φ) (hF :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (mt : Term) (p : Place) (tag : Sem → TyS → Sem),
       BlockMatch K.Γ mt p tag → p.Direct →
       CoreSimK { K with Δ := Δ } ρ φ n mt (BlockClass K mt) (fun typed => typed = false) := by
-  intro n ih Δ ρ mt p tag hbm hdir st st' typed hint v T? s π hue hP hTY hm _ htn htd hcd hp hrt hr hS hv hab het hhb hec
+  intro n ih Δ ρ mt p tag hbm hdir st st' typed hint v T? s π hue hP hTY hm _ htn htd hcd hp hrt hr hS hv hab het hcho hhb hec
     hnh hfl hok hD given hgc bh h
   subst hTY
   obtain ⟨m, stc, st₁, fT, f, ws, tys, cls, rec, res, fills, want, defer, w, resTy, bh', hlt, hkc, htnc, hrun, hk₁, hm₁,
       hcpc, ρc, Δc, πc, tg, s₁, c, asR, sc, hext, hgc', htag, htp, htc, hentry, hargs, hpt, htmH⟩ :=
-    hH n ih Δ ρ mt p tag st st' hint given v T? s π bh hbm hdir hP hue hm htn htd hcd hp hrt hr hS hv hab het hhb hec hnh
+    hH n ih Δ ρ mt p tag st st' hint given v T? s π bh hbm hdir hP hue hm htn htd hcd hp hrt hr hS hv hab het hcho hhb hec hnh
       hfl hD hgc h
   have hrunT : runT { K with Δ := Δ } ρ φ st.curTail (hintM { K with Δ := Δ } ρ hint) mt s =
       refBlockCall { K with Δ := Δ } ρ φ (hintM { K with Δ := Δ } ρ hint) mt s₁ asR sc := by

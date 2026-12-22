@@ -331,7 +331,7 @@ theorem stepPlace_proofVar (hE1 : ErasedVarInvG) (hPB : ProofBindG)
     (hIP : InvPushProofG) (hLz : ErasedVarLazyG) :
     ∀ n, IH K φ n → ∀ (Δ : Nat → TyS) (ρ : Assignment) (x : Nat),
       ErasedProofAt { K with Δ := Δ } ρ φ n (.place (.var x)) := by
-  intro n hih Δ ρ x st st' typed hint v T? s π hue hQ hm _ hne htd hp _ hr hS _ _ _ _ _ _ hok hD _ _ bh h
+  intro n hih Δ ρ x st st' typed hint v T? s π hue hQ hm _ hne htd hp _ hr hS _ _ _ _ _ _ _ hok hD _ _ bh h
   have hQ' : (K.D.flags (DecideScope.topReadings st) (.place (.var x))).2 = true := by
     rw [← scopeOf_rel hr]; exact hQ
   obtain ⟨fr, b, hfr, hx, hb, rfl, hdp, hnb, hkept, hgoal, hcase⟩ :=
