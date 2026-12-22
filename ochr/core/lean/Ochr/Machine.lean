@@ -847,6 +847,13 @@ def Term.closeCells : Term → List Value × Term
   | .letIn _ (.ascribe (.val u) _) w | .letIn _ (.val u) w => let (us, r) := w.closeCells; (u :: us, r)
   | w => ([], w)
 
+/-- D190: a sealed program's cells' ascriptions, in `closeCells`'s order: `some A` for `let cᵢ = (uᵢ : A)`, `none` for
+`let cᵢ = uᵢ`. A fill's type is its cell's (`sealedType`). -/
+def Term.closeCellTys : Term → List (Option Term)
+  | .letIn _ (.ascribe (.val _) A) w => some A :: w.closeCellTys
+  | .letIn _ (.val _) w => none :: w.closeCellTys
+  | _ => []
+
 /-- D61 `split`: the name of a sealed program's head call (the call [Seal] marks as the
 head; one per sealed program), if it is a top-level function. -/
 def sealedHead : Term → Option String
@@ -2110,8 +2117,12 @@ writes four shapes (`closeCall`), after the cells `L = let cᵢ = uᵢ` (each as
 argument came with one), and each names its type in that function type:
 - the result, `L; f(ā)` (the head call marked): the codomain at the arguments;
 - the content of a borrow result, `L; let r = f(ā); peek(*r)`: the content of that codomain `&T`;
-- a fill, `L; f(ā); peek(cⱼ)` or `L; let r = f(ā); *r := loan_k; peek(cⱼ)`: the content of the
-  domain `&Dᵢ` of the parameter whose argument is `&cⱼ`, at the arguments before it.
+- a fill, `L; f(ā); peek(cⱼ)` or `L; let r = f(ā); *r := loan_k; peek(cⱼ)`: D190: the CELL's own
+  type, the type `cⱼ` was bound at: its ascription `Tⱼ` (the lent place's type, `closeCellTys`), else its
+  initial content's own type (`valType?`: conversion's generic run writes `let cⱼ = σ`, an unknown of the
+  domain's content). Never the callee's domain `&Dᵢ`, which is only what the cell's type was checked
+  against where the call was made: a borrow does not change the type of the place it lends, and the
+  cell's `peek` reads the type it was bound at.
 Each borrow argument `&cᵢ` stands for a borrow of its cell's initial content, as it was at the call
 (the label one not yet issued, so no place holds its loan; the copy is discarded). The head's
 function type is its value's own (`funType?`: a top-level function's declared type, a closure's
@@ -2140,13 +2151,18 @@ def sealedType (fuel : Nat) (t : Term) : M Value := privately <| unlocated do
       | .borrow (.var v) => if v < m then pure (Value.borrow next us[m - 1 - v]!) else bad s!"variable {v} is not a cell"
       | a => bad s!"the argument {a.pp []} is neither a value nor a borrow of a cell"
     pure (P, ws, as)
-  -- a fill: the content of the domain of the parameter whose argument borrows the cell read
+  -- D190: a fill: the type the cell it reads was bound at (its ascription, else its initial content's own type),
+  -- never the callee's domain; the call is not read beyond its shape
   let fill (c : Term) (v : Nat) : M Value := do
-    let (P, ws, as) ← call c
-    let some i := as.findIdx? (fun | .borrow (.var x) => x == v | _ => false) | bad s!"no argument borrows the cell it reads"
-    match (← paramTypes fuel' P ws.toList [i])[i]? with
-    | some (some (.tRef D)) => pure D
-    | _ => bad s!"the parameter {i + 1} its cell is lent to is not declared a borrow"
+    let .call (.val _) as true := c | bad "its call is not a marked call of a value"
+    unless v < m && as.any (fun | .borrow (.var x) => x == v | _ => false) do
+      bad s!"no argument borrows the cell it reads"
+    match t.closeCellTys[m - 1 - v]? with
+    | some (some (.val T)) => pure T
+    | some (some A) => bad s!"its cell's ascription {A.pp []} is not a value"
+    | _ => match ← valType? fuel' us[m - 1 - v]! with
+      | some T => pure T
+      | none => bad s!"its cell's initial content {us[m - 1 - v]!} has no type of its own"
   match rest with
   | c@(.call ..) => do let (P, ws, _) ← call c; declCallType fuel' P ws
   | .letIn _ c (.prim "peek" [.place (.deref (.var 0))]) => do

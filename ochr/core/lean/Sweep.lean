@@ -2459,6 +2459,94 @@ arguments), in the old shape (`some T`; the read's failure is the run's). MERGE(
 re-pointed, not rebuilt (VK01's sealed case, V09, V09b, HO02, the meanings' kinds). -/
 def sealedTypeQ (fuel : Nat) (t : Term) : M (Option Value) := some <$> sealedType fuel t
 
+/-! ### lead159: FT01, FT02 (reports): a FILL's type, read off the callee's domain or off its cell -/
+
+mutual
+/-- Every sealed program anywhere inside a value: its fields, its code, the texts nested in a text. -/
+def ftSealedsV : Value → List Term
+  | .succ w | .tRef w | .borrow _ w | .gloan _ w => ftSealedsV w
+  | .tEq A a b => ftSealedsV A ++ ftSealedsV a ++ ftSealedsV b
+  | .clo cs t rd | .tPi cs t rd => ftSealedsL cs ++ ftSealedsT t ++ ftSealedsRd rd
+  | .sealed t => t :: ftSealedsT t
+  | .ind _ _ _ ps fs => ftSealedsL ps ++ ftSealedsL fs
+  | .tInd _ fs => ftSealedsL fs
+  | _ => []
+def ftSealedsL : List Value → List Term
+  | [] => []
+  | v :: vs => ftSealedsV v ++ ftSealedsL vs
+def ftSealedsRd : List (DeclInfo × Value) → List Term
+  | [] => []
+  | (_, v) :: vs => ftSealedsV v ++ ftSealedsRd vs
+def ftSealedsT : Term → List Term
+  | .val v => ftSealedsV v
+  | .assign _ t | .succ t | .ref t => ftSealedsT t
+  | .letIn _ t u | .seq t u | .cong t u | .ascribe t u => ftSealedsT t ++ ftSealedsT u
+  | .matchNat _ z s => ftSealedsT z ++ ftSealedsT s
+  | .pi _ ds c => ftSealedsTL ds ++ ftSealedsT c
+  | .fix _ _ ds c _ b => ftSealedsTL ds ++ ftSealedsT c ++ ftSealedsT b
+  | .call f as _ => ftSealedsT f ++ ftSealedsTL as
+  | .eq a b c | .id a b c => ftSealedsT a ++ ftSealedsT b ++ ftSealedsT c
+  | .ctor _ _ _ ps as => ftSealedsTL ps ++ ftSealedsTL as
+  | .prim _ as | .tind _ as => ftSealedsTL as
+  | .matchInd _ _ as => ftSealedsTA as
+  | _ => []
+def ftSealedsTL : List Term → List Term
+  | [] => []
+  | t :: ts => ftSealedsT t ++ ftSealedsTL ts
+def ftSealedsTA : List (Hint × Term) → List Term
+  | [] => []
+  | (_, t) :: ts => ftSealedsT t ++ ftSealedsTA ts
+end
+
+/-- A sealed text's cells as [Close] writes them: each initial content with its ascription, if any. -/
+def ftCells : Term → List (Value × Option Term)
+  | .letIn _ (.ascribe (.val u) A) w => (u, some A) :: ftCells w
+  | .letIn _ (.val u) w => (u, none) :: ftCells w
+  | _ => []
+
+/-- A fill's shape (`sealedType`'s two fill shapes): its call and the cell its final `peek` reads (outermost first). -/
+def ftFill? (t : Term) : Option (Term × Nat) :=
+  let m := t.closeCells.1.length
+  match t.closeCells.2 with
+  | .seq c (.prim "peek" [.place (.var v)]) => if v < m then some (c, m - 1 - v) else none
+  | .letIn _ c (.seq (.assign (.deref (.var 0)) _) (.prim "peek" [.place (.var v)])) =>
+    if v == 0 || v - 1 ≥ m then none else some (c, m - v)
+  | _ => none
+
+/-- The cell's own type, as the reference's `peek` reads it: its ascription, else its initial content's `valType?`. -/
+def ftCellTy (fuel : Nat) (t : Term) (j : Nat) : M (Option Value) := do
+  match (ftCells t)[j]? with
+  | some (_, some (.val T)) => pure (some T)
+  | some (_, some A) => some <$> evalType fuel A
+  | some (u, none) => valType? fuel u
+  | none => pure none
+
+/-- The type the UNCHANGED checker read (before lead159): the content of the domain `&D` of the parameter the cell is
+lent to, at the arguments (the old `fill` helper, copied). -/
+def ftDomTy (fuel : Nat) (t : Term) : M (Option Value) := do
+  let (us, _) := t.closeCells
+  let m := us.length
+  let some (.call (.val fv) as true, j) := ftFill? t | pure none
+  let some P ← funType? fuel fv none | pure none
+  let next := (← get).nextLoan
+  let arg : Term → Option Value := fun
+    | .val w => some w
+    | .borrow (.var v) => if v < m then some (Value.borrow next us[m - 1 - v]!) else none
+    | _ => none
+  let some ws := as.mapM arg | pure none
+  let some i := as.findIdx? (fun | .borrow (.var x) => x == m - 1 - j | _ => false) | pure none
+  match (← paramTypes fuel P ws [i])[i]? with
+  | some (some (.tRef D)) => pure (some D)
+  | _ => pure none
+
+/-- FT01/FT02's class of a read `R?` (`none`: the read failed) against the cell's own type `C?` at the state `st`. -/
+def ftClass (cv : Value → Value → Bool) (R? C? : Option (Option Value)) : String :=
+  match R?, C? with
+  | _, none | _, some none => "the cell has no type of its own"
+  | none, _ | some none, _ => "the read fails"
+  | some (some R), some (some C) =>
+    if R == C then "equal" else if cv R C then "different, convertible" else "different, NOT convertible"
+
 def runT' {α : Type} (x : M α) (st : MState) : Option (α × MState) :=
   match runMachine x st 200000 with
   | (.ok a s, _, _) => some (a, s)
@@ -4693,6 +4781,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
   let mut tab := tab0
   let mut byId : Std.HashMap Nat (OpenE × Option (Option (Value × Option Value) × MState)) := {}
   let mut kids : Std.HashMap Nat (Array Nat) := {}
+  let mut ftSeen : Std.HashSet String := {}     -- lead159: FT01/FT02 count each fill text once per run
   for (o, ex?) in closed do
     byId := byId.insert o.id (o, ex?)
     if let some q := o.par then kids := kids.insert q ((kids.getD q #[]).push o.id)
@@ -5789,6 +5878,32 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       let sb2 := embs.filter (dataHole 12)
       tab := noteC tab s!"SB02 (report) a value embedded in a held or running term holding ⊥ in a data position | {ownStr p.own}"
         (!sb2.isEmpty) (clsOf pg "own") w (exs s!"{sb2.head?.map (clip ·.pp 120)}")
+      -- lead159: FT01 (report): at every sealed program of a FILL shape the state holds (Ω, a stored type, an
+      -- unknown's type, the goal) or embeds in a held or running term, the type the checker reads (`sealedType`)
+      -- against the cell's own type (its ascription, else its initial content's `valType?`), as the reference's `peek`
+      -- reads it; FT02 (report): the callee's domain reading (the checker's before lead159) against the same. Each
+      -- distinct text once per run; the class by its cell's ascription
+      let held := omegaVs ++ embs ++ ((bindings p.st.env).filterMap fun (_, _, b) => b.ty) ++ p.st.absTy.toList ++
+        p.st.goal.toList
+      for t in held.flatMap ftSealedsV do
+        let some (_, j) := ftFill? t | continue
+        let key := t.pp []
+        if ftSeen.contains key then continue
+        ftSeen := ftSeen.insert key
+        let asc := match (ftCells t)[j]? with | some (_, some _) => "ascribed" | _ => "unascribed"
+        let C? := (runT' (ftCellTy 1000 t j) p.st).map (·.1)
+        let R? := (runT' (sealedTypeQ 1000 t) p.st).map (·.1)
+        let D? := (runT' (ftDomTy 1000 t) p.st).map (·.1)
+        let shw (X? : Option (Option Value)) : String := match X? with
+          | some (some X) => clip X.pp 60 | some none => "none" | none => "fails"
+        let ex := s!"{w}: {clip key 160} | read {shw R?} | domain {shw D?} | cell {shw C?}"
+        let cv (X Y : Value) : Bool := (runT' (conv 1000 X Y) p.st).map (·.1) == some true
+        let c1 := ftClass cv R? C?
+        tab := noteC tab "FT01 (report: every fill, by class) a fill's type as the checker reads it (sealedType) against its cell's own type"
+          true s!"{c1} | {asc}" w ex
+        let c2 := ftClass cv D? C?
+        tab := noteC tab "FT02 (report: every fill, by class) a fill's type read off the callee's domain against its cell's own type"
+          true s!"{c2} | {asc}" w ex
     -- batch 8: the erased match on a proof (`ProofMatchRunG`) and the erased call of a lemma (`LemmaCallRunG`,
     -- `LemmaHeadG`), at every evaluation the table reads as a proof
     if p.own.isSome && modeR p.st && !(inv && pEB) then
