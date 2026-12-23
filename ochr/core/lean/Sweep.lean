@@ -3708,13 +3708,14 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
                     else some "a type value not typed by Sort of its sort, or its sort 0 not exactly at a proposition"
                 | _, _ => some "a type value whose sort or propositionhood the checker cannot read"
               else none
+        -- lead165: VK01d (REPORT) `⋆`/`⊥` at a DEFERRED hint (lead164's (H) class: where `ValAgreeG` needs the hint's premise),
+        -- OUTSIDE VK01's guard: a deferred hint is made only by an in-place call's UNCHECKED body run, where `⋆` is not owed
+        if (w0 matches .proof | .bot) && (o.hg.1.map deferred == some true) then
+          tab := noteC tab s!"VK01d (report) ⋆ or ⊥ at a deferred hint | {k} | {typedS}{gS}" false cls w ""
         if owed && !bare then
           -- RULING-92-1 (1): a REPORT row until the checker's repair (an unwanted unchecked `.val` returns no type) was
           -- merged; it failed at 4 covered runs (HashMapLookupTests.SlotGetMutRead, .SlotGetFind), where `ValInvG` was
           -- FALSE. GATING since lead94 (D179 merged: main 900da8327, through spine-mc14 dcb32fe9e)
-          -- lead165: VK01d (REPORT) `⋆`/`⊥` at a DEFERRED hint (lead164's (H) class: where `ValAgreeG` needs the hint's premise)
-          if (w0 matches .proof | .bot) && (o.hg.1.map deferred == some true) then
-            tab := noteC tab s!"VK01d (report) ⋆ or ⊥ at a deferred hint | {k} | {typedS}{gS}" false cls w ""
           tab := noteC tab s!"VK01 ValAgreeG (checker half) and ValInvG (type half): the type returned is the kind's own form | {k} | {typedS}{gS}"
             vk.isSome cls w (exs s!"{vk.getD ""}: {clip w0.pp 60} : {clip T.pp 60} (hint {o.hg.1.map (clip ·.pp 60)}; wantTy {a.wantTy})")
         -- VK01c (report): an unchecked run whose context does not want the type (`wantHere` false) returns the hint
