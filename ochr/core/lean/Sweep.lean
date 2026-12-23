@@ -4806,6 +4806,96 @@ partial def piValsDeep (v : Value) : List Value :=
     | _ => []
   here ++ (kids ++ codeVals v).flatMap piValsDeep
 
+/-- lead168: a type value's form, for the rows' classes. -/
+def tyFormS : Value → String
+  | .tNat => "Nat" | .tUnit => "Unit" | .tRef _ => "&A" | .tEq .. => "Eq" | .tInd n _ => s!"data {n}"
+  | .tPi .. => "Π" | .sort l => s!"sort {l}" | .abs _ => "an unknown" | .sealed _ => "a sealed program"
+  | .proof => "⋆" | .bot => "⊥" | _ => "another value"
+
+def isTyFormS : Value → Bool
+  | .tNat | .tUnit | .tRef _ | .tEq .. | .tInd .. | .tPi .. | .sort _ => true
+  | _ => false
+
+/-- lead168: the private copy a formation test runs on (`tyOkS`). -/
+def shadowSt (st0 : MState) : MState :=
+  { st0 with
+      curDecl := none
+      tailDecl := none
+      headEval := false
+      inPlace := false
+      tailNext := false
+      curTail := false
+      wantTy := false
+      wantHere := false
+      deferCallTy := false
+      deferHere := false
+      liveScope := false
+      copying := false
+      erasedDepth := 0
+      obsFrame := none
+      lastErased := false
+      lastProof := false }
+
+/-- lead168 (TS01, lead167's S-0): the computable SHADOW of `Strict.TyOk` (Strict/VOkDef.lean): the checker's own
+formation tests re-run on the stored type value, each on a private copy of the state (`runT'`): `.sort l` with `l ≤ 3`
+(`.sort 3` is (E1), counted apart by the row); an unknown or a sealed program whose sort the checker reads (`sortOf?`);
+`&A`: `A` borrow-free and `isBorrowable` (`sortOf? A = some 1`), as `.ref`'s formation; `Eq(A, a, b)`: `A` a type and each
+side's type (`valType?`) converting to `A` (`expectTy`; a side with no readable type is not tested, as `expectTy` with
+`none`); `D(ps)`: `checkParams` (each parameter against its declared type, with the earlier ones bound; no borrow
+parameter) at the parameters' `valType?`; a Π-type: its sort read (`sortOf?`). Recursing into a carrier, a borrowed type,
+and a parameter that is a type. The failures' reasons (empty: passes). -/
+partial def tyOkS (st0 : MState) (T : Value) : List String :=
+  -- the private copy: the run's one-shot flags and modes off (a formation test runs as at a fresh `eval`'s start;
+  -- left on, a `curDecl` handed to the next `eval` fires the pre-pass's INTERNAL check on the test's own terms)
+  let st : MState := shadowSt st0
+  let run {α : Type} (x : M α) : Option α := (runT' x st).map (·.1)
+  let sorted (x : Value) : Bool := ((run (sortOf? 1000 x)).join).isSome
+  match T with
+  | .tNat | .tUnit => []
+  | .sort l => if l ≤ 3 then [] else [s!"a sort above Type₂ (sort {l})"]
+  | .abs σ => if sorted T then [] else [s!"the unknown σ{σ} is not read as a type (sortOf? none)"]
+  | .sealed _ => if sorted T then [] else ["a sealed program not read as a type (sortOf? none)"]
+  | .tPi .. => if sorted T then [] else ["a Π-type whose sort the checker does not read (sortOf? none)"]
+  | .tRef A =>
+    (if A.typeHasRef then ["&A: A holds a borrow type"] else []) ++
+    (if run (isBorrowable 1000 A) == some true then []
+     else [s!"&A: A not in Type₀ (sortOf? {(run (sortOf? 1000 A)).join})"]) ++
+    (tyOkS st A).map ("inside &A: " ++ ·)
+  | .tEq A a b =>
+    let side (nm : String) (x : Value) : List String := match runMachine (valType? 1000 x) st 200000 with
+      | (.fail (.error e _), _, _) => [s!"Eq: the type of the {nm} side fails: {clip e 300}"]
+      | (.fail (.stuck _), _, _) | (.exhausted _, _, _) => [s!"Eq: the type of the {nm} side does not finish"]
+      | (.ok none _, _, _) => []
+      | (.ok (some Tx) _, _, _) => if run (conv 1000 Tx A) == some true then []
+          else [s!"Eq: the {nm} side's type {clip Tx.pp 60} is not {clip A.pp 60}"]
+    (if sorted A then [] else ["Eq: the carrier is not a type"]) ++ (tyOkS st A).map ("Eq's carrier: " ++ ·) ++
+      side "left" a ++ side "right" b
+  | .tInd n ps =>
+    let chk : M Unit := do
+      let d ← lookupInd n
+      if d.params.length != ps.length then err s!"{ps.length} parameters, {d.params.length} declared"
+      checkParams 1000 d n ps.toArray (← ps.mapM (valType? 1000)).toArray
+    (match runMachine chk st 200000 with
+     | (.ok _ _, _, _) => []
+     | (.fail (.error e _), _, _) => [s!"data {n}: checkParams fails: {clip e 400}"]
+     | (.fail (.stuck _), _, _) => [s!"data {n}: checkParams is stuck"]
+     | (.exhausted _, _, _) => [s!"data {n}: checkParams does not finish"]) ++
+    (ps.filter isTyFormS).flatMap fun p => (tyOkS st p).map (s!"data {n}'s parameter: " ++ ·)
+  | v => [s!"not a type value ({tyFormS v}: {clip v.pp 60})"]
+
+/-- lead168: the shadow of `K.uc` (the unchecked suffix's first frame) at a recorded run: `none` at a checked run (and a
+tail run under one); at an unchecked run, the top frame at the entry of the outermost unchecked run around it, walking up
+through unchecked and tail runs to the first checked one, capped by the run's own top frame (a fresh environment: a
+sealed re-run, a comparison, a stuck scrutinee at frame 0). `UcEntry` asks `k < st.env.size`. -/
+def ucShadow (p : OpenE) (ancs : List OpenE) : Option Nat := Id.run do
+  if p.own == some true then return none
+  let mut k : Option Nat := none
+  for q in p :: ancs do
+    if q.own == some true then break
+    if q.own == some false then
+      k := some (min (k.getD (q.st.env.size - 1)) (q.st.env.size - 1))
+  return k.map (min (p.st.env.size - 1))
+
 /-- The seams of every run of one verdict's trace, and the named facts tested at them (lead79). -/
 def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List String) (w : String)
     (closed : Array (OpenE × Option (Option (Value × Option Value) × MState)))
@@ -4814,6 +4904,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
   let mut byId : Std.HashMap Nat (OpenE × Option (Option (Value × Option Value) × MState)) := {}
   let mut kids : Std.HashMap Nat (Array Nat) := {}
   let mut ftSeen : Std.HashSet String := {}     -- lead159: FT01/FT02 count each fill text once per run
+  let mut tyCache : Std.HashMap String (List String) := {}  -- lead168: TS01's shadow, by closed type
   for (o, ex?) in closed do
     byId := byId.insert o.id (o, ex?)
     if let some q := o.par then kids := kids.insert q ((kids.getD q #[]).push o.id)
@@ -4940,6 +5031,105 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
           let who := if !b then "a temporary" else if d.startsWith s!"binding {g} " then "the self slot (named as the function)" else "another binding"
           tab := noteC tab "CH02t (report) at a type-checking run, the holders of the function under check" true
             s!"{who} {rootS v} | {pvS}{if pg then " | GATED" else ""}" w (exs s!"under check {g}; {d} = {clip v.pp 80}")
+    -- lead168 (lead167's design; the orchestrator's ruling of 23 December: MEASURE FIRST): TS01, TS02 (S-0, S-0b),
+    -- SF01, SF02, SF03 (F-0, F-0b, F-0c), over the definitions' mirrors (`Steps.tyHeldList`, Steps/Statements.lean;
+    -- `MState.selfSlots`, `Term.selfHeadOnlyRaw`, `MState.wfSelfBad`, Strict/Comb.lean) and `tyOkS`, the shadow of
+    -- `Strict.TyOk`. The boundary `K.uc` by `ucShadow`. "entry"/"exit": the run's recorded entry and exit states.
+    let gS := if pg then " | GATED" else ""
+    let ucS := ucShadow p ancs
+    let ucStr := match ucS with | none => "no boundary" | some k => s!"boundary {k}"
+    let stsE : List (String × MState) := ("entry", p.st) :: (match pex? with | some (_, b) => [("exit", b)] | none => [])
+    let posS : Ochr.Meaning.Steps.TyPos → String
+      | .bindTy .. => "a binding's type" | .lazyP .. => "a deferred type" | .tempTy .. => "a temporary's type"
+      | .absTy _ => "a referenced unknown's type" | .goal => "the goal" | .later => "a deferred call type"
+    let formC (T : Value) : String := match T with | .tInd .. => "data" | _ => tyFormS T
+    for (whenS, st) in stsE do
+      let refd := refdSet st
+      let held := Ochr.Meaning.Steps.tyHeldList ucS st (fun σ => refd[σ]?.getD false)
+      let mut items : List (String × String × Value) := held.map fun (q, T) => (posS q, s!"{repr q}", T)
+      if whenS == "exit" then
+        if let some (some (v, some T), _) := pex? then
+          if !tokThruS v then items := items ++ [("the returned type (the temporary it becomes)", "returned", T)]
+      -- TS01: every stored type passes the shadow; `.sort 3` allowed and counted apart (TS01s)
+      for (ps, pd, T) in items do
+        let key := s!"{st.inds.length}|{st.globals.length}|{T.pp}"
+        let cacheable := !((List.range st.absTy.size).any (T.hasAbs ·))
+        let rs : List String := match (if cacheable then tyCache.get? key else none) with
+          | some r => r
+          | none => tyOkS st T
+        if cacheable then tyCache := tyCache.insert key rs
+        let rk : String := match rs.head? with | some r => clip (r.splitOn ": ").head! 70 | none => ""
+        tab := noteC tab "TS01 (gat·ing) every type the state stores (TyHeldAt's positions, guarded by tokAt/tokThru; and the returned type) passes the checker's formation re-run on it (the shadow of TyOk; .sort 3 allowed, TS01s)"
+          (!rs.isEmpty) (if rs.isEmpty then clsOf pg "own" else s!"{ps} | {formC T} | {rk} | {ownStr p.own} | {pvS}{gS}") w
+          (exs s!"{rs.take 2} AT {whenS} state, {ps} ({pd}), {ucStr}: {clip T.pp 200}")
+        if !rs.isEmpty then
+          tab := noteC tab "TS01p (report) TS01's violations by program, position and reason" true
+            s!"{w} | {ps} | {rk}{gS}" w (exs s!"{whenS} state, {ps} ({pd}), {ucStr}: {clip T.pp 200}")
+        tab := noteC tab "TS01k (report) TS01's tested types by position and run kind" true
+          s!"{ps} | {ownStr p.own}" w (exs s!"{pd}: {clip T.pp 80}")
+        tab := noteC tab "TS01q (report) TS01's tested types by form" true (formC T) w (exs s!"{ps} ({pd}): {clip T.pp 80}")
+        if T matches .sort 3 then
+          tab := noteC tab "TS01s (report) the (E1) exception: a stored .sort 3 (Type₂, the model's missing universe)" true
+            s!"{ps} | {ownStr p.own} | {whenS} | {pvS}{gS}" w (exs s!"{whenS} state, {ps} ({pd}), {ucStr}")
+      -- TS02: bindings holding the token (through wrappers) outside the erased positions, at a stored type that fails
+      -- the shadow, is a sort at or above Type₂, or is absent (reference type err)
+      for fi in [0:st.env.size] do
+        let fr := st.env[fi]!
+        for bi in [0:fr.binds.size] do
+          let bd := fr.binds[bi]!
+          if tokThruS bd.val && !(Ochr.Meaning.Steps.tokAt ucS st.env fi bi) then
+            let (bad, cls, why) : Bool × String × String :=
+              if bd.recUid.isSome then (false, "the self slot (its type is the context's)", "")
+              else match bd.ty, bd.lazyTy with
+              | some T, _ =>
+                let rs := tyOkS st T
+                let hi := match T with | .sort l => decide (3 ≤ l) | _ => false
+                let srt := ((runT' (sortOf? 1000 T) st).map (·.1)).join
+                if !rs.isEmpty then (true, "a stored type that fails the shadow", s!"{rs.take 1} AT {clip T.pp 80}")
+                else if hi then (true, "a stored sort at or above Type₂", clip T.pp 80)
+                else (false, s!"a stored type that passes, of sort {srt}", clip T.pp 80)
+              | none, some _ => (false, "no stored type, deferred", "")
+              | none, none => (true, "no stored type and none deferred (reference type err)", "")
+            let wrapS := if bd.val matches .proof then "bare ⋆" else "⋆ through wrappers"
+            tab := noteC tab "TS02 (report) a binding holding ⋆ outside the erased positions at a stored type that fails the shadow, is a sort at or above Type₂, or is absent"
+              bad s!"{cls} | {wrapS} | {ownStr p.own} | {whenS} | {w}{gS}" w
+              (exs s!"binding {bd.hint.name} (frame {fi}, slot {bi}), proof flag {bd.proof}, {whenS} state, {ucStr}: {why}")
+            tab := noteC tab "TS02k (report) TS02's tested bindings by class" true
+              s!"{cls} | {wrapS} | {ownStr p.own} | {whenS}" w (exs s!"binding {bd.hint.name}: {why}")
+      -- SF02: `MState.WFSelf` at every state with a function under check on the [Rec] stack
+      if st.recStack.any fun c => c.fn matches .gfn _ then
+        let bad := st.wfSelfBad
+        tab := noteC tab "SF02 (gat·ing) F2: every unmarked binding's value and stored type name a function under check only at a call's head (MState.WFSelf)"
+          (!bad.isEmpty) (match bad.head? with
+            | some (n, _, _, b) => s!"{whenS} | {ownStr p.own} | {if b.val.headOnlyN n then "its stored type" else "its value"} | {w}{gS}"
+            | none => s!"{whenS} | {ownStr p.own} | {pvS}{gS}") w
+          (exs s!"{whenS}: {bad.take 2 |>.map fun (n, f, i, b) => s!"{n}: binding {b.hint.name} (frame {f}, slot {i}) = {clip b.val.pp 80} : {b.ty.map fun (T : Value) => clip T.pp 60}"}")
+        tab := noteC tab "SF02k (report) SF02's tested states by run kind and state" true
+          s!"{whenS} | {ownStr p.own} | {pvS}" w (exs "")
+    if !curNs.isEmpty then
+      -- SF01: F1 by the slot's MARK, with the guard; the flags wherever it fails without the guard (SF01f)
+      let slots := p.st.selfSlots
+      let raw := p.t.selfHeadOnlyRaw p.st
+      let guard := p.st.inPlace || p.st.headEval
+      let slotS := if slots.isEmpty then "no marked slot in the top frame" else "a marked slot in the top frame"
+      tab := noteC tab "SF01 (gat·ing) F1: at the self slot's index (found by its mark) the term reads it only as a call's head, outside in-place reads (Term.SelfHeadOnly)"
+        (!raw && !guard) (if raw || guard then clsOf pg "own" else s!"{clsOf false "own"} | {w}{gS}") w
+        (exs s!"under check {curNs}, self slots {slots}, inPlace {p.st.inPlace}, headEval {p.st.headEval}")
+      tab := noteC tab "SF01k (report) SF01's tested runs by run kind and slot" true s!"{ownStr p.own} | {slotS} | {pvS}{gS}" w
+        (exs s!"under check {curNs}")
+      if !raw then
+        tab := noteC tab "SF01f (report) where F1 fails WITHOUT its guard: the flags inPlace, headEval" true
+          s!"{ownStr p.own} | inPlace {p.st.inPlace} | headEval {p.st.headEval} | {former p.t} | typing flag {p.st.typing} | {pvS}{gS}" w
+          (exs s!"under check {curNs}, self slots {slots}; around it {ancTs.take 2 |>.map fun t => clip (t.pp []) 160}")
+      -- SF03: the returned value is `CurFree`, outside the two flags
+      if !guard then
+        if let some (some (v, _), _) := pex? then
+          let badNs := curNs.filter (!v.headOnlyN ·)
+          tab := noteC tab "SF03 (gat·ing) F2': outside in-place reads, the value an evaluation returns names the function under check only at a head (Value.CurFree)"
+            (!badNs.isEmpty) (if badNs.isEmpty then clsOf pg "own" else s!"{clsOf false "own"} | {if v matches .gfn _ then "at the root" else "inside"} | {w}{gS}") w
+            (exs s!"under check {curNs}: returned {clip v.pp 120}")
+          tab := noteC tab "SF03k (report) SF03's tested ends by run kind and value" true
+            s!"{ownStr p.own} | {valKind v (some none)} | {pvS}{gS}" w (exs "")
     -- lead153 (RE01, report; rows 295 and 164): the holder of a live borrow at a TYPE-CHECKING run's states, by the kind
     -- the checker's end reads (`endBorrow`: the re-test `repackCheck … "a borrow of it ends"` runs only at a holder whose
     -- root is the borrow and whose STORED type (`tyAt`, the `ty` field) is `&A`): a temporary; a binding with a stored
