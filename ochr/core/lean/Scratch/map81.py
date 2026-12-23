@@ -55,9 +55,10 @@ CASES = {
     # lead92 (D437): ValKindsG derived from ValAgreeG and ValRefG
     # lead109: split by the run flag: an untyped run's step needs no ValRefG (stepVal_untyped); the type-checking run's
     # lead158: stepVal_untyped's class excludes an embedded block head too (StepValU, the ruling (C) of 22 December)
-    'val': [('stepVal_untyped', 'StepValKinds.lean', lambda c: 'unchecked' in c and 'val block head' not in c),
+    # lead170: both steps' class excludes `⋆`/`⊥` at a deferred hint (ValDeferredHole; mapCls tags " | val deferred hole")
+    'val': [('stepVal_untyped', 'StepValKinds.lean', lambda c: 'unchecked' in c and 'val block head' not in c and 'val deferred hole' not in c),
             # lead140: stepVal_of3's class excludes an embedded block head (StepValNB; Sweep's mapCls tags " | val block head")
-            ('stepVal_of3', 'StepValKinds.lean', lambda c: 'checked' in c and 'unchecked' not in c and 'val block head' not in c)],
+            ('stepVal_of3', 'StepValKinds.lean', lambda c: 'checked' in c and 'unchecked' not in c and 'val block head' not in c and 'val deferred hole' not in c)],
     'call': [('stepCallG_unerased', 'MasterCall.lean', lambda c: 'unerased' in c and 'head global' in c),
              ('stepCallPlace_unerased', 'MasterCallPlace.lean', lambda c: 'unerased' in c and 'head place' in c)],
     'nat': [('stepNat', 'MasterType.lean', ALL)],

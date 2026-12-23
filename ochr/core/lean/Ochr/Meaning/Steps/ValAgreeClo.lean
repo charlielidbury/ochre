@@ -150,6 +150,8 @@ def ValAgreeRestG : Prop :=
     (strictVal K.dm.read w (meanV K ρ φ H w, { valT K ρ φ H w with label := none }) s).isSome →
     AgreeOwed K w →
     (∀ g, w = .gfn g → K.cur.map (·.1) ≠ some g) →
+    -- lead170 (the orchestrator's ruling (1), 23 December): as `ValAgreeG`, not `⋆` or `⊥` at a deferred hint
+    ¬ ValDeferredHole w hint →
     (Value.tyS K.dm K.M K.Γ ρ T).m = (valT K ρ φ H w).m
 
 /-- **`ValAgreeG` DERIVED** (lead118) from `ValInvG` (CHECKER, swept V07/V08: the type returned is `valType?`'s, or
@@ -158,14 +160,14 @@ since lead149, `valAgree_sealed`) and the residue `ValAgreeRestG`: at a closure 
 checker's type is its Π-type (`valType?_cloFix`), which means the reference's type of the closure where its meaning is
 in that Π (`valAgree_vok_clo`, from `VOk`) or its code is not erased (`valAgree_model_clo`). -/
 theorem valAgreeG_of (hVI : ValInvG) (hSTA : SealedTypeAgreeG) (hRest : ValAgreeRestG) : ValAgreeG := by
-  intro K ρ φ π n typed w hint given st st' bh T s H hk hue hm hp hr hS het hec hvok h hD hH hsv hag hcur hnb
+  intro K ρ φ π n typed w hint given st st' bh T s H hk hue hm hp hr hS het hec hvok h hD hH hsv hag hcur hnb hdh
   have rest : ValAgreeRestKind K ρ φ w → _ := fun hk' =>
-    hRest K ρ φ π n typed w hint given st st' bh T s H hk' hk hue hm hp hr hS het hec hvok h hD hH hsv hag hcur
+    hRest K ρ φ π n typed w hint given st st' bh T s H hk' hk hue hm hp hr hS het hec hvok h hD hH hsv hag hcur hdh
   by_cases hclo : ∃ cs self hs ds c dec body rd, w = .clo cs (.fix self hs ds c dec body) rd
   · obtain ⟨cs, self, hs, ds, c, dec, body, rd, rfl⟩ := hclo
     -- the checker half: the type returned is the Π-type
     have hT : T = .tPi cs (.pi hs ds c) rd := by
-      obtain ⟨-, -, -, -, hform⟩ := hVI n typed _ hint given st st' bh _ (some T) hm h
+      obtain ⟨-, -, -, -, hform⟩ := hVI n typed _ hint given st st' bh _ (some T) hm hdh h
       rcases valInv_type_of (fun _ _ _ _ hr' => valType?_cloFix hr') (fun e => by cases e) (fun _ e => by cases e)
         hform with e | e
       · cases e
@@ -189,7 +191,7 @@ theorem valAgreeG_of (hVI : ValInvG) (hSTA : SealedTypeAgreeG) (hRest : ValAgree
       exact absurd ⟨cs, self, hs, ds, c, dec, body, rd, rfl⟩ hclo
     · by_cases hs : ∃ t, w = .sealed t
       · obtain ⟨t, rfl⟩ := hs
-        exact valAgree_sealed hVI hSTA hm hp het hvok hec.vals.1 h
+        exact valAgree_sealed hVI hSTA hm hp het hvok hec.vals.1 hdh h
       · exact rest ⟨fun cs t rd e => hc ⟨cs, t, rd, e⟩, fun t e => hs ⟨t, e⟩⟩
 
 end Ochr.Meaning.Steps.Form.Master

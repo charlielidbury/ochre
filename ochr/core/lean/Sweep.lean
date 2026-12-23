@@ -4487,7 +4487,7 @@ def asgPlainClassAt (st : MState) (t : Term) (own : Option Bool) : Bool :=
 /-- The map (lead81, task 2): a run's former and the case its step's derivation splits on: the table's reading at the
 start erased or not (`declOf … |>.isProof`, the derivations' `isProof = false`), checked or not, and by former the
 place's shape, the call's head, the `let`'s right-hand side. -/
-def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
+def mapCls (st : MState) (t : Term) (own : Option Bool) (hint : Option Value := none) : String :=
   let er := match declOfAt st t with
     | some d => if d.isProof then "erased" else "unerased"
     | none => "no reading"
@@ -4511,7 +4511,13 @@ def mapCls (st : MState) (t : Term) (own : Option Bool) : String :=
   let ap := if asgPlainClassAt st t own then " | assign plain class" else ""
   -- lead140: an embedded block head, outside `stepVal_of3`'s class (the map excludes it from that step)
   let vbh := match t with | .val w => if isBlockHeadV w then " | val block head" else "" | _ => ""
-  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}{blk}{tl}{ap}{vbh}"
+  -- lead170 (the orchestrator's ruling (1), 23 December): `⋆` or `⊥` at a DEFERRED hint (`ValDeferredHole`, the shape
+  -- `deferredHint?` and row VK01d read), outside both embedded-value steps' class (the map excludes it from them)
+  let vdh := match t, hint with
+    | .val .proof, some (.sealed (.prim "⋄hint" (.val _ :: _))) | .val .bot, some (.sealed (.prim "⋄hint" (.val _ :: _))) =>
+      " | val deferred hole"
+    | _, _ => ""
+  s!"{former t} | {ownStr own} | {er}{if sub.isEmpty then "" else " | " ++ sub}{blk}{tl}{ap}{vbh}{vdh}"
 
 /-! ### lead85, job 1 (a): the hint at an unchecked run (rows HO00 to HO02)
 
@@ -5216,7 +5222,7 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
         true (clsOf pg kind) w (exs kind)
     -- the map (lead81, task 2): every COVERED (gated) run, by former and the case its step's derivation splits on
     if pg then
-      tab := noteC tab "Z00 (report) MAP: covered runs by former and case" true (mapCls p.st p.t p.own) w ""
+      tab := noteC tab "Z00 (report) MAP: covered runs by former and case" true (mapCls p.st p.t p.own p.hg.1) w ""
     -- task 3 (lead81, docs/31 D418): the constructor application's seams, at every covered UNERASED run (the table's
     -- reading at the start no proof): its direct sub-runs in order, by role
     if pg && p.own.isSome && (p.t matches .ctor ..) && (declOfAt p.st p.t).map (·.isProof) != some true then
