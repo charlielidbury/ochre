@@ -1257,6 +1257,45 @@ inductive HeldAt (st : MState) : Bool → Value → Prop
   | bind {f i : Nat} {fr : Frame} {b : Binding} : st.env[f]? = some fr → fr.binds[i]? = some b → HeldAt st false b.val
   | temp {f i : Nat} {fr : Frame} {v : Value} : st.env[f]? = some fr → fr.temps[i]? = some v → HeldAt st true v
 
+/-- **Where the checker's state stores a TYPE** (lead167's design (S1), §1.3, lead124's burst-4 constructors restricted to
+types; lead168: DEFINITION ONLY, MEASURED FIRST by Sweep's TS01/TS02, `OPEN.md`; no statement reads it yet). A binding
+at a token position of the unchecked suffix is NOT a position (`tokAt u`, the same guard as `Rel.skel`'s `eraseTok`);
+neither is the type of a temporary holding the token through its wrappers (`tokThru`, `AgreeOwed`'s guard). The self
+slot (marked, `recUid`) is excluded from `bindTy`: its reference type is the context's (`Binding.refTy`). An unknown's
+type counts only at a referenced unknown (`MState.Refd`, as `Asg.absLv` and `DeltaOk` read it). -/
+inductive TyHeldAt (u : Option Nat) (st : MState) : Value → Prop
+  | bindTy {f i : Nat} {fr : Frame} {b : Binding} {T : Value} : st.env[f]? = some fr → fr.binds[i]? = some b →
+      tokAt u st.env f i = false → b.recUid = none → b.ty = some T → TyHeldAt u st T
+  | lazyP {f i : Nat} {fr : Frame} {b : Binding} {P : Value} {ws : List Value} {j : Nat} : st.env[f]? = some fr →
+      fr.binds[i]? = some b → tokAt u st.env f i = false → b.lazyTy = some (P, ws, j) → TyHeldAt u st P
+  | tempTy {f i : Nat} {fr : Frame} {v T : Value} : st.env[f]? = some fr → fr.temps[i]? = some v →
+      tokThru v = false → fr.tempTys[i]? = some (some T) → TyHeldAt u st T
+  | absTy {σ : Nat} {T : Value} : st.absTy[σ]? = some T → st.Refd σ → TyHeldAt u st T
+  | goal {G : Value} : st.goal = some G → TyHeldAt u st G
+  | later {P : Value} {ws : List Value} : st.callTyLater = some (P, ws) → TyHeldAt u st P
+
+/-- `TyHeldAt`'s constructors as tags (lead168): which position a stored type is at. -/
+inductive TyPos
+  | bindTy (f i : Nat) | lazyP (f i : Nat) | tempTy (f i : Nat) | absTy (σ : Nat) | goal | later
+deriving Repr, BEq, Inhabited
+
+/-- **`TyHeldAt`, enumerated** (lead168; the checker-side shadow lead167's S-0 names), given a Bool mirror `refd` of
+`MState.Refd`. Its agreement with `TyHeldAt` (`∀ σ, refd σ = true ↔ st.Refd σ → (TyHeldAt u st T ↔ ∃ p, (p, T) ∈
+tyHeldList u st refd)`) is NOT PROVED here: left to the builder who first uses it (lead168's report). -/
+def tyHeldList (u : Option Nat) (st : MState) (refd : Nat → Bool) : List (TyPos × Value) :=
+  (st.env.toList.zipIdx.flatMap fun (fr, f) =>
+    (fr.binds.toList.zipIdx.flatMap fun (b, i) =>
+      if tokAt u st.env f i then [] else
+        (match b.recUid, b.ty with | none, some T => [(TyPos.bindTy f i, T)] | _, _ => []) ++
+        (match b.lazyTy with | some (P, _, _) => [(TyPos.lazyP f i, P)] | none => [])) ++
+    (fr.temps.toList.zipIdx.flatMap fun (v, i) =>
+      if tokThru v then [] else match fr.tempTys[i]? with
+        | some (some T) => [(TyPos.tempTy f i, T)]
+        | _ => [])) ++
+  (st.absTy.toList.zipIdx.filterMap fun (T, σ) => if refd σ then some (TyPos.absTy σ, T) else none) ++
+  (st.goal.toList.map fun G => (TyPos.goal, G)) ++
+  (st.callTyLater.toList.map fun (P, _) => (TyPos.later, P))
+
 /-- **What a temporary may hold** (lead134; the design's clause WF-T, `OPEN.md` row 252, and D127): no loan and no mark
 anywhere in it (`Value.hasLoanOrMark`: sealed programs, closures and captures included), no borrow below its root
 (`StClean`'s clause, mc13's "no borrow inside data": a borrow's content holds no borrow), and, at a borrow, a content

@@ -225,6 +225,71 @@ theorem _root_.Ochr.Term.valsOkList_mem {P : Value → Prop} : ∀ {ts : List Te
     · exact h1
     · exact Term.valsOkList_mem h2 t' h
 
+/-! ### The function under check as a value (lead167's design (F), §2.2; lead168: DEFINITIONS ONLY, MEASURED FIRST)
+
+lead167 recommended F1 (`Term.SelfHeadOnly`, a new conjunct of `EntryC`), F2 (`WFSelf`, a clause of `Inv`) and F2'
+(`Value.CurFree`, a fourth conjunct of `EvalAt`'s conclusion). The orchestrator adopted them (23 December) on the
+condition that nothing is built on them until they are measured on the checker's own runs: Sweep's rows SF01 (F1),
+SF02 (F2), SF03 (F2'), `OPEN.md`. No statement reads them yet. Each has a Bool mirror the tool runs (`…B`), with the
+lemma tying the two where it is a few lines. -/
+
+/-- The self slot is at variable index `o` of the top frame (the frame a term's places read): the binding there carries
+a mark (`recUid`; D139/D148: only a function's binding of itself does). -/
+def _root_.Ochr.MState.SelfAt (st : MState) (o : Nat) : Prop :=
+  ∃ fr b, st.env.back? = some fr ∧ fr.binds[fr.binds.size - 1 - o]? = some b ∧ o < fr.binds.size ∧ b.recUid.isSome
+
+/-- `MState.SelfAt`'s mirror: the indices of the top frame's marked bindings. -/
+def _root_.Ochr.MState.selfSlots (st : MState) : List Nat :=
+  match st.env.back? with
+  | some fr => (List.range fr.binds.size).filter fun o =>
+      (fr.binds[fr.binds.size - 1 - o]?.map (·.recUid.isSome)).getD false
+  | none => []
+
+theorem _root_.Ochr.MState.selfAt_iff {st : MState} {o : Nat} : st.SelfAt o ↔ o ∈ st.selfSlots := by
+  unfold MState.SelfAt MState.selfSlots
+  cases hb : st.env.back? with
+  | none => simp
+  | some fr =>
+    simp only [List.mem_filter, List.mem_range]
+    constructor
+    · rintro ⟨fr', b, he, hg, ho, hu⟩
+      cases he
+      exact ⟨ho, by simp [hg, hu]⟩
+    · rintro ⟨ho, hg⟩
+      cases h : fr.binds[fr.binds.size - 1 - o]? with
+      | none => simp [h] at hg
+      | some b => exact ⟨fr, b, rfl, h, ho, by simpa [h] using hg⟩
+
+/-- **(F1) At the self slot's index the term reads it only as a call's head** (the checker's fix L1, `headOnly`, by
+POSITION: `p.root == d + o`, shifted under the term's binders), except at an IN-PLACE read (a call's head, a block's
+read-only capture: `st.inPlace`/`st.headEval`). -/
+def _root_.Ochr.Term.SelfHeadOnly (st : MState) (t : Term) : Prop :=
+  (st.inPlace || st.headEval) = false → ∀ o, st.SelfAt o → headOnly (fun d p => p.root == d + o) 0 t = true
+
+/-- F1 without its guard, the mirror the tool runs (so it can print the flags where only the guard saves it). -/
+def _root_.Ochr.Term.selfHeadOnlyRaw (st : MState) (t : Term) : Bool :=
+  st.selfSlots.all fun o => headOnly (fun d p => p.root == d + o) 0 t
+
+theorem _root_.Ochr.Term.selfHeadOnly_of_raw {st : MState} {t : Term} (h : t.selfHeadOnlyRaw st = true) :
+    t.SelfHeadOnly st := fun _ o ho => List.all_eq_true.1 h o (MState.selfAt_iff.1 ho)
+
+/-- **(F2, WF-Self) Every unmarked binding's value and stored type name a function under check only at a call's head**
+(`Value.headOnlyN`: inside held code, as a global head), the functions under check read off the [Rec] stack. The marked
+binding (the self slot) is the exception. Temporaries are not in it: a call's head temporary holds `.gfn f` while the
+arguments run (CH02's mechanism (B)); the arguments' freedom is `Value.CurFree`, a conclusion. -/
+def _root_.Ochr.MState.WFSelf (st : MState) : Prop :=
+  ∀ c ∈ st.recStack, ∀ n, c.fn = .gfn n → ∀ (f i : Nat) (fr : Frame) (b : Binding), st.env[f]? = some fr → fr.binds[i]? = some b →
+    b.recUid = none → b.val.headOnlyN n = true ∧ b.ty.all (·.headOnlyN n) = true
+
+/-- `MState.WFSelf`'s mirror: the violations, as (function, frame, slot, binding). -/
+def _root_.Ochr.MState.wfSelfBad (st : MState) : List (String × Nat × Nat × Binding) :=
+  (st.recStack.filterMap fun c => match c.fn with | .gfn n => some n | _ => none).flatMap fun n =>
+    st.env.toList.zipIdx.flatMap fun (fr, f) => fr.binds.toList.zipIdx.filterMap fun (b, i) =>
+      if b.recUid.isNone && !(b.val.headOnlyN n && b.ty.all (·.headOnlyN n)) then some (n, f, i, b) else none
+
+/-- **(F2') A value that is not an in-place read names the function under check only at a head.** -/
+def _root_.Ochr.Value.CurFree (K : RunCtx) (v : Value) : Prop := ∀ n b, K.cur = some (n, b) → v.headOnlyN n = true
+
 section
 variable {dm : DataModel} {Γ : List IndDecl} {φ : Future}
 

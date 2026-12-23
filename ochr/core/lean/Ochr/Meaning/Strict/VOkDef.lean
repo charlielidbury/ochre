@@ -236,6 +236,13 @@ def TOkArms : List (Hint × Term) → Prop
 termination_by structural ts => ts
 end
 
+/-- **A type value is SOUND** (lead167's design (S1), §1.3; lead168: DEFINITION ONLY, MEASURED FIRST by Sweep's TS01,
+`OPEN.md`; no statement reads it yet): closed-sound, and it means a canonical type that is not `err` (`MeansTy`), or it
+is the model's missing universe (`Type₂` and above: the checker's type of a level-2 type value, `.sort 3`, lead167's
+(E1)). `VOk` alone does not say "means a type" at `.sort l`, an atom, `.abs σ` or `.sealed t`. -/
+def TyOk (T : Value) : Prop :=
+  VOk K ρ ψ true T ∧ (MeansTy K ρ ψ T ∨ ∃ l, T = .sort l ∧ 3 ≤ l)
+
 end
 
 /-! ### A write at a path, at the open reading (lead126, lead127) -/
