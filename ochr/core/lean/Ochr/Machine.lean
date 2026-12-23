@@ -5288,9 +5288,11 @@ def closeBlock (fuel : Nat) (mt : Term) (arms : List BlockArm) (B? : Option Valu
         err s!"[D172] the match is a borrow (its type {B}), but its declared type does not read as one: {hiddenBorrowWhy}, called in an arm; annotate each arm with its type: (… : {B})"
       err s!"INTERNAL [static ends] the match's declared type and its type {B} disagree on whether it is a borrow (please report)"
   -- D232 (ii): the block's call took the function's binding by move when a closure in an arm mentions it: moved here, as
-  -- that argument was evaluated, so the state after the block is the same
+  -- that argument was evaluated, so the state after the block is the same. D191: by the read's own step (`readPlace`, what
+  -- an evaluation of the place runs), not by evaluating the place: outside a call's head no run evaluates the function's
+  -- binding of itself
   for (o, _, mode) in selfs do
-    if mode == 2 then discard (eval fuel' false (.place (.var o)) none)
+    if mode == 2 then discard (readPlace fuel' (.var o))
   -- the block's type is `B`; its call's is not read (D82), nor deferred (D130: the copy is the
   -- evaluation's that `evalAt` started, not this call's)
   modify fun s => { s with wantHere := false, deferHere := false }
