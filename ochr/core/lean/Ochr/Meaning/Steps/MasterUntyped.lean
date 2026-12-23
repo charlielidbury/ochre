@@ -1240,6 +1240,7 @@ theorem letIn_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG) (hTK 
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop
   obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃, hls₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
+    (fun k hk => ih k (by omega)) -- lead170 (ruling (3)): the induction hypothesis at the drop's fuel
     (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂
     -- lead154 (row 9): untyped, the reference's drop is an entry condition: its run of the whole `let` succeeds
     (fun _ hl => by
@@ -1462,6 +1463,7 @@ theorem letCall_coreU (hDS : DeclOfScopeG) (hPu : LetPushG) (hLP : Machine.Later
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop
   obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃, hls₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
+    (fun k hk => ih k (by omega)) -- lead170 (ruling (3)): the induction hypothesis at the drop's fuel
     (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂
     -- lead154 (row 9): untyped, the reference's drop is an entry condition: its run of the whole `let` succeeds
     (fun _ hl => by

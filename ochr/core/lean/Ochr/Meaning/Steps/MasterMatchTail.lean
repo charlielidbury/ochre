@@ -292,6 +292,8 @@ theorem matchTailSev_coreK (hTag : MatchIndTagG) (hJD : JoinDropG) (hTK : TypedK
       -- lead145: the join's strict end where the run is not type-checking, from the reference's run (`hok`)
       (jok_of_runT_matchSev (K := K) (ρ := ρ) hone hfl hTok htag hnp hcT (by rw [runArm_get arms c h' a hget]; exact hx')
         (by have h1 := hok rfl; rwa [htl] at h1))
+      -- lead170 (ruling (3)): the induction hypothesis at the join's fuel
+      (ih.lower (by omega) Δ₂)
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ sA) (.matchInd p ty arms) s₁,
       (heA.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃.trans (hg₂.trans hgA),
@@ -537,6 +539,8 @@ theorem matchTailNat_coreK (hTagU : MatchTagUG) (hJD : JoinDropG) (hVC : ValsCon
       -- lead145: the join's strict end where the run is not type-checking, from the reference's run (`hok`)
       (jok_of_runT_matchNatTail (K := K) (ρ := ρ) (hintM K ρ hint) p z u hfl hTok htag hcT hca hx'
         (by have h1 := hok rfl; rwa [htl] at h1))
+      -- lead170 (ruling (3)): the induction hypothesis at the join's fuel
+      (ih.lower (by omega) Δ₂)
   subst hTT
   refine ⟨⟨ρ₃, Δ₃, π₃, r, joinDrop K φ (movedPlaces φ sA) (.matchNat p z u) s₁,
       (heA.trans (Ext.of_kern_left hk₀ he₂)).trans he₃, ?_, hm₃, ha₃, hl₃, hp₃, hr₃, hg₃.trans (hg₂.trans hgA),

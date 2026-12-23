@@ -233,9 +233,17 @@ reading, and keeps the [Rec] stack (R1, lead47, docs/31 D284: read true, `dropTo
 programs, each re-run restoring the stack it saved) and the goal (the goal clause, lead48, docs/31 D290: read true, an
 [End] substitutes with `types := false`, so neither the drop nor its ends write the goal, D288), and the reading mode
 (`liveScope`, lead165: `ModeR.liveScope` is carried across a run by `Kept.live`; the checker writes the flag only in
-`withLive`, which restores it). -/
+`withLive`, which restores it). RESTATED (lead170, 23 December; the orchestrator's ruling (3); row 9 UNSETTLED at one
+link, lead166): it takes the induction hypothesis at the drop's fuel (`IH K φ n`, the form `DropValueG` takes): the
+value a sealed program's re-run puts back where the drop ends a borrow is sound by the hypothesis at the re-run. Its
+consumers (`letIn_core`, `letIn_coreU`, `letCall_coreU`) are inside the induction and pass `ih.lower`. A full attack of
+the restated fact is owed. -/
 def LetDropG : Prop :=
   ∀ (K : RunCtx) (ρ : Assignment) (φ : Future) (π : Nat → Nat) (W st₃ : MState) (s₂ : SState) (n bh : Nat),
+    -- lead170 (the orchestrator's ruling (3), 23 December): the induction hypothesis at the drop's fuel (as
+    -- `DropValueG` takes it): a drop that ends a borrow puts back the value a sealed program's RE-RUN returns, whose
+    -- soundness the hypothesis gives; the three consumers are inside the induction (`ih.lower`)
+    IH K φ n →
     0 < W.env.size → Pre K ρ W → Rel K ρ φ π W s₂ → Strict.SGood K.dm K.Γ φ s₂ →
     -- lead154 (row 9, lead144's attack): in a run that is not type-checking the checker's drop ends a borrow without
     -- re-testing its content, so the reference's strict end is an ENTRY condition there (the untyped consumers hold it
@@ -453,6 +461,7 @@ theorem letIn_core (hDS : DeclOfScopeG) (hPu : LetPushG) (hDr : LetDropG)
   have hne₂ : 0 < st₂.env.size := by omega
   -- the drop
   obtain ⟨s₃, hLD, htt, ⟨hga, hgl⟩, hP₃, hR₃, hme₃, hsz₃, htop₃, hrs₃, hgs₃, hls₃⟩ := hDr { K with Δ := Δ₂ } ρ₂ φ π₂ (st₂.withTempT r T?) st₃ s₂ m bh₃
+    (fun k hk => ih k (by omega)) -- lead170 (ruling (3)): the induction hypothesis at the drop's fuel
     (by rw [size_withTempT]; exact hne₂) hp₂ hr₂ hS₂
     -- lead154 (row 9): the run is type-checking, and the body's exit has the `let`'s flag (`LetInvD`)
     (fun hf _ => by
