@@ -2919,6 +2919,16 @@ def isBlockHeadV : Value → Bool
     | _ => false
   | _ => false
 
+/-- lead170 (the orchestrator's ruling (4)): the mirror of `Strict.BlockPi` (Strict/VOkDef.lean), an untyped block's
+function type `Π(…). uncheckedBlockType` (or `&uncheckedBlockType`): `isBlockHeadV`'s shape WITHOUT its third case
+(a codomain `.val B`, a typed block's type, which the checker reads and TS01 tests). -/
+def isBlockPiS : Value → Bool
+  | .tPi [] (.pi _ _ c) _ => match c with
+    | .prim "uncheckedBlockType" [] => true
+    | .ref (.prim "uncheckedBlockType" []) => true
+    | _ => false
+  | _ => false
+
 /-- What `.val w` embeds (the census for `StepVal`), with the type the run returned where it succeeded. -/
 def valKind (w : Value) (T? : Option (Option Value)) : String :=
   match w with
@@ -4842,13 +4852,31 @@ def shadowSt (st0 : MState) : MState :=
       lastErased := false
       lastProof := false }
 
+/-- lead170 (the orchestrator's ruling (4); lead168's finding 2): `Machine.checkParams` as TS01's shadow runs it, with
+the borrow test at each parameter's ROOT only (the parameter is not itself a borrow type `&A`, as D177's root test),
+not `noBorrowParam`'s walk (`Value.typeHasRef`), which enters a sealed side's code (ClosingOff.IdInBlock's goal: a
+block's binder type `&Nat` inside a sealed side of an `Eq`, 110 stored types). A parameter that is a type is re-run by
+the shadow's own recursion (`tyOkS`), so `List(List(&Nat))` still fails, at the inner root. Everything else is
+`checkParams`'s text. -/
+def checkParamsRootS (fuel : Nat) (d : IndDecl) (n : String) (vs : Array Value) (tys : Array (Option Value)) :
+    M Unit := do
+  let fuel' + 1 := fuel | exhausted "out of fuel"
+  privately do
+    pushFrame
+    for (((h, PT), v), T) in (d.params.zip vs.toList).zip tys.toList do
+      let A ← evalType fuel' PT
+      expectTy fuel' s!"the parameter {h.name} of {n}" T A
+      if v matches .tRef _ then err s!"{n} at {v}: a parameter is a borrow type (the root test)"
+      let pd' ← withLive true (typeDecl fuel' false [] [] PT)
+      pushBind h (some A) v pd'.isProof pd'
+
 /-- lead168 (TS01, lead167's S-0): the computable SHADOW of `Strict.TyOk` (Strict/VOkDef.lean): the checker's own
 formation tests re-run on the stored type value, each on a private copy of the state (`runT'`): `.sort l` with `l ≤ 3`
 (`.sort 3` is (E1), counted apart by the row); an unknown or a sealed program whose sort the checker reads (`sortOf?`);
 `&A`: `A` borrow-free and `isBorrowable` (`sortOf? A = some 1`), as `.ref`'s formation; `Eq(A, a, b)`: `A` a type and each
 side's type (`valType?`) converting to `A` (`expectTy`; a side with no readable type is not tested, as `expectTy` with
 `none`); `D(ps)`: `checkParams` (each parameter against its declared type, with the earlier ones bound; no borrow
-parameter) at the parameters' `valType?`; a Π-type: its sort read (`sortOf?`). Recursing into a carrier, a borrowed type,
+parameter, since lead170 tested at the parameter's root: `checkParamsRootS`) at the parameters' `valType?`; a Π-type: its sort read (`sortOf?`). Recursing into a carrier, a borrowed type,
 and a parameter that is a type. The failures' reasons (empty: passes). -/
 partial def tyOkS (st0 : MState) (T : Value) : List String :=
   -- the private copy: the run's one-shot flags and modes off (a formation test runs as at a fresh `eval`'s start;
@@ -4880,7 +4908,8 @@ partial def tyOkS (st0 : MState) (T : Value) : List String :=
     let chk : M Unit := do
       let d ← lookupInd n
       if d.params.length != ps.length then err s!"{ps.length} parameters, {d.params.length} declared"
-      checkParams 1000 d n ps.toArray (← ps.mapM (valType? 1000)).toArray
+      -- lead170 (ruling (4), lead168's finding 2): the borrow test at the parameter's root only
+      checkParamsRootS 1000 d n ps.toArray (← ps.mapM (valType? 1000)).toArray
     (match runMachine chk st 200000 with
      | (.ok _ _, _, _) => []
      | (.fail (.error e _), _, _) => [s!"data {n}: checkParams fails: {clip e 400}"]
@@ -5060,10 +5089,21 @@ def seamPass (tab0 : Std.HashMap String CStat) (priv inv : Bool) (gamma : List S
       for (ps, pd, T) in items do
         let key := s!"{st.inds.length}|{st.globals.length}|{T.pp}"
         let cacheable := !((List.range st.absTy.size).any (T.hasAbs ·))
-        let rs : List String := match (if cacheable then tyCache.get? key else none) with
+        -- lead170 (the orchestrator's ruling (4); lead168's finding 1): `TyOk`'s block case, a block's function type
+        -- (`Strict.BlockPi`, mirrored by `isBlockPiS`), exempt AT THE STORED TYPE ONLY (not inside a carrier or a
+        -- parameter, where the definition does not exempt it); the exempted ones counted by TS01b
+        let blockPi := isBlockPiS T
+        let rs : List String := if blockPi then [] else match (if cacheable then tyCache.get? key else none) with
           | some r => r
           | none => tyOkS st T
-        if cacheable then tyCache := tyCache.insert key rs
+        if cacheable && !blockPi then tyCache := tyCache.insert key rs
+        if blockPi then
+          let cod : String := match T with
+            | .tPi _ (.pi _ _ (.val _)) _ => "codomain an embedded value"
+            | .tPi _ (.pi _ _ (.ref _)) _ => "codomain &uncheckedBlockType"
+            | _ => "codomain uncheckedBlockType"
+          tab := noteC tab "TS01b (report) TyOk's block case: a stored block function type (BlockPi), exempt" true
+            s!"{ps} | {cod} | {ownStr p.own} | {pvS}{gS}" w (exs s!"{whenS} state, {ps} ({pd}), {ucStr}: {clip T.pp 200}")
         let rk : String := match rs.head? with | some r => clip (r.splitOn ": ").head! 70 | none => ""
         tab := noteC tab "TS01 (gat·ing) every type the state stores (TyHeldAt's positions, guarded by tokAt/tokThru; and the returned type) passes the checker's formation re-run on it (the shadow of TyOk; .sort 3 allowed, TS01s)"
           (!rs.isEmpty) (if rs.isEmpty then clsOf pg "own" else s!"{ps} | {formC T} | {rk} | {ownStr p.own} | {pvS}{gS}") w

@@ -39,6 +39,23 @@ def BlockHead (cs : List Value) (t : Term) : Prop :=
 are NOT this (the orchestrator's ruling: the reference never means a block head well, row 238). -/
 def BlockHeadV (w : Value) : Prop := ∃ cs t rd, w = .clo cs t rd ∧ BlockHead cs t
 
+/-- **A block's function type** (lead170, 23 December; the orchestrator's ruling (4), from lead168's finding 1): the
+type-level copy of `BlockHead`, the Π-type the checker gives a block head (`valType?`'s closure clause: the captures and
+the code's binders and codomain, `Π(…). uncheckedBlockType`), stored as a deferred type (a `let` bound to a call of the
+block), as the head temporary's type, and as the type the head's `fix` returns. The checker reads no sort for it (the
+codomain is a placeholder), and `VOk`'s closure clause exempts the head itself (`CloOk`'s block-head case), so nothing
+makes it mean a type: `TyOk` exempts it as `VOk` exempts the head. NARROWER than `BlockHead` by one disjunct, on
+measurement (lead170, TS01b): `BlockHead`'s third case, a codomain that is an embedded value `.val B` (a TYPED block's
+type, `closeBlock`'s `some B`), is NOT exempt: such a Π's codomain is the block's declared type, which the checker reads
+(TS01 tested 1,574 of them, none failing), and the form `.tPi [] (.pi _ _ (.val B)) _` is not particular to blocks (any
+capture-free Π whose codomain term is an embedded value has it). Only the placeholder codomains are exempt: the term
+`uncheckedBlockType` (1,801 stored, every one failing the shadow) and `&uncheckedBlockType` (128, which the shadow passed
+only because `sortOf?` reads `&_` as a sort without reading inside; their codomain means no type either). It shares
+`BlockHead`'s limit (lead126: an untyped block whose reading is the unit type gets the codomain `Term.unit`). -/
+def BlockPi (T : Value) : Prop :=
+  ∃ hs ds c rd, T = .tPi [] (.pi hs ds c) rd ∧
+    (c = .prim "uncheckedBlockType" [] ∨ c.refBody = .prim "uncheckedBlockType" [])
+
 /-- **A closure's code runs, in its captures' frame, to a member of its own type** (lead117; the reference's own
 strictness at [Close], `closureAt`): the captures are members of their recorded types and the run succeeds with a value
 that is not `err`, a member of the run's type. EXCLUDES lead109's closure (a capture no member of its recorded type:
@@ -239,9 +256,12 @@ end
 /-- **A type value is SOUND** (lead167's design (S1), §1.3; lead168: DEFINITION ONLY, MEASURED FIRST by Sweep's TS01,
 `OPEN.md`; no statement reads it yet): closed-sound, and it means a canonical type that is not `err` (`MeansTy`), or it
 is the model's missing universe (`Type₂` and above: the checker's type of a level-2 type value, `.sort 3`, lead167's
-(E1)). `VOk` alone does not say "means a type" at `.sort l`, an atom, `.abs σ` or `.sealed t`. -/
+(E1)). `VOk` alone does not say "means a type" at `.sort l`, an atom, `.abs σ` or `.sealed t`.
+THE BLOCK CASE (lead170, 23 December; the orchestrator's ruling (4), lead168's finding 1, 1,801 stored types of 9
+programs): an UNTYPED block's function type (`BlockPi`: its codomain the placeholder) is exempt, the type-level copy of `VOk`'s block-head exemption; as first
+written `TyOk` was false at every such stored type (its codomain means no type). -/
 def TyOk (T : Value) : Prop :=
-  VOk K ρ ψ true T ∧ (MeansTy K ρ ψ T ∨ ∃ l, T = .sort l ∧ 3 ≤ l)
+  BlockPi T ∨ (VOk K ρ ψ true T ∧ (MeansTy K ρ ψ T ∨ ∃ l, T = .sort l ∧ 3 ≤ l))
 
 end
 
