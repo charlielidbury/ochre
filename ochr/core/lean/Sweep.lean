@@ -3309,6 +3309,23 @@ def wt03Caps (st : MState) (t : Term) : List (String × Bool × String) := Id.ru
     | _ => pure ()
   out.toList
 
+/-- Ω's values with each binding's name, reading, stored type and proof flag (as V07's `envSig`). -/
+def envSigE (e : Env) : List (Pos × Value × String) :=
+  (posVals e).map fun (q, x) => (q, x, match q with
+    | .bind f i => match e[f]? with
+      | some fr => match fr.binds[i]? with
+        | some bd => s!"{bd.hint.name}:{declStr bd.decl}:{bd.ty.map (·.pp)}:{bd.proof}"
+        | none => ""
+      | none => ""
+    | _ => "")
+
+/-- `Kern` (`Steps/FormKern.lean`): the kernel equal (Ω up to temporaries' stored types; the [Rec] stack). -/
+def kernEq (a b : MState) : Bool :=
+  envSigE a.env == envSigE b.env && a.globals.length == b.globals.length && a.inds.length == b.inds.length &&
+  a.nextLoan == b.nextLoan && a.nextAbs == b.nextAbs && a.absTy == b.absTy && a.absDecl == b.absDecl &&
+  a.refs == b.refs && a.etaRefs == b.etaRefs && a.goal == b.goal && a.neutrals == b.neutrals &&
+  a.liveScope == b.liveScope && a.recStack.length == b.recStack.length && (a.recStack.zip b.recStack).all fun (x, y) => recEq x y
+
 /-- The tests at one recorded run: its entry `o`, and its successful exit (value in flight, end state), if any. -/
 def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String) (w : String) (o : OpenE)
     (ex? : Option (Option (Value × Option Value) × MState)) : Std.HashMap String CStat × Bool × Bool := Id.run do
@@ -3579,6 +3596,12 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
       | none => []
     tab := noteC tab s!"V06 (report) a top-frame binding failing the root test (wider than ParamRootFitG) | {typedS} | {privS}" (!badB.isEmpty) cls w
       (exs s!"{badB.take 1 |>.map fun (b : Binding) => s!"{b.hint.name} : {declStr b.decl} = {clip b.val.pp 80}"}")
+  -- lead170: VK01e's census (VK01f, REPORT): every recorded run whose hint is DEFERRED, any term, any outcome, so that
+  -- VK01e's count of `.val` runs reads against how many runs see a deferred hint at all
+  if (match o.hg.1 with | some (.sealed (.prim "⋄hint" (.val _ :: _))) => true | _ => false) then
+    let okS : String := match ex? with | some (some _, _) => "succeeded" | _ => "no successful exit"
+    tab := noteC tab s!"VK01f (report) census: recorded runs at a deferred hint (any term) | {former t} | {typedS} | {if modeR a then "plain mode" else "not plain mode"} | {okS}"
+      true cls w ""
   -- lead78 (task 3): the checker's inversion at `.val w` (V07: what the end state adds to the start; V08: the value
   -- returned is `w`; V09: the type returned, against the hint), by kind of value, at every successful plain-mode run
   if let (.val w0, some (some (v, T?), b)) := (t, ex?) then
@@ -3619,6 +3642,15 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
         (!diffs.isEmpty) cls w (exs s!"{diffs}")
       tab := noteC tab s!"V07b (report) .val leftovers: {if leftover.isEmpty then "none" else ", ".intercalate leftover} | {k} | {typedS}{gS}"
         true cls w (exs s!"+{newAbs} unknowns, +{newRefs} refs, +{newEta} etaRefs, +{newNeu} neutrals: {clip w0.pp 80}")
+      -- lead170 (the orchestrator's follow-up on OPEN.md row 98): VK01e (REPORT): `ValInvG`'s kernel conjunct (`Kern st st'`,
+      -- mirrored by `kernEq`) at EVERY successful plain-mode `.val` run whose hint is DEFERRED (`deferredHint?` some: the
+      -- shape `forceHint` computes), ANY value: the `.val` arm forces the hint before it looks at the value (typed, or
+      -- untyped with `want`), on a private copy whose `restoreKeep` keeps new unknowns. Violated: the kernel differs.
+      let deferredH : Bool := match o.hg.1 with | some (.sealed (.prim "⋄hint" (.val _ :: _))) => true | _ => false
+      if deferredH then
+        let kOk := kernEq a b
+        tab := noteC tab s!"VK01e (report) .val at a deferred hint: the kernel changes (ValInvG's Kern) | {k} | {typedS}{gS}"
+          (!kOk) cls w (exs s!"+{newAbs} unknowns, kernel equal {kOk}, diffs {diffs}: {clip w0.pp 60} at {clip (o.hg.1.map (·.pp)).get! 100}")
       tab := noteC tab s!"V08 (report) .val: the value returned is not w | {k} | {typedS}{gS}" (v != w0) cls w
         (exs s!"{clip w0.pp 80} returned {clip v.pp 80}")
       -- V09 (GATING since the twelfth change, docs/31 D398): at a CHECKED run the checker's type is of the kind the
@@ -3945,23 +3977,6 @@ def flagsAt (st : MState) (t : Term) : Option (Bool × Bool) :=
 /-- The table's moves at a join (`DecisionsFF.joinMovesD`), at the entry set `[]`. -/
 def jdMovesAt (st : MState) (t : Term) : Option (List Place) :=
   (runT' (withLive true (jdMoves 1000 [] [] t [])) st).map (·.1)
-
-/-- Ω's values with each binding's name, reading, stored type and proof flag (as V07's `envSig`). -/
-def envSigE (e : Env) : List (Pos × Value × String) :=
-  (posVals e).map fun (q, x) => (q, x, match q with
-    | .bind f i => match e[f]? with
-      | some fr => match fr.binds[i]? with
-        | some bd => s!"{bd.hint.name}:{declStr bd.decl}:{bd.ty.map (·.pp)}:{bd.proof}"
-        | none => ""
-      | none => ""
-    | _ => "")
-
-/-- `Kern` (`Steps/FormKern.lean`): the kernel equal (Ω up to temporaries' stored types; the [Rec] stack). -/
-def kernEq (a b : MState) : Bool :=
-  envSigE a.env == envSigE b.env && a.globals.length == b.globals.length && a.inds.length == b.inds.length &&
-  a.nextLoan == b.nextLoan && a.nextAbs == b.nextAbs && a.absTy == b.absTy && a.absDecl == b.absDecl &&
-  a.refs == b.refs && a.etaRefs == b.etaRefs && a.goal == b.goal && a.neutrals == b.neutrals &&
-  a.liveScope == b.liveScope && a.recStack.length == b.recStack.length && (a.recStack.zip b.recStack).all fun (x, y) => recEq x y
 
 /-- The checker side of a fragment fact "`Pre` at `a` ⟹ `Ext`, `Kept`, the tail flags, `Pre` at `b`": what fails. -/
 def fragViols (inv : Bool) (a b : MState) : List String :=
