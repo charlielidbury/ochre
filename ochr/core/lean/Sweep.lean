@@ -3602,6 +3602,17 @@ def testRun (tab0 : Std.HashMap String CStat) (inv : Bool) (gamma : List String)
     let okS : String := match ex? with | some (some _, _) => "succeeded" | _ => "no successful exit"
     tab := noteC tab s!"VK01f (report) census: recorded runs at a deferred hint (any term) | {former t} | {typedS} | {if modeR a then "plain mode" else "not plain mode"} | {okS}"
       true cls w ""
+    -- lead170 (the orchestrator's ruling by measurement, 23 December): DH01 (GATING): every evaluation under a
+    -- deferred hint is UNTYPED and wants NO type, so the `.val` arm returns `(v, none)` before it forces the hint
+    -- (Machine.lean's `if !typed && !want then return (v, none)`). The arm's `want` is `wanted` = `wantHere`, which
+    -- `evalAt` sets at its entry to `typed || wantTy`; the recorded state is `evalAt`'s ENTRY (`coreEntryE`), so the
+    -- want is `o.own == some true || a.wantTy`, as VK03 reads it. Violated: the run is typed, or a type is wanted.
+    let typedE := o.own == some true
+    let wantE := typedE || a.wantTy
+    let whyS : String := if typedE then "typed" else if a.wantTy then "untyped, type wanted" else "untyped, no type wanted"
+    let okS' : String := match ex? with | some (some _, _) => "succeeded" | _ => "no successful exit"
+    tab := noteC tab s!"DH01 (gat·ing) an evaluation under a deferred hint is untyped and wants no type | {former t} | {okS'} | {whyS}{if gate then " | GATED" else ""}"
+      wantE cls w (exs s!"{clip (t.pp []) 80} at {clip (o.hg.1.map (·.pp)).get! 80}; caller {o.caller}")
   -- lead78 (task 3): the checker's inversion at `.val w` (V07: what the end state adds to the start; V08: the value
   -- returned is `w`; V09: the type returned, against the hint), by kind of value, at every successful plain-mode run
   if let (.val w0, some (some (v, T?), b)) := (t, ex?) then
